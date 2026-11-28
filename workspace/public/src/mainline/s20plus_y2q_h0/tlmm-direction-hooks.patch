@@ -1,0 +1,158 @@
+--- a/include/linux/y2q-progress.h
++++ b/include/linux/y2q-progress.h
+@@ -1,5 +1,6 @@
+ #ifndef _LINUX_Y2Q_PROGRESS_H
+ #define _LINUX_Y2Q_PROGRESS_H
++#include <linux/types.h>
+ void y2q_progress(unsigned int bit);
+ void y2q_basic_anchor(void);
+ void y2q_trial_exec(void);
+@@ -8,6 +9,12 @@
+ struct device;
+ struct fwnode_handle;
+ struct work_struct;
++struct gpio_chip;
++bool y2q_direction_begin(struct device *dev, struct gpio_chip *chip);
++void y2q_direction_before(struct gpio_chip *chip, unsigned int gpio,
++			  unsigned int tile, unsigned int reg);
++void y2q_direction_return(unsigned int gpio);
++void y2q_direction_end(void);
+ enum y2q_tlmm_event {
+ 	Y_LINK_PDC, Y_LINK_GIC, Y_LINK_OTHER, Y_LINK_DEFER, Y_LINK_PASS,
+ 	Y_AUTOPROBE, Y_INSERTED, Y_CALLBACK, Y_IRQ_OK, Y_IRQ_DEFER, Y_IRQ_ERROR,
+--- a/drivers/gpio/gpiolib.c
++++ b/drivers/gpio/gpiolib.c
+@@ -1035,6 +1035,7 @@
+ {
+ 	struct gpio_device *gdev;
+ 	unsigned int desc_index;
++	bool trace_directions;
+ 	int base = 0;
+ 	int ret;
+ 
+@@ -1158,6 +1159,7 @@
+ 		goto err_cleanup_desc_srcu;
+ 
+ 	y2q_note(gc->parent, Y_DIR_SCAN);
++	trace_directions = y2q_direction_begin(gc->parent, gc);
+ 	for (desc_index = 0; desc_index < gc->ngpio; desc_index++) {
+ 		struct gpio_desc *desc = &gdev->descs[desc_index];
+ 
+@@ -1170,14 +1172,20 @@
+ 		 * and return -EINVAL. Also: there's no need to take the SRCU
+ 		 * lock here.
+ 		 */
+-		if (gc->get_direction && gpiochip_line_is_valid(gc, desc_index))
+-			assign_bit(GPIOD_FLAG_IS_OUT, &desc->flags,
+-				   !gc->get_direction(gc, desc_index));
+-		else
++		if (gc->get_direction && gpiochip_line_is_valid(gc, desc_index)) {
++			int direction = gc->get_direction(gc, desc_index);
++
++			if (trace_directions)
++				y2q_direction_return(desc_index);
++			assign_bit(GPIOD_FLAG_IS_OUT, &desc->flags, !direction);
++		} else {
+ 			assign_bit(GPIOD_FLAG_IS_OUT,
+ 				   &desc->flags, !gc->direction_input);
+-	}
+-
++		}
++	}
++
++	if (trace_directions)
++		y2q_direction_end();
+ 	y2q_note(gc->parent, Y_DIR_DONE);
+ 	ret = of_gpiochip_add(gc);
+ 	if (ret)
+--- a/drivers/pinctrl/qcom/pinctrl-msm.c
++++ b/drivers/pinctrl/qcom/pinctrl-msm.c
+@@ -593,7 +593,7 @@
+ 	u32 val;
+ 
+ 	g = &pctrl->soc->groups[offset];
+-
++	y2q_direction_before(chip, offset, g->tile, g->ctl_reg);
+ 	val = msm_readl_ctl(pctrl, g);
+ 
+ 	return val & BIT(g->oe_bit) ? GPIO_LINE_DIRECTION_OUT :
+--- a/init/y2q-progress.c
++++ b/init/y2q-progress.c
+@@ -35,6 +35,10 @@
+ static u32 window_header[4];
+ static bool recording;
+ static u32 sequence[2];
++/* Only the selected deferred worker writes the direction slots. */
++static struct gpio_chip *direction_chip;
++static bool direction_claimed;
++static u32 direction_seq, entered, returned, entered_tile, entered_reg;
+ static atomic_t tlmm[2], callback_rc[2], progress;
+ static struct work_struct *first_work;
+ static u8 instance[16];
+@@ -173,6 +177,56 @@
+ 		of_device_is_compatible(dev->of_node, "qcom,sm8250-pinctrl");
+ }
+ 
++bool y2q_direction_begin(struct device *dev, struct gpio_chip *chip)
++{
++	if (lane() != 1 || direction_claimed || !target(dev) ||
++	    !smp_load_acquire(&recording))
++		return false;
++	direction_claimed = true;
++	WRITE_ONCE(direction_chip, chip);
++	return true;
++}
++
++static void direction_slot(void)
++{
++	u32 frame[10] = {};
++
++	if (direction_seq >= 2 * 181)
++		return;
++	frame[0] = 0x33444c54; /* TLD3 */
++	frame[1] = ++direction_seq;
++	frame[2] = entered;  /* one-based; zero means no return in frame[3] */
++	frame[3] = returned;
++	frame[4] = entered_tile;
++	frame[5] = entered_reg;
++	blake2s((u8 *)frame + 24, (const u8 *)frame, instance, 16, 24, 16);
++	y2q_write_slot(160 + 40 * ((direction_seq - 1) & 1), (u8 *)frame);
++}
++
++void noinline y2q_direction_before(struct gpio_chip *chip, unsigned int gpio,
++				   unsigned int tile, unsigned int reg)
++{
++	if (chip != READ_ONCE(direction_chip) || lane() != 1 || gpio >= 181)
++		return;
++	entered = gpio + 1;
++	entered_tile = tile;
++	entered_reg = reg;
++	direction_slot();
++}
++
++void noinline y2q_direction_return(unsigned int gpio)
++{
++	if (gpio + 1 == entered) {
++		returned = entered;
++		direction_slot();
++	}
++}
++
++void y2q_direction_end(void)
++{
++	WRITE_ONCE(direction_chip, NULL);
++}
++
+ void noinline y2q_note(struct device *dev, unsigned int bit)
+ {
+ 	int i = lane();
+@@ -211,7 +265,8 @@
+ 	struct work_struct *work = READ_ONCE(first_work);
+ 
+ 	if (!smp_load_acquire(&recording) || in_interrupt() ||
+-	    (i && (!work || current_work() != work)) || sequence[i] >= 32)
++	    (i && (!work || current_work() != work)) || sequence[i] >= 32 ||
++	    (i && direction_claimed))
+ 		return;
+ 	frame[0] = i ? 0x32574c54 : 0x32504c54;
+ 	frame[1] = ++sequence[i];
