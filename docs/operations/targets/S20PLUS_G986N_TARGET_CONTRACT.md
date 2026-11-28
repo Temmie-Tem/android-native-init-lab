@@ -5495,3 +5495,26 @@ recovery. No timed retry, automatic device control, extended observation or
 second replug. Record cue issuance and any operator-reported completion
 separately from USB evidence. End the replug prompt before Download recovery.
 A missing report leaves performance of the physical action unconfirmed.
+
+## S20+ USB2 ACM and SuperSpeed original return attended trial
+
+For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 the independently reviewed
+`s20plus_g986n_tlmm_connector_f1.py` owner may issue one 900-second attended
+ticket for candidate boot AP
+`d6065c4293d60429a2b11697b9267dd260c5159d60abd1b8619cabf864346d32`
+and original Magisk boot AP
+`1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Inherit the phone-end replug trial's grant, same restored boot and health,
+exclusive ownership, single transfers, 180-second observation, 15–20 second
+one-shot cue, original recovery, first-return scan and no-replay conditions.
+Keep its parser, finite read and absence/ambiguity semantics. Prior candidates
+and grants stay consumed.
+
+Bind the same reciprocal host Type-C connector, root-hub ports and generations
+in the host opener and observation child. The replug cue additionally requires
+both mapped ports vacant. Admit candidate ACM only on the mapped USB 2.0
+direct 480 Mbit/s route with the SuperSpeed route vacant, exact build, driver,
+interface, read-only FD and consistent before/after endpoint. Original Android,
+Download and original Magisk restoration retain their sole original SuperSpeed
+topology. Failure or absence of the candidate data channel is an observation
+gap and does not extend, substitute for or repeat any control or recovery.
