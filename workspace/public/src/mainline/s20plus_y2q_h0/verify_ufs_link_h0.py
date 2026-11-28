@@ -1,0 +1,127 @@
+"""Exercise the packaged S20+ PID 1 with virtual ACM and a media-free PCI UFS HCI."""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+
+from build_ufs_link_h0 import EXP, OUT, SRC
+import verify_acm_nonce_h0 as usb
+import ufs_link_wire as wire
+
+
+def model():
+    src = OUT/"linux-6.18"
+    obj = EXP/"usb-model-kernel"
+    obj.mkdir(exist_ok=True)
+    (obj/".config").write_bytes((OUT/"kernel-build/.config").read_bytes())
+    config = [src/"scripts/config","--file",obj/".config"]
+    for option in ("USB","USB_ACM","USB_DUMMY_HCD","PCI","PCI_HOST_GENERIC"):
+        config.extend(["-e", option])
+    subprocess.run(config,check=True)
+    udc = src/"drivers/usb/gadget/udc/core.c"
+    before = "kobject_name(&gadget->dev.parent->kobj));"
+    text = udc.read_text()
+    assert text.count(before)==1
+    (EXP/"udc-fixture.c").write_text(text.replace(before,
+        '!strcmp(kobject_name(&gadget->dev.parent->kobj), "dummy_udc.0") ? "a600000.usb" : '+before))
+    backend = src/"kernel/y2q-ufs.h"
+    text = backend.read_text()
+    marker = "static void y2q_board_attempt(void)"
+    check = '\tif (!of_machine_is_compatible("samsung,y2q"))'
+    assert text == (SRC/"kernel.h").read_text() and text.count(marker)==text.count(check)==1
+    text = text.replace(marker,(SRC/"vm-pci.h").read_text()+"\n"+marker)
+    text = text.replace(check,'\tif (of_machine_is_compatible("lab,y2q-pci-model")) {\n'
+                        '\t\ty2q_vm_attempt();\n\t\treturn;\n\t}\n'+check)
+    (EXP/"vm-kernel.h").write_text(text)
+    subprocess.run(["bwrap","--ro-bind","/","/","--dev","/dev","--proc","/proc","--tmpfs","/tmp",
+        "--unshare-net","--bind",EXP,EXP,"--ro-bind",EXP/"udc-fixture.c",udc,
+        "--ro-bind",EXP/"vm-kernel.h",backend,"--","make","-s","-C",src,f"O={obj}",
+        "ARCH=arm64","CROSS_COMPILE=aarch64-linux-gnu-","-j14","olddefconfig","Image"],check=True)
+
+
+def run(case, out):
+    out.mkdir(parents=True,exist_ok=False)
+    usb.EXP = EXP
+    rd, serial = usb.test_ramdisk(out)
+    dt = usb.fixture(out, anchor=True)
+    if case == "board-power":
+        # Exercise the real platform driver's probe and domain gate on virt.
+        # The synthetic controller has no power domain and is never mapped.
+        bus = "/soc@0"
+        node = bus+"/ufshc@1d84000"
+        for args in (("-c",bus),("-ts",bus,"compatible","simple-bus"),
+                     ("-ti",bus,"#address-cells","2"),("-ti",bus,"#size-cells","2"),
+                     (bus,"ranges"),("-c",node),("-ts",node,"compatible","samsung,y2q-ufs-link-trial"),
+                     ("-tx",node,"reg","0","1d84000","0","3000")):
+            subprocess.run(["fdtput",*args[:1],dt,*args[1:]] if args[0].startswith("-")
+                           else ["fdtput",dt,*args],check=True)
+    else:
+        compat = ["samsung,y2q","linux,dummy-virt","lab,y2q-pci-model"]
+        if case=="uic-fault":
+            compat.append("lab,y2q-uic-fault")
+        subprocess.run(["fdtput","-ts",dt,"/","compatible",*compat],check=True)
+    cmd = usb.vm.qemu()+["-serial","stdio","-kernel",EXP/"usb-model-kernel/arch/arm64/boot/Image",
+        "-dtb",dt,"-initrd",rd,"-append","console=ttyAMA0 rdinit=/lab-start cpuidle.off=1",
+        "-device",f"loader,file={usb.REFERENCE/'seed.ram'},addr={usb.vm.BASE-usb.vm.GUARD:#x},force-raw=on"]
+    if case in ("link","wrong-build","uic-fault"):
+        cmd += ["-device","ufs,id=y2qufs,addr=02.0,serial=y2q-h0"]
+    trace_events = ["ufs_process_uiccmd","ufs_process_db","ufs_process_req","ufs_exec_scsi_cmd",
+                    "ufs_exec_query_cmd","ufs_exec_nop_cmd"]
+    for event in trace_events:
+        cmd += ["-trace","enable="+event]
+    trace = out/"qemu.stderr"
+    with trace.open("wb") as stderr, subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+            stderr=stderr,env=usb.vm.ENV) as guest:
+        cap = usb.Capture(guest)
+        try:
+            cap.wait(lambda: usb.acm(bytes(cap.rx),serial,serial[4:]) is not None,25)
+            assert b"H0_ATTR speed=480" in cap.log and b"H0_ATTR serial="+serial.encode() in cap.log
+            nonce, req = wire.request(serial)
+            if case == "wrong-build":
+                req = req.replace(serial[4:].encode(),b"x"*32,1)
+            (out/"request.bin").write_bytes(req)
+            cap.send(req[:18]);cap.send(req[18:-1])
+            assert b"Y2Q7 R" not in cap.rx
+            cap.send(req[-1:])
+            state = None
+            if case == "wrong-build":
+                cap.wait(lambda:b"stage=REQUEST_INVALID" in cap.log,4)
+            else:
+                frame = rb"\nY2Q7 R [^\n]+\n"
+                cap.wait(lambda:re.search(frame,cap.rx) is not None,8)
+                reply, = re.findall(frame,cap.rx)
+                state = wire.response(reply,serial,nonce)
+                assert state["state"] == {"link":"linked", "absent":"no-controller", "board-power":"power",
+                                          "uic-fault":"linked-with-uic-error"}[case], state
+                (out/"reply.bin").write_bytes(reply)
+            cap.wait(lambda:b"stage=REPLY_COMPLETE" in cap.log or b"stage=REQUEST_INVALID" in cap.log,4)
+            _,again=wire.request(serial)
+            cap.send(again)
+            try:
+                cap.wait(lambda:cap.rx.count(b"Y2Q7 R ") > int(state is not None),1.2)
+            except TimeoutError:
+                pass
+            assert cap.rx.count(b"Y2Q7 R ") == int(state is not None)
+        finally:
+            guest.terminate()
+            guest.wait(timeout=5)
+            (out/"console.log").write_bytes(cap.log)
+            (out/"acm-rx.bin").write_bytes(cap.rx)
+    events = [s for s in trace.read_text().splitlines() if s.startswith("ufs_")]
+    command = "ufs_process_uiccmd uiccmd 0x16, ucmdarg1 0x0, ucmdarg2 0x0, ucmdarg3 0x0"
+    assert events == ([command] if case in ("link","uic-fault") else []), events
+    result=dict(case=case,state=state,trace=events,media_commands=0)
+    (out/"result.json").write_text(json.dumps(result,indent=2)+"\n")
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("case",choices=("model","link","absent","wrong-build","board-power","uic-fault"))
+    p.add_argument("--output",type=Path)
+    args=p.parse_args()
+    if args.case=="model":
+        model()
+    else:
+        run(args.case, args.output or EXP/("vm-"+args.case))

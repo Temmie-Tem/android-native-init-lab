@@ -556,3 +556,30 @@ QEMU에서는 최종 boot AP에서 추출한 initramfs의 실제 ARM64 `/init`�
 지정된 커넥터의 USB 2.0 High-Speed ACM에서 빌드가 일치하는 126바이트 준비 배너·상태 줄을 수신했다. 07:24:29에 호스트가 새 128비트 nonce를 담은 74바이트 요청을 한 번 보냈고 RAM PID 1이 78바이트로 응답했다. 원본 요청과 응답에서 빌드와 nonce가 일치했고 상태는 `7bb`였다. 준비 수신부터 응답까지 USB 열거 세대가 같았다. GPIO 24 방향 콜백 반환, 첫 `flush_work()`의 배리어 대기 완료 및 바깥 호출의 true 반환을 확인했다.
 
 원복용 Download 알림은 07:26:54.697에 기록됐다. 실행기가 07:27:14.817에 원래 SuperSpeed Download 도착을 식별하고 07:27:27.892에 원본 Magisk boot 전송을 완료했다. 07:28:07.994에 Android 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing을 확인했다. 원복 스냅샷 판독은 `no_record`였다. 07:28:15.872에 `PROVED_ACM_NONCE_7BB_ORIGINAL_RETURNED`와 실험 성공을 기록하고 종료 코드 0으로 닫혔다. 후보·원본 boot 전송은 각 1회, 다른 기기 명령은 0회였다. 실행기 소스는 `db44a88c92`, 비공개 실행과 티켓 기록은 `workspace/private/runs/s20plus-g986n-acm-nonce-chat-f1/`의 번호 1795904099395054698이다.
+
+### S20+ 첫 UFS 링크 후보의 순정 DT 대조와 ACM 호스트 검증
+
+11월 29일 SM-G986N IYC2용 boot AP `1ddc26bc40e338698578625babf6ee9ddf3a3a5a23c8b59521f43d416f83a60f`를 호스트에서 빌드했다. 이 후보는 컨트롤러와 PHY에 부트로더의 초기화 상태가 남아 있는 경우를 먼저 시험한다. 매체 없는 ARM64 VM에서 패키지의 실제 RAM PID 1과 가상 USB 2.0 ACM으로 결과를 회수했다. 실기 명령은 0회였다.
+
+| 비교 항목 | IYC2 순정 DT 6종 | Linux 6.18 및 y2q 후보 |
+| --- | --- | --- |
+| 컨트롤러 | HCI `0x1d84000`, 크기 `0x3000`, SPI 265, 방향당 2레인. ICE는 별도 `0x1d90000` 영역 | HCI 주소·범위·IRQ·레인 수가 일치한다. 후보는 HCI만 매핑한다. |
+| PHY | `qcom,ufs-phy-qmp-v4`, `0x1d87000`, 크기 `0xe00` | `qcom,sm8250-qmp-ufs-phy`, 같은 시작 주소, 크기 `0x1000`. 앞선 표 대조에서 G4는 공통 116곳 일치·순정 전용 5곳, G3는 공통 22곳의 값이 달랐다. 이번 후보에서는 PHY 노드를 비활성으로 유지한다. |
+| 클록·리셋 | 호스트 클록 9개에 ICE 클록 포함. 호스트 리셋은 GCC 33, PHY 클록은 ref와 aux | ICE를 제외한 호스트 클록 8개의 이름·순서가 같다. 호스트 리셋은 GCC 33, PHY에는 ref·ref_aux·qref가 있다. 후보는 호스트 클록 8개를 요청하며 리셋 펄스나 PHY 설정표를 쓰지 않는다. |
+| 전원 | VCC·VCCQ·VCCQ2 및 PHY·PLL 레일 | 순정과 전달 DT의 공급자 전압 범위가 각각 2.496–3.008 V, 1.2 V, 1.8–1.92 V, 0.88 V, 1.2 V로 일치한다. 이는 레귤레이터 선언값이다. 후보는 호스트 전원 도메인과 세 호스트 레일에 활성 요청을 한다. |
+
+기존 6종 전달 DT와 비교해 바뀐 속성은 HCI 노드의 compatible과 status 두 곳이다. 플랫폼 버스에 실험 전용 드라이버를 등록하는 시점은 PID 1이 해당 빌드와 새 nonce를 담은 ACM 링크 요청을 받아 검증한 뒤다. 커널은 PID 1의 고정 시작 요청을 한 부팅에서 한 번만 소비한다. 런타임 전원·레귤레이터·클록 요청은 하드웨어 상태에 영향을 줄 수 있다. HCI가 꺼져 있거나 큐가 동작 중이거나 이미 장치가 존재하거나 이전 인터럽트가 남았으면 새 링크를 시도하지 않고 상태를 돌려준다. 커널의 블록 계층은 꺼져 있고 SCSI 호스트, 표준 UFS 저장장치 드라이버, ICE 요청 경로는 포함되지 않았다. 원래 IOMMU 선언은 유지한다. 일반 메인라인 드라이버는 링크 성공 뒤 HBA를 운용 상태로 만들고 장치 초기화·검색으로 이어진다. [Linux 6.18 SM8250 DT](https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/qcom/sm8250.dtsi) · [Qualcomm 호스트 드라이버](https://github.com/torvalds/linux/blob/v6.18/drivers/ufs/host/ufs-qcom.c) · [공통 UFS 코어](https://github.com/torvalds/linux/blob/v6.18/drivers/ufs/core/ufshcd.c)
+
+S22+ ML047은 첫 `UIC_ERROR` 표본 `0x004`에서 멈췄다. 실제 링크에 성공한 ML054·ML056은 `0x404`에서 명령 완료, 결과 0과 Device Present를 확인했다. S20+ 후보는 한 번의 `DME_LINK_STARTUP` 이후 폴링한 인터럽트 비트를 누적한다. UIC 오류만 관측되면 정해진 폴링 횟수까지 기다리고, 완료·결과 0·장치 미존재→존재를 모두 확인했을 때 오류 동반 여부를 따로 보고한다. 호스트/장치 오류가 있는 HCS 및 치명 인터럽트는 성공을 배제한다. [S22+ ML047 오류 관측](S22PLUS_MAINLINE_ML047_RUN_2026-11-11.md) · [ML054 첫 링크 성공](S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md) · [ML056 반복](S22PLUS_MAINLINE_ML056_UFS_BOOT_FLOOR_RUN_2026-11-27.md)
+
+| ARM64 호스트 시험 | 실제 ACM 판독 | QEMU UFS 추적 |
+| --- | --- | --- |
+| 저장 매체 없는 QEMU HCI | 74바이트 요청, 113바이트 `linked` 응답. 빌드·nonce 일치, HCS `0x08 → 0x0f`, IS `0x400`, 결과 0 | 0x16 한 번 |
+| 첫 폴링 표본에만 UIC 오류 주입 | 128바이트 `linked-with-uic-error`, 누적 IS `0x404`. 이후 완료·결과·장치 존재는 QEMU 컨트롤러에서 읽었다. | 0x16 한 번 |
+| 가상 컨트롤러 없음 | `no-controller`, 전송 0 | 0건 |
+| y2q 플랫폼 드라이버를 바인딩하고 전원 도메인을 생략 | `power`, HCI 매핑 전 중단 | 0건 |
+| 요청의 빌드 불일치 | PID 1이 거부, 결과 응답 0건 | 0건 |
+
+다섯 경우 모두 UTP doorbell·요청 처리, NOP, QUERY, SCSI 실행 추적은 0건이었다. 별도 레지스터 모델 23조건에서 실제 후보의 전원·클록 분기와 UIC 코드, 호스트 판독기를 함께 시험했다. 6종 DT 인계가 ARM64 VM에서 unflatten을 마쳤고 잘못된 FDT 대조군은 인계를 거부했다. 직전 후보와 173개 initcall 순서 및 커널 설정이 같았다. QEMU 전용 PCI·HCE 활성화 코드와 테스트 릴레이는 배포용 boot에서 제외했다. 실물에서 전원 요청이 완료되는지, HCI·PHY 상태가 남는지, 어느 속도·gear가 가능한지는 아직 확인되지 않았다. [후보 빌더](../../workspace/public/src/mainline/s20plus_y2q_h0/build_ufs_link_h0.py) · [ACM 검증](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_link_h0.py) · [판독기](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs_link_wire.py)
+
+비공개 후보, 원본 ACM·UIC 추적과 DT 대조 결과는 `workspace/private/analysis/s20plus-y2q-ufs-link-h0-20261129/`에 보관했다. 최종 qualification.json의 SHA-256은 `1971787491a8276b9902d96406c69acefaded441fd0da6537ef65bac9a81f5d9`이다. 최종 후보와 근거에 대한 독립 H0 검토는 PASS_GO였고 미해결 차단 사항은 0건이었다. 실기 전송과 승인표 발급은 0회였다.
