@@ -1,7 +1,9 @@
 # S22+ UFS step 4c (H0): read-only native_data mount, report V19, adoption, ML067 preparation
 
-Status: **adopted (v77, `94d1c95725`); capability-12 frozen; ML067 prepared,
-not run.** Host-only, no device action. The operator chose `native_data` as
+Status: **adopted (v77, `94d1c95725`); capability-12 frozen; ML067 run
+2026-11-29, `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`
+([ML067](S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md)).**
+This record itself is host-only. The operator chose `native_data` as
 the 4c target in the approved
 [step-4 design](S22PLUS_MAINLINE_UFS_UPSTREAM_DRIVER_DESIGN_H0_2026-11-28.md)
 (question 4, 2026-11-28). On 2026-11-29 they asked for 4c ("4C 진행하자")

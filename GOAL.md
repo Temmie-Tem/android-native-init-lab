@@ -313,9 +313,16 @@ After the 4b reads, the same worker:
 - hashes six original-root files;
 - proves the release and re-reads the first block unchanged.
 
-Capability-12 is owner-reviewed PASS_GO. ML067 is prepared and awaits a
-single-run approval.
+Capability-12 is owner-reviewed PASS_GO.
 [4c H0](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_MOUNT_4C_H0_2026-11-29.md).
+**ML067 (2026-11-29) closed `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`.**
+- native_data was mounted read-only from the pinned superblock.
+- The six original-root files matched (`6e1d4268…`).
+- The release was proved, and the first block was unchanged.
+- The gate refused 0 SCSI commands.
+
+**Step 4 through 4c is done.** 4d (a writable mount) needs its own contract.
+[ML067](docs/reports/S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md).
 
 ### UFS link series (shared V2 capability, one link attempt each)
 
