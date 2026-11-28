@@ -5399,3 +5399,36 @@ intact, separately keyed GP2 windows may be counted as historical in baseline
 and return scans. They supply no direction proof. Unknown keys, malformed
 windows, orphan signatures and impossible authenticated fields invalidate
 the scan. USB ACM proof keeps its separate authenticated capture condition.
+
+## S20+ upstream GPIO reservation attended trial
+
+On SM-G986N/y2q/y2qksx/G986NKSS8IYC2, the exact reviewed
+`s20plus_g986n_tlmm_reserved_f1.py` owner may prepare one 900-second attended
+ticket for boot-only candidate AP
+`41f4b5f7207a49b67b40931eeb0d698c5974ad2e2d8423cfa943d66204208d59`
+and the original Magisk AP
+`1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Inherit the post-wake GPIO trial's activation, exact health/port/boot binding,
+reviewed boot-only transport, 180-second passive ACM observation, one cued
+physical Download arrival, original restoration, final root health, guard,
+deadlines, journal and no-replay rules. Dispatch requires a fresh exact grant
+and physical attendance through recovery. All previous candidates stay consumed.
+
+Add GPIO 20–23 to the existing 40–43 reservation in the board handed to Linux.
+Preserve driver order. The selected worker may record three additional bits in
+its existing cumulative milestone word for GPIO 19 callback return, GPIO 24
+south CTL pre-read following return of 19, and callback return for that same
+24 after the pre-read. Keep two producer lanes, at most 32 publications each,
+240 distinct bytes in the original window, zero header writes and the 3,160
+byte-store ceiling. The 173 qualified reads exclude both reserved ranges.
+
+Require a clean baseline before any control. Keep the original first-return
+continuity, completed transfers, root health, 2,097,136 input bytes plus one
+sentinel, 120 seconds and empty stderr. Derived stdout is bounded to 8,293
+bytes. Validate anchor and slot position, MAC, sequence, lane and field
+bounds. Both the GPIO and direction predecessors' known, separately keyed
+intact windows may count as historical. Unknown keys, orphan signatures and
+impossible authenticated fields invalidate the scan. Report signed callback
+returns, GPIO events and same-slot wait/outer return evidence across current
+windows. Candidate boot order and reset cause remain unknown. An incomplete
+return observation grants no device retry.

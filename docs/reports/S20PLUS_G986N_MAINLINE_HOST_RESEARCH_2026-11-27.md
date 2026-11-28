@@ -352,3 +352,13 @@ QEMU 모델 변경은 기능 대조용 virt DT에만 적용했다. 배포 후보
 GPIO 19의 방향 콜백이 호출자에게 반환했고, GPIO 20의 제어 레지스터 읽기 직전 표식까지 도달했다. 20번의 읽기 명령 실행·완료나 콜백 반환을 입증하는 표식은 회수되지 않았다. 여러 창에서 후보 시도 순서, 마지막 부팅 또는 리셋 원인을 추정할 수 없다.
 
 04:01:46 KST에 실행기는 `OBSERVED_GPIO_CTL_BEFORE_DIRECTION_CALLBACK_RETURN_ORIGINAL_RETURNED`로 종료했다. 후보와 원본 AP 전송은 각각 1회였고 새 원본 Android 부팅에서 부팅 완료, Magisk 30.7, UID 0 및 SELinux Enforcing을 확인했다. 공유 가드는 해제됐다. 실행기 소스는 `50bf4185a8`이며 비공개 증거는 `workspace/private/runs/s20plus-g986n-tlmm-direction-f1/run-1795891466736328792/`에 있다.
+
+## 11월 29일 지문 SPI 예약을 반영한 GPIO 24 경계 실험
+
+[업스트림 수정 42e56b53a191](https://lists.openwall.net/linux-kernel/2025/10/16/1517)은 삼성 SM8250 공통 DT에서 기존 GPIO 40–43과 함께 지문 센서 SPI용 20–23을 예약한다. 보관된 IYC2 순정 Image의 방향 콜백은 20–23을 검사해 CTL 읽기 전에 -1을 반환한다. [S22+ ML012의 비교 방법](S22PLUS_MAINLINE_ML012_GPIO_RESERVATIONS_H0_2026-10-31.md)을 적용해 y2q의 실제 전달 DT 6종을 직전 후보와 대조했다. 바뀐 속성은 TLMM의 `gpio-reserved-ranges` 한 곳이다. 관련 QUP7 핀 상태 네 개의 활성 소비자는 발견되지 않았다. 커널 설정, 173개 initcall의 순서·레벨 및 외부 삼성 boot DT가 일치했다.
+
+새 후보 AP `41f4b5f7207a49b67b40931eeb0d698c5974ad2e2d8423cfa943d66204208d59`에서 꺼낸 Image로 ARM64 모델의 CTL 읽기 173회와 타일·오프셋을 확인했다. GPIO 19 반환 다음은 24번 south 타일이었다. 선택된 첫 TLMM 작업자의 같은 순회에서 19번 반환, 그 다음 24번 CTL 읽기 직전, 24번 콜백 반환을 기존 진행 슬롯에 누적한다. 이 세 지점의 증거는 뒤의 GPIO 등록 및 콜백 결과와 함께 보존된다. 실기의 리셋 원인은 미확정이다.
+
+QEMU 성공 경로에서는 GPIO 등록과 TLMM 0 반환, 오류 경로에서는 TLMM -517 반환을 확인했다. 첫 `flush_work()`의 배리어 대기 완료와 바깥 반환은 따로 구분됐다. TLMM 비활성 대조의 배리어 유무는 다른 지연 작업의 타이밍에도 의존해 실제 반환 분기를 직접 대조했다. 원복 판독기를 실행한 ARM64 대조 5건은 직전 GPIO 및 방향 후보의 창만 있는 기준 입력, 24번 전후, 대기 완료 및 여러 창의 반환값을 구분했다. 독립 검토에서 9자리 작업자 비트마스크 판독과 과거 필터의 해시 고정을 확인했다. 최종 검토 입력 SHA-256은 `4a7cbbb9a13b3b93cd57b67c4cc97aa44b8725505cc51f6282d3595fc4f2aaf8`이며 미해결 지적은 0건이다.
+
+호스트·활성 검증 통과 후 최초 승인표 준비는 공용 장치 세션 잠금에서 멈췄다. 이 호출은 S20+ 조회·승인표 발급·전송에 도달하지 않았다. 호스트 증거는 비공개 `workspace/private/analysis/s20plus-y2q-tlmm-reserved-h0-20261129/`에 있다.
