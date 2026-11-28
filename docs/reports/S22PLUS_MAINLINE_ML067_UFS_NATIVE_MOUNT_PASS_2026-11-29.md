@@ -58,6 +58,40 @@ reads. ML066 took about 6 s.
 - Run: `workspace/private/outputs/s22plus-ml067-ufs-native-mount-h0-20261129-1/` (task-1, `operator-approval.json`, `operation-0001/io-mainline-evidence/control-intent.json` with the decoded V19 result, `task-1/closed.json`)
 - Capability and candidates: `workspace/private/outputs/s22plus-ufs-native-mount-h0-20261129-1/`
 
+## Repeat preparation (ML068)
+
+**Why a restage was needed.** After ML067, the S20+ commit `6b57c14a02`
+appended an S20+-only paragraph to AGENTS.md. Six S22+ receipts and
+capability-12 pin AGENTS.md, so the S22+ gateway stopped verifying.
+
+**v78 (`8a3d554f29`).** v78 restaged the receipts mechanically:
+- same scopes and path inventories;
+- only AGENTS.md and the receipt-name pins differ.
+
+One Codex round confirmed it (`s22-v78-restage-review-r1`).
+
+**Cutover.** The cutover checker validates the operating checkout's current
+receipts first, and those failed on AGENTS.md alone. With operator approval,
+the cutover therefore ran with an equivalent check:
+- It proved that the only broken pin is AGENTS.md, and that its change is the
+  two S20+ lines.
+- It ran the quiescence, squash-commit and task-closure checks unchanged.
+- For the operating loader-capability check, AGENTS.md alone was resolved to
+  its v77 bytes.
+
+The scripts are retained in `s22plus-ufs-native-mount-h0-20261129-1/cutover-v78/`.
+
+**Capability-13 (`7e34f91c…`).** It re-freezes the same component and
+candidates:
+- `fixed` is unchanged;
+- only the AGENTS.md and two name-constant pins changed.
+
+Owner review was two rounds. Round 1 held only on an evidence delta my prompt
+stated incompletely; round 2 was PASS_GO.
+
+**ML068.** Task `52a24b36…`, candidate b, qualified image `536eaa73…`,
+preceded by ML067.
+
 ## Next
 
 **4d** is a writable mount: the gate would open writes only inside native_data's
