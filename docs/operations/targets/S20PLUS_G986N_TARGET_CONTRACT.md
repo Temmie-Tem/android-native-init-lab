@@ -5436,3 +5436,37 @@ return observation grants no device retry.
 ## S20+ reserved GPIO single incident recovery
 
 Only the [reserved GPIO incident recovery](../S20PLUS_RESERVED_GPIO_ONE_RUN_RECOVERY_2026-11-29.md) may identify the incident Download endpoint and perform the first original boot restoration for the named run. Its exact operator grant, hashes, guard, identification, dispatch, first-return observation and validated closure apply.
+
+## S20+ RAM and live ACM attended trial
+
+For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 the independently reviewed
+`s20plus_g986n_tlmm_live_f1.py` owner may prepare a 900-second attended
+ticket for the RAM/ACM candidate boot-only AP
+`4cde39736a2a422581f1b9f6a3b4d39f2424228e9fc1f5b0a1ef0e1d7dbf37b9`
+and the original Magisk boot-only AP
+`1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Inherit the reservation trial's exact current rooted Android/port/source-boot
+calibration, archive checks, fresh attended grant, exclusive lease, deadlines,
+180-second passive observation, single candidate transfer, cued physical
+Download, one original restoration, first-return continuity and validated
+health closure. Its prior candidate and incident recovery stay consumed.
+
+Preserve both reserved GPIO ranges, driver order, first selected worker, two
+publisher lanes, 240 distinct log bytes and 3,160 byte-store ceiling. RAM
+progress remains available on this boot if the Samsung log anchor fails.
+The fixed PID1 reads the new read-only sysfs status and sends its three-digit
+sample with its build ID following the existing 83-byte banner on ACM. Keep
+the same-port and build-identified read-only descriptor, before/after endpoint
+bracket, 512-byte ceiling and 12-second read within the original observation
+window. A banner alone proves only the PID1 banner. A status requires its
+paired banner and valid complete line in the same bracketed capture.
+
+Retain the clean baseline, proven transfers, same-boot procfs/root checks,
+120-second scan and full 2,097,136 bytes plus one sentinel. Allow at most 256
+derived stdout bytes, with empty stderr. Report unique same-slot GPIO and first
+flush outcomes from authenticated current slots. Discount separately keyed
+historical GP2, DIR3 and RS4 windows. Preserve invalid, torn and absent
+evidence distinctions. Never attribute a returned slot to the USB boot by
+build ID alone. On the owner's fresh physical Download cue the desktop
+launcher presents a popup and sound. These host notices grant no control and
+do not count as observed arrival or extend the physical observation.
