@@ -1,0 +1,54 @@
+--- a/init/y2q-progress.c
++++ b/init/y2q-progress.c
+@@ -181,6 +181,5 @@
+ bool y2q_direction_begin(struct device *dev, struct gpio_chip *chip)
+ {
+-	if (lane() != 1 || direction_claimed || !target(dev) ||
+-	    !smp_load_acquire(&recording))
++	if (lane() != 1 || direction_claimed || !target(dev))
+ 		return false;
+ 	direction_claimed = true;
+@@ -217,4 +216,13 @@
+ 	if (gpio == 24 && saw_boundary)
+ 		boundary_event(Y_24_RETURN_AFTER_19);
++}
++
++/* /init samples these cumulative RAM bits after the first deferred flush. */
++unsigned int y2q_live_status(void)
++{
++	unsigned int gpio = (atomic_read(&tlmm[1]) >> Y_19_RETURN) & 7;
++	unsigned int flush = atomic_read(&progress) & 0xff;
++
++	return (gpio << 8) | flush;
+ }
+ 
+--- a/include/linux/y2q-progress.h
++++ b/include/linux/y2q-progress.h
+@@ -15,4 +15,5 @@
+ 			  unsigned int tile, unsigned int reg);
+ void y2q_direction_return(unsigned int gpio);
++unsigned int y2q_live_status(void);
+ void y2q_direction_end(void);
+ enum y2q_tlmm_event {
+--- a/kernel/ksysfs.c
++++ b/kernel/ksysfs.c
+@@ -9,4 +9,5 @@
+ #include <asm/byteorder.h>
+ #include <linux/kobject.h>
++#include <linux/y2q-progress.h>
+ #include <linux/string.h>
+ #include <linux/sysfs.h>
+@@ -245,5 +246,13 @@
+ EXPORT_SYMBOL_GPL(kernel_kobj);
+ 
++static ssize_t y2q_live_show(struct kobject *kobj, struct kobj_attribute *attr,
++			     char *buf)
++{
++	return sysfs_emit(buf, "%03x\n", y2q_live_status());
++}
++KERNEL_ATTR_RO(y2q_live);
++
+ static struct attribute * kernel_attrs[] = {
++	&y2q_live_attr.attr,
+ 	&fscaps_attr.attr,
+ 	&uevent_seqnum_attr.attr,

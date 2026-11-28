@@ -1,0 +1,20 @@
+--- a/init.c
++++ b/init.c
+@@ -11,4 +11,5 @@
+ 
+ #include "build-id.h"
++#include "live-acm.h"
+ 
+ #define UDC "a600000.usb"
+@@ -100,6 +101,10 @@
+     if (tcsetattr(fd, TCSANOW, &mode) < 0)
+         park("ACM_TERMIOS_FAILED", errno);
++    char message[sizeof(marker) + 48];
++    size_t length = sizeof(marker) - 1;
++    memcpy(message, marker, length);
++    length += live_report(message + length, sizeof(message) - length);
+     for (unsigned int attempt = 0; attempt < 120; ++attempt) {
+-        if (write(fd, marker, sizeof(marker) - 1) == (ssize_t)sizeof(marker) - 1)
++        if (write(fd, message, length) == (ssize_t)length)
+             ++complete_writes;
+         sleep(1);
