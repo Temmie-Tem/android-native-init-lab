@@ -8,7 +8,7 @@ import sys
 import s20plus_g986n_mainline_stage_f1 as stage
 
 SCRIPT = Path(__file__).resolve()
-ACTIVE = False
+ACTIVE = True
 PREVIOUS = SCRIPT.with_name("s20plus_g986n_tlmm_gpio_f1.py")
 PREVIOUS_SHA = "b7fb9f14058a86f9bce49dd21e63e87d59e9abfe35957d2bd58940133c06275a"
 prior = stage.load(PREVIOUS, "_s20_direction_previous", PREVIOUS_SHA)
