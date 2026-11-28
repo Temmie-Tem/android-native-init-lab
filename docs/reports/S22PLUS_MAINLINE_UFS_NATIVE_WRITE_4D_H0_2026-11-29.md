@@ -1,7 +1,9 @@
 # S22+ UFS step 4d (H0): writable native_data mount, report V20, adoption, ML069 preparation
 
-Status: **adopted (v79, `041e6e19af`); capability-14 frozen; ML069 prepared,
-not run.** Host-only, no device action. On 2026-11-29 the operator approved:
+Status: **adopted (v79, `041e6e19af`); capability-14 frozen; ML069 run
+2026-11-29, `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`
+([ML069](S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md)).**
+This record itself is host-only. On 2026-11-29 the operator approved:
 - the 4d scope as proposed;
 - journal replay for native_data's needs-recovery state;
 - booting the native_data Debian as the next feature.

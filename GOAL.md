@@ -331,7 +331,7 @@ Codex rounds.**
 
 Capability-14 is owner-reviewed PASS_GO.
 [4d H0](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_WRITE_4D_H0_2026-11-29.md).
-**ML069 (2026-11-29) closed \`PASS_MAINLINE_UFS_LINK\` / \`ANDROID_CLOSED_HEALTHY\`.**
+**ML069 (2026-11-29) closed `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`.**
 - The journal was replayed and native_data is now clean.
 - Marker sequence 1 was written and read back.
 - 44 window writes went only inside native_data, and 0 SCSI commands were
