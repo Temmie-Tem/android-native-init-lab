@@ -34,6 +34,27 @@ MOUNT = [0, w.NATIVE_START, w.NATIVE_BLOCKS, 0, *words(w.NATIVE_SUPER_SHA256), 1
 PENDING = [P, 0, 0, P] + [0] * 8 + [0, P, P, 0, 0] + [0] * 8 + [P, P]
 
 
+def without_symbol(text, symbol):
+    """The source as compiled with `symbol` undefined (only its own #ifdef/#ifndef blocks are resolved)."""
+    out, stack = [], []
+    for line in text.splitlines(keepends=True):
+        word = line.split()
+        if word[:2] in (["#ifdef", symbol], ["#ifndef", symbol]):
+            stack.append(["mine", word[0] == "#ifndef"])
+            continue
+        if word and word[0] in ("#if", "#ifdef", "#ifndef"):
+            stack.append(["other", True])
+        elif word and word[0] in ("#else", "#elif") and stack and stack[-1][0] == "mine":
+            stack[-1][1] = not stack[-1][1]
+            continue
+        elif word and word[0] == "#endif" and stack:
+            if stack.pop()[0] == "mine":
+                continue
+        if all(keep for _, keep in stack):
+            out.append(line)
+    return "".join(out)
+
+
 def good(**overrides):
     v = BASE + MOUNT
     for index, value in overrides.items():
@@ -71,7 +92,7 @@ class ReportFormat(unittest.TestCase):
 
     def test_observer_header_declares_the_v19_envelope(self):
         header = (LINK / "link-report.h").read_text()
-        block = header[header.index("#ifdef G0Q_NATIVE_MOUNT"):header.index("#elif defined(G0Q_UPSTREAM_HANDOVER)")]
+        block = header[header.index("#elif defined(G0Q_NATIVE_MOUNT)"):header.index("#elif defined(G0Q_UPSTREAM_HANDOVER)")]
         self.assertIn(f"#define G0Q_REPORT_TAG 0x{report_modes.tag(19):08x}U", block)
         self.assertIn(f"#define G0Q_REPORT_FIELDS {report_modes.FIELDS[19]}", block)
         self.assertIn(f"#define G0Q_REPORT_BYTES {report_modes.ENVELOPE[19]}U", block)
@@ -102,12 +123,15 @@ class ReportFormat(unittest.TestCase):
         self.assertEqual(len(re.findall(r'"[^"]+"', files)), w.NATIVE_FILES)
 
     def test_stage_has_no_write_path(self):
-        text = (UP / "g0q_native_mount.h").read_text()
+        text = without_symbol((UP / "g0q_native_mount.h").read_text(), "G0Q_NATIVE_WRITE")
         for banned in ("kernel_write", "vfs_write", "submit_bio", "BLK_OPEN_WRITE", "O_RDWR", "O_WRONLY",
                        "set_disk_ro(disk, false)", "\"rw\""):
             self.assertNotIn(banned, text)
         self.assertIn('vfs_parse_fs_string(fc, "noload", NULL)', text)
-        self.assertIn("fs_context_for_mount(type, SB_RDONLY)", text)
+        self.assertIn("fs_context_for_mount(type, rw ? 0 : SB_RDONLY)", text)
+        self.assertIn("g0q_native_mount(path, false)", text)    # V19 never asks for a read-write mount
+        self.assertNotIn("g0q_native_mount(path, true)", text)
+        self.assertNotIn("g0q_native_remount(", text)
 
     def test_files_digest_from_the_original_root(self):
         tar = ROOT / "workspace/private/outputs/s22plus-debian-bootstrap-h0-20260921-1/rootfs.tar"

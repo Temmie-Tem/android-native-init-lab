@@ -7,7 +7,7 @@ the gated ufshcd core (gate_render + combine_render), ufshcd-pltfrm, ufs-qcom, t
 the stage g0q_handover.c with the embedded upstream overlay. The receipt is the component record that
 candidate qualification binds. Host-only, no device action.
 
-usage: python3 -I handover_build.py [--report-version 18|19] <private output dir>
+usage: python3 -I handover_build.py [--report-version 18|19|20] <private output dir>
 """
 import argparse
 import hashlib
@@ -29,7 +29,7 @@ FLOOR = PRIVATE / "outputs/s22plus-ufs-route-h0-20261127-1/transport-build-floor
 FLOOR_RECORD = PRIVATE / "outputs/s22plus-ufs-route-h0-20261127-1/kernel-floor.json"
 RETAINED = PRIVATE / "outputs/s22plus-mainline-ml028-rc-ssh-cycle-h0-20261105-1/prepare-1/build-1-result.json"
 IMAGE_SHA256 = "5139aab548d194bc078f1cfdcff5f8273eb7613a674c7e6f0ba6ae42d15c42a5"
-VERSIONS = (18, 19)
+VERSIONS = (18, 19, 20)
 STATUS = "BUILT_H0_UPSTREAM_HANDOVER_COMPONENT"
 KS = FLOOR / "kernel-source"
 COPY = {  # unchanged pinned upstream files copied beside the rendered ones
@@ -111,7 +111,9 @@ def build(out, version=18):
         ",\n".join(", ".join(f"0x{x:02x}" for x in blob[n:n + 16]) for n in range(0, len(blob), 16)) + "\n};\n")
     (obj / "Kbuild").write_text("obj-m += g0q_ml030.o\ng0q_ml030-y := " + " ".join(OBJECTS) +
                                 "\nCFLAGS_ufshcd.o += -I$(src)\n" +
-                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_MOUNT\n" if version >= 19 else ""))
+                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_MOUNT\n" if version >= 19 else "") +
+                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_WRITE\n"
+                                 "CFLAGS_ufshcd.o += -DG0Q_NATIVE_WRITE\n" if version >= 20 else ""))
     kbuild = out / "kbuild"
     subprocess.run(["cp", "-a", str(FLOOR / "kernel-build"), str(kbuild)], check=True)
     shutil.copyfile(kbuild / "vmlinux.symvers", kbuild / "Module.symvers")

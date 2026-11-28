@@ -114,7 +114,7 @@ ROUTE_CAPABILITY_SCOPE = 'S22PLUS_LATE_UFS_ROUTE_V1'
 ROUTE_CAPABILITY_POLICY = 'docs/operations/S22PLUS_MAINLINE_UFS_ROUTE_V1.md'
 ROUTE_GUEST_SOURCES = ('workspace/public/src/mainline/s22plus_canary_h0/max77705-usb-route.h',)
 ROUTE_SOURCES = (ROUTE_CAPABILITY_POLICY, *ROUTE_GUEST_SOURCES)
-LOADER_CUE_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_loader_android_timing_v3_cue_v22_review.json'
+LOADER_CUE_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_loader_android_timing_v3_cue_v23_review.json'
 ANDROID_STORAGE_SOURCE = 'workspace/public/src/scripts/revalidation/s22plus_native_android_storage_v1.py'
 # Historical policies do not authorize v2. The common/target boundaries remain
 # pinned, and adoption of the shared policy is separately checked at live use.
@@ -204,6 +204,18 @@ def ufs_native_mount(image):
         return False
     version = read(verify(image['capability']))['fixed']['report_version']
     return type(version) is int and version >= NATIVE_MOUNT_VERSION
+
+
+NATIVE_WRITE_VERSION = 20
+
+
+def ufs_native_write(image):
+    """Metadata only: a storage capability fixing the range-gated read-write mount report (V20, step 4d).
+    Same sources as V19; never a phase 2b write, series step or phase 2c predecessor."""
+    if not ufs_storage(image):
+        return False
+    version = read(verify(image['capability']))['fixed']['report_version']
+    return type(version) is int and version >= NATIVE_WRITE_VERSION
 
 
 def ufs_route(image):

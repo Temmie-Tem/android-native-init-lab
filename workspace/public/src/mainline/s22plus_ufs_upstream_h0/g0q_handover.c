@@ -17,6 +17,8 @@
  *
  * With G0Q_NATIVE_MOUNT (report V19, step 4c) the worker continues after a successful block read:
  * a read-only, journal-free mount of native_data and six fixed file digests (g0q_native_mount.h).
+ * With G0Q_NATIVE_WRITE as well (report V20, step 4d) it then mounts native_data read-write
+ * behind the gate's native_data write window, writes one marker, releases and reads it back.
  */
 #include <crypto/sha2.h>
 #include <linux/blkdev.h>
@@ -39,7 +41,9 @@
 #include <ufs/ufshcd.h>
 #include "overlay-data.h"
 
-#ifdef G0Q_NATIVE_MOUNT
+#ifdef G0Q_NATIVE_WRITE
+#define G0Q_HANDOVER_TAG	0xf0500000U	/* report_modes.tag(20) */
+#elif defined(G0Q_NATIVE_MOUNT)
 #define G0Q_HANDOVER_TAG	0xf0400000U	/* report_modes.tag(19) */
 #else
 #define G0Q_HANDOVER_TAG	0xf0300000U	/* report_modes.tag(18) */
@@ -56,8 +60,15 @@ extern int g0q_ufshcd_core_init(void);
 extern int g0q_qmp_ufs_register(void);
 extern int g0q_ufs_qcom_register(void);
 extern void g0q_gate_snapshot(u32 out[G0Q_GATE_WORDS]);
+#ifdef G0Q_NATIVE_WRITE
+extern void g0q_gate_write_snapshot(u32 out[2]);
+#endif
 
-#ifdef G0Q_NATIVE_MOUNT
+#ifdef G0Q_NATIVE_WRITE
+enum { STEP_NONE, STEP_ADMITTED, STEP_DRIVERS, STEP_OVERLAY, STEP_HBA, STEP_LU0, STEP_GPT, STEP_BLOCK,
+       STEP_PART, STEP_SUPER, STEP_MOUNTED, STEP_FILES, STEP_RELEASED, STEP_RWMOUNT, STEP_WRITTEN,
+       STEP_CLEAN, STEP_DONE };
+#elif defined(G0Q_NATIVE_MOUNT)
 enum { STEP_NONE, STEP_ADMITTED, STEP_DRIVERS, STEP_OVERLAY, STEP_HBA, STEP_LU0, STEP_GPT, STEP_BLOCK,
        STEP_PART, STEP_SUPER, STEP_MOUNTED, STEP_FILES, STEP_DONE };
 #else
@@ -79,9 +90,21 @@ struct g0q_report {
 	u32 part_start, part_blocks, ro, files_count, files_bytes;
 	u8 sb[SHA256_DIGEST_SIZE], files[SHA256_DIGEST_SIZE], sb_after[SHA256_DIGEST_SIZE];
 #endif
+#ifdef G0Q_NATIVE_WRITE
+	int prev_rc, rw_mount_rc, write_rc, rw_release_rc, clean_rc, verify_rc, verify_release_rc;
+	u32 prev_seq, new_seq, incompat2, state2;
+	u8 prev[SHA256_DIGEST_SIZE], new[SHA256_DIGEST_SIZE], sb2[SHA256_DIGEST_SIZE];
+#endif
 };
 
-#ifdef G0Q_NATIVE_MOUNT
+#ifdef G0Q_NATIVE_WRITE
+#define G0Q_REPORT_INIT { .rc = -EINPROGRESS, .hba_state = -1, .gpt_rc = -EINPROGRESS, \
+			  .block_rc = -EINPROGRESS, .part_rc = -EINPROGRESS, .sb_rc = -EINPROGRESS, \
+			  .mount_rc = -EINPROGRESS, .files_rc = -EINPROGRESS, .umount_rc = -EINPROGRESS, \
+			  .sb_after_rc = -EINPROGRESS, .prev_rc = -EINPROGRESS, .rw_mount_rc = -EINPROGRESS, \
+			  .write_rc = -EINPROGRESS, .rw_release_rc = -EINPROGRESS, .clean_rc = -EINPROGRESS, \
+			  .verify_rc = -EINPROGRESS, .verify_release_rc = -EINPROGRESS }
+#elif defined(G0Q_NATIVE_MOUNT)
 #define G0Q_REPORT_INIT { .rc = -EINPROGRESS, .hba_state = -1, .gpt_rc = -EINPROGRESS, \
 			  .block_rc = -EINPROGRESS, .part_rc = -EINPROGRESS, .sb_rc = -EINPROGRESS, \
 			  .mount_rc = -EINPROGRESS, .files_rc = -EINPROGRESS, .umount_rc = -EINPROGRESS, \
@@ -137,6 +160,25 @@ static int report(char *buf, const struct kernel_param *kp)
 	for (i = 0; i < 8; i++)
 		n += scnprintf(buf + n, PAGE_SIZE - n, " %u", get_unaligned_be32(r.files + 4 * i));
 	n += scnprintf(buf + n, PAGE_SIZE - n, " %d %d", r.umount_rc, r.sb_after_rc);
+#endif
+#ifdef G0Q_NATIVE_WRITE
+	{
+		u32 writes[2];
+
+		g0q_gate_write_snapshot(writes);	/* live, like the gate words */
+		n += scnprintf(buf + n, PAGE_SIZE - n, " %d %u", r.prev_rc, r.prev_seq);
+		for (i = 0; i < 8; i++)
+			n += scnprintf(buf + n, PAGE_SIZE - n, " %u", get_unaligned_be32(r.prev + 4 * i));
+		n += scnprintf(buf + n, PAGE_SIZE - n, " %d %d %u", r.rw_mount_rc, r.write_rc, r.new_seq);
+		for (i = 0; i < 8; i++)
+			n += scnprintf(buf + n, PAGE_SIZE - n, " %u", get_unaligned_be32(r.new + 4 * i));
+		n += scnprintf(buf + n, PAGE_SIZE - n, " %d %d %u %u", r.rw_release_rc, r.clean_rc, r.incompat2,
+			       r.state2);
+		for (i = 0; i < 8; i++)
+			n += scnprintf(buf + n, PAGE_SIZE - n, " %u", get_unaligned_be32(r.sb2 + 4 * i));
+		n += scnprintf(buf + n, PAGE_SIZE - n, " %d %d %u %u", r.verify_rc, r.verify_release_rc,
+			       writes[0], writes[1]);
+	}
 #endif
 	return n + scnprintf(buf + n, PAGE_SIZE - n, "\n");
 }
@@ -393,7 +435,9 @@ static int __init start(void)
 
 module_init(start);
 MODULE_LICENSE("GPL");
-#ifdef G0Q_NATIVE_MOUNT
+#ifdef G0Q_NATIVE_WRITE
+MODULE_DESCRIPTION("g0q step-4d upstream UFS handover and range-gated writable native_data mount");
+#elif defined(G0Q_NATIVE_MOUNT)
 MODULE_DESCRIPTION("g0q step-4c upstream UFS handover and read-only native_data mount (write-gated)");
 #else
 MODULE_DESCRIPTION("g0q step-4b upstream UFS handover (read-only, write-gated)");

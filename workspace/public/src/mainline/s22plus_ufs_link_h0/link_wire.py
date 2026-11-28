@@ -51,6 +51,7 @@ STORAGE_RESPONSE = report_modes.FIRST['storage_response']
 STORAGE_WRITE = report_modes.FIRST['storage_write']
 UPSTREAM_HANDOVER = report_modes.FIRST['upstream_handover']
 NATIVE_MOUNT = report_modes.FIRST['native_mount']
+NATIVE_WRITE = report_modes.FIRST['native_write']
 CFG1, ORDERED_SELECTION, LINK_IRQ, UPSTREAM_LINK = (report_modes.FIRST[k] for k in
     ('cfg1_diagnostics', 'cfg1_ordered_selection', 'link_irq_diagnostics', 'upstream_link'))
 # UIC error-code registers 0x38..0x48 (ufshci.h). PA/DL are reported raw;
@@ -886,9 +887,14 @@ NATIVE_SUPER_SHA256 = '8148160723b3bbfeecf083527e3af74dc7f79efcee864cee38bdcf62a
 NATIVE_FILES_SHA256 = '6e1d4268a61daba284ec8787e47fb5430ee26caf7d99c86cd66b28d2dd267b49'
 NATIVE_FILES, NATIVE_FILES_BYTES, NATIVE_FILE_MAX = 6, 3594691, 4 << 20
 ESTALE, ENXIO, EROFS, EXDEV = 116, 6, 30, 18
+# ---- V20: the read-write phase (roadmap step 4d), 37 more fields ----
+WRITE_STEPS = NATIVE_STEPS[:12] + ('RELEASED', 'RWMOUNT', 'WRITTEN', 'CLEAN', 'DONE')
+ENOENT, EBADMSG, EUCLEAN, EBUSY, ENODATA, ENOTDIR = 2, 74, 117, 16, 61, 20
+WRITABLE_PREV = (0, -ENOENT, -ENODATA)          # valid, absent, empty (an interrupted create)
+NATIVE_CLEAN_INCOMPAT = 0x2c2                   # no journal recovery needed
 
 
-def native_mount(v, step, rc, timeout, gpt):
+def native_mount(v, step, rc, timeout, gpt, write=False, prev_rc=None):
     """V19 fields 69-95 (g0q_native_mount.h). Each publish is a step snapshot; a frozen report keeps the
     last one (rc -ETIMEDOUT, later fields still pending). A finished worker reports its first failure."""
     P = -EINPROGRESS
@@ -911,8 +917,9 @@ def native_mount(v, step, rc, timeout, gpt):
           (part_rc in (0, -ENXIO) or part_start == part_blocks == 0), 'V19 partition')
     check(step != 7 or final(7, part_rc) or frozen_at(7, part_rc, sb_rc), 'V19 partition failure')
     # Superblock: read directly, the pinned block or -ESTALE; then the disk read-only (-EROFS if not).
+    # V19 pins one block; V20 admits the filesystem by structure, so any digest can pass.
     check((sb_rc in (0, -ESTALE)) == any(sb_words) and
-          (sb_rc not in (0, -ESTALE) or (sb_rc == 0) == (_words_digest(sb_words) == NATIVE_SUPER_SHA256)),
+          (write or sb_rc not in (0, -ESTALE) or (sb_rc == 0) == (_words_digest(sb_words) == NATIVE_SUPER_SHA256)),
           'V19 superblock read')
     check(step >= 8 or (sb_rc == P and not ro), 'V19 superblock before the partition')
     check((ro == 1) == (step >= 9) and (step < 9 or sb_rc == 0), 'V19 read-only disk')
@@ -923,10 +930,16 @@ def native_mount(v, step, rc, timeout, gpt):
     check((mount_rc == 0) == (step >= 10), 'V19 mount')
     check(step != 9 or final(9, mount_rc) or frozen_at(9, mount_rc, files_rc), 'V19 mount failure')
     # Files: the fixed list in order; the digest exists only for the complete list.
-    check((files_rc == 0) == (files_count == NATIVE_FILES) == any(files_words) == (step >= 11) and
+    # V20 also refuses, before any write, a complete list whose digest or size is not the pinned one.
+    unpinned = (write and files_rc == -ESTALE and files_count == NATIVE_FILES and any(files_words) and
+                (_words_digest(files_words), files_bytes) != (NATIVE_FILES_SHA256, NATIVE_FILES_BYTES))
+    check((unpinned or (files_rc == 0) == (files_count == NATIVE_FILES) == any(files_words)) and
+          (files_rc == 0) == (step >= 11) and
           (step >= 10 or (files_rc == P and not files_count and not files_bytes)) and
           (files_count or not files_bytes) and
-          (files_rc != P or (not files_count and not files_bytes)), 'V19 files')
+          (files_rc != P or (not files_count and not files_bytes)) and
+          (not write or files_rc != 0 or (_words_digest(files_words), files_bytes) ==
+           (NATIVE_FILES_SHA256, NATIVE_FILES_BYTES)), 'V19 files')
     check(step != 10 or final(10, files_rc) or frozen_at(10, files_rc, umount_rc), 'V19 file failure')
     # Release: attempted after the files or after a mismatched mount; then the superblock re-read.
     released_attempt = step >= 10 or (step == 9 and mount_rc == -EXDEV)
@@ -940,16 +953,87 @@ def native_mount(v, step, rc, timeout, gpt):
     exdev = step == 9 and mount_rc == -EXDEV
     check(not (exdev or (step == 10 and files_rc not in (0, P))) or umount_rc != P, 'V19 release not reported')
     check(umount_rc != 0 or (sb_after_rc == P) == exdev, 'V19 superblock re-read')
+    # V20: a bad previous marker (read inside the mount) is the result even when the release follows.
+    bad_prev = write and prev_rc not in (P, *WRITABLE_PREV) and rc == prev_rc and umount_rc != P
+    # The marker is read right after the FILES publish: only that snapshot shows it pending; a bad one is
+    # the result even when the release then fails.
+    check(not write or step != 11 or prev_rc != P or frozen_at(11, umount_rc), 'V20 marker read not reported')
+    # The marker result is published only with the worker's result, after the release was attempted.
+    check(not write or prev_rc == P or umount_rc != P, 'V20 marker result before the release')
+    check(not write or prev_rc in (P, *WRITABLE_PREV) or rc == prev_rc, 'V20 marker failure masked')
     check(step != 11 or (umount_rc not in (0, P) and rc == umount_rc) or
-          (umount_rc == 0 and sb_after_rc not in (0, P) and rc == sb_after_rc) or frozen_at(11, umount_rc),
-          'V19 release failure')
-    check(step != 12 or umount_rc == sb_after_rc == 0, 'V19 release')
+          (umount_rc == 0 and sb_after_rc not in (0, P) and rc == sb_after_rc) or bad_prev or
+          frozen_at(11, umount_rc), 'V19 release failure')
+    check(step < 12 or umount_rc == sb_after_rc == 0, 'V19 release')
     return dict(native=dict(
         partition_errno=-part_rc, partition=dict(start=part_start, blocks=part_blocks),
         superblock_errno=-sb_rc, superblock_sha256=_words_digest(sb_words) if any(sb_words) else None,
         disk_read_only=bool(ro), mount_errno=-mount_rc, files_errno=-files_rc, files=files_count,
         files_bytes=files_bytes, files_sha256=_words_digest(files_words) if any(files_words) else None,
         release_errno=-umount_rc, superblock_after_errno=-sb_after_rc))
+
+
+def native_write(v, step, rc, timeout):
+    """V20 fields 96-132 (g0q_native_mount.h, G0Q_NATIVE_WRITE). Snapshots as in V19."""
+    P = -EINPROGRESS
+    prev_rc, prev_seq, prev_words = v[0], v[1], v[2:10]
+    rw_mount_rc, write_rc, new_seq, new_words = v[10], v[11], v[12], v[13:21]
+    rw_release_rc, clean_rc, incompat2, state2, sb2_words = v[21], v[22], v[23], v[24], v[25:33]
+    verify_rc, verify_release_rc, writes, blocks = v[33:37]
+    frozen_at = lambda s, *pending: step == s and timeout and all(x == P for x in pending)
+    final = lambda s, x: step == s and x not in (0, P) and rc == x
+    # Previous marker: read in the read-only mount after the files (published with the next step or
+    # the worker's result); absent is -ENOENT; only a readable one carries a digest and sequence.
+    check(step >= 11 or prev_rc == P, 'V20 marker read before the files')
+    check((prev_rc == 0) == any(prev_words) and (prev_rc == 0 or prev_seq == 0) and prev_seq <= 0xfffffffd,
+          'V20 previous marker')
+    check(step < 12 or prev_rc in WRITABLE_PREV, 'V20 write after a bad marker')
+    # Window writes exist only from the read-write phase on (counted together with their blocks); a
+    # read-write ext4 mount writes its superblock before the RWMOUNT publish.
+    check((step >= 12 or writes == 0) and (writes == 0) == (blocks == 0) and blocks >= writes and
+          (step < 13 or writes >= 1), 'V20 write window')
+    # Read-write mount (journal replay included); -ESTALE/-EXDEV as in V19.
+    check(step >= 12 or rw_mount_rc == P, 'V20 read-write mount before the release')
+    check((rw_mount_rc == 0) == (step >= 13), 'V20 read-write mount')
+    check(step != 12 or final(12, rw_mount_rc) or frozen_at(12, rw_mount_rc), 'V20 read-write mount failure')
+    # Marker write: sequence = previous + 1 (1 without one); the digest exists only once written.
+    check(step >= 13 or write_rc == P, 'V20 write before the mount')
+    check((write_rc == 0) == (step >= 14) == any(new_words) and
+          new_seq == ((prev_seq + 1 if prev_rc == 0 else 1) if write_rc == 0 else 0), 'V20 marker write')
+    check(step != 13 or final(13, write_rc) or frozen_at(13, write_rc, rw_release_rc), 'V20 marker write failure')
+    # Release of the read-write mount: attempted whenever a mount came back; -EBUSY is retried.
+    # A finished worker reports the release exactly when a mount came back; the RWMOUNT and WRITTEN
+    # snapshots show it pending.
+    attempted = ((step == 12 and rw_mount_rc == -EXDEV) or (step == 13 and write_rc not in (0, P)) or
+                 (step == 14 and not frozen_at(14, rw_release_rc)) or step >= 15)
+    check(attempted == (rw_release_rc != P), 'V20 release reported')
+    check(rw_release_rc != -EBUSY, 'V20 release result')
+    # Clean superblock: read through the claim exactly after a proved release of a matching mount.
+    check((rw_release_rc == 0 and rw_mount_rc == 0) == (clean_rc != P), 'V20 superblock read')
+    check((clean_rc in (0, -EUCLEAN)) == any(sb2_words) and state2 < 1 << 16 and
+          (clean_rc in (0, -EUCLEAN) or incompat2 == state2 == 0) and
+          (clean_rc != 0 or (incompat2 == NATIVE_CLEAN_INCOMPAT and state2 == 1)), 'V20 clean superblock')
+    check((clean_rc == 0 and write_rc == 0 and rw_release_rc == 0) == (step >= 15), 'V20 clean')
+    check(step != 14 or (rw_release_rc not in (0, P) and rc == rw_release_rc) or
+          (clean_rc not in (0, P) and rc == clean_rc) or frozen_at(14, rw_release_rc), 'V20 release or clean failure')
+    # Read-back through a fresh read-only mount, then its release.
+    check(step >= 15 or verify_rc == verify_release_rc == P, 'V20 read-back before the clean superblock')
+    check((verify_rc == verify_release_rc == 0) == (step >= 16), 'V20 read-back')
+    check(verify_rc != P or verify_release_rc == P, 'V20 read-back release without a mount')
+    check(verify_rc != 0 or verify_release_rc != P, 'V20 read-back release not reported')
+    check(verify_release_rc != -EBUSY, 'V20 read-back release result')
+    check(step != 15 or (verify_rc not in (0, P) and rc == verify_rc) or
+          (verify_rc == 0 and verify_release_rc not in (0, P) and rc == verify_release_rc) or
+          frozen_at(15, verify_rc), 'V20 read-back failure')
+    return dict(write=dict(
+        previous_errno=-prev_rc, previous_sequence=prev_seq,
+        previous_sha256=_words_digest(prev_words) if any(prev_words) else None,
+        rw_mount_errno=-rw_mount_rc, write_errno=-write_rc, sequence=new_seq,
+        marker_sha256=_words_digest(new_words) if any(new_words) else None,
+        release_errno=-rw_release_rc, clean_errno=-clean_rc, incompat=incompat2, state=state2,
+        superblock_sha256=_words_digest(sb2_words) if any(sb2_words) else None,
+        verify_errno=-verify_rc, verify_release_errno=-verify_release_rc,
+        window_writes=writes, window_blocks=blocks))
 
 
 def upstream_handover(values, version=UPSTREAM_HANDOVER):
@@ -959,12 +1043,14 @@ def upstream_handover(values, version=UPSTREAM_HANDOVER):
     Producer (g0q_handover.c): a worker publishes at each step; the module init freezes the report at the
     150 s budget (rc -ETIMEDOUT at whatever step was published). Pre-admission refusals are load errors.
     """
-    check(version in (UPSTREAM_HANDOVER, NATIVE_MOUNT) and len(values) == REPORT_FIELDS[version],
+    check(version in (UPSTREAM_HANDOVER, NATIVE_MOUNT, NATIVE_WRITE) and len(values) == REPORT_FIELDS[version],
           f'V{version} field count')
     mount = version >= NATIVE_MOUNT
-    steps = NATIVE_STEPS if mount else HANDOVER_STEPS
+    write = version >= NATIVE_WRITE
+    steps = WRITE_STEPS if write else NATIVE_STEPS if mount else HANDOVER_STEPS
     done = len(steps) - 1
-    signed = (0, 5, 6, 7, 8, 26, 35) + ((69, 72, 82, 83, 94, 95) if mount else ())
+    signed = (0, 5, 6, 7, 8, 26, 35) + ((69, 72, 82, 83, 94, 95) if mount else ()) + \
+        ((96, 106, 107, 117, 118, 129, 130) if write else ())
     check(all(-4095 <= values[i] <= 0 for i in signed) and -1 <= values[9] < len(HANDOVER_HBA_STATES) and
           all(0 <= v < 1 << 32 for i, v in enumerate(values) if i not in signed + (9,)), 'V18 field range')
     rc, step, tag_value, start_ms, settle_ms, core, phy, qcom, overlay, hba_state = values[:10]
@@ -1028,10 +1114,14 @@ def upstream_handover(values, version=UPSTREAM_HANDOVER):
     # V19: both reads successful continue to the mount (step BLOCK); a GPT failure stops at LU0 even
     # when the block read that still follows it succeeds.
     check(not mount or (step >= 7) == (gpt_rc == 0 and block_rc == 0), 'V19 block read')
-    extra = native_mount(values[69:96], step, rc, timeout, gpt) if mount else {}
+    extra = native_mount(values[69:96], step, rc, timeout, gpt, write=write,
+                         prev_rc=values[96] if write else None) if mount else {}
+    if write:
+        extra.update(native_write(values[96:133], step, rc, timeout))
     return dict(
         extra,
-        report='V19_NATIVE_MOUNT' if mount else 'V18_UPSTREAM_HANDOVER', operation_errno=-rc, step=steps[step],
+        report='V20_NATIVE_WRITE' if write else 'V19_NATIVE_MOUNT' if mount else 'V18_UPSTREAM_HANDOVER',
+        operation_errno=-rc, step=steps[step],
         timed_out=timeout,
         start_ms=start_ms, settle_ms=settle_ms,
         registration=dict(core_errno=-core, phy_errno=-phy, qcom_errno=-qcom), overlay_errno=-overlay,
@@ -1061,8 +1151,18 @@ def upstream_completed(facts):
     if 'native' not in facts:
         return done
     n = facts['native']
-    return (done and n['partition'] == dict(start=NATIVE_START, blocks=NATIVE_BLOCKS) and
-            n['superblock_sha256'] == NATIVE_SUPER_SHA256 and n['disk_read_only'] and n['mount_errno'] == 0 and
+    if 'write' in facts:
+        w = facts['write']
+        written = (w['previous_errno'] in (0, ENOENT, ENODATA) and w['rw_mount_errno'] == w['write_errno'] == 0 and
+                   w['sequence'] == (w['previous_sequence'] + 1 if w['previous_errno'] == 0 else 1) and
+                   w['release_errno'] == w['clean_errno'] == 0 and w['incompat'] == NATIVE_CLEAN_INCOMPAT and
+                   w['state'] == 1 and w['verify_errno'] == w['verify_release_errno'] == 0 and
+                   w['window_writes'] > 0)
+        sb_ok = n['superblock_errno'] == 0
+    else:
+        written, sb_ok = True, n['superblock_sha256'] == NATIVE_SUPER_SHA256
+    return (done and written and sb_ok and n['partition'] == dict(start=NATIVE_START, blocks=NATIVE_BLOCKS) and
+            n['disk_read_only'] and n['mount_errno'] == 0 and
             n['files'] == NATIVE_FILES and n['files_bytes'] == NATIVE_FILES_BYTES and
             n['files_sha256'] == NATIVE_FILES_SHA256 and n['release_errno'] == n['superblock_after_errno'] == 0
             and facts['gate']['scsi_refused'] == 0)

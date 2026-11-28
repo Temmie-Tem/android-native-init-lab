@@ -212,21 +212,23 @@ The v77 set adds the read-only native_data mount on that stack (step 4c,
 report V19). It changes nothing in this scope.
 The v78 set only restages the receipts after an S20+-only paragraph was
 added to AGENTS.md. It changes nothing in this scope.
+The v79 set adds the writable native_data mount (step 4d, report V20). It
+changes nothing in this scope.
 The branch selects six pending records under
 `workspace/public/src/device-action/bindings/`:
-- `s22plus_approved_terminal_persistent_v78_review.json`
-- `s22plus_loader_android_timing_v3_cue_v22_review.json`
-- `s22plus_mainline_scm_ordinary_cue_v23_review.json`
-- `s22plus_mainline_max77705_usb_v21_review.json`
-- `s22plus_mainline_max77705_route_v19_review.json`
-- `s22plus_mainline_max77705_route_timer_v18_review.json`
+- `s22plus_approved_terminal_persistent_v79_review.json`
+- `s22plus_loader_android_timing_v3_cue_v23_review.json`
+- `s22plus_mainline_scm_ordinary_cue_v24_review.json`
+- `s22plus_mainline_max77705_usb_v22_review.json`
+- `s22plus_mainline_max77705_route_v20_review.json`
+- `s22plus_mainline_max77705_route_timer_v19_review.json`
 
 After independent review of the exact bytes, publish in one squash on the
 operating HEAD:
 - the scope;
 - all six `PASS_GO` records;
 - the task selectors;
-- the gateway selector pin for the approved v72 receipt.
+- the gateway selector pin for the approved receipt of the current set.
 
 Keep the published receipts and task evidence. Then follow the
 [shared cutover procedure](../reports/S22PLUS_MAINLINE_ORDINARY_CUE_H0_2026-11-22.md#integration-hold-and-atomic-adoption),

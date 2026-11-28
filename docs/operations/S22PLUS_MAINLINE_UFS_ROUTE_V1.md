@@ -566,6 +566,103 @@ Everything in the V18 section applies; this section states the additions.
   the receipt's rendered digests.
 - **No write lane.** As V18.
 
+## Writable native_data mount (report V20, step 4d)
+
+On 2026-11-29 the operator approved the 4d scope and journal replay, and
+chose booting the native_data Debian as the next feature. V20 is the V19
+composite built with `G0Q_NATIVE_WRITE` (`handover_build.py --report-version
+20`). That define also goes into `ufshcd.o`, where it compiles the gate's
+write window. The V18 and V19 builds are byte-identical to the adopted
+modules. Everything in the V19 section applies; this section states the
+differences.
+
+- **Gate window.** `g0q_gate_native_write` allows WRITE(10)/WRITE(16) to LU 0
+  only when the whole extent `[lba, lba + len)` lies inside native_data
+  (LBA 12,115,456 through 62,305,023) and the length is non-zero, and only
+  while `g0q_gate_write_window(1)` is in force. Allowed window writes and
+  their blocks are counted together under the gate lock. The window has its
+  own expiry, one second before the budget end, which `g0q_gate_scsi` checks
+  on every command at admission, so a stalled worker cannot keep the window
+  open. The window bounds admission, not arrival: an admitted write may
+  reach the device later, for example after a preemption, and it is still
+  inside native_data. A host fixture checks the
+  boundaries, the LUN, a zero length, wrap-around, short CDBs, and that
+  WRITE AND VERIFY and WRITE SAME are never window writes.
+- **Admission.** The first block must hold the native_data filesystem:
+  - magic;
+  - UUID `ccb7f5c4…`;
+  - compat `0x2c`, ro_compat `0x46b`, incompat `0x2c2` or `0x2c6`;
+  - 50,189,568 blocks of 4 KiB;
+  - no orphans, state 1;
+  - the internal journal: inode 8, no journal device, zero journal UUID;
+  - default mount options `0x0c` and no stored mount-option string.
+
+  The six files must also match `6e1d4268…` and 3,594,691 bytes in the
+  guest (`-ESTALE`), before anything is written.
+
+  A later run therefore still admits the filesystem after the first one
+  wrote it. The read-only phase's re-read must equal the block admitted.
+- **Previous marker.** After the six files, `var/lib/g0q-mainline-4d` is
+  read beneath the mount. It may be:
+  - absent (`-ENOENT`); `var/lib` itself must exist (`-ENOTDIR` otherwise);
+  - empty (`-ENODATA`), left by an interrupted create;
+  - a 64-byte regular file with one link, starting with `G0Q4D001`, with a
+    sequence of at most `0xfffffffd`; the read-back accepts the next value,
+    `0xfffffffe`.
+
+  Anything else (`-EBADMSG`) stops the run before any write.
+- **Write phase**, after the proved read-only release:
+  1. The window is opened, `set_disk_ro(false)` applied, and the name
+     re-checked.
+  2. ext4 is mounted read-write with `nodiscard` and `noinit_itable`; the
+     journal is replayed here.
+  3. The marker is written: `G0Q4D001`, the sequence as little-endian u64,
+     16 random bytes and the previous marker's digest. After the replay,
+     the entry must still match what the read-only phase saw (`-ESTALE`).
+     The parent is resolved beneath the mount. The file is then overwritten
+     in place (`O_WRONLY | O_NOFOLLOW`, no truncation), or created with
+     `O_CREAT | O_EXCL`, and must be regular with one link. It is written
+     and fsynced; the budget is checked before the open, the write and the
+     fsync.
+  4. The mount is dropped and the release proved; only then are the window
+     closed and the disk marked read-only. If the release is not proved
+     before the budget ends, the window closes anyway: a later write is
+     refused, and the journal recovers on the next mount. Claims are given
+     back with `bdev_fput`, so the next mount never meets the stage's own
+     deferred claim.
+  5. The first block is re-read: incompat must be `0x2c2` and the state
+     clean.
+  6. A read-only remount reads the marker back and compares its digest;
+     that mount's release is proved too.
+- **Report V20.** 133 fields in a 2048-byte envelope, tag `0xf0500000`.
+  Steps continue after FILES: RELEASED, RWMOUNT, WRITTEN, CLEAN, DONE. The
+  37 new fields are:
+  - the previous-marker result, sequence and digest;
+  - the read-write mount and write results, the new sequence and digest;
+  - the release and clean results, the incompat and state words, and the
+    digest of the clean block;
+  - the read-back and its release;
+  - the window writes and blocks, sampled live.
+- **Host.** `link_wire.native_write` checks every producer invariant. A run
+  completes with:
+  - the V19 conditions, with any admitted first block;
+  - a previous marker that is absent or valid;
+  - the sequence equal to the previous one plus 1;
+  - a clean first block;
+  - the read-back and both releases;
+  - at least one window write;
+  - no refused SCSI command.
+
+  Persistence is the chain: a later run's previous digest must equal this
+  run's written digest. The run report checks it; the decoder does not.
+- **Imports.** V19's plus `file_open_root`, `get_random_bytes`,
+  `kernel_write`, `vfs_fsync`, `bdev_fput` and `memchr_inv`.
+- **Orphans.** ext4 processes any orphan list the replay restores as part of
+  the mount's recovery. This is within the approved replay.
+- **No write lane.** A V20 image is never a phase 2b write, a series step or
+  a phase 2c predecessor (`task_v1.ufs_native_write`, separate from
+  `ufs_write`).
+
 ## Evidence and claims
 
 A completed run can claim:

@@ -962,6 +962,55 @@ permission to perform host-only work.
    LU, execution of any file from the filesystem, a caller-selected path,
    or series approval for version 19. The version-18 recovery, stall,
    return and no-replay rules apply unchanged.
+   Writable mount (step 4d): the operator approved on 2026-11-29 a
+   read-write mount of native_data on that same stack, with the journal
+   replayed ("Approve as proposed", "Replay the journal"). Only an exact
+   floor capability with module report version 20 may use it. Version 20 is
+   the version-19 module under all of its bounds, except that the first
+   block is admitted by structure instead of one pinned block: magic, UUID,
+   features, block count, no orphans, a valid error-free state, the internal
+   journal (inode 8, no journal device or UUID), the retained default mount
+   options and no stored mount-option string; journal recovery may be needed
+   or not. The six original-root files must match their pinned digest and
+   size before anything is written, and the read-only phase also reads the
+   previous marker. After the proved read-only release, the stage opens the
+   gate's write window and clears the disk's read-only flag. The window is
+   defined at the gate's admission point and carries its own expiry, one
+   second before the budget ends, which the gate enforces itself. A write
+   it admitted may still reach the device after the expiry or the budget
+   (for example when the submitting thread is preempted); it is still a
+   write inside native_data that the window admitted. Inside the window the gate also allows WRITE(10)
+   and WRITE(16) to LU 0 whose whole extent lies inside native_data (LBAs
+   12,115,456–62,305,023); every other refusal is unchanged, including
+   UNMAP, WRITE SAME and every write outside that range. ext4 is then
+   mounted read-write in the kernel (nodiscard, noinit_itable,
+   errors=remount-ro, nodev, nosuid, noexec, attached to no namespace); a
+   filesystem that needs recovery has its journal replayed by that mount,
+   including ext4's own processing of any orphan list the replay restores.
+   The marker entry `var/lib/g0q-mainline-4d` may be absent, empty (a
+   create that was interrupted), or a 64-byte regular file with a single
+   link and a sequence of at most 0xfffffffd; after the replay it must
+   still be what the read-only phase saw.
+   The stage writes its 64 bytes (magic, sequence one above the previous
+   marker's, 16 random bytes and the previous marker's digest) in place,
+   or into an exclusively created file, without truncation, and fsyncs it.
+   It then drops the mount, proves the release, and only then closes the
+   window and marks the disk read-only again. The first block must then
+   show a clean filesystem with no recovery needed. A fresh read-only mount must read back the bytes
+   written. An unreadable or foreign marker, a non-regular entry, or a
+   failed step stops the write phase. The run completes only with the
+   version-19 conditions (any admitted first block), the clean first block,
+   the read-back, the proved releases, at least one window write and no
+   refused SCSI command.
+   Not delegated: any write outside native_data or outside the window,
+   fsck or repair beyond ext4's own journal replay and mount, any other
+   file write, a userspace-visible mount, execution of any file from the
+   filesystem, or series approval for version 20. The version-18 recovery,
+   stall, return and no-replay rules apply unchanged; a restart that
+   interrupts the read-write mount leaves recovery to ext4's journal on
+   the next mount. If the release cannot be proved before the budget
+   ends, the window is closed anyway: a later write from that mount is
+   refused, and the journal recovers the filesystem on the next mount.
    One narrow S20+ classic-fastboot census exception may be activated only by
    the exact S20+ target contract. It permits the SHA-pinned official Google
    `fastboot` tool to send exactly four fixed read-only requests, in this order:

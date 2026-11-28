@@ -11,6 +11,9 @@
  *     BSG/RPMB UPIU), inspected after composition, just before execution.
  * Phase 4b/4c policy: SCSI reads and status only, START STOP UNIT only to the
  * UFS device W-LU, SYNCHRONIZE CACHE; NOP OUT; query reads and set fDeviceInit.
+ * Phase 4d (G0Q_NATIVE_WRITE, report V20) adds one exception: WRITE(10)/WRITE(16)
+ * to LU 0, entirely inside native_data (GPT entry 41), only while the stage holds
+ * the write window open. Every other refusal is unchanged.
  */
 #ifndef G0Q_UFS_GATE_H
 #define G0Q_UFS_GATE_H
@@ -48,6 +51,40 @@ static inline int g0q_gate_scsi_allowed(const unsigned char *cdb, unsigned int c
 	}
 }
 
+#define G0Q_GATE_NATIVE_FIRST	12115456ULL	/* native_data, 4096-byte LU 0 LBAs, inclusive */
+#define G0Q_GATE_NATIVE_LAST	62305023ULL
+
+/* Step 4d: WRITE(10)/WRITE(16) to LU 0 whose whole extent lies inside native_data. Pure (fixture-checked). */
+static inline int g0q_gate_native_write(const unsigned char *cdb, unsigned int cdb_len, unsigned char upiu_lun)
+{
+	unsigned long long lba, len;
+
+	if (upiu_lun != 0)
+		return 0;
+	if (cdb[0] == 0x2a && cdb_len >= 10) {		/* WRITE(10) */
+		lba = ((unsigned long long)cdb[2] << 24) | ((unsigned long long)cdb[3] << 16) |
+		      ((unsigned long long)cdb[4] << 8) | cdb[5];
+		len = ((unsigned long long)cdb[7] << 8) | cdb[8];
+	} else if (cdb[0] == 0x8a && cdb_len >= 16) {	/* WRITE(16) */
+		lba = 0;
+		for (int i = 2; i < 10; i++)
+			lba = (lba << 8) | cdb[i];
+		len = ((unsigned long long)cdb[10] << 24) | ((unsigned long long)cdb[11] << 16) |
+		      ((unsigned long long)cdb[12] << 8) | cdb[13];
+	} else {
+		return 0;
+	}
+	return len > 0 && lba >= G0Q_GATE_NATIVE_FIRST && lba <= G0Q_GATE_NATIVE_LAST &&
+	       len <= G0Q_GATE_NATIVE_LAST - lba + 1;
+}
+
+static inline unsigned long long g0q_gate_write_blocks(const unsigned char *cdb)
+{
+	return cdb[0] == 0x2a ? (((unsigned long long)cdb[7] << 8) | cdb[8]) :
+	       (((unsigned long long)cdb[10] << 24) | ((unsigned long long)cdb[11] << 16) |
+		((unsigned long long)cdb[12] << 8) | cdb[13]);
+}
+
 static inline int g0q_gate_devman_allowed(const unsigned char *upiu)
 {
 	if (upiu[0] == G0Q_GATE_UPIU_NOP_OUT)
@@ -71,6 +108,9 @@ static inline int g0q_gate_devman_allowed(const unsigned char *upiu)
 #include <linux/bitops.h>
 #include <linux/moduleparam.h>
 #include <linux/spinlock.h>
+#ifdef G0Q_NATIVE_WRITE
+#include <linux/timekeeping.h>
+#endif
 
 #define G0Q_GATE_QUERY_LOG 8
 
@@ -81,7 +121,36 @@ static struct {
 	unsigned long refused_ops[BITS_TO_LONGS(256)];
 	u16 refused_query[G0Q_GATE_QUERY_LOG];	/* query: opcode<<8 | idn; other UPIU: 0xff00 | type */
 	u32 caps_before, caps_after, ahit_disabled, wlun_rpm_kept;
+#ifdef G0Q_NATIVE_WRITE
+	atomic64_t write_until;		/* BOOTTIME ns the window closes at; 0 = closed */
+	u32 writes_allowed;		/* with blocks_written, under lock */
+	u64 blocks_written;
+#endif
 } g0q_gate = { .lock = __SPIN_LOCK_UNLOCKED(g0q_gate.lock) };
+
+#ifdef G0Q_NATIVE_WRITE
+/*
+ * The stage opens the window (until = its budget end) only around its read-write mount and closes it
+ * (0) after the proved release. The gate refuses window writes at or after `until` on its own.
+ */
+void g0q_gate_write_window(u64 until);
+void g0q_gate_write_window(u64 until)
+{
+	atomic64_set(&g0q_gate.write_until, until);
+}
+
+/* Window writes allowed and the 4096-byte blocks they carried, read together. */
+void g0q_gate_write_snapshot(u32 out[2]);
+void g0q_gate_write_snapshot(u32 out[2])
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&g0q_gate.lock, flags);
+	out[0] = g0q_gate.writes_allowed;
+	out[1] = g0q_gate.blocks_written > U32_MAX ? U32_MAX : (u32)g0q_gate.blocks_written;
+	spin_unlock_irqrestore(&g0q_gate.lock, flags);
+}
+#endif
 
 static bool g0q_gate_scsi(struct ufs_hba *hba, struct scsi_cmnd *cmd)
 {
@@ -92,6 +161,21 @@ static bool g0q_gate_scsi(struct ufs_hba *hba, struct scsi_cmnd *cmd)
 		atomic_inc(&g0q_gate.scsi_allowed);
 		return true;
 	}
+#ifdef G0Q_NATIVE_WRITE
+	{
+		u64 until = atomic64_read(&g0q_gate.write_until);
+
+		if (until && ktime_get_boottime_ns() < until &&
+		    g0q_gate_native_write(cmd->cmnd, cmd->cmd_len, lun)) {
+			atomic_inc(&g0q_gate.scsi_allowed);
+			spin_lock_irqsave(&g0q_gate.lock, flags);
+			g0q_gate.writes_allowed++;
+			g0q_gate.blocks_written += g0q_gate_write_blocks(cmd->cmnd);
+			spin_unlock_irqrestore(&g0q_gate.lock, flags);
+			return true;
+		}
+	}
+#endif
 	spin_lock_irqsave(&g0q_gate.lock, flags);
 	atomic_inc(&g0q_gate.scsi_refused);
 	set_bit(cmd->cmnd[0], g0q_gate.refused_ops);

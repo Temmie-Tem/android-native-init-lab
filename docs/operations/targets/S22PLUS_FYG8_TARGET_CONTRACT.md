@@ -431,6 +431,12 @@ capability with module report version 19: the version-18 handover, then GPT
 entry 41 checked against its pinned first block and mounted read-only with
 `noload` inside the kernel, six fixed file digests, the release and an
 unchanged first block, with no replay, repair, write, execution or series step.
+It also adopts the common writable native_data mount (step 4d) for an exact
+floor capability with module report version 20: the version-19 steps with a
+structurally admitted first block, then a gate write window limited to
+native_data, a read-write mount that replays the journal, one 64-byte marker
+file, a clean release and a read-back, with no other write, execution or series
+step.
 Every other witness-floor condition, limit and requirement above is unchanged.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant
