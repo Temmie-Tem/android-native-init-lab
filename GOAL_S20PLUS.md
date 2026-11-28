@@ -14,7 +14,7 @@ The [y2q mainline H0 port](docs/reports/S20PLUS_G986N_MAINLINE_Y2Q_H0_2026-11-22
 
 ## Current State
 
-The [upstream fingerprint SPI reservation candidate](docs/reports/S20PLUS_G986N_MAINLINE_HOST_RESEARCH_2026-11-27.md#11월-29일-지문-spi-예약을-반영한-gpio-24-경계-실험) passed host qualification and independent review. The six handoff DTs reserve GPIOs 20–23 and 40–43, with 173 actual model CTL reads. Recoverable milestones distinguish GPIO 24 pre-read after 19, its callback return, GPIO registration, signed TLMM callback results and first-flush completion/return. Hardware admission requires a free shared lease and a fresh attended ticket.
+The [upstream fingerprint SPI reservation candidate](docs/reports/S20PLUS_G986N_MAINLINE_HOST_RESEARCH_2026-11-27.md#11월-29일-지문-spi-예약을-반영한-gpio-24-경계-실험) passed host qualification and independent review. The six handoff DTs reserve GPIOs 20–23 and 40–43, with 173 actual model CTL reads. Recoverable milestones distinguish GPIO 24 pre-read after 19, its callback return, GPIO registration, signed TLMM callback results and first-flush completion/return. On Nov 29 the approved candidate transferred once. Its physical Download arrival window closed with zero endpoints at 04:31:59 KST. Original rollback has no transfer intent, the original guard remains, and first-return evidence and final health are outstanding.
 
 - Operator and photographic identification: Galaxy S20+ 5G, model `SM-G986N`.
 - Photographed software: One UI 5.1, Android 13, build/baseband suffix
