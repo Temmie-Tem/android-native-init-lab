@@ -532,3 +532,9 @@ QEMU에서는 최종 boot AP에서 추출한 initramfs의 실제 ARM64 `/init`�
 원복은 기존 SuperSpeed Download의 단일 원본 전송 경로를 사용한다. 장치 파일시스템을 가린 검증에서 06:26 실기의 원본 도착 기록과 복구 AP를 현 실행기의 식별·해시 검사로 확인했다. USB 2.0 경로, ACM 식별자 및 세대가 바뀐 Download는 배제했다. 비공개 검증 자료는 `workspace/private/analysis/s20plus-y2q-acm-nonce-h0-20261129/physical-preparation/`이다.
 
 독립 검토 결과는 차단 사항 0건으로 PASS_GO였다. 검토 입력 SHA-256은 `1d37d8044e27e3ac3dba7adb87d26b4e2bc2033edecfc254322565f36b55d69f`이다. 읽기 전용 확인에서 기기·포트·부팅 ID가 06:27:24 원복 기록과 일치했다. Android 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing을 확인하고 06:55:46 KST에 15분 입회 승인표를 발급했다. 만료 시각은 07:10:46 KST다. 발급 시점에 승인 수락과 실기 전송은 모두 0회였다.
+
+### 양방향 ACM 실기 결과와 원복
+
+11월 29일 06:58:55.389 KST에 후보 boot 전송이 완료됐다. 재연결 팝업·소리 실행 기록은 06:59:10.642이며 완료 응답은 기록되지 않았다. 물리 케이블 조작 여부는 확인할 수 없다. 180초 관측에서 실행기가 수신한 준비 데이터는 0바이트였다. 같은 구간의 호스트 전체 커널 USB 저널에는 분리 1건과 신규 열거 0건이 있었다. 관측 종료부터 원본 전송 완료까지는 SuperSpeed 신규 열거 1건, 후보 제품명 및 CDC ACM 등록 0건이었다. nonce 송신 의도 기록은 없고 실행기의 왕복 판정은 `not_attempted`였다. 이번 실행에서 RAM PID 1 도달 및 GPIO·flush 상태를 새로 판독할 수 없었다.
+
+07:02:29.810에 실행기가 지정된 SuperSpeed Download 도착을 확인하고 07:02:42.530에 원본 Magisk boot 전송을 마쳤다. 07:03:33.912에 Android 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing을 확인했다. 원복 로그 판독은 `no_record`였다. 07:03:40.821에 `NO_PROOF_ACM_NONCE_ORIGINAL_RETURNED`로 종료했다. 후보·원본 전송은 각 1회, 다른 기기 명령은 0회였다. 실행기 커밋은 `bcbb72e31a`, 비공개 실행 및 승인 기록은 `workspace/private/runs/s20plus-g986n-acm-nonce-f1/`의 번호 1795902945124783318이다.
