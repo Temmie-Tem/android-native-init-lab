@@ -305,6 +305,17 @@ read the matching GPT and ML060's pattern through direct I/O. The gate
 refused only six attribute writes from the probe, and no writes were possible.
 4b is done; next is 4c (read-only `native_data` mount).
 [ML066](docs/reports/S22PLUS_MAINLINE_ML066_UFS_UPSTREAM_HANDOVER_PASS_2026-11-29.md).
+**4c (report V19) is adopted in v77 (`94d1c95725`) after four Codex rounds.**
+After the 4b reads, the same worker:
+- checks native_data's first block against the retained superblock;
+- marks LU0 read-only;
+- mounts ext4 in the kernel, read-only with `noload`;
+- hashes six original-root files;
+- proves the release and re-reads the first block unchanged.
+
+Capability-12 is owner-reviewed PASS_GO. ML067 is prepared and awaits a
+single-run approval.
+[4c H0](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_MOUNT_4C_H0_2026-11-29.md).
 
 ### UFS link series (shared V2 capability, one link attempt each)
 
