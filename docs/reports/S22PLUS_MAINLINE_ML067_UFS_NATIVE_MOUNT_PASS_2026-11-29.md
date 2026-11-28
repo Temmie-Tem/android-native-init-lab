@@ -92,6 +92,21 @@ stated incompletely; round 2 was PASS_GO.
 **ML068.** Task `52a24b36…`, candidate b, qualified image `536eaa73…`,
 preceded by ML067.
 
+**ML068 result (2026-11-29):** `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`
+(closure `e4901f07…`), with no physical action. Every V19 field matched ML067:
+- partition exact, first block `81481607…` before the mount and after the release;
+- LU0 read-only, mount errno 0, files 6 of 6 with digest `6e1d4268…`;
+- gate: 354 SCSI commands allowed, 0 refused; 6 device-management refusals, as before;
+- link HS-G4 ×2, GPT and test-block pattern intact.
+
+Timing in seconds from preflight: permit 120.2, return 127.8, final health 222.0.
+Stage start was 69.6 s guest BOOTTIME.
+
+**Run tallies.**
+- ML056–ML068: thirteen consecutive link completions.
+- ML059–ML068: ten consecutive completed storage stages.
+- ML067–ML068: two of two read-only mounts.
+
 ## Next
 
 **4d** is a writable mount: the gate would open writes only inside native_data's

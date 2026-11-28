@@ -321,7 +321,7 @@ Capability-12 is owner-reviewed PASS_GO.
 - The release was proved, and the first block was unchanged.
 - The gate refused 0 SCSI commands.
 
-**Step 4 through 4c is done.** 4d (a writable mount) needs its own contract.
+**Step 4 through 4c is done.** The ML068 repeat on candidate b gave an identical PASS (2 of 2). 4d (a writable mount) needs its own contract.
 [ML067](docs/reports/S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md).
 
 ### UFS link series (shared V2 capability, one link attempt each)
