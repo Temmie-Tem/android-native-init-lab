@@ -391,3 +391,5 @@ are scoped to the current action and reusable while their inputs are unchanged.
   may be a concise commit body; do not duplicate it across per-run documents.
 
 For S20+ deferred-worker run `run-1795780019923307510` only, boundary 7 admits the [single incident recovery](docs/operations/S20PLUS_DEFERRED_WORKER_ONE_RUN_RECOVERY_2026-11-27.md) under all its conditions, the matching target section, independent execution review and a fresh finite attended incident grant. The earlier physical observation stays consumed.
+
+For S20+ GPIO reservation run `run-1795893866079887990` only, boundary 7 admits the [single original boot recovery](docs/operations/S20PLUS_RESERVED_GPIO_ONE_RUN_RECOVERY_2026-11-29.md) under its complete conditions, matching target section, independent review and fresh finite attended grant. The original observation remains consumed.

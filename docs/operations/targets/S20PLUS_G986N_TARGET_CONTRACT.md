@@ -5432,3 +5432,7 @@ impossible authenticated fields invalidate the scan. Report signed callback
 returns, GPIO events and same-slot wait/outer return evidence across current
 windows. Candidate boot order and reset cause remain unknown. An incomplete
 return observation grants no device retry.
+
+## S20+ reserved GPIO single incident recovery
+
+Only the [reserved GPIO incident recovery](../S20PLUS_RESERVED_GPIO_ONE_RUN_RECOVERY_2026-11-29.md) may identify the incident Download endpoint and perform the first original boot restoration for the named run. Its exact operator grant, hashes, guard, identification, dispatch, first-return observation and validated closure apply.
