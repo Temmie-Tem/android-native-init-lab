@@ -5548,3 +5548,28 @@ Y2Q6 R frame, exact build and question nonce, valid RAM state and continuous
 endpoint bracket for roundtrip proof. Distinguish 7bb from other valid states,
 passive readiness and missing proof. Recovery uses the inherited original-only
 route even when observation fails; no query is permitted during recovery.
+
+## S20+ attended nonce trial with a live chat replug cue
+
+For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 the independently reviewed
+`s20plus_g986n_acm_nonce_chat_f1.py` owner may prepare a 900-second attended
+ticket for the fresh boot-only AP
+`cf048155facbc37eadd04e1336c670278dfbb8079ad59f16bd7213e94e88cad5`
+and original Magisk boot-only AP
+`1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Inherit the preceding bidirectional nonce trial's exact connector, one
+phone-end replug, single post-confirmation nonce exchange, evidence,
+SuperSpeed recovery, rooted health and no-replay conditions. Bind the
+original Android boot from the preceding trial's validated healthy closure.
+The preceding candidate, grant and run remain consumed.
+
+The supervising foreground chat arms the host-only `--await-chat RUN` watcher
+for this ticket when starting its approved owner. The watcher relays one
+fresh popup-and-sound presentation from this run, after both processes have
+started and the owner has published its shown receipt. Recheck both vacant
+ports, grant, guard, observation and a receipt age under three seconds at the
+relay. Forward immediately in the same chat before the event's six-second
+deadline, only for the still-open replug prompt and only if the operator
+has yet to perform that single replug. Discard a missed or stale cue.
+The chat relay controls no device, cannot confirm the operator's action,
+and does not change the observation deadline or the separate Download cue.
