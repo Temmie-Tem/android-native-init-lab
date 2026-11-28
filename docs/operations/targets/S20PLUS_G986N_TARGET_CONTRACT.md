@@ -5470,3 +5470,28 @@ evidence distinctions. Never attribute a returned slot to the USB boot by
 build ID alone. On the owner's fresh physical Download cue the desktop
 launcher presents a popup and sound. These host notices grant no control and
 do not count as observed arrival or extend the physical observation.
+
+## S20+ one phone-end USB replug attended trial
+
+For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 the independently reviewed
+`s20plus_g986n_tlmm_replug_f1.py` owner may prepare a 900-second attended
+ticket for one fresh boot-only AP
+`db1de316222aa0051d63548404040b4069bb985d791a7137c1838848ba8327d6`
+and one original Magisk boot-only AP
+`1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Inherit the RAM/live trial's current original boot, health and port checks,
+lease, fresh exact grant, transport, evidence, recovery and no-replay rules.
+All prior candidates remain consumed. Preserve its 120 send attempts, parser,
+180-second observation and separate physical Download cue.
+
+Bind the original occupied port through host sysfs. During candidate observation
+only, at 15 to under 20 seconds after the successful candidate transfer receipt,
+the owner may cue one phone-end disconnect, about three seconds detached, and
+reconnection on the same cable, host port and orientation, with no buttons.
+Use the host popup and sound only on a current one-shot cue while the original
+port and its mapped peer if present report detached with no device. Suppress
+the cue on unknown or occupied state, selection, expiry, observation end or
+recovery. No timed retry, automatic device control, extended observation or
+second replug. Record cue issuance and any operator-reported completion
+separately from USB evidence. End the replug prompt before Download recovery.
+A missing report leaves performance of the physical action unconfirmed.
