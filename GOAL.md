@@ -118,6 +118,17 @@ runs are proposed only when the operator asks for them.
 
 ## Open questions carried forward
 
+**Wi-Fi research (selected 2026-11-29).** Stock FYG8 uses the BCM4389C1
+on PCIe RC0 at Gen2 ×1. Direct ordinary D0 bound the board to DTB 0 and
+DTBO 10 and confirmed the stock endpoint driver. An isolated 7.2.11 build
+linked the same-chip brcmfmac changes and Qualcomm SID correction. An ARM64
+VM loaded all six modules and registered the PCI driver.
+The host DT fixture connected the PCIe PHY to ML069's shared L5/L6 supply
+providers after the UFS overlay. Mainline RC0 enumeration is the next
+physical discriminator. Firmware startup, association and IP traffic on
+g0q remain open. This parallel research preserves the selected step 5.
+[Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
+
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
   needs it, and which kernel component should own it, are unproved. Before
   the route write, the first USB response depended on a physical replug
