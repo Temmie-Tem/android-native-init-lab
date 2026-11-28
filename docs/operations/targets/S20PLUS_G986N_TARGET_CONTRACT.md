@@ -5363,3 +5363,39 @@ Use only the preceding trial's exact GP2 shell, nonce, scan and parser, with
 output bytes. Report initial and worker GPIO events, distinct signed callback
 results and same-slot wait/outer return witnesses on this current boot. Keep
 the prior first-return gap, consumed transfers and trial ordering unknown.
+
+## S20+ per-line GPIO direction attended trial
+
+On SM-G986N/y2q/y2qksx/G986NKSS8IYC2, `s20plus_g986n_tlmm_direction_f1.py`
+may prepare one 900-second attended ticket for the boot-only direction AP
+`ad10a1272fbdeca655cee8b8c092e396e48794af4983262ee24a81777729b1dc`
+and the original Magisk AP
+`1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Inherit the post-wake GPIO trial's independently reviewed activation, guarded
+original-root admission, exact port and boot calibration, single candidate
+transfer, 180-second passive observation, one cued physical Download arrival,
+one original restoration and fresh original-root health. Keep its lease,
+deadlines, one-shot journals, no replay, first-return continuity and explicit
+observation gaps. A fresh operator grant and attendance through recovery are
+required for dispatch. The preceding candidate and observation stay consumed.
+
+Retain the qualified DT, initcall order, 240 distinct bytes in the 256-byte
+window, zero header writes and two disjoint producer lanes. In addition to the
+prior maximum 32 legacy publications per lane, the selected worker may attempt
+at most 362 direction publications in its alternating slots. Total byte-store
+ceiling per kernel entry is 20,536. Each direction slot records the CTL
+pre-read GPIO, last callback-return GPIO (or none), tile and offset. The
+qualified traversal admits 177 reads and up to 354 direction sequence values.
+
+Require the exact clean baseline before control. Keep the original boot/root
+and procfs checks, 2,097,136 bytes plus one sentinel and 120-second deadline.
+First-return direction proof requires completed transfers and a continuous
+first restored Android boot. Limit derived stdout to 1,152 bytes and require
+empty stderr for success. Validate the anchor and complete slot MAC, worker
+slot position, sequence, both GPIO fields, tile and CTL offset together.
+Report distinct validated pairs across windows, without inferring the final
+boot or stitching fields from different slots. The preceding GPIO candidate's
+intact, separately keyed GP2 windows may be counted as historical in baseline
+and return scans. They supply no direction proof. Unknown keys, malformed
+windows, orphan signatures and impossible authenticated fields invalidate
+the scan. USB ACM proof keeps its separate authenticated capture condition.
