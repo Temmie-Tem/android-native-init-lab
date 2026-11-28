@@ -506,3 +506,19 @@ boot-only AP SHA-256은 `4cde39736a2a422581f1b9f6a3b4d39f2424228e9fc1f5b0a1ef0e1
 06:25:51에 원복용 Download 팝업이 표시됐다. 실행기가 06:26:15.927에 원래 SuperSpeed 경로의 Download 도착을 확인하고 06:26:28.510에 원본 Magisk boot 전송을 마쳤다. 06:27:17.696에 Android 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing을 확인했다. 최초 원복 식별·건강 확인·스냅샷 판독의 부팅 ID가 일치했다. 기준과 첫 원복 스냅샷 각 2,097,136바이트에서 이전 창·현재 창·인증 슬롯은 모두 0개였다.
 
 06:27:24.837에 실행기가 `OBSERVED_ACM_STATUS_ORIGINAL_RETURNED`와 실험 성공을 기록하고 종료 코드 0으로 닫혔다. 후보·원본 boot 전송은 각각 1회였고 가드는 해제됐다. 실행기 소스는 `b0724ad2cf`, 비공개 실행·티켓 기록은 `workspace/private/runs/s20plus-g986n-tlmm-connector-f1/`의 번호 1795900863334096537이다.
+
+### RAM PID 1과 USB 2.0 ACM nonce 왕복의 호스트 검증
+
+[S22+ ML021](S22PLUS_MAINLINE_ML021_RUN_2026-11-04.md)의 한 연결·한 질문 절차를 S20+의 기존 CDC ACM 가젯에 적용했다. 이번 후보는 준비 배너와 상태 줄을 계속 송신하며, 호스트가 이를 받고 생성한 128비트 난수 nonce와 빌드 식별자를 담아 74바이트 요청을 보내면 RAM PID 1이 이를 읽는다. PID 1은 유효한 요청을 완전히 받은 뒤 `/sys/kernel/y2q_live`를 다시 읽고, 같은 빌드·nonce와 그 시점의 세 자리 상태값을 담은 78바이트 응답을 한 번 송신하고 정지한다. 요청·응답의 구분자와 정확한 개행을 검사한다. 이 프로토콜은 새 질문에 대한 응답을 대조한다. ML021의 별도 키를 사용한 HMAC 인증이나 IP 네트워킹은 이번 측정에 포함되지 않는다.
+
+QEMU에서는 최종 boot AP에서 추출한 initramfs의 실제 ARM64 `/init`을 PID 1로 실행했다. 시험 전용 모델 커널이 dummy UDC/HCD와 CDC ACM 호스트를 제공하며, 시험용 중계 프로세스가 호스트 제어 채널의 요청을 가상 `ttyACM0`에 쓰고 그 tty에서 읽은 바이트만 호스트로 전달한다. 중계기는 후보 AP에 들어가지 않는다. 수신한 제품명·빌드 일련 문자열·480 Mbit/s 속도를 대조하고, 요청을 세 조각으로 분리해 마지막 개행 도착 전과 후를 비교했다.
+
+| 가상 USB 조건 | 첫 요청에 대한 결과 |
+| --- | --- |
+| 정상, Samsung 로그 앵커 없음, 초기 tty 에코가 한 줄 중간에서 끊긴 경우 (각각 별도 부팅) | 서로 다른 호스트 nonce에 각각 같은 nonce와 `7bb`로 한 번 응답 |
+| 첫 재시도 트리거를 VM에서 생략 | 같은 nonce와 `047`로 한 번 응답. 첫 flush는 대기 없이 false 반환 |
+| 다른 빌드 ID, 잘못된 nonce 문자 (각각 별도 부팅) | 요청 무효로 정지, 응답 0건 |
+
+여섯 경우 모두 두 번째 질문에는 응답하지 않았다. 최초 모델 시험에서 tty의 초기 에코만으로 요청 무효 정지가 발생해, 요청 전용 줄을 구분하도록 수정했다. 마지막 개행이 없는 초기 잡음이 남아도 준비 배너를 계속 보내는 경우까지 재검증했다. 호스트 판독기 대조에서 요청 자체의 에코, 다른 nonce·빌드, 잘린 응답, 중복 응답, 불가능한 상태값을 배제했다.
+
+최종 boot-only AP SHA-256은 `9be9caa6aa7346aa095dd7914134e8f7b0cd37a2fbc39e1e011164379ddadd13`이다. 직전 실기 후보와 커널 설정, 173개 initcall 순서, 실제 전달 DT 6종이 일치했다. 별도의 배포 Image 명령 경계 시험에서도 정상·앵커 없음은 `7bb`, 대기 생략은 `047`이었다. [후보 빌더](../../workspace/public/src/mainline/s20plus_y2q_h0/build_acm_nonce_h0.py)와 [가상 USB 검증기](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_acm_nonce_h0.py)에 대응하는 AP, 모델 빌드 절차, 사례별 원시 송수신·콘솔 기록은 비공개 `workspace/private/analysis/s20plus-y2q-acm-nonce-h0-20261129/`에 있다. `qualification.json` SHA-256은 `be6042fd8a14aa985fb47904dd851fcd52ee3b8609fa41b8ca43255d931d2046`이다. 기기 명령·전송은 0회다. 기존 실기 실행기는 읽기 전용 tty를 사용한다.

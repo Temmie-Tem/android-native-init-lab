@@ -1,0 +1,46 @@
+--- a/init.c
++++ b/init.c
+@@ -10,6 +10,7 @@
+ #include <unistd.h>
+ 
+ #include "build-id.h"
++#include "live-acm.h"
+ 
+ #define UDC "a600000.usb"
+ #define GADGET "/config/usb_gadget/y2q"
+@@ -84,13 +85,14 @@
+         park("UDC_BIND_FAILED", error);
+ }
+ 
++#include "nonce-acm.h"
++
+ static _Noreturn void send_witness(void)
+ {
+     /* The only ACM function in this initramfs allocated the first port. */
+     static const char marker[] = "\n" WITNESS " stage=ACM_READY\n";
+-    const int fd = open("/dev/ttyGS0", O_WRONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
++    const int fd = open("/dev/ttyGS0", O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+     struct termios mode;
+-    unsigned int complete_writes = 0;
+ 
+     if (fd < 0)
+         park("ACM_OPEN_FAILED", errno);
+@@ -99,12 +101,12 @@
+     cfmakeraw(&mode);
+     if (tcsetattr(fd, TCSANOW, &mode) < 0)
+         park("ACM_TERMIOS_FAILED", errno);
+-    for (unsigned int attempt = 0; attempt < 120; ++attempt) {
+-        if (write(fd, marker, sizeof(marker) - 1) == (ssize_t)sizeof(marker) - 1)
+-            ++complete_writes;
+-        sleep(1);
+-    }
+-    park(complete_writes ? "ACM_WRITE_WINDOW_CLOSED" : "ACM_NO_COMPLETE_WRITE", 0);
++    char ready[sizeof(marker) + 48];
++    size_t length = sizeof(marker) - 1;
++    memcpy(ready, marker, length);
++    length += live_report(ready + length, sizeof(ready) - length);
++    serve_nonce(fd, ready, length);
++    park("REQUEST_ENDED", 0);
+ }
+ 
+ int main(void)
