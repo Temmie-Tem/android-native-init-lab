@@ -522,3 +522,13 @@ QEMU에서는 최종 boot AP에서 추출한 initramfs의 실제 ARM64 `/init`�
 여섯 경우 모두 두 번째 질문에는 응답하지 않았다. 최초 모델 시험에서 tty의 초기 에코만으로 요청 무효 정지가 발생해, 요청 전용 줄을 구분하도록 수정했다. 마지막 개행이 없는 초기 잡음이 남아도 준비 배너를 계속 보내는 경우까지 재검증했다. 호스트 판독기 대조에서 요청 자체의 에코, 다른 nonce·빌드, 잘린 응답, 중복 응답, 불가능한 상태값을 배제했다.
 
 최종 boot-only AP SHA-256은 `9be9caa6aa7346aa095dd7914134e8f7b0cd37a2fbc39e1e011164379ddadd13`이다. 직전 실기 후보와 커널 설정, 173개 initcall 순서, 실제 전달 DT 6종이 일치했다. 별도의 배포 Image 명령 경계 시험에서도 정상·앵커 없음은 `7bb`, 대기 생략은 `047`이었다. [후보 빌더](../../workspace/public/src/mainline/s20plus_y2q_h0/build_acm_nonce_h0.py)와 [가상 USB 검증기](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_acm_nonce_h0.py)에 대응하는 AP, 모델 빌드 절차, 사례별 원시 송수신·콘솔 기록은 비공개 `workspace/private/analysis/s20plus-y2q-acm-nonce-h0-20261129/`에 있다. `qualification.json` SHA-256은 `be6042fd8a14aa985fb47904dd851fcd52ee3b8609fa41b8ca43255d931d2046`이다. 기기 명령·전송은 0회다. 기존 실기 실행기는 읽기 전용 tty를 사용한다.
+
+### USB 2.0 ACM nonce 실기 실행기와 원복 준비
+
+[새 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_acm_nonce_f1.py)는 앞에서 검증한 boot AP `9be9caa6aa7346aa095dd7914134e8f7b0cd37a2fbc39e1e011164379ddadd13`과 원본 Magisk AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`를 사용한다. 호스트와 관측 자식은 직전 실기에서 확인한 Type-C 매핑을 공유한다. 모의 후보 전송 후 15–20초에 두 포트가 비어 있을 때만 휴대폰 측 재연결 안내를 허용했다. 이번 질문에는 입회자의 재연결 완료 응답과 해당 빌드의 온전한 준비 배너·상태 줄이 모두 필요하다.
+
+장치 파일시스템을 가린 별도 관측 자식이 읽기·쓰기 tty를 넘겨받고, 새 128비트 nonce와 74바이트 질문을 비공개 실행 기록에 먼저 게시한 뒤 한 번 쓴다. 호스트 시험에서는 이 질문을 실제 후보 AP에서 추출한 ARM64 PID 1의 가상 480 Mbit/s ACM으로 전달했다. 최종 개행을 나눠 전달한 78바이트 응답에서 같은 nonce와 `7bb`를 판독했다. 12초 tty 관측 안에서 질문 전후의 USB 열거 세대를 대조하며, 준비 신호나 확인 응답 누락, 기한 경과, 세대 변경, 부분 쓰기·실패에 대해 재전송하지 않는다. 준비 배너만 있는 경우와 `047` 등 다른 유효한 상태를 `7bb` 목표 성공과 구분한다. 잘린·중복·다른 nonce 응답을 기각하는 판독을 시험했다.
+
+원복은 기존 SuperSpeed Download의 단일 원본 전송 경로를 사용한다. 장치 파일시스템을 가린 검증에서 06:26 실기의 원본 도착 기록과 복구 AP를 현 실행기의 식별·해시 검사로 확인했다. USB 2.0 경로, ACM 식별자 및 세대가 바뀐 Download는 배제했다. 비공개 검증 자료는 `workspace/private/analysis/s20plus-y2q-acm-nonce-h0-20261129/physical-preparation/`이다.
+
+독립 검토 결과는 차단 사항 0건으로 PASS_GO였다. 검토 입력 SHA-256은 `1d37d8044e27e3ac3dba7adb87d26b4e2bc2033edecfc254322565f36b55d69f`이다. 읽기 전용 확인에서 기기·포트·부팅 ID가 06:27:24 원복 기록과 일치했다. Android 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing을 확인하고 06:55:46 KST에 15분 입회 승인표를 발급했다. 만료 시각은 07:10:46 KST다. 발급 시점에 승인 수락과 실기 전송은 모두 0회였다.

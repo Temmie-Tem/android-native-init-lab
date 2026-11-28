@@ -5518,3 +5518,33 @@ interface, read-only FD and consistent before/after endpoint. Original Android,
 Download and original Magisk restoration retain their sole original SuperSpeed
 topology. Failure or absence of the candidate data channel is an observation
 gap and does not extend, substitute for or repeat any control or recovery.
+
+## S20+ bidirectional USB2 ACM nonce attended trial
+
+For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 the independently reviewed
+`s20plus_g986n_acm_nonce_f1.py` owner may issue a 900-second attended
+ticket for one boot-only nonce responder AP
+`9be9caa6aa7346aa095dd7914134e8f7b0cd37a2fbc39e1e011164379ddadd13`
+and one original Magisk boot-only AP
+`1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Inherit the connector trial's calibrated restored Android, current health,
+physical attendance, exact Type-C and generation bindings, exclusive lease,
+boot-only transport, single phone-end replug cue, original SuperSpeed Download
+return, health and no-replay rules. All earlier candidates remain consumed.
+
+Only the fixed observer may receive a read/write descriptor to this build's
+verified candidate USB2 CDC ACM tty. During the 180-second candidate window
+retain the 12-second total tty budget and at most 512 readiness bytes.
+After the operator reports the cued replug complete and the complete matching
+PID1 banner/status arrives, generate one fresh 128-bit host nonce, persist
+its run/endpoint-bound request intent, recheck the grant, guard, time,
+descriptor and generation and attempt one 74-byte Y2Q6 Q write. A short,
+failed or uncertain write consumes that question. No retry, user-supplied
+payload, device command dispatcher or other endpoint is admitted.
+
+Capture at most 16 KiB after the write, allowing queued readiness broadcasts.
+Keep the bounded raw stream before decoding. Require a complete single 78-byte
+Y2Q6 R frame, exact build and question nonce, valid RAM state and continuous
+endpoint bracket for roundtrip proof. Distinguish 7bb from other valid states,
+passive readiness and missing proof. Recovery uses the inherited original-only
+route even when observation fails; no query is permitted during recovery.
