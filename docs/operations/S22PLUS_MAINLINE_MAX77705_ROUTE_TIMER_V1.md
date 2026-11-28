@@ -208,14 +208,16 @@ these shared receipts into each UFS capability's own closure, so later UFS
 report versions no longer restage them. It changes nothing in this scope.
 The v76 set adds the read-only upstream UFS driver handover (step 4b, report
 V18) and limits the write lane to report V17. It changes nothing in this scope.
+The v77 set adds the read-only native_data mount on that stack (step 4c,
+report V19). It changes nothing in this scope.
 The branch selects six pending records under
 `workspace/public/src/device-action/bindings/`:
-- `s22plus_approved_terminal_persistent_v76_review.json`
-- `s22plus_loader_android_timing_v3_cue_v20_review.json`
-- `s22plus_mainline_scm_ordinary_cue_v21_review.json`
-- `s22plus_mainline_max77705_usb_v19_review.json`
-- `s22plus_mainline_max77705_route_v17_review.json`
-- `s22plus_mainline_max77705_route_timer_v16_review.json`
+- `s22plus_approved_terminal_persistent_v77_review.json`
+- `s22plus_loader_android_timing_v3_cue_v21_review.json`
+- `s22plus_mainline_scm_ordinary_cue_v22_review.json`
+- `s22plus_mainline_max77705_usb_v20_review.json`
+- `s22plus_mainline_max77705_route_v18_review.json`
+- `s22plus_mainline_max77705_route_timer_v17_review.json`
 
 After independent review of the exact bytes, publish in one squash on the
 operating HEAD:

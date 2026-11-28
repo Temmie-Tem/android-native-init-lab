@@ -61,7 +61,7 @@ class ReportFormat(unittest.TestCase):
 
     def test_observer_header_declares_the_v18_envelope(self):
         header = (LINK / "link-report.h").read_text()
-        block = header[header.index("#ifdef G0Q_UPSTREAM_HANDOVER"):header.index("#elif defined(G0Q_STORAGE_WRITE)")]
+        block = header[header.index("#elif defined(G0Q_UPSTREAM_HANDOVER)"):header.index("#elif defined(G0Q_STORAGE_WRITE)")]
         self.assertIn(f"#define G0Q_REPORT_TAG 0x{report_modes.tag(18):08x}U", block)
         self.assertIn(f"#define G0Q_REPORT_FIELDS {report_modes.FIELDS[18]}", block)
         self.assertIn(f"#define G0Q_REPORT_BYTES {report_modes.ENVELOPE[18]}U", block)

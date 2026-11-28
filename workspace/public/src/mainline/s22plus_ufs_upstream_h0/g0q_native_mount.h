@@ -1,0 +1,307 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * S22+ roadmap step 4c (report V19): a read-only, journal-free mount of native_data on the upstream stack.
+ *
+ * Included only by g0q_handover.c with G0Q_NATIVE_MOUNT, after the step-4b reads. The worker:
+ *  1. requires the LU0 GPT digest it just read to be the pinned one;
+ *  2. finds entry 41 through devtmpfs, opens it by device number and requires its exact geometry
+ *     (4096-byte LBAs 12,115,456 - 62,305,023) on the same LU0 disk;
+ *  3. reads the partition's first block with direct I/O and requires the pinned superblock block
+ *     (the post-P463 state: needs_recovery set, no orphans), so a changed filesystem is never mounted;
+ *  4. marks the LU0 disk read-only (ext4 then skips orphan cleanup and every error-info superblock
+ *     write; the core write gate still refuses any SCSI write that is issued anyway);
+ *  5. mounts ext4 in the kernel, outside every mount namespace, read-only with "noload" (the journal
+ *     is not replayed or even read) and errors=remount-ro;
+ *  6. hashes six fixed files of the original Debian root: each path is resolved beneath the mount
+ *     without crossing any symlink or mount, must name a regular file before it is opened, and holds
+ *     at most 4 MiB; the mount carries nodev, nosuid and noexec;
+ *  7. drops the mount, proves the release by claiming the mounted device exclusively, and re-reads
+ *     the superblock block through that claim: it must still be the pinned block.
+ * Every step starts only before the budget ends (checked again after each call that can sleep).
+ * Nothing is written, replayed or repaired.
+ */
+#include <linux/fs_context.h>
+#include <linux/mount.h>
+#include <linux/namei.h>
+#include <linux/slab.h>
+
+#define G0Q_NATIVE_PARTNO	41
+#define G0Q_NATIVE_START	12115456ULL	/* 4096-byte LBAs */
+#define G0Q_NATIVE_BLOCKS	50189568ULL
+#define G0Q_NATIVE_FILE_MAX	(4U << 20)
+#define G0Q_NATIVE_CHUNK	(64U << 10)
+#define G0Q_NATIVE_LOOKUP	(LOOKUP_NO_SYMLINKS | LOOKUP_NO_MAGICLINKS | LOOKUP_NO_XDEV | LOOKUP_BENEATH)
+
+static const u8 g0q_gpt_pinned[SHA256_DIGEST_SIZE] = {
+	0xa0, 0xde, 0x44, 0x21, 0x7c, 0x34, 0x30, 0x9c,
+	0xf8, 0x39, 0x7e, 0x5e, 0xcc, 0xc7, 0x71, 0xc6,
+	0x47, 0xd0, 0x6b, 0x07, 0xf6, 0xe8, 0x89, 0x26,
+	0x54, 0x91, 0xec, 0xe1, 0xf9, 0x38, 0xc5, 0x53
+};
+
+static const u8 g0q_super_pinned[SHA256_DIGEST_SIZE] = {
+	0x81, 0x48, 0x16, 0x07, 0x23, 0xb3, 0xbb, 0xfe,
+	0xec, 0xf0, 0x83, 0x52, 0x7e, 0x3a, 0xf7, 0x4d,
+	0xc7, 0xf7, 0x9e, 0xfc, 0xee, 0x86, 0x4c, 0xee,
+	0x38, 0xbd, 0xcf, 0x62, 0xab, 0x14, 0xa8, 0xd6
+};
+
+/* Original Debian root members (rootfs.tar 8b119203), unchanged by every later package step. */
+static const char *const g0q_native_files[] = {
+	"etc/debian_version",
+	"usr/lib/os-release",
+	"usr/sbin/init",
+	"usr/lib/aarch64-linux-gnu/libc.so.6",
+	"usr/bin/dpkg",
+	"usr/bin/bash",
+};
+
+static int g0q_hash_one(struct file *f, void *buf, u8 digest[SHA256_DIGEST_SIZE], u32 *bytes, u64 until)
+{
+	struct inode *inode = file_inode(f);
+	struct sha256_ctx ctx;
+	loff_t pos = 0, size;
+	ssize_t n;
+
+	if (!S_ISREG(inode->i_mode))
+		return -EINVAL;
+	size = i_size_read(inode);
+	if (size < 0 || size > G0Q_NATIVE_FILE_MAX)
+		return -EFBIG;
+	sha256_init(&ctx);
+	while (pos < size) {
+		if (ktime_get_boottime_ns() >= until)
+			return -ETIMEDOUT;
+		n = kernel_read(f, buf, min_t(loff_t, G0Q_NATIVE_CHUNK, size - pos), &pos);
+		if (n <= 0)
+			return n < 0 ? (int)n : -EIO;
+		sha256_update(&ctx, buf, n);
+	}
+	sha256_final(&ctx, digest);
+	*bytes += (u32)size;
+	return 0;
+}
+
+/* The ordered list digest: SHA-256 over the concatenated per-file SHA-256 digests. */
+static int g0q_hash_files(struct vfsmount *mnt, u64 until)
+{
+	struct sha256_ctx all;
+	u8 one[SHA256_DIGEST_SIZE];
+	void *buf = kmalloc(G0Q_NATIVE_CHUNK, GFP_KERNEL);
+	unsigned int i;
+	int rc = 0;
+
+	if (!buf)
+		return -ENOMEM;
+	sha256_init(&all);
+	for (i = 0; i < ARRAY_SIZE(g0q_native_files) && !rc; i++) {
+		struct path path;
+		struct file *f;
+
+		if (ktime_get_boottime_ns() >= until) {
+			rc = -ETIMEDOUT;
+			break;
+		}
+		/* The type is checked on the dentry: a FIFO or device node is never opened. */
+		rc = vfs_path_lookup(mnt->mnt_root, mnt, g0q_native_files[i], G0Q_NATIVE_LOOKUP, &path);
+		if (rc)
+			break;
+		if (!d_is_reg(path.dentry)) {
+			path_put(&path);
+			rc = -EINVAL;
+			break;
+		}
+		if (ktime_get_boottime_ns() >= until) {	/* the lookup may return after the budget */
+			path_put(&path);
+			rc = -ETIMEDOUT;
+			break;
+		}
+		f = dentry_open(&path, O_RDONLY | O_LARGEFILE, current_cred());
+		path_put(&path);
+		if (IS_ERR(f)) {
+			rc = PTR_ERR(f);
+			break;
+		}
+		rc = g0q_hash_one(f, buf, one, &work.files_bytes, until);
+		fput(f);
+		if (!rc) {
+			sha256_update(&all, one, sizeof(one));
+			work.files_count++;
+		}
+	}
+	kfree(buf);
+	if (!rc)
+		sha256_final(&all, work.files);
+	return rc;
+}
+
+/* The partition by its devtmpfs name, opened by number; the scan and the node follow the disk. */
+static struct file *g0q_native_open(const char *path, dev_t *dev, u64 until)
+{
+	struct file *part;
+	int rc;
+
+	for (;;) {
+		if (ktime_get_boottime_ns() >= until)
+			return ERR_PTR(-ETIMEDOUT);
+		rc = lookup_bdev(path, dev);
+		if (!rc && ktime_get_boottime_ns() < until) {
+			part = bdev_file_open_by_dev(*dev, BLK_OPEN_READ, NULL, NULL);
+			if (!IS_ERR(part))
+				return part;
+		}
+		msleep(20);
+	}
+}
+
+/* ext4 holds its device exclusively until its superblock is released (a kthread's last mntput
+ * completes in delayed work): an exclusive claim succeeds only after the unmount finished. */
+static struct file *g0q_native_claim(dev_t dev, u64 until)
+{
+	struct file *f;
+
+	for (;;) {
+		if (ktime_get_boottime_ns() >= until)
+			return ERR_PTR(-ETIMEDOUT);
+		f = bdev_file_open_by_dev(dev, BLK_OPEN_READ | BLK_OPEN_EXCL, &work, NULL);
+		if (!IS_ERR(f) || PTR_ERR(f) != -EBUSY)
+			return f;
+		msleep(10);
+	}
+}
+
+static struct vfsmount *g0q_native_mount(const char *path)
+{
+	struct file_system_type *type = get_fs_type("ext4");
+	struct fs_context *fc;
+	struct vfsmount *mnt;
+	int rc;
+
+	if (!type)
+		return ERR_PTR(-ENODEV);
+	fc = fs_context_for_mount(type, SB_RDONLY);
+	module_put(type->owner);	/* put_filesystem(): the context holds its own reference */
+	if (IS_ERR(fc))
+		return ERR_CAST(fc);
+	rc = vfs_parse_fs_string(fc, "source", path);
+	if (!rc)
+		rc = vfs_parse_fs_string(fc, "noload", NULL);
+	if (!rc)
+		rc = vfs_parse_fs_string(fc, "errors", "remount-ro");
+	mnt = rc ? ERR_PTR(rc) : fc_mount(fc);
+	put_fs_context(fc);
+	return mnt;
+}
+
+/* Returns the first failure; every field it reached stays in the report. */
+static int g0q_native(struct file *lu0, u64 until)
+{
+	struct gendisk *disk = file_bdev(lu0)->bd_disk;
+	struct block_device *bdev;
+	struct vfsmount *mnt;
+	struct file *part, *claim;
+	char path[DISK_NAME_LEN + 8];
+	dev_t dev = 0, mounted;
+	int rc;
+
+	if (memcmp(work.gpt, g0q_gpt_pinned, SHA256_DIGEST_SIZE))
+		return work.part_rc = -ESTALE;
+	snprintf(path, sizeof(path), "/dev/%s%d", disk->disk_name, G0Q_NATIVE_PARTNO);
+	part = g0q_native_open(path, &dev, until);
+	if (IS_ERR(part))
+		return work.part_rc = PTR_ERR(part);
+	bdev = file_bdev(part);
+	work.part_start = (u32)min_t(u64, get_start_sect(bdev) >> 3, U32_MAX);
+	work.part_blocks = (u32)min_t(u64, bdev_nr_sectors(bdev) >> 3, U32_MAX);
+	if (!bdev_is_partition(bdev) || bdev_partno(bdev) != G0Q_NATIVE_PARTNO || bdev->bd_disk != disk ||
+	    get_start_sect(bdev) != G0Q_NATIVE_START << 3 || bdev_nr_sectors(bdev) != G0Q_NATIVE_BLOCKS << 3) {
+		rc = work.part_rc = -ENXIO;
+		goto out_part;
+	}
+	work.part_rc = 0;
+	work.step = STEP_PART;
+	publish();
+
+	rc = work.sb_rc = read_digest(part, 0, G0Q_BLOCK, work.sb, until);
+	if (!rc && memcmp(work.sb, g0q_super_pinned, SHA256_DIGEST_SIZE))
+		rc = work.sb_rc = -ESTALE;
+	if (rc)
+		goto out_part;
+	if (ktime_get_boottime_ns() >= until) {	/* the read may return after the budget */
+		rc = -ETIMEDOUT;
+		goto out_part;
+	}
+	set_disk_ro(disk, true);
+	work.ro = bdev_read_only(bdev);
+	if (!work.ro) {
+		rc = -EROFS;
+		goto out_part;
+	}
+	work.step = STEP_SUPER;
+	publish();
+
+	if (ktime_get_boottime_ns() >= until) {
+		rc = work.mount_rc = -ETIMEDOUT;
+		goto out_part;
+	}
+	/*
+	 * ext4 resolves the name again. The RAM root runs only init and the observer, which never
+	 * change /dev after mounting devtmpfs, and devtmpfs nodes follow their devices. The name is
+	 * re-checked just before the mount and the mounted device after it; every candidate device is
+	 * a UFS LU behind the same write gate, so a mismatch can only cost the run (-ESTALE before the
+	 * mount, -EXDEV after it).
+	 */
+	{
+		dev_t again = 0;
+
+		if (lookup_bdev(path, &again) || again != dev) {
+			rc = work.mount_rc = -ESTALE;
+			goto out_part;
+		}
+		if (ktime_get_boottime_ns() >= until) {
+			rc = work.mount_rc = -ETIMEDOUT;
+			goto out_part;
+		}
+	}
+	mnt = g0q_native_mount(path);
+	if (IS_ERR(mnt)) {
+		rc = work.mount_rc = PTR_ERR(mnt);
+		goto out_part;
+	}
+	/* No device node, set-id or execution through this mount (it is never attached anywhere). */
+	mnt->mnt_flags |= MNT_NODEV | MNT_NOSUID | MNT_NOEXEC;
+	/* The path was only a name: the mounted filesystem must sit on the partition checked above. */
+	mounted = mnt->mnt_sb->s_bdev ? mnt->mnt_sb->s_bdev->bd_dev : 0;
+	work.mount_rc = mounted == dev && sb_rdonly(mnt->mnt_sb) ? 0 : -EXDEV;
+	if (!work.mount_rc) {
+		work.step = STEP_MOUNTED;
+		publish();
+		work.files_rc = g0q_hash_files(mnt, until);
+		if (!work.files_rc) {
+			work.step = STEP_FILES;
+			publish();
+		}
+	}
+	rc = work.mount_rc ? work.mount_rc : work.files_rc;
+	mntput(mnt);
+	fput(part);
+
+	/* The release is proved on the device ext4 actually held; after a mismatch nothing is re-read. */
+	claim = g0q_native_claim(mounted, until);
+	work.umount_rc = IS_ERR(claim) ? PTR_ERR(claim) : 0;
+	if (IS_ERR(claim))
+		return rc ? rc : work.umount_rc;
+	if (work.mount_rc) {
+		fput(claim);
+		return rc;
+	}
+	work.sb_after_rc = read_digest(claim, 0, G0Q_BLOCK, work.sb_after, until);
+	if (!work.sb_after_rc && memcmp(work.sb_after, g0q_super_pinned, SHA256_DIGEST_SIZE))
+		work.sb_after_rc = -ESTALE;
+	fput(claim);
+	return rc ? rc : work.sb_after_rc;
+
+out_part:
+	fput(part);
+	return rc;
+}

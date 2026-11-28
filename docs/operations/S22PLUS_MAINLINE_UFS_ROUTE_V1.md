@@ -488,6 +488,84 @@ common details state the bounds; this section states how V18 implements them.
 - **No write lane.** A V18 image is never a phase 2b write, never a series
   step and never a predecessor that admits a phase 2c read.
 
+## Read-only native_data mount (report V19, step 4c)
+
+The operator asked for 4c on 2026-11-29 ("4C 진행하자") after
+[ML066](../reports/S22PLUS_MAINLINE_ML066_UFS_UPSTREAM_HANDOVER_PASS_2026-11-29.md);
+`native_data` was the design's approved target. V19 is the V18 composite
+built with `G0Q_NATIVE_MOUNT` (`handover_build.py --report-version 19`).
+Everything in the V18 section applies; this section states the additions.
+
+- **Stage.** `g0q_native_mount.h`, run by the same worker after a
+  successful block read, each step starting only before the budget ends:
+  1. The GPT digest just read must be `a0de4421…` (`-ESTALE` otherwise).
+  2. `/dev/<LU0 disk>41` (devtmpfs) gives the device number; the partition
+     is opened read-only by number and must be entry 41 of the same disk at
+     4096-byte LBA 12,115,456 with 50,189,568 blocks (`-ENXIO` otherwise).
+  3. Its first block, read with direct I/O, must be `81481607…`: the block
+     last observed after P463, with journal recovery needed and no orphans.
+     Otherwise nothing is mounted (`-ESTALE`).
+  4. `set_disk_ro` on the LU 0 disk. ext4 then skips orphan cleanup and its
+     error-info superblock writes; the block layer's own read-only check
+     only warns, so the core gate stays the write barrier.
+  5. ext4 is mounted through `fs_context_for_mount(SB_RDONLY)` and
+     `fc_mount` with `noload` and `errors=remount-ro`, outside every mount
+     namespace. ext4 resolves the name again, so the name is re-checked just
+     before the mount (`-ESTALE`) and the mounted superblock must sit on the
+     checked device (`-EXDEV`: that mount is dropped, its own device's
+     release is proved, nothing is re-read). The RAM root runs only init and
+     the observer, neither of which changes `/dev` after devtmpfs is
+     mounted, and every candidate device is a UFS LU behind the same gate;
+     the remaining window is a stated residual. The mount gets `MNT_NODEV`,
+     `MNT_NOSUID` and `MNT_NOEXEC` before any lookup.
+  6. Six files are hashed in order: `etc/debian_version`,
+     `usr/lib/os-release`, `usr/sbin/init`,
+     `usr/lib/aarch64-linux-gnu/libc.so.6`, `usr/bin/dpkg`, `usr/bin/bash`.
+     Each path is resolved with `vfs_path_lookup` from the mount root with
+     `LOOKUP_NO_SYMLINKS`, `LOOKUP_NO_MAGICLINKS`, `LOOKUP_NO_XDEV` and
+     `LOOKUP_BENEATH`, must be a regular file on the dentry before
+     `dentry_open`, and holds at most 4 MiB.
+     The list digest is SHA-256 over the six per-file digests:
+     `6e1d4268…` over 3,594,691 bytes, from the original root
+     `rootfs.tar` `8b119203…`, whose installed copies the root inspector
+     matched and no later package step replaced.
+  7. The mount is dropped. A kernel thread's last reference is released in
+     delayed work, so the release is proved by an exclusive claim of the
+     mounted device, polled every 10 ms while `-EBUSY`. The first block is re-read through that
+     claim and must still be `81481607…`.
+
+  As in V18, the budget bounds when steps start, not when they end; it is
+  checked again after each call that can sleep (the partition lookup, the
+  superblock read, the final name check, each file lookup). A mount or file read already
+  started may finish after the report is fixed, and the worker still drops
+  the mount. The restart does not wait for the worker: a read in flight at
+  shutdown fails and nothing is written.
+- **Report V19.** 96 fields in a 2048-byte envelope, tag `0xf0400000`: the
+  69 V18 fields (steps NONE … GPT, then BLOCK, PART, SUPER, MOUNTED, FILES,
+  DONE), then the partition result, start and length, the superblock
+  result and digest, the read-only flag, the mount and file results, the
+  file count, bytes and list digest, the release result and the re-read
+  result. A frozen report keeps the worker's last step snapshot; the 25
+  gate words are still sampled live at each read of the report. A finished
+  worker reports its first failure.
+- **Host.** `link_wire.native_mount` checks every producer invariant. A run
+  completes with the V18 conditions plus the exact partition, the pinned
+  superblock, the read-only disk, the pinned file digest, the proved
+  release, the unchanged first block and zero refused SCSI commands.
+- **Binding.** A V19 capability pins `g0q_native_mount.h` with the seven
+  V18 sources (`task_v1.handover_sources`); the receipt must carry all
+  eight digests.
+- **Imports.** The V19 module adds only the mount, lookup, file-read and
+  hash interfaces to V18's: `fs_context_for_mount`, `vfs_parse_fs_qstr`,
+  `fc_mount`, `put_fs_context`, `mntput`, `get_fs_type`, `module_put`,
+  `vfs_path_lookup`, `dentry_open`, `path_put`, `kernel_read`,
+  `lookup_bdev`, `file_bdev`, `set_disk_ro`, `memcmp`,
+  `__kmalloc_large_noprof` and `sha256_init`/`__sha256_update`/`sha256_final`.
+  The builder also requires the compiled copies of the stage sources to
+  equal the receipt's source digests, and the validator compares them with
+  the receipt's rendered digests.
+- **No write lane.** As V18.
+
 ## Evidence and claims
 
 A completed run can claim:

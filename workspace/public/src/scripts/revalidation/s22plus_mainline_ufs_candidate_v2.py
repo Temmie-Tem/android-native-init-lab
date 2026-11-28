@@ -128,8 +128,11 @@ def fixed_binding(cap):
         require(route and floor, 'v2 V18 handover module requires the witness-floor route scope')
         # The module that runs is built from the reviewed sources, on the floor Image, with the
         # overlay rendered for the capability's route DT.
-        sources={Path(rel).name: pin(ROOT/rel)['sha256'] for rel in tasks.HANDOVER_SOURCES}
+        sources={Path(rel).name: pin(ROOT/rel)['sha256'] for rel in tasks.handover_sources(fixed['report_version'])}
         require(component['source_sha256']==sources, 'v2 V18 component sources differ from the reviewed closure')
+        # Sources compiled as copied (not rendered) must be the same bytes in the module directory.
+        require(all(component['rendered'].get(n)==s for n,s in sources.items() if n.endswith(('.c','.h'))),
+                'v2 V18 compiled source copies differ from the receipt')
         require(kernel['sha256']==HANDOVER_FLOOR_IMAGE and
                 component['overlay']['baseline_sha256']==fixed['dtb']['sha256'], 'v2 V18 floor Image or route DT differs')
     else:

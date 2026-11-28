@@ -81,6 +81,17 @@ class CapabilityTests(unittest.TestCase):
                 paths={str(p.relative_to(self.root)) for p in task.source_paths(self.root,image=self.image,route=False)}
                 self.assertEqual(set(task.HANDOVER_SOURCES)<=paths,expected)
 
+    def test_native_mount_source_joins_only_v19_closures(self):
+        for version,expected in ((18,False),(19,True)):
+            with self.subTest(version=version):
+                self.bind(dict(self.cap,fixed=dict(report_version=version)))
+                self.assertIs(task.ufs_native_mount(self.image),expected)
+                self.assertIs(task.ufs_handover(self.image),True)
+                paths={str(p.relative_to(self.root)) for p in task.source_paths(self.root,image=self.image,route=False)}
+                self.assertEqual(set(task.NATIVE_MOUNT_SOURCES)<=paths,expected)
+                self.assertEqual(task.handover_sources(version),
+                                 task.HANDOVER_SOURCES+(task.NATIVE_MOUNT_SOURCES if expected else ()))
+
     def test_two_candidate_declarations_preserve_review_and_source_identity(self):
         before=task.source_pins(self.root,image=self.image)
         first=task.capability(self.root,image=self.image)

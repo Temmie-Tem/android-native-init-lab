@@ -14,6 +14,9 @@
  * the budget ends. The module init waits for it for at most the budget from admission, then
  * freezes the report: a late worker can no longer change it. The write gate in the core refuses
  * every SCSI or device-management write; its counters are in the report. Nothing is ever written.
+ *
+ * With G0Q_NATIVE_MOUNT (report V19, step 4c) the worker continues after a successful block read:
+ * a read-only, journal-free mount of native_data and six fixed file digests (g0q_native_mount.h).
  */
 #include <crypto/sha2.h>
 #include <linux/blkdev.h>
@@ -36,7 +39,11 @@
 #include <ufs/ufshcd.h>
 #include "overlay-data.h"
 
+#ifdef G0Q_NATIVE_MOUNT
+#define G0Q_HANDOVER_TAG	0xf0400000U	/* report_modes.tag(19) */
+#else
 #define G0Q_HANDOVER_TAG	0xf0300000U	/* report_modes.tag(18) */
+#endif
 #define G0Q_FLOOR_NS		(60ULL * NSEC_PER_SEC)
 #define G0Q_CEILING_NS		(525ULL * NSEC_PER_SEC)
 #define G0Q_BUDGET_NS		(150ULL * NSEC_PER_SEC)	/* admission to frozen report */
@@ -50,7 +57,12 @@ extern int g0q_qmp_ufs_register(void);
 extern int g0q_ufs_qcom_register(void);
 extern void g0q_gate_snapshot(u32 out[G0Q_GATE_WORDS]);
 
+#ifdef G0Q_NATIVE_MOUNT
+enum { STEP_NONE, STEP_ADMITTED, STEP_DRIVERS, STEP_OVERLAY, STEP_HBA, STEP_LU0, STEP_GPT, STEP_BLOCK,
+       STEP_PART, STEP_SUPER, STEP_MOUNTED, STEP_FILES, STEP_DONE };
+#else
 enum { STEP_NONE, STEP_ADMITTED, STEP_DRIVERS, STEP_OVERLAY, STEP_HBA, STEP_LU0, STEP_GPT, STEP_DONE };
+#endif
 
 struct g0q_report {
 	int rc, step;
@@ -62,10 +74,22 @@ struct g0q_report {
 	u32 spec, manufacturer, devices, lu0_block, lu0_blocks;
 	int gpt_rc, block_rc;
 	u8 gpt[SHA256_DIGEST_SIZE], block[SHA256_DIGEST_SIZE];
+#ifdef G0Q_NATIVE_MOUNT
+	int part_rc, sb_rc, mount_rc, files_rc, umount_rc, sb_after_rc;
+	u32 part_start, part_blocks, ro, files_count, files_bytes;
+	u8 sb[SHA256_DIGEST_SIZE], files[SHA256_DIGEST_SIZE], sb_after[SHA256_DIGEST_SIZE];
+#endif
 };
 
+#ifdef G0Q_NATIVE_MOUNT
+#define G0Q_REPORT_INIT { .rc = -EINPROGRESS, .hba_state = -1, .gpt_rc = -EINPROGRESS, \
+			  .block_rc = -EINPROGRESS, .part_rc = -EINPROGRESS, .sb_rc = -EINPROGRESS, \
+			  .mount_rc = -EINPROGRESS, .files_rc = -EINPROGRESS, .umount_rc = -EINPROGRESS, \
+			  .sb_after_rc = -EINPROGRESS }
+#else
 #define G0Q_REPORT_INIT { .rc = -EINPROGRESS, .hba_state = -1, .gpt_rc = -EINPROGRESS, \
 			  .block_rc = -EINPROGRESS }
+#endif
 
 /* work: the worker's private copy. out: the published report, frozen at the budget. */
 static struct g0q_report work = G0Q_REPORT_INIT, out = G0Q_REPORT_INIT;
@@ -104,6 +128,16 @@ static int report(char *buf, const struct kernel_param *kp)
 		n += scnprintf(buf + n, PAGE_SIZE - n, " %u", get_unaligned_be32(r.block + 4 * i));
 	for (i = 0; i < G0Q_GATE_WORDS; i++)
 		n += scnprintf(buf + n, PAGE_SIZE - n, " %u", gate[i]);
+#ifdef G0Q_NATIVE_MOUNT
+	n += scnprintf(buf + n, PAGE_SIZE - n, " %d %u %u %d", r.part_rc, r.part_start, r.part_blocks, r.sb_rc);
+	for (i = 0; i < 8; i++)
+		n += scnprintf(buf + n, PAGE_SIZE - n, " %u", get_unaligned_be32(r.sb + 4 * i));
+	n += scnprintf(buf + n, PAGE_SIZE - n, " %u %d %d %u %u", r.ro, r.mount_rc, r.files_rc, r.files_count,
+		       r.files_bytes);
+	for (i = 0; i < 8; i++)
+		n += scnprintf(buf + n, PAGE_SIZE - n, " %u", get_unaligned_be32(r.files + 4 * i));
+	n += scnprintf(buf + n, PAGE_SIZE - n, " %d %d", r.umount_rc, r.sb_after_rc);
+#endif
 	return n + scnprintf(buf + n, PAGE_SIZE - n, "\n");
 }
 
@@ -174,6 +208,10 @@ static int read_digest(struct file *file, u64 lba, size_t bytes, u8 digest[SHA25
 	free_pages((unsigned long)buf, order);
 	return n == bytes ? 0 : (n < 0 ? (int)n : -EIO);
 }
+
+#ifdef G0Q_NATIVE_MOUNT
+#include "g0q_native_mount.h"
+#endif
 
 static void sample(struct ufs_hba *hba)
 {
@@ -271,6 +309,13 @@ static int handover(u64 until)
 	publish();
 	work.block_rc = read_digest(file, G0Q_TEST_LBA, G0Q_BLOCK, work.block, until);
 	rc = work.gpt_rc ? work.gpt_rc : work.block_rc;
+#ifdef G0Q_NATIVE_MOUNT
+	if (!rc) {
+		work.step = STEP_BLOCK;
+		publish();
+		rc = g0q_native(file, until);
+	}
+#endif
 	fput(file);
 	sample(hba);	/* after the reads: final link, error counts and LU count */
 	if (!rc)
@@ -348,4 +393,8 @@ static int __init start(void)
 
 module_init(start);
 MODULE_LICENSE("GPL");
+#ifdef G0Q_NATIVE_MOUNT
+MODULE_DESCRIPTION("g0q step-4c upstream UFS handover and read-only native_data mount (write-gated)");
+#else
 MODULE_DESCRIPTION("g0q step-4b upstream UFS handover (read-only, write-gated)");
+#endif

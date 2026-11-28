@@ -52,7 +52,15 @@
 #if defined(G0Q_UPSTREAM_HANDOVER) && !defined(G0Q_STORAGE_WRITE)
 #error "The V18 handover report extends the V17 observer chain"
 #endif
-#ifdef G0Q_UPSTREAM_HANDOVER
+#if defined(G0Q_NATIVE_MOUNT) && !defined(G0Q_UPSTREAM_HANDOVER)
+#error "The V19 mount report extends the V18 handover report"
+#endif
+#ifdef G0Q_NATIVE_MOUNT
+/* V19 appends the read-only native_data mount fields to the V18 report (2048-byte envelope). */
+#define G0Q_REPORT_TAG 0xf0400000U
+#define G0Q_REPORT_FIELDS 96
+#define G0Q_REPORT_BYTES 2048U
+#elif defined(G0Q_UPSTREAM_HANDOVER)
 /* V18 is the composite upstream-driver handover module's own 69-field report (1024-byte envelope). */
 #define G0Q_REPORT_TAG 0xf0300000U
 #define G0Q_REPORT_FIELDS 69

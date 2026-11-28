@@ -50,6 +50,7 @@ STORAGE_HEADER = report_modes.FIRST['storage_header']
 STORAGE_RESPONSE = report_modes.FIRST['storage_response']
 STORAGE_WRITE = report_modes.FIRST['storage_write']
 UPSTREAM_HANDOVER = report_modes.FIRST['upstream_handover']
+NATIVE_MOUNT = report_modes.FIRST['native_mount']
 CFG1, ORDERED_SELECTION, LINK_IRQ, UPSTREAM_LINK = (report_modes.FIRST[k] for k in
     ('cfg1_diagnostics', 'cfg1_ordered_selection', 'link_irq_diagnostics', 'upstream_link'))
 # UIC error-code registers 0x38..0x48 (ufshci.h). PA/DL are reported raw;
@@ -876,14 +877,94 @@ def _refused_query_possible(q):
     return opcode not in GATE_QUERY_ALLOWED and (opcode, idn) != (0x06, 0x01)
 
 
-def upstream_handover(values):
-    """Facts from a V18 report. Range and producer-invariant checks only; completion is decided by the caller.
+# ---- V19: the same composite with the read-only native_data mount (roadmap step 4c), 27 more fields ----
+NATIVE_STEPS = HANDOVER_STEPS[:7] + ('BLOCK', 'PART', 'SUPER', 'MOUNTED', 'FILES', 'DONE')
+NATIVE_START, NATIVE_BLOCKS = 12115456, 50189568            # native_data, GPT entry 41, 4096-byte LBAs
+# The partition's first block as last observed (post-P463 baseline): needs_recovery set, no orphans.
+NATIVE_SUPER_SHA256 = '8148160723b3bbfeecf083527e3af74dc7f79efcee864cee38bdcf62ab14a8d6'
+# SHA-256 over the six per-file SHA-256 digests of g0q_native_mount.h's list, from rootfs.tar 8b119203.
+NATIVE_FILES_SHA256 = '6e1d4268a61daba284ec8787e47fb5430ee26caf7d99c86cd66b28d2dd267b49'
+NATIVE_FILES, NATIVE_FILES_BYTES, NATIVE_FILE_MAX = 6, 3594691, 4 << 20
+ESTALE, ENXIO, EROFS, EXDEV = 116, 6, 30, 18
+
+
+def native_mount(v, step, rc, timeout, gpt):
+    """V19 fields 69-95 (g0q_native_mount.h). Each publish is a step snapshot; a frozen report keeps the
+    last one (rc -ETIMEDOUT, later fields still pending). A finished worker reports its first failure."""
+    P = -EINPROGRESS
+    part_rc, part_start, part_blocks, sb_rc = v[0:4]
+    sb_words, (ro, mount_rc, files_rc, files_count, files_bytes) = v[4:12], v[12:17]
+    files_words, (umount_rc, sb_after_rc) = v[17:25], v[25:27]
+    frozen_at = lambda s, *pending: step == s and timeout and all(x == P for x in pending)
+    final = lambda s, x: step == s and x not in (0, P) and rc == x
+    check(step >= 7 or (all(x == P for x in (part_rc, sb_rc, mount_rc, files_rc, umount_rc, sb_after_rc)) and
+                        not any((part_start, part_blocks, ro, files_count, files_bytes, *sb_words, *files_words))),
+          'V19 mount fields before the block read')
+    check(ro in (0, 1) and files_count <= NATIVE_FILES and files_bytes <= NATIVE_FILES * NATIVE_FILE_MAX,
+          'V19 mount field range')
+    # Partition: the pinned GPT first (-ESTALE), then entry 41 by number with its exact geometry (-ENXIO).
+    # The open retries every failure until the budget ends: only these results are possible.
+    check(part_rc in (0, P, -ESTALE, -ETIMEDOUT, -ENXIO), 'V19 partition result')
+    check(part_rc == P or (part_rc == -ESTALE) == (gpt != HANDOVER_GPT_SHA256), 'V19 GPT binding')
+    check((part_rc == 0) == (step >= 8) and
+          (part_rc != 0 or (part_start, part_blocks) == (NATIVE_START, NATIVE_BLOCKS)) and
+          (part_rc in (0, -ENXIO) or part_start == part_blocks == 0), 'V19 partition')
+    check(step != 7 or final(7, part_rc) or frozen_at(7, part_rc, sb_rc), 'V19 partition failure')
+    # Superblock: read directly, the pinned block or -ESTALE; then the disk read-only (-EROFS if not).
+    check((sb_rc in (0, -ESTALE)) == any(sb_words) and
+          (sb_rc not in (0, -ESTALE) or (sb_rc == 0) == (_words_digest(sb_words) == NATIVE_SUPER_SHA256)),
+          'V19 superblock read')
+    check(step >= 8 or (sb_rc == P and not ro), 'V19 superblock before the partition')
+    check((ro == 1) == (step >= 9) and (step < 9 or sb_rc == 0), 'V19 read-only disk')
+    check(step != 8 or final(8, sb_rc) or (sb_rc == 0 and not ro and rc in (-EROFS, -ETIMEDOUT)) or
+          frozen_at(8, sb_rc, mount_rc), 'V19 superblock failure')
+    # Mount: read-only, noload; the mounted superblock must sit on the checked partition (-EXDEV).
+    check(step >= 9 or mount_rc == P, 'V19 mount before the superblock')
+    check((mount_rc == 0) == (step >= 10), 'V19 mount')
+    check(step != 9 or final(9, mount_rc) or frozen_at(9, mount_rc, files_rc), 'V19 mount failure')
+    # Files: the fixed list in order; the digest exists only for the complete list.
+    check((files_rc == 0) == (files_count == NATIVE_FILES) == any(files_words) == (step >= 11) and
+          (step >= 10 or (files_rc == P and not files_count and not files_bytes)) and
+          (files_count or not files_bytes) and
+          (files_rc != P or (not files_count and not files_bytes)), 'V19 files')
+    check(step != 10 or final(10, files_rc) or frozen_at(10, files_rc, umount_rc), 'V19 file failure')
+    # Release: attempted after the files or after a mismatched mount; then the superblock re-read.
+    released_attempt = step >= 10 or (step == 9 and mount_rc == -EXDEV)
+    check(released_attempt or umount_rc == P, 'V19 release without a mount')
+    # The claim loop retries -EBUSY until the budget ends.
+    check(umount_rc != -16, 'V19 release result')
+    check(umount_rc == 0 or sb_after_rc == P, 'V19 superblock re-read without the release')
+    # A finished worker that attempted the release always reports it. A proved release is followed
+    # by the re-read, except after a mismatched mount (only that mount's release is proved). Only a
+    # frozen snapshot (MOUNTED, FILES) shows them pending.
+    exdev = step == 9 and mount_rc == -EXDEV
+    check(not (exdev or (step == 10 and files_rc not in (0, P))) or umount_rc != P, 'V19 release not reported')
+    check(umount_rc != 0 or (sb_after_rc == P) == exdev, 'V19 superblock re-read')
+    check(step != 11 or (umount_rc not in (0, P) and rc == umount_rc) or
+          (umount_rc == 0 and sb_after_rc not in (0, P) and rc == sb_after_rc) or frozen_at(11, umount_rc),
+          'V19 release failure')
+    check(step != 12 or umount_rc == sb_after_rc == 0, 'V19 release')
+    return dict(native=dict(
+        partition_errno=-part_rc, partition=dict(start=part_start, blocks=part_blocks),
+        superblock_errno=-sb_rc, superblock_sha256=_words_digest(sb_words) if any(sb_words) else None,
+        disk_read_only=bool(ro), mount_errno=-mount_rc, files_errno=-files_rc, files=files_count,
+        files_bytes=files_bytes, files_sha256=_words_digest(files_words) if any(files_words) else None,
+        release_errno=-umount_rc, superblock_after_errno=-sb_after_rc))
+
+
+def upstream_handover(values, version=UPSTREAM_HANDOVER):
+    """Facts from a V18 or V19 report. Range and producer-invariant checks only; completion is decided by
+    the caller.
 
     Producer (g0q_handover.c): a worker publishes at each step; the module init freezes the report at the
     150 s budget (rc -ETIMEDOUT at whatever step was published). Pre-admission refusals are load errors.
     """
-    check(len(values) == REPORT_FIELDS[UPSTREAM_HANDOVER], 'V18 field count')
-    signed = (0, 5, 6, 7, 8, 26, 35)
+    check(version in (UPSTREAM_HANDOVER, NATIVE_MOUNT) and len(values) == REPORT_FIELDS[version],
+          f'V{version} field count')
+    mount = version >= NATIVE_MOUNT
+    steps = NATIVE_STEPS if mount else HANDOVER_STEPS
+    done = len(steps) - 1
+    signed = (0, 5, 6, 7, 8, 26, 35) + ((69, 72, 82, 83, 94, 95) if mount else ())
     check(all(-4095 <= values[i] <= 0 for i in signed) and -1 <= values[9] < len(HANDOVER_HBA_STATES) and
           all(0 <= v < 1 << 32 for i, v in enumerate(values) if i not in signed + (9,)), 'V18 field range')
     rc, step, tag_value, start_ms, settle_ms, core, phy, qcom, overlay, hba_state = values[:10]
@@ -894,8 +975,8 @@ def upstream_handover(values):
     gpt_words, block_rc, block_words = values[27:35], values[35], values[36:44]
     gate = values[44:69]
     timeout = rc == -ETIMEDOUT
-    check(tag_value == report_modes.tag(UPSTREAM_HANDOVER), 'V18 report tag')
-    check(1 <= step <= HANDOVER_DONE and (rc == 0) == (step == HANDOVER_DONE) and rc != -EINPROGRESS, 'V18 step/rc')
+    check(tag_value == report_modes.tag(version), 'V18 report tag')
+    check(1 <= step <= done and (rc == 0) == (step == done) and rc != -EINPROGRESS, 'V18 step/rc')
     check(FLOOR_MS <= start_ms < HANDOVER_LAST_START_MS, 'V18 stage start outside its admission window')
     check(step >= 3 or settle_ms == 0, 'V18 settle time')
     # Registration runs in module init and is published only with its result: step 1 is always a
@@ -944,8 +1025,14 @@ def upstream_handover(values):
     block = _words_digest(block_words) if block_rc == 0 else None
     outcome = None if block is None else ('PATTERN' if block == STORAGE_PATTERN_SHA256 else
                                          'ZERO' if block == hashlib.sha256(bytes(4096)).hexdigest() else 'OTHER')
+    # V19: both reads successful continue to the mount (step BLOCK); a GPT failure stops at LU0 even
+    # when the block read that still follows it succeeds.
+    check(not mount or (step >= 7) == (gpt_rc == 0 and block_rc == 0), 'V19 block read')
+    extra = native_mount(values[69:96], step, rc, timeout, gpt) if mount else {}
     return dict(
-        report='V18_UPSTREAM_HANDOVER', operation_errno=-rc, step=HANDOVER_STEPS[step], timed_out=timeout,
+        extra,
+        report='V19_NATIVE_MOUNT' if mount else 'V18_UPSTREAM_HANDOVER', operation_errno=-rc, step=steps[step],
+        timed_out=timeout,
         start_ms=start_ms, settle_ms=settle_ms,
         registration=dict(core_errno=-core, phy_errno=-phy, qcom_errno=-qcom), overlay_errno=-overlay,
         hba_state=None if hba_state < 0 else HANDOVER_HBA_STATES[hba_state],
@@ -965,10 +1052,20 @@ def upstream_handover(values):
 
 def upstream_completed(facts):
     """V18 completion: every stage done, the probed host operational, LU0 exact, the pinned GPT and the
-    retained pattern at the test block (the continuity check), all read with direct I/O."""
-    return (facts['step'] == 'DONE' and facts['operation_errno'] == 0 and facts['hba_state'] == 'OPERATIONAL'
+    retained pattern at the test block (the continuity check), all read with direct I/O.
+    V19 adds: native_data mounted read-only from the pinned superblock, the six pinned file digests,
+    the release proved, the superblock unchanged, and no SCSI command refused (nothing tried to write)."""
+    done = (facts['step'] == 'DONE' and facts['operation_errno'] == 0 and facts['hba_state'] == 'OPERATIONAL'
             and facts['lu0'] == dict(block_size=4096, blocks=HANDOVER_LU0_BLOCKS) and facts['gpt_match']
             and facts['block'] == 'PATTERN')
+    if 'native' not in facts:
+        return done
+    n = facts['native']
+    return (done and n['partition'] == dict(start=NATIVE_START, blocks=NATIVE_BLOCKS) and
+            n['superblock_sha256'] == NATIVE_SUPER_SHA256 and n['disk_read_only'] and n['mount_errno'] == 0 and
+            n['files'] == NATIVE_FILES and n['files_bytes'] == NATIVE_FILES_BYTES and
+            n['files_sha256'] == NATIVE_FILES_SHA256 and n['release_errno'] == n['superblock_after_errno'] == 0
+            and facts['gate']['scsi_refused'] == 0)
 
 
 def result(raw, verified_witness, key, identity, *, report_version=1):
@@ -994,7 +1091,7 @@ def result(raw, verified_witness, key, identity, *, report_version=1):
           "invalid module status line")
     values = list(map(int, numbers.split()))
     if report_version >= UPSTREAM_HANDOVER:
-        facts = dict(upstream_handover(values), status='NO_PROOF', normal_return=False)
+        facts = dict(upstream_handover(values, report_version), status='NO_PROOF', normal_return=False)
         if upstream_completed(facts):
             facts.update(status='UFS_LINK_COMPLETED', normal_return=True, control_nonce=hashlib.sha256(raw).digest())
         return recovery_result(facts, raw, report_version)

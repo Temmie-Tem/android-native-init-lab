@@ -1,4 +1,5 @@
-"""Roadmap step 4b (H0): build the composite g0q_ml030.ko (report V18) against the unchanged floor kernel.
+"""Roadmap steps 4b/4c (H0): build the composite g0q_ml030.ko (report V18, or V19 with the read-only
+native_data mount) against the unchanged floor kernel.
 
 Inputs are pinned: the floor transport build (Image 5139aab5, symvers fb83fba4) and its 7.2.11 sources,
 the retained ML028 toolchain environment, and the route DT 51b58a40 for the overlay. The composite holds
@@ -6,7 +7,7 @@ the gated ufshcd core (gate_render + combine_render), ufshcd-pltfrm, ufs-qcom, t
 the stage g0q_handover.c with the embedded upstream overlay. The receipt is the component record that
 candidate qualification binds. Host-only, no device action.
 
-usage: python3 -I handover_build.py <private output dir>
+usage: python3 -I handover_build.py [--report-version 18|19] <private output dir>
 """
 import argparse
 import hashlib
@@ -28,7 +29,7 @@ FLOOR = PRIVATE / "outputs/s22plus-ufs-route-h0-20261127-1/transport-build-floor
 FLOOR_RECORD = PRIVATE / "outputs/s22plus-ufs-route-h0-20261127-1/kernel-floor.json"
 RETAINED = PRIVATE / "outputs/s22plus-mainline-ml028-rc-ssh-cycle-h0-20261105-1/prepare-1/build-1-result.json"
 IMAGE_SHA256 = "5139aab548d194bc078f1cfdcff5f8273eb7613a674c7e6f0ba6ae42d15c42a5"
-REPORT_VERSION = 18
+VERSIONS = (18, 19)
 STATUS = "BUILT_H0_UPSTREAM_HANDOVER_COMPONENT"
 KS = FLOOR / "kernel-source"
 COPY = {  # unchanged pinned upstream files copied beside the rendered ones
@@ -41,6 +42,11 @@ OBJECTS = ("g0q_handover.o", "ufshcd.o", "ufs-sysfs.o", "ufs-mcq.o", "ufs-txeq.o
            "ufshcd-pltfrm.o", "ufs-qcom.o", "phy-qcom-qmp-ufs.o")
 SOURCES = ("g0q_handover.c", "g0q_ufs_gate.h", "gate_render.py", "phy_render.py", "combine_render.py",
            "upstream_overlay.py", "handover_build.py")
+MOUNT_SOURCES = ("g0q_native_mount.h",)  # V19 only
+
+
+def sources(version):
+    return SOURCES + (MOUNT_SOURCES if version >= 19 else ())
 BANNED_IMPORTS = ("qcom_scm_", "qcom_ice_", "blk_crypto_", "g0q_rpmh_", "g0q_icc_", "g0q_usb_")
 
 
@@ -67,7 +73,8 @@ def phy_headers():
     return sorted(names)
 
 
-def build(out):
+def build(out, version=18):
+    require(version in VERSIONS, "unselected handover report version")
     out = out.resolve()
     require(out.is_relative_to(PRIVATE.resolve()), "private output required")
     floor = json.loads(FLOOR_RECORD.read_bytes())
@@ -96,13 +103,15 @@ def build(out):
                           ("drivers/phy/qualcomm/phy-qcom-qmp-ufs.c", combine_render.qmp_ufs, "phy-qcom-qmp-ufs.c")):
         pinned[rel] = digest(KS / rel)
         (obj / name).write_text(fn((KS / rel).read_text()))
-    for n in ("g0q_handover.c", "g0q_ufs_gate.h"):
+    staged = ("g0q_handover.c", "g0q_ufs_gate.h", *(MOUNT_SOURCES if version >= 19 else ()))
+    for n in staged:
         shutil.copyfile(HERE / n, obj / n)
     blob = (out / "overlay/upstream.dtbo").read_bytes()
     (obj / "overlay-data.h").write_text("static const unsigned char ml030_overlay[] __aligned(8) = {\n" +
         ",\n".join(", ".join(f"0x{x:02x}" for x in blob[n:n + 16]) for n in range(0, len(blob), 16)) + "\n};\n")
     (obj / "Kbuild").write_text("obj-m += g0q_ml030.o\ng0q_ml030-y := " + " ".join(OBJECTS) +
-                                "\nCFLAGS_ufshcd.o += -I$(src)\n")
+                                "\nCFLAGS_ufshcd.o += -I$(src)\n" +
+                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_MOUNT\n" if version >= 19 else ""))
     kbuild = out / "kbuild"
     subprocess.run(["cp", "-a", str(FLOOR / "kernel-build"), str(kbuild)], check=True)
     shutil.copyfile(kbuild / "vmlinux.symvers", kbuild / "Module.symvers")
@@ -125,12 +134,14 @@ def build(out):
     require(vermagic.split()[0] == (kbuild / "include/config/kernel.release").read_text().strip(),
             "module/kernel release differs")
     require(module.stat().st_size <= 4 * 1024 * 1024, "module exceeds the observer's 4 MiB bound")
-    receipt = dict(status=STATUS, report_version=REPORT_VERSION, pre_effect_return=True,
+    # The receipt names the sources; the compiled copies must still be those bytes.
+    require(all(digest(obj / n) == digest(HERE / n) for n in staged), "a staged source changed during the build")
+    receipt = dict(status=STATUS, report_version=version, pre_effect_return=True,
                    physical_admitted=False, device_actions=0, selected_kernel=IMAGE_SHA256,
                    transport=guard["transport_sha256"], module_path=str(module), module_sha256=digest(module),
                    module_bytes=module.stat().st_size, vermagic=vermagic, overlay=overlay,
                    pinned_upstream=pinned, rendered={p.name: digest(p) for p in sorted(obj.glob("*.[ch]"))},
-                   source_sha256={n: digest(HERE / n) for n in SOURCES},
+                   source_sha256={n: digest(HERE / n) for n in sources(version)},
                    compiler=retained["command"]["compiler"], imports=len(imports))
     (out / "result.json").write_text(json.dumps(receipt, indent=1) + "\n")
     return receipt
@@ -139,6 +150,8 @@ def build(out):
 if __name__ == "__main__":
     os.umask(0o077)
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--report-version", type=int, choices=VERSIONS, default=18)
     cli.add_argument("output", type=Path)
-    r = build(cli.parse_args().output)
+    a = cli.parse_args()
+    r = build(a.output, a.report_version)
     print(json.dumps({k: r[k] for k in ("status", "module_sha256", "module_bytes", "vermagic", "imports")}, indent=1))

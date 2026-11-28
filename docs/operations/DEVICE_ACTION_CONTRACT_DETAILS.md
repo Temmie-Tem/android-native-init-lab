@@ -926,6 +926,42 @@ permission to perform host-only work.
    the Download and original-A path, recovery or no-replay rules. A new
    report version inside these bounds needs one independent code review and
    its own capability, owner review and run approval, but no contract change.
+   Read-only mount (step 4c): the operator adopted on 2026-11-29 one
+   read-only mount of the retained native_data filesystem on that same
+   stack. Only an exact floor capability with module report version 19 may
+   use it. Version 19 is the version-18 module under all of its bounds,
+   with these steps appended to the same worker and budget. After a
+   successful block read, the stage requires the pinned LU 0 GPT, opens GPT
+   entry 41 (4096-byte LBAs 12,115,456–62,305,023) by device number with
+   exactly that geometry, and reads its first block with direct I/O. Unless
+   that block equals the pinned retained superblock block, nothing is
+   mounted. It then marks the LU 0 disk read-only and mounts the partition as
+   ext4 inside the kernel, attached to no mount namespace, read-only with
+   `noload` and `errors=remount-ro`: the journal is neither replayed nor
+   read, and the filesystem's journal-recovery flag stays set. ext4
+   resolves the partition's device name once more when it mounts; the name
+   is re-checked just before the mount and the mounted device after it. A
+   different device in that window, which needs a process renaming `/dev`
+   that the RAM root does not run, is a residual: it is read under the same
+   gate, its mount is dropped and released, and the run is not completed.
+   The mount carries nodev, nosuid and noexec. It reads six fixed files of
+   the original Debian root, each resolved beneath the mount without
+   crossing a symlink or mount and required to be a regular file before it
+   is opened (at most 4 MiB each), reports their list digest, drops the
+   mount, proves the release by an exclusive claim of the mounted device,
+   and re-reads the first block, which must be unchanged. The write gate is unchanged and refuses any write that
+   is issued anyway; a refused SCSI command makes the run incomplete. A
+   mount or file read already started when the budget ends may finish after
+   the report is fixed; the worker still drops the mount. The restart does
+   not wait for the worker: a read still in flight at shutdown fails, and
+   nothing is written. The
+   run completes only with the version-18 conditions, the pinned file
+   digests, the proved release and the unchanged first block.
+   Not delegated: journal replay, orphan cleanup, fsck or any repair, a
+   read-write or userspace-visible mount, a mount of any other partition or
+   LU, execution of any file from the filesystem, a caller-selected path,
+   or series approval for version 19. The version-18 recovery, stall,
+   return and no-replay rules apply unchanged.
    One narrow S20+ classic-fastboot census exception may be activated only by
    the exact S20+ target contract. It permits the SHA-pinned official Google
    `fastboot` tool to send exactly four fixed read-only requests, in this order:

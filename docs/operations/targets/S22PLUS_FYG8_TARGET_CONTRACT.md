@@ -425,8 +425,13 @@ common series approval for these steps. It also adopts the common read-only
 upstream UFS handover (step 4b) for an exact floor capability with module
 report version 18: the upstream `ufshcd`, `ufs-qcom` and QMP UFS PHY drivers
 behind the compiled write gate, LU discovery and direct block-layer reads of
-LBAs 1–3 and LBA 62,305,152 of LU 0, with no write, mount or series step. Every other
-witness-floor condition, limit and requirement above is unchanged.
+LBAs 1–3 and LBA 62,305,152 of LU 0, with no write, mount or series step. It
+also adopts the common read-only native_data mount (step 4c) for an exact floor
+capability with module report version 19: the version-18 handover, then GPT
+entry 41 checked against its pinned first block and mounted read-only with
+`noload` inside the kernel, six fixed file digests, the release and an
+unchanged first block, with no replay, repair, write, execution or series step.
+Every other witness-floor condition, limit and requirement above is unchanged.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant
 adds the exact packaged OpenSSH daemon/split executables and one noninteractive
