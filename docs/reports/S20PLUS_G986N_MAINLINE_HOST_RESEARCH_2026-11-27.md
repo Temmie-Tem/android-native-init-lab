@@ -496,3 +496,13 @@ boot-only AP SHA-256은 `4cde39736a2a422581f1b9f6a3b4d39f2424228e9fc1f5b0a1ef0e1
 원복에는 기존 SuperSpeed Download 식별과 원본 Magisk AP만 사용한다. USB 장치 파일시스템을 가린 실행 환경에서 직전 실기의 SuperSpeed 도착 기록을 현 실행기의 endpoint 검사로 승인하고, USB 2.0 토폴로지·ACM 식별자·바뀐 세션을 각각 배제했다. 원본 AP의 실제 해시와 직전 원복 전송·건강 기록을 대조했다. 이 검증에서는 기기 전송을 하지 않았다. 비공개 근거는 `workspace/private/analysis/s20plus-y2q-tlmm-connector-h0-20261129/physical-preparation/`이다.
 
 최종 독립 검토 입력 SHA-256은 `5edd97607c6fd71511d6ed3a8d2ec501c643079d03d069a1b74fe4dc5d8df856`이다. 06:21:04 KST에 05:58 원복 기록과 기기·포트·부팅 ID가 일치하는 Android에서 부팅 완료, Magisk 30.7, UID 0과 SELinux Enforcing을 확인하고 06:36:04 KST 만료 승인표를 발급했다. 이 시점의 승인 수락, 재부팅과 전송은 0회다.
+
+### 실기 USB 2.0에서 받은 PID 1 배너와 첫 flush 완료
+
+11월 29일 06:22:49.411 KST에 후보 boot 전송이 완료됐다. 호스트에서 06:23:04.987에 휴대폰 측 재연결 팝업이 보였고 06:23:16.110에 완료 응답이 기록됐다. 커널 저널의 06:23:25.968 USB 일련 문자열은 이번 후보 빌드와 일치했고 .970초에 같은 USB 2.0 경로의 CDC ACM tty가 등록됐다.
+
+관측 시작 후 36.707초에 호스트가 같은 열거 세대에서 배너 83바이트와 상태 줄 43바이트를 모두 수신했다. 비공개 원본 126바이트의 해시, 빌드 식별자, 두 줄의 경계와 마지막 개행을 다시 확인했다. 상태값 `7bb`는 이번 RAM PID 1이 송신한 한 표본에서 GPIO 19 방향 콜백 반환, GPIO 24 CTL 읽기 직전, GPIO 24 방향 콜백 반환, 첫 flush의 배리어 대기 완료 및 호출자에서의 true 반환을 확인한다. 이 실행의 USB 데이터는 후보에서 호스트로 송신됐다.
+
+06:25:51에 원복용 Download 팝업이 표시됐다. 실행기가 06:26:15.927에 원래 SuperSpeed 경로의 Download 도착을 확인하고 06:26:28.510에 원본 Magisk boot 전송을 마쳤다. 06:27:17.696에 Android 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing을 확인했다. 최초 원복 식별·건강 확인·스냅샷 판독의 부팅 ID가 일치했다. 기준과 첫 원복 스냅샷 각 2,097,136바이트에서 이전 창·현재 창·인증 슬롯은 모두 0개였다.
+
+06:27:24.837에 실행기가 `OBSERVED_ACM_STATUS_ORIGINAL_RETURNED`와 실험 성공을 기록하고 종료 코드 0으로 닫혔다. 후보·원본 boot 전송은 각각 1회였고 가드는 해제됐다. 실행기 소스는 `b0724ad2cf`, 비공개 실행·티켓 기록은 `workspace/private/runs/s20plus-g986n-tlmm-connector-f1/`의 번호 1795900863334096537이다.
