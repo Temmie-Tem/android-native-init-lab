@@ -322,6 +322,16 @@ Capability-12 is owner-reviewed PASS_GO.
 - The gate refused 0 SCSI commands.
 
 **Step 4 through 4c is done.** The ML068 repeat on candidate b gave an identical PASS (2 of 2). 4d (a writable mount) needs its own contract.
+**4d (report V20, writable mount) is adopted in v79 (`041e6e19af`) after four
+Codex rounds.**
+- The gate admits WRITE commands only inside native_data, and only while the
+  window is open.
+- The read-write mount replays the journal.
+- The stage writes one marker and reads it back.
+
+Capability-14 is owner-reviewed PASS_GO. ML069 is prepared and awaits a
+single-run approval.
+[4d H0](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_WRITE_4D_H0_2026-11-29.md).
 [ML067](docs/reports/S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md).
 
 ### UFS link series (shared V2 capability, one link attempt each)
