@@ -28,367 +28,107 @@ continue to govern actual effects. This selection changes no active lane,
 permanent boundary, source review, grant or recovery owner. A90 and S20+
 identities, goals, artifacts and authority remain separate.
 
-## Current state and evidence
+## Where things stand (2026-11-29)
 
-The operator closed the separate S22+ modem research on **2026-11-22**.
-The FYG1, GYI7 and GZE4 comparisons found no verified input for transmitting
-user-supplied I/Q samples. The proposed VMID 15 permission test and A/B
-waveform transmissions were never run. [Modem research closure](docs/GOAL_S22PLUS_MODEM.md)
+Through ML069 the mainline lane has four working pieces, all inside short
+evidence runs that end in Android: boot, USB access, an automatic return to
+Android, and a complete path to UFS storage. The installed Debian has not yet
+run on mainline. Per-run history through ML069 is preserved byte-for-byte in
+[the ML069 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML069_MAINLINE_UFS_2026-11-29.md);
+each run's report remains the authoritative record.
 
-Per-run detail through ML050 is preserved byte-for-byte in
-[the ML050 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML050_MAINLINE_UFS_2026-11-19.md);
-each run's report remains the authoritative record. The
-[2026-11-22 uniLoader LOGM control](docs/reports/S22PLUS_UNILOADER_LOGM_RUN_2026-11-22.md)
-proved the loader's byte-for-byte readback and recovered one candidate frame
-from the running vendor Android snapshot. Its original-A return closed healthy
-after a health-only continuation. The [SCM USB run](docs/reports/S22PLUS_MAINLINE_SCM_USB_RUN_2026-11-22.md)
-then observed the mainline SCM driver bound on the physical S22+. Its one
-original-A transfer and subsequent health-only continuation closed healthy.
-ML050 closed healthy on 2026-11-11. ML049 was prepared and reviewed but
-never executed. Every consumed run, grant and candidate stays consumed.
+| Area | Proven on mainline | Evidence |
+| --- | --- | --- |
+| Boot | uniLoader → mainline Linux + g0q DTB + RAM initramfs (current runs use the 7.2.11 floor kernel); packaged Debian SysVinit as initial PID 1 on the RAM root | [ML021](docs/reports/S22PLUS_MAINLINE_ML021_RUN_2026-11-04.md), [ML022](docs/reports/S22PLUS_MAINLINE_ML022_RUN_2026-11-04.md) |
+| Access | USB NCM; fixed unprivileged SSH; rc2 start, nonroot SSH and rc6 stop in one boot (RAM root) | [ML026](docs/reports/S22PLUS_MAINLINE_ML026_RUN_2026-11-05.md), [ML028](docs/reports/S22PLUS_MAINLINE_ML028_RUN_2026-11-05.md) |
+| USB without replug | One MAX77705 `COM_USB` write configures the gadget with no cable change. The mechanism, and which kernel component should own the write, are open. | [Route run](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_RUN_2026-11-26.md) |
+| Return to Android | PID 1's timer child issues `RESTART2("download")` at guest BOOTTIME 555 s; the owner restores original A and checks health. Route-timer run 5 was the first fully hands-off cycle. | [Run 5](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_RUN5_2026-11-27.md), [run 6](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_RUN6_2026-11-27.md) |
+| UFS link | V13 link startup, Device Present, 60 s witness floor | [ML054](docs/reports/S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md), [ML056](docs/reports/S22PLUS_MAINLINE_ML056_UFS_BOOT_FLOOR_RUN_2026-11-27.md) |
+| UFS raw I/O | Polled UTP reads of capacity, GPT and a test block; one FUA write that persisted across reboot and that stock Android read back; 4 of 4 stability runs | [ML059](docs/reports/S22PLUS_MAINLINE_ML059_UFS_STORAGE_READ_PASS_2026-11-28.md), [ML060–061](docs/reports/S22PLUS_MAINLINE_ML060_ML061_UFS_PERSISTENCE_PASS_2026-11-28.md), [ML062–065](docs/reports/S22PLUS_MAINLINE_ML062_ML065_UFS_STABILITY_PASS_2026-11-28.md) |
+| Upstream UFS stack | Upstream `ufshcd`/`ufs-qcom`/QMP PHY take the controller over at HS-G4 ×2 under a deny-by-default write gate; GPT and test block read through the block layer | [ML066](docs/reports/S22PLUS_MAINLINE_ML066_UFS_UPSTREAM_HANDOVER_PASS_2026-11-29.md) |
+| native_data filesystem | In-kernel ext4 read-only mount with six root files matching (2 of 2). A read-write mount replayed the journal, left the filesystem clean and wrote marker sequence 1, read back; every write landed inside native_data. | [ML067](docs/reports/S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md), [ML069](docs/reports/S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md) |
 
-**Proven on mainline (RAM only):** uniLoader entry, PID1 and USB/NCM;
-packaged Debian SysVinit as initial PID1; a fixed unprivileged same-boot SSH
-command (ML026); authenticated normal Download return (ML027); rc2 start,
-nonroot SSH and rc6 stop in one boot (ML028); the 300-second same-boot
-witness; the V6+ automatic result-bound Download and original-A recovery;
-one completed UFS link startup with Device Present (ML054, one boot).
-**Not proven:** UFS beyond link startup (power mode, UPIU/SCSI, block
-devices), installed Debian, full SysV shutdown, a general shell, stall
-recovery, residency or endurance.
+ML056–ML069 are 14 consecutive UFS link completions, and ML059–ML069 are 11
+consecutive completed storage stages. Every mainline run closed
+`ANDROID_CLOSED_HEALTHY`, and ML062–ML069 needed no physical action, replug
+or host recovery step.
 
-### Selected unit: observe the first mainline USB connection (closed)
+**Not yet on mainline:**
+- the installed native_data Debian as PID 1. It ran on the FYG8 vendor kernel
+  (P425–P462: SSH, services, packages, reboot retention), but vendor-route
+  results do not transfer to mainline;
+- SSH on a persistent root, package installation, service lifecycle and
+  reboot retention;
+- staying up: every run must end before the BOOTTIME ceiling, and the timer
+  forces Download;
+- more than one CPU (the command line sets `maxcpus=1`);
+- frequency, thermal, battery and charge control. The write gate also keeps
+  UFS clock gating and runtime power management off;
+- watchdog and stall recovery (the Gunyah watchdog ABI is studied in
+  [H0](docs/reports/S22PLUS_MAINLINE_GUNYAH_WATCHDOG_ABI_H0_2026-11-05.md)
+  only), and a full Debian shutdown;
+- a rescue path independent of Android, and Wi-Fi.
 
-On 2026-11-25 the first attended MAX77705 observation closed
-`OBSERVED_MAX77705_USB_SWITCH` / `ANDROID_CLOSED_HEALTHY` under the v59
-review set adopted in `70a5449b49`. The switch initially read open
-(`0x3f`). Later reads returned `0x00`, and the host enumerated the USB2
-gadget and received an authenticated response. No sample returned
-`COM_USB` (`0x09`). The USB routing at enumeration and the cause of the
-replug dependency remain open. Candidate and original Android each
-transferred once. The original owner finished with a health-only read after
-an ADB interruption. The candidate and approval are consumed.
-[Physical observation and recovery](docs/reports/S22PLUS_MAINLINE_MAX77705_USB_RUN_2026-11-25.md)
+## Milestone status
 
-**Stage 2 result: one `COM_USB` write removed the replug.** On 2026-11-26
-the attended one-write run closed `OBSERVED_MAX77705_USB_ROUTE` /
-`ANDROID_CLOSED_HEALTHY` with `ROUTE_CONFIGURED_WITHOUT_REPLUG` and no cue.
-The switch read `0x3f` and the UDC read "not attached" for 3 s. One
-`CONTROL1_W(0x09)` was followed by the host's bus reset 0.6 s later and
-configuration 0.8 s later. The write held (`0x09` at readback and at the
-request), with no cable change. Candidate and original Android each
-transferred once; the first final health passed. This is one boot; it
-shows sufficiency, not the mechanism or which kernel component should own
-the write.
-[Run](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_RUN_2026-11-26.md) ·
-[Design and H0](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_H0_2026-11-25.md) ·
-[Policy](docs/operations/S22PLUS_MAINLINE_MAX77705_ROUTE_V1.md)
+The milestones are defined in [Milestones toward the final server](#milestones-toward-the-final-server).
 
-**No-touch cycle (route-timer): one run closed.** The first unit of the
-hands-off plan composes the unchanged Stage 2 route observer with the ML050
-timer child. PID1 arms one ordinary `RESTART2("download")` at guest BOOTTIME
-555 s. The original owner waits for a new Download within N launch plus
-660 s, then performs one original-A transfer and Android health. No attach
-cue exists. The scope was adopted in `1e12f415a2` (v61 set) after Codex
-returned `ROUTE_TIMER_PASS_GO` and the operator approved the narrow
-common-contract delegation.
+| # | Milestone | Status |
+| --- | --- | --- |
+| 1 | Mainline boot and access | **Done on the RAM root.** Boot, USB and recovery are claimed separately (ML021–ML028); the route write removed the replug. |
+| 2 | Power and recoverability | **Open.** Only the timer-driven Download return exists. Watchdog is H0 only; frequency, thermal, battery and charging are untouched. |
+| 3 | Protected Debian integration | **Storage half done.** Read-only UFS, journal replay and writes confined to native_data are proven (ML066–ML069). Remaining: full current-root admission before installed execution, which is step 5a. |
+| 4 | Useful persistent runtime | **Next.** None of it is on mainline yet. |
+| 5 | Resident recovery and updates | Open. |
+| 6 | Android retirement | Open. |
 
-The 2026-11-26 run closed `OBSERVED_MAX77705_USB_ROUTE` /
-`ANDROID_CLOSED_HEALTHY`. The switch started at `0x3f` and one write led to
-configuration, giving `ROUTE_CONFIGURED_WITHOUT_REPLUG` again. A new Download
-arrived 590 s after the candidate launch, and the automatic owner restored
-original A, which passed health. There was no cue and no
-continue/recover dispatch. The run does not prove which caller reset the
-device, and it does not cover a hang before the child is armed. It is one
-normal run on the plan's evidence ladder. Activating Conditional Autonomous
-F1 remains the operator's decision.
+## Operator roadmap
 
-Two more normal runs are being prepared. The registry admits each AP once,
-so the v62 set (`1074da5b1c`) adds two repeat-build qualifications of the same
-composition to the binding module. Codex returned `ROUTE_TIMER_REPEAT_PASS_GO`.
-Run 2 closed `ANDROID_CLOSED_HEALTHY` with the same route, timer and
-automatic return (Download 589.77 s after N). The first health attempt
-stopped on a transient `adb` `error: closed` during Android boot and was
-finished by one host-side `resume_approved_health`. This is the first
-hands-off gap observed
-([run 2](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_RUN2_2026-11-26.md)).
-The v63 set (`ff8a7cde8d`, Codex `READY_CLOSED_PASS_GO`) makes the mainline
-original-A readiness wait treat `error: closed` like `device not found`. The
-v62 run-3 task `5235aa7c…` was abandoned without a grant. Run 3 (`d466f0e4…`) closed `ANDROID_CLOSED_HEALTHY` with the same route,
-timer and automatic return. Readiness passed, but the health bracket lost
-ADB at 649 s. Runs 1 to 3 all show transient ADB failures about 40 s after
-the A transfer, as Android reports boot complete. Runs 2 and 3 each needed
-one host-side health resume
-([run 3](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_RUN3_2026-11-26.md)).
-That makes three normal runs, none needing a physical action, but the
-health start is not yet hands-off. The v64 set (`fa2acb0ee2`, Codex
-`READY_SETTLE_PASS_GO` in round 3) makes readiness wait until the target's
-replies hold on one ADB transport and boot ID for 10 s before health starts.
-The seven-read health acceptance is unchanged. The set also adds two
-repeat-build qualifications. Run 4 (`972df4f8…`) closed
-`ANDROID_CLOSED_HEALTHY` with no physical action. Health passed on its first
-attempt after the settle window. The automatic-recovery usbfs scan stopped
-at the Download transition (`usbfs-endpoint-departed`, racing the
-candidate's own disconnect), so one host-side `recover_approved_task`
-transferred the original A
-([run 4](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_RUN4_2026-11-27.md)).
-That scan race is now the remaining hands-off gap. The v65 set
-(`c56dea801f`, Codex `DEPARTURE_RACE_PASS_GO` in round 2) lets only the
-automatic-recovery observation take a new census after such an empty-census
-departure. Every other Odin wait keeps the strict stop. Run 5
-(`6f6f922c…`) closed `ANDROID_CLOSED_HEALTHY` with no physical action and no
-host-side step. The race recurred and was retried, the automatic owner
-transferred A, and health passed first time
-([run 5](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_RUN5_2026-11-27.md)).
-This is the first fully hands-off cycle. Repeatability is not yet shown. The
-v66 set (`0ea046353f`, Codex `REPEAT3_PASS_GO`) qualifies three more builds
-(r6 to r8) for repeatability runs. Run 6 (`dbe5406b…`) closed
-`ANDROID_CLOSED_HEALTHY` with no physical action. The usbfs departure race
-hit the census's initial inventory read, which v65 keeps strict, so one
-`recover_approved_task` was needed
-([run 6](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_RUN6_2026-11-27.md)).
+The operator's 2026-11-27 roadmap, steps 1 to 4, is done:
 
-After that: router attach epochs (re-routing after an unplug) and the
-failure-class runs of the evidence ladder.
-[Plan](docs/plans/S22PLUS_MAINLINE_USB_ROUTER_AND_HANDSOFF_CYCLE_2026-11-26.md) ·
-[Run](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_RUN_2026-11-26.md) ·
-[H0](docs/reports/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_H0_2026-11-26.md) ·
-[Policy](docs/operations/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_V1.md)
-
-### UFS module aligned with upstream tolerance (queued)
-
-ML036–ML047 each stopped at one module guard. Every refusal with an upstream
-counterpart was a condition that upstream `ufshcd`/`ufs-qcom` accepts without
-checking. ML047's UIC_ERROR during DME_LINK_STARTUP is consistent with the
-LINERESET that upstream and FYG8 expect and ignore. A second open explanation
-is that CFG1 QUNIPRO_SEL never latched (written after lane clocks, bit 0
-still clear on readback).
-[Upstream-tolerance audit](docs/reports/S22PLUS_MAINLINE_UFS_UPSTREAM_TOLERANCE_AUDIT_H0_2026-11-19.md).
-
-The operator selected V13: keep one link attempt; tolerate UIC_ERROR in
-the link poll only; record the OR of all link-poll IS samples and, after
-UIC_ERROR, the UIC error-code registers once; move QUNIPRO_SEL to the
-upstream position. V13 is implemented and H0-verified, together with a
-version envelope that lets later module versions be adopted through the
-capability's version table without amending the root, details or target
-(contract revision 81). The code and contract change passed independent
-review (PASS_GO after four rounds). The V13 capability (PASS_GO), the
-revision-81 terminal backend re-review (v51, PASS_GO), candidate
-qualification and the exact task preparation are complete (H0).
-
-**ML051 (first V13 run) closed `NO_PROOF` / `ANDROID_CLOSED_HEALTHY` without
-testing V13:** the attach cue was issued too late by the assistant's
-monitoring (refused by its own 60-second guard), no USB first response
-arrived, automatic Download came at N+589.5 s and original A plus a
-health-only continuation closed it. The capability is reusable; the next run
-needs a fresh key-only candidate, current D0 and a new approval.
-[ML051 run](docs/reports/S22PLUS_MAINLINE_ML051_V13_RUN_2026-11-19.md).
-
-**ML052 (key-only reuse) also closed `NO_PROOF` / healthy before the module:**
-the cued replug produced an authenticated USB response at W+75.7 s, but the
-operator's attach resolution was recorded after the 120-second window, so
-the owner stopped before the witness and permit.
-[ML052 run](docs/reports/S22PLUS_MAINLINE_ML052_V13_RUN_2026-11-19.md).
-[V13 H0](docs/reports/S22PLUS_MAINLINE_V13_UPSTREAM_LINK_H0_2026-11-19.md).
-
-**UFS V13 without a replug: ML054 closed `PASS_MAINLINE_UFS_LINK` /
-`ANDROID_CLOSED_HEALTHY` on 2026-11-27.** USB enumerated with no cue and no
-physical action. One `DME_LINK_STARTUP` completed with result 0 and HCS
-`0xf` (Device Present); the only UIC error code was PA `0x80000010`
-(LINERESET indication), and CFG1 bit 0 still read clear. Authenticated
-Download, one original-A transfer and final health followed with no host
-recovery step. This is one boot and covers link startup only.
-[ML054 run](docs/reports/S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md).
-
-Preparation: The operator chose UFS next
-and set no-replug as the baseline. The operator-approved successor scope
-S22PLUS_LATE_UFS_ROUTE_V1 composes V13 with the MAX77705 route write. It
-uses the ML035 Image with only I2C GENI built in, the SE5 DT, the
-byte-identical V13 module, and no attach cue. Code and contract were
-adopted in v67 to v69 (`c9c1b15ecb`, `dc3aea26b4`, `886c1a4d04`). The
-capability record and candidate passed owner review. The ML054 task
-was `2db30bfb…`
-([H0](docs/reports/S22PLUS_MAINLINE_UFS_ROUTE_H0_2026-11-27.md)).
-
-Next (operator roadmap, 2026-11-27): first a shorter wait, then UFS
-read/write and persistence across a reboot, then stability, then handover to
-the upstream driver. For step 1, the operator approved a
-[witness-floor variant](docs/operations/S22PLUS_MAINLINE_UFS_ROUTE_V1.md#witness-floor-variant).
-It replaces the 300-second dwell with a guest BOOTTIME floor of 60 seconds.
-Code, tests and contract text were adopted in v70 (`003b997d56`) after
-review. **ML055 closed `NO_PROOF` / `ANDROID_CLOSED_HEALTHY`.** The floor
-admitted the same-boot witness at 62.8 s and sent the permit. The session
-took 230 s instead of ML054's 424 s. The fixed V13 module, however, has
-its own 300-second boot-time floor and refused before any effect
-(`load_errno` 110).
-[ML055 run](docs/reports/S22PLUS_MAINLINE_ML055_UFS_FLOOR_RUN_2026-11-27.md).
-The transport kernel's RPMh authority has the same 300-second floor. The
-operator approved a floor kernel and module, rebuilt from renderings whose
-only changes are those two floors, set to 60 seconds. They were adopted in
-v71 (`276462cd0c`). In the disassembly, each binary changes only the
-immediate `300e9−1` → `60e9−1`. Capability-4 and its candidate passed owner
-review. **ML056 closed `PASS_MAINLINE_UFS_LINK` /
-`ANDROID_CLOSED_HEALTHY`.** The module ran at 62.4 s of guest uptime, and
-the link result matched ML054's in every field (result 0, HCS `0xf`). The
-session took 202 s.
-[ML056 run](docs/reports/S22PLUS_MAINLINE_ML056_UFS_BOOT_FLOOR_RUN_2026-11-27.md).
-Step 1 is done. For step 2, read/write and persistence, the operator
-approved the [design](docs/reports/S22PLUS_MAINLINE_UFS_RW_DESIGN_H0_2026-11-27.md).
-Its target is one block in LU0's unallocated tail (LBA 62,305,152), reached
-in phases. Phase 2a (read-only, report V14) was adopted in v72
-(`b6e0d3bc59`) after 12 rounds of Codex review. It runs a fixed polled UTP
-sequence on LU 0 after the link: NOP OUT, fDeviceInit, TEST UNIT READY,
-READ CAPACITY(16), and reads of the GPT (LBAs 1–3) and the test block. It
-issues no write opcode. **ML057 closed `PASS_MAINLINE_UFS_LINK` /
-`ANDROID_CLOSED_HEALTHY`.** The link repeated ML056's. The storage stage
-stopped safely at TEST UNIT READY: the device answered CHECK CONDITION, and the
-stage refused the response on its extra-header (EHS) guard before any media
-read.
-[ML057 run](docs/reports/S22PLUS_MAINLINE_ML057_UFS_STORAGE_READ_RUN_2026-11-28.md).
-The operator approved the fix. Report V15 (v73, `d927a15f7a`, Codex review
-PASS_GO in round 3) accepts the extra header, never reads sense behind it,
-repeats TEST UNIT READY once after such a CHECK CONDITION, and reports the
-response header word. **ML058 closed `PASS_MAINLINE_UFS_LINK` /
-`ANDROID_CLOSED_HEALTHY`** with the same stop. Its header word showed EHS 0:
-the refused byte is the response field (Target Failure `0x01` with CHECK
-CONDITION). ML057's EHS diagnosis was a decoding error (status `0x21020100`).
-[ML058 run](docs/reports/S22PLUS_MAINLINE_ML058_UFS_STORAGE_HEADER_RUN_2026-11-28.md).
-The operator approved report V16 (v74, `c2dde46285`). It accepts response Target
-Failure only together with CHECK CONDITION and parses the sense as before.
-Round 1 of the review was Codex; round 2 was an independent Claude agent,
-because the OpenAI content filter cut off Codex twice. Capability-7 and ML059
-ran it. **ML059 closed `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`
-and the storage stage completed.** These were the first direct mainline UFS
-media reads. READ CAPACITY gave last LBA 62,305,279. The GPT at LBAs 1–3
-matches the live Android32 table (`a0de4421…`), and the range check passed.
-Test block LBA 62,305,152 reads as 4096 zeros. **Phase 2a is done.** Next is
-phase 2b: one FUA write to the test block. It needs its own closed raw-block
-exception and operator approval.
-[ML059 run](docs/reports/S22PLUS_MAINLINE_ML059_UFS_STORAGE_READ_PASS_2026-11-28.md).
-On 2026-11-28 the operator approved the UFS storage envelope, phase 2b
-(report V17: one FUA write of a fixed pattern to that block, only over zeros,
-then one readback), phase 2c (one rooted-Android read of the block), a single
-returned approval for a fixed attended series, and a one-round review rule.
-Adopted in v75 (`0fae3fa3af`) after one Codex review and six confirming
-rounds on the fixes. A new report version inside the envelope now needs only
-its code review, capability, owner review and run approval; UFS sources no
-longer restage the loader, SCM, MAX77705 and gateway receipts. Next: the
-persistence series (V17 write run → Android read → V17 run of a second
-candidate expecting `ALREADY_PRESENT`) under one series approval.
-**The persistence series ran on 2026-11-28 and every step closed healthy.**
-ML060 wrote the pattern once (FUA, GOOD) and the readback matched. Stock
-Android, after the return reboot, read the same block as the pattern.
-ML061, on a fresh mainline boot with a second candidate, found it already
-present and wrote nothing. These are the first mainline UFS writes, and they
-persist across reboot. **Roadmap step 2 is done**; next is step 3, stability.
-[ML060–ML061 series](docs/reports/S22PLUS_MAINLINE_ML060_ML061_UFS_PERSISTENCE_PASS_2026-11-28.md).
-**The stability series (ML062–ML065) also closed four of four healthy.**
-Each run used a fresh candidate and found the pattern still present, with
-no write, no physical action and no recovery. ML056–ML065 are ten
-consecutive UFS link completions, and ML059–ML065 are seven consecutive
-completed storage stages. **Roadmap step 3 is done**; next is step 4, the
-upstream driver.
-[ML062–ML065 series](docs/reports/S22PLUS_MAINLINE_ML062_ML065_UFS_STABILITY_PASS_2026-11-28.md).
-**Step 4 (upstream driver handover) is designed, and 4a and 4b are built.**
-The operator approved the design's four questions. 4a built the upstream
-`ufshcd`/`ufs-qcom`/QMP UFS PHY modules against the unchanged floor Image,
-plus the write gate, the overlay and the PHY render. 4b (report V18) is one
-composite module, loaded by the observer after the permit. Within a
-150-second budget it hands the controller to the upstream stack, then reads
-the GPT and the test block with direct I/O, read-only. A stop-or-park rule
-applies at shutdown. 4b was adopted in v76 (`f39092fb22`) after four Codex
-rounds. Capability-11 is owner-reviewed PASS_GO.
-[4b H0](docs/reports/S22PLUS_MAINLINE_UFS_UPSTREAM_4B_H0_2026-11-28.md).
-**ML066 (2026-11-29) closed `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`.**
-The upstream stack reached OPERATIONAL at HS-G4 ×2 with no link errors. It
-read the matching GPT and ML060's pattern through direct I/O. The gate
-refused only six attribute writes from the probe, and no writes were possible.
-4b is done; next is 4c (read-only `native_data` mount).
-[ML066](docs/reports/S22PLUS_MAINLINE_ML066_UFS_UPSTREAM_HANDOVER_PASS_2026-11-29.md).
-**4c (report V19) is adopted in v77 (`94d1c95725`) after four Codex rounds.**
-After the 4b reads, the same worker:
-- checks native_data's first block against the retained superblock;
-- marks LU0 read-only;
-- mounts ext4 in the kernel, read-only with `noload`;
-- hashes six original-root files;
-- proves the release and re-reads the first block unchanged.
-
-Capability-12 is owner-reviewed PASS_GO.
-[4c H0](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_MOUNT_4C_H0_2026-11-29.md).
-**ML067 (2026-11-29) closed `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`.**
-- native_data was mounted read-only from the pinned superblock.
-- The six original-root files matched (`6e1d4268…`).
-- The release was proved, and the first block was unchanged.
-- The gate refused 0 SCSI commands.
-
-**Step 4 through 4c is done.** The ML068 repeat on candidate b gave an identical PASS (2 of 2). 4d (a writable mount) needs its own contract.
-**4d (report V20, writable mount) is adopted in v79 (`041e6e19af`) after four
-Codex rounds.**
-- The gate admits WRITE commands only inside native_data, and only while the
-  window is open.
-- The read-write mount replays the journal.
-- The stage writes one marker and reads it back.
-
-Capability-14 is owner-reviewed PASS_GO.
-[4d H0](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_WRITE_4D_H0_2026-11-29.md).
-**ML069 (2026-11-29) closed `PASS_MAINLINE_UFS_LINK` / `ANDROID_CLOSED_HEALTHY`.**
-- The journal was replayed and native_data is now clean.
-- Marker sequence 1 was written and read back.
-- 44 window writes went only inside native_data, and 0 SCSI commands were
-  refused.
-
-**Roadmap step 4 is done.** Next is booting the native_data Debian on mainline.
-[ML069](docs/reports/S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md).
-[ML067](docs/reports/S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md).
-
-### UFS link series (shared V2 capability, one link attempt each)
-
-| Run | Module | Furthest point / first refusal | Report |
+| Step | Content | Runs | Outcome |
 | --- | --- | --- | --- |
-| ML029 | — | H0 wiring study; no device action | [H0](docs/reports/S22PLUS_MAINLINE_ML029_UFS_H0_2026-11-05.md) |
-| ML033 | V1 | stage 0 `EBUSY`, USB-coverage admission | [run](docs/reports/S22PLUS_MAINLINE_ML033_RUN_2026-11-10.md) |
-| ML034 | V1 | SH1 confirmation cache 0/0/0 (`BCM_VALUES`) | [run](docs/reports/S22PLUS_MAINLINE_ML034_RUN_2026-11-10.md) |
-| ML035 | BCM fix | stage 2 `EBUSY`, predicate unobserved | [run](docs/reports/S22PLUS_MAINLINE_ML035_RUN_2026-11-10.md) |
-| ML036 | v4 | stage 2 HCI quiescent: HCE nonzero | [run](docs/reports/S22PLUS_MAINLINE_ML036_RUN_2026-11-10.md) |
-| ML039 | v5 | snapshot HCE `0x1`, HCS `0x10f`, IS `0x400` | [run](docs/reports/S22PLUS_MAINLINE_ML039_RUN_2026-11-10.md) |
-| ML040 | v6 | handoff refused: reset CTL `0xb` | [run](docs/reports/S22PLUS_MAINLINE_ML040_RUN_2026-11-10.md) |
-| ML042 | v7 | HCE stopped; HCS UCRDY `0x8` refused | [run](docs/reports/S22PLUS_MAINLINE_ML042_RUN_2026-11-11.md) |
-| ML043 | v8 | IS `0x400` (stale UCCS) refused | [run](docs/reports/S22PLUS_MAINLINE_ML043_RUN_2026-11-11.md) |
-| ML044 | v9 | UCCS acknowledged; stage 6 EIO before local commands | [run](docs/reports/S22PLUS_MAINLINE_ML044_RUN_2026-11-11.md) |
-| ML045 | v10 | CFG1 `0x1c00052c` before/after, bit 0 clear | [run](docs/reports/S22PLUS_MAINLINE_ML045_RUN_2026-11-11.md) |
-| ML046 | v11 | six local UniPro commands; link issued; EIO (word unrecorded) | [run](docs/reports/S22PLUS_MAINLINE_ML046_RUN_2026-11-11.md) |
-| ML047 | v12 | link poll IS `0x00000004` (UIC_ERROR) | [run](docs/reports/S22PLUS_MAINLINE_ML047_RUN_2026-11-11.md) |
-| ML051, ML052 | v13 | no USB first response in the window; module not reached | [ML051](docs/reports/S22PLUS_MAINLINE_ML051_V13_RUN_2026-11-19.md), [ML052](docs/reports/S22PLUS_MAINLINE_ML052_V13_RUN_2026-11-19.md) |
-| ML054 | v13 + route | **link completed**: result 0, HCS `0xf` | [run](docs/reports/S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md) |
-| ML055 | v13 + route + 60 s floor | witness at 62.8 s; module refused (own 300 s floor, `ETIMEDOUT`), pre-effect | [run](docs/reports/S22PLUS_MAINLINE_ML055_UFS_FLOOR_RUN_2026-11-27.md) |
-| ML056 | floor kernel/module + route + 60 s floor | **link completed at 62.4 s**: result 0, HCS `0xf` | [run](docs/reports/S22PLUS_MAINLINE_ML056_UFS_BOOT_FLOOR_RUN_2026-11-27.md) |
-| ML057 | V14 storage module + floor kernel + route + 60 s floor | link = ML056; storage stopped at TUR (`-EPROTO`: CHECK CONDITION with response Target Failure; first misread as EHS), no media read | [run](docs/reports/S22PLUS_MAINLINE_ML057_UFS_STORAGE_READ_RUN_2026-11-28.md) |
-| ML058 | V15 storage-header module + floor kernel + route + 60 s floor | link = ML056; same TUR stop, header word EHS 0, segment 20: response byte `0x01` confirmed | [run](docs/reports/S22PLUS_MAINLINE_ML058_UFS_STORAGE_HEADER_RUN_2026-11-28.md) |
-| ML059 | V16 response-byte module + floor kernel + route + 60 s floor | **storage stage completed**: capacity 62,305,280 blocks, GPT matches the live table, LBA 62,305,152 = zeros | [run](docs/reports/S22PLUS_MAINLINE_ML059_UFS_STORAGE_READ_PASS_2026-11-28.md) |
-| ML060 | V17 write module (capability-10, candidate a) | **one FUA write of the pattern, readback match** (`WRITTEN`); stock Android then read `PATTERN` | [series](docs/reports/S22PLUS_MAINLINE_ML060_ML061_UFS_PERSISTENCE_PASS_2026-11-28.md) |
-| ML061 | V17 write module (capability-10, candidate b) | pattern already present after reboot, no write (`ALREADY_PRESENT`) | [series](docs/reports/S22PLUS_MAINLINE_ML060_ML061_UFS_PERSISTENCE_PASS_2026-11-28.md) |
-| ML062–ML065 | V17 write module (capability-10, candidates v17-7..10) | stability series: 4/4 healthy, pattern present each time, no write | [series](docs/reports/S22PLUS_MAINLINE_ML062_ML065_UFS_STABILITY_PASS_2026-11-28.md) |
+| 1 | Shorter wait | ML055, ML056 | 60 s witness floor; session 424 s → 202 s |
+| 2 | UFS read/write and persistence | ML057–ML061 | First raw reads; one FUA write persisted and Android read it |
+| 3 | Stability | ML062–ML065 | 4 of 4 healthy, pattern present each time |
+| 4 | Upstream driver handover | ML066–ML069 | 4b handover (report V18), 4c read-only mount (V19), 4d writable mount (V20) |
 
-All closed `ANDROID_CLOSED_HEALTHY`. All through ML052 closed `NO_PROOF`;
-ML054 and ML056–ML059 closed `PASS_MAINLINE_UFS_LINK`; ML055 closed `NO_PROOF`. The module source,
-capability record and per-version scope are in
-[the V2 capability](docs/operations/S22PLUS_MAINLINE_UFS_CAPABILITY_V2.md).
+The step 4 design, gate and contract text are in
+[the UFS route policy](docs/operations/S22PLUS_MAINLINE_UFS_ROUTE_V1.md) and the
+[4b](docs/reports/S22PLUS_MAINLINE_UFS_UPSTREAM_4B_H0_2026-11-28.md),
+[4c](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_MOUNT_4C_H0_2026-11-29.md) and
+[4d](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_WRITE_4D_H0_2026-11-29.md) H0 reports.
 
-### USB first response depends on a physical replug
+**Step 5 (selected 2026-11-29): boot the native_data Debian on mainline.**
+The proposed sub-order awaits the operator's confirmation:
+- **5a. Root switch.** After the upstream stack attaches, mount native_data
+  read-write and switch the root to it, so Debian on native_data becomes
+  PID 1. The write gate stays, and the timer return to Android is kept.
+- **5b. Access.** Authenticated SSH on the native_data root.
+- **5c. Stay up.** Run past the BOOTTIME ceiling. This needs a contract
+  change and a recovery redesign, because recovery would then depend on
+  physical Download.
 
-In every mainline run since ML021 where an authenticated USB response
-arrived within the window, an attach cue had been issued and the operator
-reconnected the cable. With no cue or a late cue, no USB endpoint appeared:
-ML030, ML031, ML032, ML037, ML038, ML041, ML048 (cable deliberately
-untouched for 120 s) and ML050 and ML051. ML032's endpoint appeared only later at
-N+180 s. The cause is unproved. The UDC observation work (ML049 prepared,
-ML050 run, then VM checks on 2026-11-12 and 2026-11-15) targets the
-pre-connect UDC state; the physical bind/attach state remains unobserved.
-[ML048](docs/reports/S22PLUS_MAINLINE_ML048_NO_REPLUG_RUN_2026-11-11.md) ·
-[ML050](docs/reports/S22PLUS_MAINLINE_ML050_UDC_AUTO_RETURN_RUN_2026-11-11.md) ·
-[ML050 retention](docs/reports/S22PLUS_MAINLINE_ML050_RETENTION_ANALYSIS_2026-11-12.md) ·
-[VM pre-connect](docs/reports/S22PLUS_UDC_PRECONNECT_LIVE_RESPONSE_VM_2026-11-12.md) ·
-[PC collector](docs/reports/S22PLUS_DEBIAN_UDC_HISTORY_PC_VM_2026-11-15.md)
+Candidate later steps, not yet selected: SMP and CPU frequency; thermal,
+battery and charge policy; watchdog and stall recovery; restoring UFS power
+management; a resident rescue path and versioned updates; Android retirement.
+
+Working rule (operator, 2026-11-29): build new functionality first. Repeat
+runs are proposed only when the operator asks for them.
+
+## Open questions carried forward
+
+- **USB routing.** One `COM_USB` write is sufficient, but why the gadget
+  needs it, and which kernel component should own it, are unproved. Before
+  the route write, the first USB response depended on a physical replug
+  ([ML048](docs/reports/S22PLUS_MAINLINE_ML048_NO_REPLUG_RUN_2026-11-11.md)).
+- **Hands-off return.** Route-timer run 6 needed one host-side recovery step
+  for a usbfs census race at the Download transition. Later runs did not hit
+  it, but the race is not designed out.
+- **UFS link.** CFG1 `QUNIPRO_SEL` bit 0 still reads clear although the link
+  completes ([upstream-tolerance audit](docs/reports/S22PLUS_MAINLINE_UFS_UPSTREAM_TOLERANCE_AUDIT_H0_2026-11-19.md)).
+- **Mount residual.** ext4 resolves the device by name inside the kernel;
+  4c states this as a residual rather than closing it.
 
 ## Selected architecture and reuse
 
@@ -462,12 +202,17 @@ its own security limitations. Keep important data backed up away from the phone.
 
 The goal through ML026 is preserved byte-for-byte in
 [the mainline RAM snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML026_MAINLINE_RAM_2026-11-05.md),
-and the goal through ML050 in
-[the ML050 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML050_MAINLINE_UFS_2026-11-19.md).
-They retain ML001–ML050 research/diagnostic history, exact report links,
-proof limits, completed-unit summaries and the earlier vendor-route snapshots. Archival changes
-neither retained evidence nor current authority. Historical next-step text is
-superseded by the current selected bounded unit; consumed grants remain consumed.
+the goal through ML050 in
+[the ML050 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML050_MAINLINE_UFS_2026-11-19.md),
+and the goal through ML069 in
+[the ML069 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML069_MAINLINE_UFS_2026-11-29.md).
+They retain ML001–ML069 research/diagnostic history, exact report links,
+proof limits, completed-unit summaries, the UFS link series table, the USB
+route and route-timer series, and the earlier vendor-route snapshots. The
+separate S22+ modem research closed on 2026-11-22
+([closure](docs/GOAL_S22PLUS_MODEM.md)). Archival changes neither retained
+evidence nor current authority. Historical next-step text is superseded by
+the current selected bounded unit; consumed grants remain consumed.
 
 This product change does not relax partition/evidence boundaries, activate a
 mainline lane, grant unattended operation or authorize Android deletion now.
