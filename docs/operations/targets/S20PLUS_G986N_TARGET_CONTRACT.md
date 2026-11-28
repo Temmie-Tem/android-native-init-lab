@@ -5573,3 +5573,38 @@ deadline, only for the still-open replug prompt and only if the operator
 has yet to perform that single replug. Discard a missed or stale cue.
 The chat relay controls no device, cannot confirm the operator's action,
 and does not change the observation deadline or the separate Download cue.
+
+## S20+ attended retained-state UFS link trial
+
+For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 only, adopt the exact S20+ retained-state
+link specialization of common boundary 3 for the independently reviewed
+`s20plus_g986n_ufs_link_f1.py` owner. Prepare one 900-second attended ticket
+for boot AP `1ddc26bc40e338698578625babf6ee9ddf3a3a5a23c8b59521f43d416f83a60f`
+and original Magisk boot AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Bind the preceding chat nonce trial's closed healthy original boot. Inherit
+its fresh rooted health, target and reciprocal Type-C mapping, generation
+checks, one-shot transfers/claims, global lease, same-port physical Download
+cue, original-only SuperSpeed recovery, first-return read and health closure.
+All previous tickets and candidates remain consumed.
+
+Arm the preceding foreground chat watcher on this ticket before execution.
+Present the phone-end replug popup and sound once at 15 to under 20
+seconds after the candidate transfer if both ports are vacant. Verify the
+spawned dialog has a visible titled window before sound and chat. Mirror this
+cue in chat while the prompt is open under the preceding six-second relay
+deadline. Keep the separate Download cue. Only operator-reported replug completion, the one selected matching
+USB2 480 Mbit/s ACM device and complete PID 1 ready pair permit the one
+74-byte Y2Q7 L request with a fresh 128-bit host nonce. Publish durable
+intent, recheck grant, generation, descriptor, guard and remaining time
+before its single write. A partial or uncertain write consumes the request.
+
+Only the qualified RAM PID 1 may start the fixed kernel operation once.
+Its compatible and HCI range are fixed, with vcc, vccq, vccq2 and the eight DT
+host clocks called in qualified order. No cold PHY start or storage discovery.
+Use the inherited 12-second tty and 180-second observation bounds and up to
+16384 post-request bytes. Accept only a complete build/nonce-matched Y2Q7 R
+under a continuous generation and the fixed decoder. Distinguish a clean
+link, a link completed with sampled UIC_ERROR, a sent command with failure,
+and a positively reported pre-command stop. A passive banner, unknown
+effect, incomplete reply or missing correlation gives no link proof.
+Rooted original recovery proceeds after any observation result. No replay.

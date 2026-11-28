@@ -274,6 +274,33 @@ permission to perform host-only work.
    [Android storage census V1](S22PLUS_ANDROID_STORAGE_CENSUS_V1.md).
    It grants no mode change, module load, other-LU read, storage write or
    format, and does not reuse or renew a closed V3 transition grant.
+   For SM-G986N/y2q/G986NKSS8IYC2 only, the operator may adopt one
+   attended retained-state UFS link trial with boot-only candidate AP
+   `1ddc26bc40e338698578625babf6ee9ddf3a3a5a23c8b59521f43d416f83a60f`
+   and original Magisk boot-only AP
+   `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+   Require the matching target section, independent review, mechanical
+   activation, fresh 900-second grant, proved current original boot and
+   usable attended SuperSpeed Download return. After one candidate transfer,
+   a confirmed one-shot phone-end replug and build-bound USB2 ACM readiness,
+   the fixed owner may send one fresh Y2Q7 L nonce within its grant and
+   12-second tty budget in the original 180-second observation. The matching
+   RAM PID 1 may consume that one fixed request once with its fixed start write
+   and result read at /sys/kernel/y2q_link. The target-specific
+   platform probe includes ordinary OF/DMA-domain attachment, runtime power,
+   three host-regulator enable votes and eight fixed host clock enables,
+   retained until reboot. Only the qualified SM8250 HCI register range and
+   exact ready/idle/version predicates permit three zero argument writes
+   and at most one DME_LINK_STARTUP (0x16), with at most 500 status polls.
+   Kernel power/clock operations may outlast the host observation.
+   No HCE write, device reset, PHY reprogramming, ICE, SCSI, NOP, QUERY,
+   LU discovery, media read/write, partition or media-backed filesystem access is
+   delegated by the link request. Original and candidate boot transfers
+   retain their distinct existing budgets. A partial or uncertain host
+   write, late response or missing result never authorizes another request,
+   transfer or physical cue. Use the inherited attended original-only
+   recovery and rooted Android health closure regardless of research outcome.
+   No other candidate, target, unattended scope or previous grant is admitted.
    Separately, the reviewed [S22+ native UFS V1](S22PLUS_NATIVE_UFS_V1.md)
    F1 profile may initialize its eight fixed FYG8 stock drivers. This permits
    their ordinary controller/PHY/ICE setup, UFS device attribute/feature

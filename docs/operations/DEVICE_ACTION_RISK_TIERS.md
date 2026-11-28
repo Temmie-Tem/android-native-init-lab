@@ -162,6 +162,11 @@ F1 or persistent mutation.
 
 ### F1 - Boot-Only Transfer
 
+The exact S20+ retained-state link candidate in common boundary 3 uses
+attended F1 for its fixed host power and clock preparation and single UIC
+link request on USB2 ACM. The S20+ target section and independent owner
+activation bind it to the original SuperSpeed boot restoration.
+
 The exact S22+ [native UFS V1](S22PLUS_NATIVE_UFS_V1.md) profile includes fixed
 stock driver initialization and ordinary UFS/SCSI discovery. Its controller
 and device-feature writes and kernel metadata probing are F1 hardware scope,
