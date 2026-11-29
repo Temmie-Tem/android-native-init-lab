@@ -22,6 +22,7 @@ header_id() {
 rp_header=unobserved
 ep_header=unobserved
 ep_config=
+rp_config=
 rp_cached=unobserved
 live=unobserved
 rc=0
@@ -49,7 +50,8 @@ for platform in /sys/bus/platform/devices/*; do
   if [ "$c" = 0x060400 ] && [ "$real" = "$root_path" ]; then
    bridges=$((bridges+1))
    rp_cached="${v#0x}:${d#0x}"
-   rp_header=$(header_id "$pci/config")
+   rp_config=$pci/config
+   rp_header=$(header_id "$rp_config")
   fi
   [ "$v" = "$want_vendor" ] && [ "$d" = "$want_device" ] && [ "$c" = "$want_class" ] || continue
   if [ "$real" != "$root_path/$ep_bdf" ]; then other_topology=$((other_topology+1)); continue; fi
@@ -88,12 +90,25 @@ if [ "$matches" = 1 ] && [ "$bridges" = 1 ]; then
  fi
 fi
 echo "rc=$rc bridges=$bridges matches=$matches binding=$binding state=$state speed=$speed width=$width root_header=$rp_header endpoint_header=$ep_header root_identity=$root_identity live=$live"
+case "$state/$live/$want_vendor/$want_device" in
+ enumerated_unbound/headers_match/0x14e4/0x4441|enumerated_bound/headers_match/0x14e4/0x4441) ;;
+ *) ep_config= ;;
+esac
 if [ -x /usr/libexec/pcie-flr ]; then
  flr=unmeasured
- case "$state/$live/$want_vendor/$want_device" in
-  enumerated_unbound/headers_match/0x14e4/0x4441|enumerated_bound/headers_match/0x14e4/0x4441)
-   flr=$(/usr/libexec/pcie-flr "$ep_config") || flr=unmeasured
-   ;;
- esac
+ if [ -n "$ep_config" ]; then flr=$(/usr/libexec/pcie-flr "$ep_config") || flr=unmeasured; fi
  echo "PCIE_FLR $flr"
+fi
+if [ -x /usr/libexec/pcie-link-status ]; then
+ root_status=unmeasured
+ if [ "$state" != ambiguous ] && [ "$rc" = 1 ] && [ "$bridges" = 1 ] &&
+    [ "$root_identity" = matched ] && [ "$rp_header" = "$want_root" ]; then
+  root_status=$(/usr/libexec/pcie-link-status --root-link-status "$want_root" "$rp_config") || root_status=unmeasured
+ fi
+ echo "PCIE_ROOT_LINK_STATUS $root_status"
+ result=unmeasured
+ if [ -n "$ep_config" ]; then
+  result=$(/usr/libexec/pcie-link-status --link-status "$ep_config") || result=unmeasured
+ fi
+ echo "PCIE_LINK_STATUS $result"
 fi

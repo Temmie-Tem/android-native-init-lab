@@ -944,6 +944,28 @@ Carbon turns 56–59 in the original conversation challenged admission timing, p
 
 Raw results, matched hashes and the VM controls are retained under `followup/rc0-timer-composition/`. The initial bench opened a nonserial console and a diagnostic shell expected a process-children file absent in this kernel. The verified runs used the actual PL011 console and a parent that identified its child through procfs and waited for it directly.
 
+## Which PCIe link state did the observer actually read?
+
+Both retained FYG8 bugreports contain RC0 maximum, target and current log messages. Across their four named previous/current kernel-log sections, all 24 groups reported RC maximum Gen3, endpoint maximum Gen2, RC target Gen2, endpoint target Gen1, then current Gen2 ×1. Each current print had a different uptime. These are startup and runtime observations, not 24 boots or continuous monitoring. The retained unprivileged stock D0 reported the endpoint's current and maximum speed/width sysfs files unavailable.
+
+The `msm_pcie_enable` routine in the pinned FYG8 `pci-msm-drv.ko` explains what “Current” means. Its ARM64 code takes one 32-bit load, extracts speed from bits 16–19 and lane count from bits 20–25, and supplies both to the current-state log format. ELF relocations identify the format and the logging call. Executing the extracted load and bit-field instructions with opposite low-half values reproduced all 2,048 test combinations. This ties the two values in each stock line to the same controller read. It does not establish how long that state lasted.
+
+In the mainline report, the existing endpoint speed and width strings come from separate sysfs attributes. Each attribute calls the kernel's PCIe Link Status reader independently. A virtual endpoint alternating between 5.0 GT/s ×1 and 2.5 GT/s ×2 produced a sealed report containing 2.5 GT/s ×1, a combination that endpoint never returned. The ×2 option was a bench control. With two rates at the board's single-lane width, the old values remained plausible. With a single-lane state alternating with zero, the old readout returned unknown speed and width one. [Linux PCI sysfs implementation](https://codebrowser.dev/linux/linux/drivers/pci/pci-sysfs.c.html#223)
+
+An optional report image now reads one 16-bit Link Status word per selected function. It checks each function's ID around the field read, validates the PCIe capability and port type, and records the raw word, rate code and width field. Only the root record decodes the training bit. The root and endpoint reads happen at different times. The kernel executes one config-word read for each aligned field access. No physical bus transaction was measured.
+
+| Two-kernel guest control | Result recovered over USB NCM |
+| --- | --- |
+| Steady 5.0 GT/s ×1 | Root `0x2012` and endpoint `0x0012` both encoded rate 2 and width 1. |
+| Alternating rate and width | The root returned `0x2021` and the endpoint `0x0012` in each of three samples. Every endpoint word was offered by the model. Repeated identical samples missed the intervening changes. |
+| Empty port | The root returned `0x0204`, with the training bit clear and width field 32. There was no endpoint. Those root bits alone cannot establish a negotiated link. |
+| Zero, all ones and reserved values | A readable zero remained zero. A full all-ones endpoint read yielded `unmeasured` despite matching identity headers. `0x03ff` remained a raw rate code 15 and width field 63, with no valid negotiated rate or width attributed to it. |
+| Short field or changed final identity | In eight ARM64 helper controls spanning both roles, each attempt made exactly one two-byte field request. The short, all-ones and changed-ID cases returned `unmeasured`. The root fixture's set training bit appeared only on the root readout. |
+
+All 18 collector/gadget pairs returned authenticated reports with the expected boot and matching file digest. The optional handset RAM archive adds the status helper and updates the observer. It contains no FLR helper. The separate FLR archive and the original header-only image retain their prior contents. The optional archive, board DT and kernel were linked into an H0 loader. At both tested source addresses the emulated handoff reproduced the embedded RAM bytes. EL1/EL2 reached kernel entry and EL3 was rejected. No outer boot image was built and no Wi-Fi candidate was booted on the phone.
+
+The original Carbon conversation's turns 60–61 reviewed the result. Turn 61 withdrew the physical-TLP inference after the kernel source and empty-port control were supplied. The first handset question remains whether the header-only image can return a sealed report with the expected RC0 root and endpoint. The optional status carrier can then distinguish a Gen1 fallback from a Gen2 ×1 observation. USB2 report retrieval, physical training and real Wi-Fi firmware startup remain open. Raw inputs and results are in `followup/rc0-link-readout/verified.json` and `followup/rc0-dual-status-handoff/`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

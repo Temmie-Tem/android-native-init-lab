@@ -188,6 +188,14 @@ provider and the kernel's real reboot-mode class, without any cell data
 access. Physical GPIO 80, QMP lock, RC0 enumeration and return under the
 Wi-Fi image remain open.
 [Timer, readiness and power sequencing](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#timing-of-the-return-actor-the-report-and-the-wlan-supply).
+The stock RC0 driver printed Gen2 ×1 from one controller read in 24
+retained current-state observations. The original mainline reporter read
+speed and width separately and combined different states in a guest.
+An optional H0 image records one raw PCIe Link Status word per function.
+The root and endpoint can still disagree because they are sampled in sequence;
+an empty virtual root also returned nonzero rate and width fields.
+The header-only archive remains the first handset discriminator.
+[Stock and mainline PCIe link readouts](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-pcie-link-state-did-the-observer-actually-read).
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
