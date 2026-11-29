@@ -252,6 +252,13 @@ attach, the core returned −2 and a later module load left the PCI
 function unbound during observation. Host-managed WPA2 key installation
 and an alternate-BSSID hint completion remain open functional tests.
 
+With an empty initial feature bitmap, ordinary driver queries and the real
+WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
+The shipped capability query requests 1,023 bytes. The g0q successor
+matches that size and recognizes whole capability words. Twenty-two
+paired guests checked late tokens, word boundaries and independent
+supplicant/PMF results. The physical runtime capability reply is unknown.
+
 On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
 association, traffic and power transitions all remain unproved. This
