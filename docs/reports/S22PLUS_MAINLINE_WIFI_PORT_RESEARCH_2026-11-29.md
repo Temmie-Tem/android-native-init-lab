@@ -95,8 +95,38 @@ A packaging check must verify the payload identities and the file actually selec
 
 The six fixtures, serial logs, exact shipped reset disassembly and the cross-check against both original archives are under `workspace/private/analysis/s22plus-wifi-20261129/followup/`. All follow-up device behavior described as stock comes from retained archives. The follow-up VMs used no connected device.
 
+## What the stock board did before firmware
+
+The same two stock traces preserve two distinct Gen2 ×1 link startups within each boot. During module initialization DHD read back WLAN enable high and called the RC0 enumeration routine. The controller released endpoint reset and logged link initialization. It later reported L2 idle and DHD requested power off. On the Wi-Fi service's power-on request, DHD waited 200 ms, RC0 released endpoint reset again, and its second link initialization preceded the logged FLR. Associating the firmware reset with the first enumeration would join two separate events.
+
+| Observed interval | 09:57 archive, previous boot | 14:20 archive, current boot |
+| --- | ---: | ---: |
+| First WLAN enable high readback to RC0 reset release | 207.617 ms | 211.331 ms |
+| First reset release to RC0 link initialized | 17.681 ms | 16.544 ms |
+| Second link initialized to firmware-stage FLR start | 0.921 ms | 0.943 ms |
+
+These are software timestamps. The mainline Qualcomm host also waits 100 ms in its PERST deassertion function after slot power-on. Its sequencing therefore has an additional wait beyond the fixed regulator's 200 ms startup delay. The stock observations establish neither an electrical minimum nor a need to duplicate its intermediate power cycle.
+
+## Reset error propagation in the ARM64 kernel
+
+Four new guest boots exercised chip recognition over a simulated backplane. The first linked the exact `chip.o` from the earlier private ARM64 kernel build. Its bus callback returned either a timeout or a missing device error. In both cases chip attach returned success, performed 84 further simulated bus accesses, queried 21 RAM banks and called setup. A second guest with a single return-value check in chip recognition propagated each error and performed zero further accesses. Both healthy controls calculated 2,752,512 bytes. Errors during prepare and late setup reached the caller in both builds.
+
+Two additional guests tested the PCIe side together with chip recognition. They used the donor's reset, power and coherency function bodies with modeled PCI configuration, MMIO and polling. The donor combination returned success for all eleven error cases, including failed domain readiness, unreadable status, unset coherency and FLR timeout. On FLR timeout the model recorded one FLR attempt, 200 polls, a config restore and a watchdog reset, followed by a mailbox acknowledgement and all 21 bank queries. The checked comparator returned the expected errno in all eleven cases and reached neither the mailbox acknowledgement nor the bank loop. Both healthy paths made one FLR attempt and one config restore with identical RAM discovery.
+
+The private comparator declines the watchdog fallback even for an unsupported FLR. This is an experimental choice. The traces establish successful stock FLRs. They cannot establish the correct policy on unsupported hardware, physical reset completion or readiness of each power domain. The guest modeled individual bus operations and did not transfer firmware. After binding, both recovery and removal release IRQ, scratch and ring resources before calling the device reset. Hardware quiescence during this sequence remains unmeasured. The checked attach path cannot qualify it.
+
+## RC0 layout on the UFS board tree
+
+A private H0 overlay applied to the board tree after its UFS overlay supplies L6. Applying it to the earlier transport tree failed on the missing symbol. Comparing the flattened result with the UFS input found four changed existing properties (RC0, PHY and TLMM status, and RC0 pinctrl selection), 35 added nodes or properties and zero deletions. RC1 remained disabled. The layout preserves the board's reserved GPIO ranges, sets one Gen2 lane, active-low PERST on 94 and the CLKREQ function on 95. The generic root-port child references a GPIO80 active-high fixed regulator with a 200 ms startup delay through the experimental property `lab,wl-enable-supply`. A guest instantiated the compatible, supply name, enable polarity and delay from the composed tree. The observable virtual regulator went from disabled to enabled, then back to disabled on explicit cleanup.
+
+The ninth Carbon exchange in the same conversation challenged whether the two analog supplies had been put on the slot. In the composed DTB the QMP PHY itself references PM8350 L5 and L6. The host driver's separate `vdda` and `vddpe-3v3` supply properties are absent. A sixth guest in this round exercised the built kernel's regulator API with the same consumer names. With no host supply properties, both bulk get and enable returned zero and both supplies logged dummy fallback. With two explicit fixed providers the PHY fixture read 880,000 and 1,200,000 µV. A named phandle pointing to an unregistered provider returned probe deferral (−517). These are framework outcomes. Measuring board rail votes, physical voltages and PLL lock requires separate evidence.
+
+The research kernel builds the Qualcomm host and generic PCI power control in, and the QMP PCIe PHY and brcmfmac as modules. The inspected UFS initramfs contains only its UFS module. An enumeration-only assembly needs the matching PHY present and loaded and an observable RC0 endpoint with its driver binding recorded. Comparing 328 undefined UFS symbol names against the research kernel's export table found all 328. This name check cannot qualify cross-build module ABI. No combined handset image was assembled or booted in this round.
+
+The four chip/reset guest transcripts and decoded results are in `followup/reset-audit/` beneath the private Wi-Fi evidence directory. The composed trees, stock trace intervals and checks are in `followup/rc0-layout/`. The virtual slot and regulator observations are in `followup/slot-composed/` and `followup/rail-test/vm-1/`.
+
 ## Evidence boundary and next physical discriminator
 
-The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with the reviewed board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
+The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
 
 Host evidence is retained in `workspace/private/analysis/s22plus-wifi-20261129/`. The two D0 directories contain raw identity brackets and the results. The selected stock tree, decoded floor tree, ARM64 disassembly, recovered firmware hashes, calibration harness, builds, source replay receipt, and same-conversation Carbon replies are under this directory. The research used no new mainline boot.

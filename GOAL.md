@@ -128,11 +128,15 @@ VM loaded all six modules and registered the PCI driver.
 driver choice. The QEMU registration run ended before endpoint probe. Further
 VM tests now distinguish pre-enumeration power from a successful no-op and
 confirm the firmware loader can report success with board data missing.
-Stock FYG8 performed function-level reset before firmware load in two boot
-records. The private port still uses a watchdog reset and lacks the donor
-backplane power requests. Trace these paths and their error handling before a
-firmware-start candidate. The next physical observation is RC0 enumeration,
-with endpoint driver binding deferred. This parallel work preserves step 5.
+Two stock traces each show an initial Gen2 ×1 link, power off, then a second
+link followed by FLR and firmware load. The donor reset and power paths
+let eleven modeled errors reach RAM discovery. A checked host comparator
+propagated all eleven. The RC0 research layout composes with the UFS board
+tree and the virtual slot enables its supply. The QMP PHY module is absent
+from the inspected UFS initramfs. The next host work is enumeration-only
+packaging and an observer that distinguishes the RC, exact endpoint and
+driver binding. Physical enumeration, firmware startup, tear-down quiescence
+and authenticated traffic remain open. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
