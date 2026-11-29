@@ -1,0 +1,61 @@
+#!/bin/busybox sh
+# H0 RAM report service; starts independently of the RC0 observer.
+set -eu
+b=/bin/busybox
+fail() {
+    echo "REPORT_NCM failed=$1" >&2
+    exit 1
+}
+# SysV can start the producer and this process concurrently.
+while [ ! -r /sys/firmware/devicetree/base/compatible ]; do "$b" sleep 1; done
+"$b" tr '\000' '\n' </sys/firmware/devicetree/base/compatible |
+    "$b" grep -Fxq samsung,g0q || fail board
+IFS= read -r expected </etc/g0q-report-udc
+case "$expected" in ''|.|..|*[!a-zA-Z0-9._-]*) fail udc_name ;; esac
+address=$("$b" awk '$1 == "ListenAddress" {print $2}' /etc/ssh/sshd_config)
+[ -n "$address" ] || fail service_address
+
+while :; do
+    set -- /sys/class/udc/*
+    if [ "$#" -eq 1 ] && [ ! -e "$1" ]; then "$b" sleep 1; continue; fi
+    [ "$#" -eq 1 ] && [ "${1##*/}" = "$expected" ] || fail udc_identity
+    break
+done
+owner=$("$b" cat "$1/function") || fail udc_owner
+[ -z "$owner" ] || fail udc_busy
+cfg=/sys/kernel/config
+if [ ! -d "$cfg/usb_gadget" ]; then
+    "$b" mount -t configfs -o nosuid,nodev,noexec none "$cfg" || fail configfs
+fi
+g="$cfg/usb_gadget/g0q-wifi-report"
+"$b" mkdir -m 0700 "$g" || fail gadget_exists
+bound=0
+cleanup() {
+    if [ "$bound" = 1 ]; then
+        current=$("$b" cat "$g/UDC") || return
+        [ "$current" = "$expected" ] || return
+        printf '\n' >"$g/UDC" || return
+    fi
+    "$b" rm -f "$g/configs/c.1/ncm.usb0"
+    "$b" rmdir "$g/configs/c.1" "$g/functions/ncm.usb0" "$g/strings/0x409" "$g" 2>/dev/null || :
+}
+trap cleanup EXIT
+printf '0x1d6b\n' >"$g/idVendor"
+printf '0x0104\n' >"$g/idProduct"
+printf '0x0200\n' >"$g/bcdUSB"
+printf '0xef\n' >"$g/bDeviceClass"
+printf '0x02\n' >"$g/bDeviceSubClass"
+printf '0x01\n' >"$g/bDeviceProtocol"
+printf 'high-speed\n' >"$g/max_speed"
+"$b" mkdir "$g/strings/0x409" "$g/configs/c.1" "$g/functions/ncm.usb0"
+printf 'G0Q Wi-Fi report\n' >"$g/strings/0x409/product"
+"$b" ln -s "$g/functions/ncm.usb0" "$g/configs/c.1/ncm.usb0"
+printf '%s\n' "$expected" >"$g/UDC"
+bound=1
+iface=$("$b" cat "$g/functions/ncm.usb0/ifname")
+case "$iface" in ''|*[!a-zA-Z0-9._-]*) fail function_ifname ;; esac
+[ -d "/sys/class/net/$iface" ] || fail function_netdev
+"$b" ip link set dev "$iface" up || fail link_up
+"$b" ip -4 addr add "$address/30" dev "$iface" || fail ipv4
+echo "REPORT_NCM configured iface=$iface"
+exec /usr/libexec/serve-report "$iface"

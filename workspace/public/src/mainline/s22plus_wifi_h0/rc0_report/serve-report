@@ -2,9 +2,10 @@
 set -eu
 b=/bin/busybox
 config=/etc/ssh/sshd_config
+iface=${1:-usb0}
 address=$($b awk '$1 == "ListenAddress" {print $2}' "$config")
 [ -n "$address" ]
-while ! $b ip -4 addr show dev usb0 2>/dev/null | $b awk -v wanted="$address" '
+while ! $b ip -4 addr show dev "$iface" 2>/dev/null | $b awk -v wanted="$address" '
     $1 == "inet" {split($2, address, "/"); if (address[1] == wanted) found = 1}
     END {exit !found}
 '; do

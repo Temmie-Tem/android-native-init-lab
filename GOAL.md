@@ -189,6 +189,15 @@ enumeration remain separate open checks.
 [Combined loader handoff](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#combined-loader-to-kernel-handoff).
 [Report retrieval and same-boot reconnect](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#retrieving-the-enumeration-report-over-usb-ncm).
 
+The successor H0 image creates its own configfs NCM function when the
+expected UDC appears, configures the netdevice returned by that function,
+then starts the fixed report service. With a delayed host driver the UDC
+could report configured while the gadget had no carrier. Nineteen host
+captures passed across the new guest series; one banner timeout remains
+unexplained. The board UDC identity, physical cable route and RC0 observation
+still need a handset run with suitable authority.
+[Self-provisioned NCM observations](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#provisioning-the-report-gadget-in-the-ram-image).
+
 The exact stock FYG8 board
 uses BCM4389C1 on RC0 at Gen2 ×1. Two stock boot archives show a first
 enumeration, power off, then a second link followed by FLR and firmware
