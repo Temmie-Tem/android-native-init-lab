@@ -146,10 +146,19 @@ wpa_supplicant request at 5180 MHz stopped at key management with −22 when
 legacy SAE was advertised. The stock phone's shell lacked iw for a channel
 readback. Physical mainline Wi-Fi operation remains unproved.
 
-Open host work includes the precise legacy firmware-list fallback, regulatory
-refresh after temporary failure, and non-EDL completion handling. Mainline RC0
-enumeration, real firmware replies, association, traffic, suspend and teardown
-on this S22+ remain open. This parallel work preserves step 5.
+A fresh stock D0 confirmed a completed 5745 MHz 802.11ac PSK association.
+The new private port implements the shipped −23-only legacy inventory fallback.
+Eighteen cases distinguish transport and firmware replies. Four QEMU
+attach/detach rounds exercised the real message-buffer and wiphy paths with
+a software responder. All 16 queries completed, and the tested DMA map/unmap
+counts matched. The two stock boots selected per-ring SEQNUM. Its ARM64
+model accepts modulo-253 wraps and bounds the final poll; hardware timing
+and non-EDL operation remain unmeasured.
+
+Next host work includes country readback and inventory refresh after a
+temporary failure, and integrating the negotiated completion mode. Physical
+RC0 enumeration, firmware replies, association, traffic, suspend and
+teardown under mainline remain open. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
