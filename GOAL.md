@@ -146,6 +146,9 @@ The real clock response and ROM contents remain unknown. Nine distinct
 stock startup traces showed the shared pointer 361–366 ms after CPU release.
 Five pointers were below the 4 MiB PCI window boundary and four were above
 it. The station package consumed all nine modeled time/address pairs.
+The latest BCM4389 station module updates and reads back only the ASPM bits
+of PCIe Link Control around function reset. The prior driver could reach
+UDP while that configuration write was rejected by the virtual endpoint.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched

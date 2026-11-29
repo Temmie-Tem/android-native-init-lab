@@ -1,0 +1,79 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -847,6 +847,21 @@
+ 	return -ETIMEDOUT;
+ }
+ 
++static int brcmf_pcie_set_4389_aspm(struct pci_dev *pdev, u16 bits)
++{
++	u16 ctl;
++	int err;
++
++	err = pcie_capability_clear_and_set_word(pdev, PCI_EXP_LNKCTL,
++						 PCI_EXP_LNKCTL_ASPMC, bits);
++	if (err)
++		return -EIO;
++	err = pcie_capability_read_word(pdev, PCI_EXP_LNKCTL, &ctl);
++	if (err || ctl == U16_MAX || (ctl & PCI_EXP_LNKCTL_ASPMC) != bits)
++		return -EIO;
++	return 0;
++}
++
+ static int brcmf_pcie_reset_device(struct brcmf_pciedev_info *devinfo)
+ {
+ 	struct brcmf_core *core;
+@@ -865,7 +880,8 @@
+ 	};
+ 	u32 i;
+ 	u32 val;
+-	u32 lsc;
++	u32 lsc = 0;
++	u16 ctl = 0;
+ 	int err;
+ 
+ 	if (!devinfo->ci)
+@@ -873,13 +889,21 @@
+ 
+ 	/* Disable ASPM */
+ 	brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
+-	err = pci_read_config_dword(devinfo->pdev, BRCMF_PCIE_REG_LINK_STATUS_CTRL,
+-			      &lsc);
+-	if (err || lsc == U32_MAX)
+-		return -EIO;
+-	val = lsc & (~BRCMF_PCIE_LINK_STATUS_CTRL_ASPM_ENAB);
+-	err = pci_write_config_dword(devinfo->pdev, BRCMF_PCIE_REG_LINK_STATUS_CTRL,
+-			       val);
++	if (brcmf_pcie_has_srpwr(devinfo)) {
++		err = pcie_capability_read_word(devinfo->pdev, PCI_EXP_LNKCTL,
++						&ctl);
++		if (err || ctl == U16_MAX)
++			return -EIO;
++		err = brcmf_pcie_set_4389_aspm(devinfo->pdev, 0);
++	} else {
++		err = pci_read_config_dword(devinfo->pdev,
++					    BRCMF_PCIE_REG_LINK_STATUS_CTRL, &lsc);
++		if (err || lsc == U32_MAX)
++			return -EIO;
++		val = lsc & ~BRCMF_PCIE_LINK_STATUS_CTRL_ASPM_ENAB;
++		err = pci_write_config_dword(devinfo->pdev,
++					     BRCMF_PCIE_REG_LINK_STATUS_CTRL, val);
++	}
+ 	if (err)
+ 		return -EIO;
+ 
+@@ -903,9 +927,12 @@
+ 
+ 	/* Restore ASPM */
+ 	brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
+-	err = pci_write_config_dword(devinfo->pdev, BRCMF_PCIE_REG_LINK_STATUS_CTRL,
+-			       lsc);
+-
++	if (brcmf_pcie_has_srpwr(devinfo))
++		err = brcmf_pcie_set_4389_aspm(devinfo->pdev,
++					       ctl & PCI_EXP_LNKCTL_ASPMC);
++	else
++		err = pci_write_config_dword(devinfo->pdev,
++					     BRCMF_PCIE_REG_LINK_STATUS_CTRL, lsc);
+ 	if (err)
+ 		return -EIO;
+ 
