@@ -131,8 +131,12 @@ submission ring. Seven ARM64 guests distinguish the first reply, revision,
 38 CLM acknowledgements, country readback and missing MSI. The positive
 control bytes match the Samsung encoder. A rebind and the cold-resume branch
 restaged firmware and CLM after losing the selector. A missing file produced
-no radio CPU release. The next host question is the hot sleep/wake path,
-including notification timing and the shared mailbox route.
+no radio CPU release. Hot-PM comparisons found ordinary response, event
+and data-buffer reposts after D3. A test candidate deferred them until wake
+and delivered 80 matched Ethernet frames to a guest socket. Station TX
+flow creation, outstanding DMA and TX completion during sleep are open.
+The packaged port still carries only the verified cold-lifetime correction
+beyond the window and board-data changes.
 See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port)
 and [board-data comparison](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#stock-nvram-framing-through-the-windowed-driver).
 
