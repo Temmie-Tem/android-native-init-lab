@@ -237,9 +237,12 @@ Removing only CLM allowed protocol initialization with zero CLM transfers.
 Three guest attachments reacquired MSI through the actual PCI driver. The
 virtual endpoint and the hard and threaded guest handlers independently
 counted 156 notifications. When notification was suppressed, IRQ
-registration succeeded and the first firmware query timed out. The
-stock mailbox route, physical interrupt delivery and traffic after a
-board power transition still require separate evidence.
+registration succeeded and the first firmware query timed out. A separate
+guest-only mailbox prototype completed two consecutive hot resumes with
+the modeled ring route and retained command order. A deliberately late
+D3 acknowledgement arrived after the timeout and changed the old flag.
+The exact stock route, real interrupt delivery, post-wake chip state and
+traffic after a board power transition still require separate evidence.
 The corrected original-session Carbon review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
 association, traffic and power transitions all remain unproved. This
