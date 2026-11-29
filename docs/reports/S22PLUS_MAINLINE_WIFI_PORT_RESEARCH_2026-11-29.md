@@ -297,6 +297,29 @@ Other attempts in the retained sections logged suspension aborted for a wake loc
 
 Four more reviews in the same Carbon conversation challenged the early-return inference, what qualifies as a recovered inventory, the small initial frame sample and the distinction between hot resume and physical recovery. The private verifier and receipt are `followup/verify-station-rings.py` and `followup/station-rings-verified.json`. The complete uninstrumented module source and binary are under `followup/station-open/port/`. The initial data fixture compared the last allocation size with the last free size despite different release order. The final fixtures check individual allocation/free pairs. The first stock timing join could cross into another cycle when a net-queue line was absent. The published values use the corrected single-cycle decoder.
 
+## IPv4 and IPv6 through the FullMAC message rings
+
+A Debian ARM64 guest ran two Linux network namespaces with independent addresses, routes and neighbor tables. The station netdevice sent packets through the driver's message-buffer TX function. A software firmware peer consumed TX posts and delivered the decoded Ethernet frames to the other namespace. Its outbound frames filled the station driver's posted RX buffers. The guest had no QEMU network adapter. The netdevice entry used a test transmit wrapper, so this experiment starts below station association and authorization.
+
+| Test in each slot layout | Observed result |
+| --- | --- |
+| Dynamic neighbors after flushing both tables | Both endpoints resolved IPv4 and IPv6 neighbors |
+| Two echoes per direction at 56-byte ICMP payload | 8 replies across the two address families |
+| Two echoes per direction at 1472-byte IPv4 or 1452-byte IPv6 ICMP payload | 8 replies at IP MTU 1500 with fragmentation disabled |
+| Lower peer interface, flush the IPv4 neighbor, try again | Zero replies in both layouts while the simulated transmitter continued to consume descriptors |
+
+The two layouts together produced 32 echo replies. In the short-form LLC layout, the peer read both Ethernet addresses and the protocol from the DMA-mapped frame and checked them against the TX descriptor. Both layouts verified the posted DMA address. Driver TX and RX completion counts matched the frames seen in each direction, with paired mappings and allocation release. The first guest package omitted the parent directory of the Debian IP tools. A subsequent attempt completed IPv4 but its neighbor-state parser rejected trailing whitespace. Both issues were corrected before counting any completed runs. TCP retransmission, queue backpressure and radio traffic remain unmeasured.
+
+## Samsung scan records and duplicate handling across bands
+
+An ARM64 userspace program compiled against the vendor headers generated three valid synthetic ESCAN records independently of the port definitions. The same 60 bytes of information elements followed fixed BSS portions of 132, 144 and 152 bytes for v109, v109_1 and v109_2. All had a 12-byte outer header. Disassembly of the shipped FYG8 driver's single-BSS reporter independently confirmed loads at offsets 72 and 78 for chanspec and signal, and 116 and 120 for IE offset and length. These stock instructions identify fields the driver consumes. The actual firmware record length and scan request version remain unknown.
+
+Each layout passed through the rebuilt driver's partial ESCAN handler, list copy and success handler. Real cfg80211 lookup returned the 5975 MHz entry, the exact IE bytes, −40 dBm and beacon interval 100. Debian iwd subsequently issued the SAE connect request. The harness supplied the firmware events directly and observed the completion callback. It used a wiphy on which the test channel was available. No firmware association occurred.
+
+The port used the legacy 2/5 GHz channel decoder again during duplicate comparison. Its default branch leaves the band unset for the 6 GHz encoding. The successor compares the D11AC band bits when either record is 6 GHz on the exact g0q board. Two guest boots submitted four valid partial results apiece with the same SSID and BSSID, repeating 5 and 6 GHz reports in different orders. Both retained two entries. The 5180 MHz signal stayed at −51 dBm, while the stronger repeat updated the 5975 MHz entry from −40 to −33 dBm. The complete uninstrumented module built under `followup/scan-port/port/`.
+
+Two further reviews in the original Carbon conversation challenged the DMA-header shortcut and the inference from vendor headers to firmware emission. The proposed event delivery path still needs verification. The donor provides an explicit `MSGBUF_TYPE_WL_EVENT` consumer tied to posted event buffers. An ordinary Ethernet RX completion alone does not exercise that handler. Checking two archived stock dumpstate files also yielded no named SET_SSID/PSK_SUP pair that establishes firmware event order for a completed association. The private verifier and receipt are `followup/verify-stack-scan.py` and `followup/stack-scan-verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

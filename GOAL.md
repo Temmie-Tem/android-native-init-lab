@@ -169,8 +169,16 @@ with a software peer. Two stock runtime resumes ended 22.831 and 23.436 ms
 after entry, following endpoint reset release and a Gen2 ×1 link. Linux
 system-PM function tests cover modeled mailbox replies and worker lifetime.
 
-Open host work includes IP traffic through the FullMAC peer, firmware
-association-event and BSS-record compatibility, the external CLM evidence
+Two isolated Linux network namespaces exchanged IPv4 and IPv6 through the
+FullMAC software peer in both ring layouts. All 32 echo requests received
+replies, including 16 with a 1500-byte IP packet. The peer-down controls lost
+connectivity. Three independently generated Samsung v109 scan record layouts
+reached the port's scan handler and cfg80211 cache. A rebuilt board-specific
+port also kept distinct 5 and 6 GHz records during repeated reports of the
+same network identity in either order.
+
+Open host work includes real event-buffer delivery into the scan and
+association handlers, TCP transfer and queue behavior, external CLM evidence
 on fresh attachment, and the TX posting format at wrap. Physical RC0
 enumeration, mainline firmware startup, AP association, traffic and power
 transitions on g0q remain unproved. This parallel work preserves step 5.
