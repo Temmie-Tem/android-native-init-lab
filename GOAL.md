@@ -257,9 +257,14 @@ completed a four-way handshake across the modeled brcmfmac transport.
 Both Ethernet transmit formats drained pending EAPOL completions. Pairwise,
 initial group and replacement group keys matched at the two ends. IPv4 and
 IPv6 traffic crossed guest network namespaces before and after the rekey.
-A mismatched guest passphrase left the station unauthorized. Connected
-roaming, physical cipher enforcement and the stock choice of handshake
-offload remain open.
+A mismatched guest passphrase left the station unauthorized. Samsung's
+164-byte key layout decoded the station's three descriptors. Carbon
+withdrew its proposed pairwise flag reversal. The port and matched DHD
+source differ on the group flag, with hardware acceptance still open.
+On open guest networks the connected station moved A to B and B to A via
+nl80211 roam notifications. Reauthentication and sustained traffic across
+two protected APs, physical cipher enforcement and the stock choice of
+handshake offload remain open.
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
