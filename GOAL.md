@@ -125,6 +125,10 @@ RAM banks recorded by stock, and both authenticated H0 configurations carried
 enumeration ROM, physical bank settling time and mainline association remain open.
 The successor package matches the stock 10 µs bank-selection delay.
 The earlier reader undercounted RAM by 96 KiB on the delayed-register model.
+All 16 distinct retained stock bank sequences recorded a SYSMEM reset.
+In a virtual endpoint the station package accepted retained geometry while
+the core still indicated it was down. A private comparator with one reset
+and a readiness check withheld the firmware transfer in that case.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
