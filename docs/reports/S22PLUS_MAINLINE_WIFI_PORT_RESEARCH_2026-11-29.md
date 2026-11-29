@@ -1211,6 +1211,36 @@ The report kernel is a different binary. Its I²C and GPI driver source files ma
 
 The paired reports matched the producer's local digest and boot identity. All three RC0 samples in each report said `host_unobserved` on the virtual machine. The route fixture substitutes its virtual controller address, and its transport export follows modeled switch state. The GPI register peer tested channel setup only. The archive for a prospective handset still lacks both route and return actors. The historical results give no reason to enable GPI or change the board clock solely to recover the report. Private evidence in `followup/rc0-route-gpi/verified.json` covers the seven re-decoded captures, two same-boot stock observations, twelve adapter controls, three FIFO tests and six guest pairs. An incomplete additional GPI control is excluded.
 
+### Does the retrieved report depend on timer admission?
+
+The actual reboot-mode driver enumerates the DT properties in order and appends each mode to the list exposed by sysfs. The historical recovery actor compares the complete class-file bytes, including newline and trailing NUL. Reversing the order of three mode properties while keeping all six property values the same changed the class file from “recovery bootloader download” to “download bootloader recovery”. The class device and its platform driver were bound in both cases. The order that the actor expects is present in all six historical route-timer input DTs, all six expected loader DTs, and the latest report tree after both simulated loader entry paths. Comparing property dictionaries alone missed this distinction. The existing handset DT already has the expected order.
+
+Five guest boots combined the corrected report producer, the Linux reboot-mode class, a virtual NVMEM provider, the real GENI FIFO driver and the independently collected USB/IP report. The comparator delayed the readiness step by six seconds. The recovery code used its original boot-time thresholds and IPC handshake. Its terminal operation emitted a serial notice. The named virtual UDC and PMIC route were bench components.
+
+| SysV startup | Readiness condition | Result |
+| --- | --- | --- |
+| Report and NCM start after admission | Matching property order | No sealed report before admission. The actor routed USB, the collector verified all three report samples and the timer emitted its notice at 555.004 s. |
+| Report and NCM start independently | Matching order | The producer sealed the report before admission. The collector downloaded it and the timer later emitted its notice at 555.004 s. |
+| Report and NCM start after admission | Reversed order or absent NVMEM provider | The timer refused admission. No report, UDC or PMIC bus command appeared during observation. |
+| Report and NCM start independently | Reversed order | The timer refused admission. The actor still routed USB. The collector authenticated and retrieved the sealed report. |
+
+A retrieved report alone is therefore insufficient evidence that the return timer was armed. The three delivered reports each matched the local boot identity and full sealed-file digest. All three reported an unobserved RC0 host in the VM. The combined RAM archives are bench-only. The original report archive still has no return actor, and a timer notice cannot establish handset recovery. Receipts are in `followup/rc0-route-timer-fifo/verified.json`.
+
+### Which address does the station publish on attachment?
+
+The retail and ES10 FYG8 NVRAMs each contain the same globally administered unicast address. Its bytes differ from the one template that the retained upstream brcmfmac code replaces. The shipped Samsung driver's ARM64 generator requests six random bytes, clears the multicast and local bits, then sets the local bit. Both exact-build stock bug reports record the generator running. Across them and the retained kernel logs the search found ten distinct timestamps with the generation message. The addresses in those records were masked. The messages establish generation, without identifying the on-air address, per-network policy, factory address or firmware source.
+
+Two builds of the g0q Linux station ran the following four inputs independently. The second used the current wake-datagram station archive with a diagnostic init supplement. Its driver, firmware and board file were unchanged. The virtual firmware supplied the initial address on the ordinary `cur_etheraddr` exchange. The evidence records equality, address type and firmware acknowledgement. It omits address bytes.
+
+| Firmware reply on attachment | Result in both builds |
+| --- | --- |
+| Address from the retail board file | Linux published that address as permanent; the peer saw one read and zero address writes. |
+| Distinct synthetic locally administered address | Linux kept the returned address, also classified as permanent; the peer saw zero writes. Here “permanent” is the netdev assignment type. |
+| The one template recognized by brcmfmac | Linux requested a distinct locally administered unicast address. When the peer accepted it, the netdev reported random assignment. |
+| Same recognized template, peer refused replacement | The attempted replacement reached the peer. No station wiphy was observed in the guest's five-second wait. |
+
+These tests identify a conditional difference that matters if the retail radio returns the shared board-file entry. They do not establish that the radio actually does so. A mainline physical observation can distinguish the cases using the assignment type and an equality result without collecting the address. A driver change or duplication claim would require that evidence. Private receipts are in `followup/station-address/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

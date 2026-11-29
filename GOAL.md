@@ -225,6 +225,20 @@ route controller; two exact-build Android kernel configs disable i2c-dev.
 The new H0 loader carries the corrected RAM, the original kernel and DT.
 Its physical route, timed return and RC0 result are still open.
 [Report startup, device nodes and exact host selection](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#device-nodes-and-the-original-enumeration-report-image).
+The stock reboot-mode property order survived six historical route-timer
+DT pairs and both simulated entry locations of the latest Wi-Fi loader.
+In the combined FIFO/PMIC and USB fixture, changing property order made
+Linux return the modes in a different order. With independent SysV
+entries, the collector still obtained a report after timer admission failed.
+Starting the workload only upon successful admission prevented that outcome.
+Two successful guest timers reached their notice at 555.004 s.
+[Timer admission in the report boot](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-retrieved-report-depend-on-timer-admission).
+Both FYG8 board files contain the same address. Both stock bug reports
+record random address generation. Two Linux station builds kept the board
+address when the virtual firmware returned it. Both replaced the one
+upstream-known template when the peer accepted the change. The physical
+mainline address source and station policy are unmeasured.
+[Station address selection](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-address-does-the-station-publish-on-attachment).
 Stock D0 now joins the bound Wi-Fi PCI function to its single IRQ vector and the
 exact DHD action on ITS-MSI. Its eight-CPU count increased by four over three
 seconds. The shipped driver skips the mailbox cause read on MSI. In ARM64
