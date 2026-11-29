@@ -135,13 +135,21 @@ Its source matches 230 Samsung channel formats. A station-only HE fixture lists 
 both layouts. Only normalized hardware values match all 60 primary numbers.
 Four entries in one stock wificond log list those 60 frequencies,
 including 5935 MHz. The WIPS service separately reports a count of 59. Debian SAE/PMF and bidirectional traffic passed at 5975 MHz
-on software radios. The integrated FullMAC wiphy still lacks a 6 GHz band.
+on software radios.
 
-Next host work is firmware-gated band discovery and effective channel
-filtering in the integrated driver, followed by the actual WCC authentication
-and non-EDL completion paths. Physical mainline enumeration, firmware replies,
-association, suspend and teardown remain open. This parallel work preserves
-step 5.
+The private FullMAC build now discovers a station band from a modeled firmware
+channel list. Eleven host cases cover filtering and refresh. With the original
+driver regulatory rules, all 60 listed 6 GHz channels are disabled in QEMU.
+On a synthetic 5975 MHz BSS, the real Debian iwd request reached the WCC
+passphrase command with required management-frame protection. The Debian
+wpa_supplicant request at 5180 MHz stopped at key management with −22 when
+legacy SAE was advertised. The stock phone's shell lacked iw for a channel
+readback. Physical mainline Wi-Fi operation remains unproved.
+
+Open host work includes the precise legacy firmware-list fallback, regulatory
+refresh after temporary failure, and non-EDL completion handling. Mainline RC0
+enumeration, real firmware replies, association, traffic, suspend and teardown
+on this S22+ remain open. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
