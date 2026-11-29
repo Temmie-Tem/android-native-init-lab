@@ -234,8 +234,12 @@ files anew. Removing required firmware before a cold callback still let
 resume return zero, followed by a firmware error and driver unbind.
 Removing only CLM allowed protocol initialization with zero CLM transfers.
 
-Guest interrupt delivery and mailbox routing on the selected stock shared
-interface remain open, along with physical restart and renewed traffic.
+Three guest attachments reacquired MSI through the actual PCI driver. The
+virtual endpoint and the hard and threaded guest handlers independently
+counted 156 notifications. When notification was suppressed, IRQ
+registration succeeded and the first firmware query timed out. The
+stock mailbox route, physical interrupt delivery and traffic after a
+board power transition still require separate evidence.
 The corrected original-session Carbon review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
 association, traffic and power transitions all remain unproved. This

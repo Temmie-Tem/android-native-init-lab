@@ -470,6 +470,14 @@ The firmware filenames, PCI matching, BAR access, callback scheduling, protocol 
 
 The fixture, source inputs and serial records are under `followup/cold-pci/`. The verifier and receipt are `followup/verify-cold-pci.py` and `followup/cold-pci-verified.json`. Physical electrical restart, firmware execution and renewed traffic after a board power loss remain open.
 
+## Virtual PCI interrupts across cold re-probe
+
+The software endpoint gained an MSI capability, two mapped BARs and a mailbox status register with write-one-to-clear behavior. The driver used its actual PCI resource setup, enabled bus mastering, registered its ordinary hard and threaded interrupt handlers and enabled the mailbox mask. The modeled producer placed completions in guest rings and signaled the QEMU PCI endpoint. Direct calls from the producer to the receive worker were removed. Three complete protocol attachments processed 156 endpoint notifications. The backend counted 156 MSI signals and status acknowledgements. The guest counted 156 hard-handler entries, threaded handlers and receive dispatches. Each generation completed CLM transfer and TX phase negotiation. The two intervening cold resumes reallocated the guest IRQ.
+
+With notification suppressed, MSI registration still succeeded. The endpoint recorded one request, both guest handler counts remained zero, and the first normal firmware query timed out. The port's preinit returned −5 and sent no CLM. The endpoint's final status-clear count in this control includes IRQ teardown. An earlier fixture left bus mastering disabled and could signal its eventfd without reaching the guest interrupt handler. The corrected fixture used the same resource setup as the driver. These observations establish virtual MSI delivery for this port; the SM8450 interrupt controller, actual endpoint DMA and board IRQ wiring remain unmeasured.
+
+The verifier and receipt are `followup/verify-pci-msi.py` and `followup/pci-msi-verified.json`. The endpoint, driver instrumentation, early comparison and terminal guest logs are retained under `followup/irq-pci/`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
