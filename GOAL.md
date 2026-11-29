@@ -118,7 +118,12 @@ runs are proposed only when the operator asks for them.
 
 ## Open questions carried forward
 
-**Wi-Fi research remains open (2026-11-29).** The cumulative H0 brcmfmac
+**Wi-Fi research remains open (2026-11-30).** The packaged station driver
+now performs cold core discovery on a modeled PCIe endpoint. It read all 21
+RAM banks recorded by stock, and both authenticated H0 configurations carried
+64 checked UDP round trips before and after group rekey. The handset's
+enumeration ROM, bank settling time and mainline association remain open.
+ The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
 byte for byte. A simulated firmware reply led to five configured rings and
