@@ -99,10 +99,13 @@ if [ -x /usr/libexec/pcie-flr ]; then
  if [ -n "$ep_config" ]; then flr=$(/usr/libexec/pcie-flr "$ep_config") || flr=unmeasured; fi
  echo "PCIE_FLR $flr"
 fi
+if [ "$state" = ambiguous ] || [ "$rc" != 1 ] || [ "$bridges" != 1 ] ||
+   [ "$root_identity" != matched ] || [ "$rp_header" != "$want_root" ]; then
+ rp_config=
+fi
 if [ -x /usr/libexec/pcie-link-status ]; then
  root_status=unmeasured
- if [ "$state" != ambiguous ] && [ "$rc" = 1 ] && [ "$bridges" = 1 ] &&
-    [ "$root_identity" = matched ] && [ "$rp_header" = "$want_root" ]; then
+ if [ -n "$rp_config" ]; then
   root_status=$(/usr/libexec/pcie-link-status --root-link-status "$want_root" "$rp_config") || root_status=unmeasured
  fi
  echo "PCIE_ROOT_LINK_STATUS $root_status"
@@ -111,4 +114,19 @@ if [ -x /usr/libexec/pcie-link-status ]; then
   result=$(/usr/libexec/pcie-link-status --link-status "$ep_config") || result=unmeasured
  fi
  echo "PCIE_LINK_STATUS $result"
+fi
+if [ -x /usr/libexec/pcie-link-power ]; then
+ root_power=unmeasured
+ if [ -n "$rp_config" ]; then
+  root_power=$(/usr/libexec/pcie-link-power --root-link-power "$want_root" "$rp_config") || root_power=unmeasured
+ fi
+ echo "PCIE_ROOT_LINK_POWER $root_power"
+ ep_power=unmeasured
+ cached=unmeasured
+ if [ -n "$ep_config" ]; then
+  ep_power=$(/usr/libexec/pcie-link-power --link-power "$ep_config") || ep_power=unmeasured
+  cached=$($b cat "${ep_config%/*}/link/l1_aspm" 2>/dev/null) || cached=unmeasured
+  case "$cached" in 0|1) ;; *) cached=unmeasured ;; esac
+ fi
+ echo "PCIE_LINK_POWER $ep_power cached_l1=$cached"
 fi

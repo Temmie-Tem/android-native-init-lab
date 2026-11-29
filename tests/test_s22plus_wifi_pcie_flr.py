@@ -79,6 +79,23 @@ class FlrObservationTest(unittest.TestCase):
                 struct.pack_into("<H", data, 0xbe, 0xffff)
                 check(data, "unmeasured")
 
+                args = ["--root-link-power", "17cb:0110"] if bridge else ["--link-power"]
+                for control, status in [(0x0142, 0x1012), (0x0140, 0x1012), (0, 0)]:
+                    struct.pack_into("<HH", data, 0xbc, control, status)
+                    check(data, f"control=0x{control:04x} status=0x{status:04x} "
+                                f"aspm={control & 3} common_clock={int(bool(control & 64))} "
+                                f"slot_clock={int(bool(status & 4096))}")
+                check(data[:0xbf], "unmeasured")
+                for control, status in [(0xffff, 0x1012), (0x0042, 0xffff)]:
+                    struct.pack_into("<HH", data, 0xbc, control, status)
+                    check(data, "unmeasured")
+                struct.pack_into("<HH", data, 0xbc, 2, 0x1012)
+                for offset, value in [(0, 0xff), (0x0e, data[0x0e] ^ 1),
+                                      (0xae, data[0xae] ^ 0x40), (0xad, 0xbf)]:
+                    altered = data.copy()
+                    altered[offset] = value
+                    check(altered, "unmeasured")
+
 
 if __name__ == "__main__":
     unittest.main()

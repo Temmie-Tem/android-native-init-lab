@@ -164,6 +164,14 @@ traffic. Checking for a prior reset first preserved the original setting
 in the comparator. Neither the frequency of overlapping resets on hardware
 nor the mainline root-side ASPM sequence is established.
 [Reset already in progress and link power after reprobe](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-happens-when-the-station-enters-probe-during-a-reset).
+On the retained Wi-Fi kernel, PCI discovery enabled L1 at both ends of a
+capable virtual link. After the packaged station timed out, the root kept
+L1 enabled, the endpoint disabled it and sysfs still reported L1 enabled
+through successful WPA2 traffic. The optional two-port reader delivered
+this distinction over authenticated USB. A fresh stock D0 left the live
+policy unmeasured. Physical mainline link power and the station's response
+to loss of radio state during suspend remain open.
+[Two-port L1 evidence and policy cache](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#who-sets-l1-and-does-the-policy-file-reflect-both-registers).
 
 The packaged station driver
 now performs cold core discovery on a modeled PCIe endpoint. It read all 21

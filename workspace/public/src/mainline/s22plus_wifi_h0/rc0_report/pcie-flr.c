@@ -88,16 +88,41 @@ static void print_link_status(int fd, const char *expected, bool root)
 	putchar('\n');
 }
 
+static void print_link_power(int fd, const char *expected, bool root)
+{
+	uint8_t bytes[4];
+	unsigned int ctl, status;
+
+	if (fd < 0 || !read_cap_field(fd, expected, root, PCI_EXP_LNKCTL, bytes, sizeof(bytes))) {
+		puts("unmeasured");
+		return;
+	}
+	ctl = bytes[0] | ((unsigned int)bytes[1] << 8);
+	status = bytes[2] | ((unsigned int)bytes[3] << 8);
+	if (ctl == 0xffff || status == 0xffff) {
+		puts("unmeasured");
+		return;
+	}
+	printf("control=0x%04x status=0x%04x aspm=%u common_clock=%u slot_clock=%u\n",
+	       ctl, status, ctl & PCI_EXP_LNKCTL_ASPMC,
+	       !!(ctl & PCI_EXP_LNKCTL_CCC), !!(status & PCI_EXP_LNKSTA_SLC));
+}
+
 int main(int argc, char **argv)
 {
-	bool link = argc == 3 && !strcmp(argv[1], "--link-status");
-	bool root = argc == 4 && !strcmp(argv[1], "--root-link-status");
+	bool root = argc == 4;
+	bool power = (argc == 3 && !strcmp(argv[1], "--link-power")) ||
+		     (root && !strcmp(argv[1], "--root-link-power"));
+	bool status = (argc == 3 && !strcmp(argv[1], "--link-status")) ||
+		      (root && !strcmp(argv[1], "--root-link-status"));
 	int fd;
 
-	if (argc != 2 && !link && !root)
+	if (argc != 2 && !power && !status)
 		return 2;
 	fd = open(argv[argc - 1], O_RDONLY | O_CLOEXEC);
-	if (link || root)
+	if (power)
+		print_link_power(fd, root ? argv[2] : "14e4:4441", root);
+	else if (status)
 		print_link_status(fd, root ? argv[2] : "14e4:4441", root);
 	else
 		puts(fd >= 0 ? observe_flr(fd) : "unmeasured");
