@@ -167,6 +167,14 @@ the signal used to wake a suspended handset remain unknown.
 [Root-port wake decisions](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#root-port-power-retention-and-stock-wake-evidence).
 [Power sequencing and observer controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#radio-enable-and-reset-before-enumeration).
 
+An H0 Debian RAM image now publishes the three PCI/GPIO samples as one
+same-boot file and serves it with a fixed, unprivileged SSH command. Across
+an emulated USB NCM link, the host recovered the identical file after a
+disconnect during transfer. The service waits for its address on usb0 and
+can start after evidence collection. The handset USB route, retrieval during
+a real mainline Wi-Fi boot, and recovery of evidence after reboot remain open.
+[Report retrieval and same-boot reconnect](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#retrieving-the-enumeration-report-over-usb-ncm).
+
 The exact stock FYG8 board
 uses BCM4389C1 on RC0 at Gen2 ×1. Two stock boot archives show a first
 enumeration, power off, then a second link followed by FLR and firmware

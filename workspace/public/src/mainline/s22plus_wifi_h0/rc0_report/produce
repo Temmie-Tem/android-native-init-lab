@@ -1,0 +1,36 @@
+#!/bin/busybox sh
+b=/bin/busybox
+test -c /dev/null || $b mount -t devtmpfs devtmpfs /dev
+test -f /proc/uptime || $b mount -t proc proc /proc
+test -d /sys/class || $b mount -t sysfs sysfs /sys
+umask 022
+pending=$($b mktemp /run/wifi-enumeration.pending.XXXXXX) || exit 1
+trap '$b rm -f "$pending"' EXIT
+exec >"$pending" 2>&1
+IFS= read -r boot </proc/sys/kernel/random/boot_id || exit 1
+echo "BOOT $boot"
+echo "BEGIN pid=$$ ppid=$PPID init=$($b readlink /proc/1/exe) dt=$($b tr '\000' ',' </sys/firmware/devicetree/base/compatible) uptime=$($b cut -d' ' -f1 /proc/uptime)"
+$b sha256sum /proc/1/exe
+$b insmod /usr/lib/gpio_witness.ko
+gpio_rc=$?
+echo "GPIO arm_rc=$gpio_rc"
+$b insmod /usr/lib/phy-qcom-qmp-pcie.ko
+load_rc=$?
+registered=0
+test -d /sys/bus/platform/drivers/qcom-qmp-pcie-phy && registered=1
+echo "QMP load_rc=$load_rc registered=$registered"
+k=0
+while [ "$k" -lt 3 ]; do
+ echo "SAMPLE $k uptime=$($b cut -d' ' -f1 /proc/uptime)"
+ if [ "$gpio_rc" = 0 ]; then
+  echo "GPIO_SNAPSHOT $k"
+  $b cat /sys/module/gpio_witness/parameters/calls || echo GPIO_READ_FAILED
+ fi
+ echo "TARGET $(/usr/libexec/observe /soc@0/pcie@1c00000 0x14e4 0x4441 0x028000 qcom-pcie 0000:00:00.0 0000:01:00.0 17cb:0110)"
+ k=$((k+1))
+ [ "$k" -lt 3 ] && $b sleep 1
+done
+echo "END load_rc=$load_rc registered=$registered samples=$k" || exit 1
+digest=$($b sha256sum "$pending") || exit 1
+printf 'REPORT_SHA256 %s\n' "${digest%% *}" || exit 1
+$b chmod 0444 "$pending" && $b mv "$pending" /run/wifi-enumeration.log

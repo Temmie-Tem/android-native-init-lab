@@ -1,0 +1,88 @@
+#!/bin/busybox sh
+# Synthetic guests can select another host and endpoint to exercise the observer.
+b=/bin/busybox
+rcnode=$1
+want_vendor=$2
+want_device=$3
+want_class=$4
+dt=/sys/firmware/devicetree/base
+expected_driver=$5
+root_bdf=$6
+ep_bdf=$7
+identified=0
+wrong_host_driver=0
+other_topology=0
+want_root=$8
+header_id() {
+ bytes=$($b od -An -N4 -tu1 "$1" 2>/dev/null) || { echo unreadable; return; }
+ set -- $bytes
+ [ "$#" = 4 ] || { echo short; return; }
+ printf '%02x%02x:%02x%02x' "$2" "$1" "$4" "$3"
+}
+rp_header=unobserved
+ep_header=unobserved
+rp_cached=unobserved
+live=unobserved
+rc=0
+bridges=0
+matches=0
+unknown=0
+binding=none
+speed=unknown
+width=unknown
+for platform in /sys/bus/platform/devices/*; do
+ [ "$($b readlink -f "$platform/of_node")" = "$dt$rcnode" ] || continue
+ identified=$((identified+1))
+ [ -L "$platform/driver" ] || continue
+ driver=$($b readlink -f "$platform/driver") || { unknown=1; continue; }
+ if [ "${driver##*/}" != "$expected_driver" ]; then wrong_host_driver=1; continue; fi
+ host=$($b readlink -f "$platform") || continue
+ rc=$((rc+1))
+ for pci in /sys/bus/pci/devices/*; do
+  [ -e "$pci" ] || continue
+  real=$($b readlink -f "$pci") || { unknown=1; continue; }
+  case "$real" in "$host"/pci*/*) ;; *) continue ;; esac
+  v=$($b cat "$pci/vendor") && d=$($b cat "$pci/device") && c=$($b cat "$pci/class") || { unknown=1; continue; }
+  root_bus=${root_bdf%:*}
+  root_path="$host/pci$root_bus/$root_bdf"
+  if [ "$c" = 0x060400 ] && [ "$real" = "$root_path" ]; then
+   bridges=$((bridges+1))
+   rp_cached="${v#0x}:${d#0x}"
+   rp_header=$(header_id "$pci/config")
+  fi
+  [ "$v" = "$want_vendor" ] && [ "$d" = "$want_device" ] && [ "$c" = "$want_class" ] || continue
+  if [ "$real" != "$root_path/$ep_bdf" ]; then other_topology=$((other_topology+1)); continue; fi
+  parent=${real%/*}
+  pc=$($b cat "$parent/class" 2>/dev/null) || { unknown=1; continue; }
+  [ "$pc" = 0x060400 ] || { unknown=1; continue; }
+  matches=$((matches+1))
+  ep_header=$(header_id "$pci/config")
+  if [ -L "$pci/driver" ]; then
+   drv=$($b readlink -f "$pci/driver") || { unknown=1; continue; }
+   binding=${drv##*/}
+  else binding=unbound
+  fi
+  speed=$($b cat "$pci/current_link_speed" 2>/dev/null) || speed=unknown
+  width=$($b cat "$pci/current_link_width" 2>/dev/null) || width=unknown
+ done
+done
+if [ "$unknown" != 0 ] || [ "$identified" -gt 1 ] || [ "$rc" -gt 1 ] || [ "$matches" -gt 1 ]; then state=ambiguous
+elif [ "$wrong_host_driver" != 0 ]; then state=host_driver_mismatch
+elif [ "$identified" = 0 ]; then state=host_unobserved
+elif [ "$rc" = 0 ]; then state=host_unbound
+elif [ "$other_topology" -gt 0 ]; then state=other_topology
+elif [ "$bridges" = 0 ]; then state=root_port_unobserved
+elif [ "$matches" = 0 ]; then state=endpoint_unobserved
+elif [ "$binding" = unbound ]; then state=enumerated_unbound
+else state=enumerated_bound
+fi
+root_identity=unobserved
+if [ "$bridges" = 1 ]; then
+ if [ "$rp_cached" = "$want_root" ]; then root_identity=matched; else root_identity=mismatch; fi
+fi
+if [ "$matches" = 1 ] && [ "$bridges" = 1 ]; then
+ if [ "$root_identity" = matched ] && [ "$rp_header" = "$want_root" ] && [ "$ep_header" = "${want_vendor#0x}:${want_device#0x}" ]; then live=headers_match
+ else live=headers_unconfirmed
+ fi
+fi
+echo "rc=$rc bridges=$bridges matches=$matches binding=$binding state=$state speed=$speed width=$width root_header=$rp_header endpoint_header=$ep_header root_identity=$root_identity live=$live"
