@@ -126,9 +126,11 @@ a host-ready notification with either chip or host index storage. Two
 selector failures prevented CPU release. A later failure prevented host-ready.
 The physical RC0 link, chip execution, board-data acceptance and packet
 transfer on mainline remain open. The successor now packs retail board data with the same
-length token logged in both stock boots. The next host integration should
-carry the windowed endpoint through the first ordinary control reply and
-CLM acceptance, then check loss of selector state during PM and reprobe.
+length token logged in both stock boots. The windowed PCI endpoint now consumes the actual DMA
+submission ring. Seven ARM64 guests distinguish the first reply, revision,
+38 CLM acknowledgements, country readback and missing MSI. The positive
+control bytes match the Samsung encoder. PM, selector loss and cold reprobe
+on this integrated path remain open.
 See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port)
 and [board-data comparison](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#stock-nvram-framing-through-the-windowed-driver).
 
