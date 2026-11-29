@@ -554,6 +554,30 @@ Omitting L6 from the modeled command database made the provider return −19. Th
 
 Two guests also held L6 through a second consumer. With a modeled 18 mA request, L6 changed to idle mode. With 40 mA it stayed in normal mode. In both cases releasing the QMP consumer left L6 and S12 enabled until the independent consumer released its reference. These loads test the driver response around its 30 mA threshold. Neither the other consumer's demand nor the resulting rail voltage was measured on the phone. The next hardware-facing host check is how the QMP driver selects its clocks, resets and PLL-ready condition for this g0q PHY. The guest sources and private verification are in `followup/qmp-rpmh-votes/`, `followup/verify-qmp-rpmh-votes.py` and `followup/qmp-rpmh-votes-verified.json`.
 
+## RC0 PHY programming and the PIPE clock
+
+All 44 pairings of the four stock base trees and eleven overlays yielded the same RC0 PHY sequence and no override property. Its 79 three-word entries match the retained Waipio base source, including their order and zero per-entry delays. On the selected board, stock and mainline use the same PHY window and test bit 6 at offset 0x214 for clear. This is the PCS ready check. Physical PLL lock and completion of the downstream PCIe link have separate evidence requirements.
+
+A RAM-backed ARM64 guest ran the QMP driver's RC-mode power-on path. Its 76 table writes and three control writes covered exactly the 79 stock offsets, each once. With unrelated control bits initially clear, 76 final values agreed and 46 offsets appeared in the same ordinal position. Three table values differed.
+
+| Register | Stock FYG8 | Mainline Gen3 ×1 RC |
+| --- | --- | --- |
+| TX RES_CODE_LANE_OFFSET_TX | 0x12 | 0x16 |
+| TX RES_CODE_LANE_OFFSET_RX | 0x01 | 0x04 |
+| RX VGA_CAL_CNTRL2 | 0x0f | 0x07 |
+
+The BSP source already contains the stock values. Their effect on link margin or startup is unknown. In a separate guest, unrelated bits seeded in the three control registers survived mainline's read-modify-write operations. In the normal readiness case the driver sampled once. When the modeled busy bit cleared on the fourth sample, the same power-on call succeeded. Holding bit 6 set through the 10 ms budget returned −110. Failures at reset release, the auxiliary clock and PIPE enable stopped at different points before the first status sample.
+
+Decoding the shipped driver's clock-info array maps stock's two nonzero initial rate requests to the auxiliary clock at 19.2 MHz and the PHY rate-change clock at 100 MHz. The latter is the mainline PHY's assigned 100 MHz clock. The RC host and PHY share GCC clock 54 for PIPE. In a PHY-only guest the PIPE enable callback followed 77 register writes. When the guest first acquired the twelve host clock handles and enabled them, the gate opened before the first write and remained held until the host released it. The real linked SM8450 branch and mux operations, exercised against a RAM-backed clock controller, selected PHY source 0 on enable and parked on reference source 2 on final disable. The compiled SM8450 configuration of the mainline gate uses BRANCH_HALT_SKIP. It performed zero halt-register reads with CLK_OFF held. A comparator using polling read the same status four times across enable and disable. Carbon corrected its earlier halt-poll prediction in the original session. No clock waveform was measured.
+
+Across the two retained kernel log sections, all 13 distinct readiness reports preceded RC0 endpoint reset release and link initialization. Twelve logged one retry. One logged zero. The shipped inner loop increments the count, sleeps for a requested 1,000–1,005 µs and returns directly to the status read. The loop performs no second reset or power-on. The interval does not measure analog lock time. The private verification for these observations and 15 ARM64 guests is in `followup/verify-qmp-pcs.py` and `followup/qmp-pcs-verified.json`.
+
+## What a successful host scan establishes
+
+Nine additional ARM64 guests exercised the Qualcomm link callbacks, the linked DesignWare link waiter and the host's wait-to-scan decision. The PCI core used a real host bridge whose modeled configuration reads returned no devices. Detect.Quiet and Detect.Active returned −19 from the waiter. Polling.Active and Polling.Compliance returned −5. In all four cases the host continued to scan and registered an empty root. Polling.Configuration and L0 with the Data Link Layer Link Active bit held clear returned −110 and stopped before the scan. A delayed active-bit transition yielded a Gen2 ×1 report and an empty root.
+
+With the modeled controller configuration window filled with ones, the capability lookup returned zero, the driver's link predicate returned true, and the waiter printed Gen15 ×63. The root scan still found zero functions. This guest result gives a concrete reason to record the actual root and endpoint configuration headers independently of the kernel link message. The stock handset has separate positive enumeration evidence. An initial fixture used an unallocated PCI domain number and warned on teardown. The final nine guests let the PCI core manage the domain and completed without that warning. The private verification is in `followup/verify-rc0-link-wait.py` and `followup/rc0-link-wait-verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

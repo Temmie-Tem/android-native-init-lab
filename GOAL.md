@@ -272,8 +272,13 @@ these resource names. The QMP consumer issues no explicit load vote on this
 floor. Five ARM64 guests recorded the driver's requests to an emulated RPMh
 backend. With the standalone constraints the first enable requested 880 mV
 and 1,200 mV on L5 and L6. An independent L6 consumer kept that rail enabled
-after the QMP consumer released it. Physical rail state, PHY lock and RC0
-link on mainline remain unmeasured.
+after the QMP consumer released it. The stock RC0 sequence and the Gen3 ×1 mainline driver touch the same 79
+PHY offsets. Three TX/RX tuning values differ. On stock, all 13 retained
+readiness reports preceded reset release and link initialization. Twelve
+reported one additional status read and one passed on the first read.
+The linked GCC pipe-clock gate skips its halt check. A host scan can also
+succeed with an empty PCI root. Physical rail state, PCS readiness and
+endpoint enumeration on mainline remain unmeasured.
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
