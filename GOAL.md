@@ -231,6 +231,15 @@ Linux resolved the board route to PDC 112 and GIC INTID 659. The live guest
 delivery used a lower GIC input, and the wake assertion came from a virtual
 RTC. Real radio wake and wake-filter programming remain unmeasured.
 [Driver, board overlay and wake controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#delivering-board-host-wake-through-a-bound-pci-station).
+With a station wake pattern installed, the virtual AP and station retained one
+WPA2 association across sleep and checked 64 fresh UDP replies after resume.
+The packaged driver also slept when the modeled firmware rejected the pattern
+or its activation. A private comparator returned the error, restored power mode
+and completed a second suspend on the same association. Two accepted patterns
+exposed a separate reporting error. The peer matched the second but Linux
+reported the first. A comparator preserved wake and withheld the ambiguous index.
+Retail filter acceptance, rekey during sleep and physical wake remain open.
+[Packet filter, connected sleep and wake attribution](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#staying-associated-through-sleep-and-checking-packet-triggered-wake).
 Physical mainline enumeration, sleep residency, wake source, firmware cause
 timing and RF service remain open. [Stock IRQ](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#in-band-wi-fi-interrupts-on-stock-and-the-mainline-station-driver) and [sleep and reconnection evidence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#negotiated-sleep-authenticated-reconnection-and-the-handset-wake-line).
 
