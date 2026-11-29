@@ -392,6 +392,33 @@ The first reconnect fixture omitted the link-down event subscription and consequ
 
 The same archive check also found, in each stock boot, a country read classified by Samsung as uninitialized, a successful external CLM download, a subsequent initialized country read and the firmware-reported CLM version. This narrows the remaining CLM question to what happens on a fresh **mainline** attachment. No new device action was needed. The private verifier is `followup/verify-managed-flow.py`, its receipt is `followup/managed-flow-verified.json`, and the replayed uninstrumented driver overlay and two Debian bundles are under `followup/flow-phase/`. The previously deferred Carbon review still has no response in this unit.
 
+## External CLM bytes on a fresh driver attachment
+
+The g0q port now sends the retail CLM using Samsung's 1,408-byte chunks and eight-byte alignment. An ARM64 reference program compiled from the matching vendor encoder emitted 38 commands for the 52,292-byte file. The shipping module's disassembly independently agrees on the chunk and alignment constants. In an ARM64 guest the kernel firmware loader opened the packaged file, the actual brcmfmac preinit routine submitted the commands on its message ring, and a modeled endpoint replied. All serialized command bytes, including the 148 padding bytes, matched the vendor reference. The final command carried 196 file bytes.
+
+| Model response on a fresh attachment | Driver observation |
+| --- | --- |
+| All chunks acknowledged | The driver queried country before and after the transfer. The model produced unset → initialized, initialized → initialized, and unset → unset in separate runs. A short final country reply produced an unknown result. |
+| Ninth chunk rejected | Nine submissions, eight acknowledgements, one diagnostic status read, and preinit returned −5. |
+| Final completion carried a different transaction ID | The driver counted 37 acknowledgements for 38 submissions, collected status once and returned −5. Whether the endpoint consumed the last command remains unknown. |
+| External file omitted from the RAM archive | All six runs submitted zero chunks and still queried the firmware version. One returned the same model-supplied version label as the successful transfer. |
+
+The paired guest archives differed by just the CLM file. Thus a version label alone cannot establish an external transfer. Receipt of every matching completion also leaves the regulatory outcome dependent on firmware. Both uninstrumented Debian bundles booted with the updated driver. Its cumulative source overlay replayed on the retained donor tree and reproduced the recorded module sections.
+
+## Debian iwd on the combined 5 GHz FullMAC path
+
+Debian iwd discovered a modeled 5180 MHz SAE network through the brcmfmac scan path. It requested required management-frame protection and the firmware supplicant received a 24-byte disposable passphrase argument. The test advertised SAE offload and used the shipping-path WCC callback body. When association arrived first, the station stayed connecting until key completion. Reversing the order also kept carrier down until the second event. In each successful guest, iwctl reported connected, IPv4 and IPv6 pings returned in both directions, and the local disconnect lowered carrier. A modeled key failure gave iwctl an error, left carrier down and produced zero data completions. All three runs finished with no pending scan and balanced streaming DMA mappings.
+
+The fixture supplied the association and key decisions. These runs exercise iwd, the driver and IP on one managed interface. Physical SAE exchange on the BCM4389C1 remains unmeasured. In the initial fixture D-Bus policy prevented client observation, and an inherited scan shortcut left a new scan unfinished after the negative case. The final runs used the working client policy, completed pending scans and synchronized guest teardown separately from interface state.
+
+## RC0 requester translation on the composed g0q tree
+
+An isolated ARM64 guest used the exact g0q RC0 map bytes and provider cell counts on inert device-tree nodes. A virtual PCIe root port supplied a real Linux endpoint at requester 0x100. The PCI alias walk, kernel OF map lookup and ARM SMMU specifier decoder produced stream ID 0x1c01, mask zero. The separate MSI lookup returned ITS DeviceID 0x5981. The root request resolved to 0x1c00 and 0x5980 respectively.
+
+The sister-board host parser placed the endpoint word 0x01000100 in slot 21 of a RAM-backed controller table. The unmodified floor parser returned success but populated only slot 7 with the wrong word. A separate function lookup for requester 0x101 exposed a second false positive. The generic IOMMU helper returned zero and passed the input ID through without a matching provider, while the MSI mask still mapped it to 0x5981. A provider match and the resulting specifier are required to identify a translation. These observations cover the host calculations. Physical link, endpoint DMA and interrupt delivery remain separate measurements.
+
+The verifier and receipt are `followup/verify-clm-sae-sid.py` and `followup/clm-sae-sid-verified.json`. The latest uninstrumented driver overlay and bundles are under `followup/clm-attach/`. CLM, iwd and PCI model inputs and results are under `followup/clm-session/`, `followup/iwd-fullmac/` and `followup/rc0-sid-guest/`. The deferred corrected same-session Carbon review remains pending.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

@@ -202,14 +202,20 @@ The driver negotiates the stock TX flow-ring phase format before exposing
 the interface. Guest receivers checked 9,979 ordinary TX posts across 18
 wraps, including flows recreated after local disconnect and reconnect.
 
-Open host work includes SAE on this combined path, sustained flow-control
-watermarks, cold and hot transport restart, and direct mainline evidence of
-external CLM application on fresh attachment. The two archived stock boots
-already show the CLM download and a subsequent firmware version readback.
-The corrected Carbon join review awaits the original session's quota reset.
-Physical RC0
-enumeration, mainline firmware startup, AP association, traffic and power
-transitions on g0q remain unproved. This parallel work preserves step 5.
+The fresh-attach ARM64 guests sent all 52,292 CLM bytes in 38 commands
+matching the Samsung encoder. Removing only the CLM file could still yield
+the same version label. Debian iwd on the combined 5 GHz SAE offload model
+needed both association and key completion for carrier and bidirectional IP.
+The rejected case remained disconnected. A virtual PCI endpoint with the
+g0q RC0 map resolved to stream 0x1c01 and MSI DeviceID 0x5981. Only the
+corrected host parser populated the expected controller table slot in RAM.
+
+Open host work includes sustained flow-control watermarks, transport restart
+and control/RX-post ring formatting. The corrected original-session Carbon
+review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
+and interrupts, firmware startup, regulatory state after external CLM, AP
+association, traffic and power transitions all remain unproved. This
+parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
