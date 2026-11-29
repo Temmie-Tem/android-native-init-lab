@@ -157,6 +157,13 @@ startup sequences. After seeing those results on turn 50 in the same
 session, Carbon withdrew its all-three reset recommendation and its
 nonstandard-FLR objection. The next physical discriminator is a retrieved
 sealed report with fresh RC0 bridge and endpoint configuration headers.
+The header reads are sequential. Removing and rescanning a virtual endpoint
+yielded match, absent, match across one sealed report. Check topology and
+both IDs together within each sample. Fresh stock D0 identified the endpoint
+driver but could not read PCI configuration as the Android shell. An optional
+H0 report image distinguishes a set or clear advertised FLR bit from missing
+access. Its synchronous read can delay the report. The retained header-only
+image remains the first physical discriminator.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched

@@ -21,6 +21,7 @@ header_id() {
 }
 rp_header=unobserved
 ep_header=unobserved
+ep_config=
 rp_cached=unobserved
 live=unobserved
 rc=0
@@ -56,7 +57,8 @@ for platform in /sys/bus/platform/devices/*; do
   pc=$($b cat "$parent/class" 2>/dev/null) || { unknown=1; continue; }
   [ "$pc" = 0x060400 ] || { unknown=1; continue; }
   matches=$((matches+1))
-  ep_header=$(header_id "$pci/config")
+  ep_config=$pci/config
+  ep_header=$(header_id "$ep_config")
   if [ -L "$pci/driver" ]; then
    drv=$($b readlink -f "$pci/driver") || { unknown=1; continue; }
    binding=${drv##*/}
@@ -86,3 +88,12 @@ if [ "$matches" = 1 ] && [ "$bridges" = 1 ]; then
  fi
 fi
 echo "rc=$rc bridges=$bridges matches=$matches binding=$binding state=$state speed=$speed width=$width root_header=$rp_header endpoint_header=$ep_header root_identity=$root_identity live=$live"
+if [ -x /usr/libexec/pcie-flr ]; then
+ flr=unmeasured
+ case "$state/$live/$want_vendor/$want_device" in
+  enumerated_unbound/headers_match/0x14e4/0x4441|enumerated_bound/headers_match/0x14e4/0x4441)
+   flr=$(/usr/libexec/pcie-flr "$ep_config") || flr=unmeasured
+   ;;
+ esac
+ echo "PCIE_FLR $flr"
+fi

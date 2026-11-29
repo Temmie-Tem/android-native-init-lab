@@ -855,6 +855,32 @@ An H0-only reader followed the advertised PCI capability chain in three driverle
 
 Turn 50 in the same Carbon conversation withdrew the three-MAC reset recommendation, the objection that stock's FLR capability test was nonstandard, and the assertion that the current RC0 report measures FLR. The reviewer also distinguished the eight skipped SYSMEM ROM banks from the firmware's separately declared ROM range. A retrieved report with matching root and endpoint headers remains the first physical discriminator. Each PCI identity read is four bytes. The sealed report also includes the surrounding observation and integrity fields. Both provider responses and the private usage receipts are retained under `carbon/`.
 
+## Interpreting the three PCI samples
+
+Ten ARM64 guest boots exercised the report producer, PCI observer and fixed SSH reader over NCM. Each report passed the existing integrity check against the boot identity independently read through the test console. The model used a QEMU PCI bridge and network endpoint. Only the test images included the code for changing virtual PCI or file visibility. The phone received no such actions.
+
+| Guest condition | Three successive observations |
+| --- | --- |
+| Stable endpoint | Match, match, match |
+| Remove after the first sample | Match, endpoint unobserved, endpoint unobserved |
+| Remove then rescan | Match, endpoint unobserved, match |
+| Initially removed then rescanned | Endpoint unobserved, match, match |
+| Last endpoint header read returns short | Match, match, headers unconfirmed |
+| Alternate which header returns short | Headers unconfirmed in all three, although both expected IDs appear somewhere in the report |
+| Add another matching device on a different PCI path | Direct headers match in each sample and the topology state reports `other_topology` |
+
+A timing fixture changed which config file was readable just after the root read completed. Each sample still reported matching headers. An independent byte-count witness saw four root bytes and zero endpoint bytes before the change, then zero root bytes and four endpoint bytes. Removing the virtual PCI endpoint at that same point instead produced `endpoint_unobserved`. These observations establish the difference between successful ordered reads and simultaneous availability. For a driverless g0q observation, inspect `enumerated_unbound`, the exact root and endpoint header pair, and `headers_match` together in the same sample. Describe later samples separately. Carbon confirmed that interpretation in turn 51 of the original session. The path checks resolve the sysfs names at observation time. They do not lock link state between the reads. The captures and witness are in `followup/rc0-sample-order/verified.json`.
+
+## Optional FLR advertisement in the RC0 report
+
+A fresh unprivileged D0 on the selected S22+ found the stock PCI endpoint's sysfs link and its `pcieh` driver. The shell could read neither the cached vendor attribute nor the PCI configuration file; neither a raw configuration word nor the advertised FLR bit was obtained. Exact identity and same-boot checks bracketed the read. No other target received a command. The private result and raw records are in `followup/rc0-report-flr/stock-access/`.
+
+A separate H0 enumeration RAM image includes [a read-only PCIe capability reader](../../workspace/public/src/mainline/s22plus_wifi_h0/rc0_report/pcie-flr.c). The packed [observer](../../workspace/public/src/mainline/s22plus_wifi_h0/rc0_report/observe) calls it after the target's path and both headers match with a single unambiguous bound or unbound endpoint. The helper opens the config file read-only, confirms the BCM4389 ID, follows the advertised standard capability list within the first 256 bytes, reads Device Capabilities bit 28 and rechecks identity on the same open file. Its per-sample `PCIE_FLR` line says `present` for an observed set bit, `absent` for an observed clear bit and `unmeasured` when it lacks sufficient evidence. It issues no reset. The configuration file interface is documented in the [Linux PCI sysfs guide](https://docs.kernel.org/PCI/sysfs-pci.html).
+
+Seven ARM64 PCI guests returned complete authenticated reports over NCM. The bit was set at two different capability positions and clear in the unsupported control. Limited file length, unprivileged access, a missing endpoint and a wrong root identity all yielded `unmeasured`. In the limited-read cases both live identity headers still matched. Eighteen register fixtures separately exercised the ARM64 helper. The new service archive contains the optional helper and the changed observer, with no test fixtures. A fresh H0 uniLoader embeds this archive; both valid ARM64 handoff placements reached the kernel, the invalid tree was rejected, and the exception-level controls passed. The compiled carrier is 53,284,624 bytes. No outer boot image or physical boot was produced.
+
+The optional helper is synchronous. Delaying each of its three calls by one second left the report unpublished during all three calls and increased the time from the first to the third sample from 3.21 to 5.27 seconds in paired guests. A returned read failure preserves the earlier header classification, while a slow optional read can delay publication and retrieval. The retained **header-only** carrier remains the first physical discriminator. The extended carrier and checks are under `followup/rc0-report-flr/` and `followup/rc0-flr-handoff/`. Carbon reviewed the helper and shell integration on turn 52. On turn 53 it accepted the measured timing correction and retained its offline-only PASS_GO. The review grants no device authority.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
