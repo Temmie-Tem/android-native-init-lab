@@ -133,10 +133,16 @@ link followed by FLR and firmware load. The donor reset and power paths
 let eleven modeled errors reach RAM discovery. A checked host comparator
 propagated all eleven. The RC0 research layout composes with the UFS board
 tree and the virtual slot enables its supply. The QMP PHY module is absent
-from the inspected UFS initramfs. The next host work is enumeration-only
-packaging and an observer that distinguishes the RC, exact endpoint and
-driver binding. Physical enumeration, firmware startup, tear-down quiescence
-and authenticated traffic remain open. This parallel work preserves step 5.
+from the inspected UFS initramfs. A QMP-only guest RAM package now
+distinguishes an absent port, an empty port and a bound or unbound endpoint.
+Cached IDs, direct topology and current configuration headers were checked
+independently. The retained UFS module also builds against the research kernel. A
+stand-alone RC0 layout now resolves the PHY rails on the original transport
+tree with the UFS host and PHY disabled. The next host work is to exercise
+that layout and observation through a handset-init-compatible RAM entry
+point with no storage trial. Physical enumeration, firmware startup,
+teardown quiescence and authenticated traffic remain open. This parallel
+work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget

@@ -125,6 +125,29 @@ The research kernel builds the Qualcomm host and generic PCI power control in, a
 
 The four chip/reset guest transcripts and decoded results are in `followup/reset-audit/` beneath the private Wi-Fi evidence directory. The composed trees, stock trace intervals and checks are in `followup/rc0-layout/`. The virtual slot and regulator observations are in `followup/slot-composed/` and `followup/rail-test/vm-1/`.
 
+## Enumeration-only RAM package and observer
+
+The stock PCI scan messages identify both ends of the topology. In the 09:57 archive RC0's root port at `0000:00:00.0` reported `17cb:0110`, class 060400, at 3.481228 s. Its endpoint at `0000:01:00.0` reported `14e4:4441`, class 028000, at 3.539446 s. The corresponding times in the 14:20 archive were 3.589449 and 3.678282 s. The earlier unprivileged Android D0 could not read the numeric sysfs attributes. The independent boot scans supply those values.
+
+A private guest initramfs contains static BusyBox, an observer and the research kernel's QMP PCIe PHY module. The archive inventory excludes WLAN drivers and firmware. The QMP module loaded and registered its platform driver in all four final VM topologies. A virtual machine has no SM8450 PHY for that driver to bind. The g0q predicate selects the exact host OF path, `qcom-pcie` driver, direct root-port and endpoint addresses, bridge class and endpoint vendor/device/class. The same observer accepts fixture identities to exercise positive controls. It separately records endpoint driver binding, the first four PCI configuration bytes from each function, and the kernel's link speed/width readouts.
+
+| Virtual topology | Observer using fixture identities | g0q observation |
+| --- | --- | --- |
+| Host with no root port | Root port unobserved | g0q host unobserved |
+| Root port with no downstream device | Endpoint unobserved | g0q host unobserved |
+| Intel endpoint with its driver omitted | Enumerated and unbound. Both configuration headers matched on two samples separated by a one-second guest sleep. | g0q host unobserved |
+| Virtio RNG with built-in PCI driver | Enumerated and bound to virtio-pci. Both configuration headers matched. | g0q host unobserved |
+
+A wrong class failed the endpoint match. A wrong platform driver was distinguished from an absent host. The correct Intel ID under an unexpected port or function address produced a separate topology mismatch. The tenth Carbon exchange raised the distinction between cached enumeration IDs and surviving configuration access. The PCI sysfs implementation reads link status under a runtime PM reference. The observer reports those samples separately. A positive header read timestamps configuration access only. It cannot establish continuous link survival, rail voltages, correct SID translation, IRQ delivery or DMA.
+
+The VM initramfs has a stand-alone guest init. It has no handset UFS init, recovery or boot envelope. Earlier guests using QEMU's padded 1 MiB DTB dump timed out without an observer receipt. The same Intel initramfs returned both header matches with a libfdt-packed copy of that tree. A paired 12-second run using the padded original produced no init marker. The four final topology comparisons use QEMU's generated DT. The private archive inventories, source, serials, stock scan join and receipts are under `followup/enum-package/`.
+
+## Independent Wi-Fi layout on the untouched transport floor
+
+The actual ML069 init uses SysV inittab to start an authenticated observer. Its UFS module is compiled with the native writable-mount trial enabled. A private offline rebuild copied all 68 retained source/header/Kbuild files byte-for-byte and completed against the research kernel. All 328 imports resolved, and the QMP PCIe and rebuilt UFS modules have identical vermagic. The rebuilt UFS module was never loaded. Replaying ML069's UFS trial would introduce an unrelated storage operation into an enumeration experiment.
+
+A second host layout removes that dependency. The original transport DT already declares the PM8350 regulator provider for PMIC b and its S12 input. The Wi-Fi layout adds S12 and L6 as children of that existing provider, using the retained 1.256 V and 1.2 V setpoints, and resolves the PHY's L5 and L6 supplies there. It applies directly to the original transport DTB. The decoded tree contains 51 added nodes or properties, the same four changed existing properties as the late-tree layout and zero deletions. The complete UFS host and UFS PHY subtrees and the RC1 subtree are byte-identical at the property level and remain disabled. No UFS module is required to describe the WLAN regulator chain. Actual rail votes, PHY lock and handset enumeration remain unmeasured. The flattened-tree receipt is in `followup/rc0-standalone/` and the separate compile-only receipt is in `followup/ufs-link-only/`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
