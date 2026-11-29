@@ -172,6 +172,14 @@ this distinction over authenticated USB. A fresh stock D0 left the live
 policy unmeasured. Physical mainline link power and the station's response
 to loss of radio state during suspend remain open.
 [Two-port L1 evidence and policy cache](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#who-sets-l1-and-does-the-policy-file-reflect-both-registers).
+During real Linux suspend-to-idle in a VM, an acknowledged sleep and a
+nonzero mask still allowed the earlier station driver to return success
+after the peer lost association or rings. The successor now reconciles an
+explicit firmware “not associated” response. On both mailbox routes the
+same supplicant reconnected, the independent AP verified a second matching
+pairwise key and all 64 UDP exchanges returned. Key-only loss and silent
+control rings still need separate recovery; handset resume is unmeasured.
+[Station association after resume](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-a-successful-pci-resume-recover-the-station-connection).
 
 The packaged station driver
 now performs cold core discovery on a modeled PCIe endpoint. It read all 21
