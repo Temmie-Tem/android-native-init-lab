@@ -210,8 +210,13 @@ The rejected case remained disconnected. A virtual PCI endpoint with the
 g0q RC0 map resolved to stream 0x1c01 and MSI DeviceID 0x5981. Only the
 corrected host parser populated the expected controller table slot in RAM.
 
-Open host work includes sustained flow-control watermarks, transport restart
-and control/RX-post ring formatting. The corrected original-session Carbon
+Under controlled posting delays, twelve guest queue cycles stopped at
+1,025 and woke at 767 queued packets. The peer verified 12,396 ordered UDP
+datagrams. The prior bus-up callback could wake the netdevice with a flow
+still blocked. The corrected g0q port preserves both flow and firmware
+holds, and a bus-only stop still wakes. The transitions ran in QEMU.
+
+Open host work includes cold re-probe and control/RX-post ring formatting. The corrected original-session Carbon
 review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
 association, traffic and power transitions all remain unproved. This
