@@ -252,7 +252,14 @@ attach, the core returned −2 and a later module load left the PCI
 function unbound during observation. Six two-AP guest joins now distinguish
 a fixed address from a hint. Naming A as a hint yielded B in both the
 kernel event and iw, while fixing A yielded A. The modeled peer made the
-selection. Host-managed WPA2 key installation remains an open functional test.
+selection. With host-managed WPA2, packaged Debian hostapd and wpa_supplicant
+completed a four-way handshake across the modeled brcmfmac transport.
+Both Ethernet transmit formats drained pending EAPOL completions. Pairwise,
+initial group and replacement group keys matched at the two ends. IPv4 and
+IPv6 traffic crossed guest network namespaces before and after the rekey.
+A mismatched guest passphrase left the station unauthorized. Connected
+roaming, physical cipher enforcement and the stock choice of handshake
+offload remain open.
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
