@@ -1,7 +1,14 @@
 #!/bin/busybox sh
 b=/bin/busybox
-test -c /dev/null || $b mount -t devtmpfs devtmpfs /dev
 test -f /proc/uptime || $b mount -t proc proc /proc
+# The RAM archive already contains static device nodes. Late I²C adapters
+# need devtmpfs to publish theirs. Preserve an existing device mount tree.
+if [ -r /proc/self/mounts ] && ! "$b" awk '
+    $2 == "/dev" || index($2, "/dev/") == 1 { found = 1 }
+    END { exit !found }
+' /proc/self/mounts; then
+    "$b" mount -t devtmpfs -o nosuid,noexec devtmpfs /dev
+fi
 test -d /sys/class || $b mount -t sysfs sysfs /sys
 umask 022
 pending=$($b mktemp /run/wifi-enumeration.pending.XXXXXX) || exit 1

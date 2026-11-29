@@ -207,6 +207,18 @@ inputs and withheld it on incompatible ones. Physical GENI mode, switch
 routing and NCM retrieval during Wi-Fi startup remain open. Carbon turn 62
 returned a quota error; the same-session review of this unit is pending.
 [Route and I²C adapter startup](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#bringing-up-the-usb-report-route-when-the-i²c-adapter-arrives-late).
+The retained report archive's static `/dev/null` masked a missing devtmpfs
+mount. In a SysV guest the adapter was present in sysfs but its character
+node never appeared. A one-file successor mounts devtmpfs on an unmounted
+device directory. With the virtual route fixture it delivered the sealed
+report after late adapter and USB-controller publication. Existing device
+mounts, wrong-parent and charger-only controls kept their expected behavior.
+A separate PCI inventory saw the virtual Broadcom endpoint even while the
+exact report correctly rejected its generic host. Stock D0 found a bound
+route controller; two exact-build Android kernel configs disable i2c-dev.
+The new H0 loader carries the corrected RAM, the original kernel and DT.
+Its physical route, timed return and RC0 result are still open.
+[Report startup, device nodes and exact host selection](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#device-nodes-and-the-original-enumeration-report-image).
 Stock D0 now joins the bound Wi-Fi PCI function to its single IRQ vector and the
 exact DHD action on ITS-MSI. Its eight-CPU count increased by four over three
 seconds. The shipped driver skips the mailbox cause read on MSI. In ARM64
