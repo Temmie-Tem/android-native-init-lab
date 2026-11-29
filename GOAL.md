@@ -139,7 +139,10 @@ prevented all radio instruction execution. Linux and the radio consumed
 the same modeled seven-core table under two descriptor orders. A separate
 QEMU execution reproduced the early data handoff. With fast-clock status
 still pending, the radio entered its declared on-chip ROM before a second
-status poll. The real clock response and ROM contents remain unknown.
+status poll. The FYG8 station, manufacturing and monitor binaries all
+describe the same separate ROM range. Both stock and earlier Linux NVRAM
+frames passed the firmware's early copy, with their respective lengths.
+The real clock response and ROM contents remain unknown.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
