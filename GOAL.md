@@ -237,7 +237,10 @@ Both FYG8 board files contain the same address. Both stock bug reports
 record random address generation. Two Linux station builds kept the board
 address when the virtual firmware returned it. Both replaced the one
 upstream-known template when the peer accepted the change. The physical
-mainline address source and station policy are unmeasured.
+mainline address source and station policy are unmeasured. Four Debian
+address policies completed WPA2 and 64 checked UDP round trips each
+across independent guests; the station and AP agreed on the selected address.
+Two rejected-change controls withheld association during observation.
 [Station address selection](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-address-does-the-station-publish-on-attachment).
 Stock D0 now joins the bound Wi-Fi PCI function to its single IRQ vector and the
 exact DHD action on ITS-MSI. Its eight-CPU count increased by four over three

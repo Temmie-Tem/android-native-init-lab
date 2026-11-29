@@ -1241,6 +1241,19 @@ Two builds of the g0q Linux station ran the following four inputs independently.
 
 These tests identify a conditional difference that matters if the retail radio returns the shared board-file entry. They do not establish that the radio actually does so. A mainline physical observation can distinguish the cases using the assignment type and an equality result without collecting the address. A driver change or duplication claim would require that evidence. Private receipts are in `followup/station-address/verified.json`.
 
+### Station address policy during WPA2 association
+
+A second Linux machine ran Debian hostapd and recorded its authorized station. The station ran the current brcmfmac package and Debian wpa_supplicant. The virtual radio honored address changes on the normal firmware control ring. At each scan and join request it recorded whether its selected address had changed. Station and AP independently calculated an equality token using the per-run bench secret. Each of the four successful pairs agreed on the associated address, and the outgoing EAPOL frames used that same address on the station ring.
+
+| Debian station policy | Firmware address at scan request | Firmware address at join | Authenticated traffic |
+| --- | --- | --- | --- |
+| Permanent for both stages | Initial | Initial | 64 checked UDP round trips |
+| Randomize only for association | Initial | Changed at join | 64 checked UDP round trips |
+| Randomize only before association | Changed before scan | Restored initial address | 64 checked UDP round trips |
+| Randomize at both stages | Changed before scan | Kept the scan address on this association | 64 checked UDP round trips |
+
+With the virtual firmware refusing the requested change, association-only policy reached the scan request but never issued the join during the observation. Pre-association-only policy stopped before the scan request. The guest allowed about twelve seconds to observe authentication in both negative cases. Data and management traffic stayed inside the isolated model. The peer measured its configured address at scan time. It did not emit or capture over-the-air probe requests. The initial synthetic address was already locally administered, so a changed bit in the first octet alone would have missed these distinctions. Receipts from the six independent guest pairs are in `followup/station-address/association/v2/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
