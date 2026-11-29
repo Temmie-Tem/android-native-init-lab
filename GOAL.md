@@ -177,9 +177,17 @@ reached the port's scan handler and cfg80211 cache. A rebuilt board-specific
 port also kept distinct 5 and 6 GHz records during repeated reports of the
 same network identity in either order.
 
-Open host work includes real event-buffer delivery into the scan and
-association handlers, TCP transfer and queue behavior, external CLM evidence
-on fresh attachment, and the TX posting format at wrap. Physical RC0
+Both archived FYG8 boots selected scan request major 3. The private port now
+reads the typed version and produces v3 requests. In ARM64 guests Debian
+`iw` drove the port's real scan callback through the command ring. Posted
+firmware event buffers, the event worker and cfg80211 returned either an
+empty result or the expected 5180 MHz AP. An independent Samsung-header
+decoder checked 15 starts and five timeout aborts across v1/v2/v3 models.
+
+Open host work includes matching results to successive scan requests,
+association notifications and link authorization, TCP transfer and queue
+behavior, external CLM on fresh attachment, and the TX posting format at
+wrap. Physical RC0
 enumeration, mainline firmware startup, AP association, traffic and power
 transitions on g0q remain unproved. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
