@@ -123,10 +123,16 @@ on PCIe RC0 at Gen2 ×1. Direct ordinary D0 bound the board to DTB 0 and
 DTBO 10 and confirmed the stock endpoint driver. An isolated 7.2.11 build
 linked the same-chip brcmfmac changes and Qualcomm SID correction. An ARM64
 VM loaded all six modules and registered the PCI driver.
-The host DT fixture connected the PCIe PHY to ML069's shared L5/L6 supply
-providers after the UFS overlay. Mainline RC0 enumeration is the next
-physical discriminator. Firmware startup, association and IP traffic on
-g0q remain open. This parallel research preserves the selected step 5.
+
+**Implementation research remains open.** The earlier review qualified a
+driver choice. The QEMU registration run ended before endpoint probe. Further
+VM tests now distinguish pre-enumeration power from a successful no-op and
+confirm the firmware loader can report success with board data missing.
+Stock FYG8 performed function-level reset before firmware load in two boot
+records. The private port still uses a watchdog reset and lacks the donor
+backplane power requests. Trace these paths and their error handling before a
+firmware-start candidate. The next physical observation is RC0 enumeration,
+with endpoint driver binding deferred. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget

@@ -63,6 +63,38 @@ A host harness ran the actual floor NVRAM parser and Samsung's process_nvram_var
 
 Gemini 4 Carbon High reviewed five successive evidence briefs in the same conversation. Local checks corrected the review's initial Apple-only driver attribution, two-byte-only index assumption, predicted parser error, TX flow start index, assumed absence of a MAC key, and claim that the runtime shared pointer was an initializer inside the flat file. The review also prompted the explicit bank-index check, EDL host-capability comparison, negotiated TX-header check and board supply test. The final round identified no outstanding host observation likely to change the driver choice or order of bring-up. The review covered the porting argument. Hardware integration and execution review are separate work.
 
+## Reopened implementation audit
+
+The first five Carbon rounds addressed driver choice and staging. The last prompt expressly narrowed the question to facts that could reverse that choice. The original 25-minute investigation ended before several reachable implementation paths were checked. Two further reviews in the same conversation challenged those paths. The following results supersede the earlier stopping judgment.
+
+**Endpoint reset and power.** Two Wi-Fi startup traces record function-level reset (FLR) before firmware download. The 09:57 archive’s previous-boot last_kmsg records start, success and firmware selection at 13.015138, 13.096015 and 13.103613 seconds. The 14:20 archive’s current-boot ap_klog records them at 13.106010, 13.182469 and 13.191752 seconds. The shipped ARM64 `dhdpcie_dongle_reset` calls `dhd_bus_perform_flr` and branches around the fallback unless the result equals −23, Samsung's unsupported code. Its timeout path in the matching sources returns a distinct dongle-down result. The private nine-file port uses the chipcommon watchdog reset. It omitted the donor FLR and backplane power-request changes. Stock demonstrates one successful sequence on these boots. Cold-boot necessity and warm reattachment on mainline remain unmeasured.
+
+A direct backport requires additional work. The donor's caller enters watchdog fallback on any nonzero FLR result, including timeout. Its power request only warns on a domain-ready timeout. In the floor, chip recognition discards the return from the bus-specific reset callback before another passive transition and RAM discovery. A firmware-start implementation must propagate an uncertain reset or power failure through this caller before any subsequent action. The matching Samsung sources also distinguish temporary power requests from the rev-68-and-later WLAN-domain request. The Pixel implementation holds domain votes while bound. Power cost and Bluetooth coexistence on g0q remain unmeasured. The selected active Bluetooth node uses reset GPIO 81, separate from WLAN enable GPIO 80. This pin distinction cannot establish electrical independence.
+
+**Pre-enumeration power.** Three isolated ARM64 VM boots ran the built kernel’s real PCI power-control code. A synthetic host and GPIO-backed fixed regulator made the supply state observable before power-on, after power-on and on deliberate cleanup. The virtual slot used a test supply property. These fixtures exercise driver matching and sequencing only.
+
+| DT child in the VM | Kernel power-on result | Observed supply |
+| --- | --- | --- |
+| Bare child, corresponding to the base tree's missing compatible and supply | 0 | off → off → off |
+| `pci14e4,4441` with a supply | −517 (probe deferred) | off → off → off |
+| `pciclass,0604` with a supply | 0 | off → on → off |
+
+The actual Qualcomm host asserts PERST, initializes its host and PHY, creates and powers the DT power-control children, then deasserts PERST and programs the SID table. The DesignWare host starts the link if necessary and waits before scanning the bus. A link wait that returns −ETIMEDOUT unwinds before the scan. The positive VM's off transition was requested by the fixture during cleanup. The power-on return alone cannot establish that WLAN enable was asserted. The prior supply-only overlay connects the two analog PHY rails and leaves the endpoint enable path unimplemented.
+
+**Firmware delivery.** Three more ARM64 boots linked the exact previously compiled brcmfmac `firmware.o` into a fixture that supplied the mapping, board type and completion observer. The real asynchronous Linux firmware loader and NVRAM parser ran against the verified FYG8 files. Each case was a fresh guest without a radio.
+
+| Files available to the guest loader | Completion | Firmware bytes | Packed NVRAM | CLM bytes |
+| --- | ---: | ---: | --- | ---: |
+| Conventional brcmfmac names, ordinary retail NVRAM | 0 | 1,687,508 | 16,600 bytes, token efca1035 | 52,292 |
+| Correctly named STA code, only Android names for the other files | 0 | 1,687,508 | absent | 0 |
+| Normal files plus a deliberately mislabelled g0q-specific ES10 file | 0 | 1,687,508 | 16,420 bytes, token eff71008 | 52,292 |
+
+A packaging check must verify the payload identities and the file actually selected for this board. Successful loader completion can omit calibration, and a board-specific filename can override the correct generic file. This fixture stops at delivery to the host driver. It does not transfer firmware to the chip.
+
+**Power management and remaining evidence.** One reviewer suggested that a successful probe necessarily drops its runtime-PM reference before the asynchronous firmware callback. Linux 7.2.11 `local_pci_probe` retains the increment on success, and the examined brcmfmac path has no probe-time runtime put. The reviewer retracted this race. D3cold, radio firmware behavior, actual IRQ delivery, association and suspend on g0q remain separate questions. A physical enumeration-only stage can test the RC and the board sequencing without binding the WLAN driver or downloading firmware. Independent host work remains on the reset/power implementation and its failure paths.
+
+The six fixtures, serial logs, exact shipped reset disassembly and the cross-check against both original archives are under `workspace/private/analysis/s22plus-wifi-20261129/followup/`. All follow-up device behavior described as stock comes from retained archives. The follow-up VMs used no connected device.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with the reviewed board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
