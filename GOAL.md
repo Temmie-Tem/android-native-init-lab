@@ -240,6 +240,16 @@ exposed a separate reporting error. The peer matched the second but Linux
 reported the first. A comparator preserved wake and withheld the ambiguous index.
 Retail filter acceptance, rekey during sleep and physical wake remain open.
 [Packet filter, connected sleep and wake attribution](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#staying-associated-through-sleep-and-checking-packet-triggered-wake).
+An independent ARM64 AP now sends traffic and rekeys while the station kernel
+sleeps. A filtered UDP match could remain latched until a separate reference
+interrupt woke the station. With a prompt wake, AP rekey and data passed on
+the same association. With a ten-second sleep, the AP revoked authorization
+while the station still reported COMPLETED. Data timed out until explicit
+reassociation. The rebuilt H0 station handles GTK-only and combined wake
+causes and propagates wake-filter setup failures. The shipped FYG8 DHD table
+has no cfg80211 rekey-data callback, and its static WoWLAN flags omit GTK.
+Retail offload and delivery of the waking packet to an application remain open.
+[Independent AP, rekey and packaged station](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#an-independently-running-ap-during-station-sleep).
 Physical mainline enumeration, sleep residency, wake source, firmware cause
 timing and RF service remain open. [Stock IRQ](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#in-band-wi-fi-interrupts-on-stock-and-the-mainline-station-driver) and [sleep and reconnection evidence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#negotiated-sleep-authenticated-reconnection-and-the-handset-wake-line).
 

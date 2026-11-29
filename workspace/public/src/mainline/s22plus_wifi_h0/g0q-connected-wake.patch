@@ -1,0 +1,148 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -4354,7 +4354,7 @@
+ 	struct brcmf_wowl_wakeind_le wake_ind_le;
+ 	struct cfg80211_wowlan_wakeup wakeup_data;
+ 	struct cfg80211_wowlan_wakeup *wakeup;
+-	u32 wakeind;
++	u32 wakeind, supported;
+ 	s32 err;
+ 	long time_left;
+ 
+@@ -4366,9 +4366,21 @@
+ 	}
+ 
+ 	wakeind = le32_to_cpu(wake_ind_le.ucode_wakeind);
+-	if (wakeind & (BRCMF_WOWL_MAGIC | BRCMF_WOWL_DIS | BRCMF_WOWL_BCN |
+-		       BRCMF_WOWL_RETR | BRCMF_WOWL_NET |
+-		       BRCMF_WOWL_PFN_FOUND)) {
++	supported = BRCMF_WOWL_MAGIC | BRCMF_WOWL_DIS | BRCMF_WOWL_BCN |
++		    BRCMF_WOWL_RETR | BRCMF_WOWL_NET | BRCMF_WOWL_PFN_FOUND;
++	if (brcmf_g0q_primary_station(ifp)) {
++		const struct cfg80211_wowlan *requested = wiphy->wowlan_config;
++
++		/* The NET cause identifies the class, without a pattern index. */
++		if (!requested || requested->n_patterns != 1)
++			wakeind &= ~BRCMF_WOWL_NET;
++		if (requested && requested->gtk_rekey_failure &&
++		    brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL_GTK))
++			supported |= BRCMF_WOWL_GTK_FAILURE;
++		else
++			wakeind &= ~BRCMF_WOWL_GTK_FAILURE;
++	}
++	if (wakeind & supported) {
+ 		wakeup = &wakeup_data;
+ 		memset(&wakeup_data, 0, sizeof(wakeup_data));
+ 		wakeup_data.pattern_idx = -1;
+@@ -4452,20 +4464,30 @@
+ 	return 0;
+ }
+ 
+-static void brcmf_configure_wowl(struct brcmf_cfg80211_info *cfg,
++static int brcmf_configure_wowl(struct brcmf_cfg80211_info *cfg,
+ 				 struct brcmf_if *ifp,
+ 				 struct cfg80211_wowlan *wowl)
+ {
++	bool checked = brcmf_g0q_primary_station(ifp) && !wowl->nd_config &&
++		       (wowl->n_patterns || wowl->gtk_rekey_failure);
++	int err;
+ 	u32 wowl_config;
+-	struct brcmf_wowl_wakeind_le wowl_wakeind;
++	struct brcmf_wowl_wakeind_le wowl_wakeind = {};
+ 	u32 i;
+ 
+ 	brcmf_dbg(TRACE, "Suspend, wowl config.\n");
+ 
+ 	if (!brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL_ARP_ND))
+ 		brcmf_configure_arp_nd_offload(ifp, false);
+-	brcmf_fil_cmd_int_get(ifp, BRCMF_C_GET_PM, &cfg->wowl.pre_pmmode);
+-	brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_PM, PM_MAX);
++	err = brcmf_fil_cmd_int_get(ifp, BRCMF_C_GET_PM, &cfg->wowl.pre_pmmode);
++	if (checked && err) {
++		if (!brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL_ARP_ND))
++			brcmf_configure_arp_nd_offload(ifp, true);
++		return err;
++	}
++	err = brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_PM, PM_MAX);
++	if (checked && err)
++		goto restore;
+ 
+ 	wowl_config = 0;
+ 	if (wowl->disconnect)
+@@ -4475,11 +4497,13 @@
+ 	if ((wowl->patterns) && (wowl->n_patterns)) {
+ 		wowl_config |= BRCMF_WOWL_NET;
+ 		for (i = 0; i < wowl->n_patterns; i++) {
+-			brcmf_config_wowl_pattern(ifp, "add",
++			err = brcmf_config_wowl_pattern(ifp, "add",
+ 				(u8 *)wowl->patterns[i].pattern,
+ 				wowl->patterns[i].pattern_len,
+ 				(u8 *)wowl->patterns[i].mask,
+ 				wowl->patterns[i].pkt_offset);
++			if (checked && err)
++				goto restore;
+ 		}
+ 	}
+ 	if (wowl->nd_config) {
+@@ -4500,12 +4524,30 @@
+ 		wowl_config |= BRCMF_WOWL_UNASSOC;
+ 
+ 	memcpy(&wowl_wakeind, "clear", 6);
+-	brcmf_fil_iovar_data_set(ifp, "wowl_wakeind", &wowl_wakeind,
++	err = brcmf_fil_iovar_data_set(ifp, "wowl_wakeind", &wowl_wakeind,
+ 				 sizeof(wowl_wakeind));
+-	brcmf_fil_iovar_int_set(ifp, "wowl", wowl_config);
+-	brcmf_fil_iovar_int_set(ifp, "wowl_activate", 1);
++	if (checked && err)
++		goto restore;
++	err = brcmf_fil_iovar_int_set(ifp, "wowl", wowl_config);
++	if (checked && err)
++		goto restore;
++	err = brcmf_fil_iovar_int_set(ifp, "wowl_activate", 1);
++	if (checked && err)
++		goto restore;
+ 	brcmf_bus_wowl_config(cfg->pub->bus_if, true);
+ 	cfg->wowl.active = true;
++	return 0;
++
++restore:
++	if (brcmf_fil_iovar_int_set(ifp, "wowl_clear", 0))
++		bphy_err(cfg->pub, "Failed to clear WoWLAN after suspend error\n");
++	if (brcmf_config_wowl_pattern(ifp, "clr", NULL, 0, NULL, 0))
++		bphy_err(cfg->pub, "Failed to clear WoWLAN patterns after suspend error\n");
++	if (!brcmf_feat_is_enabled(ifp, BRCMF_FEAT_WOWL_ARP_ND))
++		brcmf_configure_arp_nd_offload(ifp, true);
++	if (brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_PM, cfg->wowl.pre_pmmode))
++		bphy_err(cfg->pub, "Failed to restore power mode after suspend error\n");
++	return err;
+ }
+ 
+ static int brcmf_keepalive_start(struct brcmf_if *ifp, unsigned int interval)
+@@ -4533,6 +4575,7 @@
+ 	struct net_device *ndev = cfg_to_ndev(cfg);
+ 	struct brcmf_if *ifp = netdev_priv(ndev);
+ 	struct brcmf_cfg80211_vif *vif;
++	int err = 0;
+ 
+ 	brcmf_dbg(TRACE, "Enter\n");
+ 
+@@ -4571,7 +4614,9 @@
+ 
+ 	} else {
+ 		/* Configure WOWL parameters */
+-		brcmf_configure_wowl(cfg, ifp, wowl);
++		err = brcmf_configure_wowl(cfg, ifp, wowl);
++		if (err)
++			goto exit;
+ 
+ 		/* Prevent disassociation due to inactivity with keep-alive */
+ 		brcmf_keepalive_start(ifp, 30);
+@@ -4581,7 +4626,7 @@
+ 	brcmf_dbg(TRACE, "Exit\n");
+ 	/* clear any scanning activity */
+ 	cfg->scan_status = 0;
+-	return 0;
++	return err;
+ }
+ 
+ static s32
