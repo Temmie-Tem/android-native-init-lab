@@ -1,0 +1,707 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.h
+@@ -68,7 +68,7 @@
+ 	int (*prepare)(void *ctx);
+ 	int (*reset)(void *ctx, struct brcmf_chip *chip);
+ 	int (*setup)(void *ctx, struct brcmf_chip *chip);
+-	void (*activate)(void *ctx, struct brcmf_chip *chip, u32 rstvec);
++	int (*activate)(void *ctx, struct brcmf_chip *chip, u32 rstvec);
+ };
+ 
+ int brcmf_chip_get_raminfo(struct brcmf_chip *pub);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
+@@ -1353,7 +1353,8 @@
+ 		return false;
+ 	}
+ 
+-	chip->ops->activate(chip->ctx, &chip->pub, 0);
++	if (chip->ops->activate(chip->ctx, &chip->pub, 0))
++		return false;
+ 
+ 	core = brcmf_chip_get_core(&chip->pub, BCMA_CORE_ARM_CM3);
+ 	brcmf_chip_resetcore(core, 0, 0, 0);
+@@ -1382,7 +1383,8 @@
+ {
+ 	struct brcmf_core *core;
+ 
+-	chip->ops->activate(chip->ctx, &chip->pub, rstvec);
++	if (chip->ops->activate(chip->ctx, &chip->pub, rstvec))
++		return false;
+ 
+ 	/* restore ARM */
+ 	core = brcmf_chip_get_core(&chip->pub, BCMA_CORE_ARM_CR4);
+@@ -1409,7 +1411,8 @@
+ {
+ 	struct brcmf_core *core;
+ 
+-	chip->ops->activate(chip->ctx, &chip->pub, rstvec);
++	if (chip->ops->activate(chip->ctx, &chip->pub, rstvec))
++		return false;
+ 
+ 	/* restore ARM */
+ 	core = brcmf_chip_get_core(&chip->pub, BCMA_CORE_ARM_CA7);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/sdio.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/sdio.c
+@@ -3889,7 +3889,7 @@
+ 	return 0;
+ }
+ 
+-static void brcmf_sdio_buscore_activate(void *ctx, struct brcmf_chip *chip,
++static int brcmf_sdio_buscore_activate(void *ctx, struct brcmf_chip *chip,
+ 					u32 rstvec)
+ {
+ 	struct brcmf_sdio_dev *sdiodev = ctx;
+@@ -3904,6 +3904,7 @@
+ 		/* Write reset vector to address 0 */
+ 		brcmf_sdiod_ramrw(sdiodev, true, 0, (void *)&rstvec,
+ 				  sizeof(rstvec));
++	return 0;
+ }
+ 
+ static u32 brcmf_sdio_buscore_read32(void *ctx, u32 addr)
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -368,6 +368,9 @@
+ 	const struct brcmf_pcie_reginfo *reginfo;
+ 	void __iomem *regs;
+ 	void __iomem *tcm;
++	bool tcm_windowed;
++	spinlock_t tcm_lock;
++	int tcm_error;
+ 	u32 ram_base;
+ 	u32 ram_size;
+ 	struct brcmf_chip *ci;
+@@ -509,6 +512,26 @@
+ brcmf_pcie_fwcon_timer(struct brcmf_pciedev_info *devinfo, bool active);
+ static void brcmf_pcie_debugfs_create(struct device *dev);
+ 
++#include "g0q-tcm.h"
++
++static int brcmf_pcie_tcm_toio(struct brcmf_pciedev_info *devinfo,
++			       u32 addr, const void *data, size_t len)
++{
++	if (devinfo->tcm_windowed)
++		return g0q_tcm_transfer(devinfo, G0Q_COPY_TO, addr, (void *)data, len);
++	memcpy_toio(devinfo->tcm + addr, data, len);
++	return 0;
++}
++
++static int brcmf_pcie_tcm_fromio(struct brcmf_pciedev_info *devinfo,
++				 u32 addr, void *data, size_t len)
++{
++	if (devinfo->tcm_windowed)
++		return g0q_tcm_transfer(devinfo, G0Q_COPY_FROM, addr, data, len);
++	memcpy_fromio(data, devinfo->tcm + addr, len);
++	return 0;
++}
++
+ static u16
+ brcmf_pcie_read_reg16(struct brcmf_pciedev_info *devinfo, u32 reg_offset)
+ {
+@@ -539,18 +562,24 @@
+ static u8
+ brcmf_pcie_read_tcm8(struct brcmf_pciedev_info *devinfo, u32 mem_offset)
+ {
+-	void __iomem *address = devinfo->tcm + mem_offset;
+-
+-	return (ioread8(address));
++	u8 value = 0;
++
++	if (!devinfo->tcm_windowed)
++		return ioread8(devinfo->tcm + mem_offset);
++	g0q_tcm_transfer(devinfo, G0Q_READ8, mem_offset, &value, sizeof(value));
++	return value;
+ }
+ 
+ 
+ static u16
+ brcmf_pcie_read_tcm16(struct brcmf_pciedev_info *devinfo, u32 mem_offset)
+ {
+-	void __iomem *address = devinfo->tcm + mem_offset;
+-
+-	return (ioread16(address));
++	u16 value = 0;
++
++	if (!devinfo->tcm_windowed)
++		return ioread16(devinfo->tcm + mem_offset);
++	g0q_tcm_transfer(devinfo, G0Q_READ16, mem_offset, &value, sizeof(value));
++	return value;
+ }
+ 
+ 
+@@ -558,9 +587,11 @@
+ brcmf_pcie_write_tcm16(struct brcmf_pciedev_info *devinfo, u32 mem_offset,
+ 		       u16 value)
+ {
+-	void __iomem *address = devinfo->tcm + mem_offset;
+-
+-	iowrite16(value, address);
++	if (!devinfo->tcm_windowed) {
++		iowrite16(value, devinfo->tcm + mem_offset);
++		return;
++	}
++	g0q_tcm_transfer(devinfo, G0Q_WRITE16, mem_offset, &value, sizeof(value));
+ }
+ 
+ 
+@@ -586,9 +617,12 @@
+ static u32
+ brcmf_pcie_read_tcm32(struct brcmf_pciedev_info *devinfo, u32 mem_offset)
+ {
+-	void __iomem *address = devinfo->tcm + mem_offset;
+-
+-	return (ioread32(address));
++	u32 value = 0;
++
++	if (!devinfo->tcm_windowed)
++		return ioread32(devinfo->tcm + mem_offset);
++	g0q_tcm_transfer(devinfo, G0Q_READ32, mem_offset, &value, sizeof(value));
++	return value;
+ }
+ 
+ 
+@@ -596,18 +630,18 @@
+ brcmf_pcie_write_tcm32(struct brcmf_pciedev_info *devinfo, u32 mem_offset,
+ 		       u32 value)
+ {
+-	void __iomem *address = devinfo->tcm + mem_offset;
+-
+-	iowrite32(value, address);
++	if (!devinfo->tcm_windowed) {
++		iowrite32(value, devinfo->tcm + mem_offset);
++		return;
++	}
++	g0q_tcm_transfer(devinfo, G0Q_WRITE32, mem_offset, &value, sizeof(value));
+ }
+ 
+ 
+ static u32
+ brcmf_pcie_read_ram32(struct brcmf_pciedev_info *devinfo, u32 mem_offset)
+ {
+-	void __iomem *addr = devinfo->tcm + devinfo->ci->rambase + mem_offset;
+-
+-	return (ioread32(addr));
++	return brcmf_pcie_read_tcm32(devinfo, devinfo->ci->rambase + mem_offset);
+ }
+ 
+ 
+@@ -615,9 +649,7 @@
+ brcmf_pcie_write_ram32(struct brcmf_pciedev_info *devinfo, u32 mem_offset,
+ 		       u32 value)
+ {
+-	void __iomem *addr = devinfo->tcm + devinfo->ci->rambase + mem_offset;
+-
+-	iowrite32(value, addr);
++	brcmf_pcie_write_tcm32(devinfo, devinfo->ci->rambase + mem_offset, value);
+ }
+ 
+ 
+@@ -978,6 +1010,8 @@
+ 	}
+ 
+ 	brcmf_pcie_write_tcm32(devinfo, addr, htod_mb_data);
++	if (READ_ONCE(devinfo->tcm_error))
++		return -EIO;
+ 	pci_write_config_dword(devinfo->pdev, BRCMF_PCIE_REG_SBMBX, 1);
+ 
+ 	/* Send mailbox interrupt twice as a hardware workaround */
+@@ -1003,6 +1037,8 @@
+ 		return;
+ 
+ 	brcmf_pcie_write_tcm32(devinfo, addr, 0);
++	if (READ_ONCE(devinfo->tcm_error))
++		return;
+ 
+ 	brcmf_dbg(PCIE, "D2H_MB_DATA: 0x%04x\n", dtoh_mb_data);
+ 	if (dtoh_mb_data & BRCMF_D2H_DEV_DS_ENTER_REQ)  {
+@@ -1035,6 +1071,8 @@
+ 	addr = shared->tcm_base_address + BRCMF_SHARED_CONSOLE_ADDR_OFFSET;
+ 	console->base_addr = brcmf_pcie_read_tcm32(devinfo, addr);
+ 
++	if (devinfo->tcm_windowed && !console->base_addr)
++		return;
+ 	addr = console->base_addr + BRCMF_CONSOLE_BUFADDR_OFFSET;
+ 	console->buf_addr = brcmf_pcie_read_tcm32(devinfo, addr);
+ 	addr = console->base_addr + BRCMF_CONSOLE_BUFSIZE_OFFSET;
+@@ -1068,9 +1106,15 @@
+ 		return;
+ 	addr = console->base_addr + BRCMF_CONSOLE_WRITEIDX_OFFSET;
+ 	newidx = brcmf_pcie_read_tcm32(devinfo, addr);
++	if (devinfo->tcm_windowed &&
++	    (READ_ONCE(devinfo->tcm_error) || newidx >= console->bufsize ||
++	     console->read_idx >= console->bufsize))
++		return;
+ 	while (newidx != console->read_idx) {
+ 		addr = console->buf_addr + console->read_idx;
+ 		ch = brcmf_pcie_read_tcm8(devinfo, addr);
++		if (READ_ONCE(devinfo->tcm_error))
++			return;
+ 		console->read_idx++;
+ 		if (console->read_idx == console->bufsize)
+ 			console->read_idx = 0;
+@@ -1222,7 +1266,7 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP || READ_ONCE(devinfo->tcm_error))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "W r_ptr %d (%d), ring %d\n", commonring->r_ptr,
+@@ -1230,7 +1274,7 @@
+ 
+ 	devinfo->write_ptr(devinfo, ring->r_idx_addr, commonring->r_ptr);
+ 
+-	return 0;
++	return READ_ONCE(devinfo->tcm_error);
+ }
+ 
+ 
+@@ -1240,7 +1284,7 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP || READ_ONCE(devinfo->tcm_error))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "W w_ptr %d (%d), ring %d\n", commonring->w_ptr,
+@@ -1248,7 +1292,7 @@
+ 
+ 	devinfo->write_ptr(devinfo, ring->w_idx_addr, commonring->w_ptr);
+ 
+-	return 0;
++	return READ_ONCE(devinfo->tcm_error);
+ }
+ 
+ 
+@@ -1257,7 +1301,7 @@
+ 	struct brcmf_pcie_ringbuf *ring = (struct brcmf_pcie_ringbuf *)ctx;
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP || READ_ONCE(devinfo->tcm_error))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "RING !\n");
+@@ -1273,11 +1317,15 @@
+ 	struct brcmf_pcie_ringbuf *ring = (struct brcmf_pcie_ringbuf *)ctx;
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+-
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	u16 value;
++
++	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP || READ_ONCE(devinfo->tcm_error))
+ 		return -EIO;
+ 
+-	commonring->r_ptr = devinfo->read_ptr(devinfo, ring->r_idx_addr);
++	value = devinfo->read_ptr(devinfo, ring->r_idx_addr);
++	if (READ_ONCE(devinfo->tcm_error))
++		return -EIO;
++	commonring->r_ptr = value;
+ 
+ 	brcmf_dbg(PCIE, "R r_ptr %d (%d), ring %d\n", commonring->r_ptr,
+ 		  commonring->w_ptr, ring->id);
+@@ -1291,11 +1339,15 @@
+ 	struct brcmf_pcie_ringbuf *ring = (struct brcmf_pcie_ringbuf *)ctx;
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+-
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	u16 value;
++
++	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP || READ_ONCE(devinfo->tcm_error))
+ 		return -EIO;
+ 
+-	commonring->w_ptr = devinfo->read_ptr(devinfo, ring->w_idx_addr);
++	value = devinfo->read_ptr(devinfo, ring->w_idx_addr);
++	if (READ_ONCE(devinfo->tcm_error))
++		return -EIO;
++	commonring->w_ptr = value;
+ 
+ 	brcmf_dbg(PCIE, "R w_ptr %d (%d), ring %d\n", commonring->w_ptr,
+ 		  commonring->r_ptr, ring->id);
+@@ -1457,8 +1509,9 @@
+ 	u16 max_submissionrings;
+ 	u16 max_completionrings;
+ 
+-	memcpy_fromio(&ringinfo, devinfo->tcm + devinfo->shared.ring_info_addr,
+-		      sizeof(ringinfo));
++	if (brcmf_pcie_tcm_fromio(devinfo, devinfo->shared.ring_info_addr,
++				  &ringinfo, sizeof(ringinfo)))
++		return -EIO;
+ 	if (devinfo->shared.version >= 6) {
+ 		max_submissionrings = le16_to_cpu(ringinfo.max_submissionrings);
+ 		max_flowrings = le16_to_cpu(ringinfo.max_flowrings);
+@@ -1531,8 +1584,9 @@
+ 		ringinfo.d2h_r_idx_hostaddr.high_addr =
+ 			cpu_to_le32(address >> 32);
+ 
+-		memcpy_toio(devinfo->tcm + devinfo->shared.ring_info_addr,
+-			    &ringinfo, sizeof(ringinfo));
++		if (brcmf_pcie_tcm_toio(devinfo, devinfo->shared.ring_info_addr,
++					&ringinfo, sizeof(ringinfo)))
++			goto fail;
+ 		brcmf_dbg(PCIE, "Using host memory indices\n");
+ 	}
+ 
+@@ -1773,6 +1827,8 @@
+ 	struct brcmf_pciedev_info *devinfo = buspub->devinfo;
+ 
+ 	brcmf_dbg(PCIE, "dump at 0x%08X: len=%zu\n", devinfo->ci->rambase, len);
++	if (devinfo->tcm_windowed)
++		return -EOPNOTSUPP;
+ 	brcmf_pcie_copy_dev_tomem(devinfo, devinfo->ci->rambase, data, len);
+ 	return 0;
+ }
+@@ -1839,6 +1895,8 @@
+ 	if (err)
+ 		return err;
+ 
++	if (devinfo->tcm_windowed)
++		WRITE_ONCE(devinfo->tcm_error, -EAGAIN);
+ 	fwreq = brcmf_pcie_prepare_fw_request(devinfo);
+ 	if (!fwreq) {
+ 		dev_err(dev, "Failed to prepare FW request\n");
+@@ -1968,13 +2026,13 @@
+ #define BRCMF_RANDOM_SEED_MAGIC		0xfeedc0de
+ #define BRCMF_RANDOM_SEED_LENGTH	0x100
+ 
+-static noinline_for_stack void
++static noinline_for_stack int
+ brcmf_pcie_provide_random_bytes(struct brcmf_pciedev_info *devinfo, u32 address)
+ {
+ 	u8 randbuf[BRCMF_RANDOM_SEED_LENGTH];
+ 
+ 	get_random_bytes(randbuf, BRCMF_RANDOM_SEED_LENGTH);
+-	memcpy_toio(devinfo->tcm + address, randbuf, BRCMF_RANDOM_SEED_LENGTH);
++	return brcmf_pcie_tcm_toio(devinfo, address, randbuf, sizeof(randbuf));
+ }
+ 
+ static int brcmf_pcie_download_fw_nvram(struct brcmf_pciedev_info *devinfo,
+@@ -1989,57 +2047,65 @@
+ 	u32 address;
+ 	u32 resetintr;
+ 
++	if (devinfo->tcm_windowed) {
++		u32 size = devinfo->ci->ramsize;
++		size_t tail = nvram ? nvram_len : sizeof(u32);
++
++		if (devinfo->fwseed && nvram)
++			tail += BRCMF_RANDOM_SEED_LENGTH + sizeof(struct brcmf_random_seed_footer);
++		if (size < sizeof(u32) || size > 0x2a0000 ||
++		    fw->size < sizeof(u32) || (nvram && nvram_len < sizeof(u32)) ||
++		    tail > size || fw->size > size - tail) {
++			err = -EINVAL;
++			goto free_inputs;
++		}
++	}
++
+ 	brcmf_dbg(PCIE, "Halt ARM.\n");
+ 	err = brcmf_pcie_enter_download_state(devinfo);
+ 	if (err)
+-		return err;
+-
+-	brcmf_dbg(PCIE, "Download FW %s\n", devinfo->fw_name);
+-	memcpy_toio(devinfo->tcm + devinfo->ci->rambase,
+-		    (void *)fw->data, fw->size);
+-
++		goto free_inputs;
++
++	err = brcmf_pcie_tcm_toio(devinfo, devinfo->ci->rambase, fw->data, fw->size);
++	if (err)
++		goto free_inputs;
+ 	resetintr = get_unaligned_le32(fw->data);
+-	release_firmware(fw);
+-
+-	/* reset last 4 bytes of RAM address. to be used for shared
+-	 * area. This identifies when FW is running
+-	 */
++
+ 	brcmf_pcie_write_ram32(devinfo, devinfo->ci->ramsize - 4, 0);
++	err = READ_ONCE(devinfo->tcm_error);
++	if (err)
++		goto free_inputs;
+ 
+ 	if (nvram) {
+-		brcmf_dbg(PCIE, "Download NVRAM %s\n", devinfo->nvram_name);
+-		address = devinfo->ci->rambase + devinfo->ci->ramsize -
+-			  nvram_len;
+-		memcpy_toio(devinfo->tcm + address, nvram, nvram_len);
+-		brcmf_fw_nvram_free(nvram);
+-
++		address = devinfo->ci->rambase + devinfo->ci->ramsize - nvram_len;
++		err = brcmf_pcie_tcm_toio(devinfo, address, nvram, nvram_len);
++		if (err)
++			goto free_inputs;
+ 		if (devinfo->fwseed) {
+-			size_t rand_len = BRCMF_RANDOM_SEED_LENGTH;
+ 			struct brcmf_random_seed_footer footer = {
+-				.length = cpu_to_le32(rand_len),
++				.length = cpu_to_le32(BRCMF_RANDOM_SEED_LENGTH),
+ 				.magic = cpu_to_le32(BRCMF_RANDOM_SEED_MAGIC),
+ 			};
+ 
+-			/* Some chips/firmwares expect a buffer of random
+-			 * data to be present before NVRAM
+-			 */
+-			brcmf_dbg(PCIE, "Download random seed\n");
+-
+ 			address -= sizeof(footer);
+-			memcpy_toio(devinfo->tcm + address, &footer,
+-				    sizeof(footer));
+-
+-			address -= rand_len;
+-			brcmf_pcie_provide_random_bytes(devinfo, address);
++			err = brcmf_pcie_tcm_toio(devinfo, address, &footer, sizeof(footer));
++			if (err)
++				goto free_inputs;
++			address -= BRCMF_RANDOM_SEED_LENGTH;
++			err = brcmf_pcie_provide_random_bytes(devinfo, address);
++			if (err)
++				goto free_inputs;
+ 		}
+-	} else {
+-		brcmf_dbg(PCIE, "No matching NVRAM file found %s\n",
+-			  devinfo->nvram_name);
+-	}
+-
+-	sharedram_addr_written = brcmf_pcie_read_ram32(devinfo,
+-						       devinfo->ci->ramsize -
+-						       4);
++	}
++free_inputs:
++	release_firmware(fw);
++	brcmf_fw_nvram_free(nvram);
++	if (err)
++		return err;
++
++	sharedram_addr_written = brcmf_pcie_read_ram32(devinfo, devinfo->ci->ramsize - 4);
++	if (READ_ONCE(devinfo->tcm_error))
++		return -EIO;
+ 	brcmf_dbg(PCIE, "Bring ARM in running state\n");
+ 	err = brcmf_pcie_exit_download_state(devinfo, resetintr);
+ 	if (err)
+@@ -2053,6 +2119,8 @@
+ 		sharedram_addr = brcmf_pcie_read_ram32(devinfo,
+ 						       devinfo->ci->ramsize -
+ 						       4);
++		if (READ_ONCE(devinfo->tcm_error))
++			return -EIO;
+ 		loop_counter--;
+ 	}
+ 	if (sharedram_addr == sharedram_addr_written) {
+@@ -2067,7 +2135,8 @@
+ 	}
+ 	brcmf_dbg(PCIE, "Shared RAM addr: 0x%08x\n", sharedram_addr);
+ 
+-	return (brcmf_pcie_init_share_ram_info(devinfo, sharedram_addr));
++	err = brcmf_pcie_init_share_ram_info(devinfo, sharedram_addr);
++	return err ? err : READ_ONCE(devinfo->tcm_error);
+ }
+ 
+ 
+@@ -2202,12 +2271,15 @@
+ }
+ 
+ 
+-static void brcmf_pcie_buscore_activate(void *ctx, struct brcmf_chip *chip,
++static int brcmf_pcie_buscore_activate(void *ctx, struct brcmf_chip *chip,
+ 					u32 rstvec)
+ {
+ 	struct brcmf_pciedev_info *devinfo = (struct brcmf_pciedev_info *)ctx;
+ 
++	if (devinfo->tcm_windowed)
++		return g0q_tcm_transfer(devinfo, G0Q_RESET_VECTOR, 0, &rstvec, sizeof(rstvec));
+ 	brcmf_pcie_write_tcm32(devinfo, 0, rstvec);
++	return 0;
+ }
+ 
+ 
+@@ -2473,6 +2545,17 @@
+ 		goto fail;
+ 	}
+ 
++	if (brcmf_pcie_is_g0q(devinfo)) {
++		if (pci_resource_len(devinfo->pdev, 2) != G0Q_TCM_WINDOW ||
++		    devinfo->ci->rambase != SZ_2M || devinfo->ci->ramsize != 0x2a0000) {
++			brcmf_err(bus, "Unsupported g0q PCI aperture or chip RAM layout\n");
++			release_firmware(fw);
++			brcmf_fw_nvram_free(nvram);
++			goto fail;
++		}
++		WRITE_ONCE(devinfo->tcm_error, 0);
++	}
++
+ 	/* Some of the firmwares have the size of the memory of the device
+ 	 * defined inside the firmware. This is because part of the memory in
+ 	 * the device is shared and the devision is determined by FW. Parse
+@@ -2493,11 +2576,11 @@
+ 	devinfo->state = BRCMFMAC_PCIE_STATE_UP;
+ 
+ 	ret = brcmf_pcie_init_ringbuffers(devinfo);
+-	if (ret)
++	if (ret || READ_ONCE(devinfo->tcm_error))
+ 		goto fail;
+ 
+ 	ret = brcmf_pcie_init_scratchbuffers(devinfo);
+-	if (ret)
++	if (ret || READ_ONCE(devinfo->tcm_error))
+ 		goto fail;
+ 
+ 	brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
+@@ -2778,6 +2861,7 @@
+ 	if (devinfo == NULL)
+ 		return ret;
+ 
++	spin_lock_init(&devinfo->tcm_lock);
+ 	devinfo->pdev = pdev;
+ 	pcie_bus_dev = NULL;
+ 	devinfo->ci = brcmf_chip_attach(devinfo, pdev->device,
+@@ -2833,6 +2917,8 @@
+ 	bus->ops = &brcmf_pcie_bus_ops;
+ 	bus->proto_type = BRCMF_PROTO_MSGBUF;
+ 	if (brcmf_pcie_is_g0q(devinfo)) {
++		devinfo->tcm_windowed = true;
++		WRITE_ONCE(devinfo->tcm_error, -EAGAIN);
+ 		/* Protocol attachment chooses its DMA buffer before GET_REVINFO. */
+ 		bus->chip = devinfo->ci->chip;
+ 		bus->chiprev = devinfo->ci->chiprev;
+--- /dev/null
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/g0q-tcm.h
+@@ -0,0 +1,133 @@
++// SPDX-License-Identifier: ISC
++/* BCM4389 on the g0q board, with the stock 4 MiB PCI BAR2 aperture. */
++#define G0Q_TCM_WINDOW		SZ_4M
++#define G0Q_TCM_SELECT		0x84
++#define G0Q_TCM_CHUNK		SZ_1K
++
++enum g0q_tcm_io {
++	G0Q_COPY_TO,
++	G0Q_COPY_FROM,
++	G0Q_READ8,
++	G0Q_READ16,
++	G0Q_READ32,
++	G0Q_WRITE16,
++	G0Q_WRITE32,
++	G0Q_RESET_VECTOR,
++};
++
++static int g0q_tcm_select(struct pci_dev *pdev, u32 bank)
++{
++	u32 selected;
++
++	if (pci_read_config_dword(pdev, G0Q_TCM_SELECT, &selected) ||
++	    selected == U32_MAX)
++		return -EIO;
++	if (selected == bank)
++		return 0;
++	if (pci_write_config_dword(pdev, G0Q_TCM_SELECT, bank) ||
++	    pci_read_config_dword(pdev, G0Q_TCM_SELECT, &selected) ||
++	    selected != bank)
++		return -EIO;
++	return 0;
++}
++
++static bool g0q_tcm_writes(enum g0q_tcm_io op)
++{
++	return op == G0Q_COPY_TO || op == G0Q_WRITE16 ||
++	       op == G0Q_WRITE32 || op == G0Q_RESET_VECTOR;
++}
++
++static void g0q_tcm_mmio(enum g0q_tcm_io op, void __iomem *io,
++			 void *buffer, size_t length)
++{
++	switch (op) {
++	case G0Q_COPY_TO:
++		memcpy_toio(io, buffer, length);
++		break;
++	case G0Q_COPY_FROM:
++		memcpy_fromio(buffer, io, length);
++		break;
++	case G0Q_READ8:
++		*(u8 *)buffer = ioread8(io);
++		break;
++	case G0Q_READ16:
++		*(u16 *)buffer = ioread16(io);
++		break;
++	case G0Q_READ32:
++		*(u32 *)buffer = ioread32(io);
++		break;
++	case G0Q_WRITE16:
++		iowrite16(*(u16 *)buffer, io);
++		break;
++	case G0Q_WRITE32:
++	case G0Q_RESET_VECTOR:
++		iowrite32(*(u32 *)buffer, io);
++		break;
++	}
++}
++
++/* Scalar customers with legacy void/value callbacks observe the first error. */
++static int g0q_tcm_fault(struct brcmf_pciedev_info *devinfo, int error)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&devinfo->tcm_lock, flags);
++	if (!devinfo->tcm_error)
++		WRITE_ONCE(devinfo->tcm_error, error);
++	error = devinfo->tcm_error;
++	spin_unlock_irqrestore(&devinfo->tcm_lock, flags);
++	return error;
++}
++
++static int g0q_tcm_transfer(struct brcmf_pciedev_info *devinfo,
++			    enum g0q_tcm_io op, u32 address,
++			    void *buffer, size_t length)
++{
++	u64 base = devinfo->ci->rambase, end = base + devinfo->ci->ramsize;
++	u8 *cursor = buffer;
++	unsigned long flags;
++	int err;
++
++	if (op == G0Q_RESET_VECTOR) {
++		if (address || length != sizeof(u32))
++			return g0q_tcm_fault(devinfo, -EINVAL);
++	} else if (address < base || address > end || length > end - address) {
++		return g0q_tcm_fault(devinfo, -ERANGE);
++	}
++	if (op != G0Q_COPY_TO && op != G0Q_COPY_FROM) {
++		size_t width = op == G0Q_READ8 ? 1 :
++			(op == G0Q_WRITE16 || op == G0Q_READ16 ? 2 : 4);
++
++		if (length != width || !IS_ALIGNED(address, width))
++			return g0q_tcm_fault(devinfo, -EINVAL);
++	}
++
++	while (length) {
++		u32 offset = address & (G0Q_TCM_WINDOW - 1);
++		u32 bank = address - offset, after;
++		size_t chunk = min_t(size_t, length, G0Q_TCM_WINDOW - offset);
++
++		chunk = min_t(size_t, chunk, G0Q_TCM_CHUNK);
++		spin_lock_irqsave(&devinfo->tcm_lock, flags);
++		err = devinfo->tcm_error;
++		if (!err)
++			err = g0q_tcm_select(devinfo->pdev, bank);
++		if (!err) {
++			g0q_tcm_mmio(op, devinfo->tcm + offset, cursor, chunk);
++			/* Drain posted writes before another caller can remap BAR2. */
++			if (g0q_tcm_writes(op) &&
++			    (pci_read_config_dword(devinfo->pdev, G0Q_TCM_SELECT, &after) ||
++			     after != bank))
++				err = -EIO;
++		}
++		if (err)
++			WRITE_ONCE(devinfo->tcm_error, err);
++		spin_unlock_irqrestore(&devinfo->tcm_lock, flags);
++		if (err)
++			return err;
++		address += chunk;
++		cursor += chunk;
++		length -= chunk;
++	}
++	return 0;
++}

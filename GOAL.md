@@ -118,16 +118,16 @@ runs are proposed only when the operator asks for them.
 
 ## Open questions carried forward
 
-**Wi-Fi research remains open (2026-11-29).** The current experimental
-brcmfmac firmware path assumes a linear TCM mapping that the stock PCI
-resource cannot provide. Current stock D0 metadata and two boot records
-confirm the 4 MiB TCM aperture. A host model exercised the stock window
-code with the complete firmware and NVRAM. The research driver still needs
-its own implementation and integration tests.
-The reported chip RAM spans two window positions. Stock records show the
-upper selector in use. Keep the linear build host-only. The next port
-requirement is bounded, synchronized window handling through normal firmware
-startup and runtime accesses, including error and resume behavior.
+**Wi-Fi research remains open (2026-11-29).** The cumulative H0 brcmfmac
+port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
+with the measured BAR sizes, the retail firmware and packed NVRAM matched
+byte for byte. A simulated firmware reply led to five configured rings and
+a host-ready notification with either chip or host index storage. Two
+selector failures prevented CPU release. A later failure prevented host-ready.
+The physical RC0 link, chip execution, board-data acceptance and packet
+transfer on mainline remain open. The candidate still uses the upstream
+NVRAM length token. Resolve the stock framing and test reset/PM integration.
+See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port).
 
 The exact stock FYG8 board
 uses BCM4389C1 on RC0 at Gen2 ×1. Two stock boot archives show a first
