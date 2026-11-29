@@ -167,6 +167,14 @@ the signal used to wake a suspended handset remain unknown.
 [Root-port wake decisions](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#root-port-power-retention-and-stock-wake-evidence).
 [Power sequencing and observer controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#radio-enable-and-reset-before-enumeration).
 
+A new stock D0 on the same FYG8 boot resolved the USB HS PHY's vdd and
+RC0's vreg-0p9 regulator links to L5. Both selected device trees reference
+the same regulator child for these inputs. Seven ARM64 regulator tests
+exercised USB-first and Wi-Fi-first startup, failed votes, a USB clock
+failure and consumer restart. The modeled L5 disable command occurred
+only when the final consumer released it.
+[Shared rail evidence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#shared-power-for-the-usb-and-pcie-phys).
+
 An H0 Debian RAM image now publishes the three PCI/GPIO samples as one
 same-boot file and serves it with a fixed, unprivileged SSH command. Across
 an emulated USB NCM link, the host recovered the identical file after a
