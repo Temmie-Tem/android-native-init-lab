@@ -242,6 +242,13 @@ address policies completed WPA2 and 64 checked UDP round trips each
 across independent guests; the station and AP agreed on the selected address.
 Two rejected-change controls withheld association during observation.
 [Station address selection](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-address-does-the-station-publish-on-attachment).
+Debian udev matched the PCI alias on both boot coldplug and a later kernel
+PCI add event. The retained kernel's empty module-helper path then left the
+WCC supplier unloaded and the function unbound. With indexed modules and
+a working helper, the current station package associated and exchanged 64
+UDP round trips on both discovery paths. With duplicate module names,
+the module selected by depmod determined whether the target alias existed.
+[Debian driver loading](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-debian-load-the-station-from-the-pci-device-event).
 Stock D0 now joins the bound Wi-Fi PCI function to its single IRQ vector and the
 exact DHD action on ITS-MSI. Its eight-CPU count increased by four over three
 seconds. The shipped driver skips the mailbox cause read on MSI. In ARM64

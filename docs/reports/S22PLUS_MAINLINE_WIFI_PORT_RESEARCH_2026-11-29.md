@@ -6,7 +6,7 @@ The phone's stock Wi-Fi endpoint is a Broadcom BCM4389C1 on SM8450 PCIe root com
 
 | Question | Current evidence |
 | --- | --- |
-| What ran on the handset? | Stock Android observed the BCM4389C1 on RC0. Nine distinct logged starts progressed from FLR and CPU release to a valid shared pointer, chip response and CLM success. Device access for this study used bounded D0 reads. |
+| What ran on the handset? | Stock Android observed the BCM4389C1 on RC0. Nine distinct logged starts progressed from FLR and CPU release to a valid shared pointer, chip response and CLM success. Seven earlier mainline captures recovered a USB switch readback on this handset. The Wi-Fi image still lacks a physical enumeration result. Device access for this study used bounded D0 reads. |
 | What ran offline? | The packaged Linux station driver completed cold probe, WPA2 and group rekey against a modeled radio. Real FYG8 firmware instructions copied the Linux-supplied parameters and boot seed. A pending fast-clock response reached the on-chip ROM boundary. |
 | What remains on g0q? | Establish the report image’s own USB collection and return path, then retrieve a sealed report containing matching live PCI configuration headers for the RC0 bridge and Broadcom endpoint. Mainline radio startup, association and bidirectional RF traffic still require separate physical observations. |
 
@@ -1253,6 +1253,23 @@ A second Linux machine ran Debian hostapd and recorded its authorized station. T
 | Randomize at both stages | Changed before scan | Kept the scan address on this association | 64 checked UDP round trips |
 
 With the virtual firmware refusing the requested change, association-only policy reached the scan request but never issued the join during the observation. Pre-association-only policy stopped before the scan request. The guest allowed about twelve seconds to observe authentication in both negative cases. Data and management traffic stayed inside the isolated model. The peer measured its configured address at scan time. It did not emit or capture over-the-air probe requests. The initial synthetic address was already locally administered, so a changed bit in the first octet alone would have missed these distinctions. Receipts from the six independent guest pairs are in `followup/station-address/association/v2/verified.json`.
+
+### Can Debian load the station from the PCI device event?
+
+**The PCI alias works. The default RAM kernel then misses the WCC supplier.** Previous station guests inserted five modules explicitly. This comparison booted the current station package with Debian's ARM64 udev 257.13 and kmod 34.2. The authentic Debian driver rule received the kernel's PCI modalias and invoked the built-in kmod loader. It resolved brcmfmac and its dependencies. The private baseline kernel sets `CONFIG_MODPROBE_PATH=""`. Firmware attachment then requested the separate WCC module by name, got −2, and left the function unbound with no wiphy. The rule and the firmware vendor request are two distinct module-loading paths.
+
+| Guest condition | Observable result |
+| --- | --- |
+| Coldplug of an enumerated endpoint or an actual later kernel add after virtual PCI rediscovery | Both exposed the same working alias. With the empty kernel helper both loaded the core and missed WCC. With Debian modprobe selected as the guest kernel helper both loaded WCC, bound the function and created the wiphy. |
+| Debian driver rule masked | No station module on either discovery path, even with the indexed files and the kernel helper available. |
+| Vendor module file missing from the module directory | The alias still resolved the core. The working helper could not supply WCC and no wiphy appeared. |
+| Explicit named WCC load, or a Debian post-softdep to load WCC | Both produced a bound station with the empty helper in their observed startup order. These runs do not establish every firmware/module scheduling order. |
+| Port and original floor modules with the same name and vermagic | With the port under `updates/`, Debian's default index selected it and the endpoint bound. With the floor under `updates/`, or a search directive giving its kernel directory priority, the selected floor module lacked the 4441 alias. No station module loaded. Debian modinfo independently verified the selected paths and byte digests. |
+| Compressed modules | The kernel build's file-based Zstandard command produced modules that Debian indexed and loaded. A separate pipe-compressed control lacked a frame content size. Debian depmod reported decompression errors and the PCI alias lookup failed before udev startup. |
+
+Two additional guest pairs completed WPA2 and 64 checked bidirectional UDP exchanges each through this normal loader path. One used the file-compressed modules and a coldplug event. The other used live kernel PCI rediscovery. The archived driver binaries and retail firmware remained unchanged. All interfaces, driver loads, helper settings and PCI rediscovery in this unit belonged to isolated guests.
+
+In two limited observations after an initial attachment failure, adding WCC or setting the helper and then repeating the udev event left the function unbound. An explicit virtual driver probe made the driver symlink appear, but no wiphy appeared in the following five-second observation. The earlier failed attachment logged a kernel warning during cleanup. These runs give no recovery result for the phone. Private receipts in `followup/debian-autoload/verified.json` cover 15 completed boots, the compression control, the two limited observations and four independent Debian module-index resolutions. The retained signed Debian release, ARM64 package index and udev package hash were checked before use.
 
 ## Evidence boundary and next physical discriminator
 
