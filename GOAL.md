@@ -203,8 +203,14 @@ bounded wait for its exact parent and character node allowed the first
 bus access and report retrieval. The stock driver logged 400 kHz on this
 controller. The mainline DT selects a driver default of 100 kHz. Both
 the old and Wi-Fi kernels published a virtual GENI FIFO adapter on valid
-inputs and withheld it on incompatible ones. Physical GENI mode, switch
-routing and NCM retrieval during Wi-Fi startup remain open. Carbon turn 62
+inputs and withheld it on incompatible ones. Seven historical handset route
+captures now establish a working PMIC transaction with the GPI supplier
+disabled and no GPI module in RAM. The historical kernel therefore used its
+FIFO/SE-DMA branch. Exact-build stock D0 independently saw 988 additional
+direct controller interrupts. The present Wi-Fi kernel completed USB report
+retrieval through a register-level FIFO peer in two guest configurations.
+Its handset switch route, NCM retrieval and RC0 enumeration remain open.
+[Physical route captures and FIFO controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-i²c-mode-carried-the-earlier-handset-route). Carbon turn 62
 returned a quota error; the same-session review of this unit is pending.
 [Route and I²C adapter startup](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#bringing-up-the-usb-report-route-when-the-i²c-adapter-arrives-late).
 The retained report archive's static `/dev/null` masked a missing devtmpfs
