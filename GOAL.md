@@ -129,6 +129,11 @@ All 16 distinct retained stock bank sequences recorded a SYSMEM reset.
 In a virtual endpoint the station package accepted retained geometry while
 the core still indicated it was down. A private comparator with one reset
 and a readiness check withheld the firmware transfer in that case.
+An instruction emulator ran the actual FYG8 radio firmware from the reset
+vector written by the packaged Linux driver. It located the modeled ARM and
+memory cores, copied 16,600 parameter bytes and the fresh seed, and reached
+an ARM clock-status read. Without the peer supplying readiness, the host
+timed out with zero firmware control commands.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
