@@ -133,7 +133,10 @@ An instruction emulator ran the actual FYG8 radio firmware from the reset
 vector written by the packaged Linux driver. It located the modeled ARM and
 memory cores, copied 16,600 parameter bytes and the fresh seed, and reached
 an ARM clock-status read. Without the peer supplying readiness, the host
-timed out with zero firmware control commands.
+timed out with zero firmware control commands. The corrected bench waits
+for CPU reset deassertion as well as halt clear. Keeping reset asserted
+prevented all radio instruction execution. Linux and the radio consumed
+the same modeled seven-core table under two descriptor orders.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
