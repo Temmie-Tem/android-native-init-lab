@@ -141,8 +141,15 @@ worker is published. The normal PCI probe and asynchronous setup now register a
 managed wlan0 on the windowed model. Debian iw completed a scan and open
 association. Two endpoint configurations each carried one ARP exchange and
 64 checked UDP round trips. Controls distinguished a missing reply, a wrong
-reply with a valid checksum, and a checksum error. Protected association on
-this same PCI path and physical mainline operation remain open.
+reply with a valid checksum, and a checksum error. On November 30, Debian
+hostapd and wpa_supplicant completed host-managed WPA2 and group rekeying on
+this same PCI path. Each of two index/header configurations delivered 64 UDP
+round trips before and 64 after the rekey. A mismatched secret left the AP
+unauthorized. The g0q port now distinguishes a complete firmware-supplicant
+probe and Samsung's NOTREADY indication from a short reply, a different
+firmware error, or no reply. Physical mainline operation, the stock phone's
+authentication path and runtime enable failure after a positive probe remain open.
+[WPA2 and firmware-supplicant selection](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#wpa2-over-pci-and-firmware-supplicant-selection).
 [Managed station and socket evidence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#managed-station-and-ipv4-over-the-windowed-pci-endpoint).
 See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port)
 and [board-data comparison](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#stock-nvram-framing-through-the-windowed-driver).

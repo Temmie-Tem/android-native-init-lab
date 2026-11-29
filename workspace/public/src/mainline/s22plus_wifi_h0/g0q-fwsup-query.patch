@@ -1,0 +1,50 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
+@@ -19,6 +19,7 @@
+ #include "common.h"
+ 
+ #define BRCMF_FW_UNSUPPORTED	23
++#define BRCMF_FW_NOTREADY	25
+ 
+ /*
+  * expand feature list to array of feature strings.
+@@ -346,6 +347,22 @@
+ 	return drvr->bus_if->chip == BRCM_CC_4389_CHIP_ID &&
+ 	       drvr->settings && drvr->settings->board_type &&
+ 	       !strcmp(drvr->settings->board_type, "samsung,g0q");
++}
++
++static void brcmf_g0q_probe_fwsup(struct brcmf_if *ifp)
++{
++	/* Preserve the integer IOVAR request size used by the ordinary probe. */
++	u8 reply[sizeof("sup_wpa") + sizeof(__le32)];
++	u32 returned;
++	int err, status;
++
++	err = brcmf_fil_inventory_get(ifp, "sup_wpa", NULL, reply, sizeof(reply),
++				      &status, &returned);
++	if (err)
++		return;
++	/* A modular firmware supplicant may report NOTREADY at attach. */
++	if (status == -BRCMF_FW_NOTREADY || (!status && returned >= sizeof(__le32)))
++		ifp->drvr->feat_flags |= BIT(BRCMF_FEAT_FWSUP);
+ }
+ 
+ int brcmf_scan_request_major(struct brcmf_if *ifp)
+@@ -436,11 +453,13 @@
+ 	if (!err)
+ 		ifp->drvr->feat_flags |= BIT(BRCMF_FEAT_SCAN_RANDOM_MAC);
+ 
+-	brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_FWSUP, "sup_wpa");
+-	if (brcmf_is_g0q(drvr))
++	if (brcmf_is_g0q(drvr)) {
++		brcmf_g0q_probe_fwsup(ifp);
+ 		drvr->g0q_scan_major = 0;
+-	else
++	} else {
++		brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_FWSUP, "sup_wpa");
+ 		brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_SCAN_V2, "scan_ver");
++	}
+ 
+ 	brcmf_feat_wlc_version_overrides(drvr);
+ 	brcmf_feat_firmware_overrides(drvr);
