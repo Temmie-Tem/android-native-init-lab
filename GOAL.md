@@ -120,7 +120,10 @@ runs are proposed only when the operator asks for them.
 
 **Wi-Fi research remains open (2026-11-29).** The current experimental
 brcmfmac firmware path assumes a linear TCM mapping that the stock PCI
-resource cannot provide. Both boot records assign a 4 MiB TCM aperture.
+resource cannot provide. Current stock D0 metadata and two boot records
+confirm the 4 MiB TCM aperture. A host model exercised the stock window
+code with the complete firmware and NVRAM. The research driver still needs
+its own implementation and integration tests.
 The reported chip RAM spans two window positions. Stock records show the
 upper selector in use. Keep the linear build host-only. The next port
 requirement is bounded, synchronized window handling through normal firmware
