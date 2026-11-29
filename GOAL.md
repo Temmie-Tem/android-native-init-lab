@@ -125,9 +125,12 @@ byte for byte. A simulated firmware reply led to five configured rings and
 a host-ready notification with either chip or host index storage. Two
 selector failures prevented CPU release. A later failure prevented host-ready.
 The physical RC0 link, chip execution, board-data acceptance and packet
-transfer on mainline remain open. The candidate still uses the upstream
-NVRAM length token. Resolve the stock framing and test reset/PM integration.
-See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port).
+transfer on mainline remain open. The successor now packs retail board data with the same
+length token logged in both stock boots. The next host integration should
+carry the windowed endpoint through the first ordinary control reply and
+CLM acceptance, then check loss of selector state during PM and reprobe.
+See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port)
+and [board-data comparison](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#stock-nvram-framing-through-the-windowed-driver).
 
 The exact stock FYG8 board
 uses BCM4389C1 on RC0 at Gen2 ×1. Two stock boot archives show a first

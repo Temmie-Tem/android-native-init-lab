@@ -1,0 +1,85 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c
+@@ -218,8 +218,8 @@
+ 	/* Add space for properties we may add */
+ 	size += strlen(BRCMF_FW_DEFAULT_BOARDREV) + 1;
+ 	size += BRCMF_FW_MACADDR_LEN + 1;
+-	/* Alloc for extra 0 byte + roundup by 4 + length field */
+-	size += 1 + 3 + sizeof(u32);
++	/* The longest frame pads the entries, adds a zero word and a token. */
++	size += 3 + 2 * sizeof(u32);
+ 	nvp->nvram = kzalloc(size, GFP_KERNEL);
+ 	if (!nvp->nvram)
+ 		return -ENOMEM;
+@@ -248,7 +248,7 @@
+ 	u8 *nvram;
+ 	u8 id;
+ 
+-	nvram = kzalloc(nvp->nvram_len + 1 + 3 + sizeof(u32), GFP_KERNEL);
++	nvram = kzalloc(nvp->nvram_len + 3 + 2 * sizeof(u32), GFP_KERNEL);
+ 	if (!nvram)
+ 		goto fail;
+ 
+@@ -329,7 +329,7 @@
+ 	u32 i, j;
+ 	u8 *nvram;
+ 
+-	nvram = kzalloc(nvp->nvram_len + 1 + 3 + sizeof(u32), GFP_KERNEL);
++	nvram = kzalloc(nvp->nvram_len + 3 + 2 * sizeof(u32), GFP_KERNEL);
+ 	if (!nvram) {
+ 		nvp->nvram_len = 0;
+ 		return;
+@@ -394,7 +394,7 @@
+  */
+ static void *brcmf_fw_nvram_strip(const u8 *data, size_t data_len,
+ 				  u32 *new_length, u16 domain_nr, u16 bus_nr,
+-				  struct device *dev)
++				  struct device *dev, bool g0q_frame)
+ {
+ 	struct nvram_parser nvp;
+ 	u32 pad;
+@@ -432,7 +432,11 @@
+ 		brcmf_fw_add_macaddr(&nvp, mac);
+ 
+ 	pad = nvp.nvram_len;
+-	*new_length = roundup(nvp.nvram_len + 1, 4);
++	/* Samsung DHD adds the list terminator after padding the entries. */
++	if (g0q_frame)
++		*new_length = roundup(nvp.nvram_len, 4) + sizeof(u32);
++	else
++		*new_length = roundup(nvp.nvram_len + 1, 4);
+ 	while (pad != *new_length) {
+ 		nvp.nvram[pad] = 0;
+ 		pad++;
+@@ -569,8 +573,8 @@
+ 	if (data)
+ 		nvram = brcmf_fw_nvram_strip(data, data_len, &nvram_length,
+ 					     fwctx->req->domain_nr,
+-					     fwctx->req->bus_nr,
+-					     fwctx->dev);
++					     fwctx->req->bus_nr, fwctx->dev,
++					     cur->flags & BRCMF_FW_REQF_G0Q_NVRAM);
+ 
+ 	if (free_bcm47xx_nvram)
+ 		bcm47xx_nvram_release_contents(data);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.h
+@@ -6,6 +6,7 @@
+ #define BRCMFMAC_FIRMWARE_H
+ 
+ #define BRCMF_FW_REQF_OPTIONAL		0x0001
++#define BRCMF_FW_REQF_G0Q_NVRAM		0x0002
+ 
+ #define	BRCMF_FW_NAME_LEN		320
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -2652,6 +2652,8 @@
+ 	fwreq->items[BRCMF_PCIE_FW_CODE].type = BRCMF_FW_TYPE_BINARY;
+ 	fwreq->items[BRCMF_PCIE_FW_NVRAM].type = BRCMF_FW_TYPE_NVRAM;
+ 	fwreq->items[BRCMF_PCIE_FW_NVRAM].flags = BRCMF_FW_REQF_OPTIONAL;
++	if (brcmf_pcie_is_g0q(devinfo))
++		fwreq->items[BRCMF_PCIE_FW_NVRAM].flags |= BRCMF_FW_REQF_G0Q_NVRAM;
+ 	fwreq->items[BRCMF_PCIE_FW_CLM].type = BRCMF_FW_TYPE_BINARY;
+ 	fwreq->items[BRCMF_PCIE_FW_CLM].flags = BRCMF_FW_REQF_OPTIONAL;
+ 	fwreq->items[BRCMF_PCIE_FW_TXCAP].type = BRCMF_FW_TYPE_BINARY;

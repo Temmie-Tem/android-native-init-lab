@@ -618,6 +618,19 @@ Three further guests exercised the cumulative module's actual shared-header pars
 
 Carbon's same-session review highlighted activation error propagation and the cost of uncached config reads. It also asserted that a configuration read could never drain a posted PCI memory write on this controller. Linux documents same-device readback, including configuration-space reads. A target-specific exception remains unverified. The request for a specific source hit the provider's quota. Both calls have private accounting. The receipt for the seven endpoint guests and both Debian boots is `followup/tcm-window/verified.json`. [Linux device I/O guidance](https://docs.kernel.org/driver-api/device-io.html#accessing-the-device)
 
+## Stock NVRAM framing through the windowed driver
+
+The earlier windowed driver correctly copied the upstream NVRAM representation, which is four bytes shorter than the stock retail frame. The [board-specific parser change](../../workspace/public/src/mainline/s22plus_wifi_h0/g0q-nvram-framing.patch) applies after the window patch. For g0q, it aligns the entries first, adds a zero word, then writes the length token. A separate ARM64 program compiled the Samsung parser and its normal variables writer. The writer staged and read back both the data and the token. The shipped module's disassembly and four resolved transfer calls corroborate its length encoding and write/read sequence.
+
+| Board file | Complete reference bytes including token | Length token | Evidence |
+| --- | ---: | --- | --- |
+| Retail FYG8 | 16,604 | `0xefc91036` | Samsung producer, complete QEMU endpoint byte comparison, token in both stock boots |
+| ES10 | 16,424 | `0xeff61009` | Samsung producer and complete QEMU endpoint byte comparison |
+
+Eight ARM64 PCI guests started with board text files and called the port's normal PCI firmware-request builder and asynchronous firmware loader. The emulator compared endpoint memory to the complete bytes from the independently compiled reference. The retail and ES10 files passed, as did four short synthetic inputs covering each entry-length remainder modulo four. With another board identity, the same driver retained the upstream retail representation of 16,600 bytes. The prior g0q driver also delivered 16,600 bytes. The comparison endpoint deliberately withheld its reply on that mismatch, and the earlier driver's firmware wait expired. Whether real firmware accepts that earlier representation remains unknown.
+
+The cumulative source replay rebuilt both modules. An updated SysV diagnostic bundle independently reported 16,604 retail bytes and `0xefc91036` through the firmware loader compiled into the successor. Each positive endpoint case reached ring setup and host-ready after the model supplied its shared pointer. The next missing integration result on this endpoint is the ordinary firmware control reply and subsequent CLM acceptance on the same windowed path. The uninstrumented overlay, both Debian bundles and the replay receipt are under `followup/nvram-framing/`. Carbon's quota-limited follow-up remains pending in the original conversation.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
