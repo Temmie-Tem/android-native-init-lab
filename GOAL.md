@@ -134,6 +134,13 @@ and width produced one parent resume request each. A header-only comparison
 that skipped those link attributes still resumed the bridge. Physical
 pre-read link power remains unmeasured.
 [Runtime power during enumeration reads](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-pci-report-wake-the-bridge-it-observes).
+RC0's domain is explicitly 0 in the Wi-Fi DT. The retained kernel programs
+primary bus 0 and secondary bus 1 before scanning; two stock boot archives
+report the same addresses. Reversing host probe order preserved those
+addresses when the domains were fixed. A virtual bridge that kept bus 5
+instead still exposed the Broadcom ID, and the report returned
+`other_topology`. The original board selector rejected the modeled driver.
+[PCI domain and secondary bus](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-rc0-address-depend-on-probe-order).
 
 The packaged station driver
 now performs cold core discovery on a modeled PCIe endpoint. It read all 21
