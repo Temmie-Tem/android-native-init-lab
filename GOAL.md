@@ -269,7 +269,11 @@ continuity, physical cipher enforcement and stock handshake selection remain
 open. Fresh stock D0 resolved RC0 consumer links to L5 and L6 and saw all
 four RPMh provider drivers bound. The linked mainline provider table matches
 these resource names. The QMP consumer issues no explicit load vote on this
-floor. Runtime mainline rail votes, PHY lock and RC0 link remain unmeasured.
+floor. Five ARM64 guests recorded the driver's requests to an emulated RPMh
+backend. With the standalone constraints the first enable requested 880 mV
+and 1,200 mV on L5 and L6. An independent L6 consumer kept that rail enabled
+after the QMP consumer released it. Physical rail state, PHY lock and RC0
+link on mainline remain unmeasured.
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
