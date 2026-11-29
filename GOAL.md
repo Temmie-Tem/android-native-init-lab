@@ -248,8 +248,17 @@ while the station still reported COMPLETED. Data timed out until explicit
 reassociation. The rebuilt H0 station handles GTK-only and combined wake
 causes and propagates wake-filter setup failures. The shipped FYG8 DHD table
 has no cfg80211 rekey-data callback, and its static WoWLAN flags omit GTK.
-Retail offload and delivery of the waking packet to an application remain open.
+Retail offload remains open.
 [Independent AP, rekey and packaged station](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#an-independently-running-ap-during-station-sleep).
+The independent AP now sends tagged UDP datagrams to a socket held open
+across station sleep. A cause-only match produced a pattern notification
+without delivering the datagram. When the model retained and posted the
+actual frame, the socket received it even on reference wake with no firmware
+cause. Both revision-6 and revision-7 completion layouts passed. The shipped
+DHD RX handler counts a marked completion. Two same-boot stock D0 reads exposed
+aggregate wlan0 RX statistics and IRQ counts, without per-packet attribution.
+Real radio retention and physical mainline enumeration remain open.
+[Wake notification and actual socket delivery](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-waking-datagram-reach-the-station-socket).
 Physical mainline enumeration, sleep residency, wake source, firmware cause
 timing and RF service remain open. [Stock IRQ](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#in-band-wi-fi-interrupts-on-stock-and-the-mainline-station-driver) and [sleep and reconnection evidence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#negotiated-sleep-authenticated-reconnection-and-the-handset-wake-line).
 
