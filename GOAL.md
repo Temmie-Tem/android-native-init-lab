@@ -118,38 +118,30 @@ runs are proposed only when the operator asks for them.
 
 ## Open questions carried forward
 
-**Wi-Fi research (selected 2026-11-29).** Stock FYG8 uses the BCM4389C1
-on PCIe RC0 at Gen2 ×1. Direct ordinary D0 bound the board to DTB 0 and
-DTBO 10 and confirmed the stock endpoint driver. An isolated 7.2.11 build
-linked the same-chip brcmfmac changes and Qualcomm SID correction. An ARM64
-VM loaded all six modules and registered the PCI driver.
+**Wi-Fi research remains open (2026-11-29).** The exact stock FYG8 board
+uses BCM4389C1 on RC0 at Gen2 ×1. Two stock boot archives show a first
+enumeration, power off, then a second link followed by FLR and firmware
+startup. After ARM release the chip published its shared pointer in
+362–366 ms. The first matched EDL reply took 1.182–1.302 ms from request.
+The returned revision and successful CLM download are independently visible.
+Fresh unprivileged D0 reports the stock Android framework country as KR.
 
-**Implementation research remains open.** The earlier review qualified a
-driver choice. The QEMU registration run ended before endpoint probe. Further
-VM tests now distinguish pre-enumeration power from a successful no-op and
-confirm the firmware loader can report success with board data missing.
-Two stock traces each show an initial Gen2 ×1 link, power off, then a second
-link followed by FLR and firmware load. The donor reset and power paths
-let eleven modeled errors reach RAM discovery. A checked host comparator
-propagated all eleven. The RC0 research layout composes with the UFS board
-tree and the virtual slot enables its supply. The QMP PHY module is absent
-from the inspected UFS initramfs. A QMP-only guest RAM package now
-distinguishes an absent port, an empty port and a bound or unbound endpoint.
-Cached IDs, direct topology and current configuration headers were checked
-independently. The retained UFS module also builds against the research kernel. A
-stand-alone RC0 layout now resolves the PHY rails on the original transport
-tree with the UFS host and PHY disabled. The exact SysV init starts the observer in four guests, and
-the loader's ARM64 DT handler preserves the board layout and RAM bounds.
-The upstream-signed Debian regulatory database yields KR. A software-radio
-control completed WPA2-PSK/CCMP and bidirectional traffic in separate namespaces.
-Stock firmware accepted KR revision 0 despite a compiled KR/48 table entry.
-The actual brcmutil decoder does not represent a stock 6 GHz channel correctly.
-The FullMAC SysV RAM package now registers the complete checked brcmfmac
-module in QEMU and delivers the selected firmware, NVRAM and CLM to its host
-fixture. No wiphy appeared in these guests. Next host work is the g0q
-channel-list and firmware-handshake behavior of the integrated driver.
-Physical RC0 enumeration, firmware acceptance, station traffic, suspend and
-teardown remain open. This parallel work preserves step 5.
+The RC0 layout composes on the original transport tree with UFS disabled.
+The SysV RAM package loads the checked brcmfmac/QMP modules and delivers
+the selected retail firmware files to a host fixture. The complete preinit
+routine can return success after a revision timeout or absent CLM.
+A complete private module builds with corrected BCM4389 scan/BSS conversions.
+Its source matches 230 Samsung channel formats. A station-only HE fixture lists 60 static frequencies in
+both layouts. Only normalized hardware values match all 60 primary numbers.
+Four entries in one stock wificond log list those 60 frequencies,
+including 5935 MHz. The WIPS service separately reports a count of 59. Debian SAE/PMF and bidirectional traffic passed at 5975 MHz
+on software radios. The integrated FullMAC wiphy still lacks a 6 GHz band.
+
+Next host work is firmware-gated band discovery and effective channel
+filtering in the integrated driver, followed by the actual WCC authentication
+and non-EDL completion paths. Physical mainline enumeration, firmware replies,
+association, suspend and teardown remain open. This parallel work preserves
+step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
