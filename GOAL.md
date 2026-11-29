@@ -157,6 +157,13 @@ open. Two stock endpoint subsystem-control words show reset status clear;
 the stock driver also has a branch for an already-active reset that the
 packaged station driver does not take before requesting reset.
 [Late USB receipt and stock reset diagnostic](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#retrieving-late-pci-registration-over-usb).
+Nine retained successful stock startups now join both ends' L1 settings
+to a reset-idle start. In a VM, a reset timeout left the packaged driver's
+endpoint L1 setting disabled even after a successful second probe and
+traffic. Checking for a prior reset first preserved the original setting
+in the comparator. Neither the frequency of overlapping resets on hardware
+nor the mainline root-side ASPM sequence is established.
+[Reset already in progress and link power after reprobe](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-happens-when-the-station-enters-probe-during-a-reset).
 
 The packaged station driver
 now performs cold core discovery on a modeled PCIe endpoint. It read all 21
