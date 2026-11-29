@@ -368,6 +368,30 @@ The first join fixture omitted station statistics support needed by `iw link` af
 
 The compiled successor, RAM bundles and cumulative driver source overlay are under `followup/join-port/`. The patch applies to the retained donor source including its earlier patch series. A clean temporary replay matched all recorded source files and rebuilt matching code and read-only-data sections for both brcmfmac modules. It does not include a qualified board boot image. The private verifier and receipt are `followup/verify-scan-join.py` and `followup/scan-join-verified.json`.
 
+## WPA2 offload, IP and TCP on one managed interface
+
+A Debian ARM64 guest ran the normal Linux WPA2-PSK connect request with CCMP and a fresh, guest-generated PMK. The firmware model acknowledged supplicant enablement and the PMK command. The complete brcmfmac connection callback and event worker processed the association and key-completion notifications. With either notification alone, the station remained connecting with carrier down. Both orders of successful notification brought carrier up. A firmware key-failure notification produced a failed nl80211 connection result and zero data completions in both slot layouts. The guest supplied firmware decisions. There was no radio or cryptographic handshake on this FullMAC path. The separate software-radio handshake remains independent evidence.
+
+The same managed wireless netdevice then used the normal brcmfmac transmit entry, both data rings, and two Linux network namespaces with distinct routes and dynamic neighbor tables. IPv4 and IPv6 pings, including 1500-byte IP packets, completed in both directions. On a user-initiated disconnect the g0q station now lowers carrier before reporting the local disconnection. The model delivered a later ordinary link-down event, and the real driver retired its flow rings. Reconnecting preserved the interface index, created fresh flows and returned IPv4 and IPv6 replies.
+
+A TCP application simultaneously wrote and checked an independent byte sequence in each direction. Across both layouts, both address families and three firmware-model configurations the endpoints sent 24 MiB of application data, counted once per sender. All receivers matched every byte. In the loss configuration the peer discarded one ordinary data segment per family per layout. Each of the four station endpoints reported one TCP retransmission, with complete streams at both ends. These runs measured transport correctness within the guest. Radio throughput, aggregation, saturation of the driver's queue watermarks and physical suspend remain unmeasured.
+
+## Stock TX phase negotiation and wrap
+
+Both archived stock boots log `fr_phase_nibble enabled`. The vendor source requests it through `WLC_SET_VAR` with the name `bus:fr_phase_nibble` and a one-byte value. In the shipped driver's TX function, an ARM64 byte load of the flow ring's current phase feeds byte 2 of the outgoing TX descriptor. The allocator changes phase on a reservation at the ring base, including the first reservation. The executable selects 0xa0 followed by 0x50 for the nibble format, or alternates 0x80 and 0x00 for the single-bit format. The source's TX-post path does not assign a per-post epoch counter. The modulo-253 device-to-host completion markers are a separate mechanism.
+
+The uninstrumented mainline candidate now performs the phase SET through its normal message-buffer initialization hook before creating station flows. A matching successful command response selects the nibble format and a completed firmware unsupported response selects the single-bit format. An unrelated firmware error or missing completion leaves the selected format unconfirmed and initialization returns an error. A second call on the same attachment sent no second command. Freshly configured TX rings start with a new phase state.
+
+| ARM64 test | Result |
+| --- | --- |
+| Accepted nibble format, explicit single-bit fallback, and nibble with one TCP loss per family | An independent per-flow ordinal check matched all 9,979 TX descriptors across 18 wraps. |
+| Disconnect followed by a new join | Each positive run retired all old flows, reused two flow identifiers and checked the first post on each new flow. |
+| Other firmware error and missing reply | No station interface or data path ran. Each attachment issued exactly one negotiation command. |
+
+The first reconnect fixture omitted the link-down event subscription and consequently left two flows allocated until teardown. The corrected fixture registered the normal handler and checked retirement before reconnect. The synthetic peer uses 512 completion slots for sustained traffic. Actual chip slot depths, raw hardware descriptors, host-to-chip control and RX-post formatting, and firmware acceptance on a mainline boot retain their own proof requirements.
+
+The same archive check also found, in each stock boot, a country read classified by Samsung as uninitialized, a successful external CLM download, a subsequent initialized country read and the firmware-reported CLM version. This narrows the remaining CLM question to what happens on a fresh **mainline** attachment. No new device action was needed. The private verifier is `followup/verify-managed-flow.py`, its receipt is `followup/managed-flow-verified.json`, and the replayed uninstrumented driver overlay and two Debian bundles are under `followup/flow-phase/`. The previously deferred Carbon review still has no response in this unit.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

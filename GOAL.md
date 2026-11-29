@@ -193,11 +193,21 @@ bytes. Positive cases reported a connected link and carrier. Both kinds of
 rejection left carrier down. The normal ARM64 source overlay now replays
 and rebuilds against the retained donor tree.
 
-Open host work includes protected station connection and authorization
-through the full event path, traffic on that associated interface, TCP and
-queue behavior, external CLM on fresh attachment, and the TX posting format
-at wrap. The corrected Carbon join review awaits the original session's
-quota reset. Physical RC0
+The WPA2-PSK guest now uses one managed netdevice for connection, carrier
+and data. Association and key-completion events were both needed in either
+order. An explicit key failure left carrier down. On accepted connections,
+Linux exchanged IPv4/IPv6 packets and 24 MiB of checked duplex TCP streams.
+Four isolated data-segment losses each led to a sender retransmission.
+The driver negotiates the stock TX flow-ring phase format before exposing
+the interface. Guest receivers checked 9,979 ordinary TX posts across 18
+wraps, including flows recreated after local disconnect and reconnect.
+
+Open host work includes SAE on this combined path, sustained flow-control
+watermarks, cold and hot transport restart, and direct mainline evidence of
+external CLM application on fresh attachment. The two archived stock boots
+already show the CLM download and a subsequent firmware version readback.
+The corrected Carbon join review awaits the original session's quota reset.
+Physical RC0
 enumeration, mainline firmware startup, AP association, traffic and power
 transitions on g0q remain unproved. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
