@@ -196,6 +196,17 @@ The root and endpoint can still disagree because they are sampled in sequence;
 an empty virtual root also returned nonzero rate and width fields.
 The header-only archive remains the first handset discriminator.
 [Stock and mainline PCIe link readouts](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-pcie-link-state-did-the-observer-actually-read).
+The retained MAX77705 route logic has now retrieved a report between Linux
+guests through the actual i2c-dev interface and a digital switch model. A
+single early discovery missed an adapter published four seconds later. A
+bounded wait for its exact parent and character node allowed the first
+bus access and report retrieval. The stock driver logged 400 kHz on this
+controller. The mainline DT selects a driver default of 100 kHz. Both
+the old and Wi-Fi kernels published a virtual GENI FIFO adapter on valid
+inputs and withheld it on incompatible ones. Physical GENI mode, switch
+routing and NCM retrieval during Wi-Fi startup remain open. Carbon turn 62
+returned a quota error; the same-session review of this unit is pending.
+[Route and I²C adapter startup](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#bringing-up-the-usb-report-route-when-the-i²c-adapter-arrives-late).
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
