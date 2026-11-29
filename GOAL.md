@@ -138,11 +138,18 @@ distinguishes an absent port, an empty port and a bound or unbound endpoint.
 Cached IDs, direct topology and current configuration headers were checked
 independently. The retained UFS module also builds against the research kernel. A
 stand-alone RC0 layout now resolves the PHY rails on the original transport
-tree with the UFS host and PHY disabled. The next host work is to exercise
-that layout and observation through a handset-init-compatible RAM entry
-point with no storage trial. Physical enumeration, firmware startup,
-teardown quiescence and authenticated traffic remain open. This parallel
-work preserves step 5.
+tree with the UFS host and PHY disabled. The exact SysV init starts the observer in four guests, and
+the loader's ARM64 DT handler preserves the board layout and RAM bounds.
+The upstream-signed Debian regulatory database yields KR. A software-radio
+control completed WPA2-PSK/CCMP and bidirectional traffic in separate namespaces.
+Stock firmware accepted KR revision 0 despite a compiled KR/48 table entry.
+The actual brcmutil decoder does not represent a stock 6 GHz channel correctly.
+The FullMAC SysV RAM package now registers the complete checked brcmfmac
+module in QEMU and delivers the selected firmware, NVRAM and CLM to its host
+fixture. No wiphy appeared in these guests. Next host work is the g0q
+channel-list and firmware-handshake behavior of the integrated driver.
+Physical RC0 enumeration, firmware acceptance, station traffic, suspend and
+teardown remain open. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget

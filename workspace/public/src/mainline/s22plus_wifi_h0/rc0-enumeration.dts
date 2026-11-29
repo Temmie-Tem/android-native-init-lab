@@ -1,0 +1,79 @@
+// Offline RC0 enumeration study for the g0q transport-floor DT.
+/dts-v1/;
+/plugin/;
+
+&{/soc@0/rsc@17a00000/regulators-0} {
+	vdd-l6-l9-l10-supply = <&wifi_s12b>;
+
+	wifi_s12b: smps12 {
+		regulator-name = "wifi-lab-s12b";
+		regulator-min-microvolt = <1256000>;
+		regulator-max-microvolt = <1256000>;
+	};
+
+	wifi_l6b: ldo6 {
+		regulator-name = "wifi-lab-l6b";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		regulator-initial-mode = <3>;
+		regulator-allowed-modes = <1 3>;
+		regulator-allow-set-load;
+	};
+};
+
+&tlmm {
+	status = "okay";
+
+	wifi_lab_rc0: wifi-lab-rc0-state {
+		perst-pins {
+			pins = "gpio94";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+
+		clkreq-pins {
+			pins = "gpio95";
+			function = "pcie0_clkreqn";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+	};
+
+	wifi_lab_en: wifi-lab-enable-state {
+		pins = "gpio80";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+};
+
+&{/} {
+	wifi_lab_gate: wifi-lab-enable {
+		compatible = "regulator-fixed";
+		regulator-name = "lab-wlan-enable";
+		gpio = <&tlmm 80 0>;
+		enable-active-high;
+		startup-delay-us = <200000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&wifi_lab_en>;
+	};
+};
+
+&pcie0_phy {
+	vdda-phy-supply = <&vreg_l5b_0p88>;
+	vdda-pll-supply = <&wifi_l6b>;
+	status = "okay";
+};
+
+&pcieport0 {
+	compatible = "pciclass,0604";
+	/* The generic PCI slot driver consumes this logical WLAN enable. */
+	lab,wl-enable-supply = <&wifi_lab_gate>;
+};
+
+&pcie0 {
+	pinctrl-0 = <&wifi_lab_rc0>;
+	max-link-speed = <2>;
+	status = "okay";
+};
