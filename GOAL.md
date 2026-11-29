@@ -129,8 +129,10 @@ transfer on mainline remain open. The successor now packs retail board data with
 length token logged in both stock boots. The windowed PCI endpoint now consumes the actual DMA
 submission ring. Seven ARM64 guests distinguish the first reply, revision,
 38 CLM acknowledgements, country readback and missing MSI. The positive
-control bytes match the Samsung encoder. PM, selector loss and cold reprobe
-on this integrated path remain open.
+control bytes match the Samsung encoder. A rebind and the cold-resume branch
+restaged firmware and CLM after losing the selector. A missing file produced
+no radio CPU release. The next host question is the hot sleep/wake path,
+including notification timing and the shared mailbox route.
 See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port)
 and [board-data comparison](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#stock-nvram-framing-through-the-windowed-driver).
 

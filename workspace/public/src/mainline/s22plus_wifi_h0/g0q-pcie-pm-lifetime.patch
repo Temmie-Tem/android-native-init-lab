@@ -1,0 +1,54 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -2972,6 +2972,7 @@
+ fail_brcmf:
+ 	brcmf_free(&devinfo->pdev->dev);
+ fail_bus:
++	dev_set_drvdata(&pdev->dev, NULL);
+ 	kfree(bus->msgbuf);
+ 	kfree(bus);
+ fail:
+@@ -3015,11 +3016,6 @@
+ 	brcmf_detach(&pdev->dev);
+ 	brcmf_free(&pdev->dev);
+ 
+-	kfree(bus->bus_priv.pcie);
+-	kfree(bus->msgbuf->flowrings);
+-	kfree(bus->msgbuf);
+-	kfree(bus);
+-
+ 	brcmf_pcie_release_irq(devinfo);
+ 	brcmf_pcie_release_scratchbuffers(devinfo);
+ 	brcmf_pcie_release_ringbuffers(devinfo);
+@@ -3033,8 +3029,12 @@
+ 	if (devinfo->settings)
+ 		brcmf_release_module_param(devinfo->settings);
+ 
++	dev_set_drvdata(&pdev->dev, NULL);
++	kfree(bus->bus_priv.pcie);
++	kfree(bus->msgbuf->flowrings);
++	kfree(bus->msgbuf);
++	kfree(bus);
+ 	kfree(devinfo);
+-	dev_set_drvdata(&pdev->dev, NULL);
+ }
+ 
+ 
+@@ -3049,6 +3049,8 @@
+ 	brcmf_dbg(PCIE, "Enter\n");
+ 
+ 	bus = dev_get_drvdata(dev);
++	if (!bus)
++		return -ENODEV;
+ 	devinfo = bus->bus_priv.pcie->devinfo;
+ 
+ 	brcmf_pcie_fwcon_timer(devinfo, false);
+@@ -3083,6 +3085,8 @@
+ 	brcmf_dbg(PCIE, "Enter\n");
+ 
+ 	bus = dev_get_drvdata(dev);
++	if (!bus)
++		return -ENODEV;
+ 	devinfo = bus->bus_priv.pcie->devinfo;
+ 	brcmf_dbg(PCIE, "Enter, dev=%p, bus=%p\n", dev, bus);
+ 
