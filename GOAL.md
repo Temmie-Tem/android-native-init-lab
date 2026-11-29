@@ -245,7 +245,14 @@ Linux's system-wide freeze entry also returned success with a ring ACK
 and a deliberate noirq wake, and returned an error when the ACK was
 omitted. The exact stock route, real interrupt delivery, post-wake chip state and
 traffic after a board power transition still require separate evidence.
-The corrected original-session Carbon review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
+Two corrected adversarial replies arrived in the original Carbon session.
+Real WCC supplier registration selected the 213-code event table and the
+typed SAE callback on two guest attachments. With the provider absent at
+attach, the core returned −2 and a later module load left the PCI
+function unbound during observation. Host-managed WPA2 key installation
+and an alternate-BSSID hint completion remain open functional tests.
+
+On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
 association, traffic and power transitions all remain unproved. This
 parallel work preserves step 5.
