@@ -223,7 +223,13 @@ even if firmware reported the chip later. The corrected PCI handoff uses
 the recognized chip and revision before attach, selects 2,008 bytes and
 negotiates once. Two other-board/chip controls retained the generic path.
 
-Open host work includes cold re-probe and control/RX-post ring formatting.
+Two ARM64 guests verified 3,454 common-ring header records against the
+vendor encoder, including phase and epoch rollover and partial posting.
+The previous port sent zero phase/epoch bytes on those rings and still
+passed traffic with a permissive peer. Physical acceptance remains open.
+
+Open host work includes cold re-probe and restarting the transport after
+power loss.
 The corrected original-session Carbon review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
 association, traffic and power transitions all remain unproved. This
