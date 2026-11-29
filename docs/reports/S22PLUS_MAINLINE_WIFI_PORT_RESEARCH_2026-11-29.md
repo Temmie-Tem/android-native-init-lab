@@ -993,6 +993,52 @@ The mainline driver defaults to 100 kHz with the packaged DT. Four guest runs co
 
 The receipt in `followup/rc0-route-composition/verified.json` covers 26 completed two-kernel comparisons, nine authenticated downloads, nine GENI probe comparisons and six timing cases. Initial bench attempts exposed a virtual adapter that rejected the DMA-safe flag added by Linux i2c-dev and an unsupported 24 MHz virtual source clock. The corrected adapter handled the kernel's actual message flags. The retained header-only Wi-Fi image still has no route actor. No handset image was built or booted for this composition. The original Carbon session returned a quota error on turn 62 and supplied no review of these results.
 
+## In-band Wi-Fi interrupts on stock and the mainline station driver
+
+**The stock handset delivered Wi-Fi interrupts through the GICv3 ITS.** Four completed unprivileged D0 observations bracketed the same FYG8 boot. The PCI endpoint had the stock `pcieh` driver and one numeric entry in its `msi_irqs` directory. The shell could list that entry but could not read its mode. Looking up that exact IRQ in `/proc/interrupts` joined it to the `ITS-MSI` chip, an edge trigger and the exact `dhdpcie:0000:01:00.0` action. The sum across eight CPU columns went from **27,691 to 27,695** over a three-second interval. An earlier three-second pair was flat at 27,684. No traffic was generated for either measurement. The increase identifies activity on the Wi-Fi endpoint vector. Its source inside the radio and the payload of any firmware reply remain unmeasured. The separate stock WLAN_HOST_WAKE GPIO registration describes a different IRQ.
+
+One intermediate read exited early because the host had expanded a newline inside the Android awk program. Its raw failure is retained. A host fixture checked the corrected parser before a fresh bounded observation. The successful reads each had their own target and boot brackets. No other target received a command. Fifteen distinct retained stock log contents contained neither the exact PCI IRQ action nor the driver's formatted method line. The live observations supplied evidence those archives lacked.
+
+The shipped DHD module initializes `enable_msi` to one. Its single-vector request selects PCI MSI. A negative allocation result frees the vector and clears the method before IRQ registration. Execution of the stock ARM64 predicate with the boot log's BCM4389 and PCIe core revision 72 returned true. Revision 14 returned false, revision 15 returned true, and BCM4385 at revision 72 returned false. The stock method branch skips the mailbox cause read on MSI. For the other method, a zero cause takes the early exit. Samsung's corresponding source attributes the skipped read to firmware clearing the status. Neither the binary nor the IRQ counter measures when the running firmware clears it.
+
+### Interrupt translation before firmware handling
+
+The selected stock RC0 maps requester 0x100 to ITS DeviceID 0x5981 over a range of 0x20. Its separately named local MSI controller is disabled. The candidate mainline board uses the same first endpoint ID with a range of one and a requester mask of 0xff00. In the ARM64 test guest the PCI device sends requester 0x100. The following comparisons changed the Linux device-tree mapping on the virtual host. The physical Samsung controller's requester translation was outside the model. QEMU obtains the incoming ID from the transaction attributes. [QEMU 10.2.1 ITS implementation](https://github.com/qemu/qemu/blob/v10.2.1/hw/intc/arm_gicv3_its.c)
+
+| ARM64 guest condition | Observed delivery |
+| --- | --- |
+| Matching endpoint ID, including a changed root-port ID | 52 hard IRQs, 52 threaded callbacks, 38 CLM blocks |
+| Linux installed the endpoint translation for 0x5981, virtual endpoint sent 0x100 | The ITS received the write and rejected the unregistered sender. The driver registered MSI, received zero callbacks and timed out on its first query |
+| Matching mapping, silent endpoint | No endpoint write and zero callbacks |
+| Linux issued one software ITS INT for 0x5981 with one reply already pending | One hard IRQ and one threaded callback. Further commands timed out. The same control worked with endpoint MSI transmission suppressed |
+| MSI and a legacy pin offered, MSI domain absent | Linux used the legacy pin. When MSI allocation succeeded with a mismatched incoming ID, the driver stayed on MSI despite the pin |
+
+The software INT cases distinguish an installed ITS mapping from successful delivery by the endpoint. One fixture exceeded its finish-observer deadline. A follow-up kept observing through the final protocol error, released the registered resources and recorded the terminal marker. Neither the mapping mismatch on QEMU nor the software INT gives grounds to change the g0q board mapping.
+
+### A delivered vector can still lose a firmware reply
+
+The packaged brcmfmac driver reads the mailbox cause in both its hard and threaded interrupt handlers. With the same station module and a working MSI route, changing only when the virtual firmware cleared the cause gave two failures. Clearing before the first read lost the first reply. Clearing between the two reads also stopped initialization before a wiphy appeared. Both peers had queued the first command's response and issued one MSI.
+
+A private comparator let a zero-cause MSI wake the message-ring consumer on BCM4389 g0q. Inspecting the setup sequence found that the PCI state becomes UP before protocol attachment. The revised comparator enables that behavior only at bus preinit, after protocol attachment, and withdraws it at the existing completion-quiesce step before IRQ synchronization. The existing nonzero-cause and shared legacy-pin paths remain in use. The following tests ran the revised module with the same firmware, board data and userspace as the packaged baseline.
+
+| Virtual peer and driver input | Result |
+| --- | --- |
+| MSI cause cleared before the first read or between the two reads | Both cases completed all 38 CLM blocks, association to the modeled peer and 64 verified UDP round trips, with 29,216 payload bytes in each direction |
+| Ordinary persistent cause, or an extra empty vector followed by genuine ring completions | Both completed the same station test |
+| One MSI on the first query with no completion posted | The ITS received one write. Zero CLM blocks, no wiphy and zero UDP packets |
+| Shared legacy pin with a cleared cause | Zero CLM blocks and no wiphy |
+| Shared legacy pin with a pending cause and proper level reassertion | Both the packaged and revised drivers completed 64 UDP round trips |
+
+The first legacy-pin station fixture omitted level reassertion on unmask. It stalled after eight or ten firmware commands. Restoring that behavior allowed the unchanged packaged driver to complete. The peer supplies the firmware's ring responses in these tests. The physical BCM4389 supplied none of those responses to mainline. The positive station cases disconnected, unbound the driver, removed the wiphy and unloaded the modules. Deployment of the comparator remains open pending evidence of real cause timing and power-management behavior. A message-ring drain alone does not acknowledge a legacy mailbox power event.
+
+### Station service after a failed system suspend
+
+Ten more ARM64 boots exercised Linux system suspend with the full station driver. Each guest associated and verified 64 UDP exchanges before requesting `freeze`. The packaged driver and the comparator sent the legacy D3 mailbox request. The model answered in the advertised device-to-host mailbox word and sent a notification, or deliberately left the request unanswered. Both ordinary-status and zero-status notifications left the posted acknowledgement word unread. The kernel reported a D3 timeout and returned from system suspend with an error. The BCM4389 register table used here sets the legacy function-interrupt mask to zero. Kicking the data-ring consumer did not consume the separate mailbox word. These cases implement a legacy-word peer. They do not establish that the physical revision-7 firmware uses that channel.
+
+An immediate application retry failed. The station had disconnected during the suspend attempt. Repeating the scan and join restored association. The first rejoin fixture restarted its UDP payload serial at zero while its independent peer expected 64. The corrected second client sent serials 64 through 127, preserving the peer's checks. Three independent guests then recovered all 64 responses after the failed suspend, including the case with an unanswered power request. Each guest transferred 58,432 payload bytes in each direction across the two sessions and reached clean driver removal. Actual sleep residency, spontaneous reconnection, ring-based D3 acknowledgement in this packaged driver and physical radio power behavior remain open.
+
+The receipt in `followup/rc0-its-delivery/verified.json` binds 46 guest cases, the stock module branch checks, the corrected host builds, the compared archives and the physical D0 records. Carbon has not reviewed this unit. Its original conversation remains selected for the next review after the provider quota reset.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

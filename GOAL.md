@@ -207,6 +207,17 @@ inputs and withheld it on incompatible ones. Physical GENI mode, switch
 routing and NCM retrieval during Wi-Fi startup remain open. Carbon turn 62
 returned a quota error; the same-session review of this unit is pending.
 [Route and I²C adapter startup](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#bringing-up-the-usb-report-route-when-the-i²c-adapter-arrives-late).
+Stock D0 now joins the bound Wi-Fi PCI function to its single IRQ vector and the
+exact DHD action on ITS-MSI. Its eight-CPU count increased by four over three
+seconds. The shipped driver skips the mailbox cause read on MSI. In ARM64
+guests, clearing that cause before either packaged driver read stopped startup.
+A private g0q comparator handled both timings and completed 64 UDP round trips
+in each case. One empty vector with no posted reply produced no wiphy.
+The full station driver failed system suspend even when a peer placed a D3
+acknowledgement in the legacy mailbox word. Three guests rejoined and
+completed another 64 UDP exchanges after that failure. The physical mainline
+IRQ route, real firmware cause timing and D3 ring handling remain open. [Stock IRQ and driver comparisons](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#in-band-wi-fi-interrupts-on-stock-and-the-mainline-station-driver).
+
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
