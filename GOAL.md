@@ -216,8 +216,15 @@ datagrams. The prior bus-up callback could wake the netdevice with a flow
 still blocked. The corrected g0q port preserves both flow and firmware
 holds, and a bus-only stop still wakes. The transitions ran in QEMU.
 
-Open host work includes cold re-probe and control/RX-post ring formatting. The corrected original-session Carbon
-review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
+The earlier message-buffer guests supplied the chip number before attach.
+The real PCI probe read an unset bus identity field. Six ARM64 guests showed
+the previous g0q port chose 1,518 bytes and skipped TX phase negotiation
+even if firmware reported the chip later. The corrected PCI handoff uses
+the recognized chip and revision before attach, selects 2,008 bytes and
+negotiates once. Two other-board/chip controls retained the generic path.
+
+Open host work includes cold re-probe and control/RX-post ring formatting.
+The corrected original-session Carbon review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
 association, traffic and power transitions all remain unproved. This
 parallel work preserves step 5.

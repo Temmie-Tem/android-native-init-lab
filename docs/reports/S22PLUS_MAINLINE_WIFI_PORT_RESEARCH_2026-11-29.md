@@ -427,6 +427,23 @@ A separate fixture attached two driver flow queues to the same live station netd
 
 The first traffic fixture used the default socket send buffer and stalled before reaching the target backlog. A later batch on the shared traffic priority produced an extra queued frame at one threshold. The final runs reserved sufficient guest socket buffer, selected a dedicated socket priority and confirmed delivery on that flow before applying the hold. The replayed uninstrumented driver and both verified Debian bundles are under `followup/flow-wake/`. The comparison data, executable checks and digests are under `followup/flow-water/`, `followup/verify-flow-wake.py` and `followup/flow-wake-verified.json`.
 
+## Chip identity before message-buffer attachment
+
+The preceding FullMAC guests supplied the board name and bus chip number before message-buffer attachment. Following the ordinary PCI probe uncovered a missing handoff. The chip-recognition code had already decoded the chip number and revision into the chip object. PCI probe copied a different, zero-initialized field into the bus. Its only use in the previous source was this read. The message-buffer code chose its coherent input buffer and TX phase initialization from that zero before the later firmware revision query could update the bus.
+
+Six ARM64 guests exercised the real PCI probe from chip identification through module settings, board lookup and wiphy allocation. The chip-register result and PCIe core were modeled. An unbound QEMU PCI test function supplied the Linux device and DMA API; the driver was handed the BCM4389 table entry. The fixture stopped the hardware probe before OTP and firmware download, installed modeled rings, then ran the normal protocol dispatcher, preinit commands and post-preinit phase hook. The g0q board name came from the device-tree root. The experiment exercised the software handoff without enumerating a Broadcom chip.
+
+| Probe and firmware-revision case | Coherent command buffer | TX phase negotiation |
+| --- | --- | --- |
+| Prior g0q port, successful revision read | 1,518 bytes both before and after the read. The bus learned the chip number late. | Zero requests, default format. |
+| Prior g0q port, unavailable revision | 1,518 bytes. The bus still had no chip number. | Zero requests, default format. |
+| Corrected g0q port, successful or unavailable revision | 2,008 bytes from attachment in both guests. The recognized chip and revision were already present on the bus. | One request, nibble format after modeled success. |
+| Other board with the same chip, or g0q board with another chip | 1,518 bytes in both controls. | Zero requests, default format. |
+
+All six guests returned success from preinit and the phase hook, which illustrates why those return codes alone missed the defect. The g0q PCI port now publishes the recognized chip and revision before allocating the core driver. The existing PCI completion-mode selector uses the same board/chip predicate. The earlier command-ring tests still describe behavior after selection. This test identifies which behavior the actual probe ordering selects. It does not establish physical attachment or firmware acceptance.
+
+The final guest uses asynchronous modeled completions and a packed virtual DTB for the comparison board. The initial synchronous-completion fixture did not reach its end marker, and the original padded QEMU DTB produced no userspace result for that control. The latest replayed uninstrumented source overlay and two Debian RAM bundles are under `followup/probe-identity/`. The verifier and receipt are `followup/verify-probe-identity.py` and `followup/probe-identity-verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
