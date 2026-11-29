@@ -213,10 +213,17 @@ seconds. The shipped driver skips the mailbox cause read on MSI. In ARM64
 guests, clearing that cause before either packaged driver read stopped startup.
 A private g0q comparator handled both timings and completed 64 UDP round trips
 in each case. One empty vector with no posted reply produced no wiphy.
-The full station driver failed system suspend even when a peer placed a D3
-acknowledgement in the legacy mailbox word. Three guests rejoined and
-completed another 64 UDP exchanges after that failure. The physical mainline
-IRQ route, real firmware cause timing and D3 ring handling remain open. [Stock IRQ and driver comparisons](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#in-band-wi-fi-interrupts-on-stock-and-the-mainline-station-driver).
+The previous station package timed out even with a D3 acknowledgement in the
+legacy word. The private successor selects the ring or word route from the
+shared firmware header. The exact rebuilt modules completed two Linux system
+suspend/hot-return cycles in four guest configurations and retained service
+across 192 checked UDP round trips per guest. A continuing WPA2 supplicant
+reconnected, reauthorized and exchanged fresh traffic over each modeled route
+when the virtual AP stayed available. A QEMU-only module supplied the wake.
+On stock the separate GPIO 185 host-wake interrupt and the PCI MSI counter
+both advanced. The mainline driver has yet to consume the board wake IRQ.
+Physical mainline enumeration, sleep residency, wake source, firmware cause
+timing and RF service remain open. [Stock IRQ](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#in-band-wi-fi-interrupts-on-stock-and-the-mainline-station-driver) and [sleep and reconnection evidence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#negotiated-sleep-authenticated-reconnection-and-the-handset-wake-line).
 
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
