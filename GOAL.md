@@ -163,7 +163,16 @@ both IDs together within each sample. Fresh stock D0 identified the endpoint
 driver but could not read PCI configuration as the Android shell. An optional
 H0 report image distinguishes a set or clear advertised FLR bit from missing
 access. Its synchronous read can delay the report. The retained header-only
-image remains the first physical discriminator.
+image remains the first physical discriminator. The host collection and recovery path for
+that image is still open. Its Debian PID 1 and 30 USB/PHY/I²C device-tree
+nodes match the retained ML069 setup, but its startup omits the old route
+and timed-return actor. The unchanged historical USB decoder rejected the
+new gadget in four offline captures. On the selected stock Android link the
+host measured 5000 Mbps; the historical mainline USB2 path was empty.
+Independent Linux gadget and collector guests retrieved the same sealed
+file after a virtual USB disconnect and reimport. SSH was unreachable
+across the isolated virtio underlay alone. A virtual empty PCI port and
+a populated one both returned reports with their respective observations.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
