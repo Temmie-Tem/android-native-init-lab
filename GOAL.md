@@ -155,10 +155,25 @@ counts matched. The two stock boots selected per-ring SEQNUM. Its ARM64
 model accepts modulo-253 wraps and bounds the final poll; hardware timing
 and non-EDL operation remain unmeasured.
 
-Next host work includes country readback and inventory refresh after a
-temporary failure, and integrating the negotiated completion mode. Physical
-RC0 enumeration, firmware replies, association, traffic, suspend and
-teardown under mainline remain open. This parallel work preserves step 5.
+Both stock boots found the CLM blob. The shipped country customizer then
+preserves the requested KR/0 revision; its KR/48 table applies on the other
+branch. The private port verifies the full country tuple around inventory.
+After a refresh failure, the first ordinary primary station open recovered
+the observation at KR without changing country. The 2.4/5 GHz controls
+remained available and the actual driver rules still disabled 6 GHz.
+
+The final H0 port implements negotiated SEQNUM processing for all three
+completion rings. Two guest runs returned 520 Ethernet payloads intact,
+including 130 full-MTU payloads, through real Linux netdevices and brcmfmac
+with a software peer. Two stock runtime resumes ended 22.831 and 23.436 ms
+after entry, following endpoint reset release and a Gen2 ×1 link. Linux
+system-PM function tests cover modeled mailbox replies and worker lifetime.
+
+Open host work includes IP traffic through the FullMAC peer, firmware
+association-event and BSS-record compatibility, the external CLM evidence
+on fresh attachment, and the TX posting format at wrap. Physical RC0
+enumeration, mainline firmware startup, AP association, traffic and power
+transitions on g0q remain unproved. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
