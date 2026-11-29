@@ -149,6 +149,15 @@ All-ones and device-not-found controls needed a fresh virtual rescan.
 Stock records give valid ID timings but do not identify an RRS response.
 [Late enumeration and the sealed report](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-endpoint-appear-after-all-three-samples).
 
+An independent USB collector now retrieves a second same-boot file when the
+virtual endpoint registers after the early samples. One run had three misses,
+then an add at 37.857 s and matching live headers. The collector also received
+explicit timeout and wrong-driver outcomes. The board's physical result stays
+open. Two stock endpoint subsystem-control words show reset status clear;
+the stock driver also has a branch for an already-active reset that the
+packaged station driver does not take before requesting reset.
+[Late USB receipt and stock reset diagnostic](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#retrieving-late-pci-registration-over-usb).
+
 The packaged station driver
 now performs cold core discovery on a modeled PCIe endpoint. It read all 21
 RAM banks recorded by stock, and both authenticated H0 configurations carried
