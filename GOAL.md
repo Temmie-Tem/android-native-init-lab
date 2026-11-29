@@ -149,6 +149,14 @@ it. The station package consumed all nine modeled time/address pairs.
 The latest BCM4389 station module updates and reads back only the ASPM bits
 of PCIe Link Control around function reset. The prior driver could reach
 UDP while that configuration write was rejected by the virtual endpoint.
+On turn 49 in the original Carbon session, the reviewer withdrew overall
+closure and proposed testing all three MAC resets. The packaged two-reset,
+all-three and no-direct-MAC-reset comparators all reached the same radio
+clock dependency. Stock took the FLR-capable branch in nine successful
+startup sequences. After seeing those results on turn 50 in the same
+session, Carbon withdrew its all-three reset recommendation and its
+nonstandard-FLR objection. The next physical discriminator is a retrieved
+sealed report with fresh RC0 bridge and endpoint configuration headers.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
