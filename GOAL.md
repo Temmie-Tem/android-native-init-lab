@@ -184,10 +184,20 @@ firmware event buffers, the event worker and cfg80211 returned either an
 empty result or the expected 5180 MHz AP. An independent Samsung-header
 decoder checked 15 starts and five timeout aborts across v1/v2/v3 models.
 
-Open host work includes matching results to successive scan requests,
-association notifications and link authorization, TCP transfer and queue
-behavior, external CLM on fresh attachment, and the TX posting format at
-wrap. Physical RC0
+The successor correlates primary station scan events with the issued wire
+ID and local timeout work with a separate generation. Twelve ordinary
+guest scans covered timeout, delayed old results, a matching firmware abort
+and byte rollover. On a modeled open AP, eight Debian connect requests
+matched Samsung's fixed-BSSID, channel-only, hinted or wildcard v1 command
+bytes. Positive cases reported a connected link and carrier. Both kinds of
+rejection left carrier down. The normal ARM64 source overlay now replays
+and rebuilds against the retained donor tree.
+
+Open host work includes protected station connection and authorization
+through the full event path, traffic on that associated interface, TCP and
+queue behavior, external CLM on fresh attachment, and the TX posting format
+at wrap. The corrected Carbon join review awaits the original session's
+quota reset. Physical RC0
 enumeration, mainline firmware startup, AP association, traffic and power
 transitions on g0q remain unproved. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
