@@ -118,7 +118,15 @@ runs are proposed only when the operator asks for them.
 
 ## Open questions carried forward
 
-**Wi-Fi research remains open (2026-11-29).** The exact stock FYG8 board
+**Wi-Fi research remains open (2026-11-29).** The current experimental
+brcmfmac firmware path assumes a linear TCM mapping that the stock PCI
+resource cannot provide. Both boot records assign a 4 MiB TCM aperture.
+The reported chip RAM spans two window positions. Stock records show the
+upper selector in use. Keep the linear build host-only. The next port
+requirement is bounded, synchronized window handling through normal firmware
+startup and runtime accesses, including error and resume behavior.
+
+The exact stock FYG8 board
 uses BCM4389C1 on RC0 at Gen2 ×1. Two stock boot archives show a first
 enumeration, power off, then a second link followed by FLR and firmware
 startup. After ARM release the chip published its shared pointer in
