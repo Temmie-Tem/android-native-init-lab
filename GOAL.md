@@ -241,7 +241,9 @@ registration succeeded and the first firmware query timed out. A separate
 guest-only mailbox prototype completed two consecutive hot resumes with
 the modeled ring route and retained command order. A deliberately late
 D3 acknowledgement arrived after the timeout and changed the old flag.
-The exact stock route, real interrupt delivery, post-wake chip state and
+Linux's system-wide freeze entry also returned success with a ring ACK
+and a deliberate noirq wake, and returned an error when the ACK was
+omitted. The exact stock route, real interrupt delivery, post-wake chip state and
 traffic after a board power transition still require separate evidence.
 The corrected original-session Carbon review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
