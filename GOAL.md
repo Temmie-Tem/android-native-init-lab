@@ -118,7 +118,17 @@ runs are proposed only when the operator asks for them.
 
 ## Open questions carried forward
 
-**Wi-Fi research remains open (2026-11-30).** The packaged station driver
+**Wi-Fi research remains open (2026-11-30).** Original-session Carbon turn
+63 challenged the evidence and prioritized the combined RC0 report image.
+A 101-member H0-only successor now starts its own timer, producer, NCM
+service and bounded route discovery. Its unchanged base delivered sealed
+reports with an immediate and a delayed virtual controller. Refused
+readiness withheld the workload. The correction request on turn 64
+returned a provider quota error. The first physical discriminator remains
+the exact RC0 bridge and endpoint headers on a new mainline Wi-Fi boot.
+[Combined report image and same-session countercheck](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#integrated-report-archive-and-the-original-carbon-review).
+
+The packaged station driver
 now performs cold core discovery on a modeled PCIe endpoint. It read all 21
 RAM banks recorded by stock, and both authenticated H0 configurations carried
 64 checked UDP round trips before and after group rekey. The handset's
@@ -210,8 +220,8 @@ FIFO/SE-DMA branch. Exact-build stock D0 independently saw 988 additional
 direct controller interrupts. The present Wi-Fi kernel completed USB report
 retrieval through a register-level FIFO peer in two guest configurations.
 Its handset switch route, NCM retrieval and RC0 enumeration remain open.
-[Physical route captures and FIFO controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-i²c-mode-carried-the-earlier-handset-route). Carbon turn 62
-returned a quota error; the same-session review of this unit is pending.
+[Physical route captures and FIFO controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-i²c-mode-carried-the-earlier-handset-route). Carbon reviewed this unit
+on turn 63 of the original conversation after the turn-62 quota reset.
 [Route and I²C adapter startup](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#bringing-up-the-usb-report-route-when-the-i²c-adapter-arrives-late).
 The retained report archive's static `/dev/null` masked a missing devtmpfs
 mount. In a SysV guest the adapter was present in sysfs but its character
