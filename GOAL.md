@@ -158,7 +158,13 @@ The enumeration RAM package now arms a passive two-line GPIO observer before
 loading QMP. In ARM64 guests the host returned success with either the enable
 supply or the reset descriptor absent. The observer retained output requests
 and exposed when its buffer filled. Initial line level at bootloader handoff
-and the physical RC0 link remain unmeasured.
+and the physical RC0 link remain unmeasured. Both stock PCI scans advertise
+D3cold PME and log registration of a separate WLAN host-wake IRQ. A linked
+DesignWare suspend test kept WLAN enable high for an active link with a
+wake-enabled D3hot endpoint supporting D3cold PME; the same virtual endpoint
+lost enable when the host reported link down. The live stock wake setting and
+the signal used to wake a suspended handset remain unknown.
+[Root-port wake decisions](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#root-port-power-retention-and-stock-wake-evidence).
 [Power sequencing and observer controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#radio-enable-and-reset-before-enumeration).
 
 The exact stock FYG8 board

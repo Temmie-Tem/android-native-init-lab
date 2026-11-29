@@ -712,6 +712,23 @@ The [passive GPIO observer](../../workspace/public/src/mainline/s22plus_wifi_h0/
 
 The verification receipt is `followup/rc0-gpio-observe/verified.json`. It includes the eight host-sequencing guests, six provider-handoff guests, and eleven observer guests. The rebuilt module matches the one in `followup/rc0-gpio-observe/enumeration/ram.gz` byte for byte. That RAM archive adds only the passive module and changes only the observer stage from the earlier enumeration archive. No handset image or device run was produced in this round.
 
+## Root-port power retention and stock wake evidence
+
+Eight more ARM64 guests ran the linked DesignWare system-suspend function and the PCI core's bus walk. A real guest PCI bus scanned a model function with a configurable PM capability. The test used PCI core calls to set D0 or D3hot, enable the function or bind a driver, and select wake policy. The model supplied link state, PM turn-off and link-stop callbacks. The suspend function called the Qualcomm deinit sequence from the preceding study. Its GPIO and PHY observations distinguish three results even though every suspend call returned zero.
+
+| Guest at suspend entry | WLAN enable after callback | PERST and PHY |
+| --- | --- | --- |
+| Unbound, disabled function in D0 with active link | Low | Reset asserted, PHY off |
+| Enabled D0 function, or bound but disabled D0 function, with active link | High | Reset released, PHY on |
+| Enabled D3hot function with wake disabled and active link | Low | Reset asserted, PHY off |
+| Enabled D3hot function with wake enabled, D3cold PME supported and active link | High | Reset asserted, PHY off |
+| Same wake request with D3cold PME absent and active link | High | Reset released, PHY on |
+| Same wake request with D3cold PME supported but link reported down | Low | Reset asserted, PHY off |
+
+For the link-down case, a separate bus walk found the wake-enabled function eligible for power retention. The real suspend entry took the earlier link-down branch, sent zero PM turn-off requests and powered the slot down. In a different guest the host sent the request but the model kept LTSSM in L0. The L2-entry wait logged a timeout and the host still asserted reset and removed slot power. These observations concern the root-port callback. They do not measure a full system sleep transaction or wake delivery.
+
+The two stock PCI enumeration archives show PME support from D0, D3hot and D3cold at RC0's root port. The endpoint additionally advertised D1 and D2. Both stock kernel sections independently log a successful WLAN_HOST_WAKE GPIO request followed by the DHD out-of-band IRQ registration message with flags 4. Those facts leave open which signal actually woke a handset. A fresh, unprivileged D0 sampled the exact stock S22+ on one boot; its shell could not read the four selected PM attributes on either PCI function, including runtime status and wake policy. No other target received a command. The original guest logs, PCI and OOB archive parsers, and D0 receipt are in `followup/rc0-pm-policy/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
