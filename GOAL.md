@@ -174,6 +174,20 @@ Independent Linux gadget and collector guests retrieved the same sealed
 file after a virtual USB disconnect and reimport. SSH was unreachable
 across the isolated virtio underlay alone. A virtual empty PCI port and
 a populated one both returned reports with their respective observations.
+The timer and supply startup now have separate H0 evidence. Four guest
+boots recorded the original timer notice near 555 s. A blocked PCI read
+did not delay it. A stopped timer task that resumed well before 555 s
+could still miss the window. The absolute-time comparator is VM only.
+An authenticated report was also retrieved after deliberately losing the
+timer child. On the virtual GPIO controller the built-in WLAN regulator
+owned its line low before the userspace observer started. With a delayed
+supplier, the real PCI power-control framework voted the line high after
+binding. Removing the supply phandle let the mock host bind with the line
+still low. The original board readiness checks passed with a virtual NVMEM
+provider and the kernel's real reboot-mode class, without any cell data
+access. Physical GPIO 80, QMP lock, RC0 enumeration and return under the
+Wi-Fi image remain open.
+[Timer, readiness and power sequencing](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#timing-of-the-return-actor-the-report-and-the-wlan-supply).
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
