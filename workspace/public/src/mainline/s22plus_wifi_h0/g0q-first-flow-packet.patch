@@ -1,0 +1,27 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -830,6 +830,10 @@
+ 	memcpy(create->sa, eh->h_source, ETH_ALEN);
+ 	memcpy(create->da, eh->h_dest, ETH_ALEN);
+ 
++	/* The create completion may run immediately after the worker submits.
++	 * Queue the first packet before making the new flow visible to it.
++	 */
++	brcmf_flowring_enqueue(msgbuf->flow, flowid, skb);
+ 	spin_lock_irqsave(&msgbuf->flowring_work_lock, flags);
+ 	list_add_tail(&create->queue, &msgbuf->work_queue);
+ 	spin_unlock_irqrestore(&msgbuf->flowring_work_lock, flags);
+@@ -1042,12 +1046,7 @@
+ 	flowid = brcmf_flowring_lookup(flow, eh->h_dest, skb->priority, ifidx);
+ 	if (flowid == BRCMF_FLOWRING_INVALID_ID) {
+ 		flowid = brcmf_msgbuf_flowring_create(msgbuf, ifidx, skb);
+-		if (flowid == BRCMF_FLOWRING_INVALID_ID) {
+-			return -ENOMEM;
+-		} else {
+-			brcmf_flowring_enqueue(flow, flowid, skb);
+-			return 0;
+-		}
++		return flowid == BRCMF_FLOWRING_INVALID_ID ? -ENOMEM : 0;
+ 	}
+ 	queue_count = brcmf_flowring_enqueue(flow, flowid, skb);
+ 	force = ((queue_count % BRCMF_MSGBUF_TRICKLE_TXWORKER_THRS) == 0);

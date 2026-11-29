@@ -133,10 +133,12 @@ control bytes match the Samsung encoder. A rebind and the cold-resume branch
 restaged firmware and CLM after losing the selector. A missing file produced
 no radio CPU release. Hot-PM comparisons found ordinary response, event
 and data-buffer reposts after D3. A test candidate deferred them until wake
-and delivered 80 matched Ethernet frames to a guest socket. Station TX
-flow creation, outstanding DMA and TX completion during sleep are open.
-The packaged port still carries only the verified cold-lifetime correction
-beyond the window and board-data changes.
+and delivered 80 matched Ethernet frames to a guest socket. An integrated TX peer now checks station
+flow creation, frame bytes, ring wraps and completion handling. A private
+PM candidate refused sleep with 16 accepted packets even before the first
+DMA posting. The packaged port also queues the first packet before the flow
+worker is published. Complete cfg80211 station registration and ordinary
+network operation on this same windowed endpoint remain open.
 See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port)
 and [board-data comparison](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#stock-nvram-framing-through-the-windowed-driver).
 
