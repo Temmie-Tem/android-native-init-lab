@@ -154,6 +154,13 @@ authentication path and runtime enable failure after a positive probe remain ope
 See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port)
 and [board-data comparison](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#stock-nvram-framing-through-the-windowed-driver).
 
+The enumeration RAM package now arms a passive two-line GPIO observer before
+loading QMP. In ARM64 guests the host returned success with either the enable
+supply or the reset descriptor absent. The observer retained output requests
+and exposed when its buffer filled. Initial line level at bootloader handoff
+and the physical RC0 link remain unmeasured.
+[Power sequencing and observer controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#radio-enable-and-reset-before-enumeration).
+
 The exact stock FYG8 board
 uses BCM4389C1 on RC0 at Gen2 ×1. Two stock boot archives show a first
 enumeration, power off, then a second link followed by FLR and firmware
