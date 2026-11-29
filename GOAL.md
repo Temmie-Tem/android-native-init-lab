@@ -137,8 +137,13 @@ and delivered 80 matched Ethernet frames to a guest socket. An integrated TX pee
 flow creation, frame bytes, ring wraps and completion handling. A private
 PM candidate refused sleep with 16 accepted packets even before the first
 DMA posting. The packaged port also queues the first packet before the flow
-worker is published. Complete cfg80211 station registration and ordinary
-network operation on this same windowed endpoint remain open.
+worker is published. The normal PCI probe and asynchronous setup now register a
+managed wlan0 on the windowed model. Debian iw completed a scan and open
+association. Two endpoint configurations each carried one ARP exchange and
+64 checked UDP round trips. Controls distinguished a missing reply, a wrong
+reply with a valid checksum, and a checksum error. Protected association on
+this same PCI path and physical mainline operation remain open.
+[Managed station and socket evidence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#managed-station-and-ipv4-over-the-windowed-pci-endpoint).
 See the [TCM window results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#windowed-access-in-the-cumulative-port)
 and [board-data comparison](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#stock-nvram-framing-through-the-windowed-driver).
 
