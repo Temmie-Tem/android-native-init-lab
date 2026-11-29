@@ -278,7 +278,11 @@ readiness reports preceded reset release and link initialization. Twelve
 reported one additional status read and one passed on the first read.
 The linked GCC pipe-clock gate skips its halt check. A host scan can also
 succeed with an empty PCI root. Physical rail state, PCS readiness and
-endpoint enumeration on mainline remain unmeasured.
+endpoint enumeration on mainline remain unmeasured. A corrected offline
+SysV observer requires four bytes from each expected PCI header. The prior
+decoder accepted a three-byte root header in a guest. The g0q configuration
+window selected CFG0 for the immediate downstream bus in the ARM64 model.
+Endpoint BAR assignment remains a separate checkpoint after identification.
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
