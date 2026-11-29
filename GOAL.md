@@ -141,6 +141,13 @@ addresses when the domains were fixed. A virtual bridge that kept bus 5
 instead still exposed the Broadcom ID, and the report returned
 `other_topology`. The original board selector rejected the modeled driver.
 [PCI domain and secondary bus](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-rc0-address-depend-on-probe-order).
+On a virtual RRS-capable root, the early report sealed before Linux finished
+retrying the endpoint ID. An independent collector downloaded three misses;
+the kernel later registered the endpoint and both live headers matched.
+A second authenticated download still contained the original three misses.
+All-ones and device-not-found controls needed a fresh virtual rescan.
+Stock records give valid ID timings but do not identify an RRS response.
+[Late enumeration and the sealed report](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-endpoint-appear-after-all-three-samples).
 
 The packaged station driver
 now performs cold core discovery on a modeled PCIe endpoint. It read all 21
