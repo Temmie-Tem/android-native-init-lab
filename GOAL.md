@@ -249,8 +249,10 @@ Two corrected adversarial replies arrived in the original Carbon session.
 Real WCC supplier registration selected the 213-code event table and the
 typed SAE callback on two guest attachments. With the provider absent at
 attach, the core returned −2 and a later module load left the PCI
-function unbound during observation. Host-managed WPA2 key installation
-and an alternate-BSSID hint completion remain open functional tests.
+function unbound during observation. Six two-AP guest joins now distinguish
+a fixed address from a hint. Naming A as a hint yielded B in both the
+kernel event and iw, while fixing A yielded A. The modeled peer made the
+selection. Host-managed WPA2 key installation remains an open functional test.
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
