@@ -454,6 +454,22 @@ The guest deliberately cancelled its first entire RX reservation, then posted th
 
 The uninstrumented driver, rebuilt section comparison, ARM64 vendor reference, four guest logs and two Debian bundles are under `followup/common-submit/`. The machine comparison is `followup/verify-common-submit.py`, with hashes and per-ring counts in `followup/common-submit-verified.json`.
 
+## PCI cold re-probe and the asynchronous firmware result
+
+A userspace PCI endpoint behind a virtual root port exposed Broadcom 14e4:4441 with class 028000. The real guest PCI core bound the instrumented driver through its normal ID table. Changing only the class to 020000 left the function enumerated and unbound. The QEMU endpoint exposes an inert memory BAR. It uses a local Unix socket and no physical PCI device. [QEMU vfio-user device documentation](https://www.qemu.org/docs/master/system/devices/vfio-user.html)
+
+The Linux system-PM resume callback read a zero interrupt-mask register from that BAR and took the cold branch. It retired the previous chip and driver state, invoked PCI probe with a null ID argument and matched the table again. The normal firmware resolver loaded the packaged FYG8 assets by name. A test gate separated the firmware callback's completion from the return of resume, so a zero resume result could be checked independently of readiness.
+
+| Guest | Subsequent observations |
+| --- | --- |
+| All files present, two successive cold callbacks | Three generations loaded 1,687,508 firmware bytes, 16,600 packed NVRAM bytes and 52,292 CLM bytes. Every generation started both common rings at phase 0x80 and epoch 1, observed 38 CLM acknowledgements, and issued one TX phase negotiation. DMA mapping and allocation counts balanced at every retirement. |
+| Required firmware removed after first attachment | Resume returned zero. The asynchronous lookup then reported −2. The normal firmware-error branch unbound the driver, cleared its device data and never initialized the second protocol instance. |
+| Only external CLM removed after first attachment | Resume returned zero and the second protocol initialized. The firmware callback received zero CLM bytes and the second generation recorded zero CLM acknowledgements. |
+
+The firmware filenames, PCI matching, BAR access, callback scheduling, protocol assembly and resource release ran in the guest. The chip-recognition result, mailbox peer and chip register reset were modeled. The guest invoked the real resume callback directly and did not suspend a physical system. The gate proves that callback success can follow a successful return or that an error can happen after it. It supplies no natural timing distribution. A positive session deliberately unbound through the driver core at the end. The first observer treated the last completed generation as ready after unbind. The final readout also checks live driver data and reports ready zero after retirement.
+
+The fixture, source inputs and serial records are under `followup/cold-pci/`. The verifier and receipt are `followup/verify-cold-pci.py` and `followup/cold-pci-verified.json`. Physical electrical restart, firmware execution and renewed traffic after a board power loss remain open.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

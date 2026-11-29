@@ -228,8 +228,14 @@ vendor encoder, including phase and epoch rollover and partial posting.
 The previous port sent zero phase/epoch bytes on those rings and still
 passed traffic with a permissive peer. Physical acceptance remains open.
 
-Open host work includes cold re-probe and restarting the transport after
-power loss.
+The PCI core bound a virtual function with the stock vendor, device and
+class. Two cold resume callbacks re-matched the PCI ID and loaded the
+files anew. Removing required firmware before a cold callback still let
+resume return zero, followed by a firmware error and driver unbind.
+Removing only CLM allowed protocol initialization with zero CLM transfers.
+
+Guest interrupt delivery and mailbox routing on the selected stock shared
+interface remain open, along with physical restart and renewed traffic.
 The corrected original-session Carbon review awaits quota reset. On physical mainline g0q, RC0 enumeration, DMA
 and interrupts, firmware startup, regulatory state after external CLM, AP
 association, traffic and power transitions all remain unproved. This
