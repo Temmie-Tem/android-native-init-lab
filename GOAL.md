@@ -221,7 +221,16 @@ across 192 checked UDP round trips per guest. A continuing WPA2 supplicant
 reconnected, reauthorized and exchanged fresh traffic over each modeled route
 when the virtual AP stayed available. A QEMU-only module supplied the wake.
 On stock the separate GPIO 185 host-wake interrupt and the PCI MSI counter
-both advanced. The mainline driver has yet to consume the board wake IRQ.
+both advanced. The H0 station driver now claims GPIO 185 separately from PCI
+MSI or INTx. An independent peripheral alarm returned the suspended guest
+with wake enabled. The disabled-policy control needed a reference IRQ.
+On both modeled D3 routes the same WPA2 supplicant reconnected and checked
+64 fresh UDP replies. A level already asserted at suspend entry caused an
+early return. The board overlay preserves INTA and selects pull-down/2 mA.
+Linux resolved the board route to PDC 112 and GIC INTID 659. The live guest
+delivery used a lower GIC input, and the wake assertion came from a virtual
+RTC. Real radio wake and wake-filter programming remain unmeasured.
+[Driver, board overlay and wake controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#delivering-board-host-wake-through-a-bound-pci-station).
 Physical mainline enumeration, sleep residency, wake source, firmware cause
 timing and RF service remain open. [Stock IRQ](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#in-band-wi-fi-interrupts-on-stock-and-the-mainline-station-driver) and [sleep and reconnection evidence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#negotiated-sleep-authenticated-reconnection-and-the-handset-wake-line).
 

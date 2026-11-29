@@ -1,0 +1,178 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -7,6 +7,8 @@
+ #include <linux/module.h>
+ #include <linux/firmware.h>
+ #include <linux/pci.h>
++#include <linux/gpio/consumer.h>
++#include <linux/pm_wakeirq.h>
+ #include <linux/vmalloc.h>
+ #include <linux/delay.h>
+ #include <linux/interrupt.h>
+@@ -381,6 +383,11 @@
+ 	wait_queue_head_t mbdata_resp_wait;
+ 	bool mbdata_completed;
+ 	bool irq_allocated;
++	struct gpio_desc *host_wake_pin;
++	int host_wake_irq;
++	atomic_t host_wake_armed;
++	bool host_wake_registered;
++	bool host_wake_added_capability;
+ 	bool g0q_msi_msgbuf_ready;
+ 	bool wowl_enabled;
+ 	u8 dma_idx_sz;
+@@ -2909,6 +2916,90 @@
+ /* Forward declaration for pci_match_id() call */
+ static const struct pci_device_id brcmf_pcie_devid_table[];
+ 
++static bool brcmf_pcie_mask_host_wake(struct brcmf_pciedev_info *info)
++{
++	if (!atomic_xchg(&info->host_wake_armed, 0))
++		return false;
++	disable_irq_nosync(info->host_wake_irq);
++	return true;
++}
++
++static irqreturn_t brcmf_pcie_host_wake(int irq, void *arg)
++{
++	struct brcmf_pciedev_info *info = arg;
++
++	if (brcmf_pcie_mask_host_wake(info))
++		pm_wakeup_hard_event(&info->pdev->dev);
++	return IRQ_HANDLED;
++}
++
++static void brcmf_pcie_remove_host_wake(struct brcmf_pciedev_info *info)
++{
++	struct device *dev = &info->pdev->dev;
++
++	if (info->host_wake_registered) {
++		brcmf_pcie_mask_host_wake(info);
++		dev_pm_clear_wake_irq(dev);
++		free_irq(info->host_wake_irq, info);
++		info->host_wake_registered = false;
++	}
++	if (info->host_wake_added_capability) {
++		device_init_wakeup(dev, false);
++		info->host_wake_added_capability = false;
++	}
++	if (info->host_wake_pin) {
++		gpiod_put(info->host_wake_pin);
++		info->host_wake_pin = NULL;
++	}
++}
++
++static int brcmf_pcie_add_host_wake(struct brcmf_pciedev_info *info)
++{
++	struct device *dev = &info->pdev->dev;
++	struct gpio_desc *pin;
++	int irq, ret;
++
++	if (!IS_ENABLED(CONFIG_PM_SLEEP) || !brcmf_pcie_is_g0q(info) ||
++	    !of_device_is_compatible(dev->of_node, "pci14e4,4441") ||
++	    !of_property_read_bool(dev->of_node, "wakeup-source"))
++		return 0;
++	pin = gpiod_get(dev, "host-wake", GPIOD_IN);
++	if (IS_ERR(pin))
++		return PTR_ERR(pin);
++	info->host_wake_pin = pin;
++	if (gpiod_is_active_low(pin)) {
++		ret = -EINVAL;
++		goto fail;
++	}
++	irq = gpiod_to_irq(pin);
++	if (irq <= 0) {
++		ret = irq ?: -EINVAL;
++		goto fail;
++	}
++	info->host_wake_irq = irq;
++	if (!device_can_wakeup(dev)) {
++		info->host_wake_added_capability = true;
++		ret = device_init_wakeup(dev, true);
++		if (ret)
++			goto fail;
++	}
++	ret = request_irq(irq, brcmf_pcie_host_wake,
++			  IRQF_TRIGGER_HIGH | IRQF_NO_AUTOEN, "brcmf_host_wake", info);
++	if (ret)
++		goto fail;
++	ret = dev_pm_set_wake_irq(dev, irq);
++	if (ret) {
++		free_irq(irq, info);
++		goto fail;
++	}
++	info->host_wake_registered = true;
++	return 0;
++
++fail:
++	brcmf_pcie_remove_host_wake(info);
++	return ret;
++}
++
+ static int
+ brcmf_pcie_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+ {
+@@ -3007,6 +3098,10 @@
+ 	if (ret)
+ 		goto fail_bus;
+ 
++	ret = brcmf_pcie_add_host_wake(devinfo);
++	if (ret)
++		goto fail_brcmf;
++
+ 	/* otp read operation */
+ 	switch (bus->fwvid) {
+ 	case BRCMF_FWVENDOR_WCC:
+@@ -3041,6 +3136,7 @@
+ 	return 0;
+ 
+ fail_brcmf:
++	brcmf_pcie_remove_host_wake(devinfo);
+ 	brcmf_free(&devinfo->pdev->dev);
+ fail_bus:
+ 	dev_set_drvdata(&pdev->dev, NULL);
+@@ -3072,6 +3168,7 @@
+ 		return;
+ 
+ 	devinfo = bus->bus_priv.pcie->devinfo;
++	brcmf_pcie_remove_host_wake(devinfo);
+ 	brcmf_pcie_bus_console_read(devinfo, false);
+ 	brcmf_pcie_fwcon_timer(devinfo, false);
+ 
+@@ -3315,9 +3412,34 @@
+ }
+ 
+ 
++static int brcmf_pcie_suspend_wake(struct device *dev)
++{
++	struct brcmf_bus *bus = dev_get_drvdata(dev);
++	struct brcmf_pciedev_info *info;
++	int err;
++
++	err = brcmf_pcie_pm_enter_D3(dev);
++	if (err)
++		return err;
++	info = bus->bus_priv.pcie->devinfo;
++	if (info->host_wake_registered && device_may_wakeup(dev) &&
++	    !atomic_xchg(&info->host_wake_armed, 1))
++		enable_irq(info->host_wake_irq);
++	return 0;
++}
++
++static int brcmf_pcie_resume_wake(struct device *dev)
++{
++	struct brcmf_bus *bus = dev_get_drvdata(dev);
++
++	if (bus)
++		brcmf_pcie_mask_host_wake(bus->bus_priv.pcie->devinfo);
++	return brcmf_pcie_pm_leave_D3(dev);
++}
++
+ static const struct dev_pm_ops brcmf_pciedrvr_pm = {
+-	.suspend = brcmf_pcie_pm_enter_D3,
+-	.resume = brcmf_pcie_pm_leave_D3,
++	.suspend = brcmf_pcie_suspend_wake,
++	.resume = brcmf_pcie_resume_wake,
+ 	.freeze = brcmf_pcie_pm_enter_D3,
+ 	.restore = brcmf_pcie_pm_leave_D3,
+ };
