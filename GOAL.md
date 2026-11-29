@@ -173,6 +173,12 @@ an emulated USB NCM link, the host recovered the identical file after a
 disconnect during transfer. The service waits for its address on usb0 and
 can start after evidence collection. The handset USB route, retrieval during
 a real mainline Wi-Fi boot, and recovery of evidence after reboot remain open.
+The same kernel, RC0 board tree and report-service RAM archive are now linked
+in one H0 uniLoader binary. ARM64 emulation reached the first kernel instruction
+both at the staging address and after relocation. The final initrd contents
+matched the archive. The physical loader, board USB provisioning and RC0
+enumeration remain separate open checks.
+[Combined loader handoff](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#combined-loader-to-kernel-handoff).
 [Report retrieval and same-boot reconnect](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#retrieving-the-enumeration-report-over-usb-ncm).
 
 The exact stock FYG8 board
