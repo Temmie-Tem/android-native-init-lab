@@ -136,7 +136,10 @@ an ARM clock-status read. Without the peer supplying readiness, the host
 timed out with zero firmware control commands. The corrected bench waits
 for CPU reset deassertion as well as halt clear. Keeping reset asserted
 prevented all radio instruction execution. Linux and the radio consumed
-the same modeled seven-core table under two descriptor orders.
+the same modeled seven-core table under two descriptor orders. A separate
+QEMU execution reproduced the early data handoff. With fast-clock status
+still pending, the radio entered its declared on-chip ROM before a second
+status poll. The real clock response and ROM contents remain unknown.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
