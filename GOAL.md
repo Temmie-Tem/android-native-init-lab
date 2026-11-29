@@ -249,6 +249,13 @@ a working helper, the current station package associated and exchanged 64
 UDP round trips on both discovery paths. With duplicate module names,
 the module selected by depmod determined whether the target alias existed.
 [Debian driver loading](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-debian-load-the-station-from-the-pci-device-event).
+The original ML069 SysV init also ran the Debian station as its child.
+The retained Debian bootstrap host fixture has the `S02udev` script and
+kmod but lacks the udev package. The script exits zero with the daemon
+absent. With the packaged daemon, indexed station modules and either
+the module helper or a WCC post-softdep, separate guest pairs completed
+WPA2 and 64 UDP exchanges through that exact Debian startup script.
+[Debian PID 1 and the udev boot script](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-original-debian-init-and-boot-script-start-the-station).
 Stock D0 now joins the bound Wi-Fi PCI function to its single IRQ vector and the
 exact DHD action on ITS-MSI. Its eight-CPU count increased by four over three
 seconds. The shipped driver skips the mailbox cause read on MSI. In ARM64

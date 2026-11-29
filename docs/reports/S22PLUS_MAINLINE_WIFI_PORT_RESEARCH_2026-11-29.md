@@ -1271,6 +1271,23 @@ Two additional guest pairs completed WPA2 and 64 checked bidirectional UDP excha
 
 In two limited observations after an initial attachment failure, adding WCC or setting the helper and then repeating the udev event left the function unbound. An explicit virtual driver probe made the driver symlink appear, but no wiphy appeared in the following five-second observation. The earlier failed attachment logged a kernel warning during cleanup. These runs give no recovery result for the phone. Private receipts in `followup/debian-autoload/verified.json` cover 15 completed boots, the compression control, the two limited observations and four independent Debian module-index resolutions. The retained signed Debian release, ARM64 package index and udev package hash were checked before use.
 
+### Does the original Debian init and boot script start the station?
+
+The closed ML069 handset run carried a 31-member archive with Debian init. Its archive and the current 98-member header-only Wi-Fi report archive contain neither the station modules and firmware nor the Debian module loader and udev rule. The previous station test archive contained the modules and firmware and started its guest under BusyBox. A successful test of the latter cannot establish the init system or installed contents of either handset archive.
+
+A guest comparator now runs the byte-identical ML069 Debian SysV init at `/usr/sbin/init` as PID 1. The station boot service observed that executable's digest, parent PID 1 and a shared PID namespace in every counted boot. The module-loader configuration completed WPA2 and 64 verified UDP round trips on coldplug and on late kernel PCI rediscovery. The same startup with an empty helper and no vendor-loading rule again loaded the core without the WCC supplier. The clock and device access in these cases belong to the guests.
+
+The separate retained Debian bootstrap filesystem used for host tests contains `kmod` and the `initscripts` 3.14-4 startup entry `S02udev`. Its dpkg status lacks the udev package and the daemon executable is absent. Four further guests invoked that exact startup script under SysV init with the Debian dash shell and package binaries. The script generated its normal subsystem and device events.
+
+| Boot fixture | Script exit | Daemon and station |
+| --- | --- | --- |
+| Daemon package absent | 0 | No daemon, station module or wiphy. The script exits early when its daemon path is not executable. |
+| Daemon present, kernel helper empty | 0 | The daemon started. Coldplug loaded the station core but not WCC, and the function remained unbound. |
+| Daemon present, Debian modprobe available to the kernel | 0 | WCC loaded, the function bound and the station completed WPA2 and 64 checked UDP round trips. |
+| Daemon present, helper empty, WCC post-softdep declared | 0 | The observed loader order supplied WCC. The station completed WPA2 and 64 checked UDP round trips. |
+
+Two bench construction details affected the result. The kernel forces `rdinit=/init`, so changing the QEMU command line alone still ran BusyBox as PID 1. Packaging the original init symlink and declaring its parent directories before their files reached the real Debian executable. A subsequent BusyBox-shell pilot selected its own start-stop-daemon applet, which rejected `--notify-await`. The four distro-script cases above used Debian's dash, start-stop-daemon and mountpoint. The signed packages supplied the daemon and rules in the positive guest. No package was installed on the handset or its persistent Debian filesystem. The private receipts are `followup/debian-autoload/inventory.json` and `followup/debian-autoload/sysv-verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
