@@ -142,7 +142,10 @@ still pending, the radio entered its declared on-chip ROM before a second
 status poll. The FYG8 station, manufacturing and monitor binaries all
 describe the same separate ROM range. Both stock and earlier Linux NVRAM
 frames passed the firmware's early copy, with their respective lengths.
-The real clock response and ROM contents remain unknown.
+The real clock response and ROM contents remain unknown. Nine distinct
+stock startup traces showed the shared pointer 361–366 ms after CPU release.
+Five pointers were below the 4 MiB PCI window boundary and four were above
+it. The station package consumed all nine modeled time/address pairs.
 The cumulative H0 brcmfmac
 port now handles the stock 4 MiB PCI memory window. On a virtual endpoint
 with the measured BAR sizes, the retail firmware and packed NVRAM matched
