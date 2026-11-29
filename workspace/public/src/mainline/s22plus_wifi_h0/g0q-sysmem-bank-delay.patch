@@ -1,0 +1,13 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
+@@ -597,6 +597,10 @@
+ 
+ 	bankidx |= idx;
+ 	brcmf_chip_core_write32(core, SOCRAMREGOFFS(bankidx), bankidx);
++	/* BCM4389 SYSMEM needs time to latch the selected bank. */
++	if (core->pub.id == BCMA_CORE_SYS_MEM &&
++	    core->chip->pub.chip == BRCM_CC_4389_CHIP_ID)
++		udelay(10);
+ 	bankinfo = brcmf_chip_core_read32(core, SOCRAMREGOFFS(bankinfo));
+ 	*banksize = (bankinfo & SOCRAM_BANKINFO_SZMASK) + 1;
+ 	*banksize *= SOCRAM_BANKINFO_SZBASE;

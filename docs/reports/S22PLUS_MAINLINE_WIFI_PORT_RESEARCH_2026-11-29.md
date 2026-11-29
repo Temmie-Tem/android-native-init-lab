@@ -1,6 +1,6 @@
 # S22+ FYG8 Wi-Fi on mainline Linux
 
-The phone's stock Wi-Fi endpoint is a Broadcom BCM4389C1 on SM8450 PCIe root complex 0. The most promising station-mode port is the Linux brcmfmac driver with the BCM4389 work already exercised on a Pixel 7, plus the S22+'s own board description and FYG8 firmware. The latest uninstrumented driver is the replayed capability-response build described below. ARM64 guest tests and stock Android observations support this choice. Mainline endpoint enumeration, firmware startup, association and traffic on g0q remain open.
+The phone's stock Wi-Fi endpoint is a Broadcom BCM4389C1 on SM8450 PCIe root complex 0. The most promising station-mode port is the Linux brcmfmac driver with the BCM4389 work already exercised on a Pixel 7, plus the S22+'s own board description and FYG8 firmware. The latest uninstrumented station package includes the replayed firmware capability query and the BCM4389 SYSMEM bank-selection delay. ARM64 guest tests and stock Android observations support this choice. Mainline endpoint enumeration, firmware startup, association and traffic on g0q remain open.
 
 ## Exact board and stock observations
 
@@ -779,7 +779,15 @@ Two retained FYG8 bugreports independently record PCIe core revision 72, chip ID
 
 The four open-network cases each carried 64 checked UDP round trips. Two more cases used Debian hostapd and wpa_supplicant with separate network namespaces. Each carried 64 checked round trips before and 64 after group rekey. The mismatched-secret case installed zero station keys and exchanged zero IPv4 frames. With FLR support absent, the packaged module returned EOPNOTSUPP before the first TCM access and left the endpoint unbound. Stock geometry, model and module hashes, console captures and peer counters are in `followup/chip-discovery/verified.json` and `followup/chip-discovery-auth/`.
 
-Disassembly of the shipped bank reader shows a 10 µs delay between the index write and information read. The current station package reads the information directly. The model above provides immediate bank visibility. These results leave hardware settling time and cold-start power timing open. Google's BCM4389 source independently shows the same delay. [BCM4389 bank reader](https://android.googlesource.com/kernel/google-modules/wlan/bcmdhd/bcm4389/+/1366c40e1c7e70cde31a4c1f1fd91d189a251714/siutils.c)
+Disassembly of the shipped bank reader shows a 10 µs delay between the index write and information read. The station package used for these eight boots reads the information directly. The model above provides immediate bank visibility. These results leave hardware settling time and cold-start power timing open. Google's BCM4389 source independently shows the same delay. [BCM4389 bank reader](https://android.googlesource.com/kernel/google-modules/wlan/bcmdhd/bcm4389/+/1366c40e1c7e70cde31a4c1f1fd91d189a251714/siutils.c)
+
+## RAM bank selection timing
+
+The [BCM4389 SYSMEM change](../../workspace/public/src/mainline/s22plus_wifi_h0/g0q-sysmem-bank-delay.patch) gives the bank selector the same 10 µs settling interval used by the shipped driver. Two ARM64 test modules linked the chip object from the preceding station package or its successor. Each ran the actual chip attach and RAM discovery functions against one immediately visible register bank and three repetitions of a model exposing the previous bank value during the first 10 µs. This is an imposed timing condition. The physical settling interval on g0q remains unknown.
+
+Both chip objects calculated 2,752,512 bytes with immediate visibility. With delayed visibility, the previous reader sampled the preceding bank 21 times in each run and calculated 2,654,208 bytes. The successor read all 21 intended banks and calculated 2,752,512 bytes in every run. The smallest observed gap in its three delayed cases was greater than 10 µs. The timing change applies to the SYSMEM core on the BCM4389. The original and successor chip objects, raw guest measurements, and shipped ARM64 disassembly are pinned in `followup/sysmem-settle/verified.json`.
+
+A fresh replay from the retained donor tree reproduced the loadable text and read-only data of both wireless modules. Both station RAM archives booted. The successor passed the full cold PCI open-network and WPA2 rekey cases. Its missing-FLR and mismatched-secret controls retained their respective refusal outcomes. The measurement-only RC0 report carrier remains a separate artifact.
 
 ## Evidence boundary and next physical discriminator
 
