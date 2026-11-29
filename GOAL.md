@@ -261,10 +261,15 @@ A mismatched guest passphrase left the station unauthorized. Samsung's
 164-byte key layout decoded the station's three descriptors. Carbon
 withdrew its proposed pairwise flag reversal. The port and matched DHD
 source differ on the group flag, with hardware acceptance still open.
-On open guest networks the connected station moved A to B and B to A via
-nl80211 roam notifications. Reauthentication and sustained traffic across
-two protected APs, physical cipher enforcement and the stock choice of
-handshake offload remain open.
+A guest station now completes a fresh WPA2 handshake at the destination AP
+after an nl80211 roam. The two independent hostapd servers see different
+pairwise keys, and both IP families reach the destination namespace. A wrong
+destination passphrase leaves that AP unauthorized. Same-gateway session
+continuity, physical cipher enforcement and stock handshake selection remain
+open. Fresh stock D0 resolved RC0 consumer links to L5 and L6 and saw all
+four RPMh provider drivers bound. The linked mainline provider table matches
+these resource names. The QMP consumer issues no explicit load vote on this
+floor. Runtime mainline rail votes, PHY lock and RC0 link remain unmeasured.
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
