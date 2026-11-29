@@ -1310,6 +1310,24 @@ The same-session correction request on turn 64 returned a quota error and no rev
 
 The two downloads matched their producer boot identity and digest. Each reported `host_unobserved` in all three samples on QEMU. The new H0 loader embeds the same kernel and board DT as the earlier report loader and the exact 101-member base. The two simulated loader entry locations reached the correct kernel and initramfs bytes, a missing FDT was rejected, EL1/EL2 handoff and EL3 rejection were checked, and the projected boot envelope fit. The route actor uses a virtual controller binding and the timer produces a notice. No outer boot image, real board route, hardware reset or physical Wi-Fi observation resulted. The private receipts are `followup/rc0-merged-stage/verified.json` and `followup/rc0-merged-handoff/verified.json`.
 
+### Can the PCI report wake the bridge it observes?
+
+**Three matching samples can each contain a separate bridge resume.** In an ARM64 guest with an unbound endpoint, Linux reported the upstream port as runtime-suspended before and after each of the three samples. Between those markers the kernel traced the port going through RESUMING, ACTIVE, SUSPENDING and SUSPENDED. The reported PCI power state stayed at D0 at the markers. These are Linux runtime-PM transitions in the guest. Electrical link state and handset rail voltage were not measured.
+
+The measurement used the kernel, BusyBox, report producer and header observer from the 101-member archive. A bench wrapper bracketed each observer invocation with kernel trace markers and selected the QEMU host for the positive controls. The original board selector was retained as a negative control. The archived BusyBox requested exactly four bytes for its identity read in a separate syscall trace. The kernel's PCI sysfs implementation obtains a runtime-PM reference to the parent for endpoint configuration, current speed and current width. A resume *request* can succeed while the parent is already active. Only a separate transition to ACTIVE was counted as a resume. [Linux PCI sysfs interfaces](https://docs.kernel.org/PCI/sysfs-pci.html) · [Linux runtime power management](https://docs.kernel.org/power/runtime_pm.html)
+
+| Observation in the guest | Parent resume requests per sample | Transitions to ACTIVE per sample |
+| --- | ---: | ---: |
+| Original header observer, modeled Broadcom ID and PM capability, autosuspend allowed | 3 | 1 |
+| Same header observer with an already active parent on the reference endpoint | 3 | 0 |
+| H0 comparator omitting the two link-speed and width reads | 1 | 1 |
+| Optional FLR and Link Status readers together, modeled Broadcom ID and PM capability | 21 | 2 |
+| Exact g0q host selector on the generic QEMU host | 0 | 0 |
+
+Five field-isolation boots explain the baseline count. Reading the endpoint's cached vendor, device and class produced zero parent resume requests. Its live configuration header, current speed and current width produced one each. Without the additional PM capability, the optional FLR and Link Status readers each added eight parent requests on that peer. With the additional capability, each added nine. Both optional readers and the original report resolved the same modeled device. The optional readers' larger counts come from distinct configuration reads; the counts depend on the capability chain and the transitions depend on runtime timing.
+
+Fifteen sealed reports passed the completeness and boot-identity check, with 45 separately bracketed samples. The reduced-read comparator retained both live IDs and reported speed and width as unknown. The wrong host produced `host_unobserved`; an empty virtual root produced `endpoint_unobserved`. No handset action was taken for this unit. The two earlier FYG8 archives advertise endpoint PME from D0, D1, D2, D3hot and D3cold, but the prior unprivileged D0 observation could not read either device's runtime status. Neither establishes the state of RC0 just before a future mainline read. The next handset question remains whether both IDs respond on the correct path during the sample. The trace and report receipts are in `followup/rc0-header-read-footprint/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

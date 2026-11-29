@@ -127,6 +127,13 @@ readiness withheld the workload. The correction request on turn 64
 returned a provider quota error. The first physical discriminator remains
 the exact RC0 bridge and endpoint headers on a new mainline Wi-Fi boot.
 [Combined report image and same-session countercheck](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#integrated-report-archive-and-the-original-carbon-review).
+On a runtime-suspended virtual PCI bridge, the header report obtained both
+IDs in three samples. In each sample Linux resumed and suspended the
+bridge between the two status snapshots. The endpoint header, link speed
+and width produced one parent resume request each. A header-only comparison
+that skipped those link attributes still resumed the bridge. Physical
+pre-read link power remains unmeasured.
+[Runtime power during enumeration reads](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-pci-report-wake-the-bridge-it-observes).
 
 The packaged station driver
 now performs cold core discovery on a modeled PCIe endpoint. It read all 21
