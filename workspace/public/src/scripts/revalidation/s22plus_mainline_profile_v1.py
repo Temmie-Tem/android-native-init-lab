@@ -131,7 +131,7 @@ WIFI_STATUS = 'VERIFIED_WIFI_ENUMERATION_REPORTS'
 
 STATION_SCHEMA = 's22plus-mainline-wifi-station-image-v1'
 STATION_POLICY = 'docs/operations/S22PLUS_MAINLINE_WIFI_STATION_V1.md'
-STATION_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_station_v1_review.json'
+STATION_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_station_v2_review.json'
 STATION_SCOPE = 'S22PLUS_ONE_ATTENDED_WIFI_STATION_V1'
 STATION_STATUS = 'VERIFIED_WIFI_STATION_REPORTS'
 STATION_SOURCES = ('workspace/public/src/scripts/revalidation/s22plus_mainline_wifi_station_v1.py',

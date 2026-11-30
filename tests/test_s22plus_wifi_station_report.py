@@ -23,6 +23,20 @@ def captures(station=STATION, link=LINK):
 
 
 class StationReportTest(unittest.TestCase):
+    def test_startup_trace_preserves_callback_order_return_codes_and_truncation(self):
+        from station_report import startup_facts
+        state = b'DRIVER_OBJECTS bound=0 phys=0 netdevs=0'
+        events = [b'DRIVER_STEP fw_files_cb 0', b'DRIVER_STEP fw_request_rc 0',
+                  b'DRIVER_STEP phy_register -5', b'DRIVER_STEP cfg_attach -12']
+        facts = startup_facts([state, b'STARTUP overflow=0 count=4', *events])
+        self.assertEqual([row['rc'] for row in facts['events']], [0, 0, -5, -12])
+        self.assertFalse(startup_facts([state, b'STARTUP unavailable'])['available'])
+        self.assertTrue(startup_facts([state, b'STARTUP overflow=1 count=64', *([events[0]] * 64)])['overflow'])
+        for tail in ([b'STARTUP overflow=1 count=4', *events], [b'STARTUP overflow=0 count=3', *events],
+                     [b'STARTUP unavailable', *events], [b'STARTUP overflow=0 count=1', b'DRIVER_STEP unknown 0']):
+            with self.subTest(tail=tail), self.assertRaises(ValueError):
+                startup_facts([state, *tail])
+
     def test_check_integrity_with_independent_network_observations(self):
         for method, width, second in [("wpa2_psk", "80", "none"), ("sae", "160", "none"),
                                       ("unobserved", "80+80", "5210")]:

@@ -95,6 +95,28 @@ seal_station() {
     echo "FIRMWARE cached_id=$fw_id"
     echo "CLM external_upload=$clm"
     echo "STATION result=$result"
+    # Capture state even when managed_endpoint never succeeds. These are
+    # sequential snapshots; the module's boot-local history survives detach.
+    bound=0
+    phys=0
+    nets=0
+    [ "$("$b" readlink -f "$ep/driver")" != /sys/bus/pci/drivers/brcmfmac ] || bound=1
+    endpoint_path=$("$b" readlink -f "$ep")
+    if [ -d "$ep" ] && [ -n "$endpoint_path" ]; then
+        for phy_path in /sys/class/ieee80211/*; do
+            [ -e "$phy_path/device" ] && [ "$("$b" readlink -f "$phy_path/device")" = "$endpoint_path" ] || continue
+            phys=$((phys+1))
+        done
+        for net_path in "$ep"/net/*; do
+            [ ! -d "$net_path" ] || nets=$((nets+1))
+        done
+    fi
+    echo "DRIVER_OBJECTS bound=$bound phys=$phys netdevs=$nets"
+    if startup=$("$b" cat /sys/module/brcmfmac/parameters/g0q_startup 2>/dev/null); then
+        printf '%s\n' "$startup"
+    else
+        echo "STARTUP unavailable"
+    fi
     sum=$("$b" sha256sum "$tmp") || exit 1
     printf 'STATION_SHA256 %s\n' "${sum%% *}" || exit 1
     "$b" chmod 0444 "$tmp" && "$b" mv "$tmp" "$1" || "$b" rm -f "$tmp"

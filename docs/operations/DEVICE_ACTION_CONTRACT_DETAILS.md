@@ -751,7 +751,9 @@ permission to perform host-only work.
    The separate [single attended Wi-Fi station](S22PLUS_MAINLINE_WIFI_STATION_V1.md)
    admits only its named boot AP, exact firmware and private network trial,
    receipt-bound early Download request, original timer and original-A return
-   under that policy. It adds no grant for either consumed enumeration AP.
+   under that policy. After healthy closure of the original station AP, the
+   named diagnostic successor may add only its bounded RAM startup report.
+   All consumed APs remain consumed and the successor needs its own grant.
    The separately selected [UFS V13 route composition](S22PLUS_MAINLINE_UFS_ROUTE_V1.md)
    is a successor of the late-UFS capability V2 above for this exact target.
    It differs from the adopted report-v13 capability in only three inputs:

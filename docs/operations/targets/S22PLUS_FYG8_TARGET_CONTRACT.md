@@ -375,7 +375,8 @@ the original owner's physical fallback. Its fixed reports cannot control the
 device. The full Wi-Fi station remains outside this scope.
 
 The separate [attended Wi-Fi station](../S22PLUS_MAINLINE_WIFI_STATION_V1.md)
-adopts only the named one-AP, one-network trial and its single receipt-bound
+adopts only the named diagnostic successor to the consumed station AP, with
+its bounded RAM report, one-network trial and single receipt-bound
 USB return request. It requires the original finite attended owner, exact
 original A, independent review, preapproval health and its own returned grant.
 

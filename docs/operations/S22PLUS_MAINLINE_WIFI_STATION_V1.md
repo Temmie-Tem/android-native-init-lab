@@ -3,10 +3,10 @@
 Status: **REVIEW_GATED_CAPABILITY**
 
 The sole eligible candidate is the g0q boot-only AP with SHA-256
-`d921e7fc1af486013822aadb9ea8605c3224747f6235f3118e398da4274952b7`.
+`c398b74e34412a73510b64a01e39daf893015e521aea1af109466d9730bb250e`.
 Only the operator's SM-S906N/g0q/S906NKSS7FYG8, Android origin, original
 verified A, physical attendance and one new 1,800-second one-operation grant
-are eligible. Both prior enumeration APs remain consumed. The existing
+are eligible. The prior station AP and both enumeration APs remain consumed. The existing
 mainline session, exclusive owner, fresh D0, candidate claim, exact Odin
 delivery-path verification for both APs, original-A recovery and rooted health
 apply. A successful host preparation does not open the grant.
@@ -25,6 +25,16 @@ result is unattributed even when packets were sent. SSID, secret, addresses and 
 The ordinary fixed station startup and late-interface observers are included.
 There is no media, UFS, AP mode, external traffic endpoint or general shell
 in this profile. The temporary boot AP contains the private supplicant profile.
+
+The diagnostic successor preserves the first station's kernel, DT, firmware,
+network trial and single reset owner. The brcmfmac module records a maximum
+of 64 ordered stage names with signed return codes and an overflow flag in
+module memory. Its boot-local, read-only parameter remains available following
+PCI detach while the module is loaded. The station report includes that
+snapshot or an explicit unavailable result, plus the current driver binding
+and endpoint wireless-PHY and network-device counts. It exports no kernel
+addresses or arbitrary kernel log. Only the identified successor and a fresh
+attended grant may exercise the station effects.
 
 The USB report service operates in its own network namespace. Its pinned
 unprivileged forced command and port-bound host socket provide four first

@@ -24,8 +24,37 @@ def _canonical(data, status, label, boot):
     return rows, digest, actual_boot
 
 
+_STEPS = frozenset("""probe_enter dma_defer chip_attach hostwake_required hostwake otp fw_request_rc
+fw_files_cb raminfo cpu_release shared_timeout shared_info fw_boot completion_mode rings scratch
+pci_irq bus_preinit clm_step fw_control protocol phy_setup phy_register bands cfg_attach net_register
+primary_attach bus_attach setup_failed probe_failed""".split())
+
+
+def startup_facts(rows):
+    bound, phys, netdevs = _match(rb"DRIVER_OBJECTS bound=([01]) phys=(0|[1-9][0-9]*) netdevs=(0|[1-9][0-9]*)", rows[0])
+    facts = dict(bound=bool(int(bound)), phys=int(phys), netdevs=int(netdevs))
+    if rows[1:] == [b"STARTUP unavailable"]:
+        return dict(facts, available=False)
+    if len(rows) < 2:
+        raise ValueError("missing startup history")
+    overflow, count = _match(rb"STARTUP overflow=([01]) count=(0|[1-9][0-9]?)", rows[1])
+    count = int(count)
+    if count > 64 or count != len(rows) - 2 or (overflow == b"1" and count != 64):
+        raise ValueError("inconsistent startup event count")
+    events = []
+    for row in rows[2:]:
+        stage, rc = _match(rb"DRIVER_STEP ([a-z_]+) (0|-?[1-9][0-9]{0,9})", row)
+        name, value = stage.decode(), int(rc)
+        if name not in _STEPS or not -(2**31) <= value < 2**31:
+            raise ValueError("unknown startup event or invalid return code")
+        events.append(dict(stage=name, rc=value))
+    return dict(facts, available=True, overflow=bool(int(overflow)), events=events)
+
+
 def _station(rows):
-    if len(rows) != 6:
+    if len(rows) > 6:
+        startup_facts(rows[6:])
+    if len(rows) < 6:
         raise ValueError("incomplete station report")
     rc, = _match(rb"MODULES load_rc=(0|[1-9][0-9]{0,2}) core=[01] wcc=[01]", rows[1])
     node, descriptor = _match(rb"WAKE of=(unobserved|g0q_rc0|other) descriptor=(unmeasured|present|absent) "

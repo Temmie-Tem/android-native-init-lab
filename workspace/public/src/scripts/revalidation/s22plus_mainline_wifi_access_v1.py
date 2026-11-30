@@ -114,7 +114,7 @@ def rederive(adapter, request):
         bodies.append(body)
     if profile.station_board(request['N']):
         from s22plus_mainline_wifi_station_v1 import classify_station
-        proof = classify_station(*bodies)
+        proof = classify_station(*bodies, require_startup=True)
     else:
         proof = classify(*bodies)
     return dict(action=profile.SELECTION, proof=proof, acquisition=pin(folder / 'acquisition.json'),

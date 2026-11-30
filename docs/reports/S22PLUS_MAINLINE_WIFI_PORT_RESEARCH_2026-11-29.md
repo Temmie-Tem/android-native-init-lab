@@ -2863,6 +2863,70 @@ a new rooted FYG8 Android boot and matching boot, vendor_boot, dtbo and
 recovery hashes. The task closed as `ANDROID_CLOSED_HEALTHY` with research
 result `TARGET_WIFI_UNCONFIRMED`.
 
+## Where did the physical station startup stop?
+
+The four original captures establish PCI enumeration and two matched
+configuration reads at 3.47 and 4.61 s. The root and endpoint headers were
+`17cb:0110` and `14e4:4441`, with Gen2 ×1, 64 KiB and 4 MiB BARs, and the
+applications SMMU as DMA supplier. The 1.76 s sample saw the brcmfmac driver
+link while the endpoint header was still unconfirmed. The first station
+observer then spent 100 seconds looking for a managed interface belonging
+to that PCI device. Its report contained no firmware-ID or CLM result,
+the first link check skipped ifup, and the traffic check sent no probe.
+
+The packaged module matched the retained brcmfmac ELF byte for byte. In
+the floor kernel, `really_probe` publishes the driver symlink before calling
+the driver's probe. The PCI probe configures host wake before submitting
+the asynchronous firmware request. Its setup callback handles firmware
+startup and shared memory, rings and interrupts, then invokes the core
+attach path. Core preinitialization precedes `wiphy_register` and primary
+netdev registration. A later setup failure can detach the driver and remove
+the wake IRQ. The first station observer checked several conditions together,
+including endpoint identity, PHY membership and the interface's managed
+type. It queried the firmware ID and CLM only after those checks passed.
+Consequently the original reports cannot distinguish a firmware failure,
+an interface registration failure, or the observer missing an interface.
+The first negative report is a snapshot of its observation window.
+
+The earlier successful VM had no host-wake GPIO on the endpoint and recorded
+zero named wake IRQ rows. The handset had the GPIO property and also recorded
+zero. The VM reported a DMA domain without identifying the handset's SMMU
+supplier. Its radio peer modeled the firmware's shared-memory publication,
+MSI and control replies. A matched file in the guest RAM image establishes
+the input bytes, while those hardware responses still require handset evidence.
+
+The successor retains a 64-entry read-only history in module RAM and reports
+binding, PHY and netdev counts even after an unsuccessful managed-interface
+search. Stages carry the actual signed return codes from the instrumented
+calls. Firmware submission and callback records can interleave. Entries from
+multiple probes share the same ordered list; an overflow flag identifies
+an incomplete history. No radio retry, GPIO workaround or extra hardware
+register access was added.
+
+| Changed input in the ARM64 model | First decisive new evidence | Result |
+| --- | --- | --- |
+| Qualified diagnostic module, original VM wiring | Shared memory, firmware control, wiphy and primary netdev all returned 0 | Managed interface and gateway reply |
+| Add the board's GPIO 185 host-wake selection to the modeled TLMM | Host-wake registration returned 0 and one named IRQ appeared | Managed interface and gateway reply |
+| Remove the radio firmware binary only in the guest | Firmware file callback returned −2; no CPU-release event | No managed interface |
+| Withhold the shared pointer in the modeled radio with GPIO 185 configured | Files available and CPU release returned 0, then shared-memory wait timed out (−19) | No managed interface |
+| Inject −5 at wiphy registration in a VM-only copy of the module | Firmware boot and control returned 0, then the wiphy step recorded −5; the wrapper returned −12 | No managed interface |
+
+With the same GPIO 185 configuration, the stalled-firmware and failed-wiphy
+guests reproduced all five original handset station rows byte for byte:
+module load, wake state (property present, enabled, zero named IRQs), firmware
+ID, CLM and station result. In the first guest the radio CPU was released but
+the shared-memory handoff never finished. In the second, firmware control
+and the CLM step had already succeeded. These distinct paths explain why
+the original five rows cannot identify the handset failure.
+
+The registration fault is a controlled substitute for the kernel call. The
+injected module is excluded from the handset package. The unmodified timer,
+first-report USB acknowledgement and original Android return procedure are
+reused. The inner RAM archive differs from the first station run in the
+diagnostic module, station reporter and the two trial SSH keys. Both final
+Odin paths passed the same isolated parser check. The private comparison is
+retained in `followup/station-startup-diagnostic/`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

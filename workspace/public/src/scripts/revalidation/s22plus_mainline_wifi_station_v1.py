@@ -3,12 +3,12 @@ import hashlib
 import re
 
 
-STATION_AP = 'd921e7fc1af486013822aadb9ea8605c3224747f6235f3118e398da4274952b7'
-STATION_QUALIFICATION = '5691f24f0598f5019aae469fad19f9ceb072121cb95f2e74461fdbf700306852'
+STATION_AP = 'c398b74e34412a73510b64a01e39daf893015e521aea1af109466d9730bb250e'
+STATION_QUALIFICATION = 'f7ea249330d82566230bd922b51fa6501ab9c3ca8659b894a45015c7c3df5523'
 READS = ('wifi-enumeration', 'wifi-station', 'wifi-link', 'wifi-traffic')
 
 
-def classify_station(early, station, link, traffic):
+def classify_station(early, station, link, traffic, *, require_startup=False):
     from mainline.s22plus_wifi_h0 import station_report
     import s22plus_mainline_profile_v1 as profile
     from s22plus_native_records_v3 import require
@@ -26,8 +26,13 @@ def classify_station(early, station, link, traffic):
         'TARGET_WIFI_ASSOCIATED' if matched else 'TARGET_WIFI_UNCONFIRMED')
     hashes = [hashlib.sha256(buf).hexdigest() for buf in (early, station, link, traffic)]
     receipt = hashlib.sha256(('\n'.join(hashes) + '\n').encode()).hexdigest()
+    details = {}
+    station_rows = station.splitlines()[1:-1]
+    if require_startup or len(station_rows) > 5:
+        require(len(station_rows) > 5, 'missing station startup snapshot')
+        details['driver_startup'] = station_report.startup_facts(station_rows[5:])
     return dict(status=profile.STATION_STATUS, outcome=outcome, matched=matched, gateway_echo=echo,
-                report_hashes=hashes, receipt=receipt)
+                report_hashes=hashes, receipt=receipt, **details)
 
 
 def acknowledge(adapter, request, folder, image, manifest, endpoint, window_ref, result, guard):
