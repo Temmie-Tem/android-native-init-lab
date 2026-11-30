@@ -1,0 +1,68 @@
+# S20+ IYC2 UFS 인계 조사와 원복 Android 실측
+
+2026-12-01 KST. 대상은 SM-G986N/y2q/IYC2다. 원복 Android에서 **UFSHCI 3.0, Samsung KLUEG8UHDB-C2D1, 송수신 각 2레인·HS-G1·Rate A**를 확인했다. 순정 드라이버가 보관 중인 값을 기존 USB 연결로 읽었다. 11월 29일 07:28 원복 및 08:07 승인표 준비 기록과 부팅 ID·포트·대상 해시가 일치했다. UFS 후보의 실물 링크 결과는 아직 없다. 11월 29일의 UFS 승인표는 만료됐고 해당 실행 디렉터리와 후보 소비 기록은 없다.
+
+## 원복 Android에서 재연결 없이 읽은 값
+
+| 관측 | 결과 | 의미 |
+| --- | --- | --- |
+| DT `qcom,msm-id` | 356, 0x20001 | Kona v2.1. 보관 DT 여섯 개 중 v2.1 두 개의 UFS 관련 정의가 같다. |
+| `man_id`, LU0 SCSI 제품명 | 0x01ce, KLUEG8UHDB-C2D1 | 순정에 열거된 Samsung 부품. 제품명은 개별 장치 일련번호와 별개다. |
+| `show_hba`의 캐시된 `ufs_version` | 0x300 | 순정 드라이버가 사용하는 HCI 버전이 후보 허용값 세 가지 중 하나다. 후보 부팅에서 MMIO로 읽힐 값은 미측정이다. |
+| `capabilities` | 0x1587031f | 기존 단일 도어벨 해석으로 전송 슬롯 32개·태스크 슬롯 8개, 자동 Hibern8 및 64비트 주소 지원 비트가 있다. 이 기능들의 사용 여부는 따로 관측해야 한다. |
+| `gear` 및 `power_mode` | RX/TX gear 1/1, lane 2/2, FAST/FAST, Rate A | 한 시점의 순정 캐시다. 순정에는 클록 스케일링과 gear 전환 경로가 있다. 최대 gear, 링크 속도 측정치, 기동 시 사용한 보정표는 이 값으로 결정할 수 없다. |
+
+루트 건강 확인과 고정 관측 두 번은 각각 전체 인벤토리 2회·S20+ 지정 명령 4회였다. 세 번을 합쳐 S20+ 지정 명령 12회, 다른 대상 0회다. UID 0·Magisk 30.7·SELinux Enforcing·동일 Android 부팅으로 닫혔다. `gear`, `man_id`, `capabilities`의 IYC2 기계어는 메모리에서 값을 한 번 읽고 문자열로 변환한다. `power_mode`와 `show_hba`도 캐시를 포맷한다. 반면 `specification_version_show`는 런타임 PM으로 장치를 깨우고 `ufshcd_read_desc_param`을 호출한다. 이 속성을 읽지 않았으므로 장치 디스크립터의 `wSpecVersion`은 미확인이다. 순정 소스의 HCI 버전 대체 경로와 실제 Qualcomm 대체 함수는 0x300을 생성하지 않는다. 순정 관측은 정상 버전 레지스터 경로와 일치한다. 매체·파티션·레지스터 접근 명령, 추가 마운트, USB 역할 변경, 재부팅과 실험 이미지 전송은 0회였다. [고정 판독기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_ufs_cache_d0.py) · [캐시 관측 범위](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-foreground-stock-ufs-cached-fields-d0) · [Linux 제조사 ID](https://github.com/torvalds/linux/blob/v6.18/include/ufs/ufs_quirks.h)
+
+## 순정 커널과 QMP 보정
+
+순정 Image와 원복 Magisk의 전체 해시는 다르다. 압축을 푼 두 이미지에서 UFS 보정·준비·종료 관련 함수 11개의 바이트와 실제 보정 함수가 넘겨준 모든 표의 바이트가 일치했다. 중복 심볼 이름 대신 실행된 ARM64 호출의 표 포인터와 길이로 식별했다. Unicorn에서 원래 함수와 표 쓰기 루프를 실행하고 가상 PHY에 기록된 **순서·폭·값**을 벤더 헤더와 대조했다.
+
+| 순정 보정 인수 | 첫 표 | 2레인일 때 추가 | HS-B일 때 추가 |
+| --- | ---: | ---: | ---: |
+| G4 설정 | 76 | 45 | 1 |
+| 비-G4 설정 | 78 | 41 | 1 |
+
+두 gear 설정·두 rate·1/2레인·두 I/O 로깅 분기, 총 16조건이 모두 일치했다. 표 전후로 PCS 소프트 리셋이 1→0이었다. 순정 상위 함수는 G4 초기화 시 Rate A를 선택한다. 두 표를 모두 지원하는 하위 함수가 G4/B에서도 동작한다는 모델 결과는 실제 순정 호출이 그 조합을 골랐다는 증거가 아니다. 순정 SerDes는 START 비트만 세우고, PCS 준비는 `+0xd80`의 bit 0을 확인한다. 즉시 준비, 지연 준비, 마감 직후 마지막 읽기에서 준비, 마지막까지 미준비를 재생했다. 마지막 경우만 `-ETIMEDOUT`이었다. 순정 제한은 약 1초, Linux 6.18 일반 QMP 경로는 10 ms다. 모델은 실제 PLL 고정 시간이나 적정 제한을 측정하지 않는다.
+
+Linux 6.18은 기본 표, gear별 덧쓰기, HS-B 덧쓰기 순서다. G4 최종값은 공통 오프셋 116개가 같다. 순정 표에만 있던 5곳 중 `+0xc04`는 업스트림도 전원 켜기 함수에서 별도로 bit 0을 세운다. 나머지 4곳은 양쪽 RX 레인의 GM_CAL(0x0f)과 DCC_CTRL1(0x0c)이다. 비-G4/G3 비교에서는 공통 89곳 일치·22곳 차이·순정 전용 8곳이다. **현 후보는 PHY를 기동하거나 이 표를 쓰지 않는다.** 이 차이가 직접 중요해지는 시점은 다음 단계에서 PHY 초기화를 도입할 때다. 6.18과 조사한 상위 리비전 `19cc08c1a6a6`에서 SM8250의 설정·관련 표 여덟 개와 Samsung 공통 UFS 노드는 같았다. [Linux 6.18 QMP](https://github.com/torvalds/linux/blob/v6.18/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c) · [대조한 상위 리비전](https://github.com/torvalds/linux/blob/19cc08c1a6a650f8e54c0461ff198be6448f425d/drivers/phy/qualcomm/phy-qcom-qmp-ufs.c)
+
+## 전원·클록·리셋 경로
+
+- 순정 DT 여섯 개 모두 UFS 장치 리셋 핀의 assert/deassert를 `ufs_reset`의 출력 low/high, pull-down, 8 mA로 정의한다. 순정 호스트는 컨트롤러와 장치 리셋, PHY 보정, SerDes 시작, PCS 확인을 거쳐 lane clock을 켜는 경로가 있다. 후보는 고정된 세 전원과 여덟 호스트 클록을 요청하고 HCI를 읽는다. PHY 클록·보정, 장치 리셋 핀 조작, 별도 ICE·명시적인 ICC 대역폭 투표는 이 경로에 없다.
+- 순정 host VCC의 공급자 범위는 2.496–3.008 V지만 해당 host 노드가 선언한 사용 전압은 2.504/2.950 V다. 순정에는 VCCQ 부모 S8과 기준 클록 전원 L6 요청도 있다. 후보의 공급자 범위 일치만으로 순정 드라이버와 같은 전압·부하·부모 투표가 성립하지 않는다. 후보의 PM8150 레귤레이터 부모 노드에는 `vdd-l6-l9-supply` 연결이 없다.
+- v1 순정 DT 두 개에만 `vdda-phy-always-on`이 있고, 이 기기의 v2.1 두 개에는 없다. 후보의 L5A(0.88 V)는 활성 USB2 PHY와 공유한다. L9A(1.2 V)는 UFS PLL에 연결되지만 후보 DT에 활성 직접 소비자가 없다. 따라서 USB2 성공으로 UFS PLL 기동을 입증할 수 없다. 레귤레이터 코어의 30초 정리 작업은 use count·상태 변경 권한·enabled 판독을 확인한다. RPMh의 enabled 판독은 드라이버 캐시이고 초기값은 음수다. 이 조건만으로 30초에 실물 L9A가 꺼졌다고 추정할 수도 없다.
+- 후보에서 GCC·RPMh·전원 도메인·세 host 전원·두 ICC 경로의 DT 제공자들은 활성이다. `phys`의 목적지는 비활성이다. OF의 phandle 연계는 미생성·비활성 공급자 경로를 건너뛴다. 세 lane symbol clock의 GCC 구현은 `BRANCH_HALT_DELAY` 방식이다. 해당 클록 API의 성공은 PHY lock이나 복구된 lane 신호의 측정값을 제공하지 않는다. [SM8250 SoC DT](https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/qcom/sm8250.dtsi) · [RPMh 레귤레이터](https://github.com/torvalds/linux/blob/v6.18/drivers/regulator/qcom-rpmh-regulator.c) · [GCC SM8250](https://github.com/torvalds/linux/blob/v6.18/drivers/clk/qcom/gcc-sm8250.c)
+
+## XBL·ABL 인계가 남기는 불확실성
+
+순정 종료 경로는 성공 분기에서 장치 powerdown·링크 off를 요청한다. 링크 상태 전환 기계어에는 Hibern8 진입 후 HCE를 0으로 쓰고 확인하는 분기가 있다. 그 뒤 Download와 부트로더가 실행되므로 순정 종료 당시의 HCE를 후보 초기값으로 쓸 수 없다.
+
+IYC2 BL 아카이브에서 XBL·ABL을 다시 꺼내 PI 펌웨어 볼륨을 전개했다. 이름이 있는 PE 이미지 XBL 93개·ABL 4개를 조사했다. XBL의 `UFSDxe`를 실행한 모델에서 일반 분기는 SM8250 PHY의 START에 1을 쓰고 동일한 `+0xd80` bit 0을 기다렸다. 선택값 15인 별도 분기는 다른 상태 레지스터와 비교값을 썼다. 실제 부트에서 어느 분기를 탔는지는 기록이 없다.
+
+ABL LinuxLoader에 ExitBootServices 호출이 있다. UFSDxe의 확인된 이벤트 등록은 표준 ExitBootServices GUID와 다른 그룹을 쓴다. 그 콜백을 재생했을 때 컨텍스트에 1바이트만 기록했다. 다른 펌웨어 모듈에는 표준 GUID가 존재하며 간접 서비스 경로도 있다. 이 결과는 해당 콜백이 HCE를 내린다는 설명을 배제한다. 후보 첫 명령 직전의 HCE, 큐, Device Present, IRQ, PHY 레지스터 값은 복원하지 못한다. [UEFI 부트 서비스](https://uefi.org/specs/UEFI/2.10_A/07_Services_Boot_Services.html)
+
+## S22+와 외부 실기에서 가져올 수 있는 것
+
+S22+ ML054는 인계 당시 HCE=1, HCS=0x10f, IS=0x400을 관측했다. 자체 준비를 거친 뒤 HCS=0x8에서 명령을 보내 완료 0x404·결과 0·HCS=0xf를 얻었다. PA 오류 레지스터는 0x80000010이었고 나머지 네 계층은 0이었다. S20+는 인계 상태를 정리하지 않는다. ML054의 세 초기값을 S20+ 실제 판독 코드에 넣으면, 다른 busy 조건이 없을 때 `present, sent=0`, 실행 중인 전송 목록을 함께 주면 `busy, sent=0`이다. 같은 출발 상태에서도 두 실험은 다른 질문에 답한다. ML066의 G4/B 2레인과 SCSI 발견은 S22+의 후속 전체 드라이버 결과다. [ML047](S22PLUS_MAINLINE_ML047_RUN_2026-11-11.md) · [ML054](S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md) · [ML056](S22PLUS_MAINLINE_ML056_UFS_BOOT_FLOOR_RUN_2026-11-27.md) · [ML066](S22PLUS_MAINLINE_ML066_UFS_UPSTREAM_HANDOVER_PASS_2026-11-29.md)
+
+같은 SM8250의 Galaxy S20 FE(r8q) 포트는 Mu-Silicium UEFI와 일반 메인라인 드라이버로 모든 LUN과 GPT를 발견했다고 보고한다. Qualcomm MTP와 Samsung 공통 DT 모두 UFS와 PHY를 켜지만 레귤레이터 부하가 다르며, 같은 SoC인 Sony Edo DT는 두 노드를 명시적으로 끈다. SoC 차원의 드라이버 지원과 개별 보드의 인계·전원 정책을 구분할 비교 사례다. [r8q 포트 작성자 기록](https://github.com/sitsirK/r8q-arch/blob/main/README.md) · [Qualcomm MTP](https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/qcom/sm8250-mtp.dts) · [Samsung 공통 DT](https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/qcom/sm8250-samsung-common.dtsi) · [Sony Edo](https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/qcom/sm8250-sony-xperia-edo.dtsi)
+
+## 후보의 한 번의 응답으로 판별할 수 있는 범위
+
+배포 후보와 동일한 C 본문·기존 호스트 판독기에 24개 입력을 넣어 8종의 구별 가능한 페이로드를 확인했다. `[4, 0, 0x400]`, `[4, 0x400]`, `[0x404]`는 모두 오류 동반 완료로 같았다. 모델에서 0x400 뒤에 예정된 오류는 함수가 이미 반환해 깨끗한 완료와 같은 응답을 냈다. 전원 도메인·세 레귤레이터에서의 서로 다른 실패는 `power`, 여덟 개별 클록 실패는 `clocks`로 합쳐졌다. 원시 0x200은 `version`에서 정지하고 0x210은 같은 준비 상태에서 명령 경로에 들어갔다. 종전 ARM64 QEMU의 실질 ACM·UIC 0x16·매체 명령 0건 검증은 그대로 유효하다. [후보와 QEMU 원래 검증](S20PLUS_G986N_MAINLINE_HOST_RESEARCH_2026-11-27.md#s20-첫-ufs-링크-후보의-순정-dt-대조와-acm-호스트-검증) · [실제 UIC 처리 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/link.h)
+
+| 다음 실물 관측 | 판정 |
+| --- | --- |
+| `present` / `busy` / `stale`, sent=0 | 해당 선행 조건이 관측되어 새 링크 명령을 보내지 않았다. `present`는 이미 장치 존재 비트를 읽은 경우다. 다른 레지스터가 모두 보고되지는 않는다. |
+| `hce-off` / `not-ready` / `power` / `clocks`, sent=0 | 준비가 멈춘 경계를 알려준다. 정확한 전원·클록 또는 PHY 원인을 동일 응답에서 결정할 수 없다. |
+| `linked` 또는 `linked-with-uic-error`, sent=1 | 같은 부팅의 새 nonce, 명령 완료, 결과 0, Device Present 전이가 모두 확인될 때만 새 링크 성공이다. 후자는 폴링 중 UIC 오류도 보았다는 뜻이다. 계층·순서·gear·매체 상태는 별도다. |
+| 완전한 상관 응답 없음 | 링크 명령의 실행 여부까지 미확인으로 둔다. |
+
+## USB 재연결에 대한 결론
+
+이번 D0는 기존 케이블 그대로 순정 Android에서 성공했다. 후보에서 성공한 11월 29일 07:24 양방향 ACM은 재연결 완료 응답 뒤였다. 앞선 06:59에는 완료 응답이 없고 180초 전체 호스트 USB 저널의 새 열거도 0건이었다. 당시 케이블 조작 여부는 기록되지 않았다. 순정 MUIC 종료 함수의 기계어에 `com_to_open` 호출이 있고, 순정 DT의 MAX77705 I²C 버스는 후보 DT에서 비활성이다. S22+는 별도 경로 제어를 적용한 후보에서 실제 무재연결에 성공했다. 그 변경은 S20+에 들어 있지 않다. 현재 S20+ UFS 실행기는 자발적으로 ACM이 열려도 **입회자의 재연결 완료가 없으면 UFS 요청을 보내지 않는다**. 기존 요청 경계 시험을 최종 UFS 송수신 모듈로 다시 실행했다. 완료 응답을 뺀 조건에서는 준비 데이터와 정확한 엔드포인트를 주어도 요청 쓰기 0회였다. 자발적 열거·후보 PID 1 응답·UFS 결과는 세 가지 서로 다른 관측이다. [S20+ 실기 시간선](S20PLUS_G986N_MAINLINE_HOST_RESEARCH_2026-11-27.md#양방향-acm-실기-결과와-원복) · [S22+ 무재연결 경로](S22PLUS_MAINLINE_UFS_ROUTE_H0_2026-11-27.md)
+
+현재 자료로 남은 핵심 질문은 실제 Download→후보 사이에서 USB가 스스로 열리는지, 그 부팅의 HCI와 PHY가 어떤 상태이며 단일 링크 명령이 완료되는지다. 순정 Android의 추가 샘플이나 가상 PHY 표 재생으로는 그 인계 시점을 관측할 수 없다. 기존 UFS 후보 boot 패키지와 실기 실행기는 그대로 보관했다.
+
+비공개 원자료와 재현 스크립트는 `workspace/private/analysis/s20plus-y2q-ufs-host-audit-20261201/`에 있다. 두 D0 수신 결과와 원자적 캡처 영수증은 `workspace/private/runs/s20plus-g986n-ufs-cache-d0/` 및 `workspace/private/runs/s20plus-g986n-ufs-cache-v2-d0/`에 있다. V1·V2 독립 검토 입력 SHA-256은 각각 `bab741c5…`, `7a182e49…`이며 차단 사항은 없었다.
