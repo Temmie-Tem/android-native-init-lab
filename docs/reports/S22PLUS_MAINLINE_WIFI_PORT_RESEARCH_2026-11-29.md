@@ -2465,6 +2465,21 @@ The host checker accepts the two captures with their individual SSH statuses, ve
 
 Private receipts are under `followup/rc0-paired-boot/`. The optional CLI arguments are `--late-capture FILE --late-ssh-exit STATUS`; early-only validation retains its original interface.
 
+## Which personal authentication method reaches the USB collector?
+
+The previous sealed link file recorded the association, IPv4 address presence and default route. It omitted the authentication method. The revised Debian connection helper makes one bounded query to the running wlan0 supplicant. It records `wpa2_psk` or `sae` only when the supplicant reports a completed session and the corresponding exact key-management value. Other completed methods are unclassified. The report carries no SSID, BSSID or passphrase. The supplicant and kernel link readings occur in succession and can describe different instants. [Debian connection helper](../../workspace/public/src/mainline/s22plus_wifi_h0/debian/connect-station)
+
+| Environment | Authentication evidence | Independent observation |
+| --- | --- | --- |
+| Post-arm board-kernel guest, modeled radio and WPA2/WPA3 transition AP | The USB client received a sealed link file with `wpa2_psk`. | The AP and station exchanged 64 checked UDP request/reply pairs. |
+| Same board guest with an SAE-only AP | The USB client received `not_completed`, and the station sampled the supplicant scanning. | The modeled peer counted zero joins and installed keys. |
+| Two software radios with an SAE connection | The same helper recorded `sae`. | Both peers received ping replies. The fixture established the link before invoking the helper and had no ifup executable. |
+| Same connected software radios, status client substituted in the guest | Both a client returning partial fields followed by failure and a sleeping client yielded sealed `unobserved` results. | Association and address readings remained positive. The sleeping-client trial returned in 3.12 seconds. |
+
+The new H0 station archive contains the post-arm WLAN regulator, the station DT and the revised helper. Two package outputs contained identical kernel, DT and RAM bytes. The loader passed 20 placement and execution cases and the EL1/EL2/EL3 entry checks. Using RAM extracted from the archive, the guest connected to the transition AP with a disposable profile supplied at boot, reported WPA2-PSK over USB and completed 64 UDP exchanges. In a separate radio-free boot, the same extracted RAM with the operator-selected profile delivered the exact private file to Debian with root-only permissions. The packaged supplicant also started with that exact file on loopback using its no-radio driver. Its control interface reported one configured network. Its SSID bytes matched the supplied profile, its enabled methods were WPA-PSK and SAE, and it reported RSN with optional management-frame protection. The no-profile base is retained as a verified delta against the earlier station package. Physical authentication to the selected home AP, its negotiated method and DHCP on the handset remain open.
+
+The first packaging attempt exhausted the per-user shared-memory quota during a temporary kernel copy. The first loader invocation used a nonexistent base directory. Packaging resumed with the verified kernel and the retained, pinned loader source. The receipts and independent H0 review are in `followup/rc0-personal-akm/`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
