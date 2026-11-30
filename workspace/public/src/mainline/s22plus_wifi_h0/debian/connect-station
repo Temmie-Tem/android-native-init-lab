@@ -2,8 +2,11 @@
 b=/bin/busybox
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 umask 077
-out=/run/g0q-link
-if [ "${2-}" = late ]; then out=/run/g0q-link-late; fi
+case "${2-}" in
+    late) out=/run/g0q-link-late ;;
+    profile) out=/run/g0q-link-profile ;;
+    *) out=/run/g0q-link ;;
+esac
 tmp=$("$b" mktemp "$out.pending.XXXXXX") || exit 1
 trap '"$b" rm -f "$tmp"' EXIT
 exec >"$tmp"
@@ -13,6 +16,8 @@ ifup_rc=unrun
 associated=0
 ipv4=0
 if [ ! -r /run/wpa_supplicant/g0q.conf ]; then
+    # It could disappear after the owner checked. Keep the final path unused.
+    if [ "${2-}" = profile ]; then exit 75; fi
     result=profile_absent
 elif [ "$1" != wlan0 ]; then
     result=interface_unavailable
@@ -34,3 +39,10 @@ echo "LINK result=$result ifup_rc=$ifup_rc associated=$associated ipv4=$ipv4"
 sum=$("$b" sha256sum "$tmp") || exit 1
 printf 'LINK_SHA256 %s\n' "${sum%% *}" || exit 1
 "$b" chmod 0444 "$tmp" && "$b" mv "$tmp" "$out.log"
+published=$?
+if [ "$result" = profile_absent ] && [ "$1" = wlan0 ] && [ "${3-}" = watch-profile ]; then
+    # Both outcomes permit waiting. Preserve failure if the wait expires.
+    [ "$published" = 0 ] || exit 76
+    exit 75
+fi
+exit "$published"

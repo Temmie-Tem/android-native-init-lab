@@ -49,6 +49,26 @@ wait_managed() {
     done
     return 1
 }
+connect_managed() {
+    /usr/libexec/g0q-wifi-connect "${net##*/}" "$1" watch-profile
+    rc=$?
+    case "$rc" in
+        75) first_rc=0 ;;
+        76) first_rc=1 ;;
+        *) exit "$rc" ;;
+    esac
+    # Only an absent profile before ifup can request another observation.
+    # Recheck the selected interface when a trusted profile becomes readable.
+    while [ "$("$b" cut -d. -f1 /proc/uptime)" -lt 540 ]; do
+        if [ -r /run/wpa_supplicant/g0q.conf ] && managed_endpoint && [ "${net##*/}" = wlan0 ]; then
+            /usr/libexec/g0q-wifi-connect wlan0 profile watch-profile
+            rc=$?
+            [ "$rc" = 75 ] || exit "$rc"
+        fi
+        "$b" sleep 1
+    done
+    exit "$first_rc"
+}
 seal_station() {
     of=unobserved
     descriptor=unmeasured
@@ -89,7 +109,7 @@ if [ "$load" = 0 ]; then
 fi
 seal_station /run/g0q-station.log
 if [ "$result" = managed_interface ]; then
-    exec /usr/libexec/g0q-wifi-connect "${net##*/}"
+    connect_managed first
 fi
 if [ "$result" != not_observed ]; then
     exec /usr/libexec/g0q-wifi-connect ""
@@ -103,4 +123,4 @@ result=managed_interface
 open_report /run/g0q-station-late
 modules_row
 seal_station /run/g0q-station-late.log
-exec /usr/libexec/g0q-wifi-connect "${net##*/}" late
+connect_managed late
