@@ -94,6 +94,11 @@ case "$state/$live/$want_vendor/$want_device" in
  enumerated_unbound/headers_match/0x14e4/0x4441|enumerated_bound/headers_match/0x14e4/0x4441) ;;
  *) ep_config= ;;
 esac
+if [ -x /usr/libexec/pcie-bars ]; then
+ if [ -n "$ep_config" ]; then /usr/libexec/pcie-bars "${ep_config%/*}/resource"
+ else echo "PCIE_BARS bar0=unmeasured bar2=unmeasured"
+ fi
+fi
 if [ -x /usr/libexec/pcie-flr ]; then
  flr=unmeasured
  if [ -n "$ep_config" ]; then flr=$(/usr/libexec/pcie-flr "$ep_config") || flr=unmeasured; fi
