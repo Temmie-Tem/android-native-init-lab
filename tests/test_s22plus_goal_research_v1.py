@@ -171,6 +171,48 @@ class ResearchTests(unittest.TestCase):
             m.execute(self.root, grant, m.WIFI_ACTION, client_factory=lambda: self.client)
         self.assertTrue((grant.parent / 'closed.json').exists())
 
+    def test_wifi_code_uses_fixed_ordinary_shell_and_structured_result(self):
+        grant = self.open_wifi(m.WIFI_CODE)
+        values = {name: '1' * 64 for name, _ in m.WIFI_CODE_FILES}
+        values.update(wificond='running', wpa_supplicant='stopped')
+        payload = '\n'.join(f'{key}={value}' for key, value in values.items())
+        with patch.object(self.client, '_shell', return_value=payload) as shell:
+            run = m.execute(self.root, grant, m.WIFI_CODE, client_factory=lambda: self.client)
+        shell.assert_called_once_with(TARGET['serial'], m.WIFI_CODE_READ, root=False, timeout=20)
+        self.assertEqual(m.read(Path(run['run']) / 'result.json')['wifi_code'], values)
+        for invalid in (payload+'\nextra=1', payload.replace('stopped', 'secret'),
+                        payload.replace('1'*64, '1'*63), payload.replace('service_jar=', 'framework_jar=')):
+            with self.assertRaises(m.ResearchError):
+                m.parse_wifi_code(invalid)
+        self.assertNotIn(m.WIFI_CODE, m.GENERAL_ACTIONS)
+
+    def test_wifi_code_limits_bytes_and_discards_partial_reads(self):
+        shell = m.WIFI_CODE_READ.replace('/system/bin/id -u', 'printf 2000')
+        shell = shell.replace('/system/bin/head', 'head').replace('/system/bin/sha256sum', 'sha256sum')
+        prop = self.root / 'getprop'
+        prop.write_text('#!/bin/sh\ncase "$1" in init.svc.wificond) echo running;; *) echo unexpected;; esac\n')
+        prop.chmod(0o700)
+        shell = shell.replace('/system/bin/getprop', str(prop))
+        for name, path in m.WIFI_CODE_FILES:
+            shell = shell.replace(path, str(self.root / name))
+        sample = self.root / 'service_jar'
+        limit = 8 * 1024 * 1024
+        sample.write_bytes(b'A' * limit + b'B')
+        (self.root / 'supplicant_binary').mkdir()
+        def observe(code):
+            return subprocess.run(['bash', '-c', code], capture_output=True, text=True, check=True).stdout
+        values = m.parse_wifi_code(observe(shell))
+        self.assertEqual(values['service_jar'], hashlib.sha256(b'A' * limit).hexdigest())
+        self.assertTrue(all(values[k] == 'unobserved' for k, _ in m.WIFI_CODE_FILES if k != 'service_jar'))
+        self.assertEqual((values['wificond'], values['wpa_supplicant']), ('running', 'unobserved'))
+        broken = self.root / 'broken-head'
+        broken.write_text('#!/bin/sh\nprintf partial\nexit 1\n')
+        broken.chmod(0o700)
+        self.assertEqual(m.parse_wifi_code(observe(shell.replace('head -c', str(broken) + ' -c')))['service_jar'],
+                         'unobserved')
+        with self.assertRaises(subprocess.CalledProcessError):
+            observe(shell.replace('printf 2000', 'printf 0'))
+
     def test_current_status_is_bound_and_checked(self):
         fingerprint = hashlib.sha256(b'Example').hexdigest()
         grant = self.open_wifi(m.WIFI_STATUS, ssid_sha256=fingerprint)

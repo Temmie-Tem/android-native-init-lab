@@ -1,0 +1,31 @@
+{
+  "actions": [
+    "wifi-code",
+    "wifi-current",
+    "wifi-ipv4"
+  ],
+  "assessment": [
+    "The fixed wifi-code action hashes at most 8 MiB per named file, reads two named init properties and exports only digests or classifications. Mounted file comparisons to references shorter than the cap and init state are its scope.",
+    "The fixed Wi-Fi payloads use the original serial/topology, FYG8, completed startup and same-boot brackets. Lease and pending-owner checks remain in force. SSID digest input is restricted to wifi-current.",
+    "The reviewer exercised the 33 focused tests and independent BusyBox cases for short, empty, over-cap, partially failed and unknown property outputs. No device action was used for qualification.",
+    "General actions and attended D1 retain their separate review. The previous Wi-Fi receipts and filter are preserved."
+  ],
+  "reviewed_at_utc": "2026-11-30T18:19:55.969844+00:00",
+  "reviewer": "independent-agent-report_review",
+  "schema": "s22plus_goal_research_independent_review_v1",
+  "scope": "One of the three foreground ordinary shell Wi-Fi reads per exact-target S22+ FYG8 grant.",
+  "sources": {
+    "common": "fd4f8e56be29f754335a29609d28bf5c508161464b62ffd3611b992d94ed7d02",
+    "d0": "3537ad22bd11db20ff42f4672690a4a51a4b29f00d9c830b73e17a985e4bdaa7",
+    "f1_owner": "207e6205a7996d54ea40de7d6f3d7456b69229d825a87f7261909e29bb1482a8",
+    "policy": "ea050d6a5b239c1a399a3ad233ee2d8ac0120ea5cb70f8b18f3769c6bc6e22a4",
+    "profile": "7afa7b690b71eabca14c99e83efc55bdb453256bcd40f7ccdf5d41bed78d6c28",
+    "raw_capture": "5a177d6bbe08cdd2c66f867c67a2a4093589b303d4b5b07f1e33d484f17498dc",
+    "registry": "e67d75137469f0435c3b9e8780c1b81d8bd5fda2d8142e03499d09784443cead",
+    "root_contract": "64ef6518eb8635da4010149003f332bbf55d8e3a5d6c24958bd8fd629b9a1cf3",
+    "runner": "acda0641940de939baeb7fed3731f08cbac14cb99fa75bf511cdf82c7f0ac724",
+    "target": "9440f760ddfaf6fcfecf6be6b04310ddaa49c1fcf7baf1be2106afdfa44e25c3",
+    "wifi_status_filter": "24e20510ceb3c063814618ded237a837e3e290bf9ce4056ba9c4d7f8fdc72926"
+  },
+  "verdict": "PASS_GO"
+}

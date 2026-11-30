@@ -2613,6 +2613,23 @@ The [host verifier](../../workspace/public/src/mainline/s22plus_wifi_h0/station_
 
 The printed digests establish completeness and consistency of the three captures. Host-key verification and command selection are properties of the SSH acquisition. The checker expects first reports from this image, and a valid negative link report is a successful collection. The USB/IP transport and controller in these trials were virtual. The physical S22+ mainline attachment remains unmeasured. Private capture hashes and command results are indexed in `followup/rc0-host-station-reports/verified.json`.
 
+## Does the stock Wi-Fi code examined offline match the mounted S22+ files?
+
+At **03:20 KST on December 1**, an ordinary-shell D0 on the S22+ compared the shell-visible Wi-Fi files with the archived FYG8 image. The model, build, USB target and completed Android boot agreed before and after the read. It was the same boot that reported the selected personal network at 5745 MHz. Seven fixed fields returned across ADB. The observation used no service restart or connection change.
+
+| D0 observation | Result |
+| --- | --- |
+| Mounted `com.android.wifi` APEX manifest | Matched all 24 factory bytes by SHA-256. The matching manifest declares version **352090000**. |
+| Mounted `framework-wifi.jar` | Matched the 1,305,033-byte factory JAR used to disassemble `WifiInfo`. |
+| Mounted `service-wifi.jar` | Matched the 5,076,278-byte factory JAR used to disassemble the Wi-Fi shell status and signal-poll paths. |
+| Native `wificond` and vendor `wpa_supplicant` executables | Both digests unobserved. Init reported `wificond` running. The supplicant service state was unobserved. |
+
+The fixed reader hashes up to 8 MiB per regular file. Each matched reference is strictly shorter than that limit, so an appended suffix would change the hashed input. Both factory ZIP checksums and the contained payload image were checked. Both JARs were re-extracted from the payload and their DEX members matched the files used for disassembly. In the two July dumpstates the matching version also appeared in paths for the decompressed Wi-Fi APEX. Mounted bytes establish the applicability of the Java artifact analysis. The D0 did not trace a particular method call, identify mapped executable pages or measure an RF exchange. [AOSP manifest field definitions](https://android.googlesource.com/platform/system/apex/+/refs/heads/main/proto/apex_manifest.proto)
+
+**Why three fields could be unreadable.** Both native files have mode 0755 in the factory images. An offline reconstruction from ten FYG8 CIL policy files, using vendor mapping 31.0, denied the shell domain file-read access to both executable labels. The same reconstruction allowed reading the property label selected for `init.svc.wificond` and denied reading the label for `init.svc.wpa_supplicant`. This agrees with the four live outcomes. The live read exported no denial reason and did not attest the handset's loaded policy. All three policy companion hashes on the archived ODM image differed from their platform, system_ext and product counterparts, so the reconstruction used the split inputs. The initial host compilation with build-time assertions enabled failed. The host compilation using the Android init compiler options completed. [AOSP policy selection](https://source.android.com/docs/security/features/selinux/build#precompiled-selinux-policy) · [Android init compiler options](https://android.googlesource.com/platform/system/core/+/refs/heads/main/init/selinux.cpp)
+
+The [fixed D0 profile](../operations/targets/S22PLUS_FYG8_GOAL_RESEARCH_V1.md) passed independent review. Private hash comparisons, source extraction records and the offline access decisions are indexed in `followup/stock-active-code/verified.json`, `references.json` and `policy-checked.json`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

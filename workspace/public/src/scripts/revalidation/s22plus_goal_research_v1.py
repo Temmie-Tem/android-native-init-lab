@@ -49,9 +49,10 @@ printf 'FIELD cpu_second\\n'; head -n 1 /proc/stat || exit 1; printf 'END_FIELD\
 printf 'STATUS_HUD_V1_END\\n'"""
 WIFI_ACTION = 'wifi-ipv4'
 WIFI_STATUS = 'wifi-current'
-WIFI_ACTIONS = frozenset({WIFI_ACTION, WIFI_STATUS})
+WIFI_CODE = 'wifi-code'
+WIFI_ACTIONS = frozenset({WIFI_ACTION, WIFI_STATUS, WIFI_CODE})
 WIFI_STATUS_SCRIPT = Path(__file__).with_name('s22plus_wifi_current_status.sh').relative_to(ROOT)
-WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_d0_v3_review.json')
+WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_d0_v4_review.json')
 WIFI_FIELDS = ('global_address', 'main_default', 'any_table_default')
 # ip output remains on the phone. Only the three classifications cross ADB.
 WIFI_IPV4_READ = r"""export LC_ALL=C
@@ -101,6 +102,33 @@ for field in global_address main_default any_table_default; do
     fi
     printf '%s=%s\n' "$field" "$state"
 done"""
+WIFI_CODE_FILES = (
+    ('apex_manifest', '/apex/com.android.wifi/apex_manifest.pb'),
+    ('framework_jar', '/apex/com.android.wifi/javalib/framework-wifi.jar'),
+    ('service_jar', '/apex/com.android.wifi/javalib/service-wifi.jar'),
+    ('wificond_binary', '/system/bin/wificond'),
+    ('supplicant_binary', '/vendor/bin/hw/wpa_supplicant'),
+)
+WIFI_CODE_SERVICES = ('wificond', 'wpa_supplicant')
+WIFI_CODE_READ = r"""export LC_ALL=C
+[ "$(/system/bin/id -u)" = 2000 ] || exit 1
+set -o pipefail || exit 1
+fingerprint() {
+    value=unobserved
+    if [ -f "$2" ] && [ -r "$2" ]; then
+        if sum=$(/system/bin/head -c 8388608 "$2" 2>/dev/null | /system/bin/sha256sum 2>/dev/null); then
+            value=${sum%% *}
+        fi
+    fi
+    printf '%s=%s\n' "$1" "$value"
+}
+service_state() {
+    value=$(/system/bin/getprop "init.svc.$1" 2>/dev/null) || value=unobserved
+    case "$value" in running|stopped|stopping|restarting) ;; *) value=unobserved ;; esac
+    printf '%s=%s\n' "$1" "$value"
+}
+""" + '\n'.join(f'fingerprint {name} {path}' for name, path in WIFI_CODE_FILES) + '\n' + '\n'.join(
+    f'service_state {name}' for name in WIFI_CODE_SERVICES)
 READS = {
     'identity': ('id && uname -r', True),
     'processes': ('ps -A -o PID,PPID,UID,STAT,NAME', True),
@@ -111,6 +139,7 @@ READS = {
 }
 GENERAL_ACTIONS = frozenset(READS) | {'health', 'normal-reboot'}
 READS[WIFI_ACTION] = (WIFI_IPV4_READ, False)
+READS[WIFI_CODE] = (WIFI_CODE_READ, False)
 ACTIONS = GENERAL_ACTIONS | WIFI_ACTIONS
 RETURN_SECONDS = 360
 
@@ -213,6 +242,20 @@ def close_goal(root, path):
         publish(path.parent / 'closed.json', dict(reason='operator-stop-or-goal-complete'))
     # Closing a grant never clears an uncertain device effect.
     return dict(verdict='GOAL_CLOSED')
+
+
+def parse_wifi_code(output):
+    files = [name for name, _ in WIFI_CODE_FILES]
+    fields = files + list(WIFI_CODE_SERVICES)
+    lines = output.removesuffix('\n').split('\n')
+    require(len(lines) == len(fields), 'incomplete Wi-Fi code observation')
+    values = {}
+    for field, line in zip(fields, lines):
+        allowed = r'[a-f0-9]{64}|unobserved' if field in files else 'running|stopped|stopping|restarting|unobserved'
+        match = re.fullmatch(field + '=(' + allowed + ')', line)
+        require(match, 'unexpected Wi-Fi code observation')
+        values[field] = match[1]
+    return values
 
 
 def parse_wifi_ipv4(output):
@@ -350,13 +393,16 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
                     output = client._shell(grant['target']['serial'], command, root=root_read, timeout=20)
                     if action == WIFI_ACTION:
                         network = parse_wifi_ipv4(output)
+                    elif action == WIFI_CODE:
+                        network = parse_wifi_code(output)
                 after = observe(client, grant['target'], profile)
                 require(after['properties']['boot_id'] == before['properties']['boot_id'], 'boot changed during D0')
             result = dict(schema='s22plus_goal_action_result_v1', action=action, verdict='PASS',
                           before=before, after=after, device_effect_count=int(intent), other_target_commands=0)
             if network is not None:
                 require(after['properties']['boot_completed'] == '1', 'Android startup incomplete')
-                result['wifi_current' if action == WIFI_STATUS else 'wifi_ipv4'] = network
+                key = {WIFI_STATUS: 'wifi_current', WIFI_ACTION: 'wifi_ipv4', WIFI_CODE: 'wifi_code'}[action]
+                result[key] = network
             publish(run / 'result.json', result)
             if intent:
                 pending.unlink()
