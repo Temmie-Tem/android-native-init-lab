@@ -1,0 +1,69 @@
+#!/bin/busybox sh
+# Dedicated RAM station. Registration may precede or follow PCI enumeration.
+b=/bin/busybox
+umask 077
+tmp=$("$b" mktemp /run/g0q-station.pending.XXXXXX) || exit 1
+trap '"$b" rm -f "$tmp"' EXIT
+exec >"$tmp"
+IFS= read -r boot </proc/sys/kernel/random/boot_id || exit 1
+echo "BOOT $boot"
+probe=/sbin/modprobe
+if [ ! -x "$probe" ]; then
+    load=127
+elif ! printf '%s\n' "$probe" >/proc/sys/kernel/modprobe; then
+    load=126
+else
+    "$probe" brcmfmac-wcc 2>/run/g0q-station-loader.log
+    load=$?
+fi
+echo "MODULES load_rc=$load core=$([ -d /sys/module/brcmfmac ] && echo 1 || echo 0) wcc=$([ -d /sys/module/brcmfmac_wcc ] && echo 1 || echo 0)"
+ep=/sys/bus/pci/devices/0000:01:00.0
+result=not_observed
+if [ "$load" = 0 ]; then
+    until_s=$(( $("$b" cut -d. -f1 /proc/uptime) + 100 ))
+    while [ "$("$b" cut -d. -f1 /proc/uptime)" -lt "$until_s" ]; do
+        if [ -L "$ep/driver" ] &&
+           [ "$("$b" cat "$ep/vendor")" = 0x14e4 ] &&
+           [ "$("$b" cat "$ep/device")" = 0x4441 ] &&
+           [ "$("$b" cat "$ep/class")" = 0x028000 ] &&
+           [ "$("$b" readlink -f "$ep/driver")" = /sys/bus/pci/drivers/brcmfmac ]; then
+            target=$("$b" readlink -f "$ep")
+            for phy in /sys/class/ieee80211/*; do
+                [ -e "$phy/device" ] && [ "$("$b" readlink -f "$phy/device")" = "$target" ] || continue
+                for net in /sys/class/net/*; do
+                    [ -e "$net/phy80211" ] && [ "$("$b" readlink -f "$net/phy80211")" = "$("$b" readlink -f "$phy")" ] || continue
+                    type=$(/usr/sbin/iw dev "${net##*/}" info 2>/dev/null | "$b" awk '$1=="type" {print $2}')
+                    if [ "$type" = managed ]; then
+                        result=managed_interface
+                        break 3
+                    fi
+                done
+            done
+        fi
+        "$b" sleep 1
+    done
+else
+    result=loader_error
+fi
+of=unobserved
+descriptor=unmeasured
+if [ -L "$ep/of_node" ]; then
+    node=$("$b" readlink -f "$ep/of_node")
+    case "$node" in
+        /sys/firmware/devicetree/base/soc@0/pcie@1c00000/pcie@0/wifi@0,0) of=g0q_rc0 ;;
+        *) of=other ;;
+    esac
+    [ -e "$node/host-wake-gpios" ] && descriptor=present || descriptor=absent
+fi
+policy=$("$b" cat "$ep/power/wakeup" 2>/dev/null)
+case "$policy" in enabled|disabled) ;; *) policy=unmeasured ;; esac
+actions=$("$b" awk '/[[:space:]]brcmf_host_wake([[:space:],]|$)/ {n++} END {print n+0}' /proc/interrupts 2>/dev/null) || actions=unmeasured
+echo "WAKE of=$of descriptor=$descriptor policy=$policy named_irq_rows=$actions"
+echo "STATION result=$result"
+sum=$("$b" sha256sum "$tmp") || exit 1
+printf 'STATION_SHA256 %s\n' "${sum%% *}" || exit 1
+"$b" chmod 0444 "$tmp" && "$b" mv "$tmp" /run/g0q-station.log
+if [ "$result" = managed_interface ]; then
+    exec /usr/libexec/g0q-wifi-connect "${net##*/}"
+fi
+exec /usr/libexec/g0q-wifi-connect ""

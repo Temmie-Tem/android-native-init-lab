@@ -1,0 +1,34 @@
+#!/bin/busybox sh
+b=/bin/busybox
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+umask 077
+tmp=$("$b" mktemp /run/g0q-link.pending.XXXXXX) || exit 1
+trap '"$b" rm -f "$tmp"' EXIT
+exec >"$tmp"
+IFS= read -r boot </proc/sys/kernel/random/boot_id || exit 1
+echo "BOOT $boot"
+ifup_rc=unrun
+associated=0
+ipv4=0
+if [ ! -r /run/wpa_supplicant/g0q.conf ]; then
+    result=profile_absent
+elif [ "$1" != wlan0 ]; then
+    result=interface_unavailable
+else
+    "$b" mkdir -p /run/network || exit 1
+    "$b" timeout 45 /usr/sbin/ifup --allow=hotplug wlan0 >/run/g0q-ifup.log 2>&1
+    ifup_rc=$?
+    until_s=$(( $("$b" cut -d. -f1 /proc/uptime) + 55 ))
+    result=observed
+    while :; do
+        /usr/sbin/iw dev wlan0 link 2>/dev/null | "$b" grep -q '^Connected to ' && associated=1 || associated=0
+        "$b" ip -4 addr show dev wlan0 2>/dev/null | "$b" grep -q ' inet ' && ipv4=1 || ipv4=0
+        [ "$associated" = 1 ] && [ "$ipv4" = 1 ] && break
+        [ "$ifup_rc" = 0 ] && [ "$("$b" cut -d. -f1 /proc/uptime)" -lt "$until_s" ] || break
+        "$b" sleep 1
+    done
+fi
+echo "LINK result=$result ifup_rc=$ifup_rc associated=$associated ipv4=$ipv4"
+sum=$("$b" sha256sum "$tmp") || exit 1
+printf 'LINK_SHA256 %s\n' "${sum%% *}" || exit 1
+"$b" chmod 0444 "$tmp" && "$b" mv "$tmp" /run/g0q-link.log

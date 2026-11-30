@@ -1,0 +1,73 @@
+diff --git a/usr/libexec/g0q-platform-start b/usr/libexec/g0q-platform-start
+new file mode 100755
+index 0000000..310fb5c
+--- /dev/null
++++ b/usr/libexec/g0q-platform-start
+@@ -0,0 +1,19 @@
++#!/bin/busybox sh
++b=/bin/busybox
++test -f /proc/uptime || $b mount -t proc proc /proc
++# The RAM archive already contains static device nodes. Late I²C adapters
++# need devtmpfs to publish theirs. Preserve an existing device mount tree.
++if [ -r /proc/self/mounts ] && ! "$b" awk '
++    $2 == "/dev" || index($2, "/dev/") == 1 { found = 1 }
++    END { exit !found }
++' /proc/self/mounts; then
++    "$b" mount -t devtmpfs -o nosuid,noexec devtmpfs /dev
++fi
++test -d /sys/class || $b mount -t sysfs sysfs /sys
++arm_time=$("$b" cut -d' ' -f1 /proc/uptime)
++"$b" insmod /usr/lib/gpio_witness.ko
++gpio_rc=$?
++"$b" insmod /usr/lib/phy-qcom-qmp-pcie.ko
++load_rc=$?
++report_time=$("$b" cut -d' ' -f1 /proc/uptime)
++exec /usr/libexec/g0q-ram-observer "$gpio_rc" "$load_rc" "$arm_time" "$report_time"
+diff --git a/usr/libexec/g0q-ram-observer b/usr/libexec/g0q-ram-observer
+index 56fbb05..7ba109e 100755
+--- a/usr/libexec/g0q-ram-observer
++++ b/usr/libexec/g0q-ram-observer
+@@ -1,15 +1,5 @@
+ #!/bin/busybox sh
+ b=/bin/busybox
+-test -f /proc/uptime || $b mount -t proc proc /proc
+-# The RAM archive already contains static device nodes. Late I²C adapters
+-# need devtmpfs to publish theirs. Preserve an existing device mount tree.
+-if [ -r /proc/self/mounts ] && ! "$b" awk '
+-    $2 == "/dev" || index($2, "/dev/") == 1 { found = 1 }
+-    END { exit !found }
+-' /proc/self/mounts; then
+-    "$b" mount -t devtmpfs -o nosuid,noexec devtmpfs /dev
+-fi
+-test -d /sys/class || $b mount -t sysfs sysfs /sys
+ umask 022
+ pending=$($b mktemp /run/wifi-enumeration.pending.XXXXXX) || exit 1
+ trap '$b rm -f "$pending"' EXIT
+@@ -18,11 +8,10 @@ IFS= read -r boot </proc/sys/kernel/random/boot_id || exit 1
+ echo "BOOT $boot"
+ echo "BEGIN pid=$$ ppid=$PPID init=$($b readlink /proc/1/exe) dt=$($b tr '\000' ',' </sys/firmware/devicetree/base/compatible) uptime=$($b cut -d' ' -f1 /proc/uptime)"
+ $b sha256sum /proc/1/exe
+-$b insmod /usr/lib/gpio_witness.ko
+-gpio_rc=$?
++gpio_rc=$1
++load_rc=$2
++echo "PLATFORM before_gpio_uptime=$3 after_qmp_uptime=$4"
+ echo "GPIO arm_rc=$gpio_rc"
+-$b insmod /usr/lib/phy-qcom-qmp-pcie.ko
+-load_rc=$?
+ registered=0
+ test -d /sys/bus/platform/drivers/qcom-qmp-pcie-phy && registered=1
+ echo "QMP load_rc=$load_rc registered=$registered"
+diff --git a/usr/libexec/g0q-wifi-work b/usr/libexec/g0q-wifi-work
+index a37efde..2d23d1b 100755
+--- a/usr/libexec/g0q-wifi-work
++++ b/usr/libexec/g0q-wifi-work
+@@ -3,7 +3,7 @@ b=/bin/busybox
+ echo WORK_ADMITTED >/run/g0q-stage.log
+ /usr/libexec/g0q-wifi-station &
+ /usr/libexec/late-report &
+-/usr/libexec/g0q-ram-observer &
++/usr/libexec/g0q-platform-start &
+ /usr/libexec/provision-ncm &
+ i=0
+ while [ "$i" -lt 130 ]; do

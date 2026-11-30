@@ -3,6 +3,8 @@ set -eu
 case "${SSH_ORIGINAL_COMMAND-}" in
 wifi-enumeration) file=/run/wifi-enumeration.log ;;
 wifi-enumeration-late) file=/run/wifi-enumeration-late.log ;;
+wifi-station) file=/run/g0q-station.log ;;
+wifi-link) file=/run/g0q-link.log ;;
 *) exit 64 ;;
 esac
 b=/bin/busybox
