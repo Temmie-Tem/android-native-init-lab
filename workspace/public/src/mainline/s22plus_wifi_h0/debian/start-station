@@ -59,6 +59,11 @@ policy=$("$b" cat "$ep/power/wakeup" 2>/dev/null)
 case "$policy" in enabled|disabled) ;; *) policy=unmeasured ;; esac
 actions=$("$b" awk '/[[:space:]]brcmf_host_wake([[:space:],]|$)/ {n++} END {print n+0}' /proc/interrupts 2>/dev/null) || actions=unmeasured
 echo "WAKE of=$of descriptor=$descriptor policy=$policy named_irq_rows=$actions"
+fw_id=unobserved
+if [ "$result" = managed_interface ]; then
+    fw_id=$("$b" timeout -k 1 2 /usr/libexec/g0q-firmware-id "${net##*/}" 2>/dev/null) || fw_id=unobserved
+fi
+echo "FIRMWARE cached_id=$fw_id"
 echo "STATION result=$result"
 sum=$("$b" sha256sum "$tmp") || exit 1
 printf 'STATION_SHA256 %s\n' "${sum%% *}" || exit 1

@@ -2100,6 +2100,31 @@ With the enforcing virtio-IOMMU peer and ordinary Debian coldplug, the AP and st
 
 The private receipts are in `followup/stock-ring-geometry/stock-observed.json` and `verified.json`. The unit used archived stock evidence and isolated guests with no new handset commands.
 
+## Does stock record the debug worker actually consuming an item?
+
+The handset records the log worker running. In six distinct timestamped flush sequences, the caller requested a flush, the named logtrace kernel thread printed its flush marker, and the caller confirmed completion. The worker PID in decimal matched the hexadecimal identifier in the request and completion. The interval from request to confirmation ranged from 13 to 357 microseconds.
+
+A flush can complete when there are zero items to drain. The stock driver can also skip processing during a dongle reset and then acknowledge the flush. The shipped ARM64 module contains direct calls from the logtrace thread to the EDL processor and from the EDL record decoder to the common event decoder. The ordinary host-event and separate info-buffer paths also call that common decoder. None of the 40 retained kernel files or the kernel sections of the two dumpstates contained the EDL-specific positive work-count or progress markers referenced by the shipped consumer. These observations establish thread activity and the earlier successful ring creation. Whether this handset consumed an individual debug-ring payload remains open.
+
+## Can the station report identify the firmware build it queried?
+
+Eleven distinct stock kernel timestamps carry a firmware banner with version 20.82.44 and the same trailing build ID as the FYG8 STA binary's embedded release tag. In the selected brcmfmac source, preinit requests the firmware version and caches the last space-delimited token on the first line. The driver's ethtool callback returns that cached value and the PCI device name. A version number alone does not establish the build ID.
+
+The [report helper](../../workspace/public/src/mainline/s22plus_wifi_h0/debian/firmware-id.c) reads the cached ID after the [station producer](../../workspace/public/src/mainline/s22plus_wifi_h0/debian/start-station) has matched a managed interface to the endpoint. It checks both the driver name and PCI bus identity. The sealed report records a matching FYG8 ID, a different syntactically valid ID, or an unobserved ID. Station and link results remain independently observable. The helper makes one ethtool request. The common kernel ioctl path takes and releases a runtime PM reference on the parent. The driver's callback issues no additional firmware request. An ID match measures the token reported by the firmware; it cannot authenticate the executing bytes.
+
+| Guest input or observation | Cached ID in the retrieved station report | Functional result |
+| --- | --- | --- |
+| Modeled firmware reports the FYG8 token | `matches_fyg8` | Managed station, 64 verified UDP exchanges |
+| Same version string with a different valid build ID | `different_id` | Managed station, 64 verified UDP exchanges |
+| Firmware reports only the version number | `unobserved` | Managed station, 64 verified UDP exchanges |
+| Helper absent or deliberately too slow, two separate guests | `unobserved` | Both managed stations passed 64 verified UDP exchanges |
+
+In a separate board guest the firmware rejected its normal version query during driver initialization. The station's observation window expired with both the cached ID and managed interface unobserved. In the slow-helper test BusyBox interrupted a sleeping process. It does not establish an upper bound for a kernel PM stall.
+
+In all five cases a second guest retrieved the station report over authenticated virtual USB. Its contents and checksum matched the producer's copy. The functional radio saw one ordinary firmware version query per boot. A further test used the Qualcomm RC0 host with the delayed enforcing IOMMU and stock queue counts. After automatic probe retry it reported the matching ID and exchanged 64 verified UDP datagrams across four TX flows.
+
+The prospective RAM adds the ARM64 helper and updates the station producer. The other 197 previous members stay byte-identical. Two host archive builds reproduced the same bytes, the extracted kernel and DT matched the previous candidate, and the loader passed 20 qualification cases and all three exception-level entry checks. The receipts are in `followup/stock-edl-consumption/verified.json` and `outer-verified.json`. No handset command or mainline handset boot was performed in this unit.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
