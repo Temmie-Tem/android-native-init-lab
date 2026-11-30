@@ -6,7 +6,7 @@ The phone's stock Wi-Fi endpoint is a Broadcom BCM4389C1 on SM8450 PCIe root com
 
 | Question | Current evidence |
 | --- | --- |
-| What ran on the handset? | Stock Android observed the BCM4389C1 on RC0. Nine distinct logged starts progressed from FLR and CPU release to a valid shared pointer, chip response and CLM success. Seven earlier mainline captures recovered a USB switch readback on this handset. The second Wi-Fi owner retrieved both live PCI headers from the handset over USB NCM. Two further D0 reads linked the physical Wi-Fi PCI function to the applications SMMU and the DT node used for endpoint DMA policy. |
+| What ran on the handset? | Stock Android observed the BCM4389C1 on RC0. Nine distinct logged starts progressed from FLR and CPU release to a valid shared pointer, chip response and CLM success. Seven earlier mainline captures recovered a USB switch readback on this handset. The second Wi-Fi owner retrieved both live PCI headers from the handset over USB NCM. The subsequent station boot bound brcmfmac to the endpoint but produced no managed Wi-Fi interface during the first station observation. Two further D0 reads linked the physical Wi-Fi PCI function to the applications SMMU and the DT node used for endpoint DMA policy. |
 | What ran offline? | The packaged Linux station driver completed cold probe, WPA2 and group rekey against a modeled radio. Its successor also restored service after the modeled firmware explicitly reported losing association during system sleep. Real FYG8 firmware instructions copied the Linux-supplied parameters and boot seed. A pending fast-clock response reached the on-chip ROM boundary. The functional PCI radio also completed 64 verified UDP round trips with enforced DMA mappings and the board’s distinct DMA-stream and ITS IDs. |
 | What remains on g0q? | Mainline radio startup, association and bidirectional RF traffic still require separate physical observations. |
 
@@ -2837,6 +2837,31 @@ station owner may reobserve one pre-enumeration USB departure after preserving
 its diagnostic. An uncertain transfer has no retry. The [station run
 policy](../operations/S22PLUS_MAINLINE_WIFI_STATION_V1.md) defines the exact
 candidate and effects.
+
+## What happened on the first physical station boot?
+
+On December 1 the S22+ booted the single station AP. Both brcmfmac modules
+loaded successfully and the PCI endpoint reported driver binding. The first
+sample at 1.76 s did not confirm the endpoint header. At 3.47 and 4.61 s the
+live Qualcomm and Broadcom headers matched, the link reported Gen2 ×1 and
+the endpoint had the applications SMMU as DMA supplier. The managed-interface
+observer did not find the required interface during its 100-second wait.
+The firmware-ID and CLM observations require a managed interface and remained
+unobserved. The link report recorded interface unavailable, with no ifup,
+association or IPv4 address. The gateway probe was never sent. The captures
+do not identify which firmware or interface-registration step prevented a
+usable station.
+
+The host validated all four same-boot reports, including the negative
+traffic result. It recorded the USB return intent at 145.03 s from grant
+opening and observed the exact new Download generation at 155.85 s, well
+before the 555 s fallback. The original-A transfer completed at 159.03 s
+from grant opening. The payload transfer and Download identity have separate
+durable evidence from the SSH request. The same owner completed the return with
+one candidate and one original-A transfer. The final read-only check verified
+a new rooted FYG8 Android boot and matching boot, vendor_boot, dtbo and
+recovery hashes. The task closed as `ANDROID_CLOSED_HEALTHY` with research
+result `TARGET_WIFI_UNCONFIRMED`.
 
 ## Evidence boundary and next physical discriminator
 
