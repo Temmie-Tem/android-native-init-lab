@@ -113,8 +113,9 @@ def rederive(adapter, request):
             require((body is not None) == (attempt == count), 'unexpected Wi-Fi read sequence')
         bodies.append(body)
     if profile.station_board(request['N']):
-        from s22plus_mainline_wifi_station_v1 import classify_station
-        proof = classify_station(*bodies, require_startup=True)
+        from s22plus_mainline_wifi_station_v1 import INTERNET_TRIALS, classify_station
+        proof = classify_station(*bodies, require_startup=True,
+                                 internet=request['N']['qualification']['sha256'] in INTERNET_TRIALS)
     else:
         proof = classify(*bodies)
     return dict(action=profile.SELECTION, proof=proof, acquisition=pin(folder / 'acquisition.json'),

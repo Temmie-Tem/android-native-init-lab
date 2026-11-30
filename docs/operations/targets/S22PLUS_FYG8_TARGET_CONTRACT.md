@@ -388,6 +388,10 @@ Wi-Fi cycle with up to three independently qualified station candidates after
 the named closure, restricted to its module changes and fixed network trial.
 One approval covers its slots within two hours. Each launch needs an exact
 reviewed admission, prior healthy closure, full recovery budget and fresh D0.
+The separate [Internet trial](../S22PLUS_MAINLINE_WIFI_INTERNET_V1.md) adopts
+one exact station image after the successful gateway closure. Its one bounded
+public DNS query and HTTPS HEAD require the new attended one-operation grant,
+station binding, fixed destinations and original-owner recovery specified there.
 
 The [one attended no-touch MAX77705 route run with timed return](../S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_V1.md)
 adopts the exact qualified route-timer board image specified there. Its

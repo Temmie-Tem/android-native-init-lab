@@ -17,6 +17,9 @@ status() {
 }
 target=unconfirmed
 echo_result=unrun
+dns=unrun
+https=unrun
+probe=/usr/libexec/g0q-test-internet
 if first=$(status); then
     target=matched
     # Exactly one directly reachable DHCP gateway on the station interface.
@@ -32,13 +35,33 @@ if first=$(status); then
             echo_result=reply
         fi
     fi
+    if [ -x "$probe" ] && [ "$echo_result" = reply ]; then
+        dns=failed
+        https=timeout
+        if before=$(status) && [ "$first" = "$before" ]; then
+            "$b" timeout -k 1 16 "$probe" >/run/g0q-internet-result 2>/dev/null || :
+            {
+                IFS= read -r observed_dns || observed_dns=failed
+                IFS= read -r observed_https || observed_https=timeout
+            } </run/g0q-internet-result
+            case "$observed_dns" in answer|failed|unexpected) dns=$observed_dns ;; esac
+            case "$observed_https" in reply|tcp_failed|tls_failed|http_failed|timeout) https=$observed_https ;; esac
+        else
+            dns=unattributed
+            https=unattributed
+        fi
+    fi
     if ! last=$(status) || [ "$first" != "$last" ]; then
         target=unconfirmed
         [ "$echo_result" = unrun ] || echo_result=unattributed
+        if [ "$dns" != unrun ]; then dns=unattributed; https=unattributed; fi
     fi
 fi
 tmp=$("$b" mktemp /run/g0q-traffic.pending.XXXXXX)
 printf 'BOOT %s\nTRAFFIC target=%s gateway_echo=%s\n' "$boot" "$target" "$echo_result" >"$tmp"
+if [ -x "$probe" ]; then
+    printf 'INTERNET dns=%s https=%s\n' "$dns" "$https" >>"$tmp"
+fi
 sum=$("$b" sha256sum "$tmp")
 printf 'TRAFFIC_SHA256 %s\n' "${sum%% *}" >>"$tmp"
 "$b" chmod 0444 "$tmp"

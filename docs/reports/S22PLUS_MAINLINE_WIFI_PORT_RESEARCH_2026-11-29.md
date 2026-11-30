@@ -3186,6 +3186,32 @@ slots have sealed healthy closures. The third slot remains unclaimed and the
 session's success rule rejected it on revalidation. Private evidence is in
 `workspace/private/outputs/s22plus-wifi-cycle-{a,b}-h0-20261201-1/task-1/`.
 
+## Can the mainline station reach a public HTTPS endpoint?
+
+The gateway-success image supplies its kernel, DT, firmware, DHCP, wireless
+driver and restoration path for this trial. Two new RAM files contain the
+ARM64 client and a public Mozilla CA bundle. The traffic reporter calls the
+client after a successful gateway echo on the selected BSS. An IPv4 UDP
+socket bound to wlan0 asks the primary public resolver for an A record for
+`one.one.one.one.`. The client accepts an answer for that name only from the
+two standard IPv4 addresses. It attempts one authenticated HTTPS HEAD on the
+selected address, or the fixed primary address when resolution fails, and
+does not follow a redirect. Both outcomes are sealed in the same-boot traffic
+report and bracketed by the station's BSS check.
+[Cloudflare's resolver addresses](https://developers.cloudflare.com/1.1.1.1/ip-addresses/)
+
+In isolated network namespaces the exact ARM64 client, with a fixture CA and
+no physical network access, verified a DNS answer and an HTTPS 204. Separate
+sessions rejected a certificate for a different hostname, an untrusted issuer
+and a malformed HTTP status. A loopback A answer was rejected and the fixed
+public-address fallback completed against the fixture. In the board VM, the
+gateway replied while the external DNS attempt failed and HTTPS timed out;
+the host retrieved that negative result, rejected a stale return acknowledgement
+and observed the modeled early reset. The production CA bundle is part of the
+qualified AP. The final path for both the candidate and original A passed the
+same isolated Odin preflight. Private receipts are under
+`followup/station-internet/`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

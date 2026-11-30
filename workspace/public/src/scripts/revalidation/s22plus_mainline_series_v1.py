@@ -24,7 +24,9 @@ STATION_SERIES = 's22plus-attended-wifi-mac-series-v1'
 RING_SERIES = 's22plus-attended-wifi-ring-series-v1'
 CYCLE_STEPS = 3
 CYCLE_SERIES = 's22plus-attended-wifi-cycle-series-v1'
-STATION_SCHEMAS = (STATION_SERIES, RING_SERIES, CYCLE_SERIES)
+INTERNET_SERIES = 's22plus-attended-wifi-internet-series-v1'
+INTERNET_PREDECESSOR = 'd5ca5a37ab317d7339d67e65c666e8f9d27933fdcf1f1f976c9bd5409cd21ced'
+STATION_SCHEMAS = (STATION_SERIES, RING_SERIES, CYCLE_SERIES, INTERNET_SERIES)
 CYCLE_PREDECESSOR = '21c37cde26e5e868633b03cbefd940b0cc7247ec665924e9b0bc8caecc8a926d'
 RING_PREDECESSOR = '29feec53fc87abb01b0a3c8a7b64128ee35bbf91f687a6de161097b6c41e4174'
 STATION_PREDECESSOR = '74a6829dd1264c428db7deea017628bf0a44572300eb46753934d74a03b700f8'
@@ -114,9 +116,12 @@ def validate(root, series_pin, *, images=True):
     require(mainline and mainline[0] == 0, 'a series starts with a mainline step')
     private_path(root, Path(series['first_preceding_closed']['path']))
     if series['schema'] in STATION_SCHEMAS:
-        from s22plus_mainline_wifi_station_v1 import MAC_TRIALS, RING_TRIALS
-        qualifications, predecessor = ((MAC_TRIALS, STATION_PREDECESSOR) if series['schema'] == STATION_SERIES
-                                       else (RING_TRIALS, RING_PREDECESSOR))
+        from s22plus_mainline_wifi_station_v1 import INTERNET_TRIALS, MAC_TRIALS, RING_TRIALS
+        qualifications, predecessor = {
+            STATION_SERIES: (MAC_TRIALS, STATION_PREDECESSOR),
+            RING_SERIES: (RING_TRIALS, RING_PREDECESSOR),
+            INTERNET_SERIES: (INTERNET_TRIALS, INTERNET_PREDECESSOR),
+        }[series['schema']]
         require(mainline == list(range(len(qualifications))) and len(series['steps']) == len(qualifications)
                 and series['seconds'] == 1800
                 and series['expires_ns'] - series['created_ns'] <= 7200 * 1_000_000_000
@@ -177,6 +182,13 @@ def guard_station_grant(root, task_receipt, grant):
     require(claim_receipt is not None, 'station grant missing its series reservation')
     claim = read(verify(claim_receipt))
     series, base = validate(root, claim['series'], images=False)
+    if series['schema'] == INTERNET_SERIES:
+        import time
+        from s22plus_mainline_wifi_station_v1 import INTERNET_START, INTERNET_END
+        # New effects reserve the complete operation inside the certificate window.
+        now = time.time()
+        require(INTERNET_START <= now and now + series['seconds'] <= INTERNET_END,
+                'Internet trial outside its trusted UTC window')
     if series['schema'] == CYCLE_SERIES:
         require(series['steps'][0]['scope'] == cycle_boundary(root), 'cycle capability changed before effect')
         verify(claim['cycle_admission'])

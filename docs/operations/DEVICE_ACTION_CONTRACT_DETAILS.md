@@ -764,6 +764,11 @@ permission to perform host-only work.
    approval. Its two-hour maximum, 1,800 s per reservation, exact preceding
    closure, module-change restrictions, fixed device effects and original-owner
    recovery apply. All consumed APs stay consumed.
+   The separate [one Wi-Fi Internet trial](S22PLUS_MAINLINE_WIFI_INTERNET_V1.md)
+   adds only its fixed WLAN-bound public DNS and authenticated HTTPS probes
+   to the named station AP under a fresh one-operation attended series,
+   after the gateway trial's healthy closure. The original station recovery,
+   time limits and no-replay conditions apply.
    The separately selected [UFS V13 route composition](S22PLUS_MAINLINE_UFS_ROUTE_V1.md)
    is a successor of the late-UFS capability V2 above for this exact target.
    It differs from the adopted report-v13 capability in only three inputs:

@@ -14,7 +14,13 @@ RING_TRIALS = {
     '15c43226f2862114a46c2f4e64ecaa4a0b8be94cb7dd8c05b22d5540fbe12697':
         '94d45113456b8db6c10cf2cae0f2453f1320560dd4adabe53ec76443c3961922',
 }
-STATION_TRIALS = MAC_TRIALS | RING_TRIALS
+INTERNET_START = 1796081501
+INTERNET_END = 1796167901
+INTERNET_TRIALS = {
+    '030f63fdf39adcb13aaf554bf42a90a82f61b3be96c085369a82084d89aba974':
+        'b07917e204ead4413844aabfcc15039e4185974e836c6e64159951a4a23e89a0',
+}
+STATION_TRIALS = MAC_TRIALS | RING_TRIALS | INTERNET_TRIALS
 
 
 def cycle_admission_pin(root, qualification):
@@ -56,7 +62,7 @@ def station_ap(root, qualification):
 READS = ('wifi-enumeration', 'wifi-station', 'wifi-link', 'wifi-traffic')
 
 
-def classify_station(early, station, link, traffic, *, require_startup=False):
+def classify_station(early, station, link, traffic, *, require_startup=False, internet=False):
     from mainline.s22plus_wifi_h0 import station_report
     import s22plus_mainline_profile_v1 as profile
     from s22plus_native_records_v3 import require
@@ -64,7 +70,7 @@ def classify_station(early, station, link, traffic, *, require_startup=False):
     station_report.check_station_reports(early, 0, station, 0, link, 0)
     boot = early.splitlines()[0][5:].decode()
     rows, _, _ = station_report._canonical(traffic, 0, b'TRAFFIC_SHA256', boot)
-    require(len(rows) == 2, 'unexpected traffic report length')
+    require(len(rows) == (3 if internet else 2), 'unexpected traffic report length')
     match = re.fullmatch(rb'TRAFFIC target=(matched|unconfirmed) gateway_echo=(unrun|reply|no_reply|unattributed)', rows[1])
     require(match is not None, 'unexpected traffic report fields')
     matched = match[1] == b'matched'
@@ -75,6 +81,21 @@ def classify_station(early, station, link, traffic, *, require_startup=False):
     hashes = [hashlib.sha256(buf).hexdigest() for buf in (early, station, link, traffic)]
     receipt = hashlib.sha256(('\n'.join(hashes) + '\n').encode()).hexdigest()
     details = {}
+    if internet:
+        result = re.fullmatch(rb'INTERNET dns=(unrun|unattributed|answer|unexpected|failed) '
+                              rb'https=(unrun|unattributed|reply|tcp_failed|tls_failed|http_failed|timeout)', rows[2])
+        require(result is not None, 'invalid Internet report')
+        dns, https = (field.decode() for field in result.groups())
+        if dns in ('unrun', 'unattributed') or https in ('unrun', 'unattributed'):
+            require(dns == https and (dns != 'unrun' or echo != 'reply') and
+                    (dns != 'unattributed' or echo in ('unattributed', 'reply')),
+                    'inconsistent skipped Internet probe')
+        else:
+            require(matched and echo == 'reply', 'Internet observation lacks a bracketed station')
+        details.update(dns=dns, https=https)
+        if https == 'reply':
+            outcome = 'TARGET_WIFI_DNS_AND_HTTPS' if dns == 'answer' else 'TARGET_WIFI_HTTPS_FIXED_ADDRESS'
+
     station_rows = station.splitlines()[1:-1]
     if require_startup or len(station_rows) > 5:
         require(len(station_rows) > 5, 'missing station startup snapshot')

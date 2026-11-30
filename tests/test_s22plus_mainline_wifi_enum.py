@@ -42,6 +42,26 @@ class EnumerationTests(TestCase):
         with self.assertRaises(ValueError):
             classify_station(early, station, link, traffic('matched', 'reply', BOOT.replace('1111', '2222')))
 
+    def test_internet_reports_separate_resolved_and_fixed_address_https(self):
+        from test_s22plus_wifi_station_report import BOOT, captures
+        from s22plus_mainline_wifi_station_v1 import classify_station
+        evidence = captures()[::2]
+        def traffic(dns, https, target='matched', echo='reply'):
+            return sealed([BOOT, f'TRAFFIC target={target} gateway_echo={echo}',
+                           f'INTERNET dns={dns} https={https}'], 'TRAFFIC_SHA256')
+        for dns, https, expected in [('answer', 'reply', 'TARGET_WIFI_DNS_AND_HTTPS'),
+                                     ('failed', 'reply', 'TARGET_WIFI_HTTPS_FIXED_ADDRESS'),
+                                     ('unexpected', 'tls_failed', 'TARGET_WIFI_GATEWAY_ROUND_TRIP'),
+                                     ('answer', 'timeout', 'TARGET_WIFI_GATEWAY_ROUND_TRIP')]:
+            proof = classify_station(*evidence, traffic(dns, https), internet=True)
+            self.assertEqual((proof['dns'], proof['https'], proof['outcome']), (dns, https, expected))
+        for data in (traffic('answer','reply','unconfirmed','unattributed'), traffic('unrun','reply'),
+                     traffic('unattributed','reply'), traffic('answer','reply',echo='no_reply')):
+            with self.assertRaises(ValueError):
+                classify_station(*evidence, data, internet=True)
+        with self.assertRaises(ValueError):
+            classify_station(*evidence, traffic('answer', 'reply'))
+
     def test_headers_require_the_exact_snapshot(self):
         early, late = self.snapshot()
         self.assertEqual(wifi.classify(early, late, early)['enumeration'], 'both_headers')
