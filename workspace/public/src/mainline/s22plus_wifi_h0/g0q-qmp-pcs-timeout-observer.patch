@@ -1,0 +1,66 @@
+--- a/rc0_report/pcie-setup-log.c
++++ b/rc0_report/pcie-setup-log.c
+@@ -17,6 +17,7 @@
+     const char *name, *prefix;
+     unsigned count;
+     uint64_t first, last;
++    const struct platform_node *origin;
+ };
+ 
+ /* Resolve the platform device name from its board OF node. A driver link is
+@@ -113,8 +114,8 @@
+ int main(void)
+ {
+     struct identity rows[] = {
+-        { "root", "pci 0000:00:00.0: [17cb:0110] type 01 class 0x060400", 0, 0, 0 },
+-        { "endpoint", "pci 0000:01:00.0: [14e4:4441] type 00 class 0x028000", 0, 0, 0 }
++        { .name = "root", .prefix = "pci 0000:00:00.0: [17cb:0110] type 01 class 0x060400" },
++        { .name = "endpoint", .prefix = "pci 0000:01:00.0: [14e4:4441] type 00 class 0x028000" }
+     };
+ #define NODE(role_name, of_path) { .role = role_name, .path = "/sys/firmware/devicetree/base" of_path }
+     struct platform_node nodes[] = {
+@@ -126,9 +127,10 @@
+     };
+ #undef NODE
+     struct identity errors[] = {
+-        { "required_opp_missing", "Missing OPP table, unable to set the required devs", 0, 0, 0 },
+-        { "rpmh_address_missing", "Could not find RPMh address for resource ", 0, 0, 0 },
+-        { "rpmh_slave_mismatch", "RPMh slave ID mismatch", 0, 0, 0 }
++        { .name = "required_opp_missing", .prefix = "Missing OPP table, unable to set the required devs", .origin = &nodes[0] },
++        { .name = "rpmh_address_missing", .prefix = "Could not find RPMh address for resource ", .origin = &nodes[1] },
++        { .name = "rpmh_slave_mismatch", .prefix = "RPMh slave ID mismatch", .origin = &nodes[1] },
++        { .name = "qmp_pcs_timeout", .prefix = "phy initialization timed-out", .origin = &nodes[2] }
+     };
+     platform_snapshot(nodes, sizeof(nodes)/sizeof(nodes[0]));
+     for (size_t i = 0; i < sizeof(nodes)/sizeof(nodes[0]); i++)
+@@ -177,8 +179,9 @@
+             continue;
+         msg++;
+         char *newline = strchr(msg, '\n');
+-        const char *host = platform_message(&nodes[0], msg, newline);
+-        const char *power = platform_message(&nodes[1], msg, newline);
++        const char *host = platform_message(errors[0].origin, msg, newline);
++        const char *power = platform_message(errors[1].origin, msg, newline);
++        const char *phy = platform_message(errors[3].origin, msg, newline);
+         if (newline)
+             *newline = 0;
+         if (host && !strcmp(host, errors[0].prefix))
+@@ -190,6 +193,9 @@
+         }
+         if (power && !strcmp(power, errors[2].prefix))
+             record_time(&errors[2], us);
++        if (phy && !strncmp(msg, "qcom-qmp-pcie-phy ", sizeof("qcom-qmp-pcie-phy ") - 1) &&
++            !strcmp(phy, errors[3].prefix))
++            record_time(&errors[3], us);
+         for (size_t i = 0; i < sizeof(rows)/sizeof(rows[0]); i++) {
+             size_t length = strlen(rows[i].prefix);
+             if (!strncmp(msg, rows[i].prefix, length) && (!msg[length] || msg[length]==' ')) {
+@@ -204,7 +210,7 @@
+                rows[i].name, rows[i].count, rows[i].first, rows[i].last);
+     bool complete = records && !strcmp(status, "end") && !leading_loss && !gaps;
+     for (size_t i = 0; i < sizeof(errors)/sizeof(errors[0]); i++) {
+-        if (nodes[i == 0 ? 0 : 1].matches != 1) {
++        if (errors[i].origin->matches != 1) {
+             printf("PLATFORM_ERROR event=%s coverage=unidentified\n", errors[i].name);
+             continue;
+         }
