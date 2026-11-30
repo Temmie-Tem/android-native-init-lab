@@ -1,0 +1,36 @@
+--- a/workspace/public/src/mainline/s22plus_wifi_h0/rc0_report/provision-ncm
++++ b/workspace/public/src/mainline/s22plus_wifi_h0/rc0_report/provision-ncm
+@@ -55,7 +55,29 @@
+ iface=$("$b" cat "$g/functions/ncm.usb0/ifname")
+ case "$iface" in ''|*[!a-zA-Z0-9._-]*) fail function_ifname ;; esac
+ [ -d "/sys/class/net/$iface" ] || fail function_netdev
+-"$b" ip link set dev "$iface" up || fail link_up
+-"$b" ip -4 addr add "$address/30" dev "$iface" || fail ipv4
+-echo "REPORT_NCM configured iface=$iface"
+-exec /usr/libexec/serve-report "$iface"
++# A private network namespace keeps the fixed USB subnet off the Wi-Fi routing table.
++# Descriptor 3 lets the child move this gadget's NCM interface from its original namespace.
++stopping=0
++trap 'stopping=1' HUP INT TERM
++"$b" unshare -n "$b" sh -eu -c '
++    b=/bin/busybox
++    iface=$1
++    address=$2
++    "$b" nsenter -F -n/proc/self/fd/3 "$b" ip link set dev "$iface" netns "$$"
++    exec 3<&-
++    "$b" ip link set dev lo up
++    "$b" ip link set dev "$iface" up
++    "$b" ip -4 addr add "$address/30" dev "$iface"
++    echo "REPORT_NCM configured iface=$iface namespace=private"
++    exec /usr/libexec/serve-report "$iface"
++' sh "$iface" "$address" 3</proc/self/ns/net &
++service_pid=$!
++stop_service() {
++    trap '' HUP INT TERM
++    kill -TERM "$service_pid" 2>/dev/null || :
++    wait "$service_pid" || :
++    exit 0
++}
++trap stop_service HUP INT TERM
++[ "$stopping" = 0 ] || stop_service
++wait "$service_pid"
