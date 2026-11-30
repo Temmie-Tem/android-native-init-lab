@@ -1473,7 +1473,7 @@ A SysV Debian station started WPA2 and DHCP on the first network-device add even
 | Short lease with the server initially present | After acquiring the replacement lease the station sent another Request and received an ACK without a user command. Once the AP stopped DHCP, requests went unanswered and the station restarted discovery. The address and route disappeared while carrier remained up. The resolver file still named the previous server. |
 | Lease and new gateway present, advertised DNS absent | Hostname lookup failed. In the same boot the numerical address of the same service carried all 64 UDP exchanges. With DNS available, the AP separately observed the query from the new station address and its new answer. |
 
-The earlier station RAM archive contains the supplicant executable and omits the ifupdown and DHCP hooks used here. The configuration was exercised in the integrated guest. For the FYG8 handset, both archived Android dumpstates contained an empty DHCP result slot. Neither dumpstate nor the 40 retained kernel log contents yielded a sequence of the four named DHCP packet markers. The physical mainline link and a handset lease remain unmeasured. Coexistence with the USB report path under simultaneous route and resolver changes is also open.
+The earlier station RAM archive contains the supplicant executable and omits the ifupdown and DHCP hooks used here. The configuration was exercised in the integrated guest. For the FYG8 handset, both archived Android dumpstates contained an empty DHCP result slot. The original search for contiguous names such as `DHCPREQUEST` missed the spaced format emitted by DHD. One of the retained stock kernel captures contains a transmitted request and a received ACK, as detailed below. A complete four-message DHCP discovery sequence was not established. The physical mainline link and a handset lease remain unmeasured. Coexistence with the USB report path under simultaneous route and resolver changes is also open.
 
 Private `followup/dhcp-reprobe/verified.json` binds 13 complete suspend/reprobe station/AP experiments and three coldplug controls that stopped before association. One DNS fixture boot lacked the service account and stopped during AP initialization. It is excluded from the 16. Same-session Carbon review of these results remains queued.
 
@@ -1584,6 +1584,37 @@ The stock sleep declaration has no direction property for CLKREQ. With output-en
 Separately, the linked Qualcomm host post-init set the bridge flag for unreliable L1SS resume. The linked PCI context-retention helper then returned false with the firmware-suspend flag clear. It returned true for the otherwise identical bridge without that quirk. This is a platform retention guarantee, independent of the status of any one radio after resume. The examined station module does not import the helper. Neither this flag nor a CLKREQ mux reading establishes firmware loss on a particular transition.
 
 Private `followup/rc0-clkreq-pins/verified.json` binds the board, stock module selections, startup evidence and register comparisons. The cold-boot RC0 header pair and subsequent firmware exchange still require a handset mainline observation.
+
+## Can the station acquire an address when the AP appears after boot?
+
+**Stock Android.** All ten FYG8 radio startups in the preceding section subsequently selected `wlan0` as the primary interface and produced the driver's specific “STA is not associated” result. The latter appeared 0.447–1.432 s after the DHD L1SS enable print. One retained stock D0 capture then continued through a successful association report, the four EAPOL message numbers and a DHCP exchange. The following times are relative to the firmware version print in that same uninterrupted kernel log.
+
+| Later stock observation | Elapsed |
+| --- | ---: |
+| Selection of `wlan0` as primary | 0.451 s |
+| Driver reported no association on its BSS-load query | 0.628 s |
+| Received EAPOL M1 | 5.414 s |
+| Driver reported successful connection to cfg80211 | 5.452 s |
+| Transmitted EAPOL M2, received M3, transmitted M4 | 5.472–5.492 s |
+| Transmitted DHCP Request, then received DHCP ACK on `wlan0` | 6.046–6.051 s |
+
+The two transmit entries for the DHCP Request share one packet hash. The second reports the transmit fate as acknowledged. The received DHCP ACK is a separate driver record. This capture supplies no direct readback of an installed IPv4 address, selected route or successful application exchange. The two Android dumpstates each contained six native `interfaceGetCfg(wlan0)` results with an unspecified IPv4 address and zero prefix length. Two results in each archive had the running flag. These snapshots come from separate records and do not establish the address after the observed ACK.
+
+**Debian DHCP startup.** In the original hotplug image, ifupdown selected BusyBox `udhcpc -n`. When three scans completed with no visible AP, the DHCP client exited. The same supplicant subsequently completed WPA2, the independent AP authorized it, and carrier came up. The station still had no DHCP client or IPv4 address 15 seconds later. In another run the AP was already visible at boot but the DHCP server became available only after authentication and the initial retry window. The same failure occurred. Debian's `allow-hotplug` starts configuration when the interface appears. [Debian interfaces manual](https://manpages.debian.org/bookworm/ifupdown/interfaces.5.en.html)
+
+The tested BusyBox image now uses the [udhcpc interface stanza](../../workspace/public/src/mainline/s22plus_wifi_h0/debian/udhcpc/wlan0). Its normal ifupdown hooks start the supplicant. BusyBox backgrounds the DHCP client after the initial acquisition window and continues discovery. The stanza gives the client a per-interface PID file, enables lease release on exit, and waits for the named client to stop on ifdown. This profile uses the packaged `udhcpc`, Debian DHCP dispatcher and `start-stop-daemon`. The separate client-selecting stanza documents the earlier setup. The retained base Debian filesystem used for package comparison lacks both a DHCP client and wpasupplicant. These station measurements use the integrated H0 image with those dependencies supplied.
+
+| Virtual condition | Result with the BusyBox profile |
+| --- | --- |
+| AP became visible after three empty scans | Same interface and supplicant, one join, one key match, a complete DHCP exchange and 64 checked UDP round trips through the new route. |
+| DHCP server became available after the initial client retry window | The authenticated station continued discovery and received its lease on the existing association. The AP verified 64 round trips. |
+| Ordinary ifdown before a lease, then ifup, association and a second ifdown | Both stops retired the DHCP and supplicant processes and PID files. The second sent a DHCP Release. The intermediate connection carried 64 round trips. |
+| Virtual radio driver replaced while the AP was absent | With either early replacement or replacement after three empty scans, a new interface and supplicant appeared. The second firmware generation received a lease and completed 64 round trips. The peer modeled a fresh firmware load after confirmed removal. |
+| System suspend followed by radio replacement in both mailbox modes | Both runs delivered 64 round trips before and after replacement. The replacement acquired the changed lease, gateway and DNS configuration. |
+
+The AP and station ran in separate ARM64 guests. The fixture exposed the modeled BSS to the station's scan results only after the AP started. The peer observed DHCP packets and the AP checked the application payloads. A Debian roaming-hook comparison also handled a late AP when the packaged action helper and its `ln` dependency were present. With a late DHCP server that comparison rejoined before acquiring its lease. In a reduced dependency fixture, the pre-up hook failed and the outer action still returned zero.
+
+Private `followup/stock-station-after-start/verified.json` covers 16 completed comparisons and the stock timestamps. Earlier timed-out runs, a harness error, an initial command-path mismatch and an incomplete replacement model are excluded. The two-kernel tests supply no handset mainline association or IP proof.
 
 ## Evidence boundary and next physical discriminator
 

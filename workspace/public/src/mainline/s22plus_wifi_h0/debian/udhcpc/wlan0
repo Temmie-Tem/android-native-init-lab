@@ -1,0 +1,6 @@
+allow-hotplug wlan0
+iface wlan0 inet manual
+    wpa-driver nl80211
+    wpa-conf /run/wpa_supplicant/g0q.conf
+    up udhcpc -b -R -p /run/udhcpc.$IFACE.pid -i $IFACE
+    pre-down start-stop-daemon --stop --retry TERM/3 --quiet --oknodo --name udhcpc --pidfile /run/udhcpc.$IFACE.pid

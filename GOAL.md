@@ -165,6 +165,12 @@ and mainline agree on the default CLKREQ pin state. Only stock declares a
 GPIO sleep state, and the tested mainline consumer needed an explicit
 selection to apply it. The stock DHD L1SS startup print calls an empty hook.
 [Stock startup timing and the CLKREQ sleep state](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-do-the-stock-power-on-logs-and-clkreq-pin-states-establish).
+One of the ten retained Android startups continues through successful
+association, EAPOL M1–M4 and a DHCP ACK 6.051 s after the firmware banner.
+The local address applied on that boot remains unmeasured. When an AP
+appeared late on Debian, udhcpc had already exited before association. The BusyBox
+station image now keeps DHCP discovery running and recovers without a new join.
+[Late AP and DHCP results](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-station-acquire-an-address-when-the-ap-appears-after-boot).
 [Post-resume station evidence and stock USB wake samples](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-can-a-collector-establish-about-the-station-after-resume).
 [USB and Wi-Fi route coexistence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-usb-report-survive-a-wi-fi-route-change).
 [Debian network restoration after reprobe](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-debian-restore-a-usable-network-after-the-radio-is-replaced).
