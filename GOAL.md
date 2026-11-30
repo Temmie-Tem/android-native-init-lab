@@ -523,7 +523,7 @@ The UFS-disabled [Debian station archive](docs/reports/S22PLUS_MAINLINE_WIFI_POR
 Preinit can succeed without CLM. A revision error allowed 64 UDP replies. A version error stopped preinit.
 Stock requested 352 input/output bytes. Its identity print requires at least 46 returned. Retail acceptance of 68 is open.
 [Chip response and preinit](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-chip-identity-survived-a-failed-firmware-revision-query) · [Revision wire lengths](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-length-did-revision-command-98-carry-on-pcie).
-Two guest boots disconnected eight times each. The [channel-width correction](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#why-did-the-modeled-station-disconnect-every-minute) yielded one join and zero disassociations through 555 s. Current-channel and roam reporting on 6 GHz remain open.
+Two guest boots disconnected eight times each. The [channel-width correction](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#why-did-the-modeled-station-disconnect-every-minute) yielded one join and zero disassociations through 555 s. [6 GHz reports](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-6-ghz-channel-survive-a-roam-report-to-debian) now match 230 descriptors and select the correct BSS after a modeled roam. An active 5975 MHz scan is rejected before firmware submission. Physical 6 GHz service remains open.
 The complete port corrects BCM4389 scan/BSS conversions and matches 230 Samsung channel formats. A station-only HE fixture lists 60 static frequencies in
 both layouts. Only normalized hardware values match all 60 primary numbers.
 Four entries in one stock wificond log list those 60 frequencies,
