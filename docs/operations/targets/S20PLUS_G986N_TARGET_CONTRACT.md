@@ -5608,3 +5608,25 @@ link, a link completed with sampled UIC_ERROR, a sent command with failure,
 and a positively reported pre-command stop. A passive banner, unknown
 effect, incomplete reply or missing correlation gives no link proof.
 Rooted original recovery proceeds after any observation result. No replay.
+
+## S20+ foreground stock UFS cached fields D0
+
+For the current SM-G986N/y2q/y2qksx/IYC2 UFS investigation the operator may use
+the fixed foreground read in `s20plus_g986n_ufs_cache_d0.py` after independent
+PASS_GO and private activation binding its exact review input. The six-command
+foreground FDT D0 inventory, unique USB topology, same-boot Magisk health and
+final inventory conditions apply. Hold the shared target-session lease and
+exclude pending campaign, control or F1 owners at dispatch. The grant ends
+with the foreground task. A failed observation closes that invocation.
+
+Only the fixed root health check and these sysfs data are admitted on original
+Android. Select at most one of host0 through host3 under the canonical
+`/sys/devices/platform/soc/1d84000.ufshc/hostN/scsi_host/hostN`. Read only
+the existing cached `gear`, `man_id` and `capabilities` attributes, up to ten
+bytes each, and the eight-byte root DT `qcom,msm-id` with one overflow byte.
+Missing fields remain missing. The 25-second root capture has a 512-byte
+combined bound. Keep capture sizes, status and hashes privately before
+interpretation, along with sanitized binding, counts and the parsed numeric
+fields. No sysfs stores, live descriptor queries, device files, block access,
+USB role changes, reboot or replug. Original-Android readings establish
+facts only for that boot. The UFS F1 admission and recovery stay separate.
