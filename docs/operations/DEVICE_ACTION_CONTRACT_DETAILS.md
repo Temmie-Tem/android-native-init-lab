@@ -740,6 +740,12 @@ permission to perform host-only work.
    of ML050. It has no attach cue and no authenticated reset command. Physical
    attendance and the original one-operation grant remain. This admits
    neither unattended operation nor a claim of recovery from a hung kernel.
+   The [single attended S22+ Wi-Fi enumeration](S22PLUS_MAINLINE_WIFI_ENUMERATION_V1.md)
+   admits only its exact boot AP and the PCIe, GPIO, power, USB routing, sealed
+   SSH evidence and timer effects enumerated in that policy. Its original
+   mainline owner's one N and one original A, new-generation Download window,
+   attended physical fallback, no replay and rooted final health remain binding.
+   No radio firmware, association, media write or unattended action is admitted.
    The separately selected [UFS V13 route composition](S22PLUS_MAINLINE_UFS_ROUTE_V1.md)
    is a successor of the late-UFS capability V2 above for this exact target.
    It differs from the adopted report-v13 capability in only three inputs:

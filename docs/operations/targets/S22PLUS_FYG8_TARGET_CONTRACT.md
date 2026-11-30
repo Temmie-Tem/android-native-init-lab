@@ -365,6 +365,13 @@ current identity, usable recovery and final Android health apply. It grants
 no other `CONTROL1_W` value, no second write, no PMIC, charger, PD or FSA4480
 write, and no Linux storage, reset, automatic-recovery or replay capability.
 
+The [single attended Wi-Fi PCI enumeration](../S22PLUS_MAINLINE_WIFI_ENUMERATION_V1.md)
+adopts only its exact immutable enumeration AP and named effects. Its
+source-reviewed owner uses the foreground mainline preapproval D0, one finite
+returned operator grant, physical attendance, the timed original-A return and
+the original owner's physical fallback. Its fixed reports cannot control the
+device. The full Wi-Fi station remains outside this scope.
+
 The [one attended no-touch MAX77705 route run with timed return](../S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_V1.md)
 adopts the exact qualified route-timer board image specified there. Its
 kernel Image, loader-handed DT, observer bus effects and write gate are those

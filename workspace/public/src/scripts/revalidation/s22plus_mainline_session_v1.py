@@ -26,6 +26,8 @@ def validate_result(adapter,step,value,request):
         expected=profile.MXR_STATUS
     if profile.max77705_route_timer_board(request['N']):
         expected=profile.MXT_STATUS
+    if profile.wifi_board(request['N']):
+        expected=profile.WIFI_STATUS
     selected=download.selected(request)
     require(step.action==(download.ACTION if selected else 'mainline-evidence') and
             value==(download.rederive(adapter,request) if selected else access.rederive(adapter,request)) and
@@ -100,6 +102,17 @@ def terminal(adapter,request,*,recovered):
         except (ImportError,SyntaxError,ValueError,OSError,KeyError,TypeError,RawCaptureError) as error:
             result['evidence_error']=dict(type=type(error).__name__,message=str(error)[:256])
         return result
+    if profile.wifi_board(request.get('N', {})):
+        result['wifi_enumeration'] = 'unobserved'
+        try:
+            value = access.rederive(adapter, request)
+            outcome = value['proof']['enumeration']
+            label = {'both_headers': 'OBSERVED_WIFI_PCI_HEADERS', 'root_only': 'OBSERVED_WIFI_PCI_ROOT_ONLY',
+                     'no_confirmed_pair': 'WIFI_PCI_ENUMERATION_INCONCLUSIVE'}[outcome]
+            result.update(status=label, wifi_enumeration=outcome, authenticated_usb=True, observation=value)
+        except (ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
+            result['evidence_error'] = dict(type=type(error).__name__, message=str(error)[:256])
+        return link_fact(adapter, request, result)
     if profile.max77705_route_timer_board(request.get('N', {})):
         result['max77705_route_verdict']=None
         # A is already healthy here. A missing or rejected record leaves the

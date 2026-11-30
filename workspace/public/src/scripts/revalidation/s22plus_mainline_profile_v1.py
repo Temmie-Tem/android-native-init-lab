@@ -116,9 +116,25 @@ def max77705_route_timer_board(image):
     return image.get('schema') == MXT_SCHEMA
 
 
+WIFI_SCHEMA = 's22plus-mainline-wifi-enumeration-image-v1'
+WIFI_POLICY = 'docs/operations/S22PLUS_MAINLINE_WIFI_ENUMERATION_V1.md'
+WIFI_MODULE = 'workspace/public/src/scripts/revalidation/s22plus_mainline_wifi_enum_v1.py'
+WIFI_ACCESS = 'workspace/public/src/scripts/revalidation/s22plus_mainline_wifi_access_v1.py'
+WIFI_PROXY = 'workspace/public/src/scripts/host_tools/s22plus_wifi_bound_socket_v1.py'
+WIFI_REPORT = 'workspace/public/src/mainline/s22plus_wifi_h0/enumeration_report.py'
+WIFI_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_enum_v1_review.json'
+WIFI_CANDIDATE_SOURCES = (WIFI_MODULE, WIFI_ACCESS, WIFI_PROXY, WIFI_REPORT)
+WIFI_SCOPE = 'S22PLUS_ONE_ATTENDED_WIFI_ENUMERATION_V1'
+WIFI_STATUS = 'VERIFIED_WIFI_ENUMERATION_REPORTS'
+
+
+def wifi_board(image):
+    return image.get('schema') == WIFI_SCHEMA
+
+
 def timed_return(image):
     """Boards whose only normal return is the armed child's Download attempt."""
-    return timed_udc(image) or max77705_route_timer_board(image)
+    return timed_udc(image) or max77705_route_timer_board(image) or wifi_board(image)
 
 
 def ordinary_cue(adapter, request):
@@ -157,6 +173,9 @@ def observation_wire(manifest):
 
 
 def image_binding(image,*,artifact_bytes=False):
+    if wifi_board(image):
+        from s22plus_mainline_wifi_enum_v1 import image_binding as wifi_binding
+        return wifi_binding(image, artifact_bytes=artifact_bytes)
     if scm_board(image):
         from s22plus_mainline_scm_v1 import image_binding as bind_scm
         return bind_scm(image, artifact_bytes=artifact_bytes)

@@ -82,21 +82,33 @@ def endpoint(handle,manifest):
     if device['errno']==errno.ENOENT:
         require(not interfaces and not device['fields'],'absent USB has children');return None
     require(device['errno'] is None and set(device['fields'])==set(USB_FIELDS),'incomplete USB capture')
-    fields={k:text(v) for k,v in device['fields'].items()}
-    expected=dict(idVendor='1d6b',idProduct='0104',serial=manifest['network']['serial'],
-                  product='G0Q RAM Canary',manufacturer='Native Init Lab')
-    require(all(fields[k]==v for k,v in expected.items()),'wrong USB device on the bound path')
+    wifi = manifest.get('wifi_enumeration') is True
+    if wifi:
+        # This exact configfs composition provides a product string but no serial or manufacturer.
+        require(all(device['fields'][k] == dict(hex=None, errno=errno.ENOENT) for k in ('serial', 'manufacturer')),
+                'unexpected Wi-Fi USB serial or manufacturer descriptor')
+        fields = {k: text(device['fields'][k]) for k in USB_FIELDS if k not in ('serial', 'manufacturer')}
+        bus = target.lane.CANDIDATE_TOPOLOGY.removeprefix('usb:').split('-', 1)[0]
+        require(fields['busnum'] == bus, 'Wi-Fi USB bus differs')
+        expected = dict(idVendor='1d6b', idProduct='0104', product='G0Q Wi-Fi report')
+    else:
+        fields = {k: text(v) for k, v in device['fields'].items()}
+        expected = dict(idVendor='1d6b', idProduct='0104', serial=manifest['network']['serial'],
+                        product='G0Q RAM Canary', manufacturer='Native Init Lab')
+    require(all(fields[k] == v for k, v in expected.items()), 'wrong USB device on the bound path')
     require(all(re.fullmatch('[1-9][0-9]{0,5}',fields[k]) for k in ('busnum','devnum')) and
             fields['speed'] in ('12','480'),'unexpected USB generation/speed')
     if not interfaces:return None
     require(len(interfaces)==1,'ambiguous NCM interface')
     interface=interfaces[0]
-    require(re.fullmatch('[A-Za-z0-9_.:-]{1,15}',interface['name']) and
-            text(interface['address']).lower()==manifest['network']['host_mac'] and
-            interface['driver']==dict(name='cdc_ncm',errno=None),'NCM interface identity differs')
+    mac = text(interface['address']).lower()
+    require(re.fullmatch(r'[A-Za-z0-9_.:-]{1,15}', interface['name'])
+            and re.fullmatch(r'(?:[0-9a-f]{2}:){5}[0-9a-f]{2}', mac)
+            and (int(mac[:2], 16) & 3 == 2 if wifi else mac == manifest['network']['host_mac'])
+            and interface['driver'] == dict(name='cdc_ncm', errno=None), 'NCM interface identity differs')
     index=text(interface['ifindex']);require(re.fullmatch('[1-9][0-9]{0,9}',index),'invalid ifindex')
     return dict(interface=interface['name'],ifindex=int(index),device=interface['device'],
-                topology=target.lane.CANDIDATE_TOPOLOGY,fields=fields,host_mac=manifest['network']['host_mac'])
+                topology=target.lane.CANDIDATE_TOPOLOGY,fields=fields,host_mac=mac)
 
 
 def host_command(plan,tool,args,folder,label,*,timeout=8):
@@ -356,6 +368,14 @@ def capture_ssh(folder,manifest,plan,found,proof,*,deadline_ns,guard):
 
 
 def rederive(adapter,request):
+    if profile.wifi_board(request['N']):
+        from s22plus_mainline_task_v1 import capability
+        capability(adapter.root, image=request['N'])
+        try:
+            from s22plus_mainline_wifi_access_v1 import rederive as wifi_rederive
+        except (ImportError, SyntaxError) as error:
+            raise ValueError('Wi-Fi report decoder unavailable') from error
+        return wifi_rederive(adapter, request)
     if profile.scm_board(request['N']):
         # Stopped owners may try offline rederivation before original-A recovery.
         # Validate candidate-only code before importing it on that path.
@@ -456,10 +476,13 @@ def window_for(adapter,request):
     require(type(launch['boottime_ns']) is int and type(grant['deadline_ns']) is int,
             'launch and grant timestamps must be integers')
     return dict(operation=pin(adapter.directory/'operation.json'),candidate_launch=receipt,host_boot=grant['host_boot'],
-        opened_ns=launch['boottime_ns'],deadline_ns=min(grant['deadline_ns'],launch['boottime_ns']+profile.OBSERVATION_NS))
+        opened_ns=launch['boottime_ns'],deadline_ns=min(grant['deadline_ns'],launch['boottime_ns']+(240_000_000_000 if profile.wifi_board(request['N']) else profile.OBSERVATION_NS)))
 
 
 def observe(adapter,request,guard):
+    if profile.wifi_board(request['N']):
+        from s22plus_mainline_wifi_access_v1 import observe as wifi_observe
+        return wifi_observe(adapter, request, guard)
     manifest=profile.image_binding(request['N']);plan=adapter.configuration(request)['mainline_access']
     folder=adapter.folder(profile.SELECTION,create=True);window=window_for(adapter,request)
     window_pin = publish(folder/'window.json',window)

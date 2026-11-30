@@ -177,8 +177,10 @@ def review_sources(root):
     mxt_sources={p for p in source_paths(root,image={'schema':mainline.MXT_SCHEMA})
         if p != root/mainline.MXT_MODULE and str(p.relative_to(root)) not in mainline.MXT_GUEST
         and not marker_only(str(p.relative_to(root)))}
+    wifi_sources = {p for p in source_paths(root, image={'schema': mainline.WIFI_SCHEMA})
+                    if str(p.relative_to(root)) not in mainline.WIFI_CANDIDATE_SOURCES and not marker_only(str(p.relative_to(root)))}
     runtime_sources={root/'workspace/public/src'/path for path in BACKEND_RUNTIME_IMPORTS}
-    return sorted(set(paths)|mainline_sources|loader_sources|scm_sources|mx_sources|mxr_sources|mxt_sources|runtime_sources)
+    return sorted(set(paths)|mainline_sources|loader_sources|scm_sources|mx_sources|mxr_sources|mxt_sources|wifi_sources|runtime_sources)
 
 
 def verify_bridge(root, expected=None):
