@@ -2927,6 +2927,38 @@ diagnostic module, station reporter and the two trial SSH keys. Both final
 Odin paths passed the same isolated parser check. The private comparison is
 retained in `followup/station-startup-diagnostic/`.
 
+## Which operation failed on the diagnostic handset boot?
+
+On December 1 the second station owner retrieved all four sealed reports
+from the S22+. All three early PCI samples had matching live headers,
+Gen2 ×1 and an applications-SMMU DMA domain. The station report later
+observed the endpoint unbound, with zero associated PHYs and netdevs.
+The module retained 19 startup events with no overflow and one probe entry.
+
+| Physical milestone | Recorded result |
+| --- | --- |
+| Chip attachment, required host-wake setup and OTP | Completed successfully |
+| Firmware file callback, radio CPU release, shared-memory initialization and firmware boot | All returned 0 |
+| Completion mode, rings, scratch buffers, PCI IRQ registration and bus preinitialization | All returned 0 |
+| Firmware control preinitialization | First failure: `fw_control=-5` (EIO) |
+| Caller and cleanup | `bus_attach=-5`, then `setup_failed=-5` |
+
+The exact packaged module narrows this further. In `brcmf_c_preinit_dcmds`
+the only negative exits before the mandatory `clm_step` record are the
+`cur_etheraddr` operations: reading the current MAC, setting a supplied MAC,
+or replacing the firmware default. A GET_REVINFO failure alone continues to
+the CLM call. No CLM event was recorded. This identifies the MAC-control
+exchange as the failing substage. The report does not distinguish GET from
+SET or reveal whether a command completion or interrupt reached the host.
+The successful VM peer recorded `cur_etheraddr` as its first control query
+and completed revision, CLM, PHY registration and traffic. The handset never
+reached PHY/netdev registration, authentication, DHCP or a gateway probe.
+
+The host requested early return after validating the four reports and observed
+the new Download generation 10.82 seconds later. The same owner completed one
+original-A transfer. A fresh rooted FYG8 Android boot matched all four baseline
+partition hashes. The task closed as `ANDROID_CLOSED_HEALTHY`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
