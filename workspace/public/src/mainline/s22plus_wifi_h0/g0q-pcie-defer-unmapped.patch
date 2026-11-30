@@ -1,0 +1,33 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -7,6 +7,7 @@
+ #include <linux/module.h>
+ #include <linux/firmware.h>
+ #include <linux/pci.h>
++#include <linux/iommu.h>
+ #include <linux/gpio/consumer.h>
+ #include <linux/pm_wakeirq.h>
+ #include <linux/vmalloc.h>
+@@ -3016,6 +3017,22 @@
+ 			pci_err(pdev, "Error could not find pci_device_id for %x:%x\n", pdev->vendor, pdev->device);
+ 			return -ENODEV;
+ 		}
++	} else if (pdev->vendor == PCI_VENDOR_ID_BROADCOM &&
++		   pdev->device == BRCM_PCIE_4389_DEVICE_ID &&
++		   of_machine_is_compatible("samsung,g0q")) {
++		struct device *host = pci_find_host_bridge(pdev->bus)->dev.parent;
++
++		/* The driver core retries a deferred probe. Cold resume calls
++		 * this function directly with a NULL id and owns its recovery.
++		 */
++		if (host && of_device_is_compatible(host->of_node,
++						   "qcom,pcie-sm8450-pcie0")) {
++			struct iommu_domain *domain = iommu_get_domain_for_dev(&pdev->dev);
++
++			if (!domain || !iommu_is_dma_domain(domain))
++				return dev_err_probe(&pdev->dev, -EPROBE_DEFER,
++						     "waiting for RC0 DMA domain\n");
++		}
+ 	}
+ 
+ 	brcmf_dbg(PCIE, "Enter %x:%x\n", pdev->vendor, pdev->device);
