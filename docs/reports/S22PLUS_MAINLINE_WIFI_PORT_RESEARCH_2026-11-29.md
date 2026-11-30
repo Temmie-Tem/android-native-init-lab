@@ -2583,6 +2583,22 @@ The search covered 40 distinct retained kernel captures, 22 recovery-log entries
 
 The last case exposed a stale test input. One byte of the advertised RSN capabilities differed from the running AP (`0x80` versus `0x8c`), although both offered PSK and SAE. Using the AP's own security elements restored the first case. The conflict control also shows why a physical report should retain the source of its width reading. The station can report 20 MHz while the BSS advertises 80 MHz and UDP succeeds. Neither read measures the width of individual radio transmissions. Private source and log hashes are indexed in `followup/rc0-channel-width/stock-verified.json` and `followup/rc0-channel-width/verified.json`.
 
+## When does the sealed link report publish a width?
+
+The station image now includes a `SIGNAL_POLL` row in the boot-bound link report. It samples only after the link check observed an association. Two completed supplicant status reads must agree on BSSID and frequency, with the poll between them. The producer verifies the poll frequency and the primary-to-center offsets before exporting the width and center frequencies. The BSSID stays in process memory. Failure of this observation leaves the row `unobserved` and preserves the independently sampled link, IPv4 route and authentication rows.
+
+In the packaged Debian supplicant, the nl80211 backend takes the poll's primary frequency from its cached association frequency and reads the width and centers through `NL80211_CMD_GET_INTERFACE`. The two status snapshots can detect a change visible at either end. They cannot detect a departure and return between those reads. The row measures the driver's reported interface geometry. Per-frame transmission width and the AP's own advertised width require separate observations.
+
+| Current packaged board station, AP on 5745 MHz with VHT80 | Sealed row received over simulated USB | Independent evidence |
+| --- | --- | --- |
+| Current-channel response agrees with the AP | Primary 5745, width 80, center 5775 MHz | WPA2-PSK, IPv4 and 64 verified UDP exchanges. |
+| Current-channel response gives 20 MHz | Primary 5745, width 20, center 5745 MHz | Same AP advertisement, WPA2-PSK, IPv4 and 64 verified UDP exchanges. |
+| Authentication fails with the stale security element | Unobserved | A separate `iw` read still printed 80 MHz. The peer recorded zero installed keys and zero IPv4 frames. |
+
+A separate ARM64 software-radio station authenticated with SAE on 5180 MHz and reported a 20 MHz width. A failed poll that printed plausible fields, a substituted BSSID in the second status reply, and a stalled poll each produced `unobserved` while preserving the SAE row. The stalled-poll report took 3.21 seconds in that guest. The two optional calls can add about eight seconds at their deadlines. The independent return timer continues to run during those calls.
+
+The prior kernel and board DT were reused. Of 200 RAM archive members, only the link-report producer changed. Two packaged copies matched and extracted back to the expected kernel, DT and RAM. All 20 loader cases and the three entry-level checks completed. The first packaging attempt exhausted host temporary storage during decompression of its second copy. The failed readback bytes and matching-file digests were preserved before reusing the qualified loader. A separate offline boot parsed the selected private profile with only loopback present. The shared base image contains no personal profile. Private package, report-seal and control evidence is indexed in `followup/rc0-connected-geometry/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

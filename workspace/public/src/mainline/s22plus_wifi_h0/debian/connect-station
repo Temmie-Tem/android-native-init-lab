@@ -53,9 +53,56 @@ fi
 echo "IPV4_ROUTE main_default_on_wlan0=$default_route"
 # STATUS also contains network identifiers. Export only the personal AKM class
 # from a completed supplicant session. Keep this sample separate from iw link.
+station_query() {
+    "$b" timeout -k 1 3 /usr/sbin/wpa_cli -s /run -p /run/wpa_supplicant -i wlan0 "$1" 2>/dev/null
+}
+# The BSSID is a private comparison key and never enters the report.
+completed_link() {
+    "$b" awk -F= '
+        /^wpa_state=/ { states++; completed=($0 == "wpa_state=COMPLETED") }
+        /^freq=/ { freqs++; if (NF == 2 && $2 ~ /^[1-9][0-9][0-9][0-9][0-9]?$/) freq=$2 }
+        /^bssid=/ {
+            ids++
+            if (NF == 2 && split($2, octets, ":") == 6) {
+                for (i=1; i<=6; i++) if (octets[i] !~ /^[0-9a-fA-F][0-9a-fA-F]$/) exit 1
+                addr=tolower($2)
+            }
+        }
+        END {
+            if (states != 1 || !completed || freqs != 1 || !freq || ids != 1 ||
+                !addr || addr == "00:00:00:00:00:00" || addr == "ff:ff:ff:ff:ff:ff") exit 1
+            print addr, freq
+        }'
+}
+poll_geometry() {
+    "$b" awk -F= -v expected="$1" '
+        function mhz(v) { return v ~ /^[1-9][0-9][0-9][0-9][0-9]?$/ }
+        /^FREQUENCY=/ { freqs++; if (NF == 2 && mhz($2)) freq=$2 }
+        /^CENTER_FRQ1=/ { centers++; if (NF == 2 && mhz($2)) center=$2 }
+        /^CENTER_FRQ2=/ { seconds++; if (NF == 2 && mhz($2)) second=$2 }
+        /^WIDTH=/ {
+            widths++
+            if ($0 == "WIDTH=20 MHz (no HT)") width="20"
+            else if ($0 ~ /^WIDTH=(20|40|80|80\+80|160) MHz$/) { split($2, parts, " "); width=parts[1] }
+        }
+        END {
+            if (freqs != 1 || freq != expected || centers != 1 || !center ||
+                widths != 1 || !width) exit 1
+            split_band=(width == "80+80")
+            if (seconds != split_band) exit 1
+            if (split_band && (!second || (second >= center-80 && second <= center+80))) exit 1
+            delta=center-freq; if (delta < 0) delta=-delta
+            span=split_band ? 80 : width+0
+            if ((span == 20 && delta != 0) ||
+                (span > 20 && (delta >= span/2 || delta % 20 != 10))) exit 1
+            printf "primary_mhz=%s width_mhz=%s center1_mhz=%s center2_mhz=%s\n",
+                freq, width, center, (split_band ? second : "none")
+        }'
+}
+channel=unobserved
 personal_akm=unobserved
 if [ "$result" = observed ]; then
-    if status=$("$b" timeout -k 1 3 /usr/sbin/wpa_cli -s /run -p /run/wpa_supplicant -i wlan0 status 2>/dev/null); then
+    if status=$(station_query status); then
         personal_akm=$(printf '%s\n' "$status" | "$b" awk '
             /^wpa_state=/ { states++; state=$0 }
             /^key_mgmt=/ { methods++; method=$0 }
@@ -67,10 +114,20 @@ if [ "$result" = observed ]; then
                 else if (method == "key_mgmt=SAE") print "sae"
                 else print "unclassified"
             }') || personal_akm=unobserved
-        unset status
+        # SIGNAL_POLL obtains the current interface width separately from STATUS.
+        # Check both completed status snapshots before publishing the sample.
+        if [ "$associated" = 1 ] && before=$(printf '%s\n' "$status" | completed_link) &&
+           poll=$(station_query signal_poll) &&
+           geometry=$(printf '%s\n' "$poll" | poll_geometry "${before##* }") &&
+           status=$(station_query status) &&
+           after=$(printf '%s\n' "$status" | completed_link) && [ "$before" = "$after" ]; then
+            channel=$geometry
+        fi
+        unset status before after poll geometry
     fi
 fi
 echo "SUPPLICANT personal_akm=$personal_akm"
+echo "SIGNAL_POLL $channel"
 sum=$("$b" sha256sum "$tmp") || exit 1
 printf 'LINK_SHA256 %s\n' "${sum%% *}" || exit 1
 "$b" chmod 0444 "$tmp" && "$b" mv "$tmp" "$out.log"

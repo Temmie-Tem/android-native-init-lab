@@ -537,7 +537,7 @@ On a synthetic 5975 MHz BSS, the real Debian iwd request reached the WCC
 passphrase command with required management-frame protection. The Debian
 wpa_supplicant request at 5180 MHz stopped at key management with −22 when
 legacy SAE was advertised. The stock phone's shell lacked iw for a channel
-readback. Physical mainline Wi-Fi operation remains unproved.
+readback. Physical mainline Wi-Fi operation remains unproved. [The sealed Debian link report now includes driver-reported width between two matching completed status reads.](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#when-does-the-sealed-link-report-publish-a-width)
 
 Same-boot stock D0 again reported 5745 MHz 802.11ac PSK at 390/780 Mbps TX/RX. [Stock histogram and mainline last-frame measurements](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-do-the-390-and-780-mbps-station-readings-measure) differ, and the rate pair admits multiple PHY modes. [The selected stock network was observed at 5745 MHz, and the Debian guest joined channel 149 and passed 64 UDP exchanges.](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-station-join-on-the-selected-stock-networks-observed-channel) [An August stock teardown recorded 80 MHz on that primary. Debian width and BSS advertisement were compared with independent AP and traffic controls.](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-channel-width-did-stock-dhd-record-on-5745-mhz)
 The new private port implements the shipped −23-only legacy inventory fallback.
