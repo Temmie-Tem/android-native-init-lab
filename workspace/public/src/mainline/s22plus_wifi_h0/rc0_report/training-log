@@ -1,0 +1,35 @@
+#!/bin/busybox sh
+# Summarize only the DesignWare messages visible for the selected OF device.
+b=/bin/busybox
+node=/sys/firmware/devicetree/base/soc@0/pcie@1c00000
+host=
+for platform in /sys/bus/platform/devices/*; do
+    [ "$("$b" readlink -f "$platform/of_node")" = "$node" ] || continue
+    if [ -n "$host" ]; then echo "TRAINING host=ambiguous"; exit 0; fi
+    host=${platform##*/}
+done
+if [ -z "$host" ]; then echo "TRAINING host=unobserved"; exit 0; fi
+
+# BusyBox ash's pipefail preserves a dmesg failure through the filter.
+set -o pipefail
+if summary=$("$b" dmesg -s 262144 2>/dev/null | "$b" awk -v prefix="$1 $host: " '
+    BEGIN { last = "unobserved" }
+    {
+        sub(/^<[^>]+>/, "")
+        sub(/^\[[[:space:]]*[0-9.]+\][[:space:]]*/, "")
+        if (index($0, prefix) != 1) next
+        msg = substr($0, length(prefix) + 1)
+        if (msg == "Device not found") last = "detect"
+        else if (msg == "Device found, but not active") last = "poll"
+        else if (msg == "Link failed to come up. LTSSM: L0") last = "timeout_l0"
+        else if (index(msg, "Link failed to come up. LTSSM: ") == 1) last = "timeout_other"
+        else if (msg ~ /^PCIe Gen\.[0-9]+ x[0-9]+ link up$/) last = "link_up"
+        else next
+        count++
+    }
+    END { printf "TRAINING messages=%d last=%s\n", count, last }
+'); then
+    echo "$summary"
+else
+    echo "TRAINING log=unreadable"
+fi

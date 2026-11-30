@@ -153,6 +153,12 @@ ready during its final sleep. One final read recovered both headers on the
 first scan. Invalid modeled status could still yield a link-up message and
 an empty port. Keep the physical cold-start header observation open.
 [RC0 final-sample and register-validity comparisons](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-rc0-miss-an-endpoint-that-finishes-training-during-the-final-wait).
+The earlier three training reports failed the normal completeness checker
+because a diagnostic followed its final record. The repaired producer passed
+nine paired USB guest runs. With a stale cached endpoint, all three fresh
+headers were all ones. Two other runs logged link-up with no endpoint. The
+104-member board archive passed emulated loader handoff on the baseline kernel.
+[Collector results and limits of link messages](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-normal-collector-distinguish-a-link-message-from-readable-pci-headers).
 [Post-resume station evidence and stock USB wake samples](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-can-a-collector-establish-about-the-station-after-resume).
 [USB and Wi-Fi route coexistence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-usb-report-survive-a-wi-fi-route-change).
 [Debian network restoration after reprobe](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-debian-restore-a-usable-network-after-the-radio-is-replaced).

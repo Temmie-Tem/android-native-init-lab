@@ -37,6 +37,9 @@ while [ "$k" -lt 3 ]; do
  k=$((k+1))
  [ "$k" -lt 3 ] && $b sleep 1
 done
+if [ -x /usr/libexec/training-log ]; then
+ /usr/libexec/training-log qcom-pcie
+fi
 echo "END load_rc=$load_rc registered=$registered samples=$k" || exit 1
 digest=$($b sha256sum "$pending") || exit 1
 printf 'REPORT_SHA256 %s\n' "${digest%% *}" || exit 1
