@@ -520,9 +520,9 @@ The returned revision and successful CLM download are independently visible.
 Fresh unprivileged D0 reports the stock Android framework country as KR.
 
 RC0 composes on the UFS-disabled transport tree. The SysV fixture loads brcmfmac/QMP and the retail files.
-Preinit can succeed after a revision timeout or absent CLM. With the wake-filter station bundle,
-a failed revision query still allowed 64 UDP round trips. A failed firmware version query stopped preinit.
-[First register response and firmware revision](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-chip-identity-survived-a-failed-firmware-revision-query).
+Preinit can succeed without CLM. A revision error allowed 64 UDP replies. A version error stopped preinit.
+Stock requested 352 input/output bytes. Its identity print requires at least 46 returned. Retail acceptance of 68 is open.
+[Chip response and preinit](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-chip-identity-survived-a-failed-firmware-revision-query) · [Revision wire lengths](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-length-did-revision-command-98-carry-on-pcie).
 A complete private module builds with corrected BCM4389 scan/BSS conversions.
 Its source matches 230 Samsung channel formats. A station-only HE fixture lists 60 static frequencies in
 both layouts. Only normalized hardware values match all 60 primary numbers.

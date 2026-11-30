@@ -1730,6 +1730,29 @@ An earlier Debian trial used the resume-association module. The final five compa
 
 For a handset result, a cached chip name or even the Linux firmware version banner cannot establish the outcome of command 98. Record the revision-query return value separately from the first register read, the firmware version reply and bidirectional traffic. The private receipt is `followup/rc0-first-chip-response/verified.json`.
 
+## What length did revision command 98 carry on PCIe?
+
+The shipped FYG8 startup code passed 352 bytes to the DHD ioctl entry. Its protocol and control-ring encoder preserved that length in **both** 16-bit fields of the request descriptor, input bytes and requested output bytes. The independently posted receive buffer serves many commands. The stock response-buffer allocator requested 8,192 bytes, and the Linux guest peer observed 8,192-byte receive buffers even for 68-byte queries. Neither allocation establishes the length returned for a particular command.
+
+**Stock callers and returned data.** Two H0 replays ran the FYG8 ARM64 instructions from the startup caller and from the link-statistics caller through their common query and ring encoding path. The harness modeled locks, ring allocation/notification, packet mapping and the firmware response. The stock ACK handler cleared its pending bit. The completion handler matched the command and transaction ID before waking the waiting caller. With a 352-byte request and ordinary modeled replies of 48, 68 or 352 bytes, each response copy used the returned length. All three startup cases produced the same device, vendor and chip log arguments. The link-statistics routine received a zero return from its local ioctl entry in all three cases. The 48-byte comparison uses the documented legacy prefix. [Broadcom driver ABI header](https://android.googlesource.com/kernel/common/+/f02fac63308349b1dbde468adfd084fdb560eeae/drivers/net/wireless/bcmdhd/include/wlioctl.h)
+
+The ten stock startup records do give a lower bound. The caller cleared its buffer before submission. The highest nonzero byte needed for its printed values is at offset 45, the second byte of chip ID 0x4389 at offset 44. Those prints therefore require **at least 46 bytes** on the reproduced copy path. They do not distinguish the three successful reply sizes above.
+
+The archive search included 40 kernel captures and both the main and board text from two FYG8 dumpstates. In addition to the ten direct identity prints, there were 105 distinct timestamps for the link-statistics message that the station was unassociated. In the shipped link-statistics routine both references to that message are reachable only after its own 352-byte command-98 query returns zero. This gives evidence of successful queries outside the ten startup observations. The message contains no firmware reply size. The three timestamped DHD submission, query and completion diagnostic formats searched yielded zero matches.
+
+**Linux comparison over the data path.** An independent virtual radio recorded the request header and the completion header as the Debian station used them. The production wake-filter module posted 68 bytes of input and requested 68 bytes of output. A private H0 comparator changed the preinit revision request to a zeroed 352-byte buffer, kept the ordinary Linux prefix decoder, and used the same WCC module, image, board data, AP and station userspace. The following six runs used the same peer binary.
+
+| Linux request | Modeled response | Kernel query and station result |
+| --- | --- | --- |
+| Production, 68 bytes | 68-byte response | Query returned zero. The independent AP checked 64 UDP round trips. |
+| Production, 68 bytes | 48-byte legacy prefix | Same successful query and traffic. |
+| Comparator, 352 bytes | 352-byte response | Same successful query and traffic. |
+| Comparator, 352 bytes | 68-byte response | Same successful query and traffic. |
+| Comparator, 352 bytes | 48-byte legacy prefix | Same successful query and traffic. |
+| Comparator, 352 bytes | Firmware reported unsupported | The driver recorded −52. Its subsequent version query succeeded and the station completed 64 round trips. |
+
+Two earlier runs with the production module also captured the 48- and 68-byte completions. All eight receipts join the peer's wire fields to the station's kernel return and the AP's traffic check. The comparator preserves both request sizes for future device measurements. The production module still uses 68 bytes. The retail handset firmware's response to a 68-byte request and its exact reply length for the stock 352-byte request remain unknown. The H0 receipt is `followup/rc0-revision-transport/verified.json`. No new device commands were issued.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
