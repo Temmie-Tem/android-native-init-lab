@@ -147,6 +147,12 @@ cycles, both USB wake sources were sampled active while RC0 held reset.
 The linked mainline DWC3 device-role path can return success after a failed
 gadget reconnect. Physical RC0 enumeration and USB readback after a real
 controller resume remain open.
+Stock runtime reset release to link initialization measured 13.852–27.581 ms
+in 162 cycles. The mainline host in QEMU missed an endpoint that became
+ready during its final sleep. One final read recovered both headers on the
+first scan. Invalid modeled status could still yield a link-up message and
+an empty port. Keep the physical cold-start header observation open.
+[RC0 final-sample and register-validity comparisons](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-rc0-miss-an-endpoint-that-finishes-training-during-the-final-wait).
 [Post-resume station evidence and stock USB wake samples](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-can-a-collector-establish-about-the-station-after-resume).
 [USB and Wi-Fi route coexistence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-usb-report-survive-a-wi-fi-route-change).
 [Debian network restoration after reprobe](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-debian-restore-a-usable-network-after-the-radio-is-replaced).

@@ -1517,6 +1517,30 @@ The shipped `usb_notifier_qcom.ko` passes its static notifier profile to the Sam
 
 Private `followup/resume-report/verified.json` binds 21 completed three-guest trials, the archive replay and the ARM64 comparisons. Four incomplete runner trials are recorded separately. The kernel observer ran in QEMU. The original Carbon conversation has the counterexample and the handset evidence queued for review.
 
+## Can RC0 miss an endpoint that finishes training during the final wait?
+
+**Stock timing.** In 162 distinct FYG8 runtime resumes, the interval from the logged RC0 PERST release to “link initialized” ranged from 13.852 to 27.581 ms, with a median of 16.819 ms. The first post-resume endpoint configuration record followed release by 17.124–31.042 ms. In 160 cycles the sampled link state went from Detect.Quiet twice to L0. One cycle included Poll.Active and one had a single Detect.Quiet sample. The offline join matched the release and initialization timestamps and compared duplicated state histories across 40 retained kernel logs and two dumpstates. These measurements describe Android runtime resume. The two previously documented stock cold-start sequences and the unmeasured mainline cold boot are separate populations.
+
+The stock RC0 node leaves the vendor driver's link-check count at 20. Seven instruction-level comparisons of the retained ARM64 PCI driver found a 5.0–5.1 ms sleep request before each poll, with up to 21 polls. The stock success path tests a link indication in ELBI and the root port's data-link-active bit in DBI. The printed LTSSM state comes from a separate field. An L0 label alone could persist for all 21 polls without success. In the confirmation path a later DBI read could change the result in either direction.
+
+**Mainline first scan.** In the selected kernel the common DesignWare wait samples the link ten times, sleeping 90 ms after each low sample. After the last sleep it classifies the LTSSM state. We exercised the linked host initialization and PCI scanner with a virtual root port, the board driver's link-status callback, and an independently timed virtual endpoint. Power, PHY and register access were modeled. The observations below come from QEMU.
+
+| Input at first probe | Linked baseline | One final link-status read |
+| --- | --- | --- |
+| Endpoint became ready before the tenth sample | Found both device IDs | Found both device IDs |
+| Clock-driven transition requested at 900 or 925 ms, observed after sample ten and before classification | Logged L0, returned timeout and unwound before registering the bridge | Found root `17cb:0110` and endpoint `14e4:4441` on the first scan |
+| Link stayed in Detect.Quiet or Poll.Active throughout the wait | Registered the root only | Registered the root only |
+| Link stayed in Poll.Configuration, or reported L0 with data-link-active clear | Returned timeout before scanning | Returned timeout before scanning |
+| A valid link appeared only during classification after the additional read | — | Still timed out |
+
+The [one-line DesignWare comparison patch](../../workspace/public/src/mainline/s22plus_wifi_h0/designware-final-link-sample.patch) adds a read at the end of the existing wait. It adds no sleep. It is an H0 comparator. The stock timings provide no evidence that the handset needs a longer timeout or encounters this final interval. The host fixture counted cleanup callbacks. The actual board driver has no stop-link callback and its deinitialization includes hardware power actions that the fixture did not exercise.
+
+**When the status register is unavailable.** With the model's endpoint absent, the unmodified Qualcomm callback accepted an all-ones Link Status. With the PCIe capability missing, it could also read an unrelated halfword at the zero-based offset and accept its set bit. Both cases could reach PCI scanning without an endpoint. The all-ones case also occurred on the unmodified kernel when presented one sample earlier. A guest-only comparison checking the capability offset and the all-ones value rejected both fixtures and still enumerated the genuinely late endpoint. These inputs were synthetic. A stable hardware link or a functioning station requires stronger evidence than the kernel's link-up message.
+
+**Resume and retrieval.** The real DesignWare resume method returned timeout on the baseline final-interval case and succeeded with the extra read. In a separate Poll.Active control the resume method returned success and the cached endpoint identity survived, while an explicit configuration read returned all ones. A late arrival after the first scan appeared on an explicit guest PCI rescan. Three two-kernel USB/IP and CDC-NCM trials authenticated and retrieved the early and late reports. The unmodified late case reported an unbound host and L0 timeout. The Poll.Active case reported only the root. The modified late case returned both matching headers with an unbound endpoint. The guest event observer saw the matching addition and the collector's later subscription found it already present.
+
+Private `followup/rc0-link-window/verified.json` binds 38 single-guest trials, three paired collector trials, the image identities, the stock module and the replayed patch. The first handset mainline measurement remains the cold-boot RC0 root and endpoint headers. A stock read-only sample can establish the Android state of its own boot. The new results are queued privately for the original Carbon conversation following its turn-64 quota error.
+
 ## Evidence boundary and next physical discriminator
 
 The next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

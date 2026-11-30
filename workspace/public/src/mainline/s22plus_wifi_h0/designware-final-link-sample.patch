@@ -1,0 +1,11 @@
+--- a/drivers/pci/controller/dwc/pcie-designware.c
++++ b/drivers/pci/controller/dwc/pcie-designware.c
+@@ -777,7 +777,7 @@
+ 		msleep(PCIE_LINK_WAIT_SLEEP_MS);
+ 	}
+ 
+-	if (retries >= PCIE_LINK_WAIT_MAX_RETRIES) {
++	if (retries >= PCIE_LINK_WAIT_MAX_RETRIES && !dw_pcie_link_up(pci)) {
+ 		/*
+ 		 * If the link is in Detect.Quiet or Detect.Active state, it
+ 		 * indicates that no device is detected.
