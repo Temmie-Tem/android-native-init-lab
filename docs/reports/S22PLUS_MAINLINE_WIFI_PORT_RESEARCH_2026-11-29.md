@@ -1991,6 +1991,20 @@ With the full board MSI map, the station's packaged ifup path completed associat
 
 The functional guest boot used a test init, a virtual root and PHY, and an inert IOMMU provider. With that provider described, the kernel logged that it ignored a deferred dependency at timeout before binding the PCI Wi-Fi driver. The no-IOMMU-map control bound earlier. The next guest discriminator is DMA through an enforcing IOMMU, with a matching stream versus an unmatched stream, while preserving the observed interrupt route. The managed-interface report, independent AP and station transcripts, model counters, ITS trace, and station package digests are indexed in `followup/rc0-opp-votes/dw-vfio/verified.json`. No physical device command was issued in this unit. The original Carbon session has no new verdict on this experiment.
 
+## Can DMA completion be distinguished from interrupt delivery?
+
+The same station kernel and cold Qualcomm PCI host ran three controls with an enforcing virtual Arm SMMUv3 and an in-process QEMU EDU PCI function. Linux assigned the endpoint to a translated domain with strict invalidation. The test driver allocated a coherent buffer and submitted two 256-byte transfers, first from guest RAM into the device and then back into a separately initialized destination. Each transfer requested an interrupt. The Linux IOVA-to-physical lookup and the independent SMMU hardware trace agreed on the two data addresses in both successful copies. [QEMU EDU DMA registers](https://www.qemu.org/docs/master/specs/edu.html)
+
+| Stream registered with the SMMU | Endpoint ID registered with the ITS | 256-byte destination | Writes reaching the ITS | Linux IRQs |
+| --- | --- | --- | ---: | ---: |
+| Virtual topology's 0x5981 | 0x5981 | All bytes matched | 2 | 2 |
+| Board's 0x1c01, sender still 0x5981 | 0x5981 | Initial fill preserved | 0 | 0 |
+| Virtual topology's 0x5981 | 0x5980, sender still 0x5981 | All bytes matched | 2 | 0 |
+
+The device cleared its command-busy flag in all three trials. With the mismatched DMA stream, both Linux and QEMU recorded an unassigned-stream event for 0x5981. In the wrong-ITS case DMA and MSI-doorbell translation both succeeded, but the handler received neither message. These controls distinguish a completed command register, a verified data copy and a delivered interrupt.
+
+The board DT declares a Qualcomm SM8450 SMMU-500 with two-cell stream specifiers. The virtual machine uses an SMMUv3 with a one-cell specifier and a different source-ID path. The board ID in the second row deliberately mismatches that virtual sender. Applying the enforcing model directly to the functional VFIO-user radio stopped before guest execution because QEMU 10.2.1's SMMUv3 backend cannot provide its required DMA-map notification. The three EDU trials establish translation with an independent PCI function. The functional Wi-Fi radio behind an enforcing translator, and the physical board's separate stream and MSI IDs, remain open. Private input digests, guest logs, SMMU transactions, ITS writes and the VFIO-user startup diagnostic are indexed in `followup/rc0-opp-votes/dw-iommu/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
