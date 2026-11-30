@@ -2,7 +2,9 @@
 b=/bin/busybox
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin
 umask 077
-tmp=$("$b" mktemp /run/g0q-link.pending.XXXXXX) || exit 1
+out=/run/g0q-link
+if [ "${2-}" = late ]; then out=/run/g0q-link-late; fi
+tmp=$("$b" mktemp "$out.pending.XXXXXX") || exit 1
 trap '"$b" rm -f "$tmp"' EXIT
 exec >"$tmp"
 IFS= read -r boot </proc/sys/kernel/random/boot_id || exit 1
@@ -31,4 +33,4 @@ fi
 echo "LINK result=$result ifup_rc=$ifup_rc associated=$associated ipv4=$ipv4"
 sum=$("$b" sha256sum "$tmp") || exit 1
 printf 'LINK_SHA256 %s\n' "${sum%% *}" || exit 1
-"$b" chmod 0444 "$tmp" && "$b" mv "$tmp" /run/g0q-link.log
+"$b" chmod 0444 "$tmp" && "$b" mv "$tmp" "$out.log"
