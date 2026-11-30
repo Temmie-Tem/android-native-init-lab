@@ -1,14 +1,14 @@
 # S22+ FYG8 Wi-Fi on mainline Linux
 
-The phone's stock Wi-Fi endpoint is a Broadcom BCM4389C1 on SM8450 PCIe root complex 0. The most promising station-mode port is the Linux brcmfmac driver with the BCM4389 work already exercised on a Pixel 7, plus the S22+'s own board description and FYG8 firmware. The latest uninstrumented station package includes the replayed firmware capability query, the BCM4389 SYSMEM bank-selection delay and verified PCIe link-control updates during function reset. ARM64 guest tests and stock Android observations support this choice. Mainline endpoint enumeration, firmware startup, association and traffic on g0q remain open.
+The phone's stock Wi-Fi endpoint is a Broadcom BCM4389C1 on SM8450 PCIe root complex 0. The most promising station-mode port is the Linux brcmfmac driver with the BCM4389 work already exercised on a Pixel 7, plus the S22+'s own board description and FYG8 firmware. The latest uninstrumented station package includes the replayed firmware capability query, the BCM4389 SYSMEM bank-selection delay and verified PCIe link-control updates during function reset. ARM64 guest tests and stock Android observations support this choice. The December 1 handset run enumerated the endpoint on mainline at PCIe Gen2 ×1. Mainline radio firmware startup, association and traffic on g0q remain open.
 
-### Status on November 30
+### Status on December 1
 
 | Question | Current evidence |
 | --- | --- |
-| What ran on the handset? | Stock Android observed the BCM4389C1 on RC0. Nine distinct logged starts progressed from FLR and CPU release to a valid shared pointer, chip response and CLM success. Seven earlier mainline captures recovered a USB switch readback on this handset. The Wi-Fi image still lacks a physical enumeration result. Two further D0 reads linked the physical Wi-Fi PCI function to the applications SMMU and the DT node used for endpoint DMA policy. |
+| What ran on the handset? | Stock Android observed the BCM4389C1 on RC0. Nine distinct logged starts progressed from FLR and CPU release to a valid shared pointer, chip response and CLM success. Seven earlier mainline captures recovered a USB switch readback on this handset. The second Wi-Fi owner retrieved both live PCI headers from the handset over USB NCM. Two further D0 reads linked the physical Wi-Fi PCI function to the applications SMMU and the DT node used for endpoint DMA policy. |
 | What ran offline? | The packaged Linux station driver completed cold probe, WPA2 and group rekey against a modeled radio. Its successor also restored service after the modeled firmware explicitly reported losing association during system sleep. Real FYG8 firmware instructions copied the Linux-supplied parameters and boot seed. A pending fast-clock response reached the on-chip ROM boundary. The functional PCI radio also completed 64 verified UDP round trips with enforced DMA mappings and the board’s distinct DMA-stream and ITS IDs. |
-| What remains on g0q? | Establish the report image’s own USB collection and return path, then retrieve a sealed report containing matching live PCI configuration headers for the RC0 bridge and Broadcom endpoint. Mainline radio startup, association and bidirectional RF traffic still require separate physical observations. |
+| What remains on g0q? | Mainline radio startup, association and bidirectional RF traffic still require separate physical observations. |
 
 ## Exact board and stock observations
 
@@ -2765,11 +2765,34 @@ isolated OpenSSH collector retrieved early, late and repeated early reports
 with the new keys. The successor and terminal backend v81 passed independent
 review. At 05:29 KST the reviewed read-only preapproval check revalidated
 the target and original Android health. The new task was prepared with zero
-device controls, zero transfers and no grant. Physical PCI enumeration remains
-open.
+device controls, zero transfers and no grant at preparation.
+
+## What did the physical mainline Wi-Fi enumeration run observe?
+
+On December 1 at 05:31 KST, Odin completed the single candidate transfer
+on SM-S906N/g0q. The USB NCM collector authenticated the new SSH host and
+retrieved the early, late and repeated early reports on the first attempt for
+each read. Their boot identities matched and the two early reports were
+byte-identical. All three early samples (1.60, 2.93 and 4.08 seconds of
+guest uptime) reported the Qualcomm RC0 header `17cb:0110`, the Broadcom
+endpoint header `14e4:4441` and a 5.0 GT/s, one-lane link. The sealed late
+report also showed exactly one matching endpoint, both live headers and an
+unbound endpoint driver. The fixed decoder classified the pair as
+`both_headers`. The package contains no Wi-Fi client driver, radio firmware
+or station credentials. Association and IP traffic were outside this run.
+
+At 05:40 KST the automatic Download observer stopped when a USB endpoint
+disappeared during inventory (snapshot 197). No original-A transfer had
+started. Download subsequently appeared on the bound port. The existing
+attended recovery owner revalidated it and sent the original boot once
+through Odin. Rooted FYG8 Android completed startup in a new boot, with the
+boot, vendor_boot, dtbo and recovery hashes matching the preflight baseline.
+The operation closed at 05:42 KST with `OBSERVED_WIFI_PCI_HEADERS` and
+`ANDROID_CLOSED_HEALTHY`. This run used the recovery continuation after the
+observer stopped. It does not establish uninterrupted automatic recovery.
 
 ## Evidence boundary and next physical discriminator
 
-First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
+First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
 
-Host evidence is retained in `workspace/private/analysis/s22plus-wifi-20261129/`. The initial D0 directories and later scoped D0 captures under `followup/` retain the corresponding identity brackets and read results. The selected stock tree, decoded floor tree, ARM64 disassembly, recovered firmware hashes, calibration harness, builds, source replay receipt, and same-conversation Carbon replies are under this directory. The research used no new mainline boot.
+Host evidence is retained in `workspace/private/analysis/s22plus-wifi-20261129/`. The initial D0 directories and later scoped D0 captures under `followup/` retain the corresponding identity brackets and read results. The selected stock tree, decoded floor tree, ARM64 disassembly, recovered firmware hashes, calibration harness, builds, source replay receipt, and same-conversation Carbon replies are under this directory. The December 1 physical run and its raw USB evidence are retained under the second enumeration task in the private outputs tree.
