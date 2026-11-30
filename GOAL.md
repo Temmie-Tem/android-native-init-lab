@@ -127,6 +127,13 @@ packages. A virtual USB collector retrieved the sealed report from its
 extracted payload. Physical USB routing, return and the first handset
 mainline RC0 root and endpoint headers remain open. The original Carbon
 conversation returned a provider quota error on turn 64.
+The report was retrieved after late initial USB-controller arrival and after
+service restart on a continuously present virtual controller. Removal and
+return of the virtual controller driver left the report present but its USB
+function unbound. Stock USB state changes overlapped 22 of 162 Wi-Fi PCI
+power cycles. Live stock D0 confirmed the PCI driver and Android USB selection,
+but all three samples lacked readable PCI runtime counters.
+[Controller replacement and stock Wi-Fi power cycles](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-report-survive-replacement-of-the-usb-controller).
 [Report startup and outer boot package](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-report-actually-starts-with-the-handset-board-identity).
 [Combined report image and same-session countercheck](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#integrated-report-archive-and-the-original-carbon-review).
 Archived FYG8 Android logs show 162 ordered runtime PCI suspend/resume
