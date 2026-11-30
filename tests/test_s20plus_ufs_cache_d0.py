@@ -19,12 +19,24 @@ class CacheFacts(unittest.TestCase):
         self.health = health_fixtures.S20PlusG986NAttendedRootHealthD0Tests()
         self.data = b"".join(od(v) for v in (b"4\n", b"01ce\n", b"1234abcd\n", bytes.fromhex("0000016400020001")))
 
+        self.data += od(b"DEMO-UFS-MODEL  \n").replace(b"\n", b" ") + b"\n"
+        self.data += b"hba->ufs_version = 0x210\n"
+        self.data += b"UFS current power mode [RX, TX]:gear=[1,1], lane=[2,2], pwr=[FASTAUTO MODE,FASTAUTO MODE], rate = B\n"
+
     def test_exact_format(self):
-        self.assertEqual(cache.decode(self.data), dict(gear=4, man_id=462, capabilities=0x1234abcd, dt_soc=0x20001))
-        self.assertEqual(set(cache.decode(b"missing\n" * 4).values()), {None})
+        facts = cache.decode(self.data)
+        self.assertEqual(facts["gear"], 4)
+        self.assertEqual(facts["man_id"], 462)
+        self.assertEqual(facts["capabilities"], 0x1234abcd)
+        self.assertEqual(facts["dt_soc"], 0x20001)
+        self.assertEqual(facts["lu0_model"], "DEMO-UFS-MODEL")
+        self.assertEqual(facts["hci_version"], 0x210)
+        self.assertEqual(facts["power_mode"]["lanes_tx"], 2)
+        self.assertEqual(set(cache.decode(b"missing\n" * 7).values()), {None})
         for malformed in (self.data[:-1], self.data + b"missing\n", self.data.replace(od(b"4\n"), od(b"44\0")),
                           self.data.replace(od(b"01ce\n"), od(b"01ce\nX")),
-                          self.data.replace(b"01 64", b"01 65")):
+                          self.data.replace(b"01 64", b"01 65"), self.data.replace(b" = B", b" = C"),
+                          self.data.replace(b"0x210", b"0x210 garbage")):
             with self.assertRaises(ValueError):
                 cache.decode(malformed)
 

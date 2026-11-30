@@ -15,7 +15,7 @@ import s20plus_g986n_fdt_layout_d0 as io
 health = io.health
 ROOT = io.ROOT
 HERE = Path(__file__).resolve()
-PARENT = io.RUNS / "s20plus-g986n-ufs-cache-d0"
+PARENT = io.RUNS / "s20plus-g986n-ufs-cache-v2-d0"
 SECTION = "## S20+ foreground stock UFS cached fields D0"
 GUARDS = (io.RUNS / "s20plus-g986n-routine-actions/active-action.json",
           io.RUNS / "s20plus-g986n-autonomous-research/active-campaign.json",
@@ -53,26 +53,50 @@ sample() {{
     test "$(/system/bin/stat -f -c %t "$1")" = 62656572
     /system/bin/od -An -v -tx1 -N "$2" "$1"
 }}
+set -o pipefail
 for key in gear man_id capabilities; do
     if [ -z "$host" ]; then printf '%s\n' missing; else sample "$host/$key" 10; fi
 done
 sample /sys/firmware/devicetree/base/qcom,msm-id 9
+if [ -n "$host" ]; then
+    lun=${{host%/scsi_host/*}}
+    index=${{lun##*/host}}
+    sample "$lun/target$index:0:0/$index:0:0:0/model" 18 | /system/bin/tr '\n' ' '; printf '\n'
+else
+    printf '%s\n' missing
+fi
+for key in show_hba power_mode; do
+    path=/sys/kernel/debug/1d84000.ufshc/$key
+    if [ ! -e "$path" ]; then printf '%s\n' missing; continue; fi
+    test -n "$host" && test -f "$path" && test ! -L "$path" || exit 2
+    test "$(/system/bin/readlink -f "$path")" = "$path"
+    test "$(/system/bin/stat -f -c %t "$path")" = 64626720
+    if [ "$key" = show_hba ]; then
+        /system/bin/head -c 256 "$path" | /system/bin/sed -n '6p'
+    else
+        /system/bin/head -c 192 "$path" | /system/bin/sed -n '1p'
+    fi
+done
 """
 
 
 def decode(output):
     lines = output.split(b"\n")
-    if len(lines) != 5 or lines.pop() != b"":
+    if len(lines) != 8 or lines.pop() != b"":
         raise ValueError("invalid field count")
     facts = {}
-    for name, line in zip((*FIELDS, "dt_soc"), lines, strict=True):
-        if line == b"missing":
+    for name, line in zip((*FIELDS, "dt_soc", "lu0_model"), lines[:5], strict=True):
+        if line.rstrip(b" ") == b"missing":
             facts[name] = None
             continue
-        if not re.fullmatch(rb"(?:[ \t]+[0-9a-f]{2}){1,10}[ \t]*", line):
+        if not re.fullmatch(rb"(?:[ \t]+[0-9a-f]{2}){1,18}[ \t]*", line):
             raise ValueError("invalid od record")
         raw = bytes.fromhex(line.decode())
-        if name == "dt_soc":
+        if name == "lu0_model":
+            if not re.fullmatch(rb"[A-Za-z0-9 ._+/-]{1,16}\n", raw):
+                raise ValueError("invalid SCSI product field")
+            facts[name] = raw[:-1].decode().strip()
+        elif name == "dt_soc":
             if len(raw) != 8 or int.from_bytes(raw[:4], "big") != 356:
                 raise ValueError("unexpected SoC record")
             facts[name] = int.from_bytes(raw[4:], "big")
@@ -81,6 +105,25 @@ def decode(output):
             if not re.fullmatch(("[0-9a-f]" + length + "\n").encode(), raw):
                 raise ValueError("invalid cached value")
             facts[name] = int(raw[:-1], 16)
+    hci, mode = lines[5:]
+    facts["hci_version"] = None
+    if hci != b"missing":
+        version = re.fullmatch(rb"hba->ufs_version = 0x([0-9a-f]{1,8})", hci)
+        if not version:
+            raise ValueError("invalid cached HCI version")
+        facts["hci_version"] = int(version[1], 16)
+    facts["power_mode"] = None
+    if mode != b"missing":
+        modes = rb"((?:INVALID|FAST|SLOW|FASTAUTO|SLOWAUTO) MODE)"
+        number_pair = rb"\[([0-9]{1,3}),([0-9]{1,3})\]"
+        pattern = (rb"UFS current power mode \[RX, TX\]:gear=" + number_pair + rb", lane=" + number_pair
+                   + rb", pwr=\[" + modes + b"," + modes + rb"\], rate = ([AB])")
+        match = re.fullmatch(pattern, mode)
+        if not match:
+            raise ValueError("invalid cached power mode")
+        facts["power_mode"] = dict(zip(("gear_rx", "gear_tx", "lanes_rx", "lanes_tx", "mode_rx", "mode_tx", "rate"),
+                                       [int(x) for x in match.groups()[:4]] + [x.decode() for x in match.groups()[4:]],
+                                       strict=True))
     return facts
 
 

@@ -5624,6 +5624,14 @@ Android. Select at most one of host0 through host3 under the canonical
 `/sys/devices/platform/soc/1d84000.ufshc/hostN/scsi_host/hostN`. Read only
 the existing cached `gear`, `man_id` and `capabilities` attributes, up to ten
 bytes each, and the eight-byte root DT `qcom,msm-id` with one overflow byte.
+The V2 observation also reads the corresponding LU0 cached SCSI model (18
+bytes maximum, including an overflow sentinel). From an already mounted
+debugfs at the exact controller directory `/sys/kernel/debug/1d84000.ufshc`,
+it may read a 256-byte prefix of `show_hba` and 192-byte prefix of `power_mode`.
+Only the cached HCI version line and first RX/TX gear, lane, mode and rate
+line may leave the phone. The callbacks on original IYC2 format cached state.
+No debugfs mount, register dump, DME or descriptor request is allowed.
+V2 requires fresh independent review and its own exact private activation.
 Missing fields remain missing. The 25-second root capture has a 512-byte
 combined bound. Keep capture sizes, status and hashes privately before
 interpretation, along with sanitized binding, counts and the parsed numeric
