@@ -688,7 +688,7 @@ matches that size and recognizes whole capability words. Twenty-two
 paired guests checked late tokens, word boundaries and independent
 supplicant/PMF results. The physical runtime capability reply is unknown.
 
-Twenty board-Image guests distinguished [pre-probe supplier failure from a bound RC0 host](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-wi-fi-host-stop-before-pcie-training). Two different failures returned the same packaged `host_unbound` report.
+Stock D0 found registered regulators under all nine required ARC wrappers. The [updated station archive](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-power-resources-exist-on-stock-and-can-the-board-report-distinguish-the-failure) distinguished two pre-probe failures over modeled USB despite the same `host_unbound` result.
 On physical mainline g0q, RPMh/PHY binding order, RC0 enumeration, DMA and interrupts,
 firmware startup, regulatory state after external CLM, AP association, traffic and power
 transitions remain open. This parallel work preserves step 5.
