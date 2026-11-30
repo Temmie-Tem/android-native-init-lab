@@ -1,6 +1,6 @@
 # S22+ foreground-goal research capability v1
 
-This capability is executable only when its tracked review receipt says
+This capability is executable only when the tracked review receipt for the selected action scope says
 `PASS_GO` and matches every declared source hash. A definition or goal alone
 does not activate the runner. It specializes D0 and **attended** D1 only;
 F1, unattended D1 and the dormant pre-F1 catalog are unchanged.
@@ -34,6 +34,7 @@ Safe parking and automatic recovery are not claimed by this attended lane.
 | `mounts` | D0 | root `/proc/mounts` |
 | `usb-state` | D0 | ordinary Android USB configuration/state property reads |
 | `health` | D0 | existing exact rooted FYG8 boot/supporting hash and Android-health profile |
+| `wifi-ipv4` | D0 | unprivileged wlan0 global IPv4 address and IPv4 unicast default-route membership in the main table and across tables |
 | `normal-reboot` | D1 | one selected-serial ordinary Android reboot, followed by bounded exact healthy return |
 
 All profiles bind `SM-S906N/g0q/S906NKSS7FYG8`, the operator-owned private serial
@@ -43,6 +44,16 @@ the same boot. D1 requires the new healthy boot, exact original boot/supporting
 hashes and Download absence. The read profiles are ordinary status interfaces;
 this does not authorize arbitrary procfs/sysfs/debugfs/device-file reads.
 Raw private output can contain identifiers and remains under `workspace/private`.
+
+The Wi-Fi profile uses a Wi-Fi-only foreground grant and the same target and
+boot brackets. It requires Android shell UID 2000 before the network reads. Its three fixed iproute2 dumps summarize kernel configuration
+on ordinary boot-complete Android. The on-device filter returns only
+`present`, `absent` or `unobserved`. The host result preserves each field.
+Recognized access denial leaves that field unobserved. Other command failures
+stop the invocation. The profile requires a free target-session lease and no
+pending F1 or D1 owner. Its separate [D0 review](../../../workspace/public/src/device-action/bindings/s22plus_goal_wifi_ipv4_d0_v1_review.json)
+qualifies this single action. General actions and D1 reconciliation continue
+to use their own review receipt.
 
 The status-HUD profile reads only `/sys/class/power_supply/battery/`'s four
 named attributes, with bounded text prefixes and explicit unavailable markers.

@@ -46,6 +46,57 @@ printf 'FIELD cpu_first\\n'; head -n 1 /proc/stat || exit 1; printf 'END_FIELD\\
 sleep 1
 printf 'FIELD cpu_second\\n'; head -n 1 /proc/stat || exit 1; printf 'END_FIELD\\n'
 printf 'STATUS_HUD_V1_END\\n'"""
+WIFI_ACTION = 'wifi-ipv4'
+WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_ipv4_d0_v1_review.json')
+WIFI_FIELDS = ('global_address', 'main_default', 'any_table_default')
+# ip output remains on the phone. Only the three classifications cross ADB.
+WIFI_IPV4_READ = r"""export LC_ALL=C
+[ "$(/system/bin/id -u)" = 2000 ] || exit 1
+set -f
+classify() {
+    state=absent
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        set -- $line
+        case "$field" in
+            global_address)
+                case "$2" in wlan0|wlan0@*) ;; *) state=unobserved; continue ;; esac
+                case "$3/$4" in
+                    inet/0.0.0.0/*) ;;
+                    inet/*.*.*.*/*) echo present; return ;;
+                    *) state=unobserved ;;
+                esac ;;
+            *)
+                case "$1" in default|0.0.0.0/0) ;; *) state=unobserved; continue ;; esac
+                named=0
+                while [ "$#" -gt 1 ]; do
+                    if [ "$1" = dev ]; then
+                        named=1
+                        if [ "$2" = wlan0 ]; then echo present; return; fi
+                    fi
+                    shift
+                done
+                [ "$named" = 1 ] || state=unobserved ;;
+        esac
+    done
+    echo "$state"
+}
+for field in global_address main_default any_table_default; do
+    case "$field" in
+        global_address) set -- addr show dev wlan0 scope global ;;
+        main_default) set -- route show table main type unicast exact 0.0.0.0/0 ;;
+        any_table_default) set -- route show table all type unicast exact 0.0.0.0/0 ;;
+    esac
+    if rows=$(/system/bin/ip -o -4 "$@" 2>&1); then
+        state=$(printf '%s\n' "$rows" | classify) || exit 1
+    else
+        case "$rows" in
+            *"Permission denied"*|*"Operation not permitted"*|*'Device "wlan0" does not exist.'*) state=unobserved ;;
+            *) exit 1 ;;
+        esac
+    fi
+    printf '%s=%s\n' "$field" "$state"
+done"""
 READS = {
     'identity': ('id && uname -r', True),
     'processes': ('ps -A -o PID,PPID,UID,STAT,NAME', True),
@@ -54,7 +105,9 @@ READS = {
     'usb-state': ('getprop sys.usb.state && getprop sys.usb.config', False),
     'status-hud': (STATUS_HUD_READ, True),
 }
-ACTIONS = frozenset(READS) | {'health', 'normal-reboot'}
+GENERAL_ACTIONS = frozenset(READS) | {'health', 'normal-reboot'}
+READS[WIFI_ACTION] = (WIFI_IPV4_READ, False)
+ACTIONS = GENERAL_ACTIONS | {WIFI_ACTION}
 RETURN_SECONDS = 360
 
 
@@ -85,12 +138,20 @@ def source_identity(root):
     return {key: digest(root / path) for key, path in SOURCES.items()}
 
 
-def reviewed(root):
-    review = read(root / REVIEW)
+def reviewed(root, actions=()):
+    scope = GENERAL_ACTIONS
+    path = REVIEW
+    sources = source_identity(root)
+    if WIFI_ACTION in actions:
+        require(set(actions) == {WIFI_ACTION}, 'Wi-Fi D0 requires a Wi-Fi-only grant')
+        scope = {WIFI_ACTION}
+        path = WIFI_REVIEW
+        sources['root_contract'] = digest(root / 'AGENTS.md')
+    review = read(root / path)
     require(review.get('verdict') == 'PASS_GO', 'capability review not active')
-    require(review.get('sources') == source_identity(root), 'reviewed source changed')
-    require(review.get('actions') == sorted(ACTIONS), 'reviewed action scope changed')
-    return digest(root / REVIEW)
+    require(review.get('sources') == sources, 'reviewed source changed')
+    require(review.get('actions') == sorted(scope), 'reviewed action scope changed')
+    return digest(root / path)
 
 
 def private_path(root, path):
@@ -100,7 +161,7 @@ def private_path(root, path):
 
 
 def open_goal(root, goal, target_file, actions):
-    review = reviewed(root)
+    review = reviewed(root, actions)
     require(isinstance(goal, str) and 0 < len(goal.strip()) <= 1024, 'goal text required')
     require(actions and set(actions) <= ACTIONS, 'unknown/empty goal action scope')
     require(target_file.resolve().is_relative_to((root / 'workspace/private').resolve()), 'private target required')
@@ -121,9 +182,9 @@ def load_goal(root, path):
     grant = read(path)
     require(path.name == 'grant.json' and not (path.parent / 'closed.json').exists(), 'goal closed or invalid')
     require(grant.get('schema') == 's22plus_goal_grant_v1' and grant.get('unattended') is False, 'goal type')
-    require(grant.get('review_sha256') == reviewed(root), 'goal review changed')
     require(grant.get('authority') == 'explicit-current-foreground-goal', 'goal authority')
     require(grant.get('actions') and set(grant['actions']) <= ACTIONS, 'goal actions')
+    require(grant.get('review_sha256') == reviewed(root, grant['actions']), 'goal review changed')
     return grant
 
 
@@ -135,6 +196,18 @@ def close_goal(root, path):
         publish(path.parent / 'closed.json', dict(reason='operator-stop-or-goal-complete'))
     # Closing a grant never clears an uncertain device effect.
     return dict(verdict='GOAL_CLOSED')
+
+
+def parse_wifi_ipv4(output):
+    rows = output.splitlines()
+    require(len(rows) == len(WIFI_FIELDS), 'incomplete Wi-Fi observation')
+    values = {}
+    for key, row in zip(WIFI_FIELDS, rows):
+        label, sep, value = row.partition('=')
+        require(label == key and sep and value in {'present', 'absent', 'unobserved'},
+                'unexpected Wi-Fi observation')
+        values[key] = value
+    return values
 
 
 def observe(client, target, profile, *, full=False):
@@ -205,8 +278,10 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
     # across process death; only this fixed D0 entry may inspect a pending run.
     with registry.target_session_lease(root, research_read_only=action != 'normal-reboot'):
         pending = root / registry.RESEARCH_PENDING
-        if action == 'normal-reboot':
+        if action in {'normal-reboot', WIFI_ACTION}:
             registry.require_no_f1_owner(root)
+        if action == WIFI_ACTION:
+            require(not (pending.exists() or pending.is_symlink()), 'unresolved D1 intent')
         require(action != 'normal-reboot' or not pending.exists(), 'unresolved D1 intent')
         if pending.exists():
             require(read(pending)['target'] == grant['target'], 'pending target differs')
@@ -220,6 +295,9 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
         try:
             before = observe(client, grant['target'], profile, full=action in {'health', 'normal-reboot'})
             publish(run / 'before.json', before)
+            network = None
+            if action == WIFI_ACTION:
+                require(before['properties']['boot_completed'] == '1', 'Android startup incomplete')
             if action == 'normal-reboot':
                 value = dict(schema='s22plus_goal_d1_intent_v1', grant_sha256=digest(grant_path),
                              run=str(run), target=grant['target'], boot_id=before['properties']['boot_id'],
@@ -235,11 +313,16 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
             else:
                 if action in READS:
                     command, root_read = READS[action]
-                    client._shell(grant['target']['serial'], command, root=root_read, timeout=20)
+                    output = client._shell(grant['target']['serial'], command, root=root_read, timeout=20)
+                    if action == WIFI_ACTION:
+                        network = parse_wifi_ipv4(output)
                 after = observe(client, grant['target'], profile)
                 require(after['properties']['boot_id'] == before['properties']['boot_id'], 'boot changed during D0')
             result = dict(schema='s22plus_goal_action_result_v1', action=action, verdict='PASS',
                           before=before, after=after, device_effect_count=int(intent), other_target_commands=0)
+            if network is not None:
+                require(after['properties']['boot_completed'] == '1', 'Android startup incomplete')
+                result['wifi_ipv4'] = network
             publish(run / 'result.json', result)
             if intent:
                 pending.unlink()

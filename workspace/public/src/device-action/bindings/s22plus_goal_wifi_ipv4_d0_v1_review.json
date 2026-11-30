@@ -1,0 +1,28 @@
+{
+  "actions": [
+    "wifi-ipv4"
+  ],
+  "assessment": [
+    "The fixed payload checks Android shell UID 2000 before any network read. Output contains only three enumerated classifications.",
+    "Exact model, firmware, serial, topology and same boot are checked. The target lease excludes active owners; a pending D1 or F1 owner prevents this snapshot.",
+    "Four focused Wi-Fi tests passed. A separate host-shell replay confirmed tab-separated multipath, an opaque route, redaction and refusal at UID 0.",
+    "The general review remains independently required for all general actions and ordinary reboot reconciliation."
+  ],
+  "reviewed_at_utc": "2026-11-30T14:03:15.671964+00:00",
+  "reviewer": "independent-agent-report_review",
+  "schema": "s22plus_goal_research_independent_review_v1",
+  "scope": "Unprivileged ordinary-Android Wi-Fi IPv4 configuration snapshot within a Wi-Fi-only foreground grant.",
+  "sources": {
+    "common": "fd4f8e56be29f754335a29609d28bf5c508161464b62ffd3611b992d94ed7d02",
+    "d0": "3537ad22bd11db20ff42f4672690a4a51a4b29f00d9c830b73e17a985e4bdaa7",
+    "f1_owner": "207e6205a7996d54ea40de7d6f3d7456b69229d825a87f7261909e29bb1482a8",
+    "policy": "192952b9c0d34a69d0ebf9bd45f1316ba6b36b5b0000c8be9d27ea0a2407ebf6",
+    "profile": "7afa7b690b71eabca14c99e83efc55bdb453256bcd40f7ccdf5d41bed78d6c28",
+    "raw_capture": "5a177d6bbe08cdd2c66f867c67a2a4093589b303d4b5b07f1e33d484f17498dc",
+    "registry": "e67d75137469f0435c3b9e8780c1b81d8bd5fda2d8142e03499d09784443cead",
+    "root_contract": "64ef6518eb8635da4010149003f332bbf55d8e3a5d6c24958bd8fd629b9a1cf3",
+    "runner": "5dfbffe12dce09ac579ebb711178bfb986c5dac2191869ad8932abd9d85c0a6d",
+    "target": "9440f760ddfaf6fcfecf6be6b04310ddaa49c1fcf7baf1be2106afdfa44e25c3"
+  },
+  "verdict": "PASS_GO"
+}

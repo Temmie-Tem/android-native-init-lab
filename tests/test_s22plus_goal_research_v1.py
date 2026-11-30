@@ -73,10 +73,10 @@ class ResearchTests(unittest.TestCase):
         m.registry.initialize(self.root)
         review = self.root / m.REVIEW
         review.parent.mkdir(parents=True, exist_ok=True)
-        m.publish(review, dict(verdict='PASS_GO', sources=m.source_identity(self.root), actions=sorted(m.ACTIONS)))
+        m.publish(review, dict(verdict='PASS_GO', sources=m.source_identity(self.root), actions=sorted(m.GENERAL_ACTIONS)))
         self.target = self.root / 'workspace/private/target.json'
         m.publish(self.target, TARGET)
-        self.grant = m.open_goal(self.root, 'explicit fixture research goal', self.target, sorted(m.ACTIONS))
+        self.grant = m.open_goal(self.root, 'explicit fixture research goal', self.target, sorted(m.GENERAL_ACTIONS))
         self.profile = m.read(self.root / m.PROFILE)
         self.client = Client(self.profile)
         p = patch.object(m.d0, 'usb_snapshot', return_value={'download_endpoint_count': 0})
@@ -125,6 +125,81 @@ class ResearchTests(unittest.TestCase):
         self.assertNotIn('intr 123', result.stdout)
         self.assertEqual(result.stdout.count('UNAVAILABLE'), 1)
         self.assertTrue(result.stdout.endswith('STATUS_HUD_V1_END\n'))
+
+    def open_wifi(self):
+        shutil.copyfile(ROOT / 'AGENTS.md', self.root / 'AGENTS.md')
+        sources = m.source_identity(self.root)
+        sources['root_contract'] = m.digest(self.root / 'AGENTS.md')
+        m.publish(self.root / m.WIFI_REVIEW, dict(verdict='PASS_GO', sources=sources,
+                                                  actions=[m.WIFI_ACTION]))
+        return m.open_goal(self.root, 'explicit Wi-Fi observation', self.target, [m.WIFI_ACTION])
+
+    def test_wifi_uses_separate_review_and_only_one_nonroot_read(self):
+        grant = self.open_wifi()
+        (self.root / m.REVIEW).unlink()
+        with self.assertRaises(m.ResearchError):
+            m.open_goal(self.root, 'mixed', self.target, [m.WIFI_ACTION, 'health'])
+        with self.assertRaises(m.ResearchError):
+            m.execute(self.root, grant, 'normal-reboot', attended=True, client_factory=lambda: self.client)
+        self.assertEqual(self.client.calls, [])
+        values = 'global_address=present\nmain_default=absent\nany_table_default=unobserved'
+        with patch.object(self.client, '_shell', return_value=values) as shell:
+            result = m.execute(self.root, grant, m.WIFI_ACTION, client_factory=lambda: self.client)
+        shell.assert_called_once_with(TARGET['serial'], m.WIFI_IPV4_READ, root=False, timeout=20)
+        self.assertEqual(m.read(Path(result['run']) / 'result.json')['wifi_ipv4'],
+                         dict(global_address='present', main_default='absent', any_table_default='unobserved'))
+        with self.assertRaises(m.ResearchError):
+            m.open_goal(self.root, 'reboot', self.target, ['normal-reboot'])
+
+    def test_wifi_refuses_pending_owners_before_client(self):
+        grant = self.open_wifi()
+        for relative in (m.registry.RESEARCH_PENDING, m.registry.F1_OWNER):
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            m.publish(path, dict(fixture=True))
+            with self.assertRaises((m.ResearchError, m.registry.RegistryError)):
+                m.execute(self.root, grant, m.WIFI_ACTION, client_factory=lambda: self.fail('device call'))
+            path.unlink()
+
+    def test_wifi_refuses_unexpected_output_and_closes_grant(self):
+        grant = self.open_wifi()
+        with self.assertRaises(m.ResearchError):
+            m.execute(self.root, grant, m.WIFI_ACTION, client_factory=lambda: self.client)
+        self.assertTrue((grant.parent / 'closed.json').exists())
+
+    def test_wifi_shell_classifies_and_redacts_the_ip_dumps(self):
+        import subprocess
+        ip = self.root / 'ip'
+        uid = self.root / 'id'
+        uid.write_text('#!/bin/sh\necho 2000\n')
+        uid.chmod(0o700)
+        shell = m.WIFI_IPV4_READ.replace('/system/bin/ip', str(ip)).replace('/system/bin/id', str(uid))
+        def run(body):
+            ip.write_text('#!/bin/sh\n' + body)
+            ip.chmod(0o700)
+            return subprocess.run(['/bin/sh', '-c', shell], capture_output=True, text=True)
+        fixture = """case "$*" in
+          *"addr show dev wlan0 scope global") echo "12: wlan0    inet 192.0.2.19/24 scope global wlan0";;
+          *"table main"*) echo "default via 192.0.2.1 dev test0";;
+          *"table all"*) echo 'default table 123 nexthop via 192.0.2.1 dev test0 weight 1 nexthop dev wlan0 weight 2';;
+          *) exit 2;;
+        esac"""
+        out = run(fixture)
+        self.assertEqual(out.returncode, 0)
+        self.assertEqual(out.stdout, 'global_address=present\nmain_default=absent\nany_table_default=present\n')
+        self.assertEqual(out.stderr, '')
+        denied = run('echo "Cannot bind netlink socket: Permission denied" >&2; exit 1')
+        self.assertEqual(denied.returncode, 0)
+        self.assertEqual(set(m.parse_wifi_ipv4(denied.stdout).values()), {'unobserved'})
+        empty = run('exit 0')
+        self.assertEqual(set(m.parse_wifi_ipv4(empty.stdout).values()), {'absent'})
+        hidden = run('echo "default nhid 12"')
+        self.assertEqual(set(m.parse_wifi_ipv4(hidden.stdout).values()), {'unobserved'})
+        self.assertNotEqual(run('exit 4').returncode, 0)
+        uid.write_text('#!/bin/sh\necho 0\n')
+        marker = self.root / 'network-read'
+        self.assertNotEqual(run('touch ' + str(marker)).returncode, 0)
+        self.assertFalse(marker.exists())
 
     def test_unknown_action_and_missing_attendance_fail_before_client(self):
         for action in ('su -c reboot', 'normal-reboot'):
