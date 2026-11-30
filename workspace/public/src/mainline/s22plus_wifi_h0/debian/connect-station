@@ -36,6 +36,21 @@ else
     done
 fi
 echo "LINK result=$result ifup_rc=$ifup_rc associated=$associated ipv4=$ipv4"
+default_route=unobserved
+if [ "$result" = observed ] && routes=$(/usr/sbin/ip -4 -o route show table main type unicast exact 0.0.0.0/0 2>/dev/null); then
+    default_route=$(printf '%s\n' "$routes" | "$b" awk '
+        NF {
+            named=0
+            for (i=1; i<NF; i++) {
+                if ($i != "dev") continue
+                named=1
+                if ($(i+1) == "wlan0") found=1
+            }
+            if (!named) unresolved=1
+        }
+        END { print found ? "present" : (unresolved ? "unobserved" : "absent") }') || default_route=unobserved
+fi
+echo "IPV4_ROUTE main_default_on_wlan0=$default_route"
 sum=$("$b" sha256sum "$tmp") || exit 1
 printf 'LINK_SHA256 %s\n' "${sum%% *}" || exit 1
 "$b" chmod 0444 "$tmp" && "$b" mv "$tmp" "$out.log"
