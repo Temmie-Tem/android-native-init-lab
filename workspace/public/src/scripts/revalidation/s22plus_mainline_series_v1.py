@@ -21,6 +21,9 @@ from s22plus_native_records_v3 import clock, host_boot, pin, private_path, publi
 
 SCHEMA = 's22plus-mainline-series-v1'
 STATION_SERIES = 's22plus-attended-wifi-mac-series-v1'
+RING_SERIES = 's22plus-attended-wifi-ring-series-v1'
+STATION_SCHEMAS = (STATION_SERIES, RING_SERIES)
+RING_PREDECESSOR = '29feec53fc87abb01b0a3c8a7b64128ee35bbf91f687a6de161097b6c41e4174'
 STATION_PREDECESSOR = '74a6829dd1264c428db7deea017628bf0a44572300eb46753934d74a03b700f8'
 APPROVAL_SCHEMA = 's22plus-mainline-series-approval-v1'
 CLAIM_SCHEMA = 's22plus-mainline-series-claim-v1'
@@ -67,7 +70,7 @@ def validate(root, series_pin, *, images=True):
     base = directory(root, series_pin)
     require(set(series) == {'schema', 'steps', 'seconds', 'first_preceding_closed', 'host_boot',
                             'created_ns', 'expires_ns', 'attended', 'grants_device_authority'} and
-            series['schema'] in (SCHEMA, STATION_SERIES) and series['attended'] is True and
+            series['schema'] in (SCHEMA, *STATION_SCHEMAS) and series['attended'] is True and
             series['grants_device_authority'] is False and
             type(series['seconds']) is int and 0 < series['seconds'] <= 3600 and
             type(series['created_ns']) is int and type(series['expires_ns']) is int and
@@ -86,15 +89,18 @@ def validate(root, series_pin, *, images=True):
                     step['of_step'] == index - 1 and step['of_step'] in mainline, 'Android block step differs')
     require(mainline and mainline[0] == 0, 'a series starts with a mainline step')
     private_path(root, Path(series['first_preceding_closed']['path']))
-    if series['schema'] == STATION_SERIES:
-        require(mainline == [0, 1] and len(series['steps']) == 2 and series['seconds'] == 1800
+    if series['schema'] in STATION_SCHEMAS:
+        from s22plus_mainline_wifi_station_v1 import MAC_TRIALS, RING_TRIALS
+        qualifications, predecessor = ((MAC_TRIALS, STATION_PREDECESSOR) if series['schema'] == STATION_SERIES
+                                       else (RING_TRIALS, RING_PREDECESSOR))
+        require(mainline == list(range(len(qualifications))) and len(series['steps']) == len(qualifications)
+                and series['seconds'] == 1800
                 and series['expires_ns'] - series['created_ns'] <= 7200 * 1_000_000_000
-                and series['first_preceding_closed']['sha256'] == STATION_PREDECESSOR,
-                'station series requires its fixed pair, predecessor and finite attended period')
+                and series['first_preceding_closed']['sha256'] == predecessor,
+                'station series requires its fixed images, predecessor and finite attended period')
         if images:
-            from s22plus_mainline_wifi_station_v1 import MAC_TRIALS
             import s22plus_mainline_profile_v1 as profile
-            for step, qualification in zip(series['steps'], MAC_TRIALS, strict=True):
+            for step, qualification in zip(series['steps'], qualifications, strict=True):
                 image = read(verify(step['image']))
                 require(profile.station_board(image) and image['qualification']['sha256'] == qualification,
                         'station series image or order differs')
@@ -119,7 +125,7 @@ def approved(root, series_pin):
             'actual returned series approval is absent or differs')
     require(host_boot() == series['host_boot'] and series['created_ns'] <= clock() < series['expires_ns'],
             'series expired or belongs to another host boot')
-    if series['schema'] == STATION_SERIES:
+    if series['schema'] in STATION_SCHEMAS:
         require(not (base/'withdrawn.json').exists(), 'attended station series withdrawn')
     return series, base, value
 
@@ -130,7 +136,7 @@ def guard_station_grant(root, task_receipt, grant):
     require(claim_receipt is not None, 'station grant missing its series reservation')
     claim = read(verify(claim_receipt))
     series, base = validate(root, claim['series'], images=False)
-    require(series['schema'] == STATION_SERIES and type(claim['step']) is int and 0 <= claim['step'] < 2
+    require(series['schema'] in STATION_SCHEMAS and type(claim['step']) is int and 0 <= claim['step'] < len(series['steps'])
             and claim_receipt['path'] == str(claim_path(base, claim['step']))
             and claim['schema'] == CLAIM_SCHEMA and claim['subject'] == task_receipt == grant['task']
             and claim['actual_user_text'] == grant['operator_statement'] == approval_text(series, claim['series'])
@@ -281,7 +287,7 @@ def _earlier_admitted(root, series, base, series_pin, index):
                 'earlier series step is not closed')
         closed_path = Path(claim['closed']['path'])
         if series['steps'][earlier]['kind'] == 'mainline':
-            if series['schema'] == STATION_SERIES:
+            if series['schema'] in STATION_SCHEMAS:
                 task = read(verify(claim['subject']))
                 require(task['N'] == read(verify(series['steps'][earlier]['image'])),
                         'earlier station claim is for a different image')
@@ -338,7 +344,7 @@ def claim(root, series_pin, index, *, subject, closed_path):
     # The claim itself re-establishes the step's order, never only bind_step().
     _earlier_admitted(root, series, base, series_pin, index)
     now = clock()
-    if series['schema'] == STATION_SERIES:
+    if series['schema'] in STATION_SCHEMAS:
         task = read(verify(subject))
         require(task['N'] == read(verify(series['steps'][index]['image']))
                 and closed_path == Path(subject['path']).parent/'closed.json'

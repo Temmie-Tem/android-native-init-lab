@@ -754,7 +754,11 @@ permission to perform host-only work.
    under that policy. After the healthy diagnostic closure, the bounded attended
    session delegation admits only the two named station MAC-control images
    in order, with conditional continuation, two durable one-operation claims,
-   unchanged original A and a two-hour maximum. All consumed APs stay consumed.
+   unchanged original A and a two-hour maximum. Both steps have closed. After
+   the second healthy closure, one new finite attended series may admit only
+   the station policy's exact control-ring observation AP and four bounded
+   peer-index samples, with one 1,800 s reservation, the same two-hour maximum
+   and the same original-owner recovery. All consumed APs stay consumed.
    The separately selected [UFS V13 route composition](S22PLUS_MAINLINE_UFS_ROUTE_V1.md)
    is a successor of the late-UFS capability V2 above for this exact target.
    It differs from the adopted report-v13 capability in only three inputs:

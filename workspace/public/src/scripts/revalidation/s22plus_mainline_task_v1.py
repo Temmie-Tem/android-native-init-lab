@@ -635,7 +635,7 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
         require(series_claim is not None, 'MAC station candidates require the returned attended series approval')
         claim = read(verify(series_claim))
         station_series, _, approval = series.approved(root, claim['series'])
-        require(station_series['schema'] == series.STATION_SERIES and operator_statement == approval['approval']
+        require(station_series['schema'] in series.STATION_SCHEMAS and operator_statement == approval['approval']
                 and receipt['path'] == str(task_path.parent.parent/'task-1/task.json'),
                 'station series approval differs')
     if series_claim is not None or 'MAINLINE SERIES' in operator_statement.upper():

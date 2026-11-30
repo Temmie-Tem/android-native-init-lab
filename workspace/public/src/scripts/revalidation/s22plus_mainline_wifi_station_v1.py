@@ -10,6 +10,11 @@ MAC_TRIALS = {
     '55b19fb22b8289e7198183e67c6d58b5953bc10f3f597393223badcaecb81c38':
         'd0d165a726f245454c5ad0fc7bd8acaa6d8b55b3c02e6acd5c2425a6c83e1075',
 }
+RING_TRIALS = {
+    '15c43226f2862114a46c2f4e64ecaa4a0b8be94cb7dd8c05b22d5540fbe12697':
+        '94d45113456b8db6c10cf2cae0f2453f1320560dd4adabe53ec76443c3961922',
+}
+STATION_TRIALS = MAC_TRIALS | RING_TRIALS
 READS = ('wifi-enumeration', 'wifi-station', 'wifi-link', 'wifi-traffic')
 
 

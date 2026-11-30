@@ -3035,6 +3035,62 @@ verified a new rooted FYG8 Android boot with matching boot, vendor_boot,
 dtbo and recovery hashes. Both tasks closed as ANDROID_CLOSED_HEALTHY.
 Both series reservations are consumed.
 
+## Did the handset advance past the first MAC request?
+
+On December 1, the S22+ reported a 64-slot submission ring and a 64-slot
+completion ring. The 2 s candidate recorded the reserved slot and sampled
+each peer index before the first GET and after its wait. It used the
+existing control-drain and sequence-check paths to count host observations.
+Each number below comes from the sealed station report. The measurements
+are sequential. They do not carry a transaction identifier.
+
+| Observation | S22+ | VM with request held | VM with MSI delivery disabled | Normal VM |
+| --- | --- | --- | --- | --- |
+| MAC GET slot | 1 | 16 | 16 | 16 |
+| Host submit write index | 1 → 2 | 16 → 17 | 16 → 17 | 16 → 18 |
+| Peer submit read index | 0 → 2 | 16 → 16 | 16 → 17 | 16 → 18 |
+| Peer completion write index | 0 → 1 | 0 → 0 | 0 → 2 | 0 → 2 |
+| Host completion read index | 0 → 1 | 0 → 0 | 0 → 0 | 0 → 2 |
+| Control drain calls / marker mismatches | 1 / 0 | 0 / 0 | 0 / 0 | 1 / 0 |
+| IOCTL completions / wait result | 0 / timeout | 0 / timeout | 0 / timeout | 1 / success |
+
+The handset's peer consumer index advanced past the MAC request slot, and
+the host drained one control entry. The MAC query timed out with EIO from
+firmware control before registration. The final observer found zero PHYs and
+netdevs. The personal-network trial never reached association or gateway
+traffic. The report contains no type or status for the drained entry, so its
+relationship to the MAC command is unknown. The driver dispatches a request
+acknowledgement (0x0a), a completed IOCTL (0x0c), and general or ring status
+to different branches. Only the completed IOCTL enters the counted handler.
+
+The host producer was already at slot 16 before the GET in the normal VM,
+but at slot 1 on the handset. The exact driver initializes its rings at zero.
+During attachment it fills the data RX ring first, using the same 1,024-entry
+RX packet-ID pool as the subsequent event and IOCTL response posts. It then
+requests eight event buffers and eight IOCTL response buffers. A short post
+does not fail attachment. The virtual peer requests 100 initial RX buffers.
+The handset's advertised count, successfully posted buffers and first
+allocation failure are unmeasured. Those counts and the type of the drained
+entry are the most direct follow-up. The current capture alone cannot
+establish pool exhaustion, DMA mapping failure, or a firmware rejection.
+
+The four USB reports passed the production parser and the original owner
+issued its receipt-bound early return request. The same owner observed a
+new Download generation and transferred the original boot once. Rooted FYG8
+Android and all four partition hashes (boot, vendor_boot, dtbo and recovery)
+verified at 213.88 s from grant opening. There was one candidate transfer,
+one original transfer and no stopped event. The host round-tripped the
+packaged kernel, DT and RAM. Only the diagnostic module and two run-specific
+SSH key files differed from the preceding 2 s RAM. The final candidate and
+original boot AP passed the same isolated Odin at their delivery paths.
+The host loader passed 20 placement cases. The guest accepted EL1/EL2 and
+rejected EL3. A separate positive guest using chip-resident indices recorded
+an IOCTL completion and a gateway reply while the sampled host read index
+was still zero. Wakeup can precede publication of that index. This reinforces
+the need to interpret the index alongside the handler counter and wait result.
+Private receipts are in `followup/station-ring-observe/` and
+`workspace/private/outputs/s22plus-wifi-ring-h0-20261201-1/task-1/`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

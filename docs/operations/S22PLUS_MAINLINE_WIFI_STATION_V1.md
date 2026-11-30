@@ -2,7 +2,37 @@
 
 Status: **REVIEW_GATED_CAPABILITY**
 
-The current scope is one physically attended, ordered pair of boot-only MAC
+## First MAC request and control ring observation
+
+Following the second MAC trial's verified healthy closure
+`29feec53fc87abb01b0a3c8a7b64128ee35bbf91f687a6de161097b6c41e4174`, a fresh
+one-step attended series may admit only boot AP
+`94d45113456b8db6c10cf2cae0f2453f1320560dd4adabe53ec76443c3961922` on the
+same SM-S906N/g0q/S906NKSS7FYG8. Its original-A return, private network
+workload, 2 s first MAC wait, four sealed reports, receipt-bound early return,
+555 s fallback and final rooted Android health use the conditions below.
+The new series has its own exact returned approval, host-boot binding, one
+durable claim, 1,800 s operation budget, two-hour maximum from preparation,
+foreground readiness and exclusive attended owner. Withdrawal, failure,
+uncertainty, recovery and no-replay conditions below apply. The two preceding
+MAC images remain consumed. This series admits no other step or image.
+
+Only the first exchange may sample its reserved control-submit slot, ring
+depths, host-side control indices and the counts of normal control-drain
+calls and sequence-marker mismatches. It may sample the device-owned
+control-submit read index and control-completion write index once each before
+submission and once each after the wait. Each sample is limited to the
+existing ring's aligned 16-bit index, in its allocated coherent index buffer
+or its configured chip RAM range. On the windowed chip path it may read the
+current PCI window selector once per sample and read the index only in the
+already-selected bank, under the existing window lock. An invalid or
+unavailable sample is reported as a negative value. Sampling adds no window
+write, doorbell, command, drain or reset, and exports no descriptor contents.
+These changes and the exact admission expire for new launches upon consumption.
+
+## Preceding MAC series and common station conditions
+
+The preceding scope was one physically attended, ordered pair of boot-only MAC
 control experiments on SM-S906N/g0q/S906NKSS7FYG8. The original station AP,
 its startup diagnostic successor and both enumeration APs remain consumed.
 Both eligible private APs must pass the pinned Odin under their final
@@ -68,7 +98,7 @@ module memory. Its boot-local, read-only parameter remains available following
 PCI detach while the module is loaded. The station report includes that
 snapshot or an explicit unavailable result, plus the current driver binding
 and endpoint wireless-PHY and network-device counts. It exports no kernel
-addresses or arbitrary kernel log. Only the two series images can receive new station grants.
+addresses or arbitrary kernel log. Both MAC series images have closed and remain consumed.
 
 The USB report service operates in its own network namespace. Its pinned
 unprivileged forced command and port-bound host socket provide four first

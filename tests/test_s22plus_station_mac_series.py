@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'workspace/public/src/scripts/revalidation'))
 import s22plus_mainline_profile_v1 as profile
 import s22plus_mainline_series_v1 as series
-from s22plus_mainline_wifi_station_v1 import MAC_TRIALS, timeout_comparison_allowed
+from s22plus_mainline_wifi_station_v1 import MAC_TRIALS, RING_TRIALS, timeout_comparison_allowed
 from s22plus_native_records_v3 import clock, host_boot, pin, publish, read
 
 
@@ -44,6 +44,34 @@ class MACSeriesTests(unittest.TestCase):
         for key, value in [('matched', True), ('first_station', 'managed_interface'),
                            ('first_link_unavailable', False), ('gateway_echo', 'reply')]:
             self.assertFalse(timeout_comparison_allowed(dict(p, **{key:value})))
+
+    def test_ring_observation_is_one_distinct_step_after_the_spent_pair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            outputs = root/'workspace/private/outputs'
+            outputs.mkdir(parents=True)
+            first = publish(outputs/'closed.json', dict(healthy=True))
+            def step(name, qualification):
+                image = publish(outputs/(name+'.json'), dict(schema=profile.STATION_SCHEMA,
+                                qualification=dict(sha256=qualification)))
+                return dict(kind='mainline', image=image)
+
+            new = step('ring', next(iter(RING_TRIALS)))
+            old = step('old', next(iter(MAC_TRIALS)))
+            with mock.patch.object(series, 'RING_PREDECESSOR', first['sha256']), mock.patch.object(profile, 'image_binding'):
+                for i, (steps, predecessor, valid) in enumerate((
+                    ([new], first, True), ([old], first, False), ([new, old], first, False),
+                    ([new], dict(first, sha256=series.STATION_PREDECESSOR), False),
+                )):
+                    base = outputs/f's22plus-ring-series-h0-20261201-{i}'
+                    args = dict(seconds=1800, lifetime_seconds=7200, first_preceding_closed=predecessor,
+                                schema=series.RING_SERIES)
+                    if valid:
+                        ref = series.create(root, base, steps, **args)
+                        self.assertEqual(series.validate(root, ref)[0]['steps'], [new])
+                    else:
+                        with self.assertRaises(ValueError):
+                            series.create(root, base, steps, **args)
 
     def test_reservation_eligibility_and_withdrawal_after_claim(self):
         with tempfile.TemporaryDirectory() as temp:

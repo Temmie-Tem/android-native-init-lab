@@ -375,11 +375,14 @@ the original owner's physical fallback. Its fixed reports cannot control the
 device. The full Wi-Fi station remains outside this scope.
 
 The separate [attended Wi-Fi station](../S22PLUS_MAINLINE_WIFI_STATION_V1.md)
-adopts the bounded attended F1 delegation only for its exact two-step
+originally adopted the bounded attended F1 delegation for its exact two-step
 MAC-control series. Both initial station APs are consumed. Physical
 attendance, exact qualification of both images, the original
 Android return and fresh preapproval health for each step remain required.
-A second launch requires the first step's specified timeout and healthy closure.
+That two-step series has closed. Following its second healthy return, the
+same policy admits one exact control-ring observation AP with its own
+one-step series approval, 1,800 s reservation, fixed index sampling limits,
+attendance, recovery and fresh health as specified there.
 
 The [one attended no-touch MAX77705 route run with timed return](../S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_V1.md)
 adopts the exact qualified route-timer board image specified there. Its

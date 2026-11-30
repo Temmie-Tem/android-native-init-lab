@@ -1,0 +1,171 @@
+--- a/brcmfmac/commonring.h
++++ b/brcmfmac/commonring.h
+@@ -39,6 +39,7 @@
+ 				  int (*cr_update_wptr)(void *ctx),
+ 				  int (*cr_write_rptr)(void *ctx),
+ 				  int (*cr_write_wptr)(void *ctx), void *ctx);
++int g0q_control_peer_index(struct brcmf_commonring *common, bool submit);
+ void brcmf_commonring_config(struct brcmf_commonring *commonring, u16 depth,
+ 			     u16 item_len, void *buf_addr);
+ void brcmf_commonring_lock(struct brcmf_commonring *commonring);
+--- a/brcmfmac/msgbuf.c
++++ b/brcmfmac/msgbuf.c
+@@ -485,7 +485,7 @@
+ }
+ 
+ static int brcmf_msgbuf_tx_ioctl(struct brcmf_pub *drvr, int ifidx,
+-				 uint cmd, void *buf, uint in_len, uint len)
++				 uint cmd, void *buf, uint in_len, uint len, bool first_mac)
+ {
+ 	struct brcmf_msgbuf *msgbuf = (struct brcmf_msgbuf *)drvr->proto->pd;
+ 	struct brcmf_commonring *commonring;
+@@ -503,6 +503,9 @@
+ 		return -ENOMEM;
+ 	}
+ 
++	if (first_mac)
++		g0q_record_startup("ring_slot", (ret_ptr - commonring->buf_addr) /
++					       commonring->item_len);
+ 	msgbuf->reqid++;
+ 
+ 	request = (struct msgbuf_ioctl_req_hdr *)ret_ptr;
+@@ -550,6 +553,28 @@
+ static atomic_t g0q_first_mac = ATOMIC_INIT(0);
+ static atomic_t g0q_ioctl_completions = ATOMIC_INIT(0);
+ 
++static atomic_t g0q_control_drains = ATOMIC_INIT(0);
++static atomic_t g0q_control_marker_waits = ATOMIC_INIT(0);
++
++static void g0q_mac_ring_snapshot(struct brcmf_msgbuf *msgbuf, bool after)
++{
++	struct brcmf_commonring *h = msgbuf->commonrings[BRCMF_H2D_MSGRING_CONTROL_SUBMIT];
++	struct brcmf_commonring *d = msgbuf->commonrings[BRCMF_D2H_MSGRING_CONTROL_COMPLETE];
++
++	if (!after) {
++		g0q_record_startup("ring_hdepth", h->depth);
++		g0q_record_startup("ring_ddepth", d->depth);
++	}
++	g0q_record_startup(after ? "ring_hread_after" : "ring_hread_before",
++			   g0q_control_peer_index(h, true));
++	g0q_record_startup(after ? "ring_hwrite_after" : "ring_hwrite_before",
++			   READ_ONCE(h->w_ptr));
++	g0q_record_startup(after ? "ring_dwrite_after" : "ring_dwrite_before",
++			   g0q_control_peer_index(d, false));
++	g0q_record_startup(after ? "ring_dread_after" : "ring_dread_before",
++			   READ_ONCE(d->r_ptr));
++}
++
+ static int brcmf_msgbuf_query_dcmd(struct brcmf_pub *drvr, int ifidx,
+ 				   uint cmd, void *buf, uint len, int *fwerr)
+ {
+@@ -564,15 +589,19 @@
+ 			 !memcmp(buf, "cur_etheraddr", sizeof("cur_etheraddr")) &&
+ 			 atomic_cmpxchg(&g0q_first_mac, 0, 1) == 0;
+ 	unsigned int irq_start = 0, completion_start = 0;
++	unsigned int drains = 0, marker_waits = 0;
+ 
+ 	if (first_mac) {
+ 		irq_start = atomic_read(&g0q_mac_pcie_irq_count);
+ 		completion_start = atomic_read(&g0q_ioctl_completions);
+ 		g0q_record_startup(cmd == BRCMF_C_GET_VAR ? "mac_get" : "mac_set", 0);
++		drains = atomic_read(&g0q_control_drains);
++		marker_waits = atomic_read(&g0q_control_marker_waits);
++		g0q_mac_ring_snapshot(msgbuf, false);
+ 	}
+ 	*fwerr = 0;
+ 	msgbuf->ctl_completed = false;
+-	err = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, min_t(uint, len, BRCMF_TX_IOCTL_MAX_MSG_SIZE), len);
++	err = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, min_t(uint, len, BRCMF_TX_IOCTL_MAX_MSG_SIZE), len, first_mac);
+ 	if (first_mac)
+ 		g0q_record_startup("mac_submit", err);
+ 	if (err)
+@@ -586,6 +615,9 @@
+ 					     msgbuf->ctl_completed, msecs_to_jiffies(wait_ms));
+ 		g0q_record_startup("mac_irq_delta", (unsigned int)atomic_read(&g0q_mac_pcie_irq_count) - irq_start);
+ 		g0q_record_startup("mac_cpl_delta", (unsigned int)atomic_read(&g0q_ioctl_completions) - completion_start);
++		g0q_mac_ring_snapshot(msgbuf, true);
++		g0q_record_startup("ring_drains", (unsigned int)atomic_read(&g0q_control_drains) - drains);
++		g0q_record_startup("ring_marker_waits", (unsigned int)atomic_read(&g0q_control_marker_waits) - marker_waits);
+ 		g0q_record_startup("mac_wait_done", timeout ? 0 : -ETIMEDOUT);
+ 		if (timeout)
+ 			g0q_record_startup("mac_fw_status", msgbuf->ioctl_resp_status);
+@@ -635,7 +667,7 @@
+ 	msgbuf->ctl_completed = false;
+ 	expected = (u16)(msgbuf->reqid + 1);
+ 	spin_unlock_bh(&msgbuf->ioctl_reply_lock);
+-	rc = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, in_len, capacity);
++	rc = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, in_len, capacity, false);
+ 	if (rc)
+ 		return rc;
+ 	if (!brcmf_msgbuf_ioctl_resp_wait(msgbuf))
+@@ -1654,6 +1686,9 @@
+ 	u16 count;
+ 	u16 processed;
+ 
++	if (ring_id == BRCMF_D2H_MSGRING_CONTROL_COMPLETE)
++		atomic_inc(&g0q_control_drains);
++
+ again:
+ 	buf = brcmf_commonring_get_read_ptr(commonring, &count);
+ 	if (!buf)
+@@ -1666,6 +1701,8 @@
+ 			u32 expected = msgbuf->seq_ring[ring_id].count % 253;
+ 
+ 			if (le32_to_cpu(READ_ONCE(*marker)) != expected) {
++				if (ring_id == BRCMF_D2H_MSGRING_CONTROL_COMPLETE)
++					atomic_inc(&g0q_control_marker_waits);
+ 				if (processed)
+ 					brcmf_commonring_read_complete(commonring, processed);
+ 				if (!msgbuf->seq_ring[ring_id].waiting) {
+--- a/brcmfmac/pcie.c
++++ b/brcmfmac/pcie.c
+@@ -1339,6 +1339,49 @@
+ }
+ 
+ 
++/* Sample just the already configured control ring. Never move the TCM window
++ * or update the ring cache. A negative sample conveys no peer progress. */
++int g0q_control_peer_index(struct brcmf_commonring *common, bool submit)
++{
++	struct brcmf_pcie_ringbuf *ring = common->cr_ctx;
++	struct brcmf_pciedev_info *dev;
++	unsigned int id = submit ? BRCMF_H2D_MSGRING_CONTROL_SUBMIT :
++				   BRCMF_D2H_MSGRING_CONTROL_COMPLETE;
++	unsigned long flags;
++	u32 offset, bank;
++	int index;
++
++	if (!ring || &ring->commonring != common || ring->id != id)
++		return -EINVAL;
++	dev = ring->devinfo;
++	if (dev->shared.commonrings[id] != ring ||
++	    dev->state != BRCMFMAC_PCIE_STATE_UP || READ_ONCE(dev->tcm_error))
++		return -EIO;
++	offset = submit ? ring->r_idx_addr : ring->w_idx_addr;
++	if (!IS_ALIGNED(offset, sizeof(u16)))
++		return -ERANGE;
++	if (dev->read_ptr == brcmf_pcie_read_idx && dev->idxbuf) {
++		if ((u64)offset + sizeof(u16) > dev->idxbuf_sz)
++			return -ERANGE;
++		index = READ_ONCE(*(u16 *)(dev->idxbuf + offset));
++	} else if (dev->read_ptr == brcmf_pcie_read_tcm16 && dev->tcm_windowed) {
++		if (offset < dev->ci->rambase || (u64)offset + sizeof(u16) >
++		    (u64)dev->ci->rambase + dev->ci->ramsize)
++			return -ERANGE;
++		spin_lock_irqsave(&dev->tcm_lock, flags);
++		if (pci_read_config_dword(dev->pdev, G0Q_TCM_SELECT, &bank))
++			index = -EIO;
++		else if (bank != (offset & ~(G0Q_TCM_WINDOW - 1)))
++			index = -EAGAIN;
++		else
++			index = ioread16(dev->tcm + (offset & (G0Q_TCM_WINDOW - 1)));
++		spin_unlock_irqrestore(&dev->tcm_lock, flags);
++	} else {
++		return -EOPNOTSUPP;
++	}
++	return index >= (int)common->depth ? -ERANGE : index;
++}
++
+ static int brcmf_pcie_ring_mb_write_rptr(void *ctx)
+ {
+ 	struct brcmf_pcie_ringbuf *ring = (struct brcmf_pcie_ringbuf *)ctx;
