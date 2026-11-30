@@ -2387,6 +2387,24 @@ The host composer appends a compressed initramfs member to the unchanged station
 
 Two host-built outer archives reproduced the exact lab initramfs used in one successful traffic trial, including its appended member. The loader passed 20 qualification cases, entered at EL1 and EL2, and rejected EL3. These outer builds used only disposable lab credentials. The operator-selected profile was exercised offline. Physical mainline PCI enumeration, home AP authentication and DHCP on the handset remain open. Private receipts are under `followup/rc0-private-profile-boot/`.
 
+## Does the enumeration image leave the WLAN enable pin untouched until the return timer arms?
+
+The built-in fixed-regulator driver can drive WLAN enable low before the Debian return program starts. The board DT requests active-high GPIO 80 and omits `regulator-boot-on`. At the GPIO request in the compiled ARM64 probe, the unset boot flag selects `0x13` (output low, nonexclusive). The set flag selects `0x17` (output high, nonexclusive). The disassembled call and flag-selection instructions matched the bytes in the packaged kernel Image.
+
+Three board-kernel guests withheld the modeled reboot-mode provider. The timer reported ENODEV, the Wi-Fi workload stayed parked and no enumeration report appeared. Each virtual GPIO started in output mode. The independent host read its latch before releasing the CPU, during early SysV startup and after timer refusal.
+
+| WLAN regulator and initial modeled GPIO 80 | First observation | After refusal |
+| --- | --- | --- |
+| Enabled node, output initially high | Low at 1.79 s, regulator bound | Low, regulator disabled with zero users |
+| Disabled node, output initially high | High at 1.79 s, driver absent | High |
+| Enabled node, output initially low | Low at 1.83 s, regulator bound | Low |
+
+The first observations preceded the return program’s first record by more than six seconds. In two further boots the host seeded the reset and clock-request pins high as well. Disabling only the PCIe controller left the WLAN enable transition in place. The control and output values for GPIO 94 and 95 matched their initial values at both later samples, with the controller enabled and disabled. The handset’s bootloader handoff state, physical line voltage and behavior between samples remain unmeasured.
+
+Two further boots of the 107-member image captured the independent timer through termination. With both PCI headers visible and USB collection complete, the modeled Download cell recorded one write at 555.005 s. With an unbound host, zero USB device controllers, no collection link and zero switch-route submissions, it recorded one write at 555.102 s. QMP reported a guest-initiated reset and QEMU exited successfully in each case. The serial and cell evidence were joined by guest boot ID. These observations establish a VM reset after a successful arm in both conditions. They supply no handset Download detection or Android return. An earlier no-host fixture stopped on its dependency on the absent forwarding interface and is excluded. The pin, timer and validator receipts are under `followup/rc0-enumeration-return/`.
+
+The existing MAX77705 route-timer validator accepted the eight board qualifications in its allowlist. All eight DTs disabled RC0, its QMP PHY and TLMM. The enumeration image enables all three. Its actual passing H0 loader receipt was rejected by the route-timer qualification entry. A Wi-Fi physical scope would have to account for the regulator probe before userspace as well as the later PCIe, USB observation and return work. [Route-timer scope](../operations/S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_V1.md) · [Board regulator description](../../workspace/public/src/mainline/s22plus_wifi_h0/rc0-enumeration.dts)
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
