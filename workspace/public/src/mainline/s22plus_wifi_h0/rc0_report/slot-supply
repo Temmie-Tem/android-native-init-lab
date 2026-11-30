@@ -1,0 +1,81 @@
+#!/bin/busybox sh
+# One late, read-only snapshot. The regulator user count includes all consumers.
+b=/bin/busybox
+tree=/sys/firmware/devicetree/base
+port=$tree/soc@0/pcie@1c00000/pcie@0
+gate=$tree/wifi-lab-enable
+property=$port/lab,wl-enable-supply
+devices=/sys/bus/platform/devices
+regulators=/sys/class/regulator
+status=unobserved
+reference=unobserved
+driver=unobserved
+link=unobserved
+users=unobserved
+
+listed() {
+    case "$newline$properties$newline" in
+        *"$newline$1$newline"*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+newline='
+'
+if [ -d "$port" ] && properties=$("$b" ls -1A "$port" 2>/dev/null); then
+    if ! listed status; then
+        status=implicit_ok
+    elif [ -r "$port/status" ]; then
+        if printf 'okay\000' | "$b" cmp -s - "$port/status" || printf 'ok\000' | "$b" cmp -s - "$port/status"; then
+            status=okay
+        elif printf 'disabled\000' | "$b" cmp -s - "$port/status"; then
+            status=disabled
+        fi
+    fi
+    if ! listed lab,wl-enable-supply; then
+        reference=absent
+    elif [ -r "$property" ] && [ -r "$gate/phandle" ] &&
+         [ "$("$b" wc -c < "$property")" = 4 ] && [ "$("$b" wc -c < "$gate/phandle")" = 4 ]; then
+        "$b" cmp -s "$property" "$gate/phandle"
+        case "$?" in 0) reference=match ;; 1) reference=different ;; esac
+    fi
+fi
+
+slot=
+if [ -d "$port" ] && [ -r "$devices" ] && [ -x "$devices" ]; then
+    driver=not_seen
+    for p in "$devices"/*; do
+        [ "$p/of_node" -ef "$port" ] || continue
+        if [ -n "$slot" ]; then slot=; driver=unobserved; break; fi
+        slot=$p
+        if [ "$p/driver" -ef /sys/bus/platform/drivers/pci-pwrctrl-slot ]; then
+            driver=linked
+        else
+            driver=not_seen
+        fi
+    done
+fi
+
+rail=
+if [ -d "$gate" ]; then
+    for r in "$regulators"/regulator.*; do
+        [ "$r/device/of_node" -ef "$gate" ] || continue
+        [ "$("$b" cat "$r/name" 2>/dev/null)" = lab-wlan-enable ] || continue
+        if [ -n "$rail" ]; then rail=; break; fi
+        rail=$r
+    done
+fi
+if [ -n "$rail" ]; then
+    if count=$("$b" cat "$rail/num_users" 2>/dev/null); then
+        case "$count" in 0) users=zero ;; [1-9]*)
+            case "$count" in *[!0-9]*) ;; *) users=positive ;; esac
+        esac
+    fi
+    if [ -n "$slot" ] && [ -r "$rail" ] && [ -x "$rail" ]; then
+        if [ "$rail/${slot##*/}-lab,wl-enable" -ef "$slot" ]; then
+            link=seen
+        else
+            link=not_seen
+        fi
+    fi
+fi
+echo "WLAN_SLOT dt_status=$status gate_ref=$reference slot_driver=$driver slot_link_on_gate=$link gate_users=$users"
