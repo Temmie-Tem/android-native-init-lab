@@ -1,0 +1,31 @@
+#!/bin/sh
+# Print the report interface, ifindex and USB device number on one supplied port.
+# Read-only H0 collector component. The caller owns the expected port binding.
+set -eu
+[ "$#" -eq 1 ] || exit 64
+case "$1" in ''|*[!0-9.-]*) exit 64 ;; esac
+printf '%s\n' "$1" | grep -Eq '^[1-9][0-9]*-[1-9][0-9]*(\.[1-9][0-9]*)*$' || exit 64
+usb=/sys/bus/usb/devices/$1
+usb_path=$(readlink -f "$usb") && [ -d "$usb_path" ] || exit 75
+generation=$(cat "$usb/devnum") || exit 75
+[ "$(cat "$usb/busnum")" = "${1%%-*}" ] &&
+[ "$(cat "$usb/idVendor")" = 1d6b ] && [ "$(cat "$usb/idProduct")" = 0104 ] &&
+[ "$(cat "$usb/product")" = 'G0Q Wi-Fi report' ] || exit 75
+case "$(cat "$usb/speed")" in 12|480) ;; *) exit 75 ;; esac
+
+# A netdevice must belong to the NCM control interface of this exact USB parent.
+set -- "$usb"/*:*/net/*
+[ "$#" -eq 1 ] && [ -d "$1" ] || exit 75
+iface=${1##*/}
+case "$iface" in ''|.|..|*[!A-Za-z0-9_.-]*) exit 75 ;; esac
+control=$(readlink -f "/sys/class/net/$iface/device") || exit 75
+[ "${control%/*}" = "$usb_path" ] && [ "$(readlink -f "$1")" = "$control/net/$iface" ] &&
+[ "$(cat "$control/bInterfaceClass")" = 02 ] && [ "$(cat "$control/bInterfaceSubClass")" = 0d ] &&
+[ "$(cat "$control/bInterfaceProtocol")" = 00 ] &&
+[ "$(readlink -f "$control/driver")" = /sys/bus/usb/drivers/cdc_ncm ] || exit 75
+
+index=$(cat "/sys/class/net/$iface/ifindex") || exit 75
+case "$generation" in ''|0|*[!0-9]*) exit 75 ;; esac
+case "$index" in ''|0|*[!0-9]*) exit 75 ;; esac
+[ "$(cat "$usb/devnum")" = "$generation" ] && [ "$(cat "$control/net/$iface/ifindex")" = "$index" ] || exit 75
+printf '%s %s %s\n' "$iface" "$index" "$generation"
