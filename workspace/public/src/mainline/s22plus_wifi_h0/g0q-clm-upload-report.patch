@@ -1,0 +1,78 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.h
+@@ -204,6 +204,8 @@
+ 	struct in6_addr ipv6_addr_tbl[NDOL_MAX_ENTRIES];
+ 	u8 ipv6addr_idx;
+ 	bool fwil_fwerr;
++	/* Result of external CLM processing on this interface's last preinit. */
++	const char *g0q_clm_upload;
+ };
+ 
+ int brcmf_netdev_wait_pend8021x(struct brcmf_if *ifp);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
+@@ -210,6 +210,7 @@
+ 
+ 	err = brcmf_bus_get_blob(bus, &fw, BRCMF_BLOB_CLM);
+ 	if (err || !fw) {
++		WRITE_ONCE(ifp->g0q_clm_upload, "unavailable");
+ 		brcmf_info("no clm_blob available (err=%d), device may have limited channels available\n",
+ 			   err);
+ 		return 0;
+@@ -220,9 +221,11 @@
+ 	err = brcmf_c_download_blob(ifp, fw->data, fw->size,
+ 				    "clmload", "clmload_status");
+ 
+-	if (before && !err)
++	if (before && !err) {
++		WRITE_ONCE(ifp->g0q_clm_upload, "acknowledged");
+ 		brcmf_info("external CLM acknowledged bytes=%zu country_before=%s country_after=%s\n",
+ 			   fw->size, before, brcmf_g0q_clm_country(ifp));
++	}
+ 	release_firmware(fw);
+ 	return err;
+ }
+@@ -342,6 +345,7 @@
+ 	char *ptr;
+ 	s32 err;
+ 
++	WRITE_ONCE(ifp->g0q_clm_upload, NULL);
+ 	if (is_valid_ether_addr(ifp->mac_addr)) {
+ 		/* set mac address */
+ 		err = brcmf_c_set_cur_etheraddr(ifp, ifp->mac_addr);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
+@@ -657,6 +657,24 @@
+ 	.ndo_set_rx_mode = brcmf_netdev_set_multicast_list
+ };
+ 
++static ssize_t g0q_clm_upload_show(struct device *dev,
++				   struct device_attribute *attr, char *buf)
++{
++	struct brcmf_if *ifp = netdev_priv(to_net_dev(dev));
++	const char *state = READ_ONCE(ifp->g0q_clm_upload);
++
++	return sysfs_emit(buf, "%s\n", state ?: "unobserved");
++}
++static DEVICE_ATTR_RO(g0q_clm_upload);
++
++static struct attribute *brcmf_g0q_attrs[] = {
++	&dev_attr_g0q_clm_upload.attr,
++	NULL,
++};
++static const struct attribute_group brcmf_g0q_group = {
++	.attrs = brcmf_g0q_attrs,
++};
++
+ int brcmf_net_attach(struct brcmf_if *ifp, bool locked)
+ {
+ 	struct brcmf_pub *drvr = ifp->drvr;
+@@ -669,6 +687,8 @@
+ 
+ 	/* set appropriate operations */
+ 	ndev->netdev_ops = &brcmf_netdev_ops_pri;
++	if (!ifp->ifidx && brcmf_is_g0q(drvr))
++		ndev->sysfs_groups[0] = &brcmf_g0q_group;
+ 
+ 	ndev->needed_headroom += drvr->hdrlen;
+ 	ndev->ethtool_ops = &brcmf_ethtool_ops;
