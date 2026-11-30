@@ -3188,6 +3188,22 @@ session's success rule rejected it on revalidation. Private evidence is in
 
 ## Can the mainline station reach a public HTTPS endpoint?
 
+**Yes.** On December 1 the physical S22+ joined the selected network with
+WPA2-PSK and obtained IPv4. The sealed traffic report recorded
+`gateway_echo=reply`, `dns=answer` and `https=reply` in the same boot. The
+client used the permitted A record returned for `one.one.one.one`, verified
+the TLS hostname and certificate chain, sent one HEAD request and received
+an HTTP status line. Both sockets were bound to wlan0. The channel poll
+reported a 5,745 MHz primary and 80 MHz width. The capture records the
+outcome of the status-line check; the exact HTTP status code was not retained.
+
+The owner retrieved all four reports, observed a fresh Download generation
+and transferred the original Android boot. Rooted FYG8 Android was verified
+118.22 seconds after grant opening, with matching boot, vendor_boot, dtbo
+and recovery hashes. The journal recorded one candidate transfer, one original
+transfer and no stopped event. Raw captures, timeline and closure are under
+`workspace/private/outputs/s22plus-wifi-internet-h0-20261201-1/task-1/`.
+
 The gateway-success image supplies its kernel, DT, firmware, DHCP, wireless
 driver and restoration path for this trial. Two new RAM files contain the
 ARM64 client and a public Mozilla CA bundle. The traffic reporter calls the
