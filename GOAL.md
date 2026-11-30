@@ -519,10 +519,10 @@ startup. After ARM release the chip published its shared pointer in
 The returned revision and successful CLM download are independently visible.
 Fresh unprivileged D0 reports the stock Android framework country as KR.
 
-The RC0 layout composes on the original transport tree with UFS disabled.
-The SysV RAM package loads the checked brcmfmac/QMP modules and delivers
-the selected retail firmware files to a host fixture. The complete preinit
-routine can return success after a revision timeout or absent CLM.
+RC0 composes on the UFS-disabled transport tree. The SysV fixture loads brcmfmac/QMP and the retail files.
+Preinit can succeed after a revision timeout or absent CLM. With the wake-filter station bundle,
+a failed revision query still allowed 64 UDP round trips. A failed firmware version query stopped preinit.
+[First register response and firmware revision](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-chip-identity-survived-a-failed-firmware-revision-query).
 A complete private module builds with corrected BCM4389 scan/BSS conversions.
 Its source matches 230 Samsung channel formats. A station-only HE fixture lists 60 static frequencies in
 both layouts. Only normalized hardware values match all 60 primary numbers.
