@@ -4,7 +4,10 @@ import argparse
 import re
 from pathlib import Path
 
-from enumeration_report import _check_samples, _read_capture, _sealed
+if __package__:
+    from .enumeration_report import _check_samples, _read_capture, _sealed
+else:
+    from enumeration_report import _check_samples, _read_capture, _sealed
 
 
 def _match(pattern, row):

@@ -129,8 +129,21 @@ WIFI_SCOPE = 'S22PLUS_ONE_ATTENDED_WIFI_ENUMERATION_V1'
 WIFI_STATUS = 'VERIFIED_WIFI_ENUMERATION_REPORTS'
 
 
+STATION_SCHEMA = 's22plus-mainline-wifi-station-image-v1'
+STATION_POLICY = 'docs/operations/S22PLUS_MAINLINE_WIFI_STATION_V1.md'
+STATION_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_station_v1_review.json'
+STATION_SCOPE = 'S22PLUS_ONE_ATTENDED_WIFI_STATION_V1'
+STATION_STATUS = 'VERIFIED_WIFI_STATION_REPORTS'
+STATION_SOURCES = ('workspace/public/src/scripts/revalidation/s22plus_mainline_wifi_station_v1.py',
+                   'workspace/public/src/mainline/s22plus_wifi_h0/station_report.py')
+
+
+def station_board(image):
+    return image.get('schema') == STATION_SCHEMA
+
+
 def wifi_board(image):
-    return image.get('schema') == WIFI_SCHEMA
+    return image.get('schema') in (WIFI_SCHEMA, STATION_SCHEMA)
 
 
 def timed_return(image):

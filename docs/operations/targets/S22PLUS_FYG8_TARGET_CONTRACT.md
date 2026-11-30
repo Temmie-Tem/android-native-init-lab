@@ -374,6 +374,11 @@ returned operator grant, physical attendance, the timed original-A return and
 the original owner's physical fallback. Its fixed reports cannot control the
 device. The full Wi-Fi station remains outside this scope.
 
+The separate [attended Wi-Fi station](../S22PLUS_MAINLINE_WIFI_STATION_V1.md)
+adopts only the named one-AP, one-network trial and its single receipt-bound
+USB return request. It requires the original finite attended owner, exact
+original A, independent review, preapproval health and its own returned grant.
+
 The [one attended no-touch MAX77705 route run with timed return](../S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_V1.md)
 adopts the exact qualified route-timer board image specified there. Its
 kernel Image, loader-handed DT, observer bus effects and write gate are those

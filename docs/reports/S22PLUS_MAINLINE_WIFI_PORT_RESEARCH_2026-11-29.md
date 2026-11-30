@@ -2791,6 +2791,53 @@ The operation closed at 05:42 KST with `OBSERVED_WIFI_PCI_HEADERS` and
 `ANDROID_CLOSED_HEALTHY`. This run used the recovery continuation after the
 observer stopped. It does not establish uninterrupted automatic recovery.
 
+## How is the first physical station test prepared?
+
+The prepared one-run station image combines the corrected S22+ kernel with
+the station DT, brcmfmac/WCC modules, the BCM4389C1 radio firmware, the
+g0q board parameters and CLM data. Its RAM filesystem contains the
+operator-selected private supplicant profile. Both independently generated
+boot-only archives reproduced the same boot, kernel, DT and RAM. The pinned
+Odin parsed that candidate and the original Android return package at their
+final `AP.tar.md5` paths in a USB-isolated namespace.
+
+Four sealed reports cover enumeration, station/firmware state, link state and
+traffic. The traffic check brackets an interface-bound probe with completed
+supplicant observations for the selected SSID and the same BSSID. It accepts
+an ICMP reply from the directly routed gateway on wlan0. DHCP, a default route,
+and a missing echo response are reported separately. A changed association
+makes a transmitted probe unattributable. The USB report service has its own
+network namespace. Network credentials, raw addresses and per-run SSH keys are
+private.
+
+With disposable credentials in the board-kernel model, the report showed a
+matching association and a gateway echo reply. The simulated peer independently
+verified 64 UDP round trips. When the expected SSID was deliberately changed,
+the same modeled peer still completed 64 exchanges, but the station recorded
+an unconfirmed target and skipped the echo probe. The physical trial uses
+the gateway echo probe.
+The isolated host harness also ran the actual OpenSSH socket proxy and collected
+all four reports, handled a temporary not-ready result, and sent one matching
+acknowledgement. A first host-only candidate could not authenticate the collector
+because the probe user could not read its authorized public key file. The
+qualified successor restored the donor file mode and used a fresh key pair.
+
+In the modeled USB test the wrong receipt was rejected. A receipt matching
+the four captured files reached the timer child. The emulated return cell
+recorded the Download value at 26.830 s and QEMU recorded a guest reset.
+An interrupted receipt cannot trigger a second host request. The same child
+owns the 555 s fallback. In a separate boot the collector sent only an invalid
+receipt and then exited. The modeled Download cell changed at 555.009 s and
+QEMU recorded a guest reset. At 06:05 KST the physical S22+ passed its fixed
+read-only preapproval health check on the original Android build, including
+the four baseline partition hashes. The station task had no grant or transfer.
+A fresh measured Download generation must still
+pass the original owner's target checks before it sends the original A. The
+station owner may reobserve one pre-enumeration USB departure after preserving
+its diagnostic. An uncertain transfer has no retry. The [station run
+policy](../operations/S22PLUS_MAINLINE_WIFI_STATION_V1.md) defines the exact
+candidate and effects.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

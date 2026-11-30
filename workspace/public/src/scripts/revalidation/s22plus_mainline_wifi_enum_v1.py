@@ -11,10 +11,14 @@ AP = 'e026ff34419dcb98cf36fcc4817d79b1531a514893bd90a4b816330a4a93c10b'
 def image_fields(root, receipt):
     import s22plus_mainline_profile_v1 as profile
 
-    require(receipt['sha256'] == QUALIFICATION, 'unqualified Wi-Fi enumeration build')
+    station = receipt['sha256'] != QUALIFICATION
+    if station:
+        from s22plus_mainline_wifi_station_v1 import STATION_AP, STATION_QUALIFICATION
+        require(receipt['sha256'] == STATION_QUALIFICATION, 'unqualified Wi-Fi station build')
+    expected_ap = STATION_AP if station else AP
     private_path(root, receipt['path'])
     q = read(verify(receipt))
-    require(q['ap']['sha256'] == AP and q['member']['name'] == 'boot.img.lz4',
+    require(q['ap']['sha256'] == expected_ap and q['member']['name'] == 'boot.img.lz4',
             'Wi-Fi enumeration package changed')
     from s22plus_wifi_odin_preflight_v1 import verify_evidence
     private_path(root, q['odin_preflight']['path'])
@@ -28,8 +32,8 @@ def image_fields(root, receipt):
         private_path(root, item['path'])
         verify(item)
     verify(q['ssh'], maximum=32 << 20)
-    image = dict(schema=profile.WIFI_SCHEMA, profile=profile.PROFILE, version=profile.VERSION,
-                 namespace=profile.NAMESPACE, run_id_hex=AP[:32], qualification=receipt, ap=q['ap'],
+    image = dict(schema=profile.STATION_SCHEMA if station else profile.WIFI_SCHEMA, profile=profile.PROFILE, version=profile.VERSION,
+                 namespace=profile.NAMESPACE, run_id_hex=expected_ap[:32], qualification=receipt, ap=q['ap'],
                  member=q['member'], runtime_sources=dict(kernel_sha256=q['parts']['Image'],
                  dtb_sha256=q['parts']['dtb'], ramdisk_sha256=q['parts']['ramdisk']))
     return image, dict(wifi_enumeration=True, network=q['network'], client=q['client'],
@@ -44,7 +48,7 @@ def image_binding(image, *, artifact_bytes=False):
     if artifact_bytes:
         ap = image['ap']
         with transport.pin_boot_only_ap(private_path(profile.ROOT, ap['path']), label='Wi-Fi enumeration',
-                                        expected_size=ap['size'], expected_sha256=AP) as fd:
+                                        expected_size=ap['size'], expected_sha256=ap['sha256']) as fd:
             require(transport.boot_only_member_receipt(fd, label='Wi-Fi enumeration') == image['member'],
                     'enumeration boot member changed')
     return manifest

@@ -26,6 +26,22 @@ class EnumerationTests(TestCase):
         late = sealed([boot, 'WINDOW_END observed_us=1 scans=1 root=1 endpoint=1', line], 'LATE_SHA256')
         return early, late
 
+    def test_station_report_requires_same_boot_and_attributed_echo(self):
+        from test_s22plus_wifi_station_report import BOOT, captures
+        from s22plus_mainline_wifi_station_v1 import classify_station
+        early, station, link = captures()[::2]
+        def traffic(target, echo, boot=BOOT):
+            return sealed([boot, f'TRAFFIC target={target} gateway_echo={echo}'], 'TRAFFIC_SHA256')
+        good = classify_station(early, station, link, traffic('matched', 'reply'))
+        self.assertEqual(good['outcome'], 'TARGET_WIFI_GATEWAY_ROUND_TRIP')
+        for target, echo, expected in [('matched', 'no_reply', 'TARGET_WIFI_ASSOCIATED'),
+                                      ('unconfirmed', 'unattributed', 'TARGET_WIFI_UNCONFIRMED')]:
+            self.assertEqual(classify_station(early, station, link, traffic(target, echo))['outcome'], expected)
+        with self.assertRaises(ValueError):
+            classify_station(early, station, link, traffic('unconfirmed', 'reply'))
+        with self.assertRaises(ValueError):
+            classify_station(early, station, link, traffic('matched', 'reply', BOOT.replace('1111', '2222')))
+
     def test_headers_require_the_exact_snapshot(self):
         early, late = self.snapshot()
         self.assertEqual(wifi.classify(early, late, early)['enumeration'], 'both_headers')

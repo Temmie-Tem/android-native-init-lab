@@ -295,7 +295,11 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
     if image is not None and profile.wifi_board(image):
         require(not ordinary_cue, 'Wi-Fi enumeration has no attach cue')
         paths = [path for path in paths if path not in V2_RETIRED]
-        paths.extend([profile.WIFI_POLICY, *profile.WIFI_CANDIDATE_SOURCES])
+        paths.extend(profile.WIFI_CANDIDATE_SOURCES)
+        if profile.station_board(image):
+            paths.extend([profile.WIFI_POLICY, profile.STATION_POLICY, *profile.STATION_SOURCES])
+        else:
+            paths.append(profile.WIFI_POLICY)
     if image is not None and 'udc_observation' in image:
         require(selected is profile, 'UDC observation requires the mainline RAM profile')
         declaration = profile.UDC_TIMER_DECLARATION if profile.timed_udc(image) else profile.UDC_DECLARATION
@@ -405,7 +409,10 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         review, scope = profile.MXT_REVIEW, profile.MXT_SCOPE
     elif image is not None and profile.wifi_board(image):
         require(not ordinary_cue, 'Wi-Fi enumeration has no attach cue')
-        review, scope = profile.WIFI_REVIEW, profile.WIFI_SCOPE
+        if profile.station_board(image):
+            review, scope = profile.STATION_REVIEW, profile.STATION_SCOPE
+        else:
+            review, scope = profile.WIFI_REVIEW, profile.WIFI_SCOPE
     else:
         require(not ordinary_cue, 'ordinary cue review applies only to the SCM and MAX77705 profiles')
     path = root / review
@@ -423,7 +430,7 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         source = row['path']
         # Loader access imports the Android storage helper even during recovery.
         optional_marker = marker_only(source) and (selected is profile or source != ANDROID_STORAGE_SOURCE)
-        if recovery and (optional_marker or source in profile.WIFI_CANDIDATE_SOURCES or source in (profile.SCM_MODULE, profile.MX_MODULE, profile.MXR_MODULE, profile.MXT_MODULE, *profile.MXT_GUEST) or selected is not profile and loader_build_only(source) or
+        if recovery and (optional_marker or source in profile.WIFI_CANDIDATE_SOURCES or source in profile.STATION_SOURCES or source in (profile.SCM_MODULE, profile.MX_MODULE, profile.MXR_MODULE, profile.MXT_MODULE, *profile.MXT_GUEST) or selected is not profile and loader_build_only(source) or
                          udc and source in (profile.UDC_DECLARATION, profile.UDC_TIMER_DECLARATION,
                              'workspace/public/src/mainline/s22plus_udc_observation_h0/decode.py')):continue
         tasks.unchanged(dict(row,path=str(root/source)))
@@ -509,7 +516,7 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                     b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/profile.MXT_POLICY),
                     'MAX77705 route-timer lacks common/target adoption')
         if profile.wifi_board(task['N']):
-            policy = Path(profile.WIFI_POLICY)
+            policy = Path(profile.STATION_POLICY if profile.station_board(task['N']) else profile.WIFI_POLICY)
             require(policy.name.encode() in details and policy.name.encode() in read_bytes(root/tasks.TARGET_CONTRACT)
                     and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                     'Wi-Fi enumeration lacks common and target adoption')

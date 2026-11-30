@@ -1,0 +1,22 @@
+#!/usr/bin/dash
+# Fixed forced command. The host hashes the four complete raw files in order.
+set -eu
+b=/bin/busybox
+[ "$("$b" id -u)" = 1000 ] && [ "$("$b" id -g)" = 1000 ] || exit 77
+case "${SSH_ORIGINAL_COMMAND-}" in
+    "wifi-return "*) digest=${SSH_ORIGINAL_COMMAND#* } ;;
+    *) exit 64 ;;
+esac
+case "$digest" in ''|*[!0-9a-f]*) exit 64 ;; esac
+[ "${#digest}" = 64 ] || exit 64
+IFS= read -r boot </proc/sys/kernel/random/boot_id
+for f in /run/wifi-enumeration.log /run/g0q-station.log /run/g0q-link.log /run/g0q-traffic.log; do
+    IFS= read -r first <"$f"
+    [ "$first" = "BOOT $boot" ] || exit 65
+done
+sum=$("$b" sha256sum /run/wifi-enumeration.log /run/g0q-station.log /run/g0q-link.log /run/g0q-traffic.log) || exit 65
+joined=$(printf '%s\n' "$sum" | "$b" awk '{print $1}' | "$b" sha256sum)
+[ "${joined%% *}" = "$digest" ] || exit 65
+# The FIFO is created by the already armed parent. Never open a regular file.
+[ -p /run/g0q-return-ack ] || exit 75
+exec "$b" timeout -k 1 2 /bin/busybox sh -c 'printf A > /run/g0q-return-ack'

@@ -1705,6 +1705,7 @@ def _snapshot_and_record(
     expected_live_departure: str | None = None,
     expected_departure_identity: str | None = None,
     allow_empty_census_departure: bool = False,
+    station_initial_departure: bool = False,
 ) -> tuple[OdinSnapshot, dict[str, Any]]:
     if allow_empty_post_receipt_change and allow_live_departure:
         raise OdinTransitionError("snapshot transition policy is ambiguous")
@@ -1752,6 +1753,16 @@ def _snapshot_and_record(
             raise race.failure from race
         raise
     except OdinMeasuredEvidenceFailure as failure:
+        if (station_initial_departure
+                and failure.failure_kind == "usbfs-endpoint-departed"
+                and failure.observation_stage == INITIAL_INVENTORY_OBSERVATION_STAGE):
+            diagnostic = _persist_measured_evidence_diagnostic(
+                run_dir, sequence, failure, timestamp=timestamp, lease=lease)
+            # This exclusive receipt spends the exception once across all waits
+            # in the original owner's endpoint observation. Losing either write stops.
+            _create_sealed_receipt(run_dir / "station-departure-reobserved.json", diagnostic)
+            raise OdinEndpointDepartureRace(failure) from failure
+
         try:
             _persist_measured_evidence_diagnostic(
                 run_dir,
@@ -1816,6 +1827,7 @@ def wait_for_single_live_endpoint(
     monotonic: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     allow_empty_census_departure: bool = False,
+    station_initial_departure: bool = False,
 ) -> WaitResult:
     """Wait for one new live Odin endpoint within the original deadline.
 
@@ -1833,6 +1845,10 @@ def wait_for_single_live_endpoint(
         raise OdinTransitionError("endpoint timeout must be positive and poll non-negative")
     if allow_empty_census_departure not in (False, True):
         raise OdinTransitionError("empty-census departure policy is invalid")
+    if station_initial_departure is not False and (
+        station_initial_departure is not True or not allow_empty_census_departure or endpoint_observer_factory is None
+    ):
+        raise OdinTransitionError("initial census departure policy is invalid")
     deadline = _deadline_after(_monotonic_now(monotonic), timeout_sec)
     sequence = sequence_start
     tracker, _receipts = _resume_tracker(run_dir, sequence_start, lease=lease)
@@ -1856,6 +1872,7 @@ def wait_for_single_live_endpoint(
                 lease=lease,
                 allow_empty_post_receipt_change=True,
                 allow_empty_census_departure=allow_empty_census_departure,
+                station_initial_departure=station_initial_departure,
             )
         except (OdinEndpointArrivalRace, OdinEndpointDepartureRace):
             remaining = deadline - _monotonic_now(monotonic)

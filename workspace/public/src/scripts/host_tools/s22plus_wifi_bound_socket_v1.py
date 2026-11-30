@@ -45,7 +45,9 @@ if __name__ == '__main__':
 
     endpoint, qualification, limit = sys.argv[1:]
     receipt = pin(private_path(root, qualification))
-    require(receipt['sha256'] == QUALIFICATION, 'wrong Wi-Fi socket qualification')
+    if receipt['sha256'] != QUALIFICATION:
+        from s22plus_mainline_wifi_station_v1 import STATION_QUALIFICATION
+        require(receipt['sha256'] == STATION_QUALIFICATION, 'wrong Wi-Fi socket qualification')
     found = read(private_path(root, endpoint))
     require(found['topology'] == target.lane.CANDIDATE_TOPOLOGY, 'wrong Wi-Fi socket lane')
     connect(found, read(verify(receipt))['network'], int(limit))

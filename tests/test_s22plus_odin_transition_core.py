@@ -2193,6 +2193,40 @@ class S22PlusOdinTransitionCoreTest(unittest.TestCase):
             )
         return result, runner, run_dir
 
+    def test_station_initial_departure_is_durable_and_spent_across_waits(self):
+        m = self.module
+        failure = m.usbfs_identity.UsbfsEndpointDeparture(USB_008)
+
+        class Vanished(FinalEvidenceFailureObserver):
+            def inventory(self):
+                raise failure
+
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp) / "station"
+            directory.mkdir()
+            clock = FakeClock()
+            with m.transaction_session(directory) as lease:
+                def observe():
+                    return m.wait_for_single_live_endpoint(
+                        Path("odin4"), directory, timeout_sec=2, lease=lease, poll_sec=1,
+                        runner=SequenceRunner([""]), endpoint_observer_factory=lambda: Vanished(failure),
+                        monotonic=clock.monotonic, sleep=clock.sleep, allow_empty_census_departure=True,
+                        station_initial_departure=True)
+
+                with mock.patch.object(m, "_persist_measured_evidence_diagnostic", side_effect=OSError("full")):
+                    with self.assertRaises(OSError):
+                        observe()
+                marker = directory / "station-departure-reobserved.json"
+                self.assertFalse(marker.exists())
+                with self.assertRaisesRegex(m.OdinTransitionError, "already exists"):
+                    observe()
+                original = marker.read_bytes()
+                self.assertEqual(len(self._diagnostics(directory)), 2)
+                with self.assertRaisesRegex(m.OdinTransitionError, "already exists"):
+                    observe()
+                self.assertEqual(marker.read_bytes(), original)
+                self.assertEqual(len(self._diagnostics(directory)), 3)
+
     def test_wait_without_opt_in_still_stops_on_an_empty_census_departure(self):
         module = self.module
         with self.assertRaises(module.OdinMeasuredEvidenceFailure) as raised:

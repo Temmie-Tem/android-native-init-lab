@@ -27,7 +27,7 @@ def validate_result(adapter,step,value,request):
     if profile.max77705_route_timer_board(request['N']):
         expected=profile.MXT_STATUS
     if profile.wifi_board(request['N']):
-        expected=profile.WIFI_STATUS
+        expected=profile.STATION_STATUS if profile.station_board(request['N']) else profile.WIFI_STATUS
     selected=download.selected(request)
     require(step.action==(download.ACTION if selected else 'mainline-evidence') and
             value==(download.rederive(adapter,request) if selected else access.rederive(adapter,request)) and
@@ -102,6 +102,14 @@ def terminal(adapter,request,*,recovered):
         except (ImportError,SyntaxError,ValueError,OSError,KeyError,TypeError,RawCaptureError) as error:
             result['evidence_error']=dict(type=type(error).__name__,message=str(error)[:256])
         return result
+    if profile.station_board(request.get('N', {})):
+        try:
+            value = access.rederive(adapter, request)
+            result.update(status=value['proof']['outcome'], station=value['proof'], authenticated_usb=True,
+                          observation=value)
+        except (ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
+            result['evidence_error'] = dict(type=type(error).__name__, message=str(error)[:256])
+        return link_fact(adapter, request, result)
     if profile.wifi_board(request.get('N', {})):
         result['wifi_enumeration'] = 'unobserved'
         try:

@@ -33,8 +33,20 @@ def classify(early, late, repeated):
     return dict(status=profile.WIFI_STATUS, enumeration=outcome, early_sha256=early_hash, late_sha256=late_hash)
 
 
+def commands_for(image):
+    if profile.station_board(image):
+        from s22plus_mainline_wifi_station_v1 import READS
+        return READS
+    return COMMANDS
+
+
+def read_budget(image):
+    return 120 if profile.station_board(image) else MAX_ATTEMPTS
+
+
 def ssh_command(image, manifest, endpoint_path, command, deadline):
-    require(command in COMMANDS, 'unselected Wi-Fi SSH command')
+    is_ack = profile.station_board(image) and re.fullmatch(r'wifi-return [0-9a-f]{64}', command) is not None
+    require(command in commands_for(image) or is_ack, 'unselected Wi-Fi SSH command')
     known = verify(manifest['known'])
     client = verify(manifest['client'])
     ssh = verify(manifest['ssh'], maximum=32 << 20)
@@ -70,11 +82,11 @@ def rederive(adapter, request):
     record = read(folder / 'acquisition.json')
     require(record['window'] == pin(folder / 'window.json') and record['endpoint'] == pin(folder / 'endpoint.json')
             and window['opened_ns'] <= record['started_ns'] < record['finished_ns'] < window['deadline_ns']
-            and len(record['attempts']) == 3, 'Wi-Fi acquisition binding differs')
+            and len(record['attempts']) == len(commands_for(request['N'])), 'Wi-Fi acquisition binding differs')
     bodies = []
     previous = record['started_ns']
     for index, count in enumerate(record['attempts']):
-        require(type(count) is int and 1 <= count <= MAX_ATTEMPTS, 'invalid Wi-Fi read count')
+        require(type(count) is int and 1 <= count <= read_budget(request['N']), 'invalid Wi-Fi read count')
         for attempt in range(1, count + 1):
             label = f'ssh-{index}-{attempt}'
             times = {}
@@ -87,7 +99,7 @@ def rederive(adapter, request):
             intent = read(intent_path)
             done = read(folder / (label + '-done.json'))
             actual = raw.load_handle(folder / (label + '.capture.json'))
-            argv = ssh_command(request['N'], manifest, folder / 'endpoint.json', COMMANDS[index], window['deadline_ns'])
+            argv = ssh_command(request['N'], manifest, folder / 'endpoint.json', commands_for(request['N'])[index], window['deadline_ns'])
             require(intent == dict(argv=argv, executable=manifest['ssh'], window=record['window'],
                                    endpoint=record['endpoint'], opened_ns=intent['opened_ns'])
                     and done == dict(intent=pin(intent_path), capture=pin(actual.receipt_path), returned_ns=done['returned_ns']),
@@ -100,7 +112,12 @@ def rederive(adapter, request):
             body = command_result(actual)
             require((body is not None) == (attempt == count), 'unexpected Wi-Fi read sequence')
         bodies.append(body)
-    return dict(action=profile.SELECTION, proof=classify(*bodies), acquisition=pin(folder / 'acquisition.json'),
+    if profile.station_board(request['N']):
+        from s22plus_mainline_wifi_station_v1 import classify_station
+        proof = classify_station(*bodies)
+    else:
+        proof = classify(*bodies)
+    return dict(action=profile.SELECTION, proof=proof, acquisition=pin(folder / 'acquisition.json'),
                 window=record['window'], endpoint=record['endpoint'])
 
 
@@ -120,9 +137,9 @@ def observe(adapter, request, guard):
     found = access.configure(plan, manifest, found, folder, bounded_guard, deadline_ns=deadline)
     started = clock()
     counts = []
-    for index, command in enumerate(COMMANDS):
+    for index, command in enumerate(commands_for(request['N'])):
         argv = ssh_command(request['N'], manifest, folder / 'endpoint.json', command, deadline)
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for attempt in range(1, read_budget(request['N']) + 1):
             bounded_guard()
             label = f'ssh-{index}-{attempt}'
             before = access.capture_endpoint(folder, label + '-before')
@@ -147,4 +164,7 @@ def observe(adapter, request, guard):
             attempts=counts, started_ns=started, finished_ns=ended))
     value = rederive(adapter, request)
     publish(folder / 'result.json', value)
+    if profile.station_board(request['N']):
+        from s22plus_mainline_wifi_station_v1 import acknowledge
+        acknowledge(adapter, request, folder, request['N'], manifest, found, window_ref, value, bounded_guard)
     return value
