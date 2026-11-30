@@ -120,12 +120,14 @@ runs are proposed only when the operator asks for them.
 
 **Wi-Fi research remains open (2026-11-30).** Original-session Carbon turn
 63 challenged the evidence and prioritized the combined RC0 report image.
-A 101-member H0-only successor now starts its own timer, producer, NCM
-service and bounded route discovery. Its unchanged base delivered sealed
-reports with an immediate and a delayed virtual controller. Refused
-readiness withheld the workload. The correction request on turn 64
-returned a provider quota error. The first physical discriminator remains
-the exact RC0 bridge and endpoint headers on a new mainline Wi-Fi boot.
+The 101- and 104-member integrated archives require a virtual board marker.
+The 104-member startup refused the exact g0q compatible strings in QEMU.
+The 98-member report-only loader now has two byte-identical H0 boot-v4
+packages. A virtual USB collector retrieved the sealed report from its
+extracted payload. Physical USB routing, return and the first handset
+mainline RC0 root and endpoint headers remain open. The original Carbon
+conversation returned a provider quota error on turn 64.
+[Report startup and outer boot package](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-report-actually-starts-with-the-handset-board-identity).
 [Combined report image and same-session countercheck](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#integrated-report-archive-and-the-original-carbon-review).
 Archived FYG8 Android logs show 162 ordered runtime PCI suspend/resume
 cycles. In two guest comparisons, identical cleared host-visible ring
@@ -157,7 +159,7 @@ The earlier three training reports failed the normal completeness checker
 because a diagnostic followed its final record. The repaired producer passed
 nine paired USB guest runs. With a stale cached endpoint, all three fresh
 headers were all ones. Two other runs logged link-up with no endpoint. The
-104-member board archive passed emulated loader handoff on the baseline kernel.
+104-member VM-gated archive passed emulated loader handoff on the baseline kernel.
 [Collector results and limits of link messages](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-normal-collector-distinguish-a-link-message-from-readable-pci-headers).
 Ten stock power-on sequences now cover reset release through the firmware
 banner. Six also preserve the first link and intermediate power-off. Stock
