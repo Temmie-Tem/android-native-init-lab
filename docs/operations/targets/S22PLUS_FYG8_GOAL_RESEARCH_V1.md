@@ -35,6 +35,7 @@ Safe parking and automatic recovery are not claimed by this attended lane.
 | `usb-state` | D0 | ordinary Android USB configuration/state property reads |
 | `health` | D0 | existing exact rooted FYG8 boot/supporting hash and Android-health profile |
 | `wifi-ipv4` | D0 | unprivileged wlan0 global IPv4 address and IPv4 unicast default-route membership in the main table and across tables |
+| `wifi-current` | D0 | unprivileged primary Wi-Fi status and private comparison with one selected SSID |
 | `normal-reboot` | D1 | one selected-serial ordinary Android reboot, followed by bounded exact healthy return |
 
 All profiles bind `SM-S906N/g0q/S906NKSS7FYG8`, the operator-owned private serial
@@ -45,15 +46,24 @@ hashes and Download absence. The read profiles are ordinary status interfaces;
 this does not authorize arbitrary procfs/sysfs/debugfs/device-file reads.
 Raw private output can contain identifiers and remains under `workspace/private`.
 
-The Wi-Fi profile uses a Wi-Fi-only foreground grant and the same target and
-boot brackets. It requires Android shell UID 2000 before the network reads. Its three fixed iproute2 dumps summarize kernel configuration
-on ordinary boot-complete Android. The on-device filter returns only
-`present`, `absent` or `unobserved`. The host result preserves each field.
-Recognized access denial leaves that field unobserved. Other command failures
-stop the invocation. The profile requires a free target-session lease and no
-pending F1 or D1 owner. Its separate [D0 review](../../../workspace/public/src/device-action/bindings/s22plus_goal_wifi_ipv4_d0_v1_review.json)
-qualifies this single action. General actions and D1 reconciliation continue
-to use their own review receipt.
+Each Wi-Fi grant selects one Wi-Fi action and uses the same exact-target
+and boot brackets. Both actions require completed Android startup, shell UID
+2000, a free target-session lease and no pending F1 or D1 owner. The
+[Wi-Fi D0 review](../../../workspace/public/src/device-action/bindings/s22plus_goal_wifi_d0_v2_review.json)
+qualifies both fixed reads. General actions and D1 reconciliation retain
+their separate review.
+
+The `wifi-ipv4` action uses three fixed iproute2 dumps. Each field is
+`present`, `absent` or `unobserved`. Recognized access denial leaves that
+field unobserved. Other command failures stop the invocation.
+
+For `wifi-current`, the private grant binds the SHA-256 of the operator-selected
+SSID bytes through `--ssid-sha256`. One fixed `cmd wifi status` read compares
+a supported, quoted ASCII name on the phone when the connection line and
+completed WifiInfo row agree. Only the match classification and coarse
+current security type cross ADB. Ambiguous or unsupported output stays
+unobserved. The action requests no saved credentials, scan, connection or packet transmission.
+A matching name does not identify an individual access point.
 
 The status-HUD profile reads only `/sys/class/power_supply/battery/`'s four
 named attributes, with bounded text prefixes and explicit unavailable markers.

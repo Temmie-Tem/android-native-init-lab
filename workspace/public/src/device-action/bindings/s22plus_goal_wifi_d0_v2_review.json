@@ -1,0 +1,30 @@
+{
+  "actions": [
+    "wifi-current",
+    "wifi-ipv4"
+  ],
+  "assessment": [
+    "The reviewed fixed actions share boot-complete identity brackets, a target lease and pending-owner checks. The prior IPv4 payload is unchanged.",
+    "The current-network action checks UID 2000, compares a validated SSID digest on the phone and exports only two classifications. The filter bytes and review receipt are checked at dispatch.",
+    "Independent review reproduced a false match with an embedded NUL in the first draft. Confirmation replayed exact names, embedded NUL and a failed status command with forged success text under dash and BusyBox ash. All 31 focused owner tests passed.",
+    "The separate general review and historical IPv4 receipt were not replaced."
+  ],
+  "reviewed_at_utc": "2026-11-30T16:47:31.251950+00:00",
+  "reviewer": "independent-agent-report_review",
+  "schema": "s22plus_goal_research_independent_review_v1",
+  "scope": "One foreground unprivileged Wi-Fi observation per selected action scope on the exact S22+ FYG8 target. Grants admit one action type only.",
+  "sources": {
+    "common": "fd4f8e56be29f754335a29609d28bf5c508161464b62ffd3611b992d94ed7d02",
+    "d0": "3537ad22bd11db20ff42f4672690a4a51a4b29f00d9c830b73e17a985e4bdaa7",
+    "f1_owner": "207e6205a7996d54ea40de7d6f3d7456b69229d825a87f7261909e29bb1482a8",
+    "policy": "f4f6c43b10fb4555e8f685d8370ea0ddd624d2c4bd77049e51d28e90b21373c1",
+    "profile": "7afa7b690b71eabca14c99e83efc55bdb453256bcd40f7ccdf5d41bed78d6c28",
+    "raw_capture": "5a177d6bbe08cdd2c66f867c67a2a4093589b303d4b5b07f1e33d484f17498dc",
+    "registry": "e67d75137469f0435c3b9e8780c1b81d8bd5fda2d8142e03499d09784443cead",
+    "root_contract": "64ef6518eb8635da4010149003f332bbf55d8e3a5d6c24958bd8fd629b9a1cf3",
+    "runner": "5ca4d8bf496b703a482a60018e20fb4dafe6477afa8c1abc290eceb927d59fa2",
+    "target": "9440f760ddfaf6fcfecf6be6b04310ddaa49c1fcf7baf1be2106afdfa44e25c3",
+    "wifi_status_filter": "e6e5434d822410919fc3c8e23581a89871f422e6172c90eb1b2cebf7af702c2f"
+  },
+  "verdict": "PASS_GO"
+}

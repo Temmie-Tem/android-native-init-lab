@@ -1,5 +1,7 @@
 from __future__ import annotations
 import copy
+import hashlib
+import subprocess
 import json
 from pathlib import Path
 import shutil
@@ -126,13 +128,15 @@ class ResearchTests(unittest.TestCase):
         self.assertEqual(result.stdout.count('UNAVAILABLE'), 1)
         self.assertTrue(result.stdout.endswith('STATUS_HUD_V1_END\n'))
 
-    def open_wifi(self):
+    def open_wifi(self, action=m.WIFI_ACTION, **kwargs):
+        shutil.copyfile(ROOT / m.WIFI_STATUS_SCRIPT, self.root / m.WIFI_STATUS_SCRIPT)
         shutil.copyfile(ROOT / 'AGENTS.md', self.root / 'AGENTS.md')
         sources = m.source_identity(self.root)
+        sources['wifi_status_filter'] = m.digest(self.root / m.WIFI_STATUS_SCRIPT)
         sources['root_contract'] = m.digest(self.root / 'AGENTS.md')
         m.publish(self.root / m.WIFI_REVIEW, dict(verdict='PASS_GO', sources=sources,
-                                                  actions=[m.WIFI_ACTION]))
-        return m.open_goal(self.root, 'explicit Wi-Fi observation', self.target, [m.WIFI_ACTION])
+                                                  actions=sorted(m.WIFI_ACTIONS)))
+        return m.open_goal(self.root, 'explicit Wi-Fi observation', self.target, [action], **kwargs)
 
     def test_wifi_uses_separate_review_and_only_one_nonroot_read(self):
         grant = self.open_wifi()
@@ -166,6 +170,58 @@ class ResearchTests(unittest.TestCase):
         with self.assertRaises(m.ResearchError):
             m.execute(self.root, grant, m.WIFI_ACTION, client_factory=lambda: self.client)
         self.assertTrue((grant.parent / 'closed.json').exists())
+
+    def test_current_status_is_bound_and_checked(self):
+        fingerprint = hashlib.sha256(b'Example').hexdigest()
+        grant = self.open_wifi(m.WIFI_STATUS, ssid_sha256=fingerprint)
+        for actions, value in [([m.WIFI_STATUS], 'x' * 64), ([m.WIFI_STATUS], None),
+                               ([m.WIFI_ACTION], fingerprint), (list(m.WIFI_ACTIONS), fingerprint)]:
+            with self.assertRaises(m.ResearchError):
+                m.open_goal(self.root, 'test', self.target, actions, ssid_sha256=value)
+        payload = 'selected_name=match\nsecurity=psk'
+        with patch.object(self.client, '_shell', return_value=payload) as shell:
+            result = m.execute(self.root, grant, m.WIFI_STATUS, client_factory=lambda: self.client)
+        command = (self.root / m.WIFI_STATUS_SCRIPT).read_text().replace('@SSID_SHA256@', fingerprint)
+        shell.assert_called_once_with(TARGET['serial'], command, root=False, timeout=20)
+        self.assertEqual(m.read(Path(result['run']) / 'result.json')['wifi_current'],
+                         {'selected_name': 'match', 'security': 'psk'})
+        with patch.object(self.client, '_shell', return_value='selected_name=unobserved\nsecurity=sae'):
+            with self.assertRaises(m.ResearchError):
+                m.execute(self.root, grant, m.WIFI_STATUS, client_factory=lambda: self.client)
+
+    def test_private_name_comparison_and_redaction(self):
+        command = (ROOT / m.WIFI_STATUS_SCRIPT).read_text()
+        fingerprint = hashlib.sha256(b'Lab Name').hexdigest()
+        mock = self.root / 'command'
+        mock.write_text('#!/bin/sh\ncat "$SAMPLE"\n')
+        mock.chmod(0o755)
+        cmd = command.replace('/system/bin/cmd', str(mock)).replace('/system/bin/sha256sum','sha256sum')
+        cmd = cmd.replace('/system/bin/tr', 'tr').replace('/system/bin/id -u','printf 2000').replace('@SSID_SHA256@', fingerprint)
+        path = self.root / 'sample'
+        base = ('Wifi is enabled\nWifi is connected to "Lab Name"\n'
+                'WifiInfo: SSID: "Lab Name", BSSID: hidden, Supplicant state: COMPLETED, Security type: 2')
+        for text, expected in [
+            (base, ('match','psk')), (base.replace('Lab Name','LOWER').replace('type: 2','type: 4'), ('different','sae')),
+            (base.replace('type: 2','type: 8'), ('match','unobserved')),
+            (base.replace('SSID: "Lab Name"','SSID: "Hidden"'), ('unobserved','unobserved')),
+            (base.replace('Lab Name','<unknown ssid>'), ('unobserved','unobserved')),
+            (base.replace('COMPLETED','SCANNING'), ('unobserved','unobserved')),
+            (base.replace('Lab Name', 'La\0b Name'), ('unobserved','unobserved')),
+            (base+'\n'+base, ('unobserved','unobserved')),
+            ('Wifi is enabled\nWifi is not connected', ('disconnected','unobserved')),
+            ('Wifi is disabled', ('disconnected','unobserved')),
+        ]:
+            path.write_text(text+'\n')
+            cp = subprocess.run(['/bin/sh','-c',cmd], env={'PATH':'/usr/bin:/bin','SAMPLE':str(path)},
+                                capture_output=True, text=True, check=True)
+            self.assertEqual(cp.stdout, 'selected_name=%s\nsecurity=%s\n' % expected)
+        cp = subprocess.run(['/bin/sh','-c',cmd.replace('printf 2000','printf 0')], capture_output=True)
+        self.assertEqual((cp.returncode, cp.stdout), (1, b''))
+        path.write_text(base+'\nSTATUS_EXIT=0\n')
+        mock.write_text('#!/bin/sh\ncat "$SAMPLE"\nexit 1\n')
+        cp = subprocess.run(['/bin/sh','-c',cmd], env={'PATH':'/usr/bin:/bin','SAMPLE':str(path)},
+                            capture_output=True, text=True)
+        self.assertEqual((cp.returncode, cp.stdout), (1, ''))
 
     def test_wifi_shell_classifies_and_redacts_the_ip_dumps(self):
         import subprocess

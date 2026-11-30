@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import time
 from types import SimpleNamespace
@@ -47,7 +48,10 @@ sleep 1
 printf 'FIELD cpu_second\\n'; head -n 1 /proc/stat || exit 1; printf 'END_FIELD\\n'
 printf 'STATUS_HUD_V1_END\\n'"""
 WIFI_ACTION = 'wifi-ipv4'
-WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_ipv4_d0_v1_review.json')
+WIFI_STATUS = 'wifi-current'
+WIFI_ACTIONS = frozenset({WIFI_ACTION, WIFI_STATUS})
+WIFI_STATUS_SCRIPT = Path(__file__).with_name('s22plus_wifi_current_status.sh').relative_to(ROOT)
+WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_d0_v2_review.json')
 WIFI_FIELDS = ('global_address', 'main_default', 'any_table_default')
 # ip output remains on the phone. Only the three classifications cross ADB.
 WIFI_IPV4_READ = r"""export LC_ALL=C
@@ -107,7 +111,7 @@ READS = {
 }
 GENERAL_ACTIONS = frozenset(READS) | {'health', 'normal-reboot'}
 READS[WIFI_ACTION] = (WIFI_IPV4_READ, False)
-ACTIONS = GENERAL_ACTIONS | {WIFI_ACTION}
+ACTIONS = GENERAL_ACTIONS | WIFI_ACTIONS
 RETURN_SECONDS = 360
 
 
@@ -142,9 +146,10 @@ def reviewed(root, actions=()):
     scope = GENERAL_ACTIONS
     path = REVIEW
     sources = source_identity(root)
-    if WIFI_ACTION in actions:
-        require(set(actions) == {WIFI_ACTION}, 'Wi-Fi D0 requires a Wi-Fi-only grant')
-        scope = {WIFI_ACTION}
+    if WIFI_ACTIONS.intersection(actions):
+        require(len(actions) == 1, 'Wi-Fi D0 requires one Wi-Fi action per grant')
+        scope = WIFI_ACTIONS
+        sources['wifi_status_filter'] = digest(root / WIFI_STATUS_SCRIPT)
         path = WIFI_REVIEW
         sources['root_contract'] = digest(root / 'AGENTS.md')
     review = read(root / path)
@@ -160,7 +165,16 @@ def private_path(root, path):
     return path
 
 
-def open_goal(root, goal, target_file, actions):
+def check_selected_name(actions, ssid_sha256):
+    if WIFI_STATUS in actions:
+        require(isinstance(ssid_sha256, str) and re.fullmatch('[0-9a-f]{64}', ssid_sha256),
+                'selected Wi-Fi name digest required')
+    else:
+        require(ssid_sha256 is None, 'name digest outside selected action')
+
+
+def open_goal(root, goal, target_file, actions, *, ssid_sha256=None):
+    check_selected_name(actions, ssid_sha256)
     review = reviewed(root, actions)
     require(isinstance(goal, str) and 0 < len(goal.strip()) <= 1024, 'goal text required')
     require(actions and set(actions) <= ACTIONS, 'unknown/empty goal action scope')
@@ -173,6 +187,8 @@ def open_goal(root, goal, target_file, actions):
     value = dict(schema='s22plus_goal_grant_v1', goal=goal, target=target,
                  actions=sorted(set(actions)), review_sha256=review,
                  authority='explicit-current-foreground-goal', unattended=False)
+    if ssid_sha256 is not None:
+        value['ssid_sha256'] = ssid_sha256
     publish(folder / 'grant.json', value)
     return folder / 'grant.json'
 
@@ -184,6 +200,7 @@ def load_goal(root, path):
     require(grant.get('schema') == 's22plus_goal_grant_v1' and grant.get('unattended') is False, 'goal type')
     require(grant.get('authority') == 'explicit-current-foreground-goal', 'goal authority')
     require(grant.get('actions') and set(grant['actions']) <= ACTIONS, 'goal actions')
+    check_selected_name(grant['actions'], grant.get('ssid_sha256'))
     require(grant.get('review_sha256') == reviewed(root, grant['actions']), 'goal review changed')
     return grant
 
@@ -278,9 +295,9 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
     # across process death; only this fixed D0 entry may inspect a pending run.
     with registry.target_session_lease(root, research_read_only=action != 'normal-reboot'):
         pending = root / registry.RESEARCH_PENDING
-        if action in {'normal-reboot', WIFI_ACTION}:
+        if action in WIFI_ACTIONS or action == 'normal-reboot':
             registry.require_no_f1_owner(root)
-        if action == WIFI_ACTION:
+        if action in WIFI_ACTIONS:
             require(not (pending.exists() or pending.is_symlink()), 'unresolved D1 intent')
         require(action != 'normal-reboot' or not pending.exists(), 'unresolved D1 intent')
         if pending.exists():
@@ -296,7 +313,7 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
             before = observe(client, grant['target'], profile, full=action in {'health', 'normal-reboot'})
             publish(run / 'before.json', before)
             network = None
-            if action == WIFI_ACTION:
+            if action in WIFI_ACTIONS:
                 require(before['properties']['boot_completed'] == '1', 'Android startup incomplete')
             if action == 'normal-reboot':
                 value = dict(schema='s22plus_goal_d1_intent_v1', grant_sha256=digest(grant_path),
@@ -311,7 +328,20 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
                 client._run(['-s', grant['target']['serial'], 'reboot'], 'ordinary reboot once', 10)
                 after = wait_return(client, grant['target'], profile, before['properties']['boot_id'])
             else:
-                if action in READS:
+                if action == WIFI_STATUS:
+                    script = (root / WIFI_STATUS_SCRIPT).read_bytes()
+                    receipt = (root / WIFI_REVIEW).read_bytes()
+                    require(hashlib.sha256(receipt).hexdigest() == grant['review_sha256'] and
+                            hashlib.sha256(script).hexdigest() == json.loads(receipt)['sources']['wifi_status_filter'],
+                            'Wi-Fi status filter changed')
+                    command = script.decode('ascii').replace('@SSID_SHA256@', grant['ssid_sha256'])
+                    output = client._shell(grant['target']['serial'], command, root=False, timeout=20)
+                    result_rows = re.fullmatch(r'selected_name=(match|different|disconnected|unobserved)\n'
+                                               r'security=(psk|sae|unobserved)\n?', output)
+                    require(result_rows and (result_rows[1] in {'match', 'different'} or
+                                             result_rows[2] == 'unobserved'), 'unexpected Wi-Fi status')
+                    network = dict(selected_name=result_rows[1], security=result_rows[2])
+                elif action in READS:
                     command, root_read = READS[action]
                     output = client._shell(grant['target']['serial'], command, root=root_read, timeout=20)
                     if action == WIFI_ACTION:
@@ -322,7 +352,7 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
                           before=before, after=after, device_effect_count=int(intent), other_target_commands=0)
             if network is not None:
                 require(after['properties']['boot_completed'] == '1', 'Android startup incomplete')
-                result['wifi_ipv4'] = network
+                result['wifi_current' if action == WIFI_STATUS else 'wifi_ipv4'] = network
             publish(run / 'result.json', result)
             if intent:
                 pending.unlink()
@@ -375,6 +405,7 @@ def main():
     parser.add_argument('--open-goal')
     parser.add_argument('--target-file', type=Path)
     parser.add_argument('--actions', nargs='+', choices=sorted(ACTIONS))
+    parser.add_argument('--ssid-sha256')
     parser.add_argument('--grant', type=Path)
     parser.add_argument('--action', choices=sorted(ACTIONS))
     parser.add_argument('--attended', action='store_true')
@@ -389,7 +420,7 @@ def main():
         print(json.dumps(reconcile(ROOT)))
     elif args.open_goal is not None:
         require(args.target_file is not None and args.actions and args.grant is None and args.action is None, 'open arguments')
-        print(open_goal(ROOT, args.open_goal, args.target_file, args.actions))
+        print(open_goal(ROOT, args.open_goal, args.target_file, args.actions, ssid_sha256=args.ssid_sha256))
     else:
         require(args.grant is not None and args.action is not None, 'action arguments')
         print(json.dumps(execute(ROOT, args.grant, args.action, attended=args.attended)))
