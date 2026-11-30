@@ -675,11 +675,11 @@ endpoint enumeration on mainline remain unmeasured. A corrected offline
 SysV observer requires four bytes from each expected PCI header. The prior
 decoder accepted a three-byte root header in a guest. The g0q configuration
 window selected CFG0 for the immediate downstream bus in the ARM64 model.
-Stock RC0 exposed 62 MiB in seven log sequences. The DT declares 61 MiB.
-Both layouts carried 64 UDP round trips. At 1 MiB, live headers matched,
-the BAR files kept their lengths, and brcmfmac failed before wiphy. A sealed
-H0 report prototype distinguished allocated records from zero records.
-[BAR assignment and station startup](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-readable-endpoint-headers-coexist-with-unusable-bars).
+The FYG8 kernel parsed the archived live RC0 tree as a default bus and merged
+both regions into 62 MiB. The mainline candidate's PCI identity preserved the
+61 MiB memory window and carried 64 UDP replies in QEMU. A copied stock node
+identity left both BARs unassigned despite matching PCI headers.
+[Live-tree parser and station comparisons](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#why-did-stock-report-a-62-mib-rc0-memory-window) · [Sealed BAR report](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-readable-endpoint-headers-coexist-with-unusable-bars).
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
