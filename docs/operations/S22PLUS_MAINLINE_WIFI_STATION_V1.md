@@ -2,14 +2,49 @@
 
 Status: **REVIEW_GATED_CAPABILITY**
 
-The sole eligible candidate is the g0q boot-only AP with SHA-256
-`c398b74e34412a73510b64a01e39daf893015e521aea1af109466d9730bb250e`.
-Only the operator's SM-S906N/g0q/S906NKSS7FYG8, Android origin, original
-verified A, physical attendance and one new 1,800-second one-operation grant
-are eligible. The prior station AP and both enumeration APs remain consumed. The existing
-mainline session, exclusive owner, fresh D0, candidate claim, exact Odin
-delivery-path verification for both APs, original-A recovery and rooted health
-apply. A successful host preparation does not open the grant.
+The current scope is one physically attended, ordered pair of boot-only MAC
+control experiments on SM-S906N/g0q/S906NKSS7FYG8. The original station AP,
+its startup diagnostic successor and both enumeration APs remain consumed.
+Both eligible private APs must pass the pinned Odin under their final
+delivery paths, including the original Android return AP. Their hashes in order are
+
+1. `c904c190bcadfa30e16c8412099b6bae5a2fe26a3c0bf91a1540778ba8ad3ab3` (the original 2 s MAC wait).
+2. `d0d165a726f245454c5ad0fc7bd8acaa6d8b55b3c02e6acd5c2425a6c83e1075` (a 6 s first MAC wait).
+
+One exact returned mainline series approval binds both images, the existing
+terminal, target, predecessor, original A, candidate order and demonstrated
+recovery. This station schema permits exactly two one-operation reservations,
+1,800 s each, with a fixed outer expiry at most two hours from preparation.
+Each new grant needs capacity for its entire operation before that expiry.
+The operator remains physically present throughout device effects. Withdrawal
+or loss of attendance stops new experiments. The operator's withdrawal stops
+further launches and can be recorded as `withdrawn.json` in the series
+directory. Recovery of an already launched operation stays with its original
+owner. Each candidate has fresh D0, permanent candidate consumption and an
+exclusive owner. The series claim is consumed before the operation grant.
+Normal or uncertain departure, transfer, early-return request and original-A
+transfer never acquire replay authority.
+
+Both builds retain the same kernel, station DT, firmware and station workload.
+The diagnostic module records GET or SET, the host submit result, IRQ-handler
+and IOCTL-completion count differences over the first MAC exchange, the wait
+result, firmware status if received, and the outer operation's return code.
+The counters cover an interval and do not prove that a particular interrupt
+belongs to the MAC command. No radio data, MAC address or new register read
+is collected; no extra request is issued. Step 2 changes the first exchange's
+response wait from 2 to 6 s. Other command timeouts and both reset paths are
+unchanged. The host may start it only if the first step's own complete raw
+reports prove a single probe, successful firmware boot/IRQ setup/bus preinit,
+one first MAC submit success, expiration of its 2 s wait, and EIO from firmware
+control and setup, with no PHY registration, association or gateway trial.
+The sealed journal must have no stopped event; the first owner must have
+observed automatic Download, transferred N and original A once each and
+closed with verified rooted Android health. Success, a different negative
+result, an incomplete trace, lost recovery or an uncertain effect ends the
+series for new experiments. If the owner cannot complete recovery, preserve
+its journal and wait for the operator. Distinct future candidates require a
+separately scoped grant. UFS V17 step and Android block-read rules remain
+restricted to their own series schema.
 
 The packaged RAM station retains the enumeration board's post-arm PCIe power,
 reset, bus discovery, USB switch and timed return limits described in the
@@ -33,8 +68,7 @@ module memory. Its boot-local, read-only parameter remains available following
 PCI detach while the module is loaded. The station report includes that
 snapshot or an explicit unavailable result, plus the current driver binding
 and endpoint wireless-PHY and network-device counts. It exports no kernel
-addresses or arbitrary kernel log. Only the identified successor and a fresh
-attended grant may exercise the station effects.
+addresses or arbitrary kernel log. Only the two series images can receive new station grants.
 
 The USB report service operates in its own network namespace. Its pinned
 unprivileged forced command and port-bound host socket provide four first

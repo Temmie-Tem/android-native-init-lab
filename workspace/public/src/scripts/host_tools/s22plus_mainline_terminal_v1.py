@@ -66,6 +66,8 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
             require(value['actual_user_text']==returned['actual_user_text'],'series approval text differs')
         else:
             # A series approval never stands in for a single-run approval.
+            require(not mainline.profile.station_board(task['N']),
+                    'MAC station candidates need their attended series approval')
             require('MAINLINE SERIES' not in value['actual_user_text'].upper(),
                 'a series approval is not a single-run mainline approval')
     return dict(base=base,directory=directory,task=task_pin,task_value=task,entry=entry_pin,

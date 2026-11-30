@@ -13,9 +13,11 @@ def image_fields(root, receipt):
 
     station = receipt['sha256'] != QUALIFICATION
     if station:
-        from s22plus_mainline_wifi_station_v1 import STATION_AP, STATION_QUALIFICATION
-        require(receipt['sha256'] == STATION_QUALIFICATION, 'unqualified Wi-Fi station build')
-    expected_ap = STATION_AP if station else AP
+        from s22plus_mainline_wifi_station_v1 import MAC_TRIALS
+        require(receipt['sha256'] in MAC_TRIALS, 'unqualified Wi-Fi station build')
+        expected_ap = MAC_TRIALS[receipt['sha256']]
+    else:
+        expected_ap = AP
     private_path(root, receipt['path'])
     q = read(verify(receipt))
     require(q['ap']['sha256'] == expected_ap and q['member']['name'] == 'boot.img.lz4',

@@ -27,7 +27,8 @@ def _canonical(data, status, label, boot):
 _STEPS = frozenset("""probe_enter dma_defer chip_attach hostwake_required hostwake otp fw_request_rc
 fw_files_cb raminfo cpu_release shared_timeout shared_info fw_boot completion_mode rings scratch
 pci_irq bus_preinit clm_step fw_control protocol phy_setup phy_register bands cfg_attach net_register
-primary_attach bus_attach setup_failed probe_failed""".split())
+primary_attach bus_attach setup_failed probe_failed mac_get mac_set mac_submit mac_wait_ms mac_irq_delta
+mac_cpl_delta mac_wait_done mac_fw_status mac_get_rc mac_set_rc""".split())
 
 
 def startup_facts(rows):

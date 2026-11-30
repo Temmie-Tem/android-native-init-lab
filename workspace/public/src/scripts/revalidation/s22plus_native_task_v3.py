@@ -465,7 +465,12 @@ def approval_text(task, receipt):
 
 def validate_grant(task, grant, path):
     mainline=task.get('N',{}).get('profile') in ('mainline-ram-v1','loader-android-v1')
-    require(set(grant)==({'schema','task','directory','host_boot','opened_ns','deadline_ns','operation_budget',
+    station_fields = set()
+    if 'station_series_claim' in grant:
+        from s22plus_mainline_profile_v1 import station_board
+        require(mainline and station_board(task['N']), 'station reservation on another task type')
+        station_fields.add('station_series_claim')
+    require(set(grant)==(station_fields|{'schema','task','directory','host_boot','opened_ns','deadline_ns','operation_budget',
         'recovery_mode','operator_statement','returned_approval'}|({'preapproval'} if mainline else set())) and grant['schema']==SCHEMA,
         'native grant schema differs')
     require(Path(grant['directory'])==Path(path).parent and grant['task']['path']==str(Path(path).parent/'task.json')

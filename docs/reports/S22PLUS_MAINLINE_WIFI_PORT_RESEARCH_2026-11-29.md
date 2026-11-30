@@ -2959,6 +2959,46 @@ the new Download generation 10.82 seconds later. The same owner completed one
 original-A transfer. A fresh rooted FYG8 Android boot matched all four baseline
 partition hashes. The task closed as `ANDROID_CLOSED_HEALTHY`.
 
+## Can the first MAC response be tested in one attended series?
+
+The first candidate keeps the original 2-second response window for the initial
+MAC exchange. It records GET/SET, host submission rc, observed PCI IRQ handler
+and IOCTL completion increments over the exchange, wait result, firmware status
+if received, and the return code passed to MAC initialization. An IRQ increment
+can be unrelated to the request. A successful host submission alone cannot
+show that the radio consumed the command.
+
+The conditional second candidate changes one driver constant: its first MAC
+response may take 6 seconds. It does not resend that command. Both candidates
+reproduce the diagnostic kernel and DT, carry the same station profile, and
+retain the same reporting/recovery behavior. Their separately rekeyed reports,
+new modules and boot-only archives were checked through both independent
+packaging passes and through Odin at the final candidate and original-A paths.
+
+| ARM64 board model control | 2-second candidate | 6-second candidate |
+| --- | --- | --- |
+| Normal first MAC completion | Gateway echo reply | Gateway echo reply |
+| Delay the virtual peer's first MAC MSI by 3 seconds | First GET submitted, wait expired, preinit returned EIO | Completion received and gateway echo reply |
+| Wrong endpoint MSI mapping | First GET submitted, no IRQ/completion counted in the wait, timeout and EIO | Outside this control |
+
+The two durations distinguish a late response from cases in which extending
+the wait has no effect. These modeled outcomes do not establish that handset
+interrupt delivery is late. The raw first-step timeout, four reports,
+uninterrupted journal, original-A transfer and final rooted health must
+satisfy the [attended station policy](../operations/S22PLUS_MAINLINE_WIFI_STATION_V1.md)
+before the second launch. An unexpected result ends the pair. The physical
+operator remains present and can stop new effects; the current original-A
+recovery keeps its original owner.
+
+Both H0 tasks and their images were prepared. Only the first connector
+declaration has a preceding closure at preparation. The second declaration
+must bind the actual first task's healthy closed record. Within a returned
+series, each eligible connector entry reuses the operator's original series
+statement and its step number. Preparation and the first read-only preapproval
+health check issued no station transfer. Private raw model evidence and the
+series verification index are in `followup/station-mac-control-a/` and
+`followup/station-mac-control-b/`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

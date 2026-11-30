@@ -20,6 +20,8 @@ import re
 from s22plus_native_records_v3 import clock, host_boot, pin, private_path, publish, read, require, verify
 
 SCHEMA = 's22plus-mainline-series-v1'
+STATION_SERIES = 's22plus-attended-wifi-mac-series-v1'
+STATION_PREDECESSOR = '74a6829dd1264c428db7deea017628bf0a44572300eb46753934d74a03b700f8'
 APPROVAL_SCHEMA = 's22plus-mainline-series-approval-v1'
 CLAIM_SCHEMA = 's22plus-mainline-series-claim-v1'
 KINDS = ('mainline', 'android-block')
@@ -65,7 +67,7 @@ def validate(root, series_pin, *, images=True):
     base = directory(root, series_pin)
     require(set(series) == {'schema', 'steps', 'seconds', 'first_preceding_closed', 'host_boot',
                             'created_ns', 'expires_ns', 'attended', 'grants_device_authority'} and
-            series['schema'] == SCHEMA and series['attended'] is True and
+            series['schema'] in (SCHEMA, STATION_SERIES) and series['attended'] is True and
             series['grants_device_authority'] is False and
             type(series['seconds']) is int and 0 < series['seconds'] <= 3600 and
             type(series['created_ns']) is int and type(series['expires_ns']) is int and
@@ -84,7 +86,20 @@ def validate(root, series_pin, *, images=True):
                     step['of_step'] == index - 1 and step['of_step'] in mainline, 'Android block step differs')
     require(mainline and mainline[0] == 0, 'a series starts with a mainline step')
     private_path(root, Path(series['first_preceding_closed']['path']))
-    if images:
+    if series['schema'] == STATION_SERIES:
+        require(mainline == [0, 1] and len(series['steps']) == 2 and series['seconds'] == 1800
+                and series['expires_ns'] - series['created_ns'] <= 7200 * 1_000_000_000
+                and series['first_preceding_closed']['sha256'] == STATION_PREDECESSOR,
+                'station series requires its fixed pair, predecessor and finite attended period')
+        if images:
+            from s22plus_mainline_wifi_station_v1 import MAC_TRIALS
+            import s22plus_mainline_profile_v1 as profile
+            for step, qualification in zip(series['steps'], MAC_TRIALS, strict=True):
+                image = read(verify(step['image']))
+                require(profile.station_board(image) and image['qualification']['sha256'] == qualification,
+                        'station series image or order differs')
+                profile.image_binding(image, artifact_bytes=True)
+    elif images:
         values = [qualified(series['steps'][i]['image']) for i in mainline]
         require(all(values), 'a series mainline image is not a V17 UFS storage image')
         for field in ('candidate', 'ap'):
@@ -104,7 +119,25 @@ def approved(root, series_pin):
             'actual returned series approval is absent or differs')
     require(host_boot() == series['host_boot'] and series['created_ns'] <= clock() < series['expires_ns'],
             'series expired or belongs to another host boot')
+    if series['schema'] == STATION_SERIES:
+        require(not (base/'withdrawn.json').exists(), 'attended station series withdrawn')
     return series, base, value
+
+
+def guard_station_grant(root, task_receipt, grant):
+    """Effect-time guard for new station actions; original-A recovery skips it."""
+    claim_receipt = grant.get('station_series_claim')
+    require(claim_receipt is not None, 'station grant missing its series reservation')
+    claim = read(verify(claim_receipt))
+    series, base = validate(root, claim['series'], images=False)
+    require(series['schema'] == STATION_SERIES and type(claim['step']) is int and 0 <= claim['step'] < 2
+            and claim_receipt['path'] == str(claim_path(base, claim['step']))
+            and claim['schema'] == CLAIM_SCHEMA and claim['subject'] == task_receipt == grant['task']
+            and claim['actual_user_text'] == grant['operator_statement'] == approval_text(series, claim['series'])
+            and host_boot() == series['host_boot'] == grant['host_boot']
+            and series['created_ns'] <= claim['claimed_ns'] <= grant['opened_ns']
+            and grant['deadline_ns'] <= series['expires_ns'] and clock() < series['expires_ns']
+            and not (base/'withdrawn.json').exists(), 'station grant expired, withdrawn or misbound')
 
 
 def claim_path(base, index):
@@ -150,7 +183,7 @@ def lane_stopped(root):
     return None
 
 
-def _mainline_outcome(root, closed_path, subject):
+def _mainline_outcome(root, closed_path, subject, *, station=False):
     """An earlier mainline step's closure: its claimed task's own grant, operation,
     terminal and final health, admitted only with a continuing outcome."""
     closed = read(verify(pin(closed_path)))
@@ -164,14 +197,42 @@ def _mainline_outcome(root, closed_path, subject):
             Path(closed['operation']['path']).parent == Path(terminal_pin['path']).parent and
             terminal['grant'] == closed['grant'], 'earlier series terminal is not its claimed operation')
     require(closed['terminal_state'] == terminal['terminal_state'] == 'ANDROID_CLOSED_HEALTHY' and
-            terminal['research_closed'] is True and closed['scientific_status'] in CONTINUE_STATUS,
+            terminal['research_closed'] is True and (station or closed['scientific_status'] in CONTINUE_STATUS),
             'earlier series step did not close with a continuing outcome')
     operation = Path(terminal_pin['path']).parent
     final = read(verify(terminal['terminal_result']))
     require(Path(terminal['terminal_result']['path']).parent == operation and
             Path(final['health']['path']).is_relative_to(operation),
             'earlier series final health is not its claimed operation')
-    final_health(terminal)
+    health = final_health(terminal)
+    if station:
+        from s22plus_native_records_v3 import Journal
+        from s22plus_native_adapter_v3 import Adapter
+        from s22plus_native_target_io_v3 import health_projection
+        from s22plus_mainline_wifi_access_v1 import rederive
+        from s22plus_mainline_wifi_station_v1 import timeout_comparison_allowed
+        request = read(verify(closed['operation']))
+        task = read(verify(subject))
+        journal = operation/'journal'
+        require(journal.is_dir(), 'first station journal absent')
+        rows = Journal(journal).rows()
+        require(rows and len(rows) == closed['journal_rows']
+                and pin(journal/f'{len(rows)-1:04d}.json') == closed['journal_tail'],
+                'first station journal differs from sealed closure')
+        require(request['task'] == subject and request['grant'] == closed['grant'] and request['N'] == task['N']
+                and closed['original_N_transfers_total'] == closed['original_A_transfers_total'] == 1
+                and terminal['mainline']['original_a_return_proved'] is True
+                and terminal['mainline']['automatic_download_arrival_observed'] is True
+                and not any(row['event'] == 'stopped' for row in rows)
+                and health['rooted_android_health'] is True
+                and health_projection(health['captures'], task['target'], task['A']) == health,
+                'first station run lacks an uninterrupted healthy original-A return')
+        observation = rederive(Adapter(root, operation), request)
+        proof = observation['proof']
+        require(observation == terminal['mainline']['observation'] and proof == terminal['mainline']['station']
+                and closed['scientific_status'] == terminal['mainline']['status'] == proof['outcome']
+                and timeout_comparison_allowed(proof), 'first station result does not justify a longer wait')
+        return closed, proof['outcome']
     outcome = write_outcome(terminal)
     require(outcome in CONTINUE_WRITE, 'earlier series step has no admitted write outcome')
     return closed, outcome
@@ -220,7 +281,13 @@ def _earlier_admitted(root, series, base, series_pin, index):
                 'earlier series step is not closed')
         closed_path = Path(claim['closed']['path'])
         if series['steps'][earlier]['kind'] == 'mainline':
-            _mainline_outcome(root, closed_path, claim['subject'])
+            if series['schema'] == STATION_SERIES:
+                task = read(verify(claim['subject']))
+                require(task['N'] == read(verify(series['steps'][earlier]['image'])),
+                        'earlier station claim is for a different image')
+                _mainline_outcome(root, closed_path, claim['subject'], station=True)
+            else:
+                _mainline_outcome(root, closed_path, claim['subject'])
         else:
             result = read(verify(pin(closed_path)))
             require(claim['subject'] == dict(output=str(closed_path.parent)) and closed_path.name == 'terminal.json' and
@@ -271,6 +338,12 @@ def claim(root, series_pin, index, *, subject, closed_path):
     # The claim itself re-establishes the step's order, never only bind_step().
     _earlier_admitted(root, series, base, series_pin, index)
     now = clock()
+    if series['schema'] == STATION_SERIES:
+        task = read(verify(subject))
+        require(task['N'] == read(verify(series['steps'][index]['image']))
+                and closed_path == Path(subject['path']).parent/'closed.json'
+                and now + series['seconds'] * 1_000_000_000 <= series['expires_ns'],
+                'station reservation is misbound or lacks its recovery budget')
     require(host_boot() == series['host_boot'] and series['created_ns'] <= now < series['expires_ns'],
             'series expired or belongs to another host boot')
     return publish(claim_path(base, index), dict(schema=CLAIM_SCHEMA, series=series_pin, step=index,
@@ -279,14 +352,14 @@ def claim(root, series_pin, index, *, subject, closed_path):
         claimed_ns=now, host_boot=series['host_boot']))
 
 
-def create(root, output, steps, *, seconds, first_preceding_closed, lifetime_seconds=86400):
+def create(root, output, steps, *, seconds, first_preceding_closed, lifetime_seconds=86400, schema=SCHEMA):
     """H0: write a series record for approval; grants nothing by itself."""
     output = private_path(root, output, exists=False)
     require(not output.exists() and NAME.fullmatch(output.name), 'fresh series directory required')
     require(0 < lifetime_seconds <= MAX_SECONDS, 'series lifetime differs')
     output.mkdir(mode=0o700)
     now = clock()
-    receipt = publish(output / 'series.json', dict(schema=SCHEMA, steps=steps, seconds=seconds,
+    receipt = publish(output / 'series.json', dict(schema=schema, steps=steps, seconds=seconds,
         first_preceding_closed=first_preceding_closed, host_boot=host_boot(), created_ns=now,
         expires_ns=now + lifetime_seconds * 1_000_000_000, attended=True, grants_device_authority=False))
     validate(root, receipt)

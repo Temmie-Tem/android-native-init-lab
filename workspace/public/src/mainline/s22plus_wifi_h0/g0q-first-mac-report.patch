@@ -1,0 +1,114 @@
+--- a/brcmfmac/core.h
++++ b/brcmfmac/core.h
+@@ -229,6 +229,7 @@
+ int __init brcmf_core_init(void);
+ void __exit brcmf_core_exit(void);
+ 
++extern atomic_t g0q_mac_pcie_irq_count;
+ void g0q_record_startup(const char *stage, int rc);
+ 
+ #endif /* BRCMFMAC_CORE_H */
+--- a/brcmfmac/msgbuf.c
++++ b/brcmfmac/msgbuf.c
+@@ -547,6 +547,9 @@
+ }
+ 
+ 
++static atomic_t g0q_first_mac = ATOMIC_INIT(0);
++static atomic_t g0q_ioctl_completions = ATOMIC_INIT(0);
++
+ static int brcmf_msgbuf_query_dcmd(struct brcmf_pub *drvr, int ifidx,
+ 				   uint cmd, void *buf, uint len, int *fwerr)
+ {
+@@ -556,13 +559,39 @@
+ 	int err;
+ 
+ 	brcmf_dbg(MSGBUF, "ifidx=%d, cmd=%d, len=%d\n", ifidx, cmd, len);
++	bool first_mac = ifidx == 0 && (cmd == BRCMF_C_GET_VAR || cmd == BRCMF_C_SET_VAR) &&
++			 len >= sizeof("cur_etheraddr") && buf &&
++			 !memcmp(buf, "cur_etheraddr", sizeof("cur_etheraddr")) &&
++			 atomic_cmpxchg(&g0q_first_mac, 0, 1) == 0;
++	unsigned int irq_start = 0, completion_start = 0;
++
++	if (first_mac) {
++		irq_start = atomic_read(&g0q_mac_pcie_irq_count);
++		completion_start = atomic_read(&g0q_ioctl_completions);
++		g0q_record_startup(cmd == BRCMF_C_GET_VAR ? "mac_get" : "mac_set", 0);
++	}
+ 	*fwerr = 0;
+ 	msgbuf->ctl_completed = false;
+ 	err = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, min_t(uint, len, BRCMF_TX_IOCTL_MAX_MSG_SIZE), len);
++	if (first_mac)
++		g0q_record_startup("mac_submit", err);
+ 	if (err)
+ 		return err;
+ 
+-	timeout = brcmf_msgbuf_ioctl_resp_wait(msgbuf);
++	if (first_mac) {
++		const unsigned int wait_ms = 2000;
++
++		g0q_record_startup("mac_wait_ms", wait_ms);
++		timeout = wait_event_timeout(msgbuf->ioctl_resp_wait,
++					     msgbuf->ctl_completed, msecs_to_jiffies(wait_ms));
++		g0q_record_startup("mac_irq_delta", (unsigned int)atomic_read(&g0q_mac_pcie_irq_count) - irq_start);
++		g0q_record_startup("mac_cpl_delta", (unsigned int)atomic_read(&g0q_ioctl_completions) - completion_start);
++		g0q_record_startup("mac_wait_done", timeout ? 0 : -ETIMEDOUT);
++		if (timeout)
++			g0q_record_startup("mac_fw_status", msgbuf->ioctl_resp_status);
++	} else {
++		timeout = brcmf_msgbuf_ioctl_resp_wait(msgbuf);
++	}
+ 	if (!timeout) {
+ 		bphy_err(drvr, "Timeout on response for query command\n");
+ 		return -EIO;
+@@ -1098,6 +1127,7 @@
+ 	struct msgbuf_ioctl_resp_hdr *ioctl_resp;
+ 
+ 	ioctl_resp = (struct msgbuf_ioctl_resp_hdr *)buf;
++	atomic_inc(&g0q_ioctl_completions);
+ 
+ 	spin_lock_bh(&msgbuf->ioctl_reply_lock);
+ 	msgbuf->ioctl_resp_cmd = le32_to_cpu(ioctl_resp->cmd);
+--- a/brcmfmac/pcie.c
++++ b/brcmfmac/pcie.c
+@@ -1239,12 +1239,15 @@
+ 	}
+ }
+ 
++atomic_t g0q_mac_pcie_irq_count = ATOMIC_INIT(0);
++
+ static irqreturn_t brcmf_pcie_quick_check_isr(int irq, void *arg)
+ {
+ 	struct brcmf_pciedev_info *devinfo = (struct brcmf_pciedev_info *)arg;
+ 
+ 	u32 status = brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->mailboxint);
+ 
++	atomic_inc(&g0q_mac_pcie_irq_count);
+ 	if (status || g0q_zero_status_msi(devinfo, status)) {
+ 		brcmf_pcie_intr_disable(devinfo);
+ 		brcmf_dbg(PCIE, "Enter\n");
+--- a/brcmfmac/common.c
++++ b/brcmfmac/common.c
+@@ -349,12 +349,14 @@
+ 	if (is_valid_ether_addr(ifp->mac_addr)) {
+ 		/* set mac address */
+ 		err = brcmf_c_set_cur_etheraddr(ifp, ifp->mac_addr);
++		g0q_record_startup("mac_set_rc", err);
+ 		if (err < 0)
+ 			goto done;
+ 	} else {
+ 		/* retrieve mac address */
+ 		err = brcmf_fil_iovar_data_get(ifp, "cur_etheraddr", ifp->mac_addr,
+ 					       sizeof(ifp->mac_addr));
++		g0q_record_startup("mac_get_rc", err);
+ 		if (err < 0) {
+ 			bphy_err(drvr, "Retrieving cur_etheraddr failed, %d\n", err);
+ 			goto done;
+@@ -365,6 +367,7 @@
+ 			eth_random_addr(ifp->mac_addr);
+ 			ifp->ndev->addr_assign_type = NET_ADDR_RANDOM;
+ 			err = brcmf_c_set_cur_etheraddr(ifp, ifp->mac_addr);
++			g0q_record_startup("mac_set_rc", err);
+ 			if (err < 0)
+ 				goto done;
+ 		}

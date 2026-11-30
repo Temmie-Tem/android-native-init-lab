@@ -170,6 +170,12 @@ class Session:
             registry.begin_f1_owner(self.root,self.directory,self.binding)
         publish(self.directory/'consumed.json',dict(schema=SCHEMA,operation_sha256=self.binding,grant=self.request['grant']))
 
+    def control_grant_current(self, *, recovery):
+        live_grant(self.grant, recovery=recovery)
+        if not recovery and 'station_series_claim' in self.grant:
+            from s22plus_mainline_series_v1 import guard_station_grant
+            guard_station_grant(self.root, self.request['task'], self.grant)
+
     def intent(self, step, *, recovery=False, detail=None):
         self.check(recovery=recovery)
         require(not self.unused(),'unused operation is closed')
@@ -194,13 +200,13 @@ class Session:
         if deferred_detail:
             require(step.action in ('download','mainline-download'), 'unselected deferred control intent detail')
             detail=detail()
-            live_grant(self.grant,recovery=recovery)
+            self.control_grant_current(recovery=recovery)
         result=self.journal.append('effect-intent',step=step.name,action=step.action,
             role=step.role,ending=step.ending,recovery=recovery,detail=detail or {})
         if deferred_detail:
             # Snapshot/publication may block. Keep the original finite grant
             # current at the final callback without another expensive check.
-            live_grant(self.grant,recovery=recovery)
+            self.control_grant_current(recovery=recovery)
         return result
 
     def result(self, step, value):

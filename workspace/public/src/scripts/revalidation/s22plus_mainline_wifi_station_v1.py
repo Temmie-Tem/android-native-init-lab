@@ -3,8 +3,13 @@ import hashlib
 import re
 
 
-STATION_AP = 'c398b74e34412a73510b64a01e39daf893015e521aea1af109466d9730bb250e'
-STATION_QUALIFICATION = 'f7ea249330d82566230bd922b51fa6501ab9c3ca8659b894a45015c7c3df5523'
+# Immutable approval order: original 2 s measurement, then the conditional 6 s comparison.
+MAC_TRIALS = {
+    '165b78e06867d38b8303a7e6c3900a46ba96ea7d76da50f11a9159f3b44b6a28':
+        'c904c190bcadfa30e16c8412099b6bae5a2fe26a3c0bf91a1540778ba8ad3ab3',
+    '55b19fb22b8289e7198183e67c6d58b5953bc10f3f597393223badcaecb81c38':
+        'd0d165a726f245454c5ad0fc7bd8acaa6d8b55b3c02e6acd5c2425a6c83e1075',
+}
 READS = ('wifi-enumeration', 'wifi-station', 'wifi-link', 'wifi-traffic')
 
 
@@ -31,8 +36,46 @@ def classify_station(early, station, link, traffic, *, require_startup=False):
     if require_startup or len(station_rows) > 5:
         require(len(station_rows) > 5, 'missing station startup snapshot')
         details['driver_startup'] = station_report.startup_facts(station_rows[5:])
+        details['first_station'] = station_rows[4].decode().removeprefix('STATION result=')
+        details['first_link_unavailable'] = (link.splitlines()[1] ==
+            b'LINK result=interface_unavailable ifup_rc=unrun associated=0 ipv4=0')
     return dict(status=profile.STATION_STATUS, outcome=outcome, matched=matched, gateway_echo=echo,
                 report_hashes=hashes, receipt=receipt, **details)
+
+
+def timeout_comparison_allowed(proof):
+    """Only a single submitted initial MAC request with an expired 2 s wait."""
+    history = proof.get('driver_startup', {})
+    if (proof.get('outcome') != 'TARGET_WIFI_UNCONFIRMED' or proof.get('matched') is not False
+            or proof.get('gateway_echo') != 'unrun' or not history.get('available')
+            or history.get('overflow') is not False or history.get('bound') is not False
+            or history.get('phys') != 0 or history.get('netdevs') != 0
+            or proof.get('first_station') != 'not_observed' or proof.get('first_link_unavailable') is not True):
+        return False
+    events = [(row['stage'], row['rc']) for row in history['events']]
+    # Firmware loading is asynchronous. The submission return can precede
+    # or follow the callback, but only after OTP and only once.
+    if events.count(('fw_request_rc', 0)) != 1 or ('otp', 0) not in events:
+        return False
+    if events.index(('fw_request_rc', 0)) <= events.index(('otp', 0)):
+        return False
+    events.remove(('fw_request_rc', 0))
+    prefix = [('probe_enter', 0), ('chip_attach', 0)]
+    if events[2:3] == [('hostwake_required', 0)]:
+        prefix.append(('hostwake_required', 0))
+    prefix.extend((name, 0) for name in ('hostwake', 'otp', 'fw_files_cb', 'raminfo', 'cpu_release',
+                  'shared_info', 'fw_boot', 'completion_mode', 'rings', 'scratch', 'pci_irq', 'bus_preinit'))
+    if events[:len(prefix)] != prefix:
+        return False
+    mac = events[len(prefix):]
+    if len(mac) != 10 or mac[0] not in (('mac_get', 0), ('mac_set', 0)):
+        return False
+    return (mac[1:3] == [('mac_submit', 0), ('mac_wait_ms', 2000)]
+            and mac[3][0] == 'mac_irq_delta' and mac[3][1] >= 0
+            and mac[4][0] == 'mac_cpl_delta' and mac[4][1] >= 0
+            and mac[5:] == [('mac_wait_done', -110), (mac[0][0] + '_rc', -5),
+                            ('fw_control', -5), ('bus_attach', -5), ('setup_failed', -5)])
+
 
 
 def acknowledge(adapter, request, folder, image, manifest, endpoint, window_ref, result, guard):

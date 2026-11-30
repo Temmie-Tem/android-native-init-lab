@@ -297,7 +297,8 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths = [path for path in paths if path not in V2_RETIRED]
         paths.extend(profile.WIFI_CANDIDATE_SOURCES)
         if profile.station_board(image):
-            paths.extend([profile.WIFI_POLICY, profile.STATION_POLICY, *profile.STATION_SOURCES])
+            paths.extend([profile.WIFI_POLICY, profile.STATION_POLICY, *profile.STATION_SOURCES,
+                          'workspace/public/src/scripts/revalidation/s22plus_mainline_series_v1.py'])
         else:
             paths.append(profile.WIFI_POLICY)
     if image is not None and 'udc_observation' in image:
@@ -539,6 +540,9 @@ def validate_operation(adapter,request,*,recovery=False):
     expected=dict(schema=SCHEMA,operation=selected.OPERATION,reentry=False,hud=False,grant=request['grant'],
         task=grant['task'],N=task['N'],E=None,A=task['A'],admission=None,prior_terminal=None,usb_reconnect=False)
     require(request==expected,'mainline operation differs from its original finite task')
+    if profile.station_board(task['N']) and not recovery and not completed:
+        from s22plus_mainline_series_v1 import guard_station_grant
+        guard_station_grant(adapter.root, request['task'], grant)
 
 
 def host_ready(task,folder):
@@ -626,6 +630,14 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     require(returned_approval==tasks.approval_text(task,receipt) and type(operator_statement) is str and
         0<len(operator_statement.strip())<=4096,'actual returned operator task grant is required')
     import s22plus_mainline_series_v1 as series
+    station_series = None
+    if profile.station_board(task['N']):
+        require(series_claim is not None, 'MAC station candidates require the returned attended series approval')
+        claim = read(verify(series_claim))
+        station_series, _, approval = series.approved(root, claim['series'])
+        require(station_series['schema'] == series.STATION_SERIES and operator_statement == approval['approval']
+                and receipt['path'] == str(task_path.parent.parent/'task-1/task.json'),
+                'station series approval differs')
     if series_claim is not None or 'MAINLINE SERIES' in operator_statement.upper():
         # A series approval opens a grant only for a task its series already claimed.
         series.claimed_for(root,series_claim,receipt,operator_statement,task)
@@ -642,10 +654,18 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
         require(rows and rows[-1]['event']=='readiness-complete','latest preapproval observation did not finish')
         ready=rows[-1]['data']['result'];validate_readiness(task,ready,receipt,fresh=True)
         now=clock()
-        return publish(task_path.parent/'grant.json',dict(schema=SCHEMA,task=receipt,directory=str(task_path.parent),
+        if station_series is not None:
+            require(host_boot() == station_series['host_boot']
+                    and now + task['seconds'] * 1_000_000_000 <= station_series['expires_ns'],
+                    'station session has insufficient time for the full operation and recovery')
+        grant = dict(schema=SCHEMA,task=receipt,directory=str(task_path.parent),
             host_boot=host_boot(),opened_ns=now,deadline_ns=now+task['seconds']*1_000_000_000,
             operation_budget=1,recovery_mode='attended',operator_statement=operator_statement,
-            returned_approval=returned_approval,preapproval=ready))
+            returned_approval=returned_approval,preapproval=ready)
+        if station_series is not None:
+            grant['station_series_claim'] = series_claim
+            series.guard_station_grant(root, receipt, grant)
+        return publish(task_path.parent/'grant.json', grant)
 
 
 def prepare(root,output,image,retained_task):

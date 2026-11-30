@@ -1,0 +1,11 @@
+--- a/brcmfmac/msgbuf.c
++++ b/brcmfmac/msgbuf.c
+@@ -579,7 +579,7 @@
+ 		return err;
+ 
+ 	if (first_mac) {
+-		const unsigned int wait_ms = 2000;
++		const unsigned int wait_ms = 6000;
+ 
+ 		g0q_record_startup("mac_wait_ms", wait_ms);
+ 		timeout = wait_event_timeout(msgbuf->ioctl_resp_wait,
