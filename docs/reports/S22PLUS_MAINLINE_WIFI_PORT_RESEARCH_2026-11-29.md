@@ -2999,6 +2999,42 @@ health check issued no station transfer. Private raw model evidence and the
 series verification index are in `followup/station-mac-control-a/` and
 `followup/station-mac-control-b/`.
 
+## Did six seconds allow the handset to finish the first MAC query?
+
+On December 1 both S22+ candidates ran under the same attended series
+approval. The first task closed on verified original Android. The second
+task's admission rederived the complete timeout trace, final health and
+uninterrupted journal from that first owner. Each candidate made its own
+initial `cur_etheraddr` GET on a fresh boot.
+
+| Handset measurement | First boot | Second boot |
+| --- | --- | --- |
+| MAC completion wait budget | 2 s | 6 s |
+| Submission return | 0 | 0 |
+| PCI IRQ handler count increment | 1 | 1 |
+| IOCTL completion handler count increment | 0 | 0 |
+| Wait result / GET result | −110 / −5 | −110 / −5 |
+| Managed interface / gateway probe | Unobserved / unrun | Unobserved / unrun |
+
+Each sealed history contained 26 events with no overflow. Both probes had
+passed firmware startup, shared-memory setup, PCI IRQ registration and bus
+preinitialization. After the unsuccessful GET, firmware-control initialization
+and bus attach both returned EIO. Both end snapshots showed an unbound
+endpoint and zero associated PHYs and netdevs. The one handler invocation
+covers the interval beginning before submission. The trace does not attribute
+its cause to this GET, show that the radio consumed its descriptor, or show
+a device-written completion entry. In particular, the modeled 3-second MSI
+delay was rescued by the 6-second wait; the physical comparison did not
+reproduce that behavior. A discriminating observation would join control
+submission consumer progress, completion ring producer progress, and the
+driver's drain of that ring for the same request.
+
+Both owners observed a new Download generation about 10.81 s after the
+report acknowledgement intent, transferred the original boot once, and
+verified a new rooted FYG8 Android boot with matching boot, vendor_boot,
+dtbo and recovery hashes. Both tasks closed as ANDROID_CLOSED_HEALTHY.
+Both series reservations are consumed.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
