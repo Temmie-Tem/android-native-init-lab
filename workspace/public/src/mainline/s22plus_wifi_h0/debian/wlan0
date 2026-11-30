@@ -1,0 +1,4 @@
+allow-hotplug wlan0
+iface wlan0 inet dhcp
+    wpa-driver nl80211
+    wpa-conf /run/wpa_supplicant/g0q.conf

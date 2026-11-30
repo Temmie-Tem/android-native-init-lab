@@ -132,7 +132,12 @@ cycles. In two guest comparisons, identical cleared host-visible ring
 metadata accompanied both a working connection and loss requiring a new
 firmware transfer. The additional reset criterion stays experimental.
 Debian ifupdown restored a static address on the replacement station in both
-mailbox modes when configured for hotplug. DHCP recovery remains open.
+mailbox modes when configured for hotplug. The Debian package hooks now
+also start WPA2 and DHCP on first add and after replacement. Two independent
+guests verified the new lease, route, DNS answer and 64 UDP replies. The
+integrated coldplug case required a working WCC load path. Concurrent USB
+report routing and physical mainline networking remain open.
+[Debian network restoration after reprobe](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-debian-restore-a-usable-network-after-the-radio-is-replaced).
 [Stock PCI retention and recovery of the station](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-survives-a-stock-pci-suspend-and-when-does-a-station-need-fresh-firmware).
 On a runtime-suspended virtual PCI bridge, the header report obtained both
 IDs in three samples. In each sample Linux resumed and suspended the
