@@ -139,8 +139,15 @@ integrated coldplug case required a working WCC load path. A USB report subnet
 inside the Wi-Fi subnet diverted traffic to the AP's gateway in the combined
 guest. A one-script H0 change isolated the USB interface and SSH listener.
 The ordinary Wi-Fi client then reached the AP and the collector recovered the
-sealed report even with identical USB and Wi-Fi addresses. A fresh post-resume
-interface/lease report and physical mainline networking remain open.
+sealed report even with identical USB and Wi-Fi addresses. A collector now
+distinguishes replacement of the interface, receipt of a DHCP lease and
+application reachability in QEMU. An awake-reprobe control showed why the
+interface at PM preparation matters. In 106 of 162 stock Wi-Fi runtime-PM
+cycles, both USB wake sources were sampled active while RC0 held reset.
+The linked mainline DWC3 device-role path can return success after a failed
+gadget reconnect. Physical RC0 enumeration and USB readback after a real
+controller resume remain open.
+[Post-resume station evidence and stock USB wake samples](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-can-a-collector-establish-about-the-station-after-resume).
 [USB and Wi-Fi route coexistence](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-usb-report-survive-a-wi-fi-route-change).
 [Debian network restoration after reprobe](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-debian-restore-a-usable-network-after-the-radio-is-replaced).
 [Stock PCI retention and recovery of the station](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-survives-a-stock-pci-suspend-and-when-does-a-station-need-fresh-firmware).
