@@ -1,0 +1,130 @@
+--- a/rc0_report/pcie-setup-log.c
++++ b/rc0_report/pcie-setup-log.c
+@@ -18,6 +18,7 @@
+     unsigned count;
+     uint64_t first, last;
+     const struct platform_node *origin;
++    const char *last_resource;
+ };
+ 
+ /* Resolve the platform device name from its board OF node. A driver link is
+@@ -111,6 +112,27 @@
+     return "other";
+ }
+ 
++struct supply_message {
++    const char *text;
++    const char *resource;
++};
++
++/* Only names and messages generated for the board's declared resources
++ * enter the report. The caller also checks the kmsg device identity. */
++static void record_supply(struct identity *event, const struct supply_message *table,
++                          size_t count, const char *body, uint64_t us)
++{
++    if (!body)
++        return;
++    for (size_t i = 0; i < count; i++) {
++        if (!strcmp(body, table[i].text)) {
++            event->last_resource = table[i].resource;
++            record_time(event, us);
++            return;
++        }
++    }
++}
++
+ int main(void)
+ {
+     struct identity rows[] = {
+@@ -123,15 +145,37 @@
+         NODE("rpmhpd", "/soc@0/rsc@17a00000/power-controller"),
+         NODE("qmp", "/soc@0/phy@1c06000"),
+         NODE("scm", "/firmware/scm"),
+-        NODE("apps_smmu", "/soc@0/iommu@15000000")
++        NODE("apps_smmu", "/soc@0/iommu@15000000"),
++        NODE("rpmh_clock", "/soc@0/rsc@17a00000/clock-controller"),
++        NODE("gcc", "/soc@0/clock-controller@100000"),
++        NODE("pm8350", "/soc@0/rsc@17a00000/regulators-0"),
++        NODE("pm8350c", "/soc@0/rsc@17a00000/regulators-1")
+     };
+ #undef NODE
+     struct identity errors[] = {
+         { .name = "required_opp_missing", .prefix = "Missing OPP table, unable to set the required devs", .origin = &nodes[0] },
+-        { .name = "rpmh_address_missing", .prefix = "Could not find RPMh address for resource ", .origin = &nodes[1] },
++        { .name = "rpmh_address_missing", .prefix = "Could not find RPMh address for resource ", .origin = &nodes[1], .last_resource = "unobserved" },
+         { .name = "rpmh_slave_mismatch", .prefix = "RPMh slave ID mismatch", .origin = &nodes[1] },
+-        { .name = "qmp_pcs_timeout", .prefix = "phy initialization timed-out", .origin = &nodes[2] }
++        { .name = "qmp_pcs_timeout", .prefix = "phy initialization timed-out", .origin = &nodes[2] },
++        { .name = "rpmh_clock_address_missing", .origin = &nodes[5], .last_resource = "unobserved" },
++        { .name = "pm8350_address_missing", .origin = &nodes[7], .last_resource = "unobserved" },
++        { .name = "pm8350c_address_missing", .origin = &nodes[8], .last_resource = "unobserved" }
++    };
++#define CLOCK(name) { "missing RPMh resource address for " name, name }
++    static const struct supply_message clocks[] = {
++        CLOCK("xo.lvl"), CLOCK("lnbclka1"), CLOCK("lnbclka2"), CLOCK("rfclka1"),
++        CLOCK("rfclka2"), CLOCK("rfclka3"), CLOCK("rfclka4"), CLOCK("IP0")
+     };
++#undef CLOCK
++#define RAIL(child, name) { child ": could not find RPMh address for resource " name, name }
++    static const struct supply_message pm8350[] = {
++        RAIL("ldo2", "ldob2"), RAIL("ldo5", "ldob5"),
++        RAIL("ldo6", "ldob6"), RAIL("smps12", "smpb12")
++    };
++    static const struct supply_message pm8350c[] = {
++        RAIL("bob", "bobc1"), RAIL("ldo1", "ldoc1")
++    };
++#undef RAIL
+     platform_snapshot(nodes, sizeof(nodes)/sizeof(nodes[0]));
+     for (size_t i = 0; i < sizeof(nodes)/sizeof(nodes[0]); i++)
+         printf("PLATFORM_NODE role=%s matches=%u driver_link=%s\n", nodes[i].role,
+@@ -142,7 +186,6 @@
+         printf("PCI_LOG status=unavailable errno=%d\n", errno);
+         return 0;
+     }
+-    const char *last_resource = "unobserved";
+     char record[16384];
+     unsigned records = 0, gaps = 0;
+     size_t bytes = 0;
+@@ -182,13 +225,20 @@
+         const char *host = platform_message(errors[0].origin, msg, newline);
+         const char *power = platform_message(errors[1].origin, msg, newline);
+         const char *phy = platform_message(errors[3].origin, msg, newline);
++        const char *clock = NULL, *bank = NULL, *bank_c = NULL;
++        if (!strncmp(msg, "clk-rpmh ", sizeof("clk-rpmh ") - 1))
++            clock = platform_message(errors[4].origin, msg, newline);
++        if (!strncmp(msg, "qcom-rpmh-regulator ", sizeof("qcom-rpmh-regulator ") - 1)) {
++            bank = platform_message(errors[5].origin, msg, newline);
++            bank_c = platform_message(errors[6].origin, msg, newline);
++        }
+         if (newline)
+             *newline = 0;
+         if (host && !strcmp(host, errors[0].prefix))
+             record_time(&errors[0], us);
+         size_t prefix_len = strlen(errors[1].prefix);
+         if (power && !strncmp(power, errors[1].prefix, prefix_len) && power[prefix_len]) {
+-            last_resource = sm8450_resource(power + prefix_len);
++            errors[1].last_resource = sm8450_resource(power + prefix_len);
+             record_time(&errors[1], us);
+         }
+         if (power && !strcmp(power, errors[2].prefix))
+@@ -196,6 +246,9 @@
+         if (phy && !strncmp(msg, "qcom-qmp-pcie-phy ", sizeof("qcom-qmp-pcie-phy ") - 1) &&
+             !strcmp(phy, errors[3].prefix))
+             record_time(&errors[3], us);
++        record_supply(&errors[4], clocks, sizeof(clocks)/sizeof(clocks[0]), clock, us);
++        record_supply(&errors[5], pm8350, sizeof(pm8350)/sizeof(pm8350[0]), bank, us);
++        record_supply(&errors[6], pm8350c, sizeof(pm8350c)/sizeof(pm8350c[0]), bank_c, us);
+         for (size_t i = 0; i < sizeof(rows)/sizeof(rows[0]); i++) {
+             size_t length = strlen(rows[i].prefix);
+             if (!strncmp(msg, rows[i].prefix, length) && (!msg[length] || msg[length]==' ')) {
+@@ -217,8 +270,8 @@
+         printf("PLATFORM_ERROR event=%s seen=%u first_us=%"PRIu64" last_us=%"PRIu64
+                " coverage=%s", errors[i].name, errors[i].count, errors[i].first, errors[i].last,
+                complete ? "retained" : "partial");
+-        if (i == 1)
+-            printf(" last_resource=%s", last_resource);
++        if (errors[i].last_resource)
++            printf(" last_resource=%s", errors[i].last_resource);
+         putchar('\n');
+     }
+     return 0;
