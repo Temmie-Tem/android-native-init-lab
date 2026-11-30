@@ -27,6 +27,78 @@ class MACSeriesTests(unittest.TestCase):
                         available=True, overflow=False, bound=False, phys=0, netdevs=0,
                         events=[dict(stage=k, rc=v) for k, v in stages]))
 
+    def test_cycle_requires_latest_probe_to_finish(self):
+        from s22plus_mainline_wifi_station_v1 import finished_probe
+        start = dict(stage='probe_enter', rc=0)
+        fail = dict(stage='setup_failed', rc=-5)
+        pending = dict(stage='fw_request_rc', rc=0)
+        for events, expected in (([], False), ([fail], False), ([start, fail, start], False),
+                                 ([start, fail, pending], True), ([start, fail, start, pending], False),
+                                 ([start, fail, start, dict(stage='bus_attach', rc=0)], True)):
+            self.assertEqual(finished_probe(dict(available=True, overflow=False, events=events)), expected)
+        self.assertFalse(finished_probe(dict(available=True, overflow=True, events=[start, fail])))
+
+    def test_frozen_cycle_reserves_three_and_rejects_changed_scope(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            outputs = root/'workspace/private/outputs'
+            outputs.mkdir(parents=True)
+            base = outputs/'s22plus-cycle-series-h0-20261201-1'
+            old = publish(outputs/'prior.json', dict(closed=True))
+            scope = [dict(path='review',sha256='1'*64)]
+            steps = [dict(kind='mainline', slot=i, scope=scope) for i in range(3)]
+            with mock.patch.object(series, 'cycle_boundary', return_value=scope), mock.patch.object(series, 'CYCLE_PREDECESSOR', old['sha256']):
+                ref = series.create(root, base, steps, seconds=1800, lifetime_seconds=7200,
+                                    first_preceding_closed=old, schema=series.CYCLE_SERIES)
+                self.assertEqual(len(series.validate(root, ref)[0]['steps']), 3)
+                with self.assertRaises(ValueError):
+                    series.create(root, outputs/'s22plus-cycle-series-h0-20261201-2', steps+steps[:1],
+                                  seconds=1800,lifetime_seconds=7200,first_preceding_closed=old,schema=series.CYCLE_SERIES)
+            with mock.patch.object(series, 'cycle_boundary', return_value=[]), mock.patch.object(series, 'CYCLE_PREDECESSOR', old['sha256']):
+                with self.assertRaises(ValueError):
+                    series.validate(root, ref)
+                series.validate(root, ref, images=False)  # original owner recovery
+
+    def test_cycle_pins_candidate_admission_at_the_claim_and_each_effect(self):
+        import s22plus_mainline_wifi_station_v1 as station
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            outputs = root/'workspace/private/outputs'
+            outputs.mkdir(parents=True)
+            base = outputs/'s22plus-cycle-series-h0-20261201-1'
+            old = publish(outputs/'prior.json', dict(closed=True))
+            policy = root/profile.STATION_POLICY
+            policy.parent.mkdir(parents=True)
+            policy.write_text('fixture')
+            q = 'a'*64
+            ap = 'b'*64
+            decl = root/'workspace/public/src/device-action/bindings'/('s22plus_wifi_cycle_'+q+'.json')
+            decl.parent.mkdir(parents=True)
+            adoption = publish(decl, dict(schema='s22plus-wifi-cycle-admission-v1', qualification=q,
+                              ap=ap, previous=old['sha256'],scope_sha256=pin(policy)['sha256'],
+                              reviewer='fixture',verdict='PASS_GO',change='observation',evidence='c'*64))
+            task = publish(outputs/'task.json', dict(N=dict(schema=profile.STATION_SCHEMA,
+                           qualification=dict(sha256=q),ap=dict(sha256=ap)),seconds=1800))
+            scope = [pin(policy)]
+            steps = [dict(kind='mainline',slot=i,scope=scope) for i in range(3)]
+            with mock.patch.object(series, 'cycle_boundary', return_value=scope), mock.patch.object(
+                    series, 'CYCLE_PREDECESSOR', old['sha256']), mock.patch.object(profile, 'image_binding'):
+                ref = series.create(root, base, steps, seconds=1800, lifetime_seconds=7200,
+                                    first_preceding_closed=old,schema=series.CYCLE_SERIES)
+                statement = series.approval_text(read(Path(ref['path'])),ref)
+                publish(base/'operator-approval.json',dict(schema=series.APPROVAL_SCHEMA,series=ref,
+                        approval=statement,actual_user_text=statement,attended=True))
+                receipt = series.claim(root,ref,0,subject=task,closed_path=outputs/'closed.json')
+                self.assertEqual(read(Path(receipt['path']))['cycle_admission'],adoption)
+                now=clock()
+                grant=dict(task=task,station_series_claim=receipt,host_boot=host_boot(),
+                           operator_statement=statement,opened_ns=now,deadline_ns=now+1800*10**9)
+                series.guard_station_grant(root,task,grant)
+                decl.unlink()
+                with self.assertRaises((ValueError, OSError)):
+                    series.guard_station_grant(root,task,grant)
+                self.assertTrue(series.taken(root,ref,0,task))
+
     def test_complete_timeout_only(self):
         p = self.timeout()
         self.assertTrue(timeout_comparison_allowed(p))

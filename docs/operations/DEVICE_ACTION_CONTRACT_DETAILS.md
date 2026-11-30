@@ -758,7 +758,12 @@ permission to perform host-only work.
    the second healthy closure, one new finite attended series may admit only
    the station policy's exact control-ring observation AP and four bounded
    peer-index samples, with one 1,800 s reservation, the same two-hour maximum
-   and the same original-owner recovery. All consumed APs stay consumed.
+   and the same original-owner recovery. After its healthy closure, the station
+   policy's finite attended Wi-Fi research cycle admits up to three successive
+   independently qualified and reviewed station candidates under one returned
+   approval. Its two-hour maximum, 1,800 s per reservation, exact preceding
+   closure, module-change restrictions, fixed device effects and original-owner
+   recovery apply. All consumed APs stay consumed.
    The separately selected [UFS V13 route composition](S22PLUS_MAINLINE_UFS_ROUTE_V1.md)
    is a successor of the late-UFS capability V2 above for this exact target.
    It differs from the adopted report-v13 capability in only three inputs:
@@ -2495,6 +2500,15 @@ activation; a prepared approval token must never be synthesized as human consent
   health. Reserve their capacity before candidate intent. Scope, critical
   source or recovery changes require appropriate review and a new explicit
   grant. No grant resets consumed candidates or unresolved device-session stops.
+
+For the exact S22+ Wi-Fi research cycle adopted above, the grant binds the
+station policy, independently reviewed capability and selected bridge before
+slot one. Only a candidate's permitted module changes, ephemeral SSH keys
+and its independently reviewed declarative admission can be bound after the
+grant. This specializes the reviewed candidate set and observer identity rules
+only for those changes. The three-attempt limit, two-hour maximum, attended
+recovery and all other critical source identities remain fixed. Any change in
+critical runner, transport, recovery or scope requires a new explicit grant.
 
 This is attended execution. It does not establish automatic recovery or grant
 conditional unattended F1. Permanent device/evidence boundaries are unchanged;

@@ -22,7 +22,10 @@ from s22plus_native_records_v3 import clock, host_boot, pin, private_path, publi
 SCHEMA = 's22plus-mainline-series-v1'
 STATION_SERIES = 's22plus-attended-wifi-mac-series-v1'
 RING_SERIES = 's22plus-attended-wifi-ring-series-v1'
-STATION_SCHEMAS = (STATION_SERIES, RING_SERIES)
+CYCLE_STEPS = 3
+CYCLE_SERIES = 's22plus-attended-wifi-cycle-series-v1'
+STATION_SCHEMAS = (STATION_SERIES, RING_SERIES, CYCLE_SERIES)
+CYCLE_PREDECESSOR = '21c37cde26e5e868633b03cbefd940b0cc7247ec665924e9b0bc8caecc8a926d'
 RING_PREDECESSOR = '29feec53fc87abb01b0a3c8a7b64128ee35bbf91f687a6de161097b6c41e4174'
 STATION_PREDECESSOR = '74a6829dd1264c428db7deea017628bf0a44572300eb46753934d74a03b700f8'
 APPROVAL_SCHEMA = 's22plus-mainline-series-approval-v1'
@@ -63,6 +66,14 @@ def qualified(image_pin):
     return image if write_image(image) else None
 
 
+def cycle_boundary(root):
+    """Freeze both reviewed source closures, the live bridge and the station effects."""
+    import s22plus_mainline_profile_v1 as profile
+    bindings = Path(root) / 'workspace/public/src/device-action/bindings'
+    return [pin(Path(root) / profile.STATION_POLICY), pin(Path(root) / profile.STATION_REVIEW),
+            pin(bindings / 's22plus_approved_terminal_persistent_current.json')]
+
+
 def validate(root, series_pin, *, images=True):
     """The series record. `images` also qualifies every named image; a step's own
     recovery skips that, so later images never block it."""
@@ -76,6 +87,19 @@ def validate(root, series_pin, *, images=True):
             type(series['created_ns']) is int and type(series['expires_ns']) is int and
             0 < series['expires_ns'] - series['created_ns'] <= MAX_SECONDS * 1_000_000_000 and
             type(series['steps']) is list and 1 <= len(series['steps']) <= MAX_STEPS, 'series record differs')
+    if series['schema'] == CYCLE_SERIES:
+        import s22plus_mainline_profile_v1 as profile
+        require(len(series['steps']) == CYCLE_STEPS and series['seconds'] == 1800
+                and series['expires_ns'] - series['created_ns'] <= 7200 * 10**9
+                and series['first_preceding_closed']['sha256'] == CYCLE_PREDECESSOR,
+                'cycle scope, predecessor or finite budget differs')
+        private_path(root, series['first_preceding_closed']['path'])
+        scope = series['steps'][0].get('scope')
+        if images:
+            require(scope == cycle_boundary(root), 'cycle policy, capability or bridge changed')
+        require(all(step == dict(kind='mainline', slot=i, scope=scope) and type(step['slot']) is int
+                    for i, step in enumerate(series['steps'])), 'cycle slot or approved Wi-Fi scope changed')
+        return series, base
     mainline = []
     for index, step in enumerate(series['steps']):
         require(type(step) is dict and step.get('kind') in KINDS, 'unselected series step kind')
@@ -114,6 +138,23 @@ def validate(root, series_pin, *, images=True):
     return series, base
 
 
+def step_image_matches(root, series, base, index, image, *, admission_pin=None):
+    """A future cycle image must be independently admitted for its exact predecessor."""
+    if series['schema'] != CYCLE_SERIES:
+        return image == read(verify(series['steps'][index]['image']))
+    from s22plus_mainline_wifi_station_v1 import cycle_admission
+    import s22plus_mainline_profile_v1 as profile
+    if not profile.station_board(image):
+        return False
+    previous = (series['first_preceding_closed'] if index == 0 else
+                pin(Path(read(claim_path(base, index-1))['closed']['path'])))
+    admission = cycle_admission(root, image['qualification']['sha256'], receipt=admission_pin)
+    if (admission['previous'], admission['ap']) != (previous['sha256'], image['ap']['sha256']):
+        return False
+    profile.image_binding(image, artifact_bytes=True)
+    return True
+
+
 def approved(root, series_pin):
     """The one exact returned operator approval of this series."""
     series, base = validate(root, series_pin)
@@ -136,6 +177,9 @@ def guard_station_grant(root, task_receipt, grant):
     require(claim_receipt is not None, 'station grant missing its series reservation')
     claim = read(verify(claim_receipt))
     series, base = validate(root, claim['series'], images=False)
+    if series['schema'] == CYCLE_SERIES:
+        require(series['steps'][0]['scope'] == cycle_boundary(root), 'cycle capability changed before effect')
+        verify(claim['cycle_admission'])
     require(series['schema'] in STATION_SCHEMAS and type(claim['step']) is int and 0 <= claim['step'] < len(series['steps'])
             and claim_receipt['path'] == str(claim_path(base, claim['step']))
             and claim['schema'] == CLAIM_SCHEMA and claim['subject'] == task_receipt == grant['task']
@@ -189,7 +233,7 @@ def lane_stopped(root):
     return None
 
 
-def _mainline_outcome(root, closed_path, subject, *, station=False):
+def _mainline_outcome(root, closed_path, subject, *, station=False, cycle=False):
     """An earlier mainline step's closure: its claimed task's own grant, operation,
     terminal and final health, admitted only with a continuing outcome."""
     closed = read(verify(pin(closed_path)))
@@ -216,7 +260,7 @@ def _mainline_outcome(root, closed_path, subject, *, station=False):
         from s22plus_native_adapter_v3 import Adapter
         from s22plus_native_target_io_v3 import health_projection
         from s22plus_mainline_wifi_access_v1 import rederive
-        from s22plus_mainline_wifi_station_v1 import timeout_comparison_allowed
+        from s22plus_mainline_wifi_station_v1 import finished_probe, timeout_comparison_allowed
         request = read(verify(closed['operation']))
         task = read(verify(subject))
         journal = operation/'journal'
@@ -237,7 +281,12 @@ def _mainline_outcome(root, closed_path, subject, *, station=False):
         proof = observation['proof']
         require(observation == terminal['mainline']['observation'] and proof == terminal['mainline']['station']
                 and closed['scientific_status'] == terminal['mainline']['status'] == proof['outcome']
-                and timeout_comparison_allowed(proof), 'first station result does not justify a longer wait')
+                and (cycle or timeout_comparison_allowed(proof)), 'preceding station result not admitted')
+        if cycle:
+            history = proof.get('driver_startup', {})
+            require(proof['outcome'] in ('TARGET_WIFI_ASSOCIATED', 'TARGET_WIFI_UNCONFIRMED')
+                    and finished_probe(history),
+                    'cycle ended on success or incomplete driver evidence')
         return closed, proof['outcome']
     outcome = write_outcome(terminal)
     require(outcome in CONTINUE_WRITE, 'earlier series step has no admitted write outcome')
@@ -254,7 +303,7 @@ def claimed_for(root, claim_receipt, task_pin, statement, task):
     step = series['steps'][value['step']] if type(value['step']) is int and 0 <= value['step'] < len(series['steps']) else {}
     require(value['schema'] == CLAIM_SCHEMA and Path(claim_receipt['path']) == claim_path(base, value['step']) and
             value['subject'] == task_pin and value['actual_user_text'] == statement and
-            step.get('kind') == 'mainline' and task['N'] == read(verify(step['image'])) and
+            step.get('kind') == 'mainline' and step_image_matches(root, series, base, value['step'], task['N']) and
             task['seconds'] == series['seconds'], 'series claim does not name this task and approval')
     # The claim was made before expiry on the series' host boot (its own record), and
     # the grant opens on that same host boot; expiry is never re-decided here.
@@ -289,9 +338,9 @@ def _earlier_admitted(root, series, base, series_pin, index):
         if series['steps'][earlier]['kind'] == 'mainline':
             if series['schema'] in STATION_SCHEMAS:
                 task = read(verify(claim['subject']))
-                require(task['N'] == read(verify(series['steps'][earlier]['image'])),
+                require(step_image_matches(root, series, base, earlier, task['N'], admission_pin=claim.get('cycle_admission')),
                         'earlier station claim is for a different image')
-                _mainline_outcome(root, closed_path, claim['subject'], station=True)
+                _mainline_outcome(root, closed_path, claim['subject'], station=True, cycle=series['schema'] == CYCLE_SERIES)
             else:
                 _mainline_outcome(root, closed_path, claim['subject'])
         else:
@@ -323,7 +372,7 @@ def bind_step(root, series_pin, index, *, kind, task=None, task_pin=None, preced
     _earlier_admitted(root, series, base, series_pin, index)
     step = series['steps'][index]
     if kind == 'mainline':
-        require(task is not None and task['N'] == read(verify(step['image'])) and
+        require(task is not None and step_image_matches(root, series, base, index, task['N']) and
                 task['seconds'] == series['seconds'], 'mainline task differs from its series step')
         earlier = [i for i in range(index) if series['steps'][i]['kind'] == 'mainline']
         expected = (series['first_preceding_closed'] if not earlier else
@@ -344,9 +393,13 @@ def claim(root, series_pin, index, *, subject, closed_path):
     # The claim itself re-establishes the step's order, never only bind_step().
     _earlier_admitted(root, series, base, series_pin, index)
     now = clock()
+    extra = {}
     if series['schema'] in STATION_SCHEMAS:
         task = read(verify(subject))
-        require(task['N'] == read(verify(series['steps'][index]['image']))
+        if series['schema'] == CYCLE_SERIES:
+            from s22plus_mainline_wifi_station_v1 import cycle_admission_pin
+            extra['cycle_admission'] = cycle_admission_pin(root, task['N']['qualification']['sha256'])
+        require(step_image_matches(root, series, base, index, task['N'], admission_pin=extra.get('cycle_admission'))
                 and closed_path == Path(subject['path']).parent/'closed.json'
                 and now + series['seconds'] * 1_000_000_000 <= series['expires_ns'],
                 'station reservation is misbound or lacks its recovery budget')
@@ -355,7 +408,7 @@ def claim(root, series_pin, index, *, subject, closed_path):
     return publish(claim_path(base, index), dict(schema=CLAIM_SCHEMA, series=series_pin, step=index,
         subject=subject, closed=dict(path=str(closed_path)), approval=value['approval'],
         actual_user_text=value['actual_user_text'], approval_record=pin(base / 'operator-approval.json'),
-        claimed_ns=now, host_boot=series['host_boot']))
+        claimed_ns=now, host_boot=series['host_boot'], **extra))
 
 
 def create(root, output, steps, *, seconds, first_preceding_closed, lifetime_seconds=86400, schema=SCHEMA):

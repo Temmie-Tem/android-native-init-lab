@@ -1,0 +1,11 @@
+{
+  "ap": "5a76b932dbe199035fa6a46a3904ec7b8f15b2e48934cc3f6ab221ad25ebbc89",
+  "change": "observation",
+  "evidence": "07c9512a21780a0bf6a99a8c3ccb7670741b8b19556b8d693596f752e93d725a",
+  "previous": "21c37cde26e5e868633b03cbefd940b0cc7247ec665924e9b0bc8caecc8a926d",
+  "qualification": "27cd1b68c1cc9ff6dd04f1ce2290313109753d0a12e6ed5a045e388edb960e94",
+  "reviewer": "independent-agent-report_review",
+  "schema": "s22plus-wifi-cycle-admission-v1",
+  "scope_sha256": "c66528cc3fb5a38f97bb62bd72c3e80974a0bc3f5693e56508abd74de323abd3",
+  "verdict": "PASS_GO"
+}

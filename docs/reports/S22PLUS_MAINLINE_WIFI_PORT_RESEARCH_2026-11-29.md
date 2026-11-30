@@ -3091,6 +3091,40 @@ the need to interpret the index alongside the handler counter and wait result.
 Private receipts are in `followup/station-ring-observe/` and
 `workspace/private/outputs/s22plus-wifi-ring-h0-20261201-1/task-1/`.
 
+## Can RX packet IDs explain the missing first IOCTL response?
+
+The next S22+ station records the firmware's requested RX count, the driver's
+posted data, event and IOCTL-response buffer counts, the first normal control
+message type during the query, and the initial event/response posting failure
+branches. The request type, command payload, radio firmware and recovery path
+are unchanged. A full packet-ID table is distinguishable from a failed DMA
+mapping or socket-buffer allocation in the posting path.
+
+| ARM64 board guest | Data requested / posted | Event / response buffers posted | First control type | Outcome |
+| --- | --- | --- | --- | --- |
+| Ordinary model | 100 / 100 | 8 / 8 | 10 (request ACK) | WLAN gateway reply |
+| High RX demand | 1,023 / 1,023 | 1 / 0 | 10 | First GET timed out |
+| Same high demand, 17 IDs reserved from data | 1,023 / 1,007 | 8 / 8 | 10 | WLAN gateway reply |
+
+The high-demand model explicitly sends an ACK when a GET arrives without a
+posted response buffer. This model rule is an input to the test. Exhaustion
+of the 1,024-entry packet-ID table was measured in the actual driver for
+both initial control-buffer classes. Reserving 17 entries leaves space for
+eight events, eight responses and one replacement before the completed
+buffer's ID is released. The peer, kernel, firmware files and network trial
+were the same in the high-demand comparison. Both positive guests retrieved
+the sealed reports and the collector rejected a stale acknowledgement in
+all three guests before the early return. Private verification receipts are
+under `followup/station-pool-observe/` and `followup/station-pool-reserve/`.
+
+The independently reviewed attended research cycle admits up to three runs
+within two hours. Each subsequent candidate is adopted against the preceding
+healthy closure. The scope, station capability and selected bridge are frozen
+by the one series approval. Each candidate's own declaration is pinned in
+its claim and rechecked before new effects. The first candidate measures
+buffer availability on the handset. The correction requires a separate
+evidence-based candidate review within the same approved session.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

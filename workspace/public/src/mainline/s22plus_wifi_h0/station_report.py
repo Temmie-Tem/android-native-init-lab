@@ -30,7 +30,8 @@ pci_irq bus_preinit clm_step fw_control protocol phy_setup phy_register bands cf
 primary_attach bus_attach setup_failed probe_failed mac_get mac_set mac_submit mac_wait_ms mac_irq_delta
 mac_cpl_delta mac_wait_done mac_fw_status mac_get_rc mac_set_rc ring_slot ring_hdepth ring_ddepth
 ring_hread_before ring_hread_after ring_hwrite_before ring_hwrite_after ring_dwrite_before
-ring_dwrite_after ring_dread_before ring_dread_after ring_drains ring_marker_waits""".split())
+ring_dwrite_after ring_dread_before ring_dread_after ring_drains ring_marker_waits
+rx_requested rx_posted event_posted response_posted event_failure response_failure first_control_type""".split())
 
 
 def startup_facts(rows):

@@ -1,0 +1,145 @@
+--- a/brcmfmac/msgbuf.c
++++ b/brcmfmac/msgbuf.c
+@@ -242,7 +242,15 @@
+ 	BRCMF_TX_PHASE_NIBBLE,
+ };
+ 
++/* Reason for the first short initial event/IOCTL buffer post. */
++enum g0q_post_failure {
++	G0Q_POST_OK, G0Q_POST_RING, G0Q_POST_SKB, G0Q_POST_DMA, G0Q_POST_IDS
++};
++
+ struct brcmf_msgbuf {
++	enum g0q_post_failure event_failure;
++	enum g0q_post_failure ioctl_failure;
++	atomic_t first_control_type;
+ 	bool ctrl_refill_asleep;
+ 	bool data_refill_asleep;
+ 	enum brcmf_tx_phase_format tx_phase_format;
+@@ -356,7 +364,7 @@
+ brcmf_msgbuf_alloc_pktid(struct device *dev,
+ 			 struct brcmf_msgbuf_pktids *pktids,
+ 			 struct sk_buff *skb, u16 data_offset,
+-			 dma_addr_t *physaddr, u32 *idx)
++			 dma_addr_t *physaddr, u32 *idx, enum g0q_post_failure *failure)
+ {
+ 	struct brcmf_msgbuf_pktid *array;
+ 	u32 count;
+@@ -367,6 +375,8 @@
+ 				   skb->len - data_offset, pktids->direction);
+ 
+ 	if (dma_mapping_error(dev, *physaddr)) {
++		if (failure)
++			*failure = G0Q_POST_DMA;
+ 		brcmf_err("dma_map_single failed !!\n");
+ 		return -ENOMEM;
+ 	}
+@@ -385,6 +395,8 @@
+ 	} while (count < pktids->array_size);
+ 
+ 	if (count == pktids->array_size) {
++		if (failure)
++			*failure = G0Q_POST_IDS;
+ 		dma_unmap_single(dev, *physaddr, skb->len - data_offset,
+ 				 pktids->direction);
+ 		return -ENOMEM;
+@@ -597,13 +609,23 @@
+ 		g0q_record_startup(cmd == BRCMF_C_GET_VAR ? "mac_get" : "mac_set", 0);
+ 		drains = atomic_read(&g0q_control_drains);
+ 		marker_waits = atomic_read(&g0q_control_marker_waits);
++		g0q_record_startup("rx_requested", msgbuf->max_rxbufpost);
++		g0q_record_startup("rx_posted", msgbuf->rxbufpost);
++		g0q_record_startup("event_posted", msgbuf->cur_eventbuf);
++		g0q_record_startup("response_posted", msgbuf->cur_ioctlrespbuf);
++		g0q_record_startup("event_failure", msgbuf->event_failure);
++		g0q_record_startup("response_failure", msgbuf->ioctl_failure);
+ 		g0q_mac_ring_snapshot(msgbuf, false);
++		/* -1 selects the first normal control dispatch in this interval. */
++		atomic_set(&msgbuf->first_control_type, -1);
+ 	}
+ 	*fwerr = 0;
+ 	msgbuf->ctl_completed = false;
+ 	err = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, min_t(uint, len, BRCMF_TX_IOCTL_MAX_MSG_SIZE), len, first_mac);
+ 	if (first_mac)
+ 		g0q_record_startup("mac_submit", err);
++	if (first_mac && err)
++		atomic_set(&msgbuf->first_control_type, -2);
+ 	if (err)
+ 		return err;
+ 
+@@ -615,6 +637,8 @@
+ 					     msgbuf->ctl_completed, msecs_to_jiffies(wait_ms));
+ 		g0q_record_startup("mac_irq_delta", (unsigned int)atomic_read(&g0q_mac_pcie_irq_count) - irq_start);
+ 		g0q_record_startup("mac_cpl_delta", (unsigned int)atomic_read(&g0q_ioctl_completions) - completion_start);
++		g0q_record_startup("first_control_type",
++				   atomic_xchg(&msgbuf->first_control_type, -2));
+ 		g0q_mac_ring_snapshot(msgbuf, true);
+ 		g0q_record_startup("ring_drains", (unsigned int)atomic_read(&g0q_control_drains) - drains);
+ 		g0q_record_startup("ring_marker_waits", (unsigned int)atomic_read(&g0q_control_marker_waits) - marker_waits);
+@@ -1002,7 +1026,7 @@
+ 		if (brcmf_msgbuf_alloc_pktid(msgbuf->drvr->bus_if->dev,
+ 					     msgbuf->tx_pktids, skb,
+ 					     sfh ? 0 : ETH_HLEN,
+-					     &physaddr, &pktid)) {
++					     &physaddr, &pktid, NULL)) {
+ 			if (sfh)
+ 				brcmf_msgbuf_sfh_llc_remove(skb);
+ 			brcmf_flowring_reinsert(flow, flowid, skb);
+@@ -1261,7 +1285,7 @@
+ 		pktlen = skb->len;
+ 		if (brcmf_msgbuf_alloc_pktid(msgbuf->drvr->bus_if->dev,
+ 					     msgbuf->rx_pktids, skb, 0,
+-					     &physaddr, &pktid)) {
++					     &physaddr, &pktid, NULL)) {
+ 			dev_kfree_skb_any(skb);
+ 			bphy_err(drvr, "No PKTID available !!\n");
+ 			brcmf_commonring_write_cancel(commonring, alloced - i);
+@@ -1348,6 +1372,11 @@
+ 	u64 address;
+ 	u32 pktid;
+ 	u32 i;
++	enum g0q_post_failure *failure = event_buf ? &msgbuf->event_failure :
++						     &msgbuf->ioctl_failure;
++	/* Later replenishment must not rewrite the initial posting result. */
++	if (atomic_read(&g0q_first_mac))
++		failure = NULL;
+ 
+ 	commonring = msgbuf->commonrings[BRCMF_H2D_MSGRING_CONTROL_SUBMIT];
+ 	brcmf_commonring_lock(commonring);
+@@ -1359,6 +1388,8 @@
+ 							      count,
+ 							      &alloced);
+ 	if (!ret_ptr) {
++		if (failure)
++			*failure = G0Q_POST_RING;
+ 		bphy_err(drvr, "Failed to reserve space in commonring\n");
+ 		brcmf_commonring_unlock(commonring);
+ 		return 0;
+@@ -1371,6 +1402,8 @@
+ 		skb = brcmu_pkt_buf_get_skb(BRCMF_MSGBUF_MAX_CTL_PKT_SIZE);
+ 
+ 		if (skb == NULL) {
++			if (failure)
++				*failure = G0Q_POST_SKB;
+ 			bphy_err(drvr, "Failed to alloc SKB\n");
+ 			brcmf_commonring_write_cancel(commonring, alloced - i);
+ 			break;
+@@ -1379,7 +1412,7 @@
+ 		pktlen = skb->len;
+ 		if (brcmf_msgbuf_alloc_pktid(msgbuf->drvr->bus_if->dev,
+ 					     msgbuf->rx_pktids, skb, 0,
+-					     &physaddr, &pktid)) {
++					     &physaddr, &pktid, failure)) {
+ 			dev_kfree_skb_any(skb);
+ 			bphy_err(drvr, "No PKTID available !!\n");
+ 			brcmf_commonring_write_cancel(commonring, alloced - i);
+@@ -1629,6 +1662,9 @@
+ 	struct msgbuf_common_hdr *msg;
+ 
+ 	msg = (struct msgbuf_common_hdr *)buf;
++	if (ring == BRCMF_D2H_MSGRING_CONTROL_COMPLETE &&
++	    atomic_read(&msgbuf->first_control_type) == -1)
++		atomic_cmpxchg(&msgbuf->first_control_type, -1, msg->msgtype);
+ 	switch (msg->msgtype) {
+ 	case 0x24:
+ 		if(msgbuf->seq_mode && ring==BRCMF_D2H_MSGRING_CONTROL_COMPLETE &&

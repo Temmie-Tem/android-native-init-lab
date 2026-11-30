@@ -383,6 +383,11 @@ That two-step series has closed. Following its second healthy return, the
 same policy admits one exact control-ring observation AP with its own
 one-step series approval, 1,800 s reservation, fixed index sampling limits,
 attendance, recovery and fresh health as specified there.
+The ring trial closed healthy. The same policy now admits one finite attended
+Wi-Fi cycle with up to three independently qualified station candidates after
+the named closure, restricted to its module changes and fixed network trial.
+One approval covers its slots within two hours. Each launch needs an exact
+reviewed admission, prior healthy closure, full recovery budget and fresh D0.
 
 The [one attended no-touch MAX77705 route run with timed return](../S22PLUS_MAINLINE_MAX77705_ROUTE_TIMER_V1.md)
 adopts the exact qualified route-timer board image specified there. Its

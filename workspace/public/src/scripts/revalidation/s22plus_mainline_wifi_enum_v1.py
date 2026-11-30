@@ -13,9 +13,8 @@ def image_fields(root, receipt):
 
     station = receipt['sha256'] != QUALIFICATION
     if station:
-        from s22plus_mainline_wifi_station_v1 import STATION_TRIALS
-        require(receipt['sha256'] in STATION_TRIALS, 'unqualified Wi-Fi station build')
-        expected_ap = STATION_TRIALS[receipt['sha256']]
+        from s22plus_mainline_wifi_station_v1 import station_ap
+        expected_ap = station_ap(root, receipt['sha256'])
     else:
         expected_ap = AP
     private_path(root, receipt['path'])

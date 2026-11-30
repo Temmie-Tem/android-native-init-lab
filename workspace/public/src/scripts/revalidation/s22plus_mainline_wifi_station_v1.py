@@ -15,6 +15,44 @@ RING_TRIALS = {
         '94d45113456b8db6c10cf2cae0f2453f1320560dd4adabe53ec76443c3961922',
 }
 STATION_TRIALS = MAC_TRIALS | RING_TRIALS
+
+
+def cycle_admission_pin(root, qualification):
+    """Name one candidate declaration by its qualification digest."""
+    from pathlib import Path
+    from s22plus_native_records_v3 import pin, require
+    require(type(qualification) is str and re.fullmatch('[0-9a-f]{64}', qualification),
+            'invalid cycle qualification digest')
+    path = Path(root) / 'workspace/public/src/device-action/bindings' / ('s22plus_wifi_cycle_' + qualification + '.json')
+    require(path.is_file() and path.resolve() == path, 'unqualified Wi-Fi station: missing reviewed cycle admission')
+    return pin(path)
+
+
+def cycle_admission(root, qualification, *, receipt=None):
+    from pathlib import Path
+    import s22plus_mainline_profile_v1 as profile
+    from s22plus_native_records_v3 import pin, read, require, verify
+    current = cycle_admission_pin(root, qualification)
+    require(receipt is None or current == receipt, 'Wi-Fi cycle admission changed')
+    row = read(verify(current))
+    require(set(row) == {'schema', 'qualification', 'ap', 'previous', 'scope_sha256', 'reviewer',
+                         'verdict', 'change', 'evidence'} and row['schema'] == 's22plus-wifi-cycle-admission-v1'
+            and row['qualification'] == qualification and row['verdict'] == 'PASS_GO'
+            and isinstance(row['reviewer'], str) and row['reviewer'].strip()
+            and row['change'] in ('observation', 'buffer-posting', 'response-dispatch')
+            and all(type(row[k]) is str and re.fullmatch('[0-9a-f]{64}', row[k])
+                    for k in ('ap', 'previous', 'evidence'))
+            and row['scope_sha256'] == pin(Path(root) / profile.STATION_POLICY)['sha256'],
+            'Wi-Fi cycle admission differs')
+    return row
+
+
+def station_ap(root, qualification):
+    if qualification in STATION_TRIALS:
+        return STATION_TRIALS[qualification]
+    return cycle_admission(root, qualification)['ap']
+
+
 READS = ('wifi-enumeration', 'wifi-station', 'wifi-link', 'wifi-traffic')
 
 
@@ -46,6 +84,23 @@ def classify_station(early, station, link, traffic, *, require_startup=False):
             b'LINK result=interface_unavailable ifup_rc=unrun associated=0 ipv4=0')
     return dict(status=profile.STATION_STATUS, outcome=outcome, matched=matched, gateway_echo=echo,
                 report_hashes=hashes, receipt=receipt, **details)
+
+
+def finished_probe(history):
+    """Only the latest probe can establish that the sampled attempt finished."""
+    if history.get('available') is not True or history.get('overflow') is not False:
+        return False
+    events = history.get('events', [])
+    start = next((i for i in range(len(events)-1, -1, -1) if events[i]['stage'] == 'probe_enter'), None)
+    if start is None or events[start]['rc'] != 0:
+        return False
+    # Firmware request submission can return after its asynchronous callback.
+    tail = [row for row in events[start+1:] if row['stage'] != 'fw_request_rc']
+    if not tail:
+        return False
+    last = tail[-1]
+    return ((last['stage'] == 'bus_attach' and last['rc'] == 0) or
+            (last['stage'] in ('probe_failed', 'setup_failed') and last['rc'] < 0))
 
 
 def timeout_comparison_allowed(proof):

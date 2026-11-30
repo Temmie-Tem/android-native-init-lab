@@ -2,6 +2,45 @@
 
 Status: **REVIEW_GATED_CAPABILITY**
 
+## Attended Wi-Fi research cycle
+
+After the ring observation's healthy closure
+`21c37cde26e5e868633b03cbefd940b0cc7247ec665924e9b0bc8caecc8a926d`,
+one returned approval may cover up to three successive boot-only station
+experiments on this same handset within two hours of session creation. All
+three slots bind these policy bytes, the exact station capability review and the selected bridge. Each reserved operation has 1,800 s and
+must fit entirely before expiry. The operator stays present throughout the
+device effects. A pause in attendance or withdrawal stops new effects.
+Original-owner recovery, the physical fallback and no-replay rules below apply.
+
+An unused slot accepts a future candidate only after host qualification and
+independent review of the exact qualification, candidate AP and preceding
+healthy closure. A separate immutable declarative review record for each qualification binds those three
+digests, the policy digest and the checked host evidence digest. Future records can
+be adopted between closed operations. Executable admission logic stays fixed.
+The next task uses the preceding slot's own closed record, the same FYG8
+target and original A, fresh D0, a distinct unspent AP, and one durable
+series claim. The runner rederives the four reports and final rooted health, verifies the sealed
+journal and requires the original terminal and closure to attest automatic
+Download arrival, original return and one N and one A transfer. A successful target gateway round trip, incomplete or overflowed
+startup history, stopped journal or uncertain recovery ends new launches.
+
+Within this session only the station brcmfmac module and the two ephemeral SSH
+key files may change relative to the reviewed ring RAM. The kernel, DT, radio
+firmware, board data, private network, four-report service, timers, original A
+and host/guest recovery effects are fixed. Module changes are confined to
+bounded diagnostics of the existing startup and station-control paths (counts,
+fixed message classes/types and return codes), control/data buffer allocation,
+posting order or reserved counts, and first-response dispatch or matching.
+Admit no additional hardware reads or writes, control commands, privileged
+interfaces, recovery changes, or radio effects beyond the ring station
+profile. Normal station driver processing and the existing one-network traffic
+trial remain bounded as below. Every prospective image needs verified RAM
+delta and Odin delivery/rollback checks, a comparison exercising the affected
+driver path, independent review, and a current reviewed connector. New
+functional changes must follow the preceding physical result. No active
+executor or consumed binding is edited. A changed scope needs a new approval.
+
 ## First MAC request and control ring observation
 
 Following the second MAC trial's verified healthy closure
