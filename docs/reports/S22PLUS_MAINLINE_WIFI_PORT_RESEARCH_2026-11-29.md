@@ -2553,6 +2553,20 @@ A read-only routing lookup on the workstation selected its existing IPv4 default
 
 An initial selector recognized high speed only. The full-speed test limited the VM's UDC and set the matching USB/IP import speed. It exercised the packaged NCM gadget's full-speed descriptors. Eleven isolated sysfs controls also covered two matching products on different ports, the wrong driver and an ambiguous netdevice. No physical interface moved, no packet was sent to the workstation's default gateway by the route lookup, and no handset command ran. Actual enumeration and packet delivery through the workstation's USB controller during a mainline handset boot remain open. Private receipts are under `followup/rc0-host-report-port/`.
 
+## Can the station join on the selected stock network’s observed channel?
+
+At **02:44 KST on December 1**, one unprivileged D0 read of the FYG8 Android primary connection returned a match for the selected private SSID, PSK security and **5745 MHz (channel 149)**. All three fields came from one completed framework status response. The stock framework disassembly identifies the frequency field as `WifiInfo.mFrequency` followed by `MHz`. The on-device filter exported only the classifications and MHz. Both target and boot brackets agreed. The screenshot shows WPA2/WPA3-Personal and auto-reconnect enabled. The observation identifies the security method in use at that moment. BSSID, channel width and PHY rate were outside this read.
+
+The packaged Debian station ran in three host simulations. Each used a disposable credential and an independently running hostapd. The virtual full-MAC peer advertised channels 36 and 149. For each trial the AP’s configured channel, its driver’s accepted frequency, the scan result’s chanspec and control channel, and the peer’s current-channel response agreed. The observer decoded the scan list and the channel sent by the station in its versioned join command.
+
+| AP | Debian scan | Station join command | End-to-end observation |
+| --- | --- | --- | --- |
+| Channel 36, 5180 MHz | Included both channels | One entry, `0xd024` | Station reported 5180 MHz and WPA2-PSK. IPv4 succeeded and 64 UDP exchanges completed. |
+| Channel 149, 5745 MHz | Included both channels | One entry, `0xd095` | Station reported 5745 MHz and WPA2-PSK. IPv4 succeeded and 64 UDP exchanges completed. |
+| Channel 149, 5745 MHz | Limited to channel 36 | No join | All 14 scans excluded the AP. The peer withheld its BSS, zero EAPOL frames crossed and the collector reported no association or IPv4. |
+
+The model supplies a 20 MHz BSS and carries traffic between guests. These runs establish channel selection, authentication and data flow in the packaged station with that model. Physical mainline enumeration, RF association with the personal AP and usable link width remain open. Private run evidence is indexed in `followup/rc0-channel149/d0-verified.json` and `followup/rc0-channel149/guest-verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

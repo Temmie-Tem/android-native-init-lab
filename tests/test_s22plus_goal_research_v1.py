@@ -178,14 +178,14 @@ class ResearchTests(unittest.TestCase):
                                ([m.WIFI_ACTION], fingerprint), (list(m.WIFI_ACTIONS), fingerprint)]:
             with self.assertRaises(m.ResearchError):
                 m.open_goal(self.root, 'test', self.target, actions, ssid_sha256=value)
-        payload = 'selected_name=match\nsecurity=psk'
+        payload = 'selected_name=match\nsecurity=psk\nfrequency_mhz=5745'
         with patch.object(self.client, '_shell', return_value=payload) as shell:
             result = m.execute(self.root, grant, m.WIFI_STATUS, client_factory=lambda: self.client)
         command = (self.root / m.WIFI_STATUS_SCRIPT).read_text().replace('@SSID_SHA256@', fingerprint)
         shell.assert_called_once_with(TARGET['serial'], command, root=False, timeout=20)
         self.assertEqual(m.read(Path(result['run']) / 'result.json')['wifi_current'],
-                         {'selected_name': 'match', 'security': 'psk'})
-        with patch.object(self.client, '_shell', return_value='selected_name=unobserved\nsecurity=sae'):
+                         {'selected_name': 'match', 'security': 'psk', 'frequency_mhz': '5745'})
+        with patch.object(self.client, '_shell', return_value='selected_name=different\nsecurity=sae\nfrequency_mhz=5745'):
             with self.assertRaises(m.ResearchError):
                 m.execute(self.root, grant, m.WIFI_STATUS, client_factory=lambda: self.client)
 
@@ -207,6 +207,11 @@ class ResearchTests(unittest.TestCase):
             (base.replace('Lab Name','<unknown ssid>'), ('unobserved','unobserved')),
             (base.replace('COMPLETED','SCANNING'), ('unobserved','unobserved')),
             (base.replace('Lab Name', 'La\0b Name'), ('unobserved','unobserved')),
+            (base+', Frequency: 5745MHz', ('match','psk','5745')),
+            (base+', Frequency: 5180MHz', ('match','psk','5180')),
+            (base+', Frequency: 5745MHz, Frequency: 5745MHz', ('match','psk')),
+            (base+', Frequency: 5745 MHz', ('match','psk')),
+            (base.replace('Lab Name','Other')+', Frequency: 5745MHz', ('different','psk')),
             (base+'\n'+base, ('unobserved','unobserved')),
             ('Wifi is enabled\nWifi is not connected', ('disconnected','unobserved')),
             ('Wifi is disabled', ('disconnected','unobserved')),
@@ -214,7 +219,9 @@ class ResearchTests(unittest.TestCase):
             path.write_text(text+'\n')
             cp = subprocess.run(['/bin/sh','-c',cmd], env={'PATH':'/usr/bin:/bin','SAMPLE':str(path)},
                                 capture_output=True, text=True, check=True)
-            self.assertEqual(cp.stdout, 'selected_name=%s\nsecurity=%s\n' % expected)
+            frequency = expected[2] if len(expected) == 3 else 'unobserved'
+            self.assertEqual(cp.stdout, 'selected_name=%s\nsecurity=%s\nfrequency_mhz=%s\n' %
+                             (expected[0], expected[1], frequency))
         cp = subprocess.run(['/bin/sh','-c',cmd.replace('printf 2000','printf 0')], capture_output=True)
         self.assertEqual((cp.returncode, cp.stdout), (1, b''))
         path.write_text(base+'\nSTATUS_EXIT=0\n')

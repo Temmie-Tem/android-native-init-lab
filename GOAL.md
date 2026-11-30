@@ -539,7 +539,7 @@ wpa_supplicant request at 5180 MHz stopped at key management with −22 when
 legacy SAE was advertised. The stock phone's shell lacked iw for a channel
 readback. Physical mainline Wi-Fi operation remains unproved.
 
-Same-boot stock D0 again reported 5745 MHz 802.11ac PSK at 390/780 Mbps TX/RX. [Stock histogram and mainline last-frame measurements](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-do-the-390-and-780-mbps-station-readings-measure) differ, and the rate pair admits multiple PHY modes.
+Same-boot stock D0 again reported 5745 MHz 802.11ac PSK at 390/780 Mbps TX/RX. [Stock histogram and mainline last-frame measurements](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-do-the-390-and-780-mbps-station-readings-measure) differ, and the rate pair admits multiple PHY modes. [The selected stock network was observed at 5745 MHz, and the Debian guest joined channel 149 and passed 64 UDP exchanges.](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-station-join-on-the-selected-stock-networks-observed-channel)
 The new private port implements the shipped −23-only legacy inventory fallback.
 Eighteen cases distinguish transport and firmware replies. Four QEMU
 attach/detach rounds exercised the real message-buffer and wiphy paths with

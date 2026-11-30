@@ -51,7 +51,7 @@ WIFI_ACTION = 'wifi-ipv4'
 WIFI_STATUS = 'wifi-current'
 WIFI_ACTIONS = frozenset({WIFI_ACTION, WIFI_STATUS})
 WIFI_STATUS_SCRIPT = Path(__file__).with_name('s22plus_wifi_current_status.sh').relative_to(ROOT)
-WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_d0_v2_review.json')
+WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_d0_v3_review.json')
 WIFI_FIELDS = ('global_address', 'main_default', 'any_table_default')
 # ip output remains on the phone. Only the three classifications cross ADB.
 WIFI_IPV4_READ = r"""export LC_ALL=C
@@ -337,10 +337,14 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
                     command = script.decode('ascii').replace('@SSID_SHA256@', grant['ssid_sha256'])
                     output = client._shell(grant['target']['serial'], command, root=False, timeout=20)
                     result_rows = re.fullmatch(r'selected_name=(match|different|disconnected|unobserved)\n'
-                                               r'security=(psk|sae|unobserved)\n?', output)
+                                               r'security=(psk|sae|unobserved)\n'
+                                               r'frequency_mhz=(unobserved|[1-9][0-9]{3,4})\n?', output)
                     require(result_rows and (result_rows[1] in {'match', 'different'} or
-                                             result_rows[2] == 'unobserved'), 'unexpected Wi-Fi status')
-                    network = dict(selected_name=result_rows[1], security=result_rows[2])
+                                             result_rows[2] == 'unobserved') and
+                            (result_rows[1] == 'match' or result_rows[3] == 'unobserved'),
+                            'unexpected Wi-Fi status')
+                    network = dict(selected_name=result_rows[1], security=result_rows[2],
+                                   frequency_mhz=result_rows[3])
                 elif action in READS:
                     command, root_read = READS[action]
                     output = client._shell(grant['target']['serial'], command, root=root_read, timeout=20)

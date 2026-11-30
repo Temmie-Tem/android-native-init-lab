@@ -49,7 +49,7 @@ Raw private output can contain identifiers and remains under `workspace/private`
 Each Wi-Fi grant selects one Wi-Fi action and uses the same exact-target
 and boot brackets. Both actions require completed Android startup, shell UID
 2000, a free target-session lease and no pending F1 or D1 owner. The
-[Wi-Fi D0 review](../../../workspace/public/src/device-action/bindings/s22plus_goal_wifi_d0_v2_review.json)
+[Wi-Fi D0 review](../../../workspace/public/src/device-action/bindings/s22plus_goal_wifi_d0_v3_review.json)
 qualifies both fixed reads. General actions and D1 reconciliation retain
 their separate review.
 
@@ -60,8 +60,10 @@ field unobserved. Other command failures stop the invocation.
 For `wifi-current`, the private grant binds the SHA-256 of the operator-selected
 SSID bytes through `--ssid-sha256`. One fixed `cmd wifi status` read compares
 a supported, quoted ASCII name on the phone when the connection line and
-completed WifiInfo row agree. Only the match classification and coarse
-current security type cross ADB. Ambiguous or unsupported output stays
+completed WifiInfo row agree. The filter exports the match classification and coarse
+current security type. For a matching name it also reports the MHz value from
+one unambiguous frequency field in that same row. A missing, malformed or
+duplicate field, or any other name classification, yields an unobserved frequency. Ambiguous or unsupported output stays
 unobserved. The action requests no saved credentials, scan, connection or packet transmission.
 A matching name does not identify an individual access point.
 
