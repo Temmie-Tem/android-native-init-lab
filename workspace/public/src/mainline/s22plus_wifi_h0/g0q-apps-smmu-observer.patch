@@ -1,0 +1,44 @@
+--- a/rc0_report/observe
++++ b/rc0_report/observe
+@@ -94,6 +94,28 @@
+  enumerated_unbound/headers_match/0x14e4/0x4441|enumerated_bound/headers_match/0x14e4/0x4441) ;;
+  *) ep_config= ;;
+ esac
++# Describe only the endpoint that passed the live-header and ancestry checks.
++dma_supplier=unobserved
++dma_domain=unobserved
++if [ -n "$ep_config" ]; then
++ ep_dir=${ep_config%/*}
++ provider_node="$ep_dir/iommu/device/of_node"
++ if [ -d "$provider_node" ]; then
++  if [ "$provider_node" -ef "$dt/soc@0/iommu@15000000" ]; then
++   dma_supplier=apps_smmu
++  else
++   dma_supplier=other
++  fi
++ fi
++ if [ "$ep_dir" -ef "$ep_dir/iommu_group/devices/$ep_bdf" ] &&
++    IFS= read -r group_type 2>/dev/null < "$ep_dir/iommu_group/type"; then
++  case "$group_type" in
++   DMA|DMA-FQ|identity|blocked|unmanaged) dma_domain=$group_type ;;
++   *) dma_domain=other ;;
++  esac
++ fi
++fi
++echo "PCIE_DMA supplier=$dma_supplier domain=$dma_domain"
+ if [ -x /usr/libexec/pcie-bars ]; then
+  if [ -n "$ep_config" ]; then /usr/libexec/pcie-bars "${ep_config%/*}/resource"
+  else echo "PCIE_BARS bar0=unmeasured bar2=unmeasured"
+--- a/rc0_report/pcie-setup-log.c
++++ b/rc0_report/pcie-setup-log.c
+@@ -120,7 +120,9 @@
+     struct platform_node nodes[] = {
+         NODE("rc0", "/soc@0/pcie@1c00000"),
+         NODE("rpmhpd", "/soc@0/rsc@17a00000/power-controller"),
+-        NODE("qmp", "/soc@0/phy@1c06000")
++        NODE("qmp", "/soc@0/phy@1c06000"),
++        NODE("scm", "/firmware/scm"),
++        NODE("apps_smmu", "/soc@0/iommu@15000000")
+     };
+ #undef NODE
+     struct identity errors[] = {
