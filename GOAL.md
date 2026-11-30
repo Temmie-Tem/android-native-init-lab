@@ -689,7 +689,7 @@ paired guests checked late tokens, word boundaries and independent
 supplicant/PMF results. The physical runtime capability reply is unknown.
 
 Stock D0 found registered regulators under all nine required ARC wrappers. The [updated station archive](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-power-resources-exist-on-stock-and-can-the-board-report-distinguish-the-failure) distinguished two pre-probe failures over modeled USB despite the same `host_unbound` result.
-On physical mainline g0q, RPMh/PHY binding order, RC0 enumeration, DMA and interrupts,
+Stock and mainline select different [PCIe 0 power controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#how-does-stock-turn-on-the-pcie-0-power-domain). On physical mainline g0q, GDSC handoff, RPMh/PHY binding order, RC0 enumeration, DMA and interrupts,
 firmware startup, regulatory state after external CLM, AP association, traffic and power
 transitions remain open. This parallel work preserves step 5.
 [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
