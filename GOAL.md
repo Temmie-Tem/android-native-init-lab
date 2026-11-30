@@ -689,11 +689,10 @@ paired guests checked late tokens, word boundaries and independent
 supplicant/PMF results. The physical runtime capability reply is unknown.
 
 Stock D0 found registered regulators under all nine required ARC wrappers. The [updated station archive](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#which-power-resources-exist-on-stock-and-can-the-board-report-distinguish-the-failure) distinguished two pre-probe failures over modeled USB despite the same `host_unbound` result.
-The packaged Qualcomm host [enumerated a cold modeled endpoint and routed its MSI](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-a-cold-root-port-enumerate-the-endpoint-and-route-its-interrupt). The full board map delivered the message from requester 0x5981. With only the root entry, delivery moved to 0x0100. Joining the host to a functional radio with BARs and DMA is the next guest test.
+The packaged Qualcomm host [enumerated a cold endpoint and routed its MSI](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-a-cold-root-port-enumerate-the-endpoint-and-route-its-interrupt). The [same functional endpoint under that host](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-that-same-endpoint-carry-a-debian-stations-traffic) completed 64 checked UDP exchanges with a separate guest AP. The next host discriminator is enforced DMA stream translation.
 Stock and mainline select different [PCIe 0 power controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#how-does-stock-turn-on-the-pcie-0-power-domain). On physical mainline g0q, GDSC handoff, RPMh/PHY binding order, RC0 enumeration, DMA and interrupts,
 firmware startup, regulatory state after external CLM, AP association, traffic and power
-transitions remain open. This parallel work preserves step 5.
-[Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
+transitions remain open. This parallel work preserves step 5. [Wi-Fi research and same-session adversarial review](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md)
 
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
   needs it, and which kernel component should own it, are unproved. Before
