@@ -29,7 +29,8 @@ def check_report(data: bytes, ssh_exit: int, expected_boot: str | None = None) -
         raise ValueError("boot identity missing or different")
 
     starts = [i for i, line in enumerate(lines) if line.startswith(b"SAMPLE ")]
-    if len(starts) != 3 or not re.fullmatch(rb"END load_rc=\d+ registered=[01] samples=3", lines[-1]):
+    end_status = re.fullmatch(rb"END load_rc=(\d+|unrun) registered=[01] samples=3", lines[-1])
+    if len(starts) != 3 or not end_status:
         raise ValueError("incomplete sample sequence")
     prelude = lines[1:starts[0]]
     if not prelude or not prelude[0].startswith(b"BEGIN "):
@@ -40,6 +41,21 @@ def check_report(data: bytes, ssh_exit: int, expected_boot: str | None = None) -
         raise ValueError("missing GPIO observer status")
     if len(qmp) != 1 or qmp[0][4:] != lines[-1][4:-len(b" samples=3")]:
         raise ValueError("QMP start and end statuses differ")
+    gate = [line for line in lines if line.startswith(b"WLAN_GATE ")]
+    if gate:
+        if len(gate) != 1 or prelude[-2:] != [gate[0], qmp[0]]:
+            raise ValueError("unexpected WLAN gate record")
+        result = re.fullmatch(rb"WLAN_GATE insmod_rc=(0|[1-9][0-9]{0,2})", gate[0])
+        if not result or int(result[1]) > 255:
+            raise ValueError("invalid WLAN gate insertion status")
+        if (result[1] != b"0") != (end_status[1] == b"unrun"):
+            raise ValueError("QMP attempt differs from WLAN gate result")
+        if end_status[1] != b"unrun" and (
+            not re.fullmatch(rb"0|[1-9][0-9]{0,2}", end_status[1]) or int(end_status[1]) > 255
+        ):
+            raise ValueError("invalid QMP insertion status")
+    elif end_status[1] == b"unrun":
+        raise ValueError("skipped QMP insertion lacks WLAN gate result")
     for n, (start, end) in enumerate(zip(starts, [*starts[1:], len(lines) - 1])):
         if not re.fullmatch(fr"SAMPLE {n} uptime=[0-9]+(?:\.[0-9]+)?".encode(), lines[start]):
             raise ValueError("unexpected sample ordinal or uptime")

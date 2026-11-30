@@ -1,0 +1,31 @@
+diff --git a/usr/libexec/g0q-platform-start b/usr/libexec/g0q-platform-start
+--- a/usr/libexec/g0q-platform-start
++++ b/usr/libexec/g0q-platform-start
+@@ -13,7 +13,13 @@
+ arm_time=$("$b" cut -d' ' -f1 /proc/uptime)
+ "$b" insmod /usr/lib/gpio_witness.ko
+ gpio_rc=$?
+-"$b" insmod /usr/lib/phy-qcom-qmp-pcie.ko
+-load_rc=$?
++$b insmod /usr/lib/g0q_wlan_gate.ko
++gate_rc=$?
++if [ "$gate_rc" -eq 0 ]; then
++    "$b" insmod /usr/lib/phy-qcom-qmp-pcie.ko
++    load_rc=$?
++else
++    load_rc=unrun
++fi
+ report_time=$("$b" cut -d' ' -f1 /proc/uptime)
+-exec /usr/libexec/g0q-ram-observer "$gpio_rc" "$load_rc" "$arm_time" "$report_time"
++exec /usr/libexec/g0q-ram-observer "$gpio_rc" "$load_rc" "$arm_time" "$report_time" "$gate_rc"
+diff --git a/usr/libexec/g0q-ram-observer b/usr/libexec/g0q-ram-observer
+--- a/usr/libexec/g0q-ram-observer
++++ b/usr/libexec/g0q-ram-observer
+@@ -14,6 +14,7 @@
+ echo "GPIO arm_rc=$gpio_rc"
+ registered=0
+ test -d /sys/bus/platform/drivers/qcom-qmp-pcie-phy && registered=1
++echo "WLAN_GATE insmod_rc=$5"
+ echo "QMP load_rc=$load_rc registered=$registered"
+ k=0
+ while [ "$k" -lt 3 ]; do

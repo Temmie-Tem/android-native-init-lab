@@ -1,0 +1,1 @@
+obj-m += g0q_wlan_gate.o
