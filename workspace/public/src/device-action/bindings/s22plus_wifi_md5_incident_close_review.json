@@ -1,0 +1,8 @@
+{
+  "verdict": "PASS_GO",
+  "scope": "H0_SINGLE_WIFI_PREUSB_CLOSE",
+  "operation_sha256": "66ded7975931af7c2d26c4d1c7f54c45ff5ad0b8dee4d64bfe881d6f0c418197",
+  "source_sha256": "9f660360b25ff2f73cfeaba994dea635da3ed7e90ba53f72eaa1600ddf95fa29",
+  "reviewer": "independent-agent-report_review",
+  "findings": []
+}

@@ -4,8 +4,8 @@ from pathlib import Path
 import s22plus_boot_only_f1_transport as transport
 from s22plus_native_records_v3 import private_path, read, require, verify
 
-QUALIFICATION = '27a40fe23dfc9577251bde3d62c5b287e919bad12fb96b7eab876af7f50d5d39'
-AP = '972a5b75f10ba77c515625bd5b776a5bc5b218f3bc2497963071b0851080531b'
+QUALIFICATION = '68db91308dc68810cd19787d42b09b154a0ab0a55f90706535fdd76a55cc2e35'
+AP = 'e026ff34419dcb98cf36fcc4817d79b1531a514893bd90a4b816330a4a93c10b'
 
 
 def image_fields(root, receipt):
@@ -16,6 +16,14 @@ def image_fields(root, receipt):
     q = read(verify(receipt))
     require(q['ap']['sha256'] == AP and q['member']['name'] == 'boot.img.lz4',
             'Wi-Fi enumeration package changed')
+    from s22plus_wifi_odin_preflight_v1 import verify_evidence
+    private_path(root, q['odin_preflight']['path'])
+    coverage = read(verify(q['odin_preflight']))
+    require(set(coverage) == {'candidate', 'rollback'}, 'missing Odin parser coverage')
+    rollback = read(root / 'workspace/public/src/device-action/profiles/s22plus_fyg8.json')['rollback']['ap']
+    original = dict(rollback, path=str(root / rollback['path']))
+    verify_evidence(root, q['ap'], coverage['candidate'])
+    verify_evidence(root, original, coverage['rollback'])
     for item in (q['client'], q['known']):
         private_path(root, item['path'])
         verify(item)

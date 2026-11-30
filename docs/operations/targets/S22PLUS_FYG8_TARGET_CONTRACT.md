@@ -366,7 +366,9 @@ no other `CONTROL1_W` value, no second write, no PMIC, charger, PD or FSA4480
 write, and no Linux storage, reset, automatic-recovery or replay capability.
 
 The [single attended Wi-Fi PCI enumeration](../S22PLUS_MAINLINE_WIFI_ENUMERATION_V1.md)
-adopts only its exact immutable enumeration AP and named effects. Its
+adopts only the named successor AP and the same enumerated effects. The first
+AP and grant remain consumed. Both delivery files require the same-Odin
+preflight at their exact final paths. Its
 source-reviewed owner uses the foreground mainline preapproval D0, one finite
 returned operator grant, physical attendance, the timed original-A return and
 the original owner's physical fallback. Its fixed reports cannot control the

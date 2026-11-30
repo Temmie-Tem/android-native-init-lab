@@ -2730,6 +2730,44 @@ A USB/IP collector confirmed that the exact gadget lacks USB manufacturer and se
 
 At approximately **05:00 KST on December 1**, the ordinary-terminal worker completed the exact task's preapproval D0 on the S22+. Its final journal row and raw health receipt passed the freshness and task binding checks. The receipt confirmed rooted stock Android and the original partition hashes, with zero device controls and zero partition transfers. Readiness is fresh for 300 seconds and can be observed again on the same unopened task. At preparation close there was no grant or candidate dispatch. The full station build remains outside this operation.
 
+## Why did Odin reject the first physical enumeration package?
+
+On December 1 the first attended owner entered Download and launched Odin once.
+Odin rejected the candidate locally before opening a transfer. There were zero
+candidate writes, zero original-A writes and no handset PCI report. After the
+operator rebooted the phone, the 05:17 KST read-only check found a new Android
+boot, completed startup, root and the expected FYG8 identity. The boot,
+vendor_boot, dtbo and recovery hashes all matched the Android baseline. The
+original journal and candidate claim remain consumed. The incident close links
+the Odin output, manual return, health captures and timeline under the original
+task. Its terminal status is `ANDROID_CLOSED_HEALTHY` and its research result
+is `NO_PROOF_WIFI_ENUMERATION_ODIN_LOCAL_PARSE_FAILURE`.
+
+The packaging tool wrote a 41-byte trailer ending in two spaces and `AP.tar`
+plus a newline. The MD5 of the preceding archive matched that trailer. With
+the delivered name `s22plus-wifi-enumeration.tar.md5`, the MD5 printed by the
+actual Odin4 1.2.1-dc05e3ea matched the digest obtained by excluding 63 bytes
+from the end. In an isolated namespace with no USB devices, the same bytes
+passed the same binary's parser under both `AP.tar.md5` and an equal-length
+control name. Changing one archive byte under the correct name reproduced a
+checksum rejection. This identifies filename length as the cause for this
+Odin build and this archive format.
+
+The successor preserves the packaged basename `AP.tar.md5`. The candidate
+and original Android return package each passed the pinned Odin binary at
+their final delivery paths, with sealed stdout and stderr. After file
+acceptance the isolated run terminated at the deliberately absent USB node.
+The qualification also verifies the boot-only archive member and its digest.
+The successor kept the same kernel, DT, timer and enumeration workload. Only
+the authorized client key and SSH host key changed among 109 RAM filesystem
+entries. In the guest, the report exposed both matching headers, and the
+isolated OpenSSH collector retrieved early, late and repeated early reports
+with the new keys. The successor and terminal backend v81 passed independent
+review. At 05:29 KST the reviewed read-only preapproval check revalidated
+the target and original Android health. The new task was prepared with zero
+device controls, zero transfers and no grant. Physical PCI enumeration remains
+open.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

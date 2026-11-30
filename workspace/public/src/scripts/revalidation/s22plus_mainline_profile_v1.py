@@ -122,8 +122,9 @@ WIFI_MODULE = 'workspace/public/src/scripts/revalidation/s22plus_mainline_wifi_e
 WIFI_ACCESS = 'workspace/public/src/scripts/revalidation/s22plus_mainline_wifi_access_v1.py'
 WIFI_PROXY = 'workspace/public/src/scripts/host_tools/s22plus_wifi_bound_socket_v1.py'
 WIFI_REPORT = 'workspace/public/src/mainline/s22plus_wifi_h0/enumeration_report.py'
-WIFI_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_enum_v1_review.json'
-WIFI_CANDIDATE_SOURCES = (WIFI_MODULE, WIFI_ACCESS, WIFI_PROXY, WIFI_REPORT)
+WIFI_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_enum_v2_review.json'
+WIFI_ODIN = 'workspace/public/src/scripts/revalidation/s22plus_wifi_odin_preflight_v1.py'
+WIFI_CANDIDATE_SOURCES = (WIFI_MODULE, WIFI_ACCESS, WIFI_PROXY, WIFI_REPORT, WIFI_ODIN)
 WIFI_SCOPE = 'S22PLUS_ONE_ATTENDED_WIFI_ENUMERATION_V1'
 WIFI_STATUS = 'VERIFIED_WIFI_ENUMERATION_REPORTS'
 

@@ -745,6 +745,8 @@ permission to perform host-only work.
    SSH evidence and timer effects enumerated in that policy. Its original
    mainline owner's one N and one original A, new-generation Download window,
    attended physical fallback, no replay and rooted final health remain binding.
+   The first enumeration AP remains consumed after verified closure. Only the
+   named key-rotated successor with same-Odin preflight can receive a new grant.
    No radio firmware, association, media write or unattended action is admitted.
    The separately selected [UFS V13 route composition](S22PLUS_MAINLINE_UFS_ROUTE_V1.md)
    is a successor of the late-UFS capability V2 above for this exact target.

@@ -44,6 +44,9 @@ class EnumerationTests(TestCase):
         self.assertFalse(recovery.selected({'operation': 'other', 'N': candidate}))
         with self.assertRaises(ValueError):
             image.image_fields(ROOT, {'sha256': '0' * 64})
+        consumed = '27a40fe23dfc9577251bde3d62c5b287e919bad12fb96b7eab876af7f50d5d39'
+        with self.assertRaisesRegex(ValueError, 'unqualified'):
+            image.image_fields(ROOT, {'sha256': consumed})
         sources = set(tasks.source_paths(ROOT, image=candidate))
         self.assertTrue({ROOT / p for p in profile.WIFI_CANDIDATE_SOURCES} <= sources)
         with self.assertRaises(ValueError):
