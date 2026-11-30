@@ -127,6 +127,13 @@ readiness withheld the workload. The correction request on turn 64
 returned a provider quota error. The first physical discriminator remains
 the exact RC0 bridge and endpoint headers on a new mainline Wi-Fi boot.
 [Combined report image and same-session countercheck](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#integrated-report-archive-and-the-original-carbon-review).
+Archived FYG8 Android logs show 162 ordered runtime PCI suspend/resume
+cycles. In two guest comparisons, identical cleared host-visible ring
+metadata accompanied both a working connection and loss requiring a new
+firmware transfer. The additional reset criterion stays experimental.
+Debian ifupdown restored a static address on the replacement station in both
+mailbox modes when configured for hotplug. DHCP recovery remains open.
+[Stock PCI retention and recovery of the station](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#what-survives-a-stock-pci-suspend-and-when-does-a-station-need-fresh-firmware).
 On a runtime-suspended virtual PCI bridge, the header report obtained both
 IDs in three samples. In each sample Linux resumed and suspended the
 bridge between the two status snapshots. The endpoint header, link speed
