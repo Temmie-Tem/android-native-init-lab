@@ -2567,6 +2567,22 @@ The packaged Debian station ran in three host simulations. Each used a disposabl
 
 The model supplies a 20 MHz BSS and carries traffic between guests. These runs establish channel selection, authentication and data flow in the packaged station with that model. Physical mainline enumeration, RF association with the personal AP and usable link width remain open. Private run evidence is indexed in `followup/rc0-channel149/d0-verified.json` and `followup/rc0-channel149/guest-verified.json`.
 
+## What channel width did stock DHD record on 5745 MHz?
+
+A stock kernel log collected on August 5 contains one `wl_get_bss_info` row reporting **5745 MHz, 80 MHz width and 390 Mbps**. The surrounding messages put the read during link teardown, before removal of the BSS from the cache. The driver masked the SSID. This is evidence of a historical stock observation. The December 1 observation identified the selected personal network and its frequency. Its current width is still unknown.
+
+The search covered 40 distinct retained kernel captures, 22 recovery-log entries across the two July bugreports, and both dumpstate text members. Deduplication across the kernel inputs yielded 51 distinct byte streams. The stock row occurred in one stream. The two dumpstate text members contained no row in this producer's format. In the shipped FYG8 module the getter submits command 136 for BSS information, decodes the primary channel and band from the chanspec, then submits command 12 for the rate. At the format call, bits 11–13 of the BSS chanspec index a table of width strings. Entry four is `80`. The porting source labels these commands `WLC_GET_BSS_INFO` and `WLC_GET_RATE`. The width and rate have separate inputs even on this same log line.
+
+**Reproducing the geometry in Debian.** An independent hostapd guest started a VHT AP on channel 149. Its kernel accepted a primary of 5745 MHz, center of 5775 MHz and width of 80 MHz. The board guest received the HT and VHT elements recorded at AP startup. Debian's BSS cache showed VHT width 80 and center channel 155. In each trial the station's join command requested the 20 MHz primary `0xd095`. The current-channel query came later.
+
+| Station inputs in the model | Linux current-channel query | Association and traffic |
+| --- | --- | --- |
+| AP's HT/VHT and security elements, current chanspec `0xe09b` | 80 MHz, center 5775 MHz | WPA2-PSK completed, IPv4 available, 64 verified UDP exchanges. |
+| Same AP and BSS, current chanspec `0xd095` | 20 MHz, center 5745 MHz | WPA2-PSK completed, IPv4 available, 64 verified UDP exchanges. |
+| Current chanspec `0xe09b` and correct HT/VHT elements, with the previous 20 MHz AP's security element | 80 MHz, center 5775 MHz | Seven join requests. The AP received handshake message 2 and sent message 3. The peer counted zero installed keys and zero IPv4 frames. |
+
+The last case exposed a stale test input. One byte of the advertised RSN capabilities differed from the running AP (`0x80` versus `0x8c`), although both offered PSK and SAE. Using the AP's own security elements restored the first case. The conflict control also shows why a physical report should retain the source of its width reading. The station can report 20 MHz while the BSS advertises 80 MHz and UDP succeeds. Neither read measures the width of individual radio transmissions. Private source and log hashes are indexed in `followup/rc0-channel-width/stock-verified.json` and `followup/rc0-channel-width/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
