@@ -668,7 +668,7 @@ and 1,200 mV on L5 and L6. An independent L6 consumer kept that rail enabled
 after the QMP consumer released it. The stock RC0 sequence and the Gen3 ×1 mainline driver touch the same 79
 PHY offsets. Three TX/RX tuning values differ. On stock, all 13 retained
 readiness reports preceded reset release and link initialization. Twelve
-reported one additional status read and one passed on the first read.
+reported one additional status read and one passed on the first read. [Stock reads every PHY table write and takes a separate final readiness sample. The Debian module read back the three controls.](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#do-the-stock-and-debian-drivers-read-back-the-phy-configuration-writes)
 The linked GCC pipe-clock gate skips its halt check. A host scan can also
 succeed with an empty PCI root. Physical rail state, PCS readiness and
 endpoint enumeration on mainline remain unmeasured. A corrected offline

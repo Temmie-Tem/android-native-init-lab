@@ -2630,6 +2630,26 @@ The fixed reader hashes up to 8 MiB per regular file. Each matched reference is 
 
 The [fixed D0 profile](../operations/targets/S22PLUS_FYG8_GOAL_RESEARCH_V1.md) passed independent review. Private hash comparisons, source extraction records and the offline access decisions are indexed in `followup/stock-active-code/verified.json`, `references.json` and `policy-checked.json`.
 
+## Do the stock and Debian drivers read back the PHY configuration writes?
+
+Both drivers write the same 79 offsets in the PCIe PHY, but their initialization sequences make different observations. A replay of the shipped FYG8 ARM64 PCI driver used the 79 entries from the captured RC0 device tree. After every write it read the same address once. Returning the bitwise inverse of every written value on those reads still led to the same post-table delay request of 995–1,005 µs. The loop did not use the returned words to check equality.
+
+The packaged Debian station ran with a QEMU observer on the modeled PHY window. The observer recorded CPU accesses from the QMP module. The guest supplied the loaded text base so each access could be matched to an instruction in the module extracted from the qualified RAM image. An instruction trace in a successful boot and in a held-busy boot also recorded the store barrier immediately before each of the 79 writes.
+
+| Operation | Stock instruction replay | Packaged Debian driver in the guest |
+| --- | --- | --- |
+| 76 tuning entries | Each write followed by a same-address read | 76 consecutive writes from `qmp_pcie_init_registers`. No intervening PHY read from that function. |
+| Power, software-reset and start controls | Three literal writes and three reads | Each control was read, modified, written and read back. A preset bit outside the changed mask survived all three updates. The stock replay replaced it. |
+| PCS readiness | A bounded retry loop followed by a separate status read | When the busy bit was clear, one status read followed the control writes. With the bit held high, this boot sampled it 30 times. |
+
+**The stock retry count alone does not identify the outcome.** Replaying the shipped poll and its final branch with controlled status values exercised both directions. A clear first sample followed by a busy final sample recorded zero retries and took the busy branch. Ten busy samples followed by a clear final sample recorded ten retries and took the ready branch. Eleven busy samples also recorded ten retries and took the busy branch. Those ten sleeps requested 1,000–1,005 µs apiece. In the 197 distinct retained stock sequences with reset, readiness and link messages, 191 recorded one retry and six recorded zero. The examined 40 distinct kernel captures and two July dumpstates had no matching per-access `rwmmio` trace line or diagnostic naming any of the three previously identified tuning differences.
+
+With the modeled status clear, the Debian station associated, obtained IPv4 and completed 64 UDP exchanges. Holding only status bit 6 high preserved all 79 configuration writes and all three control readbacks. USB still returned sealed reports. The three early samples observed an unbound host, the station report found no managed interface and the link report recorded no association. An initial attempt to preset the control words through additional VM loader arguments left their first observed values unchanged. Replacing just those three words in the fixture's initial RAM file made the preset observable.
+
+These are observations of driver instructions and modeled memory. Physical register visibility, analog lock and link margin on the S22+ remain unmeasured. The comparison supplies no board evidence for adding readbacks or changing the three tuning values. Linux documents the distinction between ordered MMIO access and completion at a device. [Linux device I/O documentation](https://docs.kernel.org/driver-api/device-io.html) · [Earlier offset and value comparison](#rc0-phy-programming-and-the-pipe-clock)
+
+The private stock instruction replays, packaged-module traces, archive search and sealed guest reports are indexed in `followup/rc0-phy-write-observation/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.
