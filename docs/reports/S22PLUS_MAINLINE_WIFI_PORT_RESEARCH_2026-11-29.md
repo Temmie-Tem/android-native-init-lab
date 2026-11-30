@@ -3125,6 +3125,67 @@ its claim and rechecked before new effects. The first candidate measures
 buffer availability on the handset. The correction requires a separate
 evidence-based candidate review within the same approved session.
 
+## Did the physical S22+ exhaust its first IOCTL response buffers?
+
+The first slot of the December 1 attended cycle measured a firmware request
+for **1,535 data RX buffers**. The S22+ driver posted 1,023 data buffers,
+one event buffer and zero IOCTL response buffers. Both initial control posting
+paths reported reason 4, exhaustion of their shared 1,024 packet IDs. The
+host posted the MAC GET at slot 1, the device-reported submit consumer moved
+from 0 to 2, and both completion indices advanced from 0 to 1. The one
+drained item was general status (type 1). Its status payload was not sampled.
+The IOCTL completion counter stayed at zero, the 2 s wait expired, and the
+probe ended before creating a wireless interface.
+
+The high-demand virtual peer returned type 10 because its empty-response-pool
+test explicitly emits a request ACK. On the handset the measured type was 1.
+The common observation was ID exhaustion and an empty response pool. The
+host recovered four reports and the original owner returned the device to
+rooted FYG8 Android at 213.00 s. Boot, vendor_boot, dtbo and recovery hashes
+matched the reference, with one N transfer and one A transfer.
+
+The candidate for the next slot caps posted data buffers at 1,007, reserving
+17 of the 1,024 IDs for events, IOCTL responses and replacement. After
+the physical count was recovered, a fresh ARM64 guest was given that exact
+1,535-buffer demand. It posted 1,007 data, eight event and eight response
+buffers, completed the MAC GET and received a WLAN gateway reply. A separate
+100-buffer control retained all 100 data buffers and also received a reply.
+
+## Did reserving control buffers bring up Wi-Fi on the handset?
+
+Yes. In slot B of the same attended session, the S22+ again reported a
+firmware demand of 1,535 data RX buffers. The revised driver posted 1,007
+data buffers and eight buffers each for events and IOCTL responses. Both
+control posting failure fields were zero. The module and the per-trial SSH
+keys were the only changed RAM members.
+
+| Handset observation | Slot A, existing allocation | Slot B, control reserve |
+| --- | --- | --- |
+| First MAC GET slot | 1 | 16 |
+| First control type during the GET | 1 (general status) | 10 (request ACK) |
+| Completion producer / host consumer after the wait | 1 / 1 | 2 / 2 |
+| IOCTL completion count increment | 0 | 1 |
+| MAC GET result | −5 after timeout | 0 |
+| Registered wireless PHYs / network interfaces | 0 / 0 | 1 / 1 |
+| IPv4 gateway echo via wlan0 | Unrun | Reply |
+
+The four same-boot reports showed a managed interface, the cached FYG8
+firmware identity and acknowledged external CLM upload. The supplicant
+associated with the selected personal network using WPA2-PSK. The station
+obtained IPv4 and had a main-table default route on wlan0. Its channel poll
+reported 5,745 MHz primary, 80 MHz width and 5,775 MHz center. The workload
+matched the selected network and verified a reply from its IPv4 gateway over
+wlan0. This measures an on-link round trip for this boot. Throughput, Internet
+reachability and long-run availability were outside the trial.
+
+The same owner acknowledged the four reports, observed a fresh Download
+generation, transferred the original boot once and verified rooted Android
+with matching boot, vendor_boot, dtbo and recovery hashes. The ready evidence
+was recorded at grant +56.80 s and final Android health at +118.48 s. Both
+slots have sealed healthy closures. The third slot remains unclaimed and the
+session's success rule rejected it on revalidation. Private evidence is in
+`workspace/private/outputs/s22plus-wifi-cycle-{a,b}-h0-20261201-1/task-1/`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. The December 1 handset run established RC0 link and exact endpoint enumeration with the qualified board sequence. Interrupt delivery and radio firmware startup require separate observations. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

@@ -1,0 +1,24 @@
+--- a/brcmfmac/msgbuf.c
++++ b/brcmfmac/msgbuf.c
+@@ -609,7 +609,7 @@
+ 		g0q_record_startup(cmd == BRCMF_C_GET_VAR ? "mac_get" : "mac_set", 0);
+ 		drains = atomic_read(&g0q_control_drains);
+ 		marker_waits = atomic_read(&g0q_control_marker_waits);
+-		g0q_record_startup("rx_requested", msgbuf->max_rxbufpost);
++		g0q_record_startup("rx_requested", drvr->bus_if->msgbuf->max_rxbufpost);
+ 		g0q_record_startup("rx_posted", msgbuf->rxbufpost);
+ 		g0q_record_startup("event_posted", msgbuf->cur_eventbuf);
+ 		g0q_record_startup("response_posted", msgbuf->cur_ioctlrespbuf);
+@@ -2095,7 +2095,11 @@
+ 		goto fail;
+ 
+ 	msgbuf->rx_dataoffset = if_msgbuf->rx_dataoffset;
+-	msgbuf->max_rxbufpost = if_msgbuf->max_rxbufpost;
++	/* Data, event and IOCTL buffers share RX packet IDs. A completion
++	 * can replenish its control buffer before releasing the old ID. */
++	msgbuf->max_rxbufpost = min_t(u32, if_msgbuf->max_rxbufpost,
++				      NR_RX_PKTIDS - BRCMF_MSGBUF_MAX_EVENTBUF_POST -
++				      BRCMF_MSGBUF_MAX_IOCTLRESPBUF_POST - 1);
+ 
+ 	msgbuf->max_ioctlrespbuf = BRCMF_MSGBUF_MAX_IOCTLRESPBUF_POST;
+ 	msgbuf->max_eventbuf = BRCMF_MSGBUF_MAX_EVENTBUF_POST;
