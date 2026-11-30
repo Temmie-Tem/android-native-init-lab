@@ -1,12 +1,16 @@
 #!/usr/bin/dash
 set -eu
-[ "${SSH_ORIGINAL_COMMAND-}" = wifi-enumeration ] || exit 64
+case "${SSH_ORIGINAL_COMMAND-}" in
+wifi-enumeration) file=/run/wifi-enumeration.log ;;
+wifi-enumeration-late) file=/run/wifi-enumeration-late.log ;;
+*) exit 64 ;;
+esac
 b=/bin/busybox
 [ "$($b id -u)" = 1000 ] && [ "$($b id -g)" = 1000 ] || exit 77
 caps=$($b awk '/^CapEff:/{print $2}' /proc/self/status)
 [ "$caps" = 0000000000000000 ] || exit 77
-[ -r /run/wifi-enumeration.log ] || exit 75
-exec 3</run/wifi-enumeration.log
+[ -r "$file" ] || exit 75
+exec 3<"$file"
 IFS= read -r first <&3 || exit 65
 IFS= read -r boot </proc/sys/kernel/random/boot_id
 [ "$first" = "BOOT $boot" ] || exit 65

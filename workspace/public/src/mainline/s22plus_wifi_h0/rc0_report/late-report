@@ -1,0 +1,16 @@
+#!/bin/busybox sh
+set -eu
+b=/bin/busybox
+umask 077
+pending=$("$b" mktemp /run/wifi-late.pending.XXXXXX)
+trap '"$b" rm -f "$pending"' EXIT
+exec >"$pending"
+IFS= read -r boot </proc/sys/kernel/random/boot_id
+echo "BOOT $boot"
+/usr/libexec/watch-late || { status=$?; echo "WATCH_ERROR rc=$status"; }
+/usr/libexec/observe /soc@0/pcie@1c00000 0x14e4 0x4441 0x028000 qcom-pcie 0000:00:00.0 0000:01:00.0 17cb:0110
+/usr/libexec/pci-setup-log
+sum=$("$b" sha256sum "$pending")
+printf 'LATE_SHA256 %s\n' "${sum%% *}"
+"$b" chmod 0444 "$pending"
+"$b" mv "$pending" /run/wifi-enumeration-late.log
