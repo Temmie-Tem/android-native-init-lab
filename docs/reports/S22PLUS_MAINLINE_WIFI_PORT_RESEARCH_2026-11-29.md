@@ -2670,6 +2670,19 @@ All five log readers reached the end of their retained records with no leading g
 
 For a handset capture, a retained zero in the PCS counter establishes how many matching messages the reader found. A preceding supplier failure can prevent the PHY status read altogether. The CPU trace and driver-core reasons above came from separate diagnostic boots. Voltage, PHY readiness and these fault combinations on physical mainline hardware remain open. Private capture seals, trace sites, source hashes and control results are indexed in `followup/rc0-fault-reports/verified.json`.
 
+## What did the stock regulator driver report for the two RC0 supplies?
+
+At **04:08 KST on December 1**, a fixed read on the stock FYG8 S22+ resolved the RC0 consumer links to the normal PM8350 L5 and L6 device-tree children. Both identity brackets passed, the previous 02:44 selected-network observation came from the same Android boot, and the grant closed after one read. The samples were taken sequentially. The rail observation did not sample connection status. [Fixed foreground observation](../operations/targets/S22PLUS_FYG8_GOAL_RESEARCH_V1.md)
+
+| RC0 supply | Driver state | Driver voltage | Regulator core use count |
+| --- | --- | ---: | ---: |
+| PM8350 L5, `vreg-0p9` | enabled | 880,000 µV | 1 |
+| PM8350 L6, `vreg-1p8` | enabled | 1,200,000 µV | 1 |
+
+Both voltage values match the RC0 requests in the captured handset device tree. In the released FYG8 RPMh module, the VRM operations table resolves through its jump targets to getters for the enable and voltage request words. Replaying those ARM64 getters gave 880,000 and 1,200,000 for request words of 880 and 1,200. A zero voltage word returned the driver's unknown sentinel of 1. The enable getter returned 0, 1 and 1 for words of 0, 1 and 2. The regulator core exposes its aggregate use count. These readings establish the software state on stock Android. Pin voltage, current draw, settle time and the physical mainline PHY's readiness remain unmeasured.
+
+An earlier ordinary-shell read could identify the consumer links but could not read any of the 115 regulator class names. A search in 40 distinct retained kernel captures and four dumpstate text members found no tagged rail row. The new private receipt in `followup/stock-rail-observation/` binds the two rows to seven raw captures and the exact D0 review. Independent host review found that canonicalizing a dangling OF link could accept a missing device-tree node. The corrected filter requires existing directories before and after sampling and rejects the dangling-link fixtures on GNU and BusyBox.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

@@ -37,6 +37,7 @@ Safe parking and automatic recovery are not claimed by this attended lane.
 | `wifi-ipv4` | D0 | unprivileged wlan0 global IPv4 address and IPv4 unicast default-route membership in the main table and across tables |
 | `wifi-current` | D0 | unprivileged primary Wi-Fi status and private comparison with one selected SSID |
 | `wifi-code` | D0 | bounded digests of five fixed mounted Wi-Fi code and manifest files, plus the two fixed init service states |
+| `wifi-rails` | D0 | fixed root observation of RC0’s two named PM8350 regulator class devices |
 | `normal-reboot` | D1 | one selected-serial ordinary Android reboot, followed by bounded exact healthy return |
 
 All profiles bind `SM-S906N/g0q/S906NKSS7FYG8`, the operator-owned private serial
@@ -48,10 +49,12 @@ this does not authorize arbitrary procfs/sysfs/debugfs/device-file reads.
 Raw private output can contain identifiers and remains under `workspace/private`.
 
 Each Wi-Fi grant selects one Wi-Fi action and uses the same exact-target
-and boot brackets. All three actions require completed Android startup, shell UID
-2000, a free target-session lease and no pending F1 or D1 owner. The
-[Wi-Fi D0 review](../../../workspace/public/src/device-action/bindings/s22plus_goal_wifi_d0_v4_review.json)
-qualifies the three fixed reads. General actions and D1 reconciliation retain
+and boot brackets. All four require completed Android startup, a free target
+session lease and no pending F1 or D1 owner. The three ordinary shell profiles
+require UID 2000. Only `wifi-rails` uses UID 0 for the fixed sysfs observation
+below. Each invocation checks the reviewed sources and the selected grant.
+The [Wi-Fi D0 review](../../../workspace/public/src/device-action/bindings/s22plus_goal_wifi_d0_v5_review.json)
+covers those four fixed reads. General actions and D1 reconciliation retain
 their separate review.
 
 The `wifi-ipv4` action uses three fixed iproute2 dumps. Each field is
@@ -77,6 +80,17 @@ pipeline gives `unobserved`. The other two outputs classify `init.svc.wificond`
 and `init.svc.wpa_supplicant`. Only these digests and classifications cross
 ADB. Comparing to a reference strictly shorter than 8 MiB permits a whole-file
 equality check. This action observes the mounted artifacts and init properties.
+
+For `wifi-rails`, resolve at most 384 regulator class links to identify the
+two RC0 consumers. Require exactly one `vreg-0p9` link to RC0 from PM8350
+L5 and one `vreg-1p8` link from L6. The RC0 platform OF node and both normal
+regulator OF children must match the fixed FYG8 paths. Recheck the rail and
+consumer identities around each sample. At each matched class device read only
+the non-symlink attributes `state`, `microvolts` and `num_users`. Missing or
+unreadable values, or values outside the fixed grammar, yield `unobserved`.
+Ambiguous or unresolved identities stop the read. Only the two labelled rows
+cross ADB. The result describes the driver and regulator core at sample time.
+It does not measure electrical voltage or isolate an individual consumer's vote.
 
 The status-HUD profile reads only `/sys/class/power_supply/battery/`'s four
 named attributes, with bounded text prefixes and explicit unavailable markers.

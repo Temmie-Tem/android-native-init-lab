@@ -129,9 +129,11 @@ class ResearchTests(unittest.TestCase):
         self.assertTrue(result.stdout.endswith('STATUS_HUD_V1_END\n'))
 
     def open_wifi(self, action=m.WIFI_ACTION, **kwargs):
+        shutil.copyfile(ROOT / m.WIFI_RAIL_SCRIPT, self.root / m.WIFI_RAIL_SCRIPT)
         shutil.copyfile(ROOT / m.WIFI_STATUS_SCRIPT, self.root / m.WIFI_STATUS_SCRIPT)
         shutil.copyfile(ROOT / 'AGENTS.md', self.root / 'AGENTS.md')
         sources = m.source_identity(self.root)
+        sources['wifi_rail_filter'] = m.digest(self.root / m.WIFI_RAIL_SCRIPT)
         sources['wifi_status_filter'] = m.digest(self.root / m.WIFI_STATUS_SCRIPT)
         sources['root_contract'] = m.digest(self.root / 'AGENTS.md')
         m.publish(self.root / m.WIFI_REVIEW, dict(verdict='PASS_GO', sources=sources,
@@ -170,6 +172,68 @@ class ResearchTests(unittest.TestCase):
         with self.assertRaises(m.ResearchError):
             m.execute(self.root, grant, m.WIFI_ACTION, client_factory=lambda: self.client)
         self.assertTrue((grant.parent / 'closed.json').exists())
+
+    def test_rail_filter_stays_bound_to_the_single_root_action(self):
+        grant = self.open_wifi(m.WIFI_RAILS)
+        output = 'l5 state=enabled microvolts=880000 num_users=2\nl6 state=disabled microvolts=unobserved num_users=0'
+        with patch.object(self.client, '_shell', return_value=output) as shell:
+            result = m.execute(self.root, grant, m.WIFI_RAILS, client_factory=lambda: self.client)
+        shell.assert_called_once_with(TARGET['serial'], (ROOT / m.WIFI_RAIL_SCRIPT).read_text(), root=True, timeout=20)
+        self.assertEqual(m.read(Path(result['run'])/'result.json')['wifi_rails'], m.parse_wifi_rails(output))
+        for bad in (output.replace('l6 ', 'l5 '), output+'\nextra=1', output.replace('880000', 'x')):
+            with self.assertRaises(m.ResearchError):
+                m.parse_wifi_rails(bad)
+        with self.assertRaises(m.ResearchError):
+            m.open_goal(self.root, 'test', self.target, [m.WIFI_RAILS, m.WIFI_STATUS])
+        self.assertNotIn(m.WIFI_RAILS, m.GENERAL_ACTIONS)
+
+    def test_fixed_rail_paths_and_ambiguity(self):
+        tree = self.root / 'tree'
+        rc_node = tree / 'qcom,pcie@1c00000'
+        rc_node.mkdir(parents=True)
+        rc = self.root / 'rc0'
+        rc.mkdir()
+        (rc/'of_node').symlink_to(rc_node)
+        classes = self.root / 'class'
+        classes.mkdir()
+        records = []
+        for number, supply in [(5, 'vreg-0p9'), (6, 'vreg-1p8')]:
+            of = tree / f'rsc@17a00000/rpmh-regulator-ldob{number}/regulator-pm8350-l{number}'
+            of.mkdir(parents=True)
+            target = self.root / f'child{number}'
+            target.mkdir()
+            row = classes/f'regulator.{number}'
+            row.symlink_to(target)
+            (target/'of_node').symlink_to(of)
+            (target/('1c00000.qcom,pcie-'+supply)).symlink_to(rc)
+            for name, value in [('state','enabled'),('microvolts','880000'),('num_users','1')]:
+                (target/name).write_text(value+'\n')
+            records.append(target)
+        cmd = (ROOT / m.WIFI_RAIL_SCRIPT).read_text().replace('/system/bin/id -u', 'printf 0')
+        cmd = cmd.replace('/system/bin/readlink','readlink').replace('/sys/class/regulator',str(classes))
+        cmd = cmd.replace('/sys/firmware/devicetree/base/soc',str(tree))
+        cmd = cmd.replace('/sys/bus/platform/devices/1c00000.qcom,pcie',str(rc))
+        def run(payload=cmd):
+            return subprocess.run(['sh','-c',payload],capture_output=True,text=True)
+        self.assertEqual(m.parse_wifi_rails(run().stdout)['l6']['microvolts'],'880000')
+        self.assertNotEqual(run(cmd.replace('printf 0','printf 2000')).returncode,0)
+        (records[0]/'state').unlink()
+        (records[0]/'state').symlink_to(records[1]/'state')
+        (records[1]/'microvolts').write_text('private\n')
+        fields = m.parse_wifi_rails(run().stdout)
+        self.assertEqual((fields['l5']['state'], fields['l6']['microvolts']), ('unobserved','unobserved'))
+        duplicate = classes/'regulator.7'
+        duplicate.symlink_to(records[0])
+        self.assertEqual((run().returncode,run().stdout),(1,''))
+        duplicate.unlink()
+        for node in ((records[0]/'of_node').resolve(), rc_node):
+            node.rmdir()
+            result = run()
+            self.assertEqual((result.returncode, result.stdout), (1, ''))
+            node.mkdir()
+        (records[0]/'of_node').unlink()
+        (records[0]/'of_node').symlink_to(rc_node)
+        self.assertEqual((run().returncode,run().stdout),(1,''))
 
     def test_wifi_code_uses_fixed_ordinary_shell_and_structured_result(self):
         grant = self.open_wifi(m.WIFI_CODE)

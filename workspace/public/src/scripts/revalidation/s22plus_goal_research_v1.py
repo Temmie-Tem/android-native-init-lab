@@ -50,9 +50,11 @@ printf 'STATUS_HUD_V1_END\\n'"""
 WIFI_ACTION = 'wifi-ipv4'
 WIFI_STATUS = 'wifi-current'
 WIFI_CODE = 'wifi-code'
-WIFI_ACTIONS = frozenset({WIFI_ACTION, WIFI_STATUS, WIFI_CODE})
+WIFI_RAILS = 'wifi-rails'
+WIFI_ACTIONS = frozenset({WIFI_ACTION, WIFI_STATUS, WIFI_CODE, WIFI_RAILS})
+WIFI_RAIL_SCRIPT = Path(__file__).with_name('s22plus_wifi_rail_votes.sh').relative_to(ROOT)
 WIFI_STATUS_SCRIPT = Path(__file__).with_name('s22plus_wifi_current_status.sh').relative_to(ROOT)
-WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_d0_v4_review.json')
+WIFI_REVIEW = REVIEW.with_name('s22plus_goal_wifi_d0_v5_review.json')
 WIFI_FIELDS = ('global_address', 'main_default', 'any_table_default')
 # ip output remains on the phone. Only the three classifications cross ADB.
 WIFI_IPV4_READ = r"""export LC_ALL=C
@@ -179,6 +181,7 @@ def reviewed(root, actions=()):
         require(len(actions) == 1, 'Wi-Fi D0 requires one Wi-Fi action per grant')
         scope = WIFI_ACTIONS
         sources['wifi_status_filter'] = digest(root / WIFI_STATUS_SCRIPT)
+        sources['wifi_rail_filter'] = digest(root / WIFI_RAIL_SCRIPT)
         path = WIFI_REVIEW
         sources['root_contract'] = digest(root / 'AGENTS.md')
     review = read(root / path)
@@ -242,6 +245,30 @@ def close_goal(root, path):
         publish(path.parent / 'closed.json', dict(reason='operator-stop-or-goal-complete'))
     # Closing a grant never clears an uncertain device effect.
     return dict(verdict='GOAL_CLOSED')
+
+
+def parse_wifi_current(output):
+    result_rows = re.fullmatch(r'selected_name=(match|different|disconnected|unobserved)\n'
+                               r'security=(psk|sae|unobserved)\n'
+                               r'frequency_mhz=(unobserved|[1-9][0-9]{3,4})\n?', output)
+    require(result_rows and (result_rows[1] in {'match', 'different'} or
+                             result_rows[2] == 'unobserved') and
+            (result_rows[1] == 'match' or result_rows[3] == 'unobserved'),
+            'unexpected Wi-Fi status')
+    return dict(selected_name=result_rows[1], security=result_rows[2],
+                   frequency_mhz=result_rows[3])
+
+
+def parse_wifi_rails(output):
+    rows = output.removesuffix('\n').split('\n')
+    require(len(rows) == 2, 'incomplete Wi-Fi rail observation')
+    values = {}
+    for rail, row in zip(('l5', 'l6'), rows):
+        match = re.fullmatch(rail + r' state=(enabled|disabled|unobserved) '
+                             r'microvolts=([0-9]{1,9}|unobserved) num_users=([0-9]{1,9}|unobserved)', row)
+        require(match, 'unexpected Wi-Fi rail observation')
+        values[rail] = dict(zip(('state', 'microvolts', 'num_users'), match.groups()))
+    return values
 
 
 def parse_wifi_code(output):
@@ -371,23 +398,19 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
                 client._run(['-s', grant['target']['serial'], 'reboot'], 'ordinary reboot once', 10)
                 after = wait_return(client, grant['target'], profile, before['properties']['boot_id'])
             else:
-                if action == WIFI_STATUS:
-                    script = (root / WIFI_STATUS_SCRIPT).read_bytes()
+                if action in (WIFI_STATUS, WIFI_RAILS):
+                    rail = action == WIFI_RAILS
+                    script = (root / (WIFI_RAIL_SCRIPT if rail else WIFI_STATUS_SCRIPT)).read_bytes()
                     receipt = (root / WIFI_REVIEW).read_bytes()
+                    filter_key = 'wifi_rail_filter' if rail else 'wifi_status_filter'
                     require(hashlib.sha256(receipt).hexdigest() == grant['review_sha256'] and
-                            hashlib.sha256(script).hexdigest() == json.loads(receipt)['sources']['wifi_status_filter'],
-                            'Wi-Fi status filter changed')
-                    command = script.decode('ascii').replace('@SSID_SHA256@', grant['ssid_sha256'])
-                    output = client._shell(grant['target']['serial'], command, root=False, timeout=20)
-                    result_rows = re.fullmatch(r'selected_name=(match|different|disconnected|unobserved)\n'
-                                               r'security=(psk|sae|unobserved)\n'
-                                               r'frequency_mhz=(unobserved|[1-9][0-9]{3,4})\n?', output)
-                    require(result_rows and (result_rows[1] in {'match', 'different'} or
-                                             result_rows[2] == 'unobserved') and
-                            (result_rows[1] == 'match' or result_rows[3] == 'unobserved'),
-                            'unexpected Wi-Fi status')
-                    network = dict(selected_name=result_rows[1], security=result_rows[2],
-                                   frequency_mhz=result_rows[3])
+                            hashlib.sha256(script).hexdigest() == json.loads(receipt)['sources'][filter_key],
+                            'Wi-Fi observation filter changed')
+                    command = script.decode('ascii')
+                    if not rail:
+                        command = command.replace('@SSID_SHA256@', grant['ssid_sha256'])
+                    output = client._shell(grant['target']['serial'], command, root=rail, timeout=20)
+                    network = parse_wifi_rails(output) if rail else parse_wifi_current(output)
                 elif action in READS:
                     command, root_read = READS[action]
                     output = client._shell(grant['target']['serial'], command, root=root_read, timeout=20)
@@ -401,7 +424,8 @@ def execute(root, grant_path, action, *, attended=False, client_factory=None):
                           before=before, after=after, device_effect_count=int(intent), other_target_commands=0)
             if network is not None:
                 require(after['properties']['boot_completed'] == '1', 'Android startup incomplete')
-                key = {WIFI_STATUS: 'wifi_current', WIFI_ACTION: 'wifi_ipv4', WIFI_CODE: 'wifi_code'}[action]
+                key = {WIFI_STATUS: 'wifi_current', WIFI_ACTION: 'wifi_ipv4', WIFI_CODE: 'wifi_code',
+                       WIFI_RAILS: 'wifi_rails'}[action]
                 result[key] = network
             publish(run / 'result.json', result)
             if intent:
