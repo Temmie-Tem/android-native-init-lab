@@ -354,7 +354,7 @@ The physical Wi-Fi route, endpoint, Download trigger and Android return remain o
 [Board report and timed return](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-board-report-reach-usb-and-still-request-the-timed-return) ·
 [Earlier timer admission and property-order controls](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-retrieved-report-depend-on-timer-admission).
 Both FYG8 board files contain the same address. Both stock bug reports
-record random address generation. Two Linux station builds kept the board
+record random address generation. The [selected profile and AP lease checks](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#does-the-debian-profile-carry-androids-randomized-station-address) showed the Debian profile inherits its MAC policy. Three guest boots kept the modeled firmware address through authorization and DHCP. Two Linux station builds kept the board
 address when the virtual firmware returned it. Both replaced the one
 upstream-known template when the peer accepted the change. The physical
 mainline address source and station policy are unmeasured. Four Debian
