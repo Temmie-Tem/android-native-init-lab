@@ -2650,6 +2650,26 @@ These are observations of driver instructions and modeled memory. Physical regis
 
 The private stock instruction replays, packaged-module traces, archive search and sealed guest reports are indexed in `followup/rc0-phy-write-observation/verified.json`.
 
+## Can a missing regulator hide a PCIe PHY timeout in the USB report?
+
+Yes. Five ARM64 boots used the qualified station RAM, the same kernel and the same modeled board. Each routed collector selected the virtual NCM port, used pinned SSH, obtained the early and late report from one boot and re-read the identical early file. The first four boots form a two-factor test. One input changes only PCS status bit 6 in the initial PHY RAM. The other removes only the `ldob6` name from the simulated RPMh command database. A fifth boot removes `ldob5` independently.
+
+| Model input | PM8350 / QMP driver links in the late report | Retained PM8350 address error | Retained PCS timeout | PCI root and endpoint headers |
+| --- | --- | --- | --- | --- |
+| Both inputs available, PCS ready | Both present | 0 | 0 | Both observed |
+| PCS held busy | Both present | 0 | 1 | Neither observed |
+| L6 address missing | Both absent | 1, `ldob6` | 0 | Neither observed |
+| L6 address missing and PCS held busy | Both absent | 1, `ldob6` | 0 | Neither observed |
+| L5 address missing | Both absent | 1, `ldob5` | 0 | Neither observed |
+
+All five log readers reached the end of their retained records with no leading gap or overrun. All four failed cases gave the same three early `host_unbound` samples. The late report distinguished an observed PCS timeout from a PM8350 resource error and named the missing resource. The L6-only and combined cases produced the same diagnostic fields. Restoring just L6 in the combined case exposed the timeout. Clearing only the busy bit left the L6 error visible.
+
+**Where the probe stopped.** Nine separate short observer boots sampled execution sites in the packaged QMP module. With both supplies available, the module entered its probe, passed bulk regulator acquisition, registered its PHY provider and attempted the PCS status read, including in the busy case. In each missing-resource control the module had a loaded text address, but its probe-entry site was never observed through collection of the early file. One preliminary combined-case observer lost its terminal console marker after the early transfer. A fresh observer with a console-drain interval completed and was used for that comparison.
+
+**Why a supplier message alone can point at the wrong rail.** The diagnostic guest found the QMP device waiting for the firmware node ending in `ldo5` in both the L6-loss and L5-loss cases. The qualified board DT and modeled DT list the PM8350 children in the same order, beginning with L6 and ending with L5. The RPMh regulator driver returns from the bank probe on the first child initialization error. In the L6 case this occurs before the bank can publish L5. The PCIe host's `waiting_for_supplier` attribute read zero even though the driver core recorded a deferral on the existing PHY device. The attribute checks unresolved firmware-node links. The driver core also checks managed device links and can defer on an existing supplier whose driver is unready.
+
+For a handset capture, a retained zero in the PCS counter establishes how many matching messages the reader found. A preceding supplier failure can prevent the PHY status read altogether. The CPU trace and driver-core reasons above came from separate diagnostic boots. Voltage, PHY readiness and these fault combinations on physical mainline hardware remain open. Private capture seals, trace sites, source hashes and control results are indexed in `followup/rc0-fault-reports/verified.json`.
+
 ## Evidence boundary and next physical discriminator
 
 First distinguish a bound RC0 host from one that stopped during domain attachment. For an unbound host, provider binding and an RC0-attributed missing-table message can distinguish a pre-probe failure from an unknown cause. Once the host binds, the next discriminating mainline observation is **RC0 link and exact endpoint enumeration** with a qualified board power sequence, QMP supply wiring and SID translation. Keep that result distinct from interrupt delivery and firmware startup. A subsequent successful firmware exchange should report the chip, firmware build, shared revision/flags, accepted board data and CLM. A wiphy, a managed interface, association, and bidirectional IP traffic each have a separate observable result. Recovery from a stalled boot, suspend/resume, and sustained operation require their own evidence.

@@ -671,7 +671,7 @@ readiness reports preceded reset release and link initialization. Twelve
 reported one additional status read and one passed on the first read. [Stock reads every PHY table write and takes a separate final readiness sample. The Debian module read back the three controls.](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#do-the-stock-and-debian-drivers-read-back-the-phy-configuration-writes)
 The linked GCC pipe-clock gate skips its halt check. A host scan can also
 succeed with an empty PCI root. Physical rail state, PCS readiness and
-endpoint enumeration on mainline remain unmeasured. A corrected offline
+endpoint enumeration on mainline remain unmeasured. [The sealed USB report distinguished an isolated PCS timeout from a missing RPMh rail, but L6 loss masked a simultaneous busy PHY in the model.](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-a-missing-regulator-hide-a-pcie-phy-timeout-in-the-usb-report) A corrected offline
 SysV observer requires four bytes from each expected PCI header. The prior
 decoder accepted a three-byte root header in a guest. The g0q configuration
 window selected CFG0 for the immediate downstream bus in the ARM64 model.
