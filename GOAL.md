@@ -493,7 +493,7 @@ same-boot file and serves it with a fixed, unprivileged SSH command. Across
 an emulated USB NCM link, the host recovered the identical file after a
 disconnect during transfer. The service waits for its address on usb0 and
 can start after evidence collection. [Routed-host tests](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-a-routed-linux-host-collect-the-wi-fi-usb-reports) recovered both sealed reports on a selected virtual port at 12 and 480 Mb/s with isolated collector routing. The handset USB route, retrieval during
-a real mainline Wi-Fi boot, and recovery of evidence after reboot remain open.
+a real mainline Wi-Fi boot, and recovery of evidence after reboot remain open. [A routed host verified the first station and link files across a same-boot virtual USB reconnect.](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-host-verify-the-first-station-and-link-reports-after-usb-reconnects)
 The same kernel, RC0 board tree and report-service RAM archive are now linked
 in one H0 uniLoader binary. ARM64 emulation reached the first kernel instruction
 both at the staging address and after relocation. The final initrd contents
