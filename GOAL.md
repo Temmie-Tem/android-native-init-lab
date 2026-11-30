@@ -675,7 +675,11 @@ endpoint enumeration on mainline remain unmeasured. A corrected offline
 SysV observer requires four bytes from each expected PCI header. The prior
 decoder accepted a three-byte root header in a guest. The g0q configuration
 window selected CFG0 for the immediate downstream bus in the ARM64 model.
-Endpoint BAR assignment remains a separate checkpoint after identification.
+Stock RC0 exposed 62 MiB in seven log sequences. The DT declares 61 MiB.
+Both layouts carried 64 UDP round trips. At 1 MiB, live headers matched,
+the BAR files kept their lengths, and brcmfmac failed before wiphy. A sealed
+H0 report prototype distinguished allocated records from zero records.
+[BAR assignment and station startup](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-readable-endpoint-headers-coexist-with-unusable-bars).
 
 With an empty initial feature bitmap, ordinary driver queries and the real
 WCC provider produced an iw-visible wiphy on the modeled PCI endpoint.
