@@ -142,3 +142,13 @@ USB 장치 파일을 가린 환경에서 직전 실기의 물리 Download 도착
 새 boot AP의 SHA-256은 `22e203df3ac3f0f52636f5dc44bcf41d9d345ce51f5910a3916663bc4f6e2aa5`다. 후보와 원본의 단일 boot 멤버·해시를 대조하고, AP 내부의 ARM64 Image·initramfs·PID 1을 빌드 산출물과 확인했다. 이전과 같은 커널 설정, 173개 initcall 순서, 여섯 인계 DT를 확인했고 잘못된 DT 대조군은 거부됐다. 가상 busy 값과 PCI 모델 주입 경로는 배포 Image에서 제외했다. 독립 검토는 이 H0 범위에서 PASS_GO였다. 실기 명령과 승인표 발급은 0회다.
 
 [후보 빌더](../../workspace/public/src/mainline/s20plus_y2q_h0/build_ufs_busy_h0.py) · [실제 커널 변경](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/busy-report.patch) · [호스트 응답 판독기](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs_busy_wire.py) · [회귀 시험](../../tests/test_s20plus_ufs_busy_h0.py). ARM64 재현에는 `verify_ufs_link_h0.py --busy-report`를 사용한다. 패키지와 원시 송수신·QEMU 추적은 비공개 `workspace/private/analysis/s20plus-y2q-ufs-busy-h0-20261202/`에 있다. qualification.json의 SHA-256은 `d288e3f1fa36d31db59c54c153bb36cc40b70255996e5faf53ada9b023f437b5`다.
+
+## 첫 비영 레지스터 실기 입회 준비
+
+실행기는 USB2 자동 연결을 30초 기다린다. 연결을 먼저 확보하면 재연결 안내를 생략한다. 같은 Type-C 커넥터의 두 포트가 모두 비어 있을 때만 전송 후 30초 이상 35초 미만에 팝업과 소리를 한 번 내고 채팅으로 알린다. 이 경로에서는 사용자의 재연결 확인 후에만 요청한다. 어느 쪽이든 같은 USB2 ACM 세대와 PID 1 준비 배너를 확인한 뒤 새 128비트 nonce를 넣은 74바이트 요청을 한 번 보낸다.
+
+호스트에서 후보의 RAM PID 1과 실행기의 관측 자식을 연결해 busy 7건과 대조 4건을 검증했다. 단독 5건에서는 해당 이름과 전체 u32가 일치했고, 복합 2건에서는 검사 순서상 첫 비영 값만 나왔다. 모두 `sent=0`이었고 UIC 명령 기록은 비어 있었다. 이름 누락, 다른 nonce, 0 값, 잘린 응답, 중복 응답, 세대 변경은 증거로 채택되지 않았다. 자동 선택과 재연결 안내가 경합하는 두 순서도 검증했다. 데스크톱 시험에서 창의 표시, 소리 프로세스 실행, 6초 채팅 중계용 이벤트 발행을 확인했다.
+
+직전 실기의 SuperSpeed Download 도착 기록, 원본 Magisk 단일 전송 영수증과 최종 건강 기록을 대조하고 현재 원본 AP의 SHA-256을 다시 계산했다. 같은 커넥터의 USB2 경로, ACM 식별자, 세대가 달라진 Download 세션은 호스트 검증에서 배제됐다. 이번 결과에서 busy 판독 성공은 어느 레지스터에서 명령 전 정지했는지를 뜻하며, 링크 기동 완료는 별도 결과로 기록한다.
+
+독립 검토 PASS_GO 후 12월 2일 01:54:23 KST에 직전 01:32 원복과 같은 Magisk 부팅의 루트 건강을 확인해 900초 입회 승인표를 발급했다. 만료 시각은 02:09:23 KST다. 발급 시점에 후보 전송은 0회였다.

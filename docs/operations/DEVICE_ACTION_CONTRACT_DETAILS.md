@@ -276,12 +276,14 @@ permission to perform host-only work.
    format, and does not reuse or renew a closed V3 transition grant.
    For SM-G986N/y2q/G986NKSS8IYC2 only, the operator may adopt one
    attended retained-state UFS link trial with boot-only candidate AP
-   `7eb8ef7eda94c9d4dd6f63739cd15f77993ce53370d8019549f3505b53d3c35b`
+   `22e203df3ac3f0f52636f5dc44bcf41d9d345ce51f5910a3916663bc4f6e2aa5`
    and original Magisk boot-only AP
    `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
-   This successor follows the closed 01:18 KST December 2 original return.
-   The earlier candidate `1ddc26bc40e338698578625babf6ee9ddf3a3a5a23c8b59521f43d416f83a60f`
-   and its transfers remain consumed. The corrected cue and selector lock
+   This successor follows the closed 01:32 KST December 2 original return.
+   Both earlier candidates (1ddc26bc and 7eb8ef7e) and their grants remain
+   consumed. On busy, return the name and full first nonzero u32 from the
+   existing ordered IE, UTRLDBR, UTMRLDBR, UTRLRSR, UTMRLRSR reads,
+   with sent=0 and no additional hardware access. The cue and selector lock
    the same published ACM observation receipt within the outer ticket owner.
    Require the matching target section, independent review, mechanical
    activation, fresh 900-second grant, proved current original boot and

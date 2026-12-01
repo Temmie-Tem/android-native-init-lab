@@ -22,40 +22,42 @@ PREVIOUS_SHA = "6595f487f566b30ef9b6beb562251c67113c5b6054bb986a0229c1ffeca5efff
 chat = stage.load(PREVIOUS, "_s20_ufs_chat", PREVIOUS_SHA)
 nonce, base, owner, require = chat.nonce, chat.base, chat.owner, chat.require
 PROFILE = "s20plus-g986n-ufs-link-f1"
-PREFIX = "S20PLUS-G986N-UFS-REPLUG-FIX-F1-APPROVE:"
+PREFIX = "S20PLUS-G986N-UFS-BUSY-F1-APPROVE:"
 HEADING = "## S20+ attended retained-state UFS link trial\n"
 OLD_HEADING = chat.HEADING
 RUN_ROOT = chat.RUN_ROOT.with_name(PROFILE)
-LAST = RUN_ROOT/"run-1796140991612134877"
-EXP = chat.EXP.with_name("s20plus-y2q-ufs-replug-fix-h0-20261202")
+LAST = RUN_ROOT/"run-1796142323695200084"
+EXP = chat.EXP.with_name("s20plus-y2q-ufs-busy-h0-20261202")
 PAIR, STAGE = EXP/"packaged/pair.json", EXP/"candidate/stage.json"
 QUAL = EXP/"physical-preparation/qualification.json"
 H0 = EXP/"qualification.json"
-H0_SHA = "e0691d3ec37bd5737c5373ad26d0b7fd1828290d62d985a6dad79528538156ca"
+H0_SHA = "d288e3f1fa36d31db59c54c153bb36cc40b70255996e5faf53ada9b023f437b5"
 HEADER, INIT_ELF = EXP/"candidate/build-id.h", EXP/"candidate/ramfs/init"
 BOARD, INITRD = EXP/"candidate/handoff/bound-board.dtb", EXP/"candidate/handoff/bound-initrd.gz"
 TEST = READER_TEST = nonce.live.parent.ROOT/"tests/test_s20plus_g986n_ufs_link_f1.py"
-BUILD = nonce.live.SOURCE/"build_ufs_link_h0.py"
-WIRE = nonce.live.SOURCE/"ufs_link_wire.py"
-BUILD_SHA = "12849440b40b7354eb3b16e661f9c52a818d079f41a3cb2dae35d076fcbecb40"
-WIRE_SHA = "9cb3647deeafe4cd950ee0e2574e97df3248aa23bb104bf12f3e1857864fee49"
+BUILD = nonce.live.SOURCE/"build_ufs_busy_h0.py"
+LINK_WIRE = nonce.live.SOURCE/"ufs_link_wire.py"
+LINK_WIRE_SHA = "9cb3647deeafe4cd950ee0e2574e97df3248aa23bb104bf12f3e1857864fee49"
+WIRE = nonce.live.SOURCE/"ufs_busy_wire.py"
+BUILD_SHA = "318436eeba1a048870f466a34a5e1d119b5e469e6a49f2857b85b5a26f026d71"
+WIRE_SHA = "7845a9f8d4a7f765c299be890646c0d0a0e2e394a31e8f761800c599111dca99"
 # Artifact pins
-PAIR_SHA = "e70b8b9cf989011f3b60be74244501739d985095983579a04f54040360a497bd"
-STAGE_SHA = "ca93e63b03c477ed6985e1bdf99f03791cb5b1b2fe8b2f6a0a73e85c6992a49d"
-QUAL_SHA = "2fb2e9881e72eabb4c2b8742c7f92b783238202d25fc6b1f51b76e02259a75ec"
-HEADER_SHA = "8ecefcff0109486fa5afc3f2286f280865d9e3b270f8bb776f126183d6c10072"
-INIT_ELF_SHA = "91d6d713203747dba3337ebcbb001654ee3cb5713dacfa96cd35048642afaffa"
+PAIR_SHA = "1e6259778cdbc12e6505e7bafa04dec9bdfd4b45811334019475de61fd3b1040"
+STAGE_SHA = "f841acdb99521567718fa437d5612c7819d70c1a35fd5172061ef1a3e2481427"
+QUAL_SHA = "cfa2285ec43bd821d7298c873184a7984018caad81217caeffed78bb356880a2"
+HEADER_SHA = "a86103da18d39506dc6031e05269bfcd592a9ad80e4d865b3f275fa0069a9e61"
+INIT_ELF_SHA = "e4839ec111668b3835d9da9f19dd090eeecd9f00ae6057e57bcbe205e9b56273"
 BOARD_SHA = "f0beb484c5cf4bf24ddc9155a41825c191a50ba3ea1826567cabb0062b76fef3"
-INITRD_SHA = "dc4b2fdc3e0f288bc8691e4511a8335f1bccb5775918ab48d5a1744e66dcfa4f"
-READER_TEST_SHA = "246625a41de3681fefe3a375b5fef2f0eb1a8bf65013a13f9d9fa4feb248422b"
-PREDECESSOR = "1ddc26bc40e338698578625babf6ee9ddf3a3a5a23c8b59521f43d416f83a60f"
-CANDIDATE = "7eb8ef7eda94c9d4dd6f63739cd15f77993ce53370d8019549f3505b53d3c35b"
-RAW = "0c33da56975c7633fd683627bf1f68908f5b88f58f3a5cde40cb65d8518f3d7e"
+INITRD_SHA = "764b618e540b47f6cbb45e14e5e2108dda0432a1f11f8cafaecf416fdf55cff2"
+READER_TEST_SHA = "282d7b44bc5a657a0e37196a935eb83e259f181b2eafd2fa06604fbd44ea94da"
+PREDECESSOR = "7eb8ef7eda94c9d4dd6f63739cd15f77993ce53370d8019549f3505b53d3c35b"
+CANDIDATE = "22e203df3ac3f0f52636f5dc44bcf41d9d345ce51f5910a3916663bc4f6e2aa5"
+RAW = "e55faaa302e87f09fb7720f893ebdec129147a23165b5398b6eafd85326019c0"
 SOURCE_PINS = {
-    LAST/"terminal.json": "b80699f3eca209f9d74705076a282106a097fcd6428354cc1e4c519109565e6f",
-    LAST/"final-health.json": "7d4ff7ccb0e4f676fb023ce4d9a60805152d2e1b0bca0ac7668e8253a0f343b9",
-    LAST/"rollback-result.json": "ddc37175de171ab0911e75e10a317516de470d1e8f34b2b56980cd07a9e909a9",
-    LAST/"candidate-result.json": "a6c9edb8bb377270b9ee752e14aebc4f4299640ee55b370255d9a8b6e7cb0b76",
+    LAST/"terminal.json": "4363554c25f724c5f768e37ea98037aab39ca11bbd7ea2bf584eedd1f2373e31",
+    LAST/"final-health.json": "b0199e7d2ed6e91bb915fed5e7c28f9287760a9db62db9048f4e85c8f3f7c272",
+    LAST/"rollback-result.json": "72cedfb0fcb14c4294849637463cfa9cbd1a63866d3094a200c4fcbc6d2edb9a",
+    LAST/"candidate-result.json": "745769122c48487e9a8478d0a27ad111acf3939bbecf41e63beafeefa31bdfe5",
 }
 # End artifact pins
 old_bind, old_review, old_scope = chat.bind, chat.review, nonce.scope
@@ -82,8 +84,9 @@ def variant(path, digest, name, changes, **bound):
 
 @cache
 def protocol():
-    return variant(WIRE, WIRE_SHA, "_s20_link_wire", [
+    link = variant(LINK_WIRE, LINK_WIRE_SHA, "_s20_link_wire", [
         (b"from acm_nonce_h0 import build_id", b"")], build_id=nonce_protocol().build_id)
+    return variant(WIRE, WIRE_SHA, "_s20_busy_wire", [(b"import ufs_link_wire as link", b"")], link=link)
 
 
 def timely(completed, now):
@@ -222,7 +225,7 @@ def calibrated_identity():
         for name in ("terminal.json", "final-health.json", "rollback-result.json", "candidate-result.json"))
     require(terminal["binding_sha256"] == final["binding_sha256"] == rollback["binding_sha256"] == candidate["binding_sha256"]
             and terminal["version"] == final["version"] == rollback["version"] == candidate["version"] == PROFILE
-            and terminal["verdict"] == "NO_PROOF_UFS_LINK_ORIGINAL_RETURNED"
+            and terminal["verdict"] == "OBSERVED_UFS_BUSY_ORIGINAL_RETURNED"
             and terminal["experiment_pass"] is False
             and candidate["classification"] == "odin_transfer_completed" and candidate["replay_permitted"] is False
             and candidate["receipt"]["ap"]["sha256"] == PREDECESSOR != CANDIDATE
@@ -242,11 +245,11 @@ def pair():
     meta = json.loads(base.pinned(STAGE, STAGE_SHA))
     reader = nonce.live.parent.inherited().profile.reader()
     key = packaged["nonce"]
-    require(report["ap"] == CANDIDATE and report["original"] == nonce.live.parent.ORIGINAL
+    require(report["ap"] == CANDIDATE and report["predecessor"] == PREDECESSOR and report["original"] == nonce.live.parent.ORIGINAL
             and report["device_commands"] == packaged["device_commands"] == 0
             and packaged["target"] == "SM-G986N/y2q/G986NKSS8IYC2"
             and packaged["clear_frames_absent_from_both_boots"] is True
-            and meta["profile"] == "ufs-link-h0" and meta["nonce"] == key != reader.PREVIOUS_KEY
+            and meta["profile"] == "ufs-busy-h0" and meta["nonce"] == key != reader.PREVIOUS_KEY
             and meta["image"] == report["kernel"] and meta["raw"] == packaged["raw"] == RAW
             and meta["init_elf"] == report["init"] == INIT_ELF_SHA and meta["initrd"] == INITRD_SHA
             and meta["board"] == BOARD_SHA and meta["stages"] == {k:hashlib.sha256(v).hexdigest() for k,v in reader.frames(key).items()}
@@ -267,7 +270,7 @@ def scope():
     del fields["reply_bytes"]
     return dict(fields, passive_acm="one-fixed-Y2Q7-L-after-automatic-or-confirmed-replug-ready",
                 phone_end_replug="once-if-both-ports-vacant-30-to-under-35s", operator="leave cable untouched until cued",
-                uic_opcode=0x16, uic_max=1, media_commands=0, reply_format="Y2Q7 R status and registers")
+                uic_opcode=0x16, uic_max=1, media_commands=0, reply_format="Y2Q7 R with mandatory first nonzero register and u32 on busy")
 
 
 def verdict(classification, claim, rollback):
@@ -277,6 +280,8 @@ def verdict(classification, claim, rollback):
     if result["state"] != "matched":
         return "NO_PROOF_UFS_LINK_ORIGINAL_RETURNED", False
     state = result["link"]["state"]
+    if state == "busy":
+        return "PROVED_UFS_BUSY_REGISTER_ORIGINAL_RETURNED", True
     if state == "linked":
         return "PROVED_UFS_LINK_ORIGINAL_RETURNED", True
     if state == "linked-with-uic-error":
@@ -293,13 +298,13 @@ def review():
     end = common.find(last, start)
     require(start >= 0 and end > start and common.count(first) == 1
             and hashlib.sha256(common[start:end+len(last)]).hexdigest()
-            == "da8cc0a8cec8a304d9ff247043c3f9f601adcc61d760ef1423c080e98473dbff",
+            == "90aecbd632f8465e40f7a8dfe8b747283c4d15576ac18e6f1f3a064766655cd4",
             "reviewed S20+ hardware scope missing")
     section = base.view.read_file(owner.CONTRACT).decode().split(OLD_HEADING, 1)[1].split("\n## ",1)[0]
     record["inherited_target_sections"][OLD_HEADING.strip()] = hashlib.sha256(section.encode()).hexdigest()
     record["frozen"].update({str(PREVIOUS): PREVIOUS_SHA, str(WIRE): WIRE_SHA, str(BUILD): BUILD_SHA,
-                             str(QUAL): QUAL_SHA})
-    record["schema"] = "s20plus_one_attended_ufs_link_replug_fix_v1"
+                             str(LINK_WIRE): LINK_WIRE_SHA, str(QUAL): QUAL_SHA})
+    record["schema"] = "s20plus_one_attended_ufs_first_busy_v1"
     return record
 
 
@@ -322,7 +327,7 @@ def bind():
     nonce.exchange, nonce.protocol = link_exchange(), protocol
     nonce.scope, nonce.verdict = scope, verdict
     old_bind()
-    owner.ACTIVATION = RUN_ROOT/"activation-replug-fix.json"
+    owner.ACTIVATION = RUN_ROOT/"activation-first-busy.json"
     stage._configure_runtime = _configure_runtime
     stage.APPROVAL = "S20PLUS-G986N-UFS-LINK-BOUND:"
     stage.CONFIRM = "S20PLUS-G986N-UFS-LINK-ARRIVAL:"

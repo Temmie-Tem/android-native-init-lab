@@ -5579,10 +5579,10 @@ and does not change the observation deadline or the separate Download cue.
 For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 only, adopt the exact S20+ retained-state
 link specialization of common boundary 3 for the independently reviewed
 `s20plus_g986n_ufs_link_f1.py` owner. Prepare one 900-second attended ticket
-for boot AP `7eb8ef7eda94c9d4dd6f63739cd15f77993ce53370d8019549f3505b53d3c35b`
+for boot AP `22e203df3ac3f0f52636f5dc44bcf41d9d345ce51f5910a3916663bc4f6e2aa5`
 and original Magisk boot AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
 Bind the consumed December 2 UFS run's candidate and original transfers,
-terminal NO_PROOF result and verified 01:18 original boot. The prior candidate
+terminal OBSERVED_UFS_BUSY result and verified 01:32 original boot. The prior candidate
 and approval stay consumed. Use the corrected observer which serializes the
 cue and automatic selection on the published ACM intent file while the
 execution owner holds the outer ticket-directory lock. Inherit
@@ -5617,7 +5617,11 @@ Use the inherited 12-second tty and 180-second observation bounds and up to
 16384 post-request bytes. Accept only a complete build/nonce-matched Y2Q7 R
 under a continuous generation and the fixed decoder. Distinguish a clean
 link, a link completed with sampled UIC_ERROR, a sent command with failure,
-and a positively reported pre-command stop. A passive banner, unknown
+and a positively reported pre-command stop. Accept busy only with sent=0,
+the original zero report fields and the exact name and eight hexadecimal
+digits of the first nonzero register. Preserve the full u32 from that single
+read. Successful busy attribution and completed link startup have distinct
+terminal verdicts. A passive banner, unknown
 effect, incomplete reply or missing correlation gives no link proof.
 Rooted original recovery proceeds after any observation result. No replay.
 

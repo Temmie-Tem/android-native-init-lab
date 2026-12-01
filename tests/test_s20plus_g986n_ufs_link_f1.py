@@ -46,7 +46,7 @@ def child(root, pin):
     print(json.dumps(o.sample(run,prepared,intent,time.monotonic()+10)))
 
 
-def virtual_exchange(test, root, case, master, banner, serial, ticket):
+def virtual_exchange(test, root, case, master, banner, serial, ticket, busy):
     sys.path.insert(0,str(trial.nonce.live.SOURCE))
     import verify_acm_nonce_h0 as usb
     usb.EXP = trial.EXP
@@ -59,6 +59,9 @@ def virtual_exchange(test, root, case, master, banner, serial, ticket):
     if case=="uic-fault":
         names.append("lab,y2q-uic-fault")
     subprocess.run(["fdtput","-ts",dt,"/","compatible",*names],check=True)
+    if busy:
+        subprocess.run(["fdtput", "-tx", dt, "/", "lab,y2q-busy-samples",
+                        *(format(value, "x") for value in busy[1])], check=True)
     cmd=usb.vm.qemu()+["-serial","stdio","-kernel",trial.EXP/"usb-model-kernel/arch/arm64/boot/Image",
         "-dtb",dt,"-initrd",ramdisk,"-append","console=ttyAMA0 rdinit=/lab-start cpuidle.off=1",
         "-device",f"loader,file={usb.REFERENCE/'seed.ram'},addr={usb.vm.BASE-usb.vm.GUARD:#x},force-raw=on"]
@@ -89,7 +92,7 @@ def virtual_exchange(test, root, case, master, banner, serial, ticket):
             guest.wait(timeout=5)
     events=[s for s in log.read_text().splitlines() if s.startswith("ufs_")]
     one="ufs_process_uiccmd uiccmd 0x16, ucmdarg1 0x0, ucmdarg2 0x0, ucmdarg3 0x0"
-    test.assertEqual(events,[] if case=="absent" else [one])
+    test.assertEqual(events, [] if busy or case=="absent" else [one])
     return frame
 
 
@@ -169,6 +172,9 @@ class AttendedRoute(unittest.TestCase):
     def run_case(self, case):
         automatic = case.startswith("auto-")
         case = case.removeprefix("auto-")
+        sys.path.insert(0, str(trial.nonce.live.SOURCE))
+        from verify_ufs_link_h0 import BUSY_CASES
+        busy = BUSY_CASES.get(case)
         c=fixtures.ConnectorTest()
         c.setUp()
         self.addCleanup(c.doCleanups)
@@ -228,11 +234,11 @@ class AttendedRoute(unittest.TestCase):
                     while termios.tcgetattr(slave)[3]&termios.ICANON:
                         self.assertLess(time.monotonic(),end)
                         time.sleep(.005)
-                    frame=virtual_exchange(self,root,case,master,banner,serial,t)
+                    frame=virtual_exchange(self,root,case,master,banner,serial,t,busy)
                     stdout,stderr=proc.communicate(timeout=10)
                     self.assertEqual(proc.returncode,0,stderr)
         raw=json.loads(stdout)
-        expected={"link":"linked","uic-fault":"linked-with-uic-error","absent":"no-controller"}[case]
+        expected="busy" if busy else {"link":"linked","uic-fault":"linked-with-uic-error","absent":"no-controller"}[case]
         def outcome():
             return m.exchange.outcome(o,m.protocol(),run,raw)
         result=outcome()
@@ -253,13 +259,16 @@ class AttendedRoute(unittest.TestCase):
             self.assertEqual(outcome()["state"],"unproved")
             (t/"replug-intent.json").unlink()  # synthetic ticket inside the fixture only
         self.assertEqual(result["reply_bytes"],len(frame))
-        self.assertEqual(result["uic_error_during_command"],{"link":False,"uic-fault":True,"absent":None}[case])
+        if busy:
+            self.assertEqual(result["link"], dict(state="busy", sent=0, before=0, interrupt=0, code=0, after=0,
+                                                  busy_register=busy[0], busy_value=next(v for v in busy[1] if v)))
+        self.assertEqual(result["uic_error_during_command"],None if busy else {"link":False,"uic-fault":True,"absent":None}[case])
         with patch.object(m,"proof",return_value=dict(roundtrip=result)):
             token=m.stage.CURRENT_RUN.set(run)
             try:
                 label,passed=m.owner.terminal_verdict("odin_transfer_completed","NO_PROOF",True)
                 self.assertEqual(passed,case!="absent")
-                self.assertEqual(label,{"link":"PROVED_UFS_LINK_ORIGINAL_RETURNED",
+                self.assertEqual(label,"PROVED_UFS_BUSY_REGISTER_ORIGINAL_RETURNED" if busy else {"link":"PROVED_UFS_LINK_ORIGINAL_RETURNED",
                     "uic-fault":"PROVED_UFS_LINK_WITH_UIC_ERROR_ORIGINAL_RETURNED","absent":"OBSERVED_UFS_NO_CONTROLLER_ORIGINAL_RETURNED"}[case])
             finally:
                 m.stage.CURRENT_RUN.reset(token)
@@ -271,13 +280,20 @@ class AttendedRoute(unittest.TestCase):
         challenge=stored(t/"nonce-intent.json")["challenge"].encode()
         for stream in (frame[:-1],frame+frame,frame.replace(challenge,b"X"*32),frame.replace(b"Y2Q7",b"Y2Q6")):
             self.assertEqual(amended(stream),"unproved")
+        if busy:
+            common, detail = frame.rsplit(b" busy=", 1)
+            for bad in (common+b"\n", common+b" busy=BAD:00000001\n",
+                        common+b" busy="+busy[0].encode()+b":00000000\n",
+                        common.replace(b"busy 0 ", b"busy 1 ")+b" busy="+detail):
+                self.assertEqual(amended(bad), "unproved")
         self.assertEqual(amended(frame,written=73),"unproved")
         self.assertEqual(amended(frame,endpoint_after="0"*64),"unproved")
         o.ask_once(run,intent,slave,o.lookup(c.topology,serial),bytes.fromhex(raw["stream_hex"]),time.monotonic()+1)
         self.assertFalse(select.select([master],[],[],.05)[0])
 
     def test_isolated_runs(self):
-        for case in ("auto-link","link","auto-uic-fault","absent"):
+        for case in ("auto-busy-ie","busy-transfer-doorbell","auto-busy-task-doorbell","busy-transfer-run",
+                     "auto-busy-task-run","busy-multiple","auto-busy-all","auto-link","link","auto-uic-fault","absent"):
             with self.subTest(case=case):
                 subprocess.run([sys.executable,"-B",__file__,case],check=True,timeout=35)
 
