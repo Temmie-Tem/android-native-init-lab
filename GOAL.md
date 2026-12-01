@@ -33,6 +33,7 @@ identities, goals, artifacts and authority remain separate.
 RAM Debian boots on the S22+. USB SSH, Wi-Fi gateway traffic and public HTTPS
 have passed on RAM-root profiles. The single-mount handset trial ran the
 installed Debian init as PID 1 from read-only UFS and restored healthy Android.
+The [combined handset run](docs/reports/S22PLUS_INSTALLED_NETWORK_2026-12-02.md) subsequently proved the Wi-Fi gateway and an authenticated LAN SSH session on that same installed root.
 The [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md)
 summarizes the experiments, their VM comparisons, and the attended repeat cycle.
 The [ML069 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML069_MAINLINE_UFS_2026-11-29.md)
@@ -69,7 +70,7 @@ or host recovery step.
 - watchdog and stall recovery (the Gunyah watchdog ABI is studied in
   [H0](docs/reports/S22PLUS_MAINLINE_GUNYAH_WATCHDOG_ABI_H0_2026-11-05.md)
   only), and a full Debian shutdown;
-- a rescue path independent of Android, and authenticated Wi-Fi LAN access from the installed root.
+- a rescue path independent of Android, and sustained service across Wi-Fi reconnects.
 
 ## Milestone status
 
@@ -79,7 +80,7 @@ The milestones are defined in [Milestones toward the final server](#milestones-t
 | --- | --- | --- |
 | 1 | Mainline boot and access | **Done on the RAM root.** Boot, USB and recovery are claimed separately (ML021–ML028); the route write removed the replug. |
 | 2 | Power and recoverability | **Open.** Verified early Download after report receipt and the 555 s fallback support bounded trials. Watchdog is H0 only; frequency, thermal, battery and charging are untouched. |
-| 3 | Protected Debian integration | **Storage half done.** Read-only UFS, journal replay and writes confined to native_data are proven (ML066–ML069). The single-mount successor proved installed Debian PID 1 on the handset. Step 5b needs a same-boot wireless LAN witness. |
+| 3 | Protected Debian integration | **Storage half done.** Read-only UFS, journal replay and writes confined to native_data are proven (ML066–ML069). The single-mount successor proved installed Debian PID 1 on the handset. Step 5b also proved same-boot authenticated wireless LAN access to the installed root. |
 | 4 | Useful persistent runtime | **Next.** None of it is on mainline yet. |
 | 5 | Resident recovery and updates | Open. |
 | 6 | Android retirement | Open. |
@@ -104,7 +105,7 @@ The step 4 design, gate and contract text are in
 **Step 5 (selected 2026-11-29): boot the native_data Debian on mainline.**
 The operator confirmed 5a followed by 5b on December 1. [The first 5a ARM64 VM and handset census build](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_5A_H0_2026-12-01.md) establish a read-only comparison and installed PID 1 witness. The [December 2 handset census](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_CENSUS_V21_RUN_2026-12-02.md) matched all 8,175 archived boot inputs and restored original Android. It counted three changed non-boot rows and 69 unlisted names (VM 63). The [V22 path comparison](docs/reports/S22PLUS_MAINLINE_ROOT_DELTA_V22_H0_2026-12-02.md) locates the differences in VM fixtures, including a startup-directory change with identical V21 counts. The [V22 handset result](docs/reports/S22PLUS_MAINLINE_ROOT_DELTA_V22_RUN_2026-12-02.md) located the three changed rows and accounted for all six additional name fingerprints; original Android returned healthy.
 - **5a. Root switch.** On December 2 the operator selected a read-only first handoff with minimal RAM startup configuration, the installed UFS init as PID 1, and timed original-Android return. Persistent startup writes belong to a later scope. The [read-only installed PID 1 pilot](docs/reports/S22PLUS_MAINLINE_READONLY_PID1_HANDOFF_H0_2026-12-02.md) now has a qualified boot-only AP and an authenticated two-record VM return. The [single-operation physical profile](docs/operations/S22PLUS_MAINLINE_RO_PID1_V1.md) binds the reviewed AP to immediate original-A return after both reports. The [first handset handoff](docs/reports/S22PLUS_MAINLINE_READONLY_PID1_RUN_2026-12-02.md) passed the UFS census, returned EBUSY without installed-PID-1 proof, and closed healthy on original Android in 166.12 seconds. Four VM comparisons isolated a pending exclusive block claim as a timing-dependent explanation. The [single-mount successor](docs/reports/S22PLUS_MAINLINE_SINGLE_MOUNT_2026-12-02.md) subsequently proved installed PID 1 and closed healthy.
-- **5b. Access.** From another machine on the Wi-Fi LAN, authenticate over SSH and verify the session runs on the installed native_data root.
+- **5b. Access.** Completed on the handset. The workstation authenticated over the Wi-Fi LAN and verified that the session ran on the installed native_data root.
 - **5c. Stay up.** Run past the BOOTTIME ceiling. This needs a contract
   change and a recovery redesign, because recovery would then depend on
   physical Download.
@@ -136,13 +137,12 @@ authorized work can advance it without a decision or new evidence.
 Use the [attended mainline server goal](docs/operations/S22PLUS_MAINLINE_SERVER_GOAL_V1.md)
 to move from installed PID 1 to installed-root Wi-Fi and gateway traffic, then
 to authenticated LAN SSH. One finite attended grant can cover the enrolled
-stages and new qualified images within those stages. The host can develop
-the Wi-Fi and SSH observers while the PID 1 experiment is pending. After
+stages and new qualified images within those stages. After
 LAN access is proved, continue host design for 5c. A resident lifetime and
 its recovery changes require their own effect scope. The [single-mount PID 1 candidate](docs/reports/S22PLUS_MAINLINE_SINGLE_MOUNT_2026-12-02.md)
 proved installed Debian init as PID 1 on the handset at 70.504 s. The
 v94 owner recovered original Android and verified rooted health at 179.12 s.
-The single-mount AP and its one-attempt grant are consumed. The [combined network candidate](docs/reports/S22PLUS_INSTALLED_NETWORK_2026-12-02.md) tests the Wi-Fi gateway and authenticated LAN SSH against the same installed root in one boot. Its VM comparison passed. The physical network result is pending.
+The single-mount AP and its one-attempt grant are consumed. The [combined network run](docs/reports/S22PLUS_INSTALLED_NETWORK_2026-12-02.md) proved the Wi-Fi gateway and authenticated LAN SSH against the same installed root on the handset. The owner restored healthy original Android at 194.09 seconds. This goal grant is consumed.
 
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM
@@ -156,7 +156,7 @@ partition identity. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHA
 
 ## Open questions carried forward
 
-- **Wi-Fi on installed Debian.** Association, gateway traffic and public HTTPS passed on the RAM station. Wireless LAN SSH on the installed root, sustained operation and reconnection remain open. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md), [archived investigation notes](docs/archive/roadmaps/S22PLUS_WIFI_RESEARCH_GOAL_NOTES_2026-12-02.md) and [detailed Wi-Fi experiments](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md).
+- **Wi-Fi on installed Debian.** Association, gateway traffic and public HTTPS passed on the RAM station. The installed-root handset subsequently passed gateway traffic and authenticated wireless LAN SSH. Sustained operation and reconnection remain open. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md), [archived investigation notes](docs/archive/roadmaps/S22PLUS_WIFI_RESEARCH_GOAL_NOTES_2026-12-02.md) and [detailed Wi-Fi experiments](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md).
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
   needs it, and which kernel component should own it, are unproved. Before
   the route write, the first USB response depended on a physical replug
