@@ -24,7 +24,7 @@ BUSY_CASES = {
 }
 
 
-def model(busy_report=False, run_sample=False):
+def model(busy_report=False, run_sample=False, h8_window=False):
     src = OUT/"linux-6.18"
     obj = EXP/"usb-model-kernel"
     obj.mkdir(exist_ok=True)
@@ -44,10 +44,11 @@ def model(busy_report=False, run_sample=False):
     marker = "static void y2q_board_attempt(void)"
     check = '\tif (!of_machine_is_compatible("samsung,y2q"))'
     vm_backend = (SRC/"vm-pci.h").read_text()
-    if run_sample:
-        assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"run-sample.h").read_bytes()
+    if run_sample or h8_window:
+        name = "h8-window" if h8_window else "run-sample"
+        assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/(name+".h")).read_bytes()
         assert "y2q_sample_run(base, y2q_read, &y2q_report)" in text and "writel(" not in text
-        vm_backend = (SRC/"vm-run-sample.h").read_text()
+        vm_backend = (SRC/("vm-"+name+".h")).read_text()
     elif busy_report:
         from build_ufs_busy_h0 import apply_busy_report
         with tempfile.TemporaryDirectory() as tmp:
@@ -75,7 +76,7 @@ def model(busy_report=False, run_sample=False):
         "ARCH=arm64","CROSS_COMPILE=aarch64-linux-gnu-","-j14","olddefconfig","Image"],check=True)
 
 
-def run(case, out, sample_case=None):
+def run(case, out, sample_case=None, *, sample_offsets=None):
     out.mkdir(parents=True,exist_ok=False)
     usb.EXP = EXP
     rd, serial = usb.test_ramdisk(out)
@@ -158,7 +159,8 @@ def run(case, out, sample_case=None):
             (out/"acm-rx.bin").write_bytes(cap.rx)
     if sample_case:
         reads = [int(v, 16) for v in re.findall(rb"Y2Q_SAMPLE_READ ([0-9a-f]+)", cap.log)]
-        assert reads == [0x34, 0x24, 0x58, 0x78, 0x60, 0x80, 0x30, 0x20][:sample_case[2]], reads
+        offsets = sample_offsets or [0x34, 0x24, 0x58, 0x78, 0x60, 0x80, 0x30, 0x20]
+        assert reads == offsets[:sample_case[2]], reads
     events = [s for s in trace.read_text().splitlines() if s.startswith("ufs_")]
     command = "ufs_process_uiccmd uiccmd 0x16, ucmdarg1 0x0, ucmdarg2 0x0, ucmdarg3 0x0"
     assert events == ([command] if case in ("link","uic-fault") else []), events

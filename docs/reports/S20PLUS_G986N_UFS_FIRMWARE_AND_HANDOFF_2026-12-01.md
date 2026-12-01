@@ -240,3 +240,20 @@ IYC2 `ufs_qcom_hce_enable_notify`는 로컬 TX lane 0의 속성 `0x41`(인자 `0
 **H0 결과.** 기존 AP에서 추출한 RAM PID 1과 시험 전용 ARM64 커널을 사용해 가상 USB2 ACM에서 15건을 검증했다. 수동 관측 5건에서 모의 레지스터 쓰기는 0건이었다. 숨겨진 FSM·기어·레인이 다른 두 입력은 동일한 수동 표본을 냈다. 별도 모의 mailbox에서 로컬 GET 7회(TX0 FSM, PA_PWRMODE, TXGEAR, RXGEAR, ACTIVETXDATALANES, ACTIVERXDATALANES, TX0 FSM)를 사용한 경우 비대칭 TX/RX 값과 앞뒤 FSM 차이를 보존했다. 매번 이전 완료 비트 ACK와 0 확인 뒤 새 완료와 성공 결과를 요구했다. AHIT 활성, 기존 오류, ACK 뒤 남은 완료, 새 완료 시간 초과, 실패 결과, 새 오류 및 외부 RUN 변경에서는 중단했다. 성공 모델은 RUN을 쓰지 않았지만 UIC 인자·명령 쓰기와 IS ACK를 사용했다. 이 경로는 실물 무변화 조건을 검증하지 못해 선택한 실기 설계에서 제외했다. 인터럽트 ACK 없이 기존 `0x400`을 재사용해 속성값을 인정하는 경로도 없다.
 
 QEMU 10.2.1 기본 UFS 컨트롤러에 로컬 GET을 별도로 한 번 보냈을 때 IS=`0x400`, 결과 코드=1, RUN=1이었다. 따라서 기본 모델에서는 해당 GET 데이터가 유효하지 않다. 세 성공 사례는 값을 명시적으로 넣은 가상 mailbox의 결과다. 전체 시험에서 매체 명령과 실기 명령은 0회였다. 새 실기 AP나 입회 승인표는 발급하지 않았다. 독립 H0 검토 PASS_GO. 비공개 자료는 `workspace/private/analysis/s20plus-y2q-ufs-link-state-h0-20261202/`, qualification SHA-256은 `41b328e0d490ed379e491dd2213a41a50271eb055f0ab34c3abc7ad0a8d70f91`이다. [시험 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_link_state_h0.py) · [가상 mailbox](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/vm-local-mib.h) · [QEMU UFS 명령 처리](https://github.com/qemu/qemu/blob/v10.2.1/hw/ufs/ufs.c)
+
+## Hibern8 이중 표본 후보의 호스트 검증
+
+새 S20+ boot AP의 SHA-256은 `f09ca9b1ab024babcf924ed8e1f1f58c589d08279d63146375164c3dd890b712`이다. 직전 실기와 같은 DT, 커널 설정, initcall 순서, 전원·클록 준비를 사용한다. HCE=1, IE=0과 두 도어벨=0을 확인한다. 첫 UTRLRSR 판독값이 정확히 1이면 그 값을 첫 표본에 보관하고 HCS, IS, AHIT를 차례로 한 번 읽는다. 100ms 대기 후 UTRLRSR, HCS, IS, AHIT를 한 번씩 다시 읽는다. 선행 조건이 충족되지 않으면 정지 사유를 반환한다. 이 경로의 UFSHCI 쓰기, UIC 명령, 인터럽트 ACK와 매체 읽기·쓰기는 모두 0회다. [커널 판독 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/h8-window.h)
+
+새 빌드의 RAM PID 1은 같은 USB2 ACM에서 74바이트 요청의 nonce를 받아 두 표본을 한 응답에 담는다. 온전한 응답은 150바이트이며 각 레지스터는 32비트 원시값으로 보존된다. 호스트는 빌드와 nonce를 확인한 뒤, RUN이 계속 1로 관측되고 첫 IS에서 켜져 있던 비트가 둘째 IS에서 사라지지 않은 경우에만 `둘째 IS & ~첫 IS`의 진입(0x40)·이탈(0x20)을 판독한다. 비교가 끊기면 두 원본 표본을 반환하고 진입·이탈 판정은 각각 미정으로 남긴다. [호스트 판독기](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs_h8_window_wire.py)
+
+| 첫 IS → 둘째 IS (가상 입력) | 새로 표시된 Hibern8 이벤트 |
+| --- | --- |
+| 0x400 → 0x440 / 0x400 → 0x420 | 각각 진입만 / 이탈만 |
+| 0x400 → 0x460 | 진입과 이탈 모두. 발생 순서는 미측정 |
+| 0x440 → 0x440 / 0x440 → 0x460 | 각각 새 표시 없음 / 이탈만 |
+| 0x400 → 0x040 또는 둘째 RUN=0 | 비교 불가. 원시값 보존 |
+
+배포 AP에서 꺼낸 ARM64 RAM PID 1과 동일 판독 코드로 가상 480 Mbit/s ACM 18건을 검증했다. 완전한 창 9건에서 첫 AHIT 판독과 둘째 RUN 판독 사이 가상 커널 경과 시간은 102.980–103.455ms였다. 배포 커널은 100–101ms 범위로 대기를 요청하며 실제 간격은 스케줄링에 따라 늘어날 수 있다. ACM 응답에는 두 표본이 들어있고 실측 경과 시간은 가상 커널에서만 별도로 기록했다. 나머지 9건은 정지 또는 잘못된 빌드로 완전한 창이 없었다. 전체 사례에서 UIC·매체 명령 추적은 0건이었다. 재요청에 대한 중복 응답은 없었다. 호스트에서는 진입·이탈 두 비트의 전후 16개 조합과 절단·중복·다른 nonce도 검사했다. 새 표시가 없어도 사이에 실제 전이가 없었다거나 현재 Active/Hibern8라고 확정할 수 없다. [가상 검증](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_h8_window_h0.py) · [판독 회귀 시험](../../tests/test_s20plus_ufs_h8_window_h0.py)
+
+후보와 원본 AP의 단일 boot 멤버·해시, 패키지 내부 Image·initramfs·PID 1을 대조했다. 인계 DT 6개는 이전 후보와 일치했고 손상된 DT는 거부됐다. 독립 H0 검토 PASS_GO. 실기 명령·승인표 발급은 0회다. 비공개 산출물은 `workspace/private/analysis/s20plus-y2q-ufs-h8-window-h0-20261202/`에 있으며 `qualification.json` SHA-256은 `0e80ad2873a048f30931e6d8075da4f23a952288c596ae04b41edd738ca9519b`이다.
