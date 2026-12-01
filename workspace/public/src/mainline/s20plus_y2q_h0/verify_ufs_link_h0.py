@@ -24,7 +24,7 @@ BUSY_CASES = {
 }
 
 
-def model(busy_report=False):
+def model(busy_report=False, run_sample=False):
     src = OUT/"linux-6.18"
     obj = EXP/"usb-model-kernel"
     obj.mkdir(exist_ok=True)
@@ -44,7 +44,11 @@ def model(busy_report=False):
     marker = "static void y2q_board_attempt(void)"
     check = '\tif (!of_machine_is_compatible("samsung,y2q"))'
     vm_backend = (SRC/"vm-pci.h").read_text()
-    if busy_report:
+    if run_sample:
+        assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"run-sample.h").read_bytes()
+        assert "y2q_sample_run(base, y2q_read, &y2q_report)" in text and "writel(" not in text
+        vm_backend = (SRC/"vm-run-sample.h").read_text()
+    elif busy_report:
         from build_ufs_busy_h0 import apply_busy_report
         with tempfile.TemporaryDirectory() as tmp:
             kernel = Path(tmp)/"kernel"
@@ -71,7 +75,7 @@ def model(busy_report=False):
         "ARCH=arm64","CROSS_COMPILE=aarch64-linux-gnu-","-j14","olddefconfig","Image"],check=True)
 
 
-def run(case, out):
+def run(case, out, sample_case=None):
     out.mkdir(parents=True,exist_ok=False)
     usb.EXP = EXP
     rd, serial = usb.test_ramdisk(out)
@@ -96,10 +100,13 @@ def run(case, out):
     if busy:
         subprocess.run(["fdtput", "-tx", dt, "/", "lab,y2q-busy-samples",
                         *(format(value, "x") for value in busy[1])], check=True)
+    if sample_case and sample_case[0] is not None:
+        subprocess.run(["fdtput", "-tx", dt, "/", "lab,y2q-run-samples",
+                        *(format(value, "x") for value in sample_case[0])], check=True)
     cmd = usb.vm.qemu()+["-serial","stdio","-kernel",EXP/"usb-model-kernel/arch/arm64/boot/Image",
         "-dtb",dt,"-initrd",rd,"-append","console=ttyAMA0 rdinit=/lab-start cpuidle.off=1",
         "-device",f"loader,file={usb.REFERENCE/'seed.ram'},addr={usb.vm.BASE-usb.vm.GUARD:#x},force-raw=on"]
-    if busy or case in ("link","wrong-build","uic-fault"):
+    if sample_case or busy or case in ("link","wrong-build","uic-fault"):
         cmd += ["-device","ufs,id=y2qufs,addr=02.0,serial=y2q-h0"]
     trace_events = ["ufs_process_uiccmd","ufs_process_db","ufs_process_req","ufs_exec_scsi_cmd",
                     "ufs_exec_query_cmd","ufs_exec_nop_cmd"]
@@ -127,7 +134,9 @@ def run(case, out):
                 cap.wait(lambda:re.search(frame,cap.rx) is not None,8)
                 reply, = re.findall(frame,cap.rx)
                 state = wire.response(reply,serial,nonce)
-                if busy:
+                if sample_case:
+                    assert state == sample_case[1], state
+                elif busy:
                     assert state == dict(state="busy", sent=0, before=0, interrupt=0, code=0, after=0,
                                          busy_register=busy[0], busy_value=next(v for v in busy[1] if v)), state
                 else:
@@ -147,6 +156,9 @@ def run(case, out):
             guest.wait(timeout=5)
             (out/"console.log").write_bytes(cap.log)
             (out/"acm-rx.bin").write_bytes(cap.rx)
+    if sample_case:
+        reads = [int(v, 16) for v in re.findall(rb"Y2Q_SAMPLE_READ ([0-9a-f]+)", cap.log)]
+        assert reads == [0x34, 0x24, 0x58, 0x78, 0x60, 0x80, 0x30, 0x20][:sample_case[2]], reads
     events = [s for s in trace.read_text().splitlines() if s.startswith("ufs_")]
     command = "ufs_process_uiccmd uiccmd 0x16, ucmdarg1 0x0, ucmdarg2 0x0, ucmdarg3 0x0"
     assert events == ([command] if case in ("link","uic-fault") else []), events

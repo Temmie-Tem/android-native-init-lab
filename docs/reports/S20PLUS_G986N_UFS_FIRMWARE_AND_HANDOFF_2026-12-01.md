@@ -167,3 +167,25 @@ USB 장치 파일을 가린 환경에서 직전 실기의 물리 Download 도착
 | 02:01:25 / 02:01:33 | 같은 기기·포트의 새 IYC2 부팅에서 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing 확인 후 실행 종료. |
 
 최종 판정은 `PROVED_UFS_BUSY_REGISTER_ORIGINAL_RETURNED`였다. 실행기는 ACM 준비 데이터에서도 GPIO 24 반환과 첫 flush 대기 완료·바깥 반환을 확인했다. 원복 로그는 `no_record`였다. 후보 소비와 가드 해제를 확인했다. 실행기 커밋은 `5fca6ecc02`, 비공개 기록은 `workspace/private/runs/s20plus-g986n-ufs-link-f1/run-1796144062275843826/`와 대응 티켓이며 종료 기록 SHA-256 접두사는 `6d03ef5415e5`다.
+
+## 전송 목록 RUN 인계와 기존 링크 상태의 읽기 전용 관측
+
+**IYC2 XBL에서 전송 요청 목록을 시작하는 경로를 확인했다.** 순정 `UFSDxe.efi`의 컨트롤러 0 주소 선택 함수(RVA `0x15e24`)가 반환한 베이스를 초기화 함수가 저장한다. 초기화의 공통 후반부는 전송·태스크 목록의 베이스 레지스터 네 개를 설정하고 HCS의 Device Present(bit 0)를 기다린다. 보조 호출 세 번이 성공하면 RVA `0x101d4`에서 `UTRLRSR`에 32비트 `1`을 쓰고 반환 경로로 간다. 이 구간에는 `UTMRLRSR` 쓰기가 없다. 별도의 전송 경로(RVA `0xf994`)는 `UTRLRSR`를 다시 읽고 0이면 오류 경로로 간다. 순정 Android 종료 시 HCE를 내릴 수 있어도 Download를 거치는 동안 부트 펌웨어가 RUN을 다시 세울 수 있다.
+
+동일 EFI 바이트의 해당 구간을 합성 MMIO에서 재생했다. HCS=`0x10f`와 보조 호출 성공을 입력하면 마지막 쓰기는 UFSHCI 오프셋 `0x60`에 `1`이었다. HCS=`0x8`로 Device Present를 지우거나 세 호출 중 하나씩 실패시키면 RUN 쓰기가 없었다. 메모리 할당 결과와 보조 호출의 반환값을 제공한 부분 재생이다. 직전 실기의 `UTRLRSR=1`과 양립하는 설정 경로가 확인됐다. 그 부팅의 실제 작성자, 마지막 쓰기 시각, 이후 단계에서 값을 물려받거나 다시 설정한 과정은 미확인이다.
+
+**S22+ 실측의 시점이 해석을 가른다.** ML054의 인계 표본은 HCE=1, HCS=`0x10f`, IS=`0x400`이었다. 이후 S22+는 그 완료 비트를 승인·해제하고 별도 준비 뒤 명령을 냈다. 명령 직전 HCS=`0x8`, 발행 후 IS=`0x404`, 명령 결과=0, 이후 HCS=`0xf`까지 이어져 해당 명령의 링크 완료를 판정할 수 있었다. ML047의 `0x4`도 명령을 보낸 뒤의 오류 표본이다. S20+의 모델에서는 ML054의 **인계 당시 HCS·IS 두 값만** 가져왔다. 두 목록의 RUN 값은 합성 입력이다. [ML054 실기](S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md) · [ML047 실기](S22PLUS_MAINLINE_ML047_RUN_2026-11-11.md)
+
+| S20+에서 새 nonce로 읽을 필드 | 판독할 수 있는 범위 |
+| --- | --- |
+| UTMRLRSR (0x80) | 태스크 관리 목록의 RUN bit 0과 전체 32비트 값. 미처리 요청 수나 I/O 진행 여부는 미측정이다. |
+| HCS (0x30) | 읽은 순간의 Device Present, 전송·태스크 목록 준비, UIC 명령 준비, 호스트·장치 오류 표시와 전원 모드 변경 상태 코드. Device Present가 0이면 그 표본에서 컨트롤러가 존재를 표시하지 않았다는 의미다. |
+| IS (0x20) | 읽을 때 남은 UIC 명령 완료, 링크 시작·손실, Hibern8 진입·이탈, UIC 오류 등 인터럽트 비트. ACK를 하지 않으므로 사건 순서·시각·원인과 현재 Active/Hibern8 여부는 미확인이다. |
+
+세 레지스터는 순차로 읽는다. 예컨대 HCS=`0x10f`, IS=`0x400`은 장치 존재와 준비 비트 3개, 남은 UIC 완료 표시를 함께 설명한다. 새 링크 기동의 성공, 기어·레인 수, 매체 사용 가능 여부를 판정할 수는 없다. HCS=`0x8`, IS=0이면 해당 HCS 판독에서 UIC 명령 준비만 켜져 있었고 뒤따른 IS 판독은 0이었다. [Linux v6.18 UFSHCI 정의](https://github.com/torvalds/linux/blob/v6.18/include/ufs/ufshci.h)
+
+**후보와 검증.** 새 AP의 SHA-256은 `5861e37b5f6e63f62bec52d455ca315a7ed8a6c2e8d6ce5d6fa4d7ad0242c367`이다. 기존 DT, initcall 순서, 고정 전원·클록 준비를 유지했다. HCE=1이고 IE·전송 도어벨·태스크 도어벨이 차례로 0일 때 UTRLRSR를 읽는다. 정확히 1이면 UTMRLRSR → HCS → IS를 각 1회 읽어 같은 빌드·nonce 응답에 담는다. 어느 조건에서든 `sent=0`이며 UIC 명령, RUN 변경, 인터럽트 해제, SCSI·블록 장치 접근 경로가 없다. 기존 실기 실행기는 이전 후보에 묶여 있다. [후보의 실제 읽기 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/run-sample.h) · [ACM 판독기](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs_run_sample_wire.py)
+
+AP에서 꺼낸 RAM PID 1을 가상 480 Mbit/s ACM에 연결해 13건을 검증했다. 5개 전체 표본에서 0과 상위 비트를 포함한 u32가 일치했다. 다른 RUN 값·선행 조건·컨트롤러 부재 및 다른 빌드 대조군에서는 정지 위치와 표본 부재를 확인했다. 모든 사례에서 UIC·매체 명령 추적은 0건이었다. 실제 배포 Image에는 합성 읽기 경로가 없고, 6개 인계 DT 결과가 직전 후보와 일치했다. 독립 H0 검토는 PASS_GO였다. 실기 명령은 0회이며 S20+ 자체의 세 새 레지스터 값은 미측정이다. [가상 시험](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_run_sample_h0.py)
+
+펌웨어 부분 재생, AP 대조, VM 송수신과 추적은 비공개 `workspace/private/analysis/s20plus-y2q-ufs-run-sample-h0-20261202/`에 보존했다. `qualification.json` SHA-256은 `0ce0b36d8ab7823bc114e2063c58bb462be0902977a98074715ece28265615fb`다.
