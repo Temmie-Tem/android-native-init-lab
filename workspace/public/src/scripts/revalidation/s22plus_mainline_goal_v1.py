@@ -1,0 +1,338 @@
+"""Bounded attended FYG8 server goal. No device transport or autonomous launcher."""
+import argparse
+from dataclasses import dataclass
+from pathlib import Path
+import re
+from typing import Callable
+
+from s22plus_mainline_profile_v1 import GOAL_TOPICS as TOPICS, goal_topic as topic_of, goal_review
+
+from s22plus_native_records_v3 import (Journal, canonical, clock, host_boot, pin,
+                                       private_path, publish, read, require, sync_dir, verify)
+
+SCHEMA = 's22plus-attended-mainline-server-goal-v1'
+POLICY = 'docs/operations/S22PLUS_MAINLINE_SERVER_GOAL_V1.md'
+SELECTOR = 'workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_current.json'
+BASELINE = 'workspace/private/outputs/s22plus-ro-pid1-h0-20261202-1/task-1/closed.json'
+BASELINE_HASH = 'ff65aff61adda9aa100a78e6e6bfe4e5a1bc311e65a9208e60457be14c641406'
+CHAIN = 'workspace/private/runs/s22plus-mainline-server-goal-v1'
+NS = 1_000_000_000
+SECONDS = 1800
+
+
+@dataclass(frozen=True)
+class Adapter:
+    # The validator checks the immutable image, the admitted effects/changes
+    # and membership in the exact reviewed capability, including at the effect.
+    policy_path: str
+    sources: tuple[str, ...]
+    bind_image: Callable
+    validate: Callable
+    # The classifier rederives this child's same-boot functional proof and
+    # authorized original return from raw bytes. Unknown results must raise.
+    classify: Callable
+
+
+# Add an entry only when its actual candidate, observer and recovery have
+# passed independent execution review. Historical exact APs do not opt in.
+ADAPTERS: dict[str, Adapter] = {}
+
+
+def enrolled(topic):
+    require(topic in TOPICS and topic in ADAPTERS, 'no reviewed physical topic adapter')
+    return ADAPTERS[topic]
+
+
+def next_topic(completed):
+    require(type(completed) is int and 0 <= completed <= len(TOPICS), 'invalid goal progress')
+    return TOPICS[completed] if completed < len(TOPICS) else None
+
+
+def advance(completed, topic, verdict):
+    require(topic == next_topic(completed) and topic is not None, 'unproved goal prerequisite')
+    require(verdict in ('proved', 'expected-negative'), 'unresolved device outcome')
+    return completed + int(verdict == 'proved')
+
+
+def checked_closure(root, receipt):
+    path = private_path(root, receipt['path'])
+    require(path.name == 'closed.json' and path.parent.name == 'task-1' and
+            path.parent.parent.parent == root/'workspace/private/outputs', 'foreign closure directory')
+    closed = read(verify(receipt))
+    task_pin = pin(path.parent/'task.json')
+    task = read(verify(task_pin))
+    op = path.parent/'operation-0001'
+    require(closed['task'] == task_pin and closed['operation'] == pin(op/'operation.json') and
+            closed['current_android_terminal'] == pin(op/'terminal.json'), 'closure/task/owner mismatch')
+    terminal = read(op/'terminal.json')
+    operation = read(op/'operation.json')
+    require(operation['task'] == task_pin and operation['grant'] == closed['grant'] == terminal['grant']
+            and operation['N'] == task['N'] and operation['A'] == task['A']
+            and closed['terminal_state'] == terminal['terminal_state'] == 'ANDROID_CLOSED_HEALTHY'
+            and terminal['research_closed'] is True and closed['original_N_transfers_total'] == 1
+            and closed['original_A_transfers_total'] == 1 and closed['scientific_status'] == terminal['mainline']['status']
+            and terminal['mainline']['original_a_return_proved'] is True, 'previous child or original A unproved')
+    require((op/'journal').is_dir(), 'previous journal missing')
+    rows = Journal(op/'journal').rows()
+    require(len(rows) == closed['journal_rows'] and
+            pin(op/'journal'/f'{len(rows)-1:04d}.json') == closed['journal_tail']
+            and not any(row['event'] == 'stopped' for row in rows), 'previous journal is unresolved')
+    from s22plus_native_target_io_v3 import health_projection
+    final = read(verify(terminal['terminal_result']))
+    health = read(verify(final['health']))
+    require(Path(terminal['terminal_result']['path']).parent == op and
+            Path(final['health']['path']).is_relative_to(op) and health['rooted_android_health'] is True
+            and health_projection(health['captures'], task['target'], task['A']) == health,
+            'final health does not belong to this owner')
+    return task, operation, terminal
+
+
+def baseline(root):
+    receipt = pin(root/BASELINE)
+    require(receipt['sha256'] == BASELINE_HASH, 'read-only PID 1 baseline changed')
+    return receipt
+
+
+def edge_path(root, previous):
+    require(re.fullmatch('[0-9a-f]{64}',previous['sha256']), 'invalid predecessor digest')
+    return private_path(root,root/CHAIN/previous['sha256'],exists=False)
+
+
+def tip(root):
+    previous=baseline(root)
+    visited=set()
+    while edge_path(root,previous).exists():
+        require(previous['sha256'] not in visited,'cyclic goal chain')
+        visited.add(previous['sha256'])
+        edge=read(edge_path(root,previous))
+        require(edge['previous']==previous,'goal chain edge mismatch')
+        child=private_path(root,edge['task']['path'])
+        require(pin(child)==edge['task'],'goal child changed')
+        closed=child.parent/'closed.json'
+        require(closed.is_file(),'reserved goal child has no healthy closure; continue host work only')
+        previous=pin(closed)
+    return previous
+
+
+def progress(root, previous):
+    """Follow exact predecessor links across sessions. A renewal buys time,
+    never a fresh milestone or a reusable AP."""
+    first = baseline(root)
+    chain = []
+    seen = set()
+    while previous != first:
+        require(previous['sha256'] not in seen, 'cyclic predecessor chain')
+        seen.add(previous['sha256'])
+        task, op, terminal = checked_closure(root, previous)
+        topic = topic_of(task['N'])
+        require(topic in ADAPTERS, 'previous topic lacks a reviewed decoder')
+        grant = read(verify(op['grant']))
+        claim = read(verify(grant['goal_claim']))
+        require(claim['task'] == op['task'] and claim['topic'] == topic and
+                read(edge_path(root,claim['previous']))==claim, 'claim/child chain mismatch')
+        child = Path(previous['path']).parent.parent
+        link = read(child/'connector-preparation.json')
+        require(link['task'] == op['task'] and link['preceding_closed'] == claim['previous'],
+                'predecessor differs from the execution owner')
+        chain.append((topic, ADAPTERS[topic].classify(root, op, terminal)))
+        previous = claim['previous']
+    checked_closure(root, first)
+    done = 0
+    for topic, outcome in reversed(chain):
+        done = advance(done, topic, outcome)
+    return done
+
+
+def boundary(root, topics):
+    return dict(policy=pin(root/POLICY), bridge=pin(root/SELECTOR),
+                controller=pin(root/'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py'),
+                reviews={topic:pin(root/goal_review(topic)) for topic in topics})
+
+
+def expected_approval(parent, receipt):
+    return (f"APPROVE S22PLUS MAINLINE GOAL V1 {receipt['sha256']} "
+            f"{parent['attempts']}operations {parent['seconds']}s attended")
+
+
+def location(root, path):
+    path = private_path(root,path,exists=False)
+    require(path.parent == root/'workspace/private/outputs' and
+            re.fullmatch(r's22plus-server-goal-[0-9]{8}-[0-9]+',path.name), 'wrong goal directory')
+    return path
+
+
+def prepare(root, directory, previous, topics, attempts, seconds):
+    root = Path(root).resolve(strict=True)
+    directory = location(root,directory)
+    require(previous==tip(root),'stale goal predecessor')
+    done = progress(root,previous)
+    require(topics and tuple(topics)==TOPICS[done:done+len(topics)] and all(t in ADAPTERS for t in topics),
+            'selected topic capability is not enrolled')
+    require(type(attempts) is int and 0 < attempts and type(seconds) is int and SECONDS < seconds,
+            'positive finite count and full recovery window required')
+    task, _, _ = checked_closure(root,previous)
+    now = clock()
+    parent = dict(schema=SCHEMA, topics=list(topics), boundary=boundary(root,topics), target=task['target'],
+                  lane=task['lane'], A=task['A'], first=previous, host_boot=host_boot(), created=now,
+                  expires=now+seconds*NS, seconds=seconds, attempts=attempts)
+    directory.mkdir(mode=0o700)
+    receipt=publish(directory/'goal.json',parent)
+    return dict(goal=receipt,approval=expected_approval(parent,receipt),grants_device_authority=False)
+
+
+def authorized(root, receipt):
+    file = verify(receipt)
+    directory = location(root,file.parent)
+    require(file == directory/'goal.json','invalid parent filename')
+    parent = read(file)
+    ts = parent['topics']
+    require(parent['schema']==SCHEMA and type(ts) is list and ts and ts[0] in TOPICS and
+            tuple(ts)==TOPICS[TOPICS.index(ts[0]):TOPICS.index(ts[0])+len(ts)] and
+            all(t in ADAPTERS for t in ts) and parent['boundary']==boundary(root,ts),
+            'parent capabilities or execution boundary changed')
+    require(type(parent['attempts']) is int and parent['attempts']>0 and type(parent['seconds']) is int
+            and parent['seconds'] > SECONDS and parent['expires']==parent['created']+parent['seconds']*NS
+            and host_boot()==parent['host_boot'] and parent['created'] <= clock() < parent['expires']
+            and not (directory/'withdrawn.json').exists(),'goal exhausted, expired or withdrawn')
+    approval=read(directory/'operator-approval.json')
+    statement=expected_approval(parent,receipt)
+    require(approval==dict(goal=receipt,actual_user_text=statement,attended=True),'actual attended parent approval required')
+    return parent, directory, statement
+
+
+def claim_path(base, index):
+    require(type(index) is int and index >= 0,'invalid goal ordinal')
+    return base/f'claim-{index:06d}.json'
+
+
+def select(root, receipt, index, task_pin, previous):
+    parent, base, statement = authorized(root,receipt)
+    path=claim_path(base,index)
+    require(index < parent['attempts'] and not path.exists() and clock()+SECONDS*NS<=parent['expires'],
+            'goal slot unavailable or insufficient recovery time')
+    expected=parent['first']
+    if index:
+        prior=read(claim_path(base,index-1))
+        require(prior['ordinal']==index-1 and prior['goal']==receipt,'prior goal ordinal mismatch')
+        expected=pin(Path(prior['task']['path']).parent/'closed.json')
+    require(previous==expected==tip(root),'wrong predecessor for goal ordinal or current device chain')
+    prior_task, _, _ = checked_closure(root,previous)
+    task_path=private_path(root,task_pin['path'])
+    task=read(verify(task_pin))
+    require(task_path.name=='task.json' and task_path.parent.name=='task-1' and
+            task_path.parent.parent.parent==root/'workspace/private/outputs','wrong child directory')
+    topic=topic_of(task['N'])
+    require(topic in parent['topics'] and topic==next_topic(progress(root,previous)) and
+            task['A']==prior_task['A']==parent['A'] and task['target']==prior_task['target']==parent['target']
+            and task['lane']==prior_task['lane']==parent['lane'] and task['review']==parent['boundary']['reviews'][topic]
+            and task['seconds']==SECONDS and task['operation_budget']==1 and task['recovery_mode']=='attended',
+            'topic, capability, target or recovery differs')
+    ADAPTERS[topic].validate(root,task)
+    return dict(goal=receipt,ordinal=index,task=task_pin,previous=previous,topic=topic,actual_user_text=statement)
+
+
+def bind_child(root, receipt, index, directory):
+    """Materialize the existing parent's actual statement for the ordinary connector."""
+    from s22plus_mainline_terminal_v1 import bundle
+    bound = bundle(root, directory, current=False, approval=False)
+    admission = select(root, receipt, index, bound['task'], bound['preceding_closed'])
+    statement = admission['actual_user_text']
+    record = dict(task=bound['task'], entry=bound['entry'], preceding_closed=bound['preceding_closed'],
+                  selected_returned_approval=statement, actual_user_text=statement,
+                  attended=True, goal=receipt, step=index)
+    path = directory/'operator-approval.json'
+    if path.exists():
+        require(read(path) == record, 'child already bound to a different approval')
+        return pin(path)
+    return publish(path, record)
+
+
+def reserve(root, receipt, index, task_pin, previous):
+    import consumed_candidate_registry_v1 as registry
+    with registry.target_session_lease(root):
+        registry.require_no_f1_owner(root)
+        claim=select(root,receipt,index,task_pin,previous)
+        parent,base,_=authorized(root,receipt)
+        now=clock()
+        require(now+SECONDS*NS<=parent['expires'],'insufficient original recovery window')
+        record=dict(claim,claimed_ns=now)
+        chain=root/CHAIN
+        chain.mkdir(mode=0o700,exist_ok=True)
+        sync_dir(chain.parent)
+        # One global successor per predecessor, even across overlapping parent
+        # grants. A crash between these publications leaves a visible pending
+        # edge and prevents a different branch or another launch.
+        publish(edge_path(root,previous),record)
+        return publish(claim_path(base,index),record)
+
+
+def guard(root, task_pin, grant):
+    cp=grant['goal_claim']
+    claim=read(verify(cp))
+    parent,base,statement=authorized(root,claim['goal'])
+    task=read(verify(task_pin))
+    topic=topic_of(task['N'])
+    require(read(edge_path(root,claim['previous']))==claim,'goal reservation lost its device-chain edge')
+    enrolled(topic).validate(root,task)
+    require(task['A']==parent['A'] and task['target']==parent['target'] and task['lane']==parent['lane']
+            and task['review']==parent['boundary']['reviews'].get(topic), 'effect target or capability differs')
+    require(Path(cp['path'])==claim_path(base,claim['ordinal']) and claim['ordinal']<parent['attempts']
+            and topic in parent['topics'] and topic==claim['topic'] and claim['task']==task_pin==grant['task']
+            and grant['returned_approval']==grant['operator_statement']==claim['actual_user_text']==statement
+            and parent['host_boot']==grant['host_boot'] and
+            parent['created']<=claim['claimed_ns']<=grant['opened_ns'] and grant['deadline_ns']<=parent['expires'],
+            'child differs from its actual attended parent reservation')
+    require(clock()<min(grant['deadline_ns'],parent['expires']) and not (base/'withdrawn.json').exists(),
+            'goal expired or was withdrawn during validation')
+
+
+def research_status(root, closed=None):
+    # Diagnostic output only. Admission always reconstructs the actual chain.
+    try:
+        previous = pin(closed.resolve()) if closed else tip(root)
+        done = progress(root, previous)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return dict(next_topic=None, physical_hold=str(error), device_actions=0,
+                    host_work='Check the journal and compare retained USB and VM reports.')
+    topic = next_topic(done)
+    host_work = {
+        'installed-pid1': 'Verify a single read-only mount and installed PID 1 in the VM.',
+        'installed-wifi': 'Bind the station and gateway evidence to the installed-root boot.',
+        'installed-lan-ssh': 'Bind authenticated LAN SSH and installed root to the same boot.',
+        None: 'Assess resident runtime and recovery on the host for the next server milestone.',
+    }
+    return dict(completed=TOPICS[:done], next_topic=topic, physical_adapter_enrolled=topic in ADAPTERS,
+                host_work=host_work[topic], device_actions=0)
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root',type=Path,default=Path(__file__).resolve().parents[5])
+    sub=parser.add_subparsers(dest='command',required=True)
+    status=sub.add_parser('next-topic')
+    status.add_argument('--closed',type=Path)
+    bind=sub.add_parser('bind-child')
+    bind.add_argument('goal',type=Path)
+    bind.add_argument('step',type=int)
+    bind.add_argument('directory',type=Path)
+    prep=sub.add_parser('prepare')
+    prep.add_argument('directory',type=Path)
+    prep.add_argument('--closed',type=Path,required=True)
+    prep.add_argument('--topics',nargs='+',required=True,choices=TOPICS)
+    prep.add_argument('--attempts',type=int,required=True)
+    prep.add_argument('--seconds',type=int,required=True)
+    args=parser.parse_args()
+    root=args.root.resolve(strict=True)
+    if args.command=='next-topic':
+        result=research_status(root,args.closed)
+    elif args.command=='bind-child':
+        import sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'host_tools'))
+        result=bind_child(root,pin(args.goal.resolve()),args.step,private_path(root,args.directory))
+    else:
+        result=prepare(root,args.directory,pin(args.closed.resolve()),args.topics,args.attempts,args.seconds)
+    print(canonical(result).decode(),end='')
+
+
+if __name__=='__main__':
+    main()

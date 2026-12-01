@@ -480,6 +480,11 @@ adopts the separate common exception for the single `dc6587a2…` AP. Its
 4,276-byte kernel report and 216-byte installed-root report select immediate
 same-connection original-A return after verification. The 555-second fallback,
 continuous attendance, fresh exact grant and final Android health apply.
+For future installed-root integration, adopt the [attended mainline server goal](../S22PLUS_MAINLINE_SERVER_GOAL_V1.md)
+as the parent scope for moving between installed PID 1, Wi-Fi and LAN SSH
+within one returned finite grant. A reviewed topic adapter must enroll before
+its first device effect. The prior exact-image profiles keep their own grants.
+Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant
 adds the exact packaged OpenSSH daemon/split executables and one noninteractive

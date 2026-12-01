@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`b129b934ec98c3c463acc89780a518ac7e9cf01ee5aae9204a67f8a4cc834cec`.
+`ee79735d6460c6709ecc198410a5d265be6be3bf95b915915690e23b1761a35d`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -196,6 +196,14 @@ clause and missing condition; do not invent a generic screen-confirmation gate.
 The default does not waive boundary 1, activate dormant runners, renew budgets,
 transfer authority between targets, consume a new effect after uncertainty, or
 turn a possible rollback into an authorized and demonstrated recovery route.
+
+Within an operator-selected research goal, continue across topic boundaries.
+Use a verified milestone to select the next unmet objective; use a healthy
+negative to choose a changed comparison or independent in-scope work. An
+ordinary topic transition is not a new permission request. Device effects
+follow their actual scope and finite owner. The S22+ attended mainline
+goal delegation in the incorporated details permits a cross-topic parent
+for expressly enrolled successors; historical grants remain consumed.
 
 ## Review Rules
 

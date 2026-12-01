@@ -133,21 +133,24 @@ journal and use only the original owner's authorized recovery. Stop the
 research on operator request, completion of the selected goal, or when no
 authorized work can advance it without a decision or new evidence.
 
-For the next read-only PID 1 trials, design a finite attended series before
-requesting another hardware approval. One operator approval should cover new
-candidate hashes within the reviewed single-mount design, including declared
-diagnostic changes and claim-release timing comparisons. Keep the FYG8 target,
-read-only storage effects, original Android rollback and return protocol fixed.
-Qualify each candidate and check the previous healthy closure in the runner.
-This is a design objective. The current PID 1 runner admits only its consumed
-single-operation image.
+Use the [attended mainline server goal](docs/operations/S22PLUS_MAINLINE_SERVER_GOAL_V1.md)
+to move from installed PID 1 to installed-root Wi-Fi and gateway traffic, then
+to authenticated LAN SSH. One finite attended grant can cover the enrolled
+stages and new qualified images within those stages. The host can develop
+the Wi-Fi and SSH observers while the PID 1 experiment is pending. After
+LAN access is proved, continue host design for 5c. A resident lifetime and
+its recovery changes require their own effect scope. The first integrated
+handset adapter is still to be qualified.
 
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM
 already proves the checked mount can become the PID 1 root with a modeled
-device receipt. The next design question is how the physical kernel supplies
-the verified native_data identity while leaving the only ext4 mount and its
-tree check to RAM userspace. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md).
+device receipt. The kernel already checks the pinned GPT, partition geometry, first-block
+digest and disk read-only state at `STEP_SUPER`, before its private ext4 mount.
+Its current device-number receipt, however, requires the later filesystem census.
+For the successor, bind that pre-mount identity to RAM and attest the tree on
+the one mounted root before exec. The existing VM receipt alone does not
+qualify that kernel producer. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md).
 
 ## Open questions carried forward
 

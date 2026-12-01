@@ -172,6 +172,9 @@ class Session:
 
     def control_grant_current(self, *, recovery):
         live_grant(self.grant, recovery=recovery)
+        if not recovery and 'goal_claim' in self.grant:
+            from s22plus_mainline_goal_v1 import guard
+            guard(self.root,self.request['task'],self.grant)
         if not recovery and 'station_series_claim' in self.grant:
             from s22plus_mainline_series_v1 import guard_station_grant
             guard_station_grant(self.root, self.request['task'], self.grant)

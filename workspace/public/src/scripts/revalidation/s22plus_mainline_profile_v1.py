@@ -158,6 +158,22 @@ RO_PID1_PREDECESSOR = ROOT/'workspace/private/outputs/s22plus-root-paths-h0-2026
 RO_PID1_PREDECESSOR_SHA = 'd41dc8eb5ab3581f429fb7feea6b1f7a8f0df03cfd4b9a0f2c7787047ea201de'
 
 
+GOAL_TOPICS = ('installed-pid1', 'installed-wifi', 'installed-lan-ssh')
+
+
+def goal_topic(image):
+    for topic in GOAL_TOPICS:
+        if image.get('schema') == f's22plus-mainline-goal-{topic}-v1':
+            return topic
+    return None
+
+
+def goal_review(topic):
+    if topic not in GOAL_TOPICS:
+        raise ValueError('unknown mainline goal topic')
+    return 'workspace/public/src/device-action/bindings/s22plus_mainline_goal_'+topic.replace('-','_')+'_v1_review.json'
+
+
 def ro_pid1(image):
     return image.get('schema') == RO_PID1_SCHEMA
 
@@ -203,6 +219,13 @@ def observation_wire(manifest):
 
 
 def image_binding(image,*,artifact_bytes=False):
+    topic=goal_topic(image)
+    if topic is not None:
+        try:
+            from s22plus_mainline_goal_v1 import enrolled
+            return enrolled(topic).bind_image(image,artifact_bytes=artifact_bytes)
+        except (ImportError, SyntaxError) as error:
+            raise ValueError("installed-root topic validator unavailable") from error
     if ro_pid1(image):
         try:
             from s22plus_mainline_ro_pid1_v1 import binding

@@ -2566,6 +2566,19 @@ This is attended execution. It does not establish automatic recovery or grant
 conditional unattended F1. Permanent device/evidence boundaries are unchanged;
 A90 and S20+ receive no activation through another target's adoption.
 
+### S22+ cross-topic attended mainline goal
+
+For FYG8 Android-origin mainline only, the [attended server goal](S22PLUS_MAINLINE_SERVER_GOAL_V1.md)
+specializes the candidate-set, three-attempt and two-hour defaults for a parent
+with explicit finite operation and time budgets and separately enrolled topic
+capabilities. A change of topic inside that frozen envelope is ordinary
+progress. Topic success advances to an eligible successor after the original
+owner's validated healthy closure. Future qualified candidates use the same
+parent within its permitted effects and changes. No clock, reservation or
+consumed image is reset. Actual device effects require target adoption of the
+child capability, its reviewed runner and the returned finite parent grant.
+Historical single-operation and series grants retain their original rules.
+
 ## Conditional Autonomous F1
 
 This revision defines a delegation; it activates no target or session.

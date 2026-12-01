@@ -466,9 +466,14 @@ def approval_text(task, receipt):
 def validate_grant(task, grant, path):
     mainline=task.get('N',{}).get('profile') in ('mainline-ram-v1','loader-android-v1')
     station_fields = set()
+    from s22plus_mainline_profile_v1 import goal_topic
+    goal_child=mainline and goal_topic(task['N']) is not None
+    require(('goal_claim' in grant)==goal_child, 'goal child needs its original reservation')
+    if goal_child:
+        station_fields.add('goal_claim')
     if 'station_series_claim' in grant:
         from s22plus_mainline_profile_v1 import station_board
-        require(mainline and station_board(task['N']), 'station reservation on another task type')
+        require(mainline and not goal_child and station_board(task['N']), 'station reservation on another task type')
         station_fields.add('station_series_claim')
     require(set(grant)==(station_fields|{'schema','task','directory','host_boot','opened_ns','deadline_ns','operation_budget',
         'recovery_mode','operator_statement','returned_approval'}|({'preapproval'} if mainline else set())) and grant['schema']==SCHEMA,
@@ -480,9 +485,16 @@ def validate_grant(task, grant, path):
         and type(grant['operation_budget']) is int and grant['operation_budget']==task['operation_budget']
         and grant['recovery_mode']==task['recovery_mode'],
         'grant changed the original time, capacity or recovery scope')
-    require(grant['returned_approval']==approval_text(task,grant['task'])
-        and type(grant['operator_statement']) is str and 0<len(grant['operator_statement'].strip())<=4096,
-        'grant has no exact returned operator statement')
+    if goal_child:
+        # Frozen original authority only. A withdrawal or expired parent may
+        # stop new effects, but cannot strand an already-consumed child.
+        claim=read(verify(grant['goal_claim']))
+        require(claim['task']==grant['task'] and claim['actual_user_text']==grant['returned_approval']
+                ==grant['operator_statement'], 'goal grant/child statement mismatch')
+    else:
+        require(grant['returned_approval']==approval_text(task,grant['task'])
+            and type(grant['operator_statement']) is str and 0<len(grant['operator_statement'].strip())<=4096,
+            'grant has no exact returned operator statement')
     if mainline:
         from s22plus_mainline_task_v1 import validate_readiness
         ready=validate_readiness(task,grant['preapproval'],grant['task'],fresh=False)

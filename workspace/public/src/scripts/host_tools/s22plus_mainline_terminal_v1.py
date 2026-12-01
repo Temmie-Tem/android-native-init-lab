@@ -57,15 +57,28 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
     if approval:
         approved=pin(base/'operator-approval.json');value=read(verify(approved))
         keys={'task','entry','preceding_closed','selected_returned_approval','actual_user_text','attended'}
-        require(set(value) in (keys,keys|{'series','step'}) and
+        goal_child=mainline.profile.goal_topic(task['N']) is not None
+        require(('goal' in value)==goal_child and set(value) in (keys,keys|{'series','step'},keys|{'goal','step'}) and
             value['task']==task_pin and value['entry']==entry_pin and value['preceding_closed']==previous_pin and
-            value['selected_returned_approval']==proposal['approval'] and value['attended'] is True and
+            (goal_child or value['selected_returned_approval']==proposal['approval']) and value['attended'] is True and
             type(value['actual_user_text']) is str and 0<len(value['actual_user_text'].strip())<=4096,
             'actual finite attended mainline approval is absent or differs')
         if mainline.profile.ro_pid1(task['N']):
             require('series' not in value and value['actual_user_text'].strip()==proposal['approval'],
                     'exact returned single-operation PID1 approval required')
-        if 'series' in value:
+        if goal_child:
+            if recovery or (directory/'grant.json').exists():
+                grant=read(directory/'grant.json')
+                claim=read(verify(grant['goal_claim']))
+                require(claim['task']==task_pin and claim['goal']==value['goal'] and claim['ordinal']==value['step']
+                        and claim['previous']==previous_pin, 'recovery belongs to a different goal child')
+                statement=claim['actual_user_text']
+            else:
+                import s22plus_mainline_goal_v1 as goal
+                statement=goal.select(root,value['goal'],value['step'],task_pin,previous_pin)['actual_user_text']
+            require(value['actual_user_text']==value['selected_returned_approval']==statement,
+                    'actual returned goal approval differs')
+        elif 'series' in value:
             # One returned series approval covers this exact task as its named step.
             import s22plus_mainline_series_v1 as series
             _,_,returned=series.bind_step(root,value['series'],value['step'],kind='mainline',task=task,
@@ -75,7 +88,8 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
             # A series approval never stands in for a single-run approval.
             require(not mainline.profile.station_board(task['N']),
                     'MAC station candidates need their attended series approval')
-            require('MAINLINE SERIES' not in value['actual_user_text'].upper(),
+            require('MAINLINE GOAL' not in value['actual_user_text'].upper() and
+                    'MAINLINE SERIES' not in value['actual_user_text'].upper(),
                 'a series approval is not a single-run mainline approval')
     return dict(base=base,directory=directory,task=task_pin,task_value=task,entry=entry_pin,
         entry_args=['start',str(directory/'task.json')],review=declaration_pin,approval=approved,
@@ -101,7 +115,12 @@ def start(root,task_path):
     approved=read(verify(bound['approval']))
     publish(base/'mainline-entry-intent.json',dict(dispatch=pin(base/DISPATCH/'intent.json'),
         task=bound['task'],entry=bound['entry'],approval=bound['approval']))
-    if 'series' in approved:
+    goal_claim=None
+    if 'goal' in approved:
+        import s22plus_mainline_goal_v1 as goal
+        goal_claim=goal.reserve(root,approved['goal'],approved['step'],bound['task'],bound['preceding_closed'])
+        claimed=None
+    elif 'series' in approved:
         # The step is consumed before its grant opens and never released: no grant
         # exists outside a claim, and a failed grant leaves a claimed step unrun.
         import s22plus_mainline_series_v1 as series
@@ -110,7 +129,7 @@ def start(root,task_path):
     else:
         claimed=None
     grant=mainline.open_grant(root,task_path,returned_approval=approved['selected_returned_approval'],
-        operator_statement=approved['actual_user_text'],series_claim=claimed)
+        operator_statement=approved['actual_user_text'],series_claim=claimed,goal_claim=goal_claim)
     publish(base/'opened-grant.json',dict(grant=grant,approval=bound['approval'],terminal_entry_point=bound['entry']))
     directory=prepare_operation(root,Path(grant['path']),operation=bound['operation'],
         adapter=Adapter(root,task_path.parent))

@@ -3,7 +3,8 @@ import copy
 import json
 from pathlib import Path
 import tempfile
-import time
+import threading
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -47,15 +48,24 @@ class TerminalTests(unittest.TestCase):
         self.controller=backend.Controller(self.root,bridge_check=lambda root:{'fixture':'bridge'})
         patch=mock.patch.object(mainline,'validate_task');patch.start();self.addCleanup(patch.stop)
         patch=mock.patch.object(backend.registry,'require_no_f1_owner');patch.start();self.addCleanup(patch.stop)
+        self.fixture_threads = []
+
+        def fixture_thread(**kwargs):
+            worker = threading.Thread(**kwargs)
+            self.fixture_threads.append(worker)
+            return worker
+
+        threads = mock.patch.object(backend, 'threading', SimpleNamespace(Thread=fixture_thread, Lock=threading.Lock))
+        threads.start()
+        self.addCleanup(threads.stop)
         self.addCleanup(self.settle)
 
     def settle(self):
-        deadline=time.monotonic()+3
-        while time.monotonic()<deadline:
-            pending=[p for p in self.base.rglob('spawned.json') if not (p.parent/'result.json').exists()]
-            if not pending:return
-            time.sleep(.01)
-        self.fail('fixture result owner did not settle')
+        # Publication makes result.json visible before the writer verifies its
+        # receipt. Wait for the writer before simulating a loss or deleting tmp.
+        for worker in self.fixture_threads:
+            worker.join(timeout=3)
+            self.assertFalse(worker.is_alive(), 'fixture result owner did not settle')
 
     def approve(self):
         bound=self.controller.bundle(str(self.base))

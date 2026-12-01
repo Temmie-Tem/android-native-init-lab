@@ -254,7 +254,7 @@ def selected_profile(image):
 
 
 def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=None,storage=None,write=None,handover=None,
-                 native_mount=None,census=None):
+                 native_mount=None,census=None,recovery=False):
     root=Path(root)
     paths=['workspace/public/src/scripts/revalidation/'+name+'.py' for name in MODULES]
     paths+=['workspace/public/src/scripts/analysis/s22plus_fyg8_p319_max77705_irq_dt_audit.py','AGENTS.md',tasks.DETAILS,tasks.TARGET_CONTRACT,profile.POLICY,tasks.PROFILE,
@@ -326,6 +326,11 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         require(selected is profile, 'UDC observation requires the mainline RAM profile')
         declaration = profile.UDC_TIMER_DECLARATION if profile.timed_udc(image) else profile.UDC_DECLARATION
         paths.extend([declaration, 'workspace/public/src/mainline/s22plus_udc_observation_h0/decode.py'])
+    if not recovery and image is not None and profile.goal_topic(image) is not None:
+        from s22plus_mainline_goal_v1 import POLICY, enrolled
+        adapter=enrolled(profile.goal_topic(image))
+        paths += [POLICY, adapter.policy_path, *adapter.sources,
+                  'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.ro_pid1(image):
         paths += list(RO_PID1_CANDIDATE_SOURCES)
         require(selected is profile and not ordinary_cue,'exact PID1 owner selection')
@@ -428,7 +433,10 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
     if udc:
         review = profile.UDC_TIMER_REVIEW if profile.timed_udc(image) else profile.UDC_REVIEW
     scope = selected.REVIEW_SCOPE
-    if image is not None and profile.ro_pid1(image):
+    if image is not None and profile.goal_topic(image) is not None:
+        topic=profile.goal_topic(image)
+        review,scope=profile.goal_review(topic),'S22PLUS_MAINLINE_GOAL_'+topic.upper().replace('-','_')
+    elif image is not None and profile.ro_pid1(image):
         review,scope=profile.RO_PID1_REVIEW,profile.RO_PID1_SCOPE
     elif image is not None and profile.scm_board(image):
         review, scope = (profile.SCM_CUE_REVIEW, profile.SCM_CUE_SCOPE) if ordinary_cue else (
@@ -456,9 +464,19 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         value['schema']==selected.REVIEW_SCHEMA and value['verdict']=='PASS_GO' and
         value['scope']==scope and value['findings']==[] and
         type(value['reviewer']) is str and value['reviewer'].strip(),'mainline independent review is not PASS_GO')
-    expected=[str(path.relative_to(root)) for path in source_paths(root,selected,image=image,ordinary_cue=ordinary_cue)]
-    require([r['path'] for r in value['sources']]==expected,'mainline review source closure differs')
+    goal_recovery=recovery and image is not None and profile.goal_topic(image) is not None
+    if not recovery and image is not None and profile.goal_topic(image) is not None:
+        controller='workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py'
+        require([r for r in value['sources'] if r['path']==controller]==
+                [dict(pin(root/controller),path=controller)], 'goal controller differs from reviewed child')
+    expected=[str(path.relative_to(root)) for path in source_paths(root,selected,image=image,ordinary_cue=ordinary_cue,
+                                                                  recovery=goal_recovery)]
+    reviewed=[r['path'] for r in value['sources']]
+    require(set(expected)<=set(reviewed) if goal_recovery else reviewed==expected,'mainline review source closure differs')
     for row in value['sources']:
+        if goal_recovery and row['path'] not in expected:
+            continue
+
         # Loader comparison recovery neither rebuilds nor requalifies N. Keep
         # only its actually imported owner/observer/transport/authority closure
         # mandatory after a stop; candidate build/checker files are not A inputs.
@@ -532,6 +550,13 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
             Path(selected.POLICY).name.encode() in read_bytes(root/tasks.TARGET_CONTRACT) and
             b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/selected.POLICY),
             'mainline target adoption or common detail pin differs')
+        if not recovery and profile.goal_topic(task['N']) is not None:
+            from s22plus_mainline_goal_v1 import POLICY, enrolled
+            target_text=read_bytes(root/tasks.TARGET_CONTRACT)
+            for policy in (POLICY,enrolled(profile.goal_topic(task['N'])).policy_path):
+                require(Path(policy).name.encode() in details and Path(policy).name.encode() in target_text
+                        and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
+                        'goal parent or child lacks target/common adoption')
         if not recovery and profile.scm_board(task['N']):
             require(Path(profile.SCM_POLICY).name.encode() in read_bytes(root/tasks.TARGET_CONTRACT) and
                     b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/profile.SCM_POLICY),
@@ -576,6 +601,9 @@ def validate_operation(adapter,request,*,recovery=False):
     expected=dict(schema=SCHEMA,operation=selected.OPERATION,reentry=False,hud=False,grant=request['grant'],
         task=grant['task'],N=task['N'],E=None,A=task['A'],admission=None,prior_terminal=None,usb_reconnect=False)
     require(request==expected,'mainline operation differs from its original finite task')
+    if not recovery and not completed and 'goal_claim' in grant:
+        from s22plus_mainline_goal_v1 import guard
+        guard(adapter.root,request['task'],grant)
     if profile.station_board(task['N']) and not recovery and not completed:
         from s22plus_mainline_series_v1 import guard_station_grant
         guard_station_grant(adapter.root, request['task'], grant)
@@ -660,11 +688,18 @@ def validate_readiness(task,receipt,task_receipt,*,fresh):
     return value
 
 
-def open_grant(root,task_path,*,returned_approval,operator_statement,series_claim=None):
+def open_grant(root,task_path,*,returned_approval,operator_statement,series_claim=None,goal_claim=None):
     root=Path(root).resolve(strict=True);task_path=private_path(root,task_path)
     receipt=pin(task_path);task=read(task_path);validate_task(root,task,live=True)
-    require(returned_approval==tasks.approval_text(task,receipt) and type(operator_statement) is str and
-        0<len(operator_statement.strip())<=4096,'actual returned operator task grant is required')
+    goal_child=profile.goal_topic(task['N']) is not None
+    require((goal_claim is not None)==goal_child and not (goal_child and series_claim is not None),
+            'wrong approval mode for mainline child')
+    if goal_child:
+        require(returned_approval==operator_statement,'returned goal statement differs')
+    else:
+        require(returned_approval==tasks.approval_text(task,receipt) and type(operator_statement) is str and
+                0<len(operator_statement.strip())<=4096 and 'MAINLINE GOAL' not in operator_statement.upper(),
+                'actual returned operator task grant is required')
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.ro_pid1(task['N']):
@@ -703,6 +738,10 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
             host_boot=host_boot(),opened_ns=now,deadline_ns=now+task['seconds']*1_000_000_000,
             operation_budget=1,recovery_mode='attended',operator_statement=operator_statement,
             returned_approval=returned_approval,preapproval=ready)
+        if goal_child:
+            import s22plus_mainline_goal_v1 as goal
+            grant['goal_claim']=goal_claim
+            goal.guard(root,receipt,grant)
         if station_series is not None:
             grant['station_series_claim'] = series_claim
             series.guard_station_grant(root, receipt, grant)
