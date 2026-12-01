@@ -63,5 +63,22 @@ backend with unchanged resident workers. The new capability digest begins
 `484d7f23` and the pre-approval observer reproduction begins `57d7e4ba`.
 The focused regression run completed with 266 passing and six skipped tests.
 The previous healthy V21 closure is the new task's predecessor.
-The fresh V22 single-operation proposal begins `fac7a403` and its run
+The first V22 single-operation proposal begins `fac7a403` and its run
 directory is `workspace/private/outputs/s22plus-root-paths-h0-20261202-1/`.
+
+## Refreshed owner after the S20+ contract update
+
+S20+ changes updated the common details and their pin in AGENTS.md. The v89
+bridge detected the stale source binding before device control. The original
+V22 preparation had only preapproval readiness records. The independent
+review found that just those two source digests changed. It verified the
+same 28 evidence records, package, rollback, reproduced observer, S22+ scope
+and USB recovery conditions. The v90 backend has the same 152 source paths
+and unchanged resident workers.
+
+The successor capability begins `ae5f2832`, reproduction `88ddadd3` and
+single-operation task `f8fb5db0`. Its preparation directory is
+`workspace/private/outputs/s22plus-root-paths-h0-20261202-2/`. The old
+proposal remains historical. Attendance and exact approval apply to the new
+task. An observed path can inform the subsequent root-switch design only
+after the census and original Android return.
