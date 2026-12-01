@@ -36,7 +36,7 @@ class Ml030WireTests(unittest.TestCase):
     def tearDownClass(cls):
         prior.DownloadWireTests.tearDownClass()
 
-    def run_case(self,case,version=1,floor=False):
+    def run_case(self,case,version=1,floor=False,*,pilot_census=None):
         temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
         directory=Path(temp.name);folder=directory/('io-'+profile.SELECTION)
         fixture=self.helper.fixture;manifest=self.helper.manifest()
@@ -55,6 +55,9 @@ class Ml030WireTests(unittest.TestCase):
         window=dict(operation=records.pin(directory/'operation.json'),candidate_launch={'fixture':'original N'},
                     host_boot=records.host_boot(),opened_ns=start,deadline_ns=start+120*10**9)
         request={'operation':'mainline-ram','N':{'ufs_link':True,'debian_ram':{},'download_return':{}},'grant':grant}
+        pilot = case.startswith('pid1-')
+        if pilot:
+            request['N']['schema'] = profile.RO_PID1_SCHEMA
         class Adapter:
             def folder(self,name,create=False):
                 if create:folder.mkdir()
@@ -99,7 +102,7 @@ class Ml030WireTests(unittest.TestCase):
                 with listener.accept()[0] as c:
                     c.settimeout(3);q=exact(c,72);observed.append('W0');self.assertEqual(q[8:40],fixture.nonce)
                     c.sendall(response)
-                    if version in (6,7,8,9,10,11,12,13,14,15,16,17):
+                    if 6 <= version <= 22:
                         if case=='missing-arm':return
                         armed=wire.recovery_packet(fixture.key,fixture.identity,fixture.nonce,fixture.nonce,boot)
                         if case=='wrong-arm':armed=armed[:-1]+bytes([armed[-1]^1])
@@ -112,7 +115,7 @@ class Ml030WireTests(unittest.TestCase):
                         self.assertGreaterEqual(clock()-start,(60000-t0)*10**6+2*10**9)
                         self.assertLess(clock()-start,120*10**9)
                     else:self.assertGreaterEqual(clock()-start,300*10**9)
-                    if version in (6,7,8,9,10,11,12,13,14,15,16,17):
+                    if 6 <= version <= 22:
                         live=wire.recovery_packet(fixture.key,fixture.identity,fixture.nonce,n1,boot,late=True)
                         if case=='wrong-live':live=live[:-1]+bytes([live[-1]^1])
                         c.sendall(live)
@@ -192,16 +195,32 @@ class Ml030WireTests(unittest.TestCase):
                             numbers+=b' 0'
                         numbers+=b'\n'
                     load=5 if case=='load-error' else 0;read=5 if case=='read-error' else 0
+                    if pilot:
+                        if pilot_census is None:
+                            load = 19
+                        else:
+                            numbers = pilot_census
                     if load or read:numbers=b''
                     if case=='malformed-result':numbers=b'bad\n'
                     body+=struct.pack('<III',load,read,len(numbers))+numbers.ljust(report_modes.ENVELOPE.get(version,256),b'\0')
                     result=body+wire.tag(fixture.key,fixture.identity,20,body)
                     if case=='partial-result':c.sendall(result[:90]);return
                     c.sendall(result)
+                    if pilot:
+                        good = case == 'pid1-positive'
+                        fields = (100000,0,1,4097,2,4098,15) if good else (100000,19,0,0,0,0,0)
+                        post = b'G0QP1R01'+go[8:wire.HEADER.size]+struct.pack('<QIIQQQQ',*fields)
+                        post += wire.tag(fixture.key,fixture.identity,30,post)
+                        if case == 'pid1-partial':
+                            c.sendall(post[:29])
+                            return
+                        c.sendall(post)
                     control=exact(c,88)
                     if not control:return
                     observed.append('Download')
                     nonce=hashlib.sha256(result).digest()
+                    if pilot:
+                        nonce=hashlib.sha256(nonce+hashlib.sha256(post).digest()).digest()
                     self.assertEqual(control,codec.control(fixture.key,fixture.identity,nonce,str(__import__('uuid').UUID(bytes=boot))))
                     head=codec.ACK_MAGIC+fixture.identity+nonce+boot
                     ack=head+codec.tag(fixture.key,fixture.identity,3,head)
@@ -231,6 +250,24 @@ class Ml030WireTests(unittest.TestCase):
             try:value=link.observe(adapter,request,session.check,before_permit)
             except (ValueError,OSError,raw.RawCaptureError) as e:error=e
             thread.join(4);self.assertFalse(thread.is_alive());self.assertFalse(errors)
+            if pilot:
+                facts=prior.session.link_fact(adapter,request,{'status':'PASS_MAINLINE_UFS_LINK'})
+                self.assertEqual(consumed,['permit'])
+                if case=='pid1-partial':
+                    self.assertIsNotNone(error)
+                    self.assertEqual(facts['status'],'NO_PROOF')
+                    self.assertNotIn('Download',observed)
+                    self.assertEqual((folder/'pid1.stdout.bin').stat().st_size,29)
+                    self.assertFalse((folder/'control-intent.json').exists())
+                    return
+                self.assertIsNone(error)
+                self.assertEqual(observed,['W0','GO','Download'])
+                self.assertEqual(value,download.rederive(adapter,request))
+                records.publish(directory/(profile.SELECTION+'.json'),value)
+                self.assertEqual(download.return_request(adapter,request,create=True)['requested_ns'],
+                                 records.read(folder/'control-intent.json')['requested_ns'])
+                self.assertEqual(facts['status'],'PASS_MAINLINE_INSTALLED_PID1' if case=='pid1-positive' else 'NO_PROOF')
+                return
             if case in ('missing-arm','wrong-arm','wrong-live'):
                 self.assertIsNotNone(error)
                 self.assertFalse((folder/'permit-intent.json').exists())
@@ -345,6 +382,19 @@ class Ml030WireTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):link.observe(adapter,request,session.check,before_permit)
         self.assertEqual(observed.count('GO'),int(case not in ('before-permit','intent-only','expired-at-permit')))
         self.assertEqual(observed.count('Download'),int(case in ('success','bad-ack','pre-effect-success','pre-effect-bad-ack') or completed_failure))
+
+    def test_pid1_negative_pair_returns_and_partial_waits_for_timer(self):
+        self.run_case('pid1-negative',22,True)
+        self.run_case('pid1-partial',22,True)
+
+    def test_pid1_positive_retained_census_returns_on_original_socket(self):
+        from s22plus_mainline_ro_pid1_v1 import PREDECESSOR
+        path=PREDECESSOR.parent/'operation-0001/io-mainline-evidence/link.stdout.bin'
+        if not path.is_file():
+            self.skipTest('private V22 census fixture unavailable')
+        data=path.read_bytes()
+        length=struct.unpack_from('<I',data,144)[0]
+        self.run_case('pid1-positive',22,True,pilot_census=data[148:148+length])
 
     def test_expiry_at_actual_permit_capture(self):self.run_case('expired-at-permit')
     def test_expiry_after_durable_return_intent(self):self.run_case('expired-at-return')

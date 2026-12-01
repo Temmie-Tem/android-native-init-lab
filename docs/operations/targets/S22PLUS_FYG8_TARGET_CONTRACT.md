@@ -475,6 +475,11 @@ read-only census with bounded path identifiers under the common V22 exception,
 using the same return and 1,800-second single-operation owner. It requires a
 fresh capability review and returned approval. V21 remains consumed.
 Every other witness-floor condition, limit and requirement above is unchanged.
+The [read-only installed PID 1 profile](../S22PLUS_MAINLINE_RO_PID1_V1.md)
+adopts the separate common exception for the single `dc6587a2…` AP. Its
+4,276-byte kernel report and 216-byte installed-root report select immediate
+same-connection original-A return after verification. The 555-second fallback,
+continuous attendance, fresh exact grant and final Android health apply.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant
 adds the exact packaged OpenSSH daemon/split executables and one noninteractive

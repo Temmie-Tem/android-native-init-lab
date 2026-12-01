@@ -110,6 +110,8 @@ def selection(image):
 
 
 def policy_for(image):
+    if profile.ro_pid1(image):
+        return profile.RO_PID1_POLICY
     if image.get('schema')=='s22plus-mainline-ufs-image-v2':
         from s22plus_mainline_ufs_candidate_v2 import selection as selected
         return selected(image)[0]['policy']
@@ -118,6 +120,8 @@ def policy_for(image):
 
 def report_version_for(image):
     """Only the exact admitted AP selects a report; never infer it from bytes."""
+    if profile.ro_pid1(image):
+        return 22
     if image.get('schema')=='s22plus-mainline-ufs-image-v2':
         from s22plus_mainline_ufs_candidate_v2 import selection as selected
         return selected(image)[0]['fixed']['report_version']
@@ -126,6 +130,8 @@ def report_version_for(image):
 
 def witness_floor_for(image):
     """The 60 s witness floor exists only in an admitted v2 route capability."""
+    if profile.ro_pid1(image):
+        return True
     if image.get('schema')=='s22plus-mainline-ufs-image-v2':
         from s22plus_mainline_ufs_candidate_v2 import selection as selected, witness_floor
         return witness_floor(selected(image)[0]['fixed'])

@@ -217,6 +217,9 @@ def link_fact(adapter,request,result):
                 result['automatic_original_a_dispatched']=automatic_a(adapter,observed)
         except (ValueError,OSError,KeyError,TypeError):pass
     if not ufs:return result
+    pilot=profile.ro_pid1(request['N'])
+    if pilot:
+        result.update(status='NO_PROOF',installed_pid1=False)
     try:
         from s22plus_mainline_ufs_access_v1 import rederive_witness, rederive_link
         witness=rederive_witness(adapter,request)
@@ -231,6 +234,12 @@ def link_fact(adapter,request,result):
         return result
     try:
         link=rederive_link(adapter,request)
+        if pilot:
+            installed=link['result']['installed_pid1']
+            result.update(status='PASS_MAINLINE_INSTALLED_PID1' if installed else 'NO_PROOF',
+                          installed_pid1=installed,ufs_link_completed=link['result']['storage']=='UFS_LINK_COMPLETED',
+                          ufs_evidence=link)
+            return result
         complete=link['result']['status']=='UFS_LINK_COMPLETED'
         result.update(ufs_link_completed=complete,ufs_evidence=link)
         if complete:

@@ -98,8 +98,21 @@ Private sources and receipts are under
 The local [candidate qualifier](../../workspace/public/src/mainline/s22plus_root_handoff_h0/qualify_artifact.py)
 reconstructs the archive and checks both packaging and Odin receipts.
 
-The current V22 exception covers the previous census. The existing owner
-reads one module record and computes its return nonce from that record.
-A separate one-operation adoption must bind this AP, the two-record host
-intake, the original recovery AP and fresh Android health to the same
-attended owner. The candidate has no live task or consumed grant.
+## Attended owner adoption
+
+The operator selected one physical operation for this exact AP. The
+[dedicated profile](../operations/S22PLUS_MAINLINE_RO_PID1_V1.md) now binds
+its boot image, original recovery payload and healthy V22 predecessor. The
+initial wire uses the 384-byte authenticated Download response plus FDT. The
+late exchange retains both raw reports on the same connection. Valid positive
+and negative pairs immediately select the two-digest Download command. The
+partial-frame test preserved 29 bytes and issued no normal control. A positive
+storage census alone cannot set the installed PID 1 outcome.
+
+Independent review covered 116 owner sources and a 152-source terminal backend
+with two unchanged resident-worker inputs. The new owner uses one exact
+attended task, the original recovery owner and fresh final Android health.
+It keeps candidate-only validation out of stopped-owner original-A recovery.
+Private task and readiness records are in
+`workspace/private/outputs/s22plus-ro-pid1-h0-20261202-1/`. The preparation
+and review do not establish a physical installed-root result.

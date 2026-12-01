@@ -14,6 +14,14 @@ from s22plus_native_records_v3 import Journal, clock, host_boot, pin, publish, r
 from mainline.s22plus_ufs_link_h0 import link_wire as wire
 from s22plus_mainline_ufs_image_v1 import report_version_for, witness_floor_for
 
+def pid1_intake():
+    try:
+        from mainline.s22plus_root_handoff_h0 import host_intake
+        return host_intake
+    except (ImportError, SyntaxError) as error:
+        raise ValueError('installed PID1 intake unavailable') from error
+
+
 def _report_modes():
     """The single report-version declaration beside the module sources."""
     import sys
@@ -173,16 +181,25 @@ def rederive_link(adapter,request):
     intent=permit_intent(adapter,request);folder=adapter.folder(profile.SELECTION)
     manifest=profile.image_binding(request['N']);base=intent['witness']['base']
     sent=read(folder/'permit-sent.json');done=read(folder/'link-complete.json')
+    pilot=profile.ro_pid1(request['N'])
+    post={'post':pin(folder/'pid1.capture.json')} if pilot else {}
     require(sent==dict(intent=pin(folder/'permit-intent.json'),sent_ns=sent['sent_ns']) and
-            done==dict(permit=pin(folder/'permit-sent.json'),response=pin(folder/'link.capture.json'),finished_ns=done['finished_ns']) and
+            done==dict(permit=pin(folder/'permit-sent.json'),response=pin(folder/'link.capture.json'),finished_ns=done['finished_ns'],**post) and
             intent['requested_ns']<=sent['sent_ns']<done['finished_ns']<intent['deadline_ns'],
             'ML030 result does not follow original permit')
     require(access.endpoint(raw.load_handle(folder/'usb-before-permit.capture.json'),manifest)==read(verify(base['endpoint'])),
             'ML030 dispatch endpoint changed')
-    key,identity,_,_,_=wire_identity(manifest,base)
+    key,identity,n0,boot,t0=wire_identity(manifest,base)
     data=bytes_for(folder,'link',wire.result_size(report_version_for(request['N'])))
-    facts=wire.result(data,bytes_for(folder,'witness',wire.HEADER.size+32),key,identity,
-                      report_version=report_version_for(request['N']))
+    witness=bytes_for(folder,'witness',wire.HEADER.size+32)
+    if pilot:
+        intake=pid1_intake()
+        late_query=bytes_for(folder,'late-query',wire.HEADER.size+32)
+        n1=wire.HEADER.unpack_from(late_query)[3]
+        facts=intake.derive(data,bytes_for(folder,'pid1',216),witness,key,identity,intake.BootWitness(n0,n1,boot,t0))
+        facts.update(status=facts['verdict'],normal_return=facts['installed_pid1'],recovery_return=True)
+    else:
+        facts=wire.result(data,witness,key,identity,report_version=report_version_for(request['N']))
     if 'control_nonce' in facts:facts=dict(facts,control_nonce=facts['control_nonce'].hex())
     return dict(base=base,witness=intent['witness'],result=facts,response=done['response'],complete=pin(folder/'link-complete.json'))
 
@@ -283,8 +300,13 @@ def observe(adapter,request,guard,before_permit):
         checked_endpoint('before-permit',late['deadline_ns'])
         client.settimeout(min(1,(late['deadline_ns']-clock())/1e9));client.sendall(permit)
         publish(folder/'permit-sent.json',dict(intent=pin(folder/'permit-intent.json'),sent_ns=clock()))
-        result=capture_frame(client,folder,'link',wire.result_size(report_version_for(request['N'])),late['deadline_ns'])
-        publish(folder/'link-complete.json',dict(permit=pin(folder/'permit-sent.json'),response=pin(result.receipt_path),finished_ns=clock()))
+        post={}
+        if profile.ro_pid1(request['N']):
+            result,after=pid1_intake().capture_pair(client,folder,late['deadline_ns'],capture_frame)
+            post['post']=pin(after.receipt_path)
+        else:
+            result=capture_frame(client,folder,'link',wire.result_size(report_version_for(request['N'])),late['deadline_ns'])
+        publish(folder/'link-complete.json',dict(permit=pin(folder/'permit-sent.json'),response=pin(result.receipt_path),finished_ns=clock(),**post))
         link=rederive_link(adapter,request)
         require(wire.return_allowed(link['result']),'ML030 hardware result stops normal control')
         return bytes.fromhex(link['result']['control_nonce']),late['deadline_ns']

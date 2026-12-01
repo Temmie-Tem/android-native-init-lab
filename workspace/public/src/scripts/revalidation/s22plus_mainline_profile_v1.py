@@ -147,6 +147,21 @@ def wifi_board(image):
     return image.get('schema') in (WIFI_SCHEMA, STATION_SCHEMA)
 
 
+RO_PID1_SCHEMA = 's22plus-mainline-ro-pid1-image-v1'
+RO_PID1_POLICY = 'docs/operations/S22PLUS_MAINLINE_RO_PID1_V1.md'
+RO_PID1_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_ro_pid1_v1_review.json'
+RO_PID1_SCOPE = 'S22PLUS_EXACT_READ_ONLY_INSTALLED_PID1_V1'
+
+
+RO_PID1_OWNER = ROOT/'workspace/private/outputs/s22plus-ro-pid1-h0-20261202-1'
+RO_PID1_PREDECESSOR = ROOT/'workspace/private/outputs/s22plus-root-paths-h0-20261202-2/task-1/closed.json'
+RO_PID1_PREDECESSOR_SHA = 'd41dc8eb5ab3581f429fb7feea6b1f7a8f0df03cfd4b9a0f2c7787047ea201de'
+
+
+def ro_pid1(image):
+    return image.get('schema') == RO_PID1_SCHEMA
+
+
 def timed_return(image):
     """Boards whose only normal return is the armed child's Download attempt."""
     return timed_udc(image) or max77705_route_timer_board(image) or wifi_board(image)
@@ -188,6 +203,12 @@ def observation_wire(manifest):
 
 
 def image_binding(image,*,artifact_bytes=False):
+    if ro_pid1(image):
+        try:
+            from s22plus_mainline_ro_pid1_v1 import binding
+        except (ImportError, SyntaxError) as error:
+            raise ValueError('installed PID1 candidate validator unavailable') from error
+        return binding(image,artifact_bytes=artifact_bytes)
     if wifi_board(image):
         from s22plus_mainline_wifi_enum_v1 import image_binding as wifi_binding
         return wifi_binding(image, artifact_bytes=artifact_bytes)

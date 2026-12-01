@@ -183,6 +183,16 @@ ROOT_CENSUS_SOURCES = tuple('workspace/public/src/mainline/s22plus_ufs_upstream_
 ROOT_CENSUS_DECODER = 'workspace/public/src/mainline/s22plus_ufs_link_h0/root_census_bounds.py'
 
 
+RO_PID1_CANDIDATE_SOURCES = (
+    'workspace/public/src/scripts/revalidation/s22plus_mainline_ro_pid1_v1.py',
+    'workspace/public/src/mainline/s22plus_ufs_link_h0/link_wire.py',
+    'workspace/public/src/mainline/s22plus_ufs_link_h0/report_modes.py',
+    ROOT_CENSUS_DECODER,
+    'workspace/public/src/mainline/s22plus_root_handoff_h0/host_intake.py',
+    'workspace/public/src/mainline/s22plus_root_handoff_h0/post_wire.py',
+)
+
+
 def root_census(image):
     return ufs_storage(image) and read(verify(image['capability']))['fixed']['report_version'] in ROOT_CENSUS_VERSIONS
 
@@ -316,6 +326,14 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         require(selected is profile, 'UDC observation requires the mainline RAM profile')
         declaration = profile.UDC_TIMER_DECLARATION if profile.timed_udc(image) else profile.UDC_DECLARATION
         paths.extend([declaration, 'workspace/public/src/mainline/s22plus_udc_observation_h0/decode.py'])
+    if image is not None and profile.ro_pid1(image):
+        paths += list(RO_PID1_CANDIDATE_SOURCES)
+        require(selected is profile and not ordinary_cue,'exact PID1 owner selection')
+        paths = [path for path in paths if path not in V2_RETIRED]
+        paths += [profile.RO_PID1_POLICY, ROUTE_CAPABILITY_POLICY, ROOT_CENSUS_DECODER,
+                  'workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_image_v1.py',
+                  'workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_access_v1.py']
+        paths += ['workspace/public/src/scripts/revalidation/'+name+'.py' for name in REVIEW_SHARED_IMPORTS]
     if candidate_v2(image):
         require(selected is profile, 'v2 requires the mainline profile')
         paths = [path for path in paths if path not in V2_RETIRED]
@@ -410,7 +428,9 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
     if udc:
         review = profile.UDC_TIMER_REVIEW if profile.timed_udc(image) else profile.UDC_REVIEW
     scope = selected.REVIEW_SCOPE
-    if image is not None and profile.scm_board(image):
+    if image is not None and profile.ro_pid1(image):
+        review,scope=profile.RO_PID1_REVIEW,profile.RO_PID1_SCOPE
+    elif image is not None and profile.scm_board(image):
         review, scope = (profile.SCM_CUE_REVIEW, profile.SCM_CUE_SCOPE) if ordinary_cue else (
             profile.SCM_REVIEW, profile.SCM_SCOPE)
     elif image is not None and profile.max77705_board(image):
@@ -445,6 +465,8 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         source = row['path']
         # Loader access imports the Android storage helper even during recovery.
         optional_marker = marker_only(source) and (selected is profile or source != ANDROID_STORAGE_SOURCE)
+        if recovery and image is not None and profile.ro_pid1(image) and source in RO_PID1_CANDIDATE_SOURCES:
+            continue
         if recovery and (optional_marker or source in profile.WIFI_CANDIDATE_SOURCES or source in profile.STATION_SOURCES or source in (profile.SCM_MODULE, profile.MX_MODULE, profile.MXR_MODULE, profile.MXT_MODULE, *profile.MXT_GUEST) or selected is not profile and loader_build_only(source) or
                          udc and source in (profile.UDC_DECLARATION, profile.UDC_TIMER_DECLARATION,
                              'workspace/public/src/mainline/s22plus_udc_observation_h0/decode.py')):continue
@@ -645,6 +667,11 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
         0<len(operator_statement.strip())<=4096,'actual returned operator task grant is required')
     import s22plus_mainline_series_v1 as series
     station_series = None
+    if profile.ro_pid1(task['N']):
+        require(task_path == profile.RO_PID1_OWNER/'task-1/task.json' and series_claim is None and
+                operator_statement.strip()==returned_approval,'one exact attended PID1 operation required')
+        require(pin(profile.RO_PID1_PREDECESSOR)['sha256']==profile.RO_PID1_PREDECESSOR_SHA,
+                'PID1 predecessor closure changed')
     if profile.station_board(task['N']):
         require(series_claim is not None, 'MAC station candidates require the returned attended series approval')
         claim = read(verify(series_claim))

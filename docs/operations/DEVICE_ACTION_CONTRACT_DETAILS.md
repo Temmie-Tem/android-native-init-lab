@@ -1102,6 +1102,15 @@ permission to perform host-only work.
    Android health and no-replay rules apply. The completed V21 owner remains
    consumed. V22 requires independent review, its own qualified owner and a
    fresh finite attended grant. It grants no installation or root transition.
+   Separately, boundaries 2 and 3 admit one attended 1,800-second boot of
+   AP `dc6587a27d1bde89feccf4ce9d020b54c471321732a14f52acad5fcc240c7b60`
+   under the complete [read-only installed PID 1 profile](S22PLUS_MAINLINE_RO_PID1_V1.md).
+   Only its fixed kernel-selected native_data partition, namespace-visible
+   read-only noload mount, bounded tree admission, five installed executable
+   file binds, RAM startup and installed SysVinit PID 1 handoff are added to
+   the reviewed V22 route. Require the two-record authenticated return,
+   original-A recovery, health, independent review and fresh attended grant.
+   No persistent modification, series or replay is admitted.
    One narrow S20+ classic-fastboot census exception may be activated only by
    the exact S20+ target contract. It permits the SHA-pinned official Google
    `fastboot` tool to send exactly four fixed read-only requests, in this order:
