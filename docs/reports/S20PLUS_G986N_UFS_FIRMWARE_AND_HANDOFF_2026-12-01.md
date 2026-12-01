@@ -380,3 +380,27 @@ QEMU의 실제 PCI UFS 모델에 일반 LU나 디스크를 붙이지 않았다. 
 QEMU는 완료 디스크립터를 되쓸 때 현재 목록 base로 주소를 계산한다. 미완료 상태에서 base만 먼저 복원하면 지연 DMA가 이전 목록에 닿을 수 있다. 이번 H0에서 계속 미완료인 요청은 두 매핑과 전원이 유지되는 동안 보류하는 데까지 검증했다. 실제 S20+에서 이 상태로 Download에 들어갈 때 SMMU 해제나 RAM 재사용 전에 DMA가 중지된다는 증거는 없다. 실기에서 원래 목록을 다시 켜려면 그 매핑의 유효 수명과 배타적 사용도 확인해야 한다. [QEMU UFS 완료 처리](https://github.com/qemu/qemu/blob/v10.2.1/hw/ufs/ufs.c) · [ARM64 오류 주입](../../tests/s20plus_ufs_nop_swap_faults.c)
 
 독립 검토는 H0 범위에서 PASS_GO였다. 새 실기용 AP·승인표 발급·기기 명령은 0회다. VM 커널·이전 PID 1·원시 MMIO/ACM·오류 주입 로그 해시는 비공개 `workspace/private/analysis/s20plus-y2q-ufs-nop-swap-h0-20261202/qualification.json`에 보관했다.
+
+## IYC2 Download 전환과 원래 목록의 수명
+
+**실기 판정은 보류다.** 현재의 목록 교체안에는 두 가지 증거가 필요하다. 미완료 슬롯을 남긴 채 물리 Download로 넘어가도 SMMU 변환을 잃거나 DMA 대상 RAM을 재사용하기 전에 UFS가 멎는다는 순서, 그리고 정상 NOP 뒤 다시 켤 펌웨어 목록이 그때도 유효하다는 증거다. 이번에는 보관된 IYC2 바이너리, DT, 이전 실기 영수증과 ML057 당시 소스만 사용했다.
+
+| 경로 | 호스트에서 확인한 내용 | 실기에 남은 경계 |
+| --- | --- | --- |
+| IYC2 동시 키 | 순정 base 3개와 overlay 2개를 다시 병합한 6개 DT 모두 KPDPWR+RESIN의 S2 타입은 8이다. `CONFIG_SEC_DEBUG=y`인 순정 `qpnp_pon_probe`의 실제 기계어(+0x1b14–0x1b6c)는 설정 구조체의 8을 1로 덮고 PMIC 레지스터 쓰기 함수에 마스크 0xf, 값 1(warm reset)을 전달한 뒤 enable을 요청한다. 이 키 조합의 순정 bark IRQ 핸들러는 1을 반환한다. | 정적 DT와 순정 probe 성공 분기의 프로그래밍이다. 후보가 실행되는 순간 PMIC에 남은 설정, 내부 리셋 도메인의 순서, 마지막 DMA 완료 시각은 관측되지 않았다. |
+| IYC2 정상 커널 재시작 | `kernel_restart`는 `device_shutdown`을 먼저 호출한다. UFS 링크 off 분기는 Hibern8 성공 뒤 HCE=0을 쓰고 bit 0이 0인지 기다린다. 실제 `ufshcd_link_state_transition` 기계어에서 대기 함수에 성공과 `-ETIMEDOUT`을 각각 주입했다. 타임아웃은 오류를 기록하지만 두 경우 모두 캐시를 off로 바꾸고 0을 반환했다. | 함수 반환만으로 HCE=0 판독 성공을 알 수 없다. 물리 키 리셋이 이 정상 종료 호출열을 실행했다는 증거도 없다. |
+| S22+ ML057 | 당시 V14 소스 `b6e0d3bc59`의 종료 회귀시험 두 건을 재실행했다. 자기 목록을 시작한 경우 종료 콜백이 RUN=0을 쓰고, 도어벨이 남으면 HCE=0을 쓰고 최대 1초 기다린다. 0 확인에 실패하면 블록 리셋을 요청하고 루프에서 멈춰 SMMU 종료로 진행하지 않는다. | ML057 실기는 NOP를 완료하고 Android로 돌아왔다. 고착 분기의 재현은 호스트 모델이다. S20+에서는 HCE를 유지하고 있으며 같은 종료 콜백이나 정지 증명이 없다. |
+| S20+ 05:28 원복 실기 | 같은 커넥터의 SuperSpeed Download 도착, 원본 Magisk 전송, 새 Android 루트 건강이 기록됐다. | 이 실험은 로컬 GET 7회였다. 미완료 UTP DMA를 둔 전환에서 UFS 정지·SMMU 해제·최초 RAM 재사용을 함께 기록한 영수증은 없다. |
+
+IYC2 키 결과는 보관한 IYC2 커널 바이트에서 확인했다. 공개 Samsung 계열 소스의 SEC_DEBUG 분기도 S2 타입을 warm reset으로 바꾼다. SM8250 DT에는 UFS 리셋과 SMMU 스트림이 정의되지만 물리 키 리셋 때의 버스 정지 순서는 명시되지 않는다. [PON 드라이버](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/lineage-22.2/drivers/input/misc/qpnp-power-on.c) · [SM8250 DT](https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/qcom/sm8250.dtsi) · [ML057 실기 기록](S22PLUS_MAINLINE_ML057_UFS_STORAGE_READ_RUN_2026-11-28.md)
+
+**부트로더의 HCE 조작에도 분기가 있다.** 해시가 일치하는 IYC2 `UFSDxe.efi`에서 선택값에 따른 플래그 생성과 분기를 ARM64로 재생했다. 모델 입력의 선택값 0·컨트롤러 인덱스 0 조합은 0xfdb0에서 목록 할당(0x10034)으로 진행한다. 서로 다른 모의 할당 주소를 주었을 때 각각 1 KiB로 정렬된 주소를 전송 목록 base에 쓰고 +4 KiB를 태스크 목록 base에 썼다. 이 구간에는 이전 도어벨을 확인하거나 HCE를 내리는 쓰기가 없다. 선택값 15 또는 인덱스 1은 다른 초기화 경로로 들어간다. 그 경로의 0xfe6c에는 HCE=0 쓰기가, 0xff28 이후에는 HCE=1 쓰기와 켜짐 확인이 있다. 이 결과는 검사한 기본 블록의 분기를 구분한다. 선행 ROM·펌웨어·PMIC가 실제로 어느 시점에 UFS를 멈췄는지, 해당 Download에서 어느 분기를 탔는지는 정해지지 않는다.
+
+**원래 목록의 물리 페이지와 DMA 주소는 수명이 다르다.**
+
+- UFSDxe 할당 경로는 `EfiBootServicesData`(타입 4)를 요청한다. ABL LinuxLoader에는 메모리 맵 키와 함께 `ExitBootServices`를 호출하고 실패 시 다시 시도하는 경로가 있다. 성공 뒤 OS 로더는 이 타입의 페이지를 가용 메모리로 취급할 수 있다. 이전에 해제할 수도 있으므로 ExitBootServices는 보존 보장이 넘어가지 않는 경계이며, 실제 첫 재사용 시각은 아니다. 인계 DT 6개에서 UFS 노드의 전송 목록용 `memory-region`은 없었고 해당 메인라인 설정은 `CONFIG_EFI`를 사용하지 않는다. 보관본에는 실행 시 할당 주소·페이지 소유자·최초 재사용 시각을 묶은 기록이 없다. [UEFI 부트 서비스와 메모리 수명](https://uefi.org/specs/UEFI/2.11/07_Services_Boot_Services.html)
+- 6개 인계 DT에서 UFS의 스트림 ID 0xe0·0x4e0은 같은 SM8250 apps SMMU를 가리킨다. 실제 GET 후보와 H0 NOP 후보의 커널 설정과 해당 SMMU 소스가 일치한다. Qualcomm probe는 기존 유효 SMR의 ID·마스크를 가져와 소프트웨어 S2CR 타입을 BYPASS로 초기화하고, 일반 SMMU 초기화는 스트림 엔트리·컨텍스트 뱅크를 다시 쓴다. 종료 콜백은 CLIENTPD를 쓴다. 펌웨어의 변환 테이블을 UFS 전용으로 승계한다는 근거가 없으며, 같은 숫자의 base가 계속 같은 RAM을 가리키는지도 실측하지 않았다. 초기 변환이 이미 bypass였을 가능성과 실제 매핑 소실 시점은 열려 있다. [Qualcomm SMMU 구현](https://github.com/torvalds/linux/blob/v6.18/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c) · [일반 ARM SMMU 구현](https://github.com/torvalds/linux/blob/v6.18/drivers/iommu/arm/arm-smmu/arm-smmu.c)
+
+실기 전환에 충분한 증거는 미완료 DMA에 대한 **독립적인 정지 확인이 메모리·변환 해제보다 앞선다는 것**과 **복원 시점까지 유효한 원래 페이지 및 DMA 매핑**이다. 이전 USB 원복 성공, RUN/base 재판독, DT의 reset 명칭으로 이 두 조건을 충족할 수 없다. 원래 목록을 재가동할 필요가 없는 설계는 두 번째 의존성을 없앨 수 있지만, 미완료 DMA의 정지 조건은 여전히 필요하다.
+
+재현 스크립트, 분기별 결과, V14 시험 및 입력 해시는 비공개 `workspace/private/analysis/s20plus-y2q-ufs-download-dma-audit-h0-20261202/`의 `replay.py`, `replay.json`, `ml057-tests.log`, `verification.json`에 보관했다. 기기 명령·후보 전송·승인표 발급은 모두 0회였다.
