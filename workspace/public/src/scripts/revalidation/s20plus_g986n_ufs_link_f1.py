@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One attended SM-G986N RAM PID 1 register sample and original-only return."""
+"""One attended SM-G986N RAM PID 1 local attribute query and original-only return."""
 from contextlib import contextmanager
 import fcntl
 from functools import cache
@@ -22,44 +22,42 @@ PREVIOUS_SHA = "6595f487f566b30ef9b6beb562251c67113c5b6054bb986a0229c1ffeca5efff
 chat = stage.load(PREVIOUS, "_s20_ufs_chat", PREVIOUS_SHA)
 nonce, base, owner, require = chat.nonce, chat.base, chat.owner, chat.require
 PROFILE = "s20plus-g986n-ufs-link-f1"
-PREFIX = "S20PLUS-G986N-UFS-H8-WINDOW-F1-APPROVE:"
+PREFIX = "S20PLUS-G986N-UFS-LOCAL-GET-F1-APPROVE:"
 HEADING = "## S20+ attended retained-state UFS link trial\n"
 OLD_HEADING = chat.HEADING
 RUN_ROOT = chat.RUN_ROOT.with_name(PROFILE)
-LAST = RUN_ROOT/"run-1796147817574069838"
-EXP = chat.EXP.with_name("s20plus-y2q-ufs-h8-window-h0-20261202")
+LAST = RUN_ROOT/"run-1796149402248346276"
+EXP = chat.EXP.with_name("s20plus-y2q-ufs-local-get-h0-20261202")
 PAIR, STAGE = EXP/"packaged/pair.json", EXP/"candidate/stage.json"
 QUAL = EXP/"physical-preparation/qualification.json"
 H0 = EXP/"qualification.json"
-H0_SHA = "0e80ad2873a048f30931e6d8075da4f23a952288c596ae04b41edd738ca9519b"
+H0_SHA = "15a0d7f64da84ddb61ca6200c3a155e65f8319c283df6ed2ae02cdb0e61c834f"
 HEADER, INIT_ELF = EXP/"candidate/build-id.h", EXP/"candidate/ramfs/init"
 BOARD, INITRD = EXP/"candidate/handoff/bound-board.dtb", EXP/"candidate/handoff/bound-initrd.gz"
 TEST = READER_TEST = nonce.live.parent.ROOT/"tests/test_s20plus_g986n_ufs_link_f1.py"
-BUILD = nonce.live.SOURCE/"build_ufs_h8_window_h0.py"
+BUILD = nonce.live.SOURCE/"build_ufs_local_get_h0.py"
 LINK_WIRE = nonce.live.SOURCE/"ufs_link_wire.py"
 LINK_WIRE_SHA = "9cb3647deeafe4cd950ee0e2574e97df3248aa23bb104bf12f3e1857864fee49"
-SAMPLE_WIRE = nonce.live.SOURCE/"ufs_run_sample_wire.py"
-SAMPLE_WIRE_SHA = "59c8f34c3148edaba28d2efc46c7d72b55b4830b9c0316c3c5ce3e3d93b12256"
-WIRE = nonce.live.SOURCE/"ufs_h8_window_wire.py"
-BUILD_SHA = "1d43bbabc8e124e0cb3158baa081f95b3cda3bf07f2f41b31eb0fd22ed550354"
-WIRE_SHA = "e451be0fecf25279903e40f9bde29dadea64c312fc2ddd735588e6487183e019"
+WIRE = nonce.live.SOURCE/"ufs_local_get_wire.py"
+BUILD_SHA = "e713a685a42597d0459ac007955dce802a91a29dee07be9fd4c097ae30982fa0"
+WIRE_SHA = "65bace9890f208c8fc7998a770971d986abf22bfa6e7afd68f6e5cde2590963b"
 # Artifact pins
-PAIR_SHA = "aae24bfb821926723c589251b28a9812459f92895f4941d72b9df0cc38490f14"
-STAGE_SHA = "186576cab558411a85bc87c0dfd526fd63e4690921628b458284945e843915ff"
-QUAL_SHA = "658e169db285357f6a843a2de4605ee376bbd198674b8e2087bed96c983e182d"
-HEADER_SHA = "058a1ccae9ed1d7064d3a51ef7c8808d6094d391ea3e045e3983869b3b6b3c53"
-INIT_ELF_SHA = "ca866285e591f4fd7e5969766df637fcbadc1af3c8693a4a471b806abe11f0a6"
+PAIR_SHA = "2f5aaffab470a43379c77d6d3eb1a469af85f3b73a4cdf9f9dd390d06453b222"
+STAGE_SHA = "29475387f7977e185a6b42f5ea5374b309aa556e3ef9cdb78b003f417bb81c9b"
+QUAL_SHA = "d25eb5310cf9c44cd800f0e5663e39d0d806876c2aa4aae1c483a687b881d251"
+HEADER_SHA = "e41853be72c4886743a535bba48c20b3eff5573a8736428b30bb2f2949a6a7c9"
+INIT_ELF_SHA = "fca9c5550aeac8328254e5a856b26f3b8bfa594c7647b8d74ab573c09c293e85"
 BOARD_SHA = "f0beb484c5cf4bf24ddc9155a41825c191a50ba3ea1826567cabb0062b76fef3"
-INITRD_SHA = "e33590b5c9c1a4a5aa3bffa91a05aa6ab4eb469b3d31c6eca209a86a46123986"
-READER_TEST_SHA = "124746da53154e05cde1b9ebb12913acd60a7bbce3b77578023d62d8e245f882"
-PREDECESSOR = "5861e37b5f6e63f62bec52d455ca315a7ed8a6c2e8d6ce5d6fa4d7ad0242c367"
-CANDIDATE = "f09ca9b1ab024babcf924ed8e1f1f58c589d08279d63146375164c3dd890b712"
-RAW = "02b3dcad6f351feb5cf1baf354b4fc4791bde4ea3f402d8bfb296581c6001ae4"
+INITRD_SHA = "e8a2c23e6f60022456e9068cbf90b75d15ee1520fd94967be1858383291a1a54"
+READER_TEST_SHA = "323a31b3233b6fd3d583b221fcc409ce12bd7afbe5d9b9919443eed0e10b4050"
+PREDECESSOR = "f09ca9b1ab024babcf924ed8e1f1f58c589d08279d63146375164c3dd890b712"
+CANDIDATE = "476e18529640651066ac7265c5cd7e84189b996d3546affc3e1c0cdce351e70f"
+RAW = "f1546e22156ef8b6c345a028a16f07cf9970cf9e36c82f8010ac08850da4ff8d"
 SOURCE_PINS = {
-    LAST/"terminal.json": "47f92a444e06591bb7c0a98490cb1d61b3d2018c995b32fe5a668174fa9ae0a0",
-    LAST/"final-health.json": "5842c5b43c9a649fa375d9a5104b5b32076ed5368606e9fb783162431c977c97",
-    LAST/"rollback-result.json": "de453ae2b62c2d208012b3c2ba07b293239034be9e3050974732ba565b89b955",
-    LAST/"candidate-result.json": "25475eb0f78d8aab47cf2dd2dfb595c2efe38626b0e2e23f3b0882555a18dad8",
+    LAST/"terminal.json": "3a3dd285d5290ff4b240321af4284c88798dca6b5514f2c97d8951cc8cb794a1",
+    LAST/"final-health.json": "aa1035c2089ed2fe32d50831632be731c8b1d948abd1d897d1133d7dc1af6935",
+    LAST/"rollback-result.json": "0ebe37be47dc18d6f3dea241b88037065b2cbcd0bd967e22135b0447bdbe8ca8",
+    LAST/"candidate-result.json": "0f7c042c52ab2b6a9470f53967d17f132cfd7a5e19d3e6c7a9a8c8dc6ec560a0",
 }
 # End artifact pins
 old_bind, old_review, old_scope = chat.bind, chat.review, nonce.scope
@@ -88,11 +86,10 @@ def variant(path, digest, name, changes, **bound):
 def protocol():
     link = variant(LINK_WIRE, LINK_WIRE_SHA, "_s20_link_wire", [
         (b"from acm_nonce_h0 import build_id", b"")], build_id=nonce_protocol().build_id)
-    prior = variant(SAMPLE_WIRE, SAMPLE_WIRE_SHA, "_s20_run_sample_wire", [
+    return variant(WIRE, WIRE_SHA, "_s20_local_get_wire", [
         (b"from acm_nonce_h0 import build_id", b""),
         (b"from ufs_link_wire import request", b"")], build_id=link.build_id, request=link.request)
-    return variant(WIRE, WIRE_SHA, "_s20_h8_window_wire", [
-        (b"import ufs_run_sample_wire as prior", b"")], prior=prior)
+
 
 
 def timely(completed, now):
@@ -179,8 +176,7 @@ def link_exchange():
          b'        current = obs.lookup(intent["topology_sha256"], serial)\n        obs.tty_reader.verify_descriptor'),
         (b'value, facts = protocol.response(', b'facts = protocol.response('),
         (b'return dict(state="matched", value=f"{value:03x}", reply_bytes=len(frame), **facts)',
-         b'return dict(state="matched", attachment=route, reply_bytes=len(frame), link=facts, '
-         b'uic_error_during_command=None)'),
+         b'return dict(state="matched", attachment=route, reply_bytes=len(frame), link=facts)'),
     ], attachment=attachment)
 
 
@@ -231,7 +227,7 @@ def calibrated_identity():
         for name in ("terminal.json", "final-health.json", "rollback-result.json", "candidate-result.json"))
     require(terminal["binding_sha256"] == final["binding_sha256"] == rollback["binding_sha256"] == candidate["binding_sha256"]
             and terminal["version"] == final["version"] == rollback["version"] == candidate["version"] == PROFILE
-            and terminal["verdict"] == "PROVED_UFS_RUN_SAMPLE_ORIGINAL_RETURNED"
+            and terminal["verdict"] == "PROVED_UFS_H8_WINDOW_ORIGINAL_RETURNED"
             and terminal["experiment_pass"] is True
             and candidate["classification"] == "odin_transfer_completed" and candidate["replay_permitted"] is False
             and candidate["receipt"]["ap"]["sha256"] == PREDECESSOR != CANDIDATE
@@ -255,7 +251,7 @@ def pair():
             and report["device_commands"] == packaged["device_commands"] == 0
             and packaged["target"] == "SM-G986N/y2q/G986NKSS8IYC2"
             and packaged["clear_frames_absent_from_both_boots"] is True
-            and meta["profile"] == "ufs-h8-window-h0" and meta["nonce"] == key != reader.PREVIOUS_KEY
+            and meta["profile"] == "ufs-local-get-h0" and meta["nonce"] == key != reader.PREVIOUS_KEY
             and meta["image"] == report["kernel"] and meta["raw"] == packaged["raw"] == RAW
             and meta["init_elf"] == report["init"] == INIT_ELF_SHA and meta["initrd"] == INITRD_SHA
             and meta["board"] == BOARD_SHA and meta["stages"] == {k:hashlib.sha256(v).hexdigest() for k,v in reader.frames(key).items()}
@@ -276,8 +272,11 @@ def scope():
     del fields["reply_bytes"]
     return dict(fields, passive_acm="one-fixed-Y2Q7-L-after-automatic-or-confirmed-replug-ready",
                 phone_end_replug="once-if-both-ports-vacant-30-to-under-35s", operator="leave cable untouched until cued",
-                uic_max=0, hci_writes=0, media_commands=0,
-                reply_format="Y2Q7 R sent=0; two RUN/HCS/IS/AHIT samples with 100 ms requested delay, or an explicit stop")
+                uic_max=7, uic_opcode=1, selector_index=0,
+                local_get_attributes=[0x41,0x1571,0x1568,0x1583,0x1560,0x1580,0x41],
+                hci_writes=["IS W1C 0x400 only", "ARG1 selector", "ARG2 zero", "ARG3 zero", "UICCMD 0x01"],
+                hci_write_max=35, media_commands=0,
+                reply_format="Y2Q7 R initial IS plus seven query-time u32s, or a bounded stop")
 
 
 def verdict(classification, claim, rollback):
@@ -285,12 +284,12 @@ def verdict(classification, claim, rollback):
     run = stage.CURRENT_RUN.get() or Path(owner.runtime._require_live_transaction()["run_dir"])
     result = nonce.proof(run, classification == "odin_transfer_completed")["roundtrip"]
     if result["state"] != "matched":
-        return "NO_PROOF_UFS_H8_WINDOW_ORIGINAL_RETURNED", False
+        return "NO_PROOF_UFS_LOCAL_GET_ORIGINAL_RETURNED", False
     state = result["link"]["state"]
-    if state == "window":
-        if result["link"]["comparable"]:
-            return "PROVED_UFS_H8_WINDOW_ORIGINAL_RETURNED", True
-        return "OBSERVED_UFS_H8_WINDOW_INCOMPARABLE_ORIGINAL_RETURNED", False
+    if state == "attributes":
+        return "PROVED_UFS_LOCAL_GET_ATTRIBUTES_ORIGINAL_RETURNED", True
+    if state == "stop":
+        state = "local-get-" + result["link"]["reason"]
     return "OBSERVED_UFS_" + state.upper().replace("-", "_") + "_ORIGINAL_RETURNED", False
 
 
@@ -303,13 +302,13 @@ def review():
     end = common.find(last, start)
     require(start >= 0 and end > start and common.count(first) == 1
             and hashlib.sha256(common[start:end+len(last)]).hexdigest()
-            == "346150b33225d69bed327b2364d7eb1356b70c96270d3e035ec5e7e023c7c369",
+            == "0886429bfde0eafa24814e1e97edfbd7eb660f51f934903918f33aa1772294a6",
             "reviewed S20+ hardware scope missing")
     section = base.view.read_file(owner.CONTRACT).decode().split(OLD_HEADING, 1)[1].split("\n## ",1)[0]
     record["inherited_target_sections"][OLD_HEADING.strip()] = hashlib.sha256(section.encode()).hexdigest()
     record["frozen"].update({str(PREVIOUS): PREVIOUS_SHA, str(WIRE): WIRE_SHA, str(BUILD): BUILD_SHA,
-                             str(LINK_WIRE): LINK_WIRE_SHA, str(SAMPLE_WIRE): SAMPLE_WIRE_SHA, str(QUAL): QUAL_SHA})
-    record["schema"] = "s20plus_one_attended_ufs_h8_window_v1"
+                             str(LINK_WIRE): LINK_WIRE_SHA, str(QUAL): QUAL_SHA})
+    record["schema"] = "s20plus_one_attended_ufs_local_get_v1"
     return record
 
 
@@ -332,7 +331,7 @@ def bind():
     nonce.exchange, nonce.protocol = link_exchange(), protocol
     nonce.scope, nonce.verdict = scope, verdict
     old_bind()
-    owner.ACTIVATION = RUN_ROOT/"activation-h8-window.json"
+    owner.ACTIVATION = RUN_ROOT/"activation-local-get.json"
     stage._configure_runtime = _configure_runtime
     stage.APPROVAL = "S20PLUS-G986N-UFS-LINK-BOUND:"
     stage.CONFIRM = "S20PLUS-G986N-UFS-LINK-ARRIVAL:"

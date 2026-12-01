@@ -58,7 +58,7 @@ def virtual_exchange(test, root, case, master, banner, serial, ticket, cells):
     names=["samsung,y2q","linux,dummy-virt","lab,y2q-pci-model"]
     subprocess.run(["fdtput","-ts",dt,"/","compatible",*names],check=True)
     if cells is not None:
-        subprocess.run(["fdtput", "-tx", dt, "/", "lab,y2q-run-samples",
+        subprocess.run(["fdtput", "-tx", dt, "/", "lab,y2q-local-get",
                         *(format(value, "x") for value in cells)], check=True)
     cmd=usb.vm.qemu()+["-serial","stdio","-kernel",trial.EXP/"usb-model-kernel/arch/arm64/boot/Image",
         "-dtb",dt,"-initrd",ramdisk,"-append","console=ttyAMA0 rdinit=/lab-start cpuidle.off=1",
@@ -89,7 +89,13 @@ def virtual_exchange(test, root, case, master, banner, serial, ticket, cells):
             guest.terminate()
             guest.wait(timeout=5)
     events=[s for s in log.read_text().splitlines() if s.startswith("ufs_")]
-    test.assertEqual(events, [])
+    native_trace = ["ufs_process_uiccmd uiccmd 0x1, ucmdarg1 0x410000, ucmdarg2 0x0, ucmdarg3 0x0"]
+    test.assertEqual(events, native_trace if case == "native-get" else [])
+    trace = re.findall(rb"GET_(IS|WRITE) ([0-9a-f]+)(?: ([0-9a-f]+))?", cap.log)
+    for index, (kind, reg, value) in enumerate(trace):
+        if kind == b"WRITE" and int(reg, 16) == 0x90:
+            test.assertEqual(int(value, 16), 1)
+            test.assertEqual(trace[index-1], (b"IS", b"00000000", b""))
     return frame
 
 
@@ -170,8 +176,8 @@ class AttendedRoute(unittest.TestCase):
         automatic = case.startswith("auto-")
         case = case.removeprefix("auto-")
         sys.path.insert(0, str(trial.nonce.live.SOURCE))
-        from verify_ufs_h8_window_h0 import CASES
-        cells, expected, _ = CASES[case]
+        from verify_ufs_local_get_h0 import CASES
+        cells, expected = CASES[case]
         c=fixtures.ConnectorTest()
         c.setUp()
         self.addCleanup(c.doCleanups)
@@ -240,7 +246,7 @@ class AttendedRoute(unittest.TestCase):
         result=outcome()
         self.assertEqual(result["state"],"matched")
         self.assertEqual(result["link"], expected)
-        sampled = expected["state"] == "window"
+        sampled = expected["state"] == "attributes"
         self.assertEqual(result["attachment"], "automatic-before-cue" if automatic else "confirmed-replug")
         if automatic:
             self.assertFalse((t/"replug-shown.json").exists())
@@ -256,20 +262,20 @@ class AttendedRoute(unittest.TestCase):
             self.assertEqual(outcome()["state"],"unproved")
             (t/"replug-intent.json").unlink()  # synthetic ticket inside the fixture only
         self.assertEqual(result["reply_bytes"],len(frame))
-        self.assertIsNone(result["uic_error_during_command"])
         if sampled:
-            self.assertEqual(result["reply_bytes"], 150)
-            if not expected["comparable"]:
-                self.assertIsNone(result["link"]["new_hibern8_enter"])
-                self.assertIsNone(result["link"]["new_hibern8_exit"])
+            self.assertEqual(result["reply_bytes"], 149)
+            self.assertEqual(expected["issued"], 7)
+        else:
+            self.assertNotIn("tx_gear", result["link"])
         with patch.object(m,"proof",return_value=dict(roundtrip=result)):
             token=m.stage.CURRENT_RUN.set(run)
             try:
                 label,passed=m.owner.terminal_verdict("odin_transfer_completed","NO_PROOF",True)
-                self.assertEqual(passed, sampled and expected["comparable"])
+                self.assertEqual(passed, sampled)
                 if sampled:
-                    expected_label = ("PROVED_UFS_H8_WINDOW" if expected["comparable"]
-                                      else "OBSERVED_UFS_H8_WINDOW_INCOMPARABLE")
+                    expected_label = "PROVED_UFS_LOCAL_GET_ATTRIBUTES"
+                elif expected["state"] == "stop":
+                    expected_label = "OBSERVED_UFS_LOCAL_GET_" + expected["reason"].upper()
                 else:
                     expected_label = "OBSERVED_UFS_" + expected["state"].upper().replace("-", "_")
                 self.assertEqual(label, expected_label + "_ORIGINAL_RETURNED")
@@ -284,8 +290,8 @@ class AttendedRoute(unittest.TestCase):
         for stream in (frame[:-1],frame+frame,frame.replace(challenge,b"X"*32),frame.replace(b"Y2Q7",b"Y2Q6")):
             self.assertEqual(amended(stream),"unproved")
         if sampled:
-            for bad in (frame.replace(b" p 0 ", b" p 1 "),
-                        frame.replace(b" p 0 00000001", b" p 0 00000003"),
+            prefix, payload = frame.split(b" m7 ", 1)
+            for bad in (prefix+b" m6 "+payload, prefix+b" m7 00000420 "+payload.split(b" ",1)[1],
                         frame.rsplit(b" ", 1)[0] + b"\n", frame[:-1] + b"0\n"):
                 self.assertEqual(amended(bad), "unproved")
         self.assertEqual(amended(frame,written=73),"unproved")
@@ -294,9 +300,10 @@ class AttendedRoute(unittest.TestCase):
         self.assertFalse(select.select([master],[],[],.05)[0])
 
     def test_isolated_runs(self):
-        for case in ("auto-unchanged", "unchanged", "auto-enter", "exit", "auto-both", "sticky-enter",
-                     "old-enter-new-exit", "auto-high-bits", "run-changed", "auto-run-changed",
-                     "is-cleared", "auto-is-cleared", "ie", "auto-stopped", "disabled", "absent"):
+        for case in ("auto-h8", "h8", "auto-asymmetric", "asymmetric", "auto-first-get-wakes",
+                     "fsm-changed", "delayed", "auto-sticky", "sticky", "reasserted-before-issue",
+                     "auto-timeout", "native-get", "auto-native-get", "seventh-error", "auto-uic-error",
+                     "hibern8-exit", "auto-run-lost", "doorbell", "auto-auto-h8", "absent"):
             with self.subTest(case=case):
                 subprocess.run([sys.executable,"-B",__file__,case],check=True,timeout=35)
 

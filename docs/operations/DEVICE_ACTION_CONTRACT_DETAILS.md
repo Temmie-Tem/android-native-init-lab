@@ -275,12 +275,12 @@ permission to perform host-only work.
    It grants no mode change, module load, other-LU read, storage write or
    format, and does not reuse or renew a closed V3 transition grant.
    For SM-G986N/y2q/G986NKSS8IYC2 only, the operator may adopt one
-   attended retained-state UFS register sample with boot-only candidate AP
-   `f09ca9b1ab024babcf924ed8e1f1f58c589d08279d63146375164c3dd890b712`
+   attended retained-state UFS local attribute trial with boot-only candidate AP
+   `476e18529640651066ac7265c5cd7e84189b996d3546affc3e1c0cdce351e70f`
    and original Magisk boot-only AP
    `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
-   This successor follows the verified 03:03 KST December 2 original return.
-   All earlier candidates and grants, including the 5861e37b run, stay consumed.
+   This successor follows the verified 03:34 KST December 2 original return.
+   All earlier candidates and grants, including the f09ca9b1 run, stay consumed.
    The cue and selector lock
    the same published ACM observation receipt within the outer ticket owner.
    Require the matching target section, independent review, mechanical
@@ -297,13 +297,22 @@ permission to perform host-only work.
    and result read at /sys/kernel/y2q_link. The target-specific
    platform probe includes ordinary OF/DMA-domain attachment, runtime power,
    three host-regulator enable votes and eight fixed host clock enables,
-   retained until reboot. After the qualified range and version checks,
-   require HCE=1, IE=0 and both doorbells zero in the qualified order.
-   Use the exact UTRLRSR=1 admission read as the first RUN sample, then read
-   HCS, IS and AHIT once. After the requested 100 ms delay read UTRLRSR,
-   HCS, IS and AHIT once more. Preserve both full samples even when comparison
-   is inconclusive. No UIC interrupt acknowledgement or link-state change.
-   Every branch has sent=0, zero UFSHCI writes and zero UIC commands.
+   retained until reboot. Only for this AP and its single admitted request,
+   allow up to seven local DME_GET (opcode 0x01) commands, once in order,
+   selector index 0: TX0 FSM (0x0041), PA_PWRMODE (0x1571), TX/RX gear
+   (0x1568, 0x1583), active TX/RX lanes (0x1560, 0x1580), TX0 FSM again.
+   Require the qualified range/version, HCE=1, IE=0, both doorbells=0,
+   UTRLRSR=1, UTMRLRSR=0, HCS=0x10f and AHIT=0. Only the isolated
+   re-read completion bit (IS=0x400) may be acknowledged, at most once per
+   command setup. Require IS=0 after baseline handling and immediately before
+   issuing. The only other writes are the three fixed mailbox arguments
+   (selector, zero, zero; at most seven sets) and the local GET opcode.
+   Poll at most eleven IS samples per command with at most ten short waits;
+   require an isolated fresh completion, result low byte zero, matching
+   guards and a final isolated completion before accepting each value.
+   Stop on failure, never retry. No RUN change, link startup, Hibern8
+   transition command, peer access, DME_SET, or media access. The GET itself
+   can perturb TX state; values are query-time observations only.
    Kernel power/clock operations may outlast the host observation.
    No HCE write, device reset, PHY reprogramming, ICE, SCSI, NOP, QUERY,
    LU discovery, media read/write, partition or media-backed filesystem access is

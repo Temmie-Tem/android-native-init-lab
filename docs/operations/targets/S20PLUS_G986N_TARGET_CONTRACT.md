@@ -5579,10 +5579,10 @@ and does not change the observation deadline or the separate Download cue.
 For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 only, adopt the exact S20+ retained-state
 link specialization of common boundary 3 for the independently reviewed
 `s20plus_g986n_ufs_link_f1.py` owner. Prepare one 900-second attended ticket
-for boot AP `f09ca9b1ab024babcf924ed8e1f1f58c589d08279d63146375164c3dd890b712`
+for boot AP `476e18529640651066ac7265c5cd7e84189b996d3546affc3e1c0cdce351e70f`
 and original Magisk boot AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
 Bind the consumed December 2 UFS run's candidate and original transfers,
-terminal PROVED_UFS_RUN_SAMPLE result and verified 03:03 original boot. The prior candidate
+terminal PROVED_UFS_H8_WINDOW result and verified 03:34 original boot. The prior candidate
 and approval stay consumed. Use the corrected observer which serializes the
 cue and automatic selection on the published ACM intent file while the
 execution owner holds the outer ticket-directory lock. Inherit
@@ -5615,16 +5615,15 @@ Its compatible and HCI range are fixed, with vcc, vccq, vccq2 and the eight DT
 host clocks called in qualified order. No cold PHY start or storage discovery.
 Use the inherited 12-second tty and 180-second observation bounds and up to
 16384 post-request bytes. Accept only a complete build/nonce-matched Y2Q7 R
-under a continuous generation and the fixed decoder. Require sent=0 on every
-path; no UIC command, UFSHCI write, interrupt acknowledgement or media access.
-With the qualified entry gates and first UTRLRSR=1, require a complete
-150-byte window reply containing two ordered sets of four u32 values:
-UTRLRSR, HCS, IS and AHIT. The kernel requests a 100 ms pause between sets.
-On second RUN other than 1 or loss of any previously set IS bit retain both
-sets and withhold event attribution. Otherwise identify newly set IS bits
-0x40 (Hibern8 enter) and 0x20 (exit) independently. An authenticated stop
-or an incomparable window cannot establish a comparable-window verdict.
-No result establishes intervening event order or the current link state.
+under a continuous generation and the fixed decoder. Only this AP may issue
+the seven ordered local GETs of common boundary 3 under all its guards,
+conditional completion-only W1C, fresh completion checks and stop rules.
+Require the full 149-byte success reply, initial IS (0 or 0x400) and all
+seven unsigned words from this request. Keep a stop's reason, issued count
+and available IS/result diagnostics; do not report partial attributes.
+Distinguish TX0 FSM at the first and seventh queries, PA power mode, TX/RX
+gear and active TX/RX lanes. Neither equal FSM values nor an isolated
+completion proves the link was undisturbed before or during the queries.
 Rooted original recovery proceeds after any observation result. No replay.
 
 ## S20+ foreground stock UFS cached fields D0
