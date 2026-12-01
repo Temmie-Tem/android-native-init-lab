@@ -5588,12 +5588,20 @@ cue, original-only SuperSpeed recovery, first-return read and health closure.
 All previous tickets and candidates remain consumed.
 
 Arm the preceding foreground chat watcher on this ticket before execution.
-Present the phone-end replug popup and sound once at 15 to under 20
+Instruct the operator to keep the cable untouched until a cue. Give automatic
+USB2 attachment 30 seconds first. Serialize the original connector's cue claim
+and candidate selection on this ticket. A pre-claim selection records its
+exact generation and time under the matching observation; it suppresses the
+cue. A selection following a cue claim requires the complete original
+operator confirmation and can never fall back to automatic classification.
+Present the phone-end replug popup and sound once at 30 to under 35
 seconds after the candidate transfer if both ports are vacant. Verify the
 spawned dialog has a visible titled window before sound and chat. Mirror this
 cue in chat while the prompt is open under the preceding six-second relay
-deadline. Keep the separate Download cue. Only operator-reported replug completion, the one selected matching
-USB2 480 Mbit/s ACM device and complete PID 1 ready pair permit the one
+deadline. Keep the separate Download cue. For either attachment require the one
+selected matching USB2 480 Mbit/s ACM device and complete PID 1 ready pair.
+Bind the attachment evidence to the durable nonce intent, check it again
+before the write, and derive the route again on readback. This permits the one
 74-byte Y2Q7 L request with a fresh 128-bit host nonce. Publish durable
 intent, recheck grant, generation, descriptor, guard and remaining time
 before its single write. A partial or uncertain write consumes the request.

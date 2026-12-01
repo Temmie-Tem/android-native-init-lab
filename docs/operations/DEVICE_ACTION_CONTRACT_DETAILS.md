@@ -282,7 +282,11 @@ permission to perform host-only work.
    Require the matching target section, independent review, mechanical
    activation, fresh 900-second grant, proved current original boot and
    usable attended SuperSpeed Download return. After one candidate transfer,
-   a confirmed one-shot phone-end replug and build-bound USB2 ACM readiness,
+   build-bound USB2 ACM readiness on the same physical connector is required.
+   The operator leaves the cable untouched until cued. Accept either an exact
+   automatic selection before any replug claim or one operator-confirmed
+   phone-end replug after the vacant-port cue at 30 to under 35 seconds.
+   Serialize selection and cue claim on that ticket. Under either admission,
    the fixed owner may send one fresh Y2Q7 L nonce within its grant and
    12-second tty budget in the original 180-second observation. The matching
    RAM PID 1 may consume that one fixed request once with its fixed start write

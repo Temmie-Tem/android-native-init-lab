@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import termios
+import threading
 import time
 import unittest
 from unittest.mock import Mock, patch
@@ -93,6 +94,56 @@ def virtual_exchange(test, root, case, master, banner, serial, ticket):
 
 
 class Visibility(unittest.TestCase):
+    def test_cue_claim_and_selection_are_exclusive(self):
+        for order in ("auto-wins", "cue-wins"):
+            subprocess.run([sys.executable, "-B", __file__, order], check=True, timeout=10)
+        for delta, expected in [(29.999, False), (30, True), (34.999, True), (35, False)]:
+            self.assertEqual(trial.timely(100, 100 + delta), expected)
+
+    def exercise_selection_order(self, automatic_first):
+        c = fixtures.ConnectorTest()
+        c.setUp()
+        try:
+            pin = hashlib.sha256(json.dumps(asdict(c.routes), sort_keys=True, separators=(",", ":"),
+                                            default=str).encode()).hexdigest()
+            obs = fixture(c.root, pin)
+            run = c.root / RUN
+            run.mkdir()
+            ticket = c.root / RUN.replace("run-", "ticket-")
+            ticket.mkdir()
+            intent = {"binding_sha256": "a"*64}
+            entered, release = threading.Event(), threading.Event()
+            def valid():
+                entered.set()
+                if not release.wait(2):
+                    raise TimeoutError("fixture release")
+                return not (ticket/"replug-selected.json").exists()
+            def claim():
+                save(ticket/"replug-intent.json", {"run": str(run)})
+                return True
+            with patch.object(trial, "replug_setup", return_value=(None, valid, claim, None)):
+                _, _, cued, _ = trial.setup(run, "fixture")
+                claims = []
+                cue = threading.Thread(target=lambda: claims.append(cued()))
+                if automatic_first:
+                    obs.mark_selected(run, intent, "generation")
+                cue.start()
+                self.assertTrue(entered.wait(2))
+                if not automatic_first:
+                    selected = threading.Thread(target=obs.mark_selected, args=(run, intent, "generation"))
+                    selected.start()
+                release.set()
+                cue.join(3)
+                if not automatic_first:
+                    selected.join(3)
+                    self.assertFalse(selected.is_alive())
+                self.assertEqual(claims, [not automatic_first])
+                self.assertTrue((ticket/"replug-selected.json").is_file())
+                self.assertEqual((ticket/"auto-selection.json").exists(), automatic_first)
+                self.assertEqual((ticket/"replug-intent.json").exists(), not automatic_first)
+        finally:
+            c.doCleanups()
+
     def test_invisible_or_closed_window_never_announces_replug(self):
         for visible in (False, True):
             with self.subTest(visible=visible):
@@ -114,6 +165,8 @@ class Visibility(unittest.TestCase):
 
 class AttendedRoute(unittest.TestCase):
     def run_case(self, case):
+        automatic = case.startswith("auto-")
+        case = case.removeprefix("auto-")
         c=fixtures.ConnectorTest()
         c.setUp()
         self.addCleanup(c.doCleanups)
@@ -126,7 +179,7 @@ class AttendedRoute(unittest.TestCase):
         run,t=root/RUN,root/RUN.replace("run-","ticket-")
         run.mkdir();t.mkdir()
         now=time.time()
-        completed=now-16
+        completed=now-(8 if automatic else 31)
         at=datetime.fromtimestamp(completed,timezone.utc).isoformat()
         binding=dict(endpoint=dict(topology_sha256=c.topology),run_dir=str(run),version=m.PROFILE,target=m.owner.TARGET,expires_unix=int(now)+800)
         key=o.sha(o.canonical(binding))
@@ -143,9 +196,10 @@ class AttendedRoute(unittest.TestCase):
         save(run/"candidate-observation-intent.json",dict(binding_sha256=key,timeout_seconds=180,at=at))
         intent=o.intent_for(run,o.saved(run/"prepared.json"))
         save(t/"acm-intent.json",intent)
-        o.offer(run,intent)
-        for name in ("replug-intent","replug-shown","replug-operator-confirmed"):
-            save(t/(name+".json"),dict(run=str(run),at_unix=now))
+        if not automatic:
+            o.offer(run,intent)
+            for name in ("replug-intent","replug-shown","replug-operator-confirmed"):
+                save(t/(name+".json"),dict(run=str(run),at_unix=now))
         master,slave=os.openpty()
         self.addCleanup(os.close,master);self.addCleanup(os.close,slave)
         pts=Path(os.ttyname(slave));dev=pts.stat().st_rdev
@@ -181,6 +235,20 @@ class AttendedRoute(unittest.TestCase):
         result=outcome()
         self.assertEqual(result["state"],"matched")
         self.assertEqual(result["link"]["state"],expected)
+        self.assertEqual(result["attachment"], "automatic-before-cue" if automatic else "confirmed-replug")
+        if automatic:
+            self.assertFalse((t/"replug-shown.json").exists())
+            self.assertFalse((t/"replug-operator-confirmed.json").exists())
+            selection = o.saved(t/"auto-selection.json")
+            for change in ({"endpoint":"foreign"}, {"selected_us":0}, {"observation":{}}):
+                def changed(path):
+                    return dict(selection, **change) if path.name=="auto-selection.json" else o.base.get(path.parent,path.stem)
+                with patch.object(o,"saved",side_effect=changed):
+                    self.assertEqual(outcome()["state"],"unproved")
+            # A conflicting cue claim disqualifies any saved automatic outcome.
+            save(t/"replug-intent.json",dict(run=str(run),at_unix=now))
+            self.assertEqual(outcome()["state"],"unproved")
+            (t/"replug-intent.json").unlink()  # synthetic ticket inside the fixture only
         self.assertEqual(result["reply_bytes"],len(frame))
         self.assertEqual(result["uic_error_during_command"],{"link":False,"uic-fault":True,"absent":None}[case])
         with patch.object(m,"proof",return_value=dict(roundtrip=result)):
@@ -206,7 +274,7 @@ class AttendedRoute(unittest.TestCase):
         self.assertFalse(select.select([master],[],[],.05)[0])
 
     def test_isolated_runs(self):
-        for case in ("link","uic-fault","absent"):
+        for case in ("auto-link","link","auto-uic-fault","absent"):
             with self.subTest(case=case):
                 subprocess.run([sys.executable,"-B",__file__,case],check=True,timeout=35)
 
@@ -214,6 +282,9 @@ class AttendedRoute(unittest.TestCase):
 if __name__ == "__main__":
     case = AttendedRoute()
     try:
-        case.run_case(sys.argv[1])
+        if sys.argv[1] in ("auto-wins", "cue-wins"):
+            Visibility().exercise_selection_order(sys.argv[1] == "auto-wins")
+        else:
+            case.run_case(sys.argv[1])
     finally:
         case.doCleanups()

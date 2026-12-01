@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """One attended SM-G986N RAM PID 1 link request and original-only return."""
+from contextlib import contextmanager
+import fcntl
 from functools import cache
 import hashlib
 import json
@@ -20,7 +22,7 @@ PREVIOUS_SHA = "6595f487f566b30ef9b6beb562251c67113c5b6054bb986a0229c1ffeca5efff
 chat = stage.load(PREVIOUS, "_s20_ufs_chat", PREVIOUS_SHA)
 nonce, base, owner, require = chat.nonce, chat.base, chat.owner, chat.require
 PROFILE = "s20plus-g986n-ufs-link-f1"
-PREFIX = "S20PLUS-G986N-UFS-LINK-F1-APPROVE:"
+PREFIX = "S20PLUS-G986N-UFS-AUTO-F1-APPROVE:"
 HEADING = "## S20+ attended retained-state UFS link trial\n"
 OLD_PROFILE, OLD_HEADING = chat.PROFILE, chat.HEADING
 LAST = chat.RUN_ROOT/"run-1795904099395054698"
@@ -45,7 +47,7 @@ HEADER_SHA = "30025bbaf10c45e1a4d908fc7dd560af5282c6b84667aad450a2648e61000585"
 INIT_ELF_SHA = "3b248d94d99eb43bf40756989d64280883f8857f17888e3fe1261aee63c2112f"
 BOARD_SHA = "f0beb484c5cf4bf24ddc9155a41825c191a50ba3ea1826567cabb0062b76fef3"
 INITRD_SHA = "da8009389ba0b9b25ced64423da19da4f457f4b95dca2903e6a675bc4ef8c226"
-READER_TEST_SHA = "8930e89d78916e86b59ea87800de0831292c64ad19312869c46f18b181b7356b"
+READER_TEST_SHA = "61b651010ee97dcf6f26396c1548e9343b703f365f2e9026087df2cbc64134a3"
 CANDIDATE = "1ddc26bc40e338698578625babf6ee9ddf3a3a5a23c8b59521f43d416f83a60f"
 RAW = "69865be3a7e7d01096f12280cfc1299e540a74d8203b3e61459577844962fd4b"
 SOURCE_PINS = {
@@ -56,6 +58,10 @@ SOURCE_PINS = {
 # End artifact pins
 old_bind, old_review, old_scope = chat.bind, chat.review, nonce.scope
 nonce_protocol = nonce.protocol
+replug_setup = chat.setup
+nonce_observer = nonce.observer
+nonce_observer_source = nonce.observer_source
+CUE_DELAY = 30
 desktop_popup = nonce.replug.notice.popup
 MAPPING_SHA = "d640b6e1d95765c01d8f0e8ef8738762a03ba72ad0db7383c761931c928e71e5"
 
@@ -78,20 +84,92 @@ def protocol():
         (b"from acm_nonce_h0 import build_id", b"")], build_id=nonce_protocol().build_id)
 
 
+def timely(completed, now):
+    return CUE_DELAY <= now - completed < CUE_DELAY + 5
+
+
+@contextmanager
+def selection_lock(ticket):
+    # Cue claim and ACM selection run in different processes on the same ticket.
+    fd = os.open(ticket, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def setup(run, approval):
+    cue, validate, claim, show = replug_setup(run, approval)
+    def claim_if_vacant():
+        with selection_lock(base.ticket_dir(run)):
+            return validate() and claim()
+    return cue, validate, claim_if_vacant, show
+
+
+def observer_source():
+    source = nonce_observer_source()
+    for old, new in ((b"mark_selected(run, intent)", b"mark_selected(run, intent, chosen[1])"),
+                     (b"completed + 15", f"completed + {CUE_DELAY}".encode())):
+        require(source.count(old) == 1, "unexpected selection loop")
+        source = source.replace(old, new)
+    return source
+
+
+@cache
+def observer():
+    obs = nonce_observer()
+    def select(run, intent, generation):
+        ticket = obs.ticket(run)
+        with selection_lock(ticket):
+            base.put(ticket, "replug-selected", intent)
+            if not os.path.lexists(ticket / "replug-intent.json"):
+                base.put(ticket, "auto-selection", dict(observation=intent, endpoint=generation,
+                                                        selected_us=time.time_ns() // 1000))
+    obs.mark_selected = select
+    return obs
+
+
+def attachment(obs, run, ticket, intent, generation, confirmation):
+    if not os.path.lexists(ticket / "auto-selection.json"):
+        return "confirmed-replug", confirmation(obs, run, ticket, intent)
+    selection = obs.saved(ticket / "auto-selection.json")
+    selected_us = selection["selected_us"]
+    if (selection["observation"] != intent or selection["endpoint"] != generation
+            or obs.saved(ticket / "replug-selected.json") != intent
+            or any(os.path.lexists(ticket / (n + ".json")) for n in
+                   ("replug-intent", "replug-shown", "replug-operator-confirmed"))
+            or type(selected_us) is not int
+            or not intent["start_us"] <= selected_us < intent["start_us"] + obs.WINDOW * 1000000
+            or not obs.completion_time(obs.saved(run / "candidate-result.json")) <= selected_us / 1e6 <= time.time()):
+        raise ValueError("automatic ACM selection differs")
+    return "automatic-before-cue", selected_us / 1e6
+
+
 @cache
 def link_exchange():
     return variant(nonce.EXCHANGE, nonce.EXCHANGE_SHA, "_s20_link_exchange", [
+        (b'while not os.path.lexists(ticket/"replug-operator-confirmed.json"):',
+         b'while not (os.path.lexists(ticket/"auto-selection.json") or os.path.lexists(ticket/"replug-operator-confirmed.json")):'),
+        (b'confirmed = confirmation(obs, run, ticket, intent)',
+         b'route, confirmed = attachment(obs, run, ticket, intent, endpoint[1], confirmation)'),
+        (b'confirmed_at=confirmed, challenge=', b'attachment=route, confirmed_at=confirmed, challenge='),
+        (b'confirmed = confirmation(obs, run, ticket, acm)',
+         b'route, confirmed = attachment(obs, run, ticket, acm, owner["endpoint"], confirmation)'),
+        (b'and grant["issued"] <= accepted', b'and owner["attachment"] == route and grant["issued"] <= accepted'),
         (b'find(b"\\nY2Q6 ")', b'find(b"\\nY2Q7 ")'),
         (b'q = b"\\nY2Q6 Q "', b'q = b"\\nY2Q7 L "'),
         (b'        current = obs.lookup(intent["topology_sha256"], serial)\n        obs.tty_reader.verify_descriptor',
          b'        live_grant, live_key = obs.base.accepted(run, fresh=True)\n'
          b'        if live_key != grant_key or live_grant != grant:\n            raise ValueError("link grant changed")\n'
+         b'        if attachment(obs, run, ticket, intent, generation, confirmation) != (route, confirmed):\n'
+         b'            raise ValueError("UFS route changed before write")\n'
          b'        current = obs.lookup(intent["topology_sha256"], serial)\n        obs.tty_reader.verify_descriptor'),
         (b'value, facts = protocol.response(', b'facts = protocol.response('),
         (b'return dict(state="matched", value=f"{value:03x}", reply_bytes=len(frame), **facts)',
-         b'return dict(state="matched", reply_bytes=len(frame), link=facts, '
+         b'return dict(state="matched", attachment=route, reply_bytes=len(frame), link=facts, '
          b'uic_error_during_command=bool(facts["interrupt"] & 4) if facts["sent"] else None)'),
-    ])
+    ], attachment=attachment)
 
 
 def window_visible(pid, title):
@@ -181,7 +259,8 @@ def pair():
 def scope():
     fields = old_scope()
     del fields["reply_bytes"]
-    return dict(fields, passive_acm="one-fixed-Y2Q7-L-after-confirmed-replug-and-ready",
+    return dict(fields, passive_acm="one-fixed-Y2Q7-L-after-automatic-or-confirmed-replug-ready",
+                phone_end_replug="once-if-both-ports-vacant-30-to-under-35s", operator="leave cable untouched until cued",
                 uic_opcode=0x16, uic_max=1, media_commands=0, reply_format="Y2Q7 R status and registers")
 
 
@@ -208,13 +287,13 @@ def review():
     end = common.find(last, start)
     require(start >= 0 and end > start and common.count(first) == 1
             and hashlib.sha256(common[start:end+len(last)]).hexdigest()
-            == "5aa935c021e21d1283bb4a204e093b8ca5dc959dda2d53149b8ae6c5334cb813",
+            == "0e44755f706e9a5fd322328ccefb81ab6321cba85b682044e371e0f850ec9bd4",
             "reviewed S20+ hardware scope missing")
     section = base.view.read_file(owner.CONTRACT).decode().split(OLD_HEADING, 1)[1].split("\n## ",1)[0]
     record["inherited_target_sections"][OLD_HEADING.strip()] = hashlib.sha256(section.encode()).hexdigest()
     record["frozen"].update({str(PREVIOUS): PREVIOUS_SHA, str(WIRE): WIRE_SHA, str(BUILD): BUILD_SHA,
                              str(QUAL): QUAL_SHA})
-    record["schema"] = "s20plus_one_attended_ufs_link_v1"
+    record["schema"] = "s20plus_one_attended_ufs_link_dual_attach_v2"
     return record
 
 
@@ -229,11 +308,15 @@ def bind():
                  "SOURCE_PINS","calibrated_identity","review"):
         setattr(chat, name, globals()[name])
     nonce.prior.MAPPING_SHA = MAPPING_SHA
+    chat.setup = setup
+    nonce.observer, nonce.observer_source = observer, observer_source
+    nonce.replug.notice.timely = timely
     nonce.replug.notice.popup = popup
     nonce.BUILD, nonce.BUILD_SHA, nonce.pair = BUILD, BUILD_SHA, pair
     nonce.exchange, nonce.protocol = link_exchange(), protocol
     nonce.scope, nonce.verdict = scope, verdict
     old_bind()
+    owner.ACTIVATION = RUN_ROOT/"activation-dual-attach.json"
     stage._configure_runtime = _configure_runtime
     stage.APPROVAL = "S20PLUS-G986N-UFS-LINK-BOUND:"
     stage.CONFIRM = "S20PLUS-G986N-UFS-LINK-ARRIVAL:"
