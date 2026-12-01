@@ -147,3 +147,8 @@ series entry and execution of installed programs are outside this operation.
 The predecessor is the closed Wi-Fi internet trial. The exact task, proposal
 and readiness receipts are in
 `workspace/private/outputs/s22plus-installed-root-census-h0-20261201-1/`.
+
+The v88 backend completed the foreground D0 check. The task validator
+rederived the exact rooted original-Android health and verified freshness
+against the readiness journal. Receipt `075021f0…` records zero controls and
+zero partition transfers. This is pre-grant evidence for the single census.
