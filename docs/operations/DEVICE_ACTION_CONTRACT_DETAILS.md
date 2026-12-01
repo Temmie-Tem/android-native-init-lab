@@ -2589,6 +2589,11 @@ child capability, its reviewed runner and the returned finite parent grant.
 The [single-mount installed PID 1 child](S22PLUS_MAINLINE_SINGLE_MOUNT_V1.md) admits its fixed
 read-only kernel media identification, one RAM-owned ext4 mount and installed
 init check under the parent, with its exact two-report original-A return.
+The [installed network child](S22PLUS_MAINLINE_INSTALLED_NETWORK_V1.md) admits
+both network milestones on one boot only under a parent binding both. Its
+closed operations include the RAM firmware search path, protected executable
+binds, one WLAN association, private DHCP lease, gateway echo and one fixed
+key-only LAN proof, followed by the three-report original-A return.
 Historical single-operation and series grants retain their original rules.
 
 ## Conditional Autonomous F1

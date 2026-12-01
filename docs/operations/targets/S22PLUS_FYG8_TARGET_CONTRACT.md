@@ -486,6 +486,9 @@ within one returned finite grant. A reviewed topic adapter must enroll before
 its first device effect. The prior exact-image profiles keep their own grants.
 Adopt the [single-mount installed PID 1 child](../S22PLUS_MAINLINE_SINGLE_MOUNT_V1.md)
 for its exact qualified boot-only AP within that goal.
+Adopt the [installed network child](../S22PLUS_MAINLINE_INSTALLED_NETWORK_V1.md)
+for the two enrolled network milestones in one attended operation on its exact
+qualified AP. The original-A and USB recovery owner remains the same.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

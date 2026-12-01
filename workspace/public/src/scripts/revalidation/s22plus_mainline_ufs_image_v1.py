@@ -110,6 +110,9 @@ def selection(image):
 
 
 def policy_for(image):
+    if profile.integrated_network(image):
+        from s22plus_mainline_installed_network_v1 import POLICY
+        return POLICY
     if profile.installed_pid1(image):
         from s22plus_mainline_installed_pid1_v1 import POLICY
         return POLICY

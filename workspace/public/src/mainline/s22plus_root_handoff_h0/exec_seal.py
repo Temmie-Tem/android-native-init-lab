@@ -13,7 +13,11 @@ sys.path.insert(0, str(MAINLINE / 's22plus_ufs_link_h0'))
 import root_census_bounds
 
 
-def render(root):
+def render(root, *, ssh=False):
+    accepted = debian_ram.MEMBERS
+    if ssh:
+        import ssh_ram
+        accepted = ssh_ram.MEMBERS
     table = (root / root_census_bounds.REFERENCE).read_bytes()
     if hashlib.sha256(table).hexdigest() != root_census_bounds.REFERENCE_SHA256:
         raise ValueError('comparison table digest differs')
@@ -24,14 +28,14 @@ def render(root):
         name = table[offset+57:offset+57+plen].decode()
         digest = table[offset+24:offset+56].hex()
         offset += 57 + plen + llen
-        if name not in debian_ram.MEMBERS:
+        if name not in accepted:
             continue
         if uid or gid or not stat.S_ISREG(mode) or mode & 0o6022 or size > (8 << 20):
             raise ValueError('unexpected executable member metadata')
-        if name in members or digest != debian_ram.MEMBERS[name][1]:
+        if name in members or digest != accepted[name][1]:
             raise ValueError('archive row and signed Debian member differ')
         members[name] = f'    {{{json.dumps(name)}, 0{mode:o}, {size}, "{digest}"}},'
-    if members.keys() != debian_ram.MEMBERS.keys():
+    if members.keys() != accepted.keys():
         raise ValueError('incomplete installed executable set')
     return 'static const struct member members[] = {\n' + '\n'.join(members.values()) + '\n};\n'
 

@@ -99,13 +99,28 @@ def module(out, *, single_mount=False):
     return mod
 
 
-def prepare(out, *, single_mount=False):
+def prepare(out, *, single_mount=False, lan_peer=None):
     out = out.resolve()
     if not out.is_relative_to(OUTPUT):
         raise ValueError('private output required')
     out.mkdir(mode=0o700)
-    mod = module(out, single_mount=single_mount)
-    build(out/'components',model=False)
+    network = lan_peer is not None
+    config = FLOOR/'kernel-build/.config'
+    if network:
+        if not single_mount: raise ValueError('installed LAN workload needs the single-mount owner')
+        sys.path.insert(0,str(HERE.parent/'s22plus_installed_network_h0'))
+        import payload
+        config = ROOT/'workspace/private/analysis/s22plus-wifi-20261129/donor-build/.config'
+        original = OUTPUT/'s22plus-single-mount-h0-20261202-1/station-ufs-module/g0q_ml030.ko'
+        if runtime.digest(original) != '612c5c77bf0a83a924b501e775f0c8d5777ef5dea7778544613ab1460fa99fb2':
+            raise ValueError('station-kernel single-mount module differs')
+        (out/'module').mkdir()
+        mod=out/'module/g0q_ml030.ko'
+        shutil.copyfile(original,mod)
+        assets, modes = payload.build(out/'lan',peer=lan_peer,model=False)
+    else:
+        mod = module(out, single_mount=single_mount)
+    build(out/'components',model=False,network=network)
     init = out/'init'
     init.mkdir()
     tree = init/'tree'
@@ -139,15 +154,35 @@ def prepare(out, *, single_mount=False):
             g_hash(hashes, sizeof(hashes), ml030_result_digest);
         }
     }''')
+    if network:
+        source = replace(source, '#include "post_result.h"',
+                         'static dev_t network_root_dev;\n#include "post_result.h"\n' +
+                         (payload.HERE/'network_result.h').read_text())
+        anchor = 'g_hash(hashes, sizeof(hashes), ml030_result_digest);'
+        source = replace(source,anchor,anchor+'\n            error=installed_network_result(client,post_witness);')
     (init/'observer.c').write_text(source)
     key = secrets.token_bytes(32)
     helpers = ('coordinator','pid1_transition','root_admission','witness','exec_view')
     inputs = [debian_ram.pin(p) for p in [*sorted(HERE.glob('*.py')),*sorted(HERE.glob('*.c')),
             *sorted(HERE.glob('*.h')),HERE/'media.c.inc',mod,BASE/'result.json',
-            FLOOR/'kernel-build/.config',runtime.HERE/'link_initramfs.py',runtime.HERE/'recovery.h',
+            config,runtime.HERE/'link_initramfs.py',runtime.HERE/'recovery.h',
             runtime.HERE/'link-runtime.h',runtime.HERE/'link-report.h',runtime.CANARY/'protocol.h',
             runtime.CANARY/'download-return.h',init/'observer.c',*[out/'components'/n for n in helpers]]]
-    identity = hashlib.sha256(b'S22PLUS-RO-HANDOFF-1'+ key + b''.join(bytes.fromhex(p['sha256']) for p in inputs)).digest()
+    if network:
+        inputs.extend(debian_ram.pin(payload.HERE/name) for name in
+                      ('payload.py','station','lease','serve.c','ssh_proof.c','check_lease.c','network_result.h'))
+        inputs.extend(debian_ram.pin(path) for path in (payload.STATION/'ramdisk',
+                      out/'lan/known',out/'lan/client.pub',out/'lan/lan-peer.h'))
+        for i,row in enumerate(inputs):
+            source=Path(row['path'])
+            if source.is_relative_to(ROOT/'workspace/public'):
+                kept=out/'source-snapshot'/source.relative_to(ROOT)
+                kept.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(source,kept)
+                snapshot=debian_ram.pin(kept)
+                if snapshot['sha256']!=row['sha256']:raise ValueError('source changed during snapshot')
+                inputs[i]=snapshot
+    identity = hashlib.sha256(b'S22PLUS-RO-HANDOFF-1' + key + b''.join(bytes.fromhex(p['sha256']) for p in inputs)).digest()
     template = json.loads((TREE.parent/'result.json').read_bytes())
     net = template['network'].copy()
     for name, chunk in [('device_mac',identity[:5]),('host_mac',identity[5:10])]:
@@ -156,7 +191,7 @@ def prepare(out, *, single_mount=False):
     (init/'seal.h').write_text(runtime.seal_text(identity,key,net,mod))
     (init/'key.bin').write_bytes(key)
     cmd = runtime.compile_command(init,vm=False,**report_modes.modes(22))
-    cmd[1:1] = ['-I',str(HERE)]
+    cmd[1:1] = ['-I',str(HERE)] + (['-DG0Q_INSTALLED_NETWORK'] if network else [])
     subprocess.run(cmd,check=True)
     exe = init/'observer'
     if 'ARM aarch64' not in subprocess.check_output(['file',exe],text=True):
@@ -170,6 +205,8 @@ def prepare(out, *, single_mount=False):
     files.update({debian_ram.OBSERVER:exe.read_bytes(),'etc/inittab':debian_ram.INITTAB})
     spec = (debian_ram.MEMBERS | dict.fromkeys(extras), debian_ram.INITTAB,
             (*debian_ram.DIRS, 'handoff', 'newroot'), debian_ram.LINKS, {'etc/inittab':0o644,runtime.MODULE:0o400})
+    if network:
+        spec=payload.extend(spec,files,assets,modes)
     debian_ram.populate(tree,files,specification=spec)
     archive = init/'initramfs.cpio.gz'
     archive.write_bytes(gzip.compress(debian_ram.pack(files,False,specification=spec),mtime=0))
@@ -178,6 +215,10 @@ def prepare(out, *, single_mount=False):
               network=net,inputs=inputs,initramfs=debian_ram.pin(archive),init=debian_ram.pin(tree/'usr/sbin/init'),
               key_path=str(init/'key.bin'),status='H0_INSTALLED_PID1_PROSPECTIVE',schema=('s22plus-installed-single-mount-v1' if single_mount else 's22plus-installed-ro-pid1-v1'),
               handoff_members={name:debian_ram.pin(tree/name) for name in extras},observer=debian_ram.pin(exe))
+    if network:
+        ir.update(schema='s22plus-installed-network-v1',dtb=debian_ram.pin(payload.STATION/'dtb'),
+                  net_members={n:debian_ram.pin(tree/n) for n in assets},
+                  lan_peer=lan_peer)
     (init/'result.json').write_text(json.dumps(ir,indent=2)+'\n')
     return ir
 
@@ -186,6 +227,7 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('out',type=Path)
     cli.add_argument('--single-mount', action='store_true')
+    cli.add_argument('--lan-peer', help='enroll one numeric LAN client for the integrated workload')
     args = cli.parse_args()
     os.umask(0o077)
-    print(prepare(args.out, single_mount=args.single_mount)['status'])
+    print(prepare(args.out, single_mount=args.single_mount,lan_peer=args.lan_peer)['status'])

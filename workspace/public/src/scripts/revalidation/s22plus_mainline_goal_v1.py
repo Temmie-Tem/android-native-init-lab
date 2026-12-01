@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 from typing import Callable
 
-from s22plus_mainline_profile_v1 import GOAL_TOPICS as TOPICS, goal_topic as topic_of, goal_review
+from s22plus_mainline_profile_v1 import GOAL_TOPICS as TOPICS, goal_topic as topic_of, goal_review, integrated_network
 
 from s22plus_native_records_v3 import (Journal, canonical, clock, host_boot, pin,
                                        private_path, publish, read, require, sync_dir, verify)
@@ -37,7 +37,12 @@ class Adapter:
 # passed independent execution review. Historical exact APs do not opt in.
 import s22plus_mainline_installed_pid1_v1 as pid1
 
+import s22plus_mainline_installed_network_v1 as network
+
+NETWORK = Adapter(network.POLICY, network.SOURCES, network.binding, network.validate, network.classify)
 ADAPTERS: dict[str, Adapter] = {
+    'installed-wifi': NETWORK,
+    'installed-lan-ssh': NETWORK,
     'installed-pid1': Adapter(pid1.POLICY, pid1.SOURCES, pid1.binding, pid1.validate, pid1.classify),
 }
 
@@ -54,6 +59,8 @@ def next_topic(completed):
 
 def advance(completed, topic, verdict):
     require(topic == next_topic(completed) and topic is not None, 'unproved goal prerequisite')
+    if topic == 'installed-wifi' and verdict == 'proved-both-network-topics':
+        return len(TOPICS)
     require(verdict in ('proved', 'expected-negative'), 'unresolved device outcome')
     return completed + int(verdict == 'proved')
 
@@ -138,7 +145,12 @@ def progress(root, previous):
         link = read(child/'connector-preparation.json')
         require(link['task'] == op['task'] and link['preceding_closed'] == claim['previous'],
                 'predecessor differs from the execution owner')
-        chain.append((topic, ADAPTERS[topic].classify(root, op, terminal)))
+        verdict = ADAPTERS[topic].classify(root, op, terminal)
+        if verdict == 'proved-both-network-topics':
+            scope = read(verify(claim['goal']))
+            require(integrated_network(task['N']) and all(t in scope['topics'] for t in TOPICS[1:]),
+                    'combined network result outside its original scope')
+        chain.append((topic, verdict))
         previous = claim['previous']
     checked_closure(root, first)
     done = 0
@@ -172,6 +184,8 @@ def prepare(root, directory, previous, topics, attempts, seconds):
     done = progress(root,previous)
     require(topics and tuple(topics)==TOPICS[done:done+len(topics)] and all(t in ADAPTERS for t in topics),
             'selected topic capability is not enrolled')
+    if ADAPTERS.get('installed-wifi') is NETWORK and set(topics).intersection(TOPICS[1:]):
+        require(all(t in topics for t in TOPICS[1:]), 'both stages belong to the single integrated child')
     require(type(attempts) is int and 0 < attempts and type(seconds) is int and SECONDS < seconds,
             'positive finite count and full recovery window required')
     task, _, _ = checked_closure(root,previous)
@@ -226,6 +240,8 @@ def select(root, receipt, index, task_pin, previous):
     require(task_path.name=='task.json' and task_path.parent.name=='task-1' and
             task_path.parent.parent.parent==root/'workspace/private/outputs','wrong child directory')
     topic=topic_of(task['N'])
+    if integrated_network(task['N']):
+        require(all(t in parent['topics'] for t in TOPICS[1:]), 'combined child requires both network effects')
     require(topic in parent['topics'] and topic==next_topic(progress(root,previous)) and
             task['A']==prior_task['A']==parent['A'] and task['target']==prior_task['target']==parent['target']
             and task['lane']==prior_task['lane']==parent['lane'] and task['review']==parent['boundary']['reviews'][topic]
@@ -276,6 +292,8 @@ def guard(root, task_pin, grant):
     parent,base,statement=authorized(root,claim['goal'])
     task=read(verify(task_pin))
     topic=topic_of(task['N'])
+    if integrated_network(task['N']):
+        require(all(t in parent['topics'] for t in TOPICS[1:]), 'combined effects exceed this parent')
     require(read(edge_path(root,claim['previous']))==claim,'goal reservation lost its device-chain edge')
     enrolled(topic).validate(root,task)
     require(task['A']==parent['A'] and task['target']==parent['target'] and task['lane']==parent['lane']

@@ -12,18 +12,18 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[4]
 
 
-def build(output, *, model):
+def build(output, *, model, network=False):
     output = output.resolve()
     if not output.is_relative_to(ROOT / 'workspace/private/outputs'):
         raise ValueError('generated seals contain private paths')
     output.mkdir(mode=0o700, parents=False, exist_ok=False)
     marker = hashlib.sha256(bytes(64)).hexdigest() if model else None
     (output / 'installed-tree.h').write_text(root_table.render(root_table.build(ROOT, vm_marker=marker)))
-    (output / 'installed-elf-seal.h').write_text(exec_seal.render(ROOT))
+    (output / 'installed-elf-seal.h').write_text(exec_seal.render(ROOT, ssh=network))
     for source in ('root_admission', 'exec_view', 'pid1_transition', 'witness', 'coordinator'):
         exe = output / source
         subprocess.run(['aarch64-linux-gnu-gcc', '-std=gnu11', '-O2', '-static', '-s',
-                        '-Werror=implicit-function-declaration', '-I', output, HERE / (source + '.c'),
+                        '-Werror=implicit-function-declaration', *(['-DG0Q_INSTALLED_NETWORK'] if network else []), '-I', output, HERE / (source + '.c'),
                         '-o', exe], check=True)
         info = subprocess.check_output(['file', exe], text=True)
         if 'ARM aarch64' not in info or 'statically linked' not in info:

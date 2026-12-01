@@ -16,7 +16,7 @@ from s22plus_mainline_ufs_image_v1 import report_version_for, witness_floor_for
 
 def pid1_intake(image):
     try:
-        if profile.installed_pid1(image):
+        if profile.installed_pid1(image) or profile.integrated_network(image):
             from mainline.s22plus_root_handoff_h0 import single_mount_intake
             return single_mount_intake
         from mainline.s22plus_root_handoff_h0 import host_intake
@@ -179,13 +179,15 @@ def permit_intent(adapter,request):
     return value
 
 
-def rederive_link(adapter,request):
+def rederive_link(adapter,request,*,include_lan_outcome=True):
     """Independent of Download intent, ACK, step completion, rollback and health."""
     intent=permit_intent(adapter,request);folder=adapter.folder(profile.SELECTION)
     manifest=profile.image_binding(request['N']);base=intent['witness']['base']
     sent=read(folder/'permit-sent.json');done=read(folder/'link-complete.json')
     pilot=profile.pid1_exchange(request['N'])
     post={'post':pin(folder/'pid1.capture.json')} if pilot else {}
+    network=profile.integrated_network(request['N'])
+    if network: post['network']=pin(folder/'network.capture.json')
     require(sent==dict(intent=pin(folder/'permit-intent.json'),sent_ns=sent['sent_ns']) and
             done==dict(permit=pin(folder/'permit-sent.json'),response=pin(folder/'link.capture.json'),finished_ns=done['finished_ns'],**post) and
             intent['requested_ns']<=sent['sent_ns']<done['finished_ns']<intent['deadline_ns'],
@@ -199,7 +201,16 @@ def rederive_link(adapter,request):
         intake=pid1_intake(request['N'])
         late_query=bytes_for(folder,'late-query',wire.HEADER.size+32)
         n1=wire.HEADER.unpack_from(late_query)[3]
-        facts=intake.derive(data,bytes_for(folder,'pid1',216),witness,key,identity,intake.BootWitness(n0,n1,boot,t0))
+        binding=intake.BootWitness(n0,n1,boot,t0)
+        after=bytes_for(folder,'pid1',216)
+        if network:
+            from mainline.s22plus_installed_network_h0 import lan
+            from s22plus_installed_lan_observation_v1 import outcome
+            facts=lan.decode(data,after,bytes_for(folder,'network',lan.SIZE),witness,key,identity,binding)
+            if include_lan_outcome:
+                facts['lan_ssh']=outcome(folder,facts,manifest,intent['deadline_ns'])
+        else:
+            facts=intake.derive(data,after,witness,key,identity,binding)
         facts.update(status=facts['verdict'],normal_return=facts['installed_pid1'],recovery_return=True)
     else:
         facts=wire.result(data,witness,key,identity,report_version=report_version_for(request['N']))
@@ -307,9 +318,17 @@ def observe(adapter,request,guard,before_permit):
         if profile.pid1_exchange(request['N']):
             result,after=pid1_intake(request['N']).capture_pair(client,folder,late['deadline_ns'],capture_frame)
             post['post']=pin(after.receipt_path)
+            if profile.integrated_network(request['N']):
+                from mainline.s22plus_installed_network_h0 import lan
+                third=capture_frame(client,folder,'network',lan.SIZE,late['deadline_ns'])
+                post['network']=pin(third.receipt_path)
         else:
             result=capture_frame(client,folder,'link',wire.result_size(report_version_for(request['N'])),late['deadline_ns'])
         publish(folder/'link-complete.json',dict(permit=pin(folder/'permit-sent.json'),response=pin(result.receipt_path),finished_ns=clock(),**post))
+        if profile.integrated_network(request['N']):
+            from s22plus_installed_lan_observation_v1 import observe as observe_lan
+            initial=rederive_link(adapter,request,include_lan_outcome=False)
+            observe_lan(folder,initial['result'],manifest,late['deadline_ns'],guard)
         link=rederive_link(adapter,request)
         require(wire.return_allowed(link['result']),'ML030 hardware result stops normal control')
         return bytes.fromhex(link['result']['control_nonce']),late['deadline_ns']

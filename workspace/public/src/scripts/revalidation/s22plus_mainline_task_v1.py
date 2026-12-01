@@ -326,7 +326,7 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         require(selected is profile, 'UDC observation requires the mainline RAM profile')
         declaration = profile.UDC_TIMER_DECLARATION if profile.timed_udc(image) else profile.UDC_DECLARATION
         paths.extend([declaration, 'workspace/public/src/mainline/s22plus_udc_observation_h0/decode.py'])
-    if image is not None and profile.installed_pid1(image):
+    if image is not None and (profile.installed_pid1(image) or profile.integrated_network(image)):
         paths = [path for path in paths if path not in V2_RETIRED]
         paths += [ROUTE_CAPABILITY_POLICY,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_image_v1.py',
@@ -442,6 +442,7 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
     if image is not None and profile.goal_topic(image) is not None:
         topic=profile.goal_topic(image)
         review,scope=profile.goal_review(topic),'S22PLUS_MAINLINE_GOAL_'+topic.upper().replace('-','_')
+        if profile.integrated_network(image): scope='S22PLUS_INSTALLED_WIFI_AND_LAN_SSH'
     elif image is not None and profile.ro_pid1(image):
         review,scope=profile.RO_PID1_REVIEW,profile.RO_PID1_SCOPE
     elif image is not None and profile.scm_board(image):

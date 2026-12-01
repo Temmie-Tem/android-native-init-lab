@@ -62,18 +62,30 @@ static int freeze(const char *path, int bind, unsigned long flags)
 static int prepare_overlays(void)
 {
     const char *etc = "/newroot/etc", *run_dir = "/newroot/run", *dev = "/newroot/dev";
+#ifdef G0Q_INSTALLED_NETWORK
+    if (mount("/network/accounts", etc, NULL, MS_BIND, NULL) || freeze(etc, 1, SAFE)) return -1;
+#else
     if (mount("tmpfs", etc, "tmpfs", SAFE, "size=64k,mode=0755") ||
         create_file("/newroot/etc/inittab", "id:2:initdefault:\nr2:2:once:@/run/g0q-proof\n", 0444) ||
         freeze(etc, 0, SAFE)) return -1;
+#endif
     if (mount("tmpfs", run_dir, "tmpfs", SAFE, "size=256k,mode=0755") ||
         create_file("/newroot/run/g0q-proof", "", 0400) ||
         mount("/handoff/witness", "/newroot/run/g0q-proof", NULL, MS_BIND, NULL) ||
         freeze("/newroot/run/g0q-proof", 1, MS_NODEV | MS_NOSUID)) return -1;
+#ifdef G0Q_INSTALLED_NETWORK
+    if (mkdir("/newroot/run/net",0755) || mount("/network", "/newroot/run/net", NULL, MS_BIND, NULL) ||
+        freeze("/newroot/run/net", 1, MS_NODEV | MS_NOSUID)) return -1;
+#endif
     /* SysV may create its FIFO and accounting files in RAM. Only console/null
      * are available to PID1. The old observer keeps its original /dev. */
     if (mount("tmpfs", dev, "tmpfs", MS_NOEXEC | MS_NOSUID, "size=64k,mode=0755") ||
         mknod("/newroot/dev/null", S_IFCHR | 0666, makedev(1, 3)) ||
         mknod("/newroot/dev/console", S_IFCHR | 0600, makedev(5, 1)) ||
+#ifdef G0Q_INSTALLED_NETWORK
+        mknod("/newroot/dev/urandom", S_IFCHR | 0666, makedev(1, 9)) ||
+        mknod("/newroot/dev/zero", S_IFCHR | 0666, makedev(1, 5)) ||
+#endif
         freeze(dev, 0, MS_NOSUID | MS_NOEXEC)) return -1;
     if (mount("/proc", "/newroot/proc", NULL, MS_BIND, NULL) ||
         freeze("/newroot/proc", 1, SAFE) ||

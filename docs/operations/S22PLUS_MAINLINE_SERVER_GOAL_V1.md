@@ -15,7 +15,11 @@ managed Wi-Fi and gateway communication on that installed root, then
 authenticated LAN SSH on that same boot and root. The retained RAM Wi-Fi and
 USB SSH results are inputs to integration. Earlier independent observations
 cannot be combined to assert a same-boot result. Each later integrated trial
-must prove its prerequisite and its new milestone on the same boot.
+must prove its prerequisite and its new milestone on the same boot. Its
+[combined network child](S22PLUS_MAINLINE_INSTALLED_NETWORK_V1.md) can
+discharge the two final milestones in one reservation after installed PID 1
+has closed healthy. Both must be in the original grant; gateway-only proof
+discharges only installed-wifi.
 
 After a healthy, expected scientific negative, continue with the cheapest
 comparison that distinguishes the remaining explanations or with independent

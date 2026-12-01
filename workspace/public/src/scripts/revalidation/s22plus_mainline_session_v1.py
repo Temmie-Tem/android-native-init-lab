@@ -239,6 +239,11 @@ def link_fact(adapter,request,result):
             result.update(status='PASS_MAINLINE_INSTALLED_PID1' if installed else 'NO_PROOF',
                           installed_pid1=installed,ufs_link_completed=link['result']['storage']=='UFS_LINK_COMPLETED',
                           ufs_evidence=link)
+            if profile.integrated_network(request['N']):
+                facts=link['result']
+                result.update(installed_wifi_gateway=facts['wifi_ok'],installed_lan_ssh=facts['lan_ssh'],
+                              status='PASS_INSTALLED_LAN_SSH' if facts['lan_ssh'] else
+                                     'PASS_INSTALLED_WIFI' if facts['wifi_ok'] else 'NO_PROOF')
             return result
         complete=link['result']['status']=='UFS_LINK_COMPLETED'
         result.update(ufs_link_completed=complete,ufs_evidence=link)

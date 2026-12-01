@@ -161,7 +161,13 @@ RO_PID1_PREDECESSOR_SHA = 'd41dc8eb5ab3581f429fb7feea6b1f7a8f0df03cfd4b9a0f2c778
 GOAL_TOPICS = ('installed-pid1', 'installed-wifi', 'installed-lan-ssh')
 
 
+def integrated_network(image):
+    return image.get('schema') == 's22plus-mainline-installed-network-v1'
+
+
 def goal_topic(image):
+    if integrated_network(image):
+        return 'installed-wifi'
     for topic in GOAL_TOPICS:
         if image.get('schema') == f's22plus-mainline-goal-{topic}-v1':
             return topic
@@ -171,6 +177,8 @@ def goal_topic(image):
 def goal_review(topic):
     if topic not in GOAL_TOPICS:
         raise ValueError('unknown mainline goal topic')
+    if topic in ('installed-wifi','installed-lan-ssh'):
+        return 'workspace/public/src/device-action/bindings/s22plus_mainline_installed_network_v1_review.json'
     revision = 2 if topic == 'installed-pid1' else 1
     name = topic.replace('-', '_')
     return f'workspace/public/src/device-action/bindings/s22plus_mainline_goal_{name}_v{revision}_review.json'
@@ -181,7 +189,7 @@ def installed_pid1(image):
 
 
 def pid1_exchange(image):
-    return ro_pid1(image) or installed_pid1(image)
+    return ro_pid1(image) or installed_pid1(image) or integrated_network(image)
 
 
 def ro_pid1(image):

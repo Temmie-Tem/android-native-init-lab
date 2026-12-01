@@ -35,8 +35,8 @@ def sha(data):
     return hashlib.sha256(data).digest()
 
 
-def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, virtio=VIRTIO):
-    build(out / 'components', model=not physical_marker)
+def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, virtio=VIRTIO, lan_plan=None):
+    build(out / 'components', model=not physical_marker, network=bool(lan_plan))
     key = secrets.token_bytes(32)
     identity = sha(b'S22PLUS-H0-VIRTIO-ONLY' + key)
     net = json.loads((OUTPUT / 's22plus-mainline-ml028-rc-ssh-cycle-h0-20261105-1/network.json').read_bytes())
@@ -65,6 +65,8 @@ def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, v
         from single_mount_vm import prepare as single_mount_observer
         module = single_mount_observer(out, handset, disk, case, virtio=virtio)
         flags = ['-DML030_G0Q_MODULE', *['-D'+d for d in runtime.report_modes.defines(22, observer=True)]]
+    if lan_plan:
+        flags.append('-DG0Q_INSTALLED_NETWORK')
     subprocess.run(['aarch64-linux-gnu-gcc', '-O2', '-static', '-s', '-DCANARY_H0_VM',
                     '-DCANARY_DEBIAN_RAM', '-DCANARY_DOWNLOAD_RAM', *flags,
                     '-I', HERE, '-I', runtime.HERE, '-I', runtime.CANARY, out / 'observer.c', '-o', exe], check=True)
@@ -79,12 +81,17 @@ def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, v
             (*debian_ram.DIRS, 'handoff', 'newroot'), debian_ram.LINKS, {'etc/inittab': 0o644, module_path: 0o400})
     files.update(helpers)
     files.update({debian_ram.OBSERVER: exe.read_bytes(), 'etc/inittab': debian_ram.INITTAB})
+    if lan_plan:
+        sys.path.insert(0,str(HERE.parent/'s22plus_installed_network_h0'))
+        import payload
+        extra, modes=payload.build(out/'lan',peer=str(ipaddress.IPv4Interface(lan_plan['host']).ip),model=True)
+        spec=payload.extend(spec,files,extra,modes)
     image = out / 'fixture.cpio.gz'
     image.write_bytes(gzip.compress(debian_ram.pack(files, True, specification=spec), mtime=0))
     return image, key, identity, net
 
 
-def exercise(disk, out, case, *, handset=None, station_virtio=None):
+def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=None):
     disk, out = disk.resolve(), out.resolve()
     if not (disk.is_relative_to(OUTPUT) and disk.is_file() and out.is_relative_to(OUTPUT)):
         raise ValueError('private VM fixture and output directory required')
@@ -101,7 +108,7 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None):
         raise ValueError('selected VM kernel changed')
     out.mkdir(mode=0o700, exist_ok=False)
     image, key, identity, net = prepare(out, physical_marker=(case == 'foreign-marker'), handset=handset,
-                                        disk=disk, case=case, virtio=station_virtio or VIRTIO)
+                                        disk=disk, case=case, virtio=station_virtio or VIRTIO,lan_plan=lan_plan)
     loopback = str(ipaddress.IPv4Address(socket.INADDR_LOOPBACK))
     with socket.socket() as reservation:
         reservation.bind((loopback, 0))
@@ -114,6 +121,12 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None):
            '-netdev', f'user,id=n,restrict=on,net={prefix},host={net["host_ip"]},dhcpstart={net["device_ip"]},hostfwd=tcp:{loopback}:{port}-:47649',
            '-device', 'virtio-net-device,netdev=n', '-drive', f'if=none,id=d,file={disk},format=raw,readonly=on',
            '-device', 'virtio-blk-device,drive=d,logical_block_size=4096,physical_block_size=4096']
+    if lan_plan:
+        # In the isolated VM namespace, a second adapter is the LAN. The
+        # original TCP witness and recovery remain on the first adapter.
+        index=cmd.index('-netdev')
+        cmd[index:index]=['-netdev','tap,id=lan,ifname='+lan_plan['interface']+',script=no,downscript=no',
+                          '-device','virtio-net-device,netdev=lan']
     (out/'command.json').write_text(json.dumps(list(map(str, cmd))))
     with (out/'stderr').open('xb') as stderr:
         proc = subprocess.Popen(cmd, env=os.environ | {'LD_LIBRARY_PATH':str(QEMU/'usr/lib/x86_64-linux-gnu')},
@@ -177,6 +190,22 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None):
                         assert error and not any((proof,dev,root_ino,init_ino,flags))
                     assert facts['installed_pid1'] == expected
                     digest = return_nonce(module,raw)
+                if lan_plan:
+                    import lan
+                    netraw=receive('network.bin',lan.SIZE)
+                    facts=lan.decode(module,raw,netraw,wit,key,identity,BootWitness(n0,n1,boot,t0))
+                    plan=dict(lan_plan,ifindex=socket.if_nametoindex(lan_plan['interface']),known=str(lan_plan.get('test_known',out/'lan/known')),client=str(out/'lan/client'),usb_network=str(prefix))
+                    sys.path.insert(0,str(ROOT/'workspace/public/src/scripts/revalidation'))
+                    sys.path.insert(0,str(ROOT/'workspace/public/src'))
+                    from s22plus_installed_lan_observation_v1 import observe, outcome
+                    from s22plus_native_records_v3 import clock, publish, pin
+                    folder=out/'lan-captures';folder.mkdir(mode=0o700)
+                    publish(folder/'link-complete.json',dict(finished_ns=clock(),fixture='isolated-LAN'))
+                    manifest=dict(lan_plan=plan,lan_files={k:pin(Path(plan[k])) for k in ('known','client')})
+                    limit=clock()+25_000_000_000
+                    observe(folder,facts,manifest,limit,lambda: None)
+                    ssh_proved=outcome(folder,facts,manifest,limit)
+                    digest=facts['control_nonce']
                 control = download_ram.control(key,identity,digest,str(uuid.UUID(bytes=boot)))
                 client.sendall(control)
                 download_ram.verify_ack(receive('return.bin',120),key,identity,digest,str(uuid.UUID(bytes=boot)))
@@ -185,6 +214,9 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None):
             assert proc.wait(20) == 0
             result = dict(case=case, signed_post_pid1=bool(proof), authenticated_return=True, vm_exited=True,
                           late_ms=t1, post_ms=t2, media_readonly=True, physical_device_actions=0)
+            if lan_plan:
+                result.update(gateway=facts['wifi_ok'],ssh_ready=facts['listening'],net_errno=facts['net_errno'],
+                              installed_lan_ssh=ssh_proved)
             (out/'result.json').write_text(json.dumps(result, indent=2)+'\n')
             print(json.dumps(result), flush=True)
         finally:

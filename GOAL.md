@@ -31,8 +31,8 @@ identities, goals, artifacts and authority remain separate.
 ## Where things stand (2026-12-02)
 
 RAM Debian boots on the S22+. USB SSH, Wi-Fi gateway traffic and public HTTPS
-have passed on RAM-root profiles. UFS can read the installed Debian tree. The
-first installed-root trial returned EBUSY and restored healthy original Android.
+have passed on RAM-root profiles. The single-mount handset trial ran the
+installed Debian init as PID 1 from read-only UFS and restored healthy Android.
 The [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md)
 summarizes the experiments, their VM comparisons, and the attended repeat cycle.
 The [ML069 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML069_MAINLINE_UFS_2026-11-29.md)
@@ -79,7 +79,7 @@ The milestones are defined in [Milestones toward the final server](#milestones-t
 | --- | --- | --- |
 | 1 | Mainline boot and access | **Done on the RAM root.** Boot, USB and recovery are claimed separately (ML021–ML028); the route write removed the replug. |
 | 2 | Power and recoverability | **Open.** Verified early Download after report receipt and the 555 s fallback support bounded trials. Watchdog is H0 only; frequency, thermal, battery and charging are untouched. |
-| 3 | Protected Debian integration | **Storage half done.** Read-only UFS, journal replay and writes confined to native_data are proven (ML066–ML069). The first installed-root handoff returned EBUSY. Step 5a still needs a physical installed-PID-1 witness. |
+| 3 | Protected Debian integration | **Storage half done.** Read-only UFS, journal replay and writes confined to native_data are proven (ML066–ML069). The single-mount successor proved installed Debian PID 1 on the handset. Step 5b needs a same-boot wireless LAN witness. |
 | 4 | Useful persistent runtime | **Next.** None of it is on mainline yet. |
 | 5 | Resident recovery and updates | Open. |
 | 6 | Android retirement | Open. |
@@ -142,8 +142,7 @@ LAN access is proved, continue host design for 5c. A resident lifetime and
 its recovery changes require their own effect scope. The [single-mount PID 1 candidate](docs/reports/S22PLUS_MAINLINE_SINGLE_MOUNT_2026-12-02.md)
 proved installed Debian init as PID 1 on the handset at 70.504 s. The
 v94 owner recovered original Android and verified rooted health at 179.12 s.
-The single-mount AP and its one-attempt grant are consumed. The next topic
-is Wi-Fi on the installed root, followed by LAN SSH. Both await registration.
+The single-mount AP and its one-attempt grant are consumed. The [combined network candidate](docs/reports/S22PLUS_INSTALLED_NETWORK_2026-12-02.md) tests the Wi-Fi gateway and authenticated LAN SSH against the same installed root in one boot. Its VM comparison passed. The physical network result is pending.
 
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM

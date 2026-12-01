@@ -40,6 +40,9 @@ static int handoff_result(int client, const uint8_t *witness, int (*mount_root)(
     g_put64(record + 136, finished);
     g_put32(record + 144, rc);
     if (!rc) {
+#ifdef G0Q_INSTALLED_NETWORK
+        network_root_dev = actual_root.st_dev;
+#endif
         g_put32(record + 148, 1);
         g_put64(record + 152, actual_root.st_dev);
         g_put64(record + 160, actual_root.st_ino);
