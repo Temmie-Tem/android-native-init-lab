@@ -5579,9 +5579,13 @@ and does not change the observation deadline or the separate Download cue.
 For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 only, adopt the exact S20+ retained-state
 link specialization of common boundary 3 for the independently reviewed
 `s20plus_g986n_ufs_link_f1.py` owner. Prepare one 900-second attended ticket
-for boot AP `1ddc26bc40e338698578625babf6ee9ddf3a3a5a23c8b59521f43d416f83a60f`
+for boot AP `7eb8ef7eda94c9d4dd6f63739cd15f77993ce53370d8019549f3505b53d3c35b`
 and original Magisk boot AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
-Bind the preceding chat nonce trial's closed healthy original boot. Inherit
+Bind the consumed December 2 UFS run's candidate and original transfers,
+terminal NO_PROOF result and verified 01:18 original boot. The prior candidate
+and approval stay consumed. Use the corrected observer which serializes the
+cue and automatic selection on the published ACM intent file while the
+execution owner holds the outer ticket-directory lock. Inherit
 its fresh rooted health, target and reciprocal Type-C mapping, generation
 checks, one-shot transfers/claims, global lease, same-port physical Download
 cue, original-only SuperSpeed recovery, first-return read and health closure.
