@@ -100,11 +100,11 @@ The step 4 design, gate and contract text are in
 [4d](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_WRITE_4D_H0_2026-11-29.md) H0 reports.
 
 **Step 5 (selected 2026-11-29): boot the native_data Debian on mainline.**
-The proposed sub-order awaits the operator's confirmation:
+The operator confirmed 5a followed by 5b on December 1. [The first 5a ARM64 VM and handset census build](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_5A_H0_2026-12-01.md) establish a read-only comparison and installed PID 1 witness. On the handset the next step is to identify the current root, then demonstrate the root switch with the timed return.
 - **5a. Root switch.** After the upstream stack attaches, mount native_data
   read-write and switch the root to it, so Debian on native_data becomes
   PID 1. The write gate stays, and the timer return to Android is kept.
-- **5b. Access.** Authenticated SSH on the native_data root.
+- **5b. Access.** From another machine on the Wi-Fi LAN, authenticate over SSH and verify the session runs on the installed native_data root.
 - **5c. Stay up.** Run past the BOOTTIME ceiling. This needs a contract
   change and a recovery redesign, because recovery would then depend on
   physical Download.
