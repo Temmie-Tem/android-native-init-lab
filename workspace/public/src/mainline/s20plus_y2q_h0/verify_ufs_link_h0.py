@@ -24,7 +24,7 @@ BUSY_CASES = {
 }
 
 
-def model(busy_report=False, run_sample=False, h8_window=False, local_get=False, nop=False):
+def model(busy_report=False, run_sample=False, h8_window=False, local_get=False, nop=False, nop_swap=False):
     src = OUT/"linux-6.18"
     obj = EXP/"usb-model-kernel"
     obj.mkdir(exist_ok=True)
@@ -44,7 +44,10 @@ def model(busy_report=False, run_sample=False, h8_window=False, local_get=False,
     marker = "static void y2q_board_attempt(void)"
     check = '\tif (!of_machine_is_compatible("samsung,y2q"))'
     vm_backend = (SRC/"vm-pci.h").read_text()
-    if nop:
+    if nop_swap:
+        assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"nop.h").read_bytes()
+        vm_backend = (SRC/"nop-swap.h").read_text() + "\n" + (SRC/"vm-nop-swap.h").read_text()
+    elif nop:
         assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"nop.h").read_bytes()
         assert "y2q_nop_once(base, NULL, &y2q_report)" in text
         vm_backend = (SRC/"vm-nop.h").read_text()
@@ -84,9 +87,9 @@ def model(busy_report=False, run_sample=False, h8_window=False, local_get=False,
         "ARCH=arm64","CROSS_COMPILE=aarch64-linux-gnu-","-j14","olddefconfig","Image"],check=True)
 
 
-def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, nop_mode=None):
+def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, nop_mode=None, swap_input=None):
     out.mkdir(parents=True,exist_ok=False)
-    usb.EXP = EXP
+    usb.EXP = swap_input or EXP
     rd, serial = usb.test_ramdisk(out)
     dt = usb.fixture(out, anchor=True)
     if case == "board-power":
@@ -121,6 +124,8 @@ def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, no
         cmd += ["-device","ufs,id=y2qufs,addr=02.0,serial=y2q-h0"]
     trace_events = ["ufs_process_uiccmd","ufs_process_db","ufs_process_req","ufs_exec_scsi_cmd",
                     "ufs_exec_query_cmd","ufs_exec_nop_cmd"]
+    if swap_input:
+        trace_events.append("ufs_mmio_write")
     for event in trace_events:
         cmd += ["-trace","enable="+event]
     trace = out/"qemu.stderr"
@@ -172,17 +177,28 @@ def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, no
         offsets = sample_offsets or [0x34, 0x24, 0x58, 0x78, 0x60, 0x80, 0x30, 0x20]
         assert reads == offsets[:sample_case[2]], reads
     events = [s for s in trace.read_text().splitlines() if s.startswith("ufs_")]
+    if swap_input:
+        wire.check_writes(case, events)
+        events = [line for line in events if not line.startswith("ufs_mmio_write ")]
     command = "ufs_process_uiccmd uiccmd 0x16, ucmdarg1 0x0, ucmdarg2 0x0, ucmdarg3 0x0"
     expected_events = [command] if case in ("link","uic-fault") else []
     if local_get and case == "native-get":
         expected_events = ["ufs_process_uiccmd uiccmd 0x1, ucmdarg1 0x410000, ucmdarg2 0x0, ucmdarg3 0x0"]
     if nop_mode is not None and case not in ("absent", "board-power", "wrong-build"):
         expected_events = [command]  # The emulated previous owner started the link.
-        if case == "owned":
+        if case in ("owned", "swapped"):
             expected_events += [name+" UTRLDBR slot 0" for name in
                                 ("ufs_process_db", "ufs_process_req", "ufs_exec_nop_cmd")]
-        end_state = f"Y2Q_NOP_END run={int(nop_mode != 3)} doorbell=0 hce=1".encode()
-        assert end_state in cap.log
+        if swap_input:
+            run = int(case != "stopped")
+            before = re.search(rb"Y2Q_SWAP_BEGIN run=(\w+) hce=1 hcs=(\w+) is=(\w+) cnr=(\w+)", cap.log)
+            after = re.search(rb"Y2Q_SWAP_END run=(\w+) hce=1 hcs=(\w+) is=(\w+) cnr=(\w+) db=0 original=1 intact=1", cap.log)
+            assert before and after
+            assert before.groups()[:3] == after.groups()[:3] == (str(run).encode(), b"f", b"400")
+            assert before[4] == b"0" and after[4] == (b"1" if case == "swapped" else b"0")
+        else:
+            end_state = f"Y2Q_NOP_END run={int(nop_mode != 3)} doorbell=0 hce=1".encode()
+            assert end_state in cap.log
     assert events == expected_events, events
     result=dict(case=case,state=state,trace=events,media_commands=0)
     (out/"result.json").write_text(json.dumps(result,indent=2)+"\n")

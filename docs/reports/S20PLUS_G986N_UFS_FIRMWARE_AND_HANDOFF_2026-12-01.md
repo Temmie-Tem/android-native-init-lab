@@ -359,3 +359,24 @@ QEMU 10.2.1 기본 UFS 컨트롤러에 로컬 GET을 별도로 한 번 보냈을
 | 보드 인계 | 6개 DT가 직전 후보와 바이트 단위로 일치했고 손상된 DT는 거부됐다. 보드 Image에서 VM 백엔드와 NOP 성공 문자열이 제외됐다 |
 
 독립 검토와 호스트 검증을 마친 뒤 운영자 선택에 따라 기존 RUN을 유지하고 H0에서 종료했다. S20+의 실물 NOP는 미확인이며 실기 명령·입회 승인표 발급은 0회다. 비공개 AP, 원시 ACM 응답, QEMU 추적과 검증 해시는 `workspace/private/analysis/s20plus-y2q-ufs-nop-h0-20261202/qualification.json` 및 같은 디렉터리에 보관했다. [검증 실행기](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_nop_h0.py)
+
+## 전송 목록 교체와 시간 초과 복원 H0
+
+S20+의 05:28 실기까지 확인한 링크를 전제로, 전송 목록만 교체하는 방식을 호스트에서 검증했다. ML057은 정지된 목록에 자체 DMA 주소를 설치했다. 그 종료 코드는 도어벨이 남으면 HCE를 내리고 필요하면 호스트 리셋을 건다. 이번 실험은 HCE=1을 유지하는 조건에서 가능한 복원 범위를 측정했다. [ML057의 목록 설치와 shutdown](../../workspace/public/src/mainline/s22plus_ufs_link_h0/ufs_storage.c)
+
+**정상 경로.** ARM64 VM이 동일 DMA 도메인의 독점 소유자로 기존 목록과 후보 목록·명령 페이지를 각각 별도 할당했다. 이전 AP의 RAM PID 1을 그대로 사용하고 실험 로직은 별도 VM 커널에 빌드했다. 원래 RUN=1, HCE=1, Device Present와 목록 준비, 전송·태스크 도어벨 0, 태스크 RUN·IE·AHIT=0을 확인했다. 후보는 RUN=0 읽기 확인 → base 하위·상위 기록 및 각각 확인 → RUN=1 확인 → 슬롯 0 NOP OUT 1회 → 완료 확인 → 같은 절차로 원래 base와 RUN 복원의 순서로 동작했다. 전송 목록 base와 도어벨·HCE·RUN은 발행 직전에도 확인했다. HCS와 IS는 목록 전환 및 완료·복원 단계에서 표본을 읽었다. 독점 소유를 가정하고 각 표본 사이의 변화를 연속 감시하지는 않는다. [목록 교체 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/nop-swap.h)
+
+QEMU의 실제 PCI UFS 모델에 일반 LU나 디스크를 붙이지 않았다. 시험 준비 때 가상 이전 소유자가 HCE와 링크를 켰고, 교체 구간의 MMIO 쓰기 9개는 RUN 4개, base 4개, 도어벨 1개였다. HCE·UIC·PHY·인터럽트 ACK 쓰기와 QUERY·SCSI 명령은 0개였다. ACM의 새 nonce 요청 74바이트에 같은 nonce의 89바이트 `nop-restored 1` 응답을 받았다. OCS 0, 일치하는 NOP IN, 빈 도어벨, 원래 base/RUN, 원래 4 KiB 페이지 전체가 보존됐음을 확인했다. QEMU에서는 HCS=0x0f·IS=0x400·HCE=1이 전후 같았고 완료 통지 CNR bit 0만 새로 표시됐다. S20+ 실물에서 봤던 HCS=0x10f는 별도 오류 주입 모델의 초기값으로 썼다. 가상 ACM 4건에는 정상 외에 기존 소유 주소 불일치(후보 명령 페이지와 겹침), 이미 정지한 목록, 다른 빌드 요청이 포함되며 셋 모두 실험 도어벨은 0회였다. [검증 실행기](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_nop_swap_h0.py)
+
+**시간 초과.** 같은 C 코드를 ARM64로 별도 컴파일해 결정적 시계와 지연 DMA를 가진 모델에서 19조건을 실행했다. NOP의 100ms 관측 기한 뒤에는 최대 250ms 동안 추가 쓰기 없이 도어벨·소유 주소·컨트롤러 상태를 관측한다. 도어벨 0과 DMA 읽기 배리어 뒤 새 OCS 0·유효한 NOP IN을 함께 확인해야 목록을 되돌린다. 아래 시간은 이 오류 주입 모델의 시각이다.
+
+| 오류 주입 결과 | 목록과 DMA 처리 |
+| --- | --- |
+| 180ms에 정상 DMA 완료 | 원래 base·RUN을 복원했다. 결과는 `unproved-restored 1`로, 기한 내 NOP 성공과 구분했다. |
+| 350ms까지 미완료, 이후 400ms 완료 | `hold 1`. 후보 목록과 양쪽 매핑을 유지했다. 500ms에 확인한 지연 완료는 후보 페이지에 기록됐고 원래 페이지는 온전했다. |
+| 계속 미완료 / 도어벨만 0 / 외부 비트·링크 변화 / OCS·헤더 불일치 | `hold 1`. 원래 주소 재설치·메모리 해제·CLR·재발행은 0회였다. |
+| 처음부터 전송 또는 태스크 도어벨이 찼음 | HCI 쓰기 0회. 목록 정지 후 태스크가 나타나거나 정지·주소·복원 읽기 확인이 실패하면 해당 쓰기에서 중단했다. |
+
+QEMU는 완료 디스크립터를 되쓸 때 현재 목록 base로 주소를 계산한다. 미완료 상태에서 base만 먼저 복원하면 지연 DMA가 이전 목록에 닿을 수 있다. 이번 H0에서 계속 미완료인 요청은 두 매핑과 전원이 유지되는 동안 보류하는 데까지 검증했다. 실제 S20+에서 이 상태로 Download에 들어갈 때 SMMU 해제나 RAM 재사용 전에 DMA가 중지된다는 증거는 없다. 실기에서 원래 목록을 다시 켜려면 그 매핑의 유효 수명과 배타적 사용도 확인해야 한다. [QEMU UFS 완료 처리](https://github.com/qemu/qemu/blob/v10.2.1/hw/ufs/ufs.c) · [ARM64 오류 주입](../../tests/s20plus_ufs_nop_swap_faults.c)
+
+독립 검토는 H0 범위에서 PASS_GO였다. 새 실기용 AP·승인표 발급·기기 명령은 0회다. VM 커널·이전 PID 1·원시 MMIO/ACM·오류 주입 로그 해시는 비공개 `workspace/private/analysis/s20plus-y2q-ufs-nop-swap-h0-20261202/qualification.json`에 보관했다.
