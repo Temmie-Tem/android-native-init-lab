@@ -5579,10 +5579,10 @@ and does not change the observation deadline or the separate Download cue.
 For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 only, adopt the exact S20+ retained-state
 link specialization of common boundary 3 for the independently reviewed
 `s20plus_g986n_ufs_link_f1.py` owner. Prepare one 900-second attended ticket
-for boot AP `22e203df3ac3f0f52636f5dc44bcf41d9d345ce51f5910a3916663bc4f6e2aa5`
+for boot AP `5861e37b5f6e63f62bec52d455ca315a7ed8a6c2e8d6ce5d6fa4d7ad0242c367`
 and original Magisk boot AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
 Bind the consumed December 2 UFS run's candidate and original transfers,
-terminal OBSERVED_UFS_BUSY result and verified 01:32 original boot. The prior candidate
+terminal PROVED_UFS_BUSY_REGISTER result and verified 02:01 original boot. The prior candidate
 and approval stay consumed. Use the corrected observer which serializes the
 cue and automatic selection on the published ACM intent file while the
 execution owner holds the outer ticket-directory lock. Inherit
@@ -5615,14 +5615,13 @@ Its compatible and HCI range are fixed, with vcc, vccq, vccq2 and the eight DT
 host clocks called in qualified order. No cold PHY start or storage discovery.
 Use the inherited 12-second tty and 180-second observation bounds and up to
 16384 post-request bytes. Accept only a complete build/nonce-matched Y2Q7 R
-under a continuous generation and the fixed decoder. Distinguish a clean
-link, a link completed with sampled UIC_ERROR, a sent command with failure,
-and a positively reported pre-command stop. Accept busy only with sent=0,
-the original zero report fields and the exact name and eight hexadecimal
-digits of the first nonzero register. Preserve the full u32 from that single
-read. Successful busy attribution and completed link startup have distinct
-terminal verdicts. A passive banner, unknown
-effect, incomplete reply or missing correlation gives no link proof.
+under a continuous generation and the fixed decoder. Require sent=0 on every
+path; no UIC command, UFSHCI write, interrupt acknowledgement or media access.
+With the expected HCE, IE and doorbells, accept a sample only for UTRLRSR
+exactly 1, with full u32 UTMRLRSR, HCS and IS collected once in sequence.
+Distinguish an authenticated gate or preparation stop from a complete sample.
+These fields record indications at the time of the reads. No response
+proves link startup, media usability or command-associated interrupt status.
 Rooted original recovery proceeds after any observation result. No replay.
 
 ## S20+ foreground stock UFS cached fields D0

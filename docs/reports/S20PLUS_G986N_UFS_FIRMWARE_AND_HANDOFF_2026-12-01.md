@@ -189,3 +189,13 @@ USB 장치 파일을 가린 환경에서 직전 실기의 물리 Download 도착
 AP에서 꺼낸 RAM PID 1을 가상 480 Mbit/s ACM에 연결해 13건을 검증했다. 5개 전체 표본에서 0과 상위 비트를 포함한 u32가 일치했다. 다른 RUN 값·선행 조건·컨트롤러 부재 및 다른 빌드 대조군에서는 정지 위치와 표본 부재를 확인했다. 모든 사례에서 UIC·매체 명령 추적은 0건이었다. 실제 배포 Image에는 합성 읽기 경로가 없고, 6개 인계 DT 결과가 직전 후보와 일치했다. 독립 H0 검토는 PASS_GO였다. 실기 명령은 0회이며 S20+ 자체의 세 새 레지스터 값은 미측정이다. [가상 시험](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_run_sample_h0.py)
 
 펌웨어 부분 재생, AP 대조, VM 송수신과 추적은 비공개 `workspace/private/analysis/s20plus-y2q-ufs-run-sample-h0-20261202/`에 보존했다. `qualification.json` SHA-256은 `0ce0b36d8ab7823bc114e2063c58bb462be0902977a98074715ece28265615fb`다.
+
+## RUN 유지 표본 실기 입회 준비
+
+새 실행기는 직전 02:01 원복 부팅과 새 후보 AP `5861e37b…`에 묶었다. 후보 전송 후 자동 USB2 ACM 연결을 30초간 우선 관측한다. 원래 Type-C 커넥터의 USB2·SuperSpeed 경로가 모두 비어 있을 때만 30초 이상 35초 미만에 휴대폰 쪽 재연결 1회를 안내한다. 자동 연결과 입회자 확인을 거친 재연결 양쪽에서 같은 세대의 준비 배너를 확인한 뒤 새 128비트 nonce를 담은 요청을 한 번 보낸다.
+
+호스트 시험은 후보 AP의 RAM PID 1, 가상 480 Mbit/s ACM과 실행기의 격리된 관측 자식을 연결했다. 13개 경로 사례에서 전체 표본·앞선 레지스터에서의 정지·컨트롤러 부재를 구분했다. 동일한 ML054 비교 입력을 자동 연결과 재연결 양쪽에서 모두 판독했다. 0과 상위 비트가 켜진 u32를 보존했고 다른 nonce, 잘린 응답, 중복, 세대 변경, sent=1 및 UTRLRSR 값이 달라진 표본을 기각했다. UIC·매체 명령은 0회였다. 전체 표본으로 승인할 수 있는 결과는 `PROVED_UFS_RUN_SAMPLE_ORIGINAL_RETURNED`다. IS에 남은 UIC 오류 비트는 응답 필드 `indications.uic_error_pending`에 기록하고 이번 명령 중 오류 필드는 미측정으로 둔다.
+
+원래 SuperSpeed 포트의 직전 물리 Download 도착, 원본 Magisk 전송 1회, 새 Android 부팅 건강 기록과 현재 원본 boot AP 해시를 검증했다. USB2 포트, ACM 식별자, 세대가 바뀐 Download 기록은 거부했다. 데스크톱 시험은 팝업 창 표시와 소리 프로세스 시작 후 채팅 중계 이벤트가 발행됨을 확인했다. 비공개 시험 기록은 후보의 `physical-preparation/` 아래에 있다.
+
+독립 검토 PASS_GO 후 02:01 원복과 같은 Magisk 부팅에서 루트 건강을 다시 확인했다. 12월 2일 02:54:32 KST 입회 승인표를 발급했고 만료 시각은 03:09:32 KST다. 발급 시점 후보 전송은 0회였다.

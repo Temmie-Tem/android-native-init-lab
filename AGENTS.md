@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`1a9458d7697c94a239ec95622d8dec18d36a7543f50fc27d7b58d30930dc532b`.
+`e434c365a1692487e3967f0dc0a4796d080be3c60ec28817b7c9d01e9960bd15`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -68,8 +68,8 @@ Read an exception's complete conditions before considering it applicable.
    can specialize these bans.
    The fixed S22+ native and Android storage censuses may read their declared
    GPT metadata only; they grant no partition-table mutation or formatting.
-   The exact S20+ retained-state UFS link trial in the details permits its
-   fixed host power/clock setup and at most one UIC link command, without
+   The exact S20+ retained-state UFS sample in the details permits its
+   fixed host power/clock setup and register reads with zero UIC commands or
    media access, after same-build ACM admission on the attended owner.
    The exact S22+ UFS F1 profile also permits its fixed driver initialization
    and ordinary kernel discovery, without a host partition-data writer.

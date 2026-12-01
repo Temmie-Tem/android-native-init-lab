@@ -275,15 +275,13 @@ permission to perform host-only work.
    It grants no mode change, module load, other-LU read, storage write or
    format, and does not reuse or renew a closed V3 transition grant.
    For SM-G986N/y2q/G986NKSS8IYC2 only, the operator may adopt one
-   attended retained-state UFS link trial with boot-only candidate AP
-   `22e203df3ac3f0f52636f5dc44bcf41d9d345ce51f5910a3916663bc4f6e2aa5`
+   attended retained-state UFS register sample with boot-only candidate AP
+   `5861e37b5f6e63f62bec52d455ca315a7ed8a6c2e8d6ce5d6fa4d7ad0242c367`
    and original Magisk boot-only AP
    `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
-   This successor follows the closed 01:32 KST December 2 original return.
-   Both earlier candidates (1ddc26bc and 7eb8ef7e) and their grants remain
-   consumed. On busy, return the name and full first nonzero u32 from the
-   existing ordered IE, UTRLDBR, UTMRLDBR, UTRLRSR, UTMRLRSR reads,
-   with sent=0 and no additional hardware access. The cue and selector lock
+   This successor follows the verified 02:01 KST December 2 original return.
+   All earlier candidates and grants, including the 22e203df run, stay consumed.
+   The cue and selector lock
    the same published ACM observation receipt within the outer ticket owner.
    Require the matching target section, independent review, mechanical
    activation, fresh 900-second grant, proved current original boot and
@@ -299,9 +297,10 @@ permission to perform host-only work.
    and result read at /sys/kernel/y2q_link. The target-specific
    platform probe includes ordinary OF/DMA-domain attachment, runtime power,
    three host-regulator enable votes and eight fixed host clock enables,
-   retained until reboot. Only the qualified SM8250 HCI register range and
-   exact ready/idle/version predicates permit three zero argument writes
-   and at most one DME_LINK_STARTUP (0x16), with at most 500 status polls.
+   retained until reboot. After the qualified range and version checks,
+   require HCE=1, IE=0 and both doorbells zero in the qualified order.
+   Only on exact UTRLRSR=1 read UTMRLRSR, HCS and IS once each in that order.
+   Every branch has sent=0, zero UFSHCI writes and zero UIC commands.
    Kernel power/clock operations may outlast the host observation.
    No HCE write, device reset, PHY reprogramming, ICE, SCSI, NOP, QUERY,
    LU discovery, media read/write, partition or media-backed filesystem access is
