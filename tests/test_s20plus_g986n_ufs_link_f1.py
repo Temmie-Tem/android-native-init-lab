@@ -170,7 +170,7 @@ class AttendedRoute(unittest.TestCase):
         automatic = case.startswith("auto-")
         case = case.removeprefix("auto-")
         sys.path.insert(0, str(trial.nonce.live.SOURCE))
-        from verify_ufs_run_sample_h0 import CASES
+        from verify_ufs_h8_window_h0 import CASES
         cells, expected, _ = CASES[case]
         c=fixtures.ConnectorTest()
         c.setUp()
@@ -240,7 +240,7 @@ class AttendedRoute(unittest.TestCase):
         result=outcome()
         self.assertEqual(result["state"],"matched")
         self.assertEqual(result["link"], expected)
-        sampled = expected["state"] == "sample"
+        sampled = expected["state"] == "window"
         self.assertEqual(result["attachment"], "automatic-before-cue" if automatic else "confirmed-replug")
         if automatic:
             self.assertFalse((t/"replug-shown.json").exists())
@@ -258,17 +258,20 @@ class AttendedRoute(unittest.TestCase):
         self.assertEqual(result["reply_bytes"],len(frame))
         self.assertIsNone(result["uic_error_during_command"])
         if sampled:
-            self.assertEqual(result["link"]["sent"], 0)
-            self.assertEqual(result["indications"]["uic_error_pending"], bool(expected["interrupt"] & 4))
-        else:
-            self.assertIsNone(result["indications"])
+            self.assertEqual(result["reply_bytes"], 150)
+            if not expected["comparable"]:
+                self.assertIsNone(result["link"]["new_hibern8_enter"])
+                self.assertIsNone(result["link"]["new_hibern8_exit"])
         with patch.object(m,"proof",return_value=dict(roundtrip=result)):
             token=m.stage.CURRENT_RUN.set(run)
             try:
                 label,passed=m.owner.terminal_verdict("odin_transfer_completed","NO_PROOF",True)
-                self.assertEqual(passed, sampled)
-                expected_label = ("PROVED_UFS_RUN_SAMPLE" if sampled else
-                                  "OBSERVED_UFS_" + expected["state"].upper().replace("-", "_"))
+                self.assertEqual(passed, sampled and expected["comparable"])
+                if sampled:
+                    expected_label = ("PROVED_UFS_H8_WINDOW" if expected["comparable"]
+                                      else "OBSERVED_UFS_H8_WINDOW_INCOMPARABLE")
+                else:
+                    expected_label = "OBSERVED_UFS_" + expected["state"].upper().replace("-", "_")
                 self.assertEqual(label, expected_label + "_ORIGINAL_RETURNED")
             finally:
                 m.stage.CURRENT_RUN.reset(token)
@@ -281,8 +284,8 @@ class AttendedRoute(unittest.TestCase):
         for stream in (frame[:-1],frame+frame,frame.replace(challenge,b"X"*32),frame.replace(b"Y2Q7",b"Y2Q6")):
             self.assertEqual(amended(stream),"unproved")
         if sampled:
-            for bad in (frame.replace(b"sample 0", b"sample 1"),
-                        frame.replace(b"sample 0 00000001", b"sample 0 00000003"),
+            for bad in (frame.replace(b" p 0 ", b" p 1 "),
+                        frame.replace(b" p 0 00000001", b" p 0 00000003"),
                         frame.rsplit(b" ", 1)[0] + b"\n", frame[:-1] + b"0\n"):
                 self.assertEqual(amended(bad), "unproved")
         self.assertEqual(amended(frame,written=73),"unproved")
@@ -291,9 +294,9 @@ class AttendedRoute(unittest.TestCase):
         self.assertFalse(select.select([master],[],[],.05)[0])
 
     def test_isolated_runs(self):
-        for case in ("auto-ml054-pattern", "ml054-pattern", "auto-zero-status", "mixed-high-bits",
-                     "auto-present-with-errors", "ready-no-presence", "ie", "auto-transfer-doorbell",
-                     "task-doorbell", "auto-stopped", "different-run-value", "disabled", "absent"):
+        for case in ("auto-unchanged", "unchanged", "auto-enter", "exit", "auto-both", "sticky-enter",
+                     "old-enter-new-exit", "auto-high-bits", "run-changed", "auto-run-changed",
+                     "is-cleared", "auto-is-cleared", "ie", "auto-stopped", "disabled", "absent"):
             with self.subTest(case=case):
                 subprocess.run([sys.executable,"-B",__file__,case],check=True,timeout=35)
 

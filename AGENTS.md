@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`30c9a4337e4fc9303eb7e6f03c458d4b8b5a82d32295bc0925e36a6f8c4fd9ad`.
+`b129b934ec98c3c463acc89780a518ac7e9cf01ee5aae9204a67f8a4cc834cec`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
