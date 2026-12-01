@@ -133,6 +133,15 @@ journal and use only the original owner's authorized recovery. Stop the
 research on operator request, completion of the selected goal, or when no
 authorized work can advance it without a decision or new evidence.
 
+For the next read-only PID 1 trials, design a finite attended series before
+requesting another hardware approval. One operator approval should cover new
+candidate hashes within the reviewed single-mount design, including declared
+diagnostic changes and claim-release timing comparisons. Keep the FYG8 target,
+read-only storage effects, original Android rollback and return protocol fixed.
+Qualify each candidate and check the previous healthy closure in the runner.
+This is a design objective. The current PID 1 runner admits only its consumed
+single-operation image.
+
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM
 already proves the checked mount can become the PID 1 root with a modeled
