@@ -221,3 +221,22 @@ AP에서 꺼낸 RAM PID 1을 가상 480 Mbit/s ACM에 연결해 13건을 검증�
 03:01:55 원래 SuperSpeed Download 도착을 확인했고 03:02:08 원본 Magisk boot 전송이 끝났다. 첫 복귀 부팅 식별자를 저장한 뒤 최초 실행기가 최종 건강 기록 전 `B0F1Error`로 중단됐다. 세부 원인은 기록되지 않았다. 같은 실행의 원복 전송 완료 영수증을 확인하고 건강 확인만 재개했다. 03:03:29 최초 복귀 식별자와 같은 부팅에서 Android 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing을 확인했고 03:03:29 종료됐다. 후보와 원본 전송은 각각 1회, USB nonce 요청도 1회였다. 복귀 로그 증거는 `observation_gap`으로 남았다. 실시간 ACM 표본과 원복 건강 기록은 각각 검증됐다.
 
 최종 판정은 `PROVED_UFS_RUN_SAMPLE_ORIGINAL_RETURNED`다. 실행기 커밋은 `b9d77516db`, 비공개 원본 기록은 `workspace/private/runs/s20plus-g986n-ufs-link-f1/run-1796147817574069838/`와 대응 티켓이다. 종료 기록 SHA-256 접두사는 `47f92a444e06`다. 후보 소비와 가드 해제를 확인했다.
+
+## 기존 링크를 유지하는 다음 관측
+
+**다음 실험으로 UIC 명령을 보내지 않는 100ms 이중 표본을 선택했다.** 같은 USB2 ACM 요청에서 UTRLRSR, HCS, IS, 자동 Hibern8 유휴 타이머(AHIT)를 각각 두 번 읽는다. 후보 설계는 직전 표본의 HCE·IE·두 도어벨·RUN 조건을 입구에서 확인하고 RUN 변경, 인터럽트 ACK, Hibern8 진입·이탈, 링크 재기동과 저장매체 접근을 모두 제외한다. 판독의 목적은 타이머 설정과 두 판독 사이 새로 표시된 이벤트다. RUN이 달라지거나 기존 IS 비트가 사라지면 두 표본을 같은 조건의 연속 기록으로 해석하지 않는다. 두 표본이 같으면 상태를 미확인으로 종결하며 이 판독만 반복하지 않는다.
+
+직전 S20+ 원본 119바이트를 다시 판독했다. S22+ ML054와 일치하는 값은 명령 전의 HCE=1, HCS=`0x10f`, IS=`0x400`이다. ML054는 이후 HCE 정지와 기존 완료 ACK, PCS 준비, 로컬 명령 6개, 새 DME_LINK_STARTUP을 거쳐 명령 결과와 Device Present를 관측했다. 이 후반부는 기존 링크를 보존하는 실험에 적용하지 않는다. ML054는 기어·레인 협상 결과를 보고하지 않았다. [S22+ ML054](S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md)
+
+| 호스트에서 검증한 판독 | 가능한 결론 | 남는 불확실성 |
+| --- | --- | --- |
+| 두 표본의 IS가 `0x400 → 0x440` | Hibern8 진입 표시가 새로 섰다. | 두 번째 판독 순간의 링크 상태와 전체 전이 횟수 |
+| IS가 `0x400 → 0x460` | 진입·이탈 표시가 모두 새로 섰다. | 전이 순서와 최종 상태 |
+| HCS·IS·RUN·AHIT가 동일 | 두 번 읽은 값이 일치했다. AHIT는 설정값이다. | Active/Hibern8, 기어, 사용 중인 레인 수 |
+| 별도 로컬 DME_GET 대조 | 성공한 질의 시점의 TX0 FSM, PA 전원 모드, 방향별 기어·active lane 수를 보고할 수 있다. | 요청 전 상태와 조회 중 링크 무변화. TX0 FSM=1은 해당 TX lane의 Hibern8 표시이며, 다른 값 전체를 Active로 해석하지 않는다. |
+
+IYC2 `ufs_qcom_hce_enable_notify`는 로컬 TX lane 0의 속성 `0x41`(인자 `0x00410000`)을 읽어 1과 비교한다. `ufshcd_send_uic_cmd`는 앞서 `ufshcd_hold` 및 `ufshcd_hibern8_hold`를 호출한다. 후자의 기계어에는 작업 큐 등록과 대기가 있고, 이탈 작업에는 `ufshcd_uic_hibern8_exit` 호출이 있다. 따라서 순정 조회 경로만으로 조회 전 Hibern8 보존을 보증할 수 없다. 순정 Android의 G1·2레인 캐시, PHY의 HS 기어 capability, 보정 테이블과 PCS Ready로 현재 협상값을 대체할 수도 없다. 확인한 SM8250 소스와 IYC2 기계어에서 이 값들을 모두 알려 주는 검증된 상시 읽기 전용 MMIO 경로는 찾지 못했다. [Qualcomm의 TX FSM 판독](https://android.googlesource.com/kernel/common/%2B/0d7ca657df77a3d97698d6ec392894362d2ad334/drivers/ufs/host/ufs-qcom.c) · [SM8250 QMP v4 레지스터 정의](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/lineage-22.2/drivers/phy/qualcomm/phy-qcom-ufs-qmp-v4.h)
+
+**H0 결과.** 기존 AP에서 추출한 RAM PID 1과 시험 전용 ARM64 커널을 사용해 가상 USB2 ACM에서 15건을 검증했다. 수동 관측 5건에서 모의 레지스터 쓰기는 0건이었다. 숨겨진 FSM·기어·레인이 다른 두 입력은 동일한 수동 표본을 냈다. 별도 모의 mailbox에서 로컬 GET 7회(TX0 FSM, PA_PWRMODE, TXGEAR, RXGEAR, ACTIVETXDATALANES, ACTIVERXDATALANES, TX0 FSM)를 사용한 경우 비대칭 TX/RX 값과 앞뒤 FSM 차이를 보존했다. 매번 이전 완료 비트 ACK와 0 확인 뒤 새 완료와 성공 결과를 요구했다. AHIT 활성, 기존 오류, ACK 뒤 남은 완료, 새 완료 시간 초과, 실패 결과, 새 오류 및 외부 RUN 변경에서는 중단했다. 성공 모델은 RUN을 쓰지 않았지만 UIC 인자·명령 쓰기와 IS ACK를 사용했다. 이 경로는 실물 무변화 조건을 검증하지 못해 선택한 실기 설계에서 제외했다. 인터럽트 ACK 없이 기존 `0x400`을 재사용해 속성값을 인정하는 경로도 없다.
+
+QEMU 10.2.1 기본 UFS 컨트롤러에 로컬 GET을 별도로 한 번 보냈을 때 IS=`0x400`, 결과 코드=1, RUN=1이었다. 따라서 기본 모델에서는 해당 GET 데이터가 유효하지 않다. 세 성공 사례는 값을 명시적으로 넣은 가상 mailbox의 결과다. 전체 시험에서 매체 명령과 실기 명령은 0회였다. 새 실기 AP나 입회 승인표는 발급하지 않았다. 독립 H0 검토 PASS_GO. 비공개 자료는 `workspace/private/analysis/s20plus-y2q-ufs-link-state-h0-20261202/`, qualification SHA-256은 `41b328e0d490ed379e491dd2213a41a50271eb055f0ab34c3abc7ad0a8d70f91`이다. [시험 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_link_state_h0.py) · [가상 mailbox](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/vm-local-mib.h) · [QEMU UFS 명령 처리](https://github.com/qemu/qemu/blob/v10.2.1/hw/ufs/ufs.c)
