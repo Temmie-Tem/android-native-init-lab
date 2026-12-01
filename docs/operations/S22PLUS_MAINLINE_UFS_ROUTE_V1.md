@@ -663,6 +663,24 @@ differences.
   a phase 2c predecessor (`task_v1.ufs_native_write`, separate from
   `ufs_write`).
 
+## Installed Debian census (report V21, step 5a)
+
+The exact AP specified by the common contract uses the V19 read-only mount
+and the first-block identity measured after ML069 released native_data. The
+worker compares the 9,007 entries in the historical installed-root table
+(SHA-256 `3ce8bf51912d024c7d9cbb5622bb4aac406d4b354123c4bb9f55bf79ec8db221`).
+The only extra directory traversal is the one implicit archive parent.
+Unlisted names in visited directories are counted. The mount is detached
+from userspace, uses no journal and carries nodev, nosuid and noexec.
+
+The 106-field report adds a separate census errno and nine counters to V19.
+The receiver validates the authenticated envelope, mounted device evidence,
+archive-prefix bounds, disk write denial and release. A complete census can
+record mismatches. A partial result retains its errno and available counts.
+Neither outcome permits a root switch. All original direct and timed Download
+return rules, original-A recovery, exact final Android health and single-use
+attendance remain in force. This profile cannot join a series.
+
 ## Evidence and claims
 
 A completed run can claim:

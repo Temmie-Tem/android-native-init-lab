@@ -465,6 +465,11 @@ structurally admitted first block, then a gate write window limited to
 native_data, a read-write mount that replays the journal, one 64-byte marker
 file, a clean release and a read-back, with no other write, execution or series
 step.
+The V21 exception in the pinned common details admits the exact read-only
+installed Debian census AP to one attended 1,800-second operation, after its
+independent capability and owner review and returned exact grant. Its host
+uses the sealed archive table to interpret the authenticated counts. A
+completed measurement never admits installed execution.
 Every other witness-floor condition, limit and requirement above is unchanged.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

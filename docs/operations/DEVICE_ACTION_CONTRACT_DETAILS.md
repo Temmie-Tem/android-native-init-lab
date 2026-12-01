@@ -1067,6 +1067,22 @@ permission to perform host-only work.
    the next mount. If the release cannot be proved before the budget
    ends, the window is closed anyway: a later write from that mount is
    refused, and the journal recovers the filesystem on the next mount.
+   Installed Debian census (step 5a, V21): one attended boot of the exact
+   floor AP `377b50641bf5bcda2ca56579fdc047be5c83ebebfeddc9056f755f222acd5f7a`
+   may perform the V19 read-only steps with ML069's clean first-block digest
+   `ef8b80bf245e5e224b5583e3326df7866cb8b19336e420d945ab7ea25e7e347b`.
+   The same kernel worker may compare the 9,007 fixed installation rows in
+   the sealed reference table and count names in matching directories, the
+   root and the one implicit parent. Read symlink text without following it.
+   Read regular files only through the checked mount, at most 8 MiB per file
+   and 512 MiB total; stop enumeration at the 20,000-name budget. Only
+   aggregate counts and the census result code are added to the authenticated
+   report. The V18 SCSI deny-write gate, fixed floor, 150-second budget, V19
+   private read-only noexec mount, release and unchanged first block apply.
+   The timer and original-A return, physical fallback, healthy predecessor,
+   exact review, finite single-operation attendance and no-replay conditions
+   apply on every result. This scope grants no write, journal replay, installed
+   code execution, namespace-visible mount, Wi-Fi, SSH, or series step.
    One narrow S20+ classic-fastboot census exception may be activated only by
    the exact S20+ target contract. It permits the SHA-pinned official Google
    `fastboot` tool to send exactly four fixed read-only requests, in this order:

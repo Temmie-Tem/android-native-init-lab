@@ -177,9 +177,20 @@ NATIVE_MOUNT_VERSION = 19
 NATIVE_MOUNT_SOURCES = ('workspace/public/src/mainline/s22plus_ufs_upstream_h0/g0q_native_mount.h',)
 
 
+ROOT_CENSUS_VERSION = 21
+ROOT_CENSUS_SOURCES = tuple('workspace/public/src/mainline/s22plus_ufs_upstream_h0/'+name
+                            for name in ('g0q_root_census.h', 'root_census_table.py'))
+ROOT_CENSUS_DECODER = 'workspace/public/src/mainline/s22plus_ufs_link_h0/root_census_bounds.py'
+
+
+def root_census(image):
+    return ufs_storage(image) and read(verify(image['capability']))['fixed']['report_version'] == ROOT_CENSUS_VERSION
+
+
 def handover_sources(version):
     """The composite's reviewed sources for one handover report version (V18 or V19)."""
-    return HANDOVER_SOURCES + (NATIVE_MOUNT_SOURCES if version >= NATIVE_MOUNT_VERSION else ())
+    return (HANDOVER_SOURCES + (NATIVE_MOUNT_SOURCES if version >= NATIVE_MOUNT_VERSION else ()) +
+            (ROOT_CENSUS_SOURCES if version == ROOT_CENSUS_VERSION else ()))
 
 
 def ufs_write(image):
@@ -215,7 +226,7 @@ def ufs_native_write(image):
     if not ufs_storage(image):
         return False
     version = read(verify(image['capability']))['fixed']['report_version']
-    return type(version) is int and version >= NATIVE_WRITE_VERSION
+    return type(version) is int and version == NATIVE_WRITE_VERSION
 
 
 def ufs_route(image):
@@ -233,7 +244,7 @@ def selected_profile(image):
 
 
 def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=None,storage=None,write=None,handover=None,
-                 native_mount=None):
+                 native_mount=None,census=None):
     root=Path(root)
     paths=['workspace/public/src/scripts/revalidation/'+name+'.py' for name in MODULES]
     paths+=['workspace/public/src/scripts/analysis/s22plus_fyg8_p319_max77705_irq_dt_audit.py','AGENTS.md',tasks.DETAILS,tasks.TARGET_CONTRACT,profile.POLICY,tasks.PROFILE,
@@ -320,15 +331,17 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
             paths += list(HANDOVER_SOURCES)
             if (image is not None and ufs_native_mount(image)) if native_mount is None else native_mount:
                 paths += list(NATIVE_MOUNT_SOURCES)
+            if root_census(image) if census is None else census:
+                paths += [*ROOT_CENSUS_SOURCES, ROOT_CENSUS_DECODER]
     return tuple(root/path for path in sorted(set(paths)))
 
 
 def source_pins(root,selected=profile,*,image=None,ordinary_cue=False,route=None,storage=None,write=None,handover=None,
-                native_mount=None):
+                native_mount=None,census=None):
     root=Path(root)
     return [dict(pin(path),path=str(path.relative_to(root)))
             for path in source_paths(root,selected,image=image,ordinary_cue=ordinary_cue,route=route,storage=storage,write=write,
-                                     handover=handover,native_mount=native_mount)]
+                                     handover=handover,native_mount=native_mount,census=census)]
 
 
 def loader_build_only(path):
@@ -387,7 +400,8 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
             if recovery and (marker_only(row['path']) or row['path'] in V2_BUILD or
                              row['path'] in ROUTE_GUEST_SOURCES or row['path'] in STORAGE_SOURCES or
                              row['path'] in WRITE_SOURCES or row['path'] in HANDOVER_SOURCES or
-                             row['path'] in NATIVE_MOUNT_SOURCES):continue
+                             row['path'] in NATIVE_MOUNT_SOURCES or row['path'] in ROOT_CENSUS_SOURCES or
+                             row['path'] == ROOT_CENSUS_DECODER):continue
             tasks.unchanged(dict(row,path=str(root/row['path'])))
         return receipt
     udc = image is not None and 'udc_observation' in image

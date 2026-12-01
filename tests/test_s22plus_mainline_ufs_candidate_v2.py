@@ -19,6 +19,17 @@ from s22plus_native_records_v3 import pin,publish,read
 
 
 class CapabilityTests(unittest.TestCase):
+    def test_root_census_uses_read_only_sources_and_excludes_write_profiles(self):
+        image = dict(schema=task.IMAGE_V2, capability='sealed')
+        with mock.patch.object(task, 'verify', return_value='capability'), mock.patch.object(task, 'read') as read_cap:
+            for version in (18, 19, 20, 21):
+                read_cap.return_value = {'fixed': {'report_version': version}, 'scope': task.ROUTE_CAPABILITY_SCOPE}
+                paths = {str(p.relative_to(ROOT)) for p in task.source_paths(ROOT, image=image)}
+                self.assertEqual(task.ROOT_CENSUS_DECODER in paths, version == 21)
+                self.assertEqual(set(task.ROOT_CENSUS_SOURCES) <= paths, version == 21)
+                self.assertEqual(task.ufs_native_write(image), version == 20)
+                self.assertFalse(task.ufs_write(image))
+
     def setUp(self):
         tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup);self.root=Path(tmp.name)
         self.private=self.root/'workspace/private';self.private.mkdir(parents=True)

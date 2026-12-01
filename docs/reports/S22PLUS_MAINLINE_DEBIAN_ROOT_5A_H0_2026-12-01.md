@@ -77,13 +77,11 @@ may complete after the deadline.
 
 The existing V19 reader requires the pre-ML069 dirty first block. V20 enables
 a persistent marker write. The proposed read-only census uses a separate
-report tag and a deny-write build. Isolated branch
-`codex/s22plus-root5a-census-h0` at `1f7a6df35b` now integrates the guest
-report, host decoder and reproducible AP. The main checkout has no physical
-V21 activation. Selecting the governing contract, reviewing target admission
-and recovery for this candidate, and the finite attended operation remain
-pending. The conversation-supplied common-details pin begins `c857d70b`;
-the current working-tree contract and details agree on `eb900a8b`.
+report tag and a deny-write build. The isolated implementation at `1f7a6df35b` was brought into the selected
+main checkout at `9a1a2de708`. The operator selected the existing checkout
+with common-details digest beginning `eb900a8b`. The subsequent independently
+reviewed amendment scopes the first physical operation to the canonical
+read-only AP described below.
 Full installed-root admission must account for expected package changes,
 unlisted startup inputs and execution-relevant metadata before installed code
 runs. The SSH stage follows physical PID 1 and original-Android recovery.
@@ -123,3 +121,29 @@ The other 15 names include the three installation witnesses, lost+found,
 the implicit lab directory and runtime files. Five retained producer files
 matched their expected contents. These facts describe the fixture. The first
 handset measurement still needs to establish which changes persisted.
+
+
+## Main-checkout preparation for the first attended census
+
+The normal pre-transfer reproduction check rejected the isolated AP because the
+recorded compiler invocation used a different source directory. The original
+manifest and its refusal were retained. A fresh key and build from the selected
+checkout passed the same reproduction, byte joins, loader checks and isolated
+Odin preflight. Candidate and rollback both passed at their delivery basenames.
+
+| Item | SHA-256 |
+| --- | --- |
+| Canonical census AP | `377b50641bf5bcda2ca56579fdc047be5c83ebebfeddc9056f755f222acd5f7a` |
+| Original Android rollback AP | `d2373bf88dda342709440dc3db468f11d80a4593856768a4d8ae402bef215a56` |
+| Reviewed V21 capability | `d9a864f887e213d478abb0814bac904fede18600db3305b4fe8b12ef87fd6aa6` |
+| One-operation task | `5134fb63e55c1c4703ffdaf05fc5ce54d74baf956b09778d32e8f74cdbea6560` |
+
+The independent reviewer checked the 101 capability sources, the 152-source
+terminal backend with unchanged resident workers, the original-A predecessor,
+and the actual compressed package and reproduced observer. The normal
+validator rejected the former isolated AP. The v88 bridge uses the existing
+fixed D0 readiness and the finite attended owner. The kernel write window,
+series entry and execution of installed programs are outside this operation.
+The predecessor is the closed Wi-Fi internet trial. The exact task, proposal
+and readiness receipts are in
+`workspace/private/outputs/s22plus-installed-root-census-h0-20261201-1/`.
