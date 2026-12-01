@@ -110,9 +110,45 @@ The operator confirmed 5a followed by 5b on December 1. [The first 5a ARM64 VM a
   change and a recovery redesign, because recovery would then depend on
   physical Download.
 
-Candidate later steps, not yet selected: SMP and CPU frequency; thermal,
-battery and charge policy; watchdog and stall recovery; restoring UFS power
-management; a resident rescue path and versioned updates; Android retirement.
+Candidate later steps, not yet selected: thermal, battery and charge policy;
+restoring UFS power management; a resident rescue path and versioned updates;
+Android retirement. CPU, idle, panic and watchdog work belongs to the kernel
+track below.
+
+### Kernel track (operator, 2026-12-02)
+
+The mainline kernel still carries bring-up settings. The built-in command line
+in [g0q.fragment](workspace/public/src/mainline/s22plus_canary_h0/g0q.fragment)
+is `maxcpus=1 clk_ignore_unused pd_ignore_unused panic=0 ignore_loglevel
+log_buf_len=4M cpuidle.off=1`. `maxcpus=1` was a first-build simplification
+(2026-10-27). `cpuidle.off=1` was an ML020 hypothesis for the USB failure
+that ML020 refuted, and it was never removed. Treat the kernel configuration as
+its own track, in this order. Each change is one variable with its reason and
+a verifying run, and the configuration is pinned in the repository.
+
+1. **Normalize: remove the bring-up settings.** Remove `maxcpus=1` first and
+   check per-CPU bring-up, cpufreq and TSENS. Under Gunyah, a hang in secondary
+   CPU bring-up comes before PID 1 arms the timer, so it needs physical
+   Download recovery. Then remove `cpuidle.off=1`. PSCI suspend and cluster
+   power-down under Gunyah are unproven, so this needs the watchdog from step
+   2. Then remove `clk_ignore_unused` and `pd_ignore_unused` one consumer at a
+   time, because a missing DT dependency fails when its clock or domain is
+   turned off.
+2. **Operability and safety:** a rebooting `panic=` value with a qualified
+   watchdog; kernel, DTB and modules versioned together with modules installed
+   on the root; module signing. Steps 1 and 2 are prerequisites for 5c.
+3. **Optimize, after measuring the real workload:** preemption model, cpufreq
+   governor, I/O scheduler, `HZ`, `NR_CPUS=512` → 8, a release
+   `LOCALVERSION` in place of `-g0q-ram-h0`.
+4. **Slim down:** trim the arm64-defconfig base (about 3,000 built-in and 950
+   module options) to what g0q uses, with boot-critical UFS, PHY and USB
+   built in. The main gains are fewer drivers touching unknown hardware,
+   faster boot and a smaller attack surface. Memory and storage are not
+   constrained.
+
+Server features are already configured: cgroups, memcg, namespaces, user
+namespaces and seccomp are built in; nftables, bridge, veth and overlayfs are
+modules.
 
 ### Continuing the attended research cycle
 
