@@ -103,7 +103,7 @@ The step 4 design, gate and contract text are in
 
 **Step 5 (selected 2026-11-29): boot the native_data Debian on mainline.**
 The operator confirmed 5a followed by 5b on December 1. [The first 5a ARM64 VM and handset census build](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_5A_H0_2026-12-01.md) establish a read-only comparison and installed PID 1 witness. The [December 2 handset census](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_CENSUS_V21_RUN_2026-12-02.md) matched all 8,175 archived boot inputs and restored original Android. It counted three changed non-boot rows and 69 unlisted names (VM 63). The [V22 path comparison](docs/reports/S22PLUS_MAINLINE_ROOT_DELTA_V22_H0_2026-12-02.md) locates the differences in VM fixtures, including a startup-directory change with identical V21 counts. The [V22 handset result](docs/reports/S22PLUS_MAINLINE_ROOT_DELTA_V22_RUN_2026-12-02.md) located the three changed rows and accounted for all six additional name fingerprints; original Android returned healthy.
-- **5a. Root switch.** On December 2 the operator selected a read-only first handoff with minimal RAM startup configuration, the installed UFS init as PID 1, and timed original-Android return. Persistent startup writes belong to a later scope. The [read-only installed PID 1 pilot](docs/reports/S22PLUS_MAINLINE_READONLY_PID1_HANDOFF_H0_2026-12-02.md) now has a qualified boot-only AP and an authenticated two-record VM return. The [single-operation physical profile](docs/operations/S22PLUS_MAINLINE_RO_PID1_V1.md) binds the reviewed AP to immediate original-A return after both reports. The [first handset handoff](docs/reports/S22PLUS_MAINLINE_READONLY_PID1_RUN_2026-12-02.md) passed the UFS census, returned EBUSY without installed-PID-1 proof, and closed healthy on original Android in 166.12 seconds. Four VM comparisons isolated a pending exclusive block claim as a timing-dependent explanation.
+- **5a. Root switch.** On December 2 the operator selected a read-only first handoff with minimal RAM startup configuration, the installed UFS init as PID 1, and timed original-Android return. Persistent startup writes belong to a later scope. The [read-only installed PID 1 pilot](docs/reports/S22PLUS_MAINLINE_READONLY_PID1_HANDOFF_H0_2026-12-02.md) now has a qualified boot-only AP and an authenticated two-record VM return. The [single-operation physical profile](docs/operations/S22PLUS_MAINLINE_RO_PID1_V1.md) binds the reviewed AP to immediate original-A return after both reports. The [first handset handoff](docs/reports/S22PLUS_MAINLINE_READONLY_PID1_RUN_2026-12-02.md) passed the UFS census, returned EBUSY without installed-PID-1 proof, and closed healthy on original Android in 166.12 seconds. Four VM comparisons isolated a pending exclusive block claim as a timing-dependent explanation. The [single-mount successor](docs/reports/S22PLUS_MAINLINE_SINGLE_MOUNT_2026-12-02.md) subsequently proved installed PID 1 and closed healthy.
 - **5b. Access.** From another machine on the Wi-Fi LAN, authenticate over SSH and verify the session runs on the installed native_data root.
 - **5c. Stay up.** Run past the BOOTTIME ceiling. This needs a contract
   change and a recovery redesign, because recovery would then depend on
@@ -140,9 +140,10 @@ stages and new qualified images within those stages. The host can develop
 the Wi-Fi and SSH observers while the PID 1 experiment is pending. After
 LAN access is proved, continue host design for 5c. A resident lifetime and
 its recovery changes require their own effect scope. The [single-mount PID 1 candidate](docs/reports/S22PLUS_MAINLINE_SINGLE_MOUNT_2026-12-02.md)
-is enrolled. Its modeled positive, foreign-marker refusal and actual-module
-wrong-board refusal all returned on the two-report protocol. A fresh physical
-result is pending. Installed-root Wi-Fi and LAN SSH remain unregistered.
+proved installed Debian init as PID 1 on the handset at 70.504 s. The
+v94 owner recovered original Android and verified rooted health at 179.12 s.
+The single-mount AP and its one-attempt grant are consumed. The next topic
+is Wi-Fi on the installed root, followed by LAN SSH. Both await registration.
 
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM

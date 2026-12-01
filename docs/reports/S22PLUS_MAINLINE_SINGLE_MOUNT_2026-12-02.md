@@ -39,6 +39,29 @@ device effects. The v2 child review and v94 bridge independently confirmed
 the updated common bytes and the identical candidate. The new prepared owner
 is `workspace/private/outputs/s22plus-single-mount-h0-20261202-2`.
 
+## Handset result
+
+The v94 owner observed the installed init running as PID 1 at guest
+BOOTTIME 70.504 s, with zero module, receipt or handoff errors. On the
+original authenticated connection the pre-mount device number matched the
+PID 1 root. The verified pair selected the immediate Download return, and
+the phone booted original Android. Fresh rooted health verified the target
+and original partition digests. The closed result was
+`PASS_MAINLINE_INSTALLED_PID1 / ANDROID_CLOSED_HEALTHY`. The original
+return owner used one candidate transfer and one Android transfer. No
+operator intervention or 555-second fallback was needed.
+
+| Event | Seconds from child grant |
+| --- | ---: |
+| Candidate transfer complete | 22.45 |
+| Verified reports and immediate return complete | 117.16 |
+| Original Android transfer complete | 125.55 |
+| Fresh original Android health and closure | 179.12 |
+
+Closure receipt `6c64d565c18d534247e6038a51a8692107e1e17b6701b58c60a8329bb915b86e`
+is bound to the prepared v94 owner. The server goal rederived the same
+result from the raw captures and now selects installed-root Wi-Fi.
+
 ## Network integration
 
 The PID 1 image uses a kernel with WLAN disabled. The retained gateway-proven
