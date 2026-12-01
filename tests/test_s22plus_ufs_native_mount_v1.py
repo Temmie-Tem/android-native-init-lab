@@ -110,7 +110,7 @@ class ReportFormat(unittest.TestCase):
         self.assertEqual(handover_build.sources(19), handover_build.SOURCES + ("g0q_native_mount.h",))
 
     def test_stage_pins_match_the_decoder(self):
-        text = (UP / "g0q_native_mount.h").read_text()
+        text = without_symbol((UP / "g0q_native_mount.h").read_text(), "G0Q_NATIVE_CENSUS")
 
         def array(name):
             body = re.search(name + r"\[SHA256_DIGEST_SIZE\] = \{([^}]*)\}", text).group(1)

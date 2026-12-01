@@ -1,4 +1,6 @@
 """Offline decoding of the fixed ML030 late witness and module result."""
+from errno import EOVERFLOW
+from pathlib import Path
 import hashlib
 import hmac
 import re
@@ -52,6 +54,8 @@ STORAGE_WRITE = report_modes.FIRST['storage_write']
 UPSTREAM_HANDOVER = report_modes.FIRST['upstream_handover']
 NATIVE_MOUNT = report_modes.FIRST['native_mount']
 NATIVE_WRITE = report_modes.FIRST['native_write']
+NATIVE_CENSUS = report_modes.FIRST['native_census']
+CENSUS_SUPER_SHA256 = 'ef8b80bf245e5e224b5583e3326df7866cb8b19336e420d945ab7ea25e7e347b'
 CFG1, ORDERED_SELECTION, LINK_IRQ, UPSTREAM_LINK = (report_modes.FIRST[k] for k in
     ('cfg1_diagnostics', 'cfg1_ordered_selection', 'link_irq_diagnostics', 'upstream_link'))
 # UIC error-code registers 0x38..0x48 (ufshci.h). PA/DL are reported raw;
@@ -894,7 +898,7 @@ WRITABLE_PREV = (0, -ENOENT, -ENODATA)          # valid, absent, empty (an inter
 NATIVE_CLEAN_INCOMPAT = 0x2c2                   # no journal recovery needed
 
 
-def native_mount(v, step, rc, timeout, gpt, write=False, prev_rc=None):
+def native_mount(v, step, rc, timeout, gpt, write=False, prev_rc=None, pinned_super=NATIVE_SUPER_SHA256):
     """V19 fields 69-95 (g0q_native_mount.h). Each publish is a step snapshot; a frozen report keeps the
     last one (rc -ETIMEDOUT, later fields still pending). A finished worker reports its first failure."""
     P = -EINPROGRESS
@@ -919,7 +923,7 @@ def native_mount(v, step, rc, timeout, gpt, write=False, prev_rc=None):
     # Superblock: read directly, the pinned block or -ESTALE; then the disk read-only (-EROFS if not).
     # V19 pins one block; V20 admits the filesystem by structure, so any digest can pass.
     check((sb_rc in (0, -ESTALE)) == any(sb_words) and
-          (write or sb_rc not in (0, -ESTALE) or (sb_rc == 0) == (_words_digest(sb_words) == NATIVE_SUPER_SHA256)),
+          (write or sb_rc not in (0, -ESTALE) or (sb_rc == 0) == (_words_digest(sb_words) == pinned_super)),
           'V19 superblock read')
     check(step >= 8 or (sb_rc == P and not ro), 'V19 superblock before the partition')
     check((ro == 1) == (step >= 9) and (step < 9 or sb_rc == 0), 'V19 read-only disk')
@@ -1036,6 +1040,30 @@ def native_write(v, step, rc, timeout):
         window_writes=writes, window_blocks=blocks))
 
 
+def root_census(values, step):
+    pending = -EINPROGRESS
+    rc, inspected, matched, missing, changed, critical_bad, unlisted, names, hashed, directories = values
+    check((rc == pending) == (step < 11), 'census result before file checks')
+    check(rc != pending or not any(values[1:]), 'unstarted census counts')
+    check(inspected == matched + missing + changed and inspected <= 9007, 'census row accounting')
+    check(critical_bad <= min(8175, missing + changed) and missing + changed - critical_bad <= 832,
+          'census boot-input counts')
+    # The entry that exceeds the 20,000-name budget increments names before returning EOVERFLOW.
+    check(unlisted <= names <= 20001 and (names <= 20000 or rc == -EOVERFLOW), 'census name counts')
+    check(hashed <= 199607948 and directories <= 1006, 'census byte or directory count')
+    check(rc != 0 or (inspected == 9007 and directories >= 2), 'incomplete census success')
+    if rc != pending:
+        if __package__:
+            from . import root_census_bounds
+        else:
+            import root_census_bounds
+        table = root_census_bounds.rows(Path(__file__).resolve().parents[5])
+        check(root_census_bounds.feasible(table, values), 'census counters conflict with inspected archive rows')
+    return dict(errno=-rc, inspected=inspected, matched=matched, missing=missing, changed=changed,
+                critical_mismatches=critical_bad, unlisted_names=unlisted, names=names,
+                hashed_bytes=hashed, directories=directories, root_execution_admitted=False)
+
+
 def upstream_handover(values, version=UPSTREAM_HANDOVER):
     """Facts from a V18 or V19 report. Range and producer-invariant checks only; completion is decided by
     the caller.
@@ -1043,14 +1071,15 @@ def upstream_handover(values, version=UPSTREAM_HANDOVER):
     Producer (g0q_handover.c): a worker publishes at each step; the module init freezes the report at the
     150 s budget (rc -ETIMEDOUT at whatever step was published). Pre-admission refusals are load errors.
     """
-    check(version in (UPSTREAM_HANDOVER, NATIVE_MOUNT, NATIVE_WRITE) and len(values) == REPORT_FIELDS[version],
+    check(version in (UPSTREAM_HANDOVER, NATIVE_MOUNT, NATIVE_WRITE, NATIVE_CENSUS) and len(values) == REPORT_FIELDS[version],
           f'V{version} field count')
     mount = version >= NATIVE_MOUNT
-    write = version >= NATIVE_WRITE
+    write = version == NATIVE_WRITE
+    census = version == NATIVE_CENSUS
     steps = WRITE_STEPS if write else NATIVE_STEPS if mount else HANDOVER_STEPS
     done = len(steps) - 1
     signed = (0, 5, 6, 7, 8, 26, 35) + ((69, 72, 82, 83, 94, 95) if mount else ()) + \
-        ((96, 106, 107, 117, 118, 129, 130) if write else ())
+        ((96, 106, 107, 117, 118, 129, 130) if write else (96,) if census else ())
     check(all(-4095 <= values[i] <= 0 for i in signed) and -1 <= values[9] < len(HANDOVER_HBA_STATES) and
           all(0 <= v < 1 << 32 for i, v in enumerate(values) if i not in signed + (9,)), 'V18 field range')
     rc, step, tag_value, start_ms, settle_ms, core, phy, qcom, overlay, hba_state = values[:10]
@@ -1115,12 +1144,15 @@ def upstream_handover(values, version=UPSTREAM_HANDOVER):
     # when the block read that still follows it succeeds.
     check(not mount or (step >= 7) == (gpt_rc == 0 and block_rc == 0), 'V19 block read')
     extra = native_mount(values[69:96], step, rc, timeout, gpt, write=write,
-                         prev_rc=values[96] if write else None) if mount else {}
+                         prev_rc=values[96] if write else None,
+                         pinned_super=CENSUS_SUPER_SHA256 if census else NATIVE_SUPER_SHA256) if mount else {}
+    if census:
+        extra['census'] = root_census(values[96:], step)
     if write:
         extra.update(native_write(values[96:133], step, rc, timeout))
     return dict(
         extra,
-        report='V20_NATIVE_WRITE' if write else 'V19_NATIVE_MOUNT' if mount else 'V18_UPSTREAM_HANDOVER',
+        report='V21_ROOT_CENSUS' if census else 'V20_NATIVE_WRITE' if write else 'V19_NATIVE_MOUNT' if mount else 'V18_UPSTREAM_HANDOVER',
         operation_errno=-rc, step=steps[step],
         timed_out=timeout,
         start_ms=start_ms, settle_ms=settle_ms,
@@ -1160,7 +1192,11 @@ def upstream_completed(facts):
                    w['window_writes'] > 0)
         sb_ok = n['superblock_errno'] == 0
     else:
-        written, sb_ok = True, n['superblock_sha256'] == NATIVE_SUPER_SHA256
+        written = True
+        census = facts.get('census')
+        sb_ok = n['superblock_sha256'] == (CENSUS_SUPER_SHA256 if census else NATIVE_SUPER_SHA256)
+        if census and census['errno']:
+            return False
     return (done and written and sb_ok and n['partition'] == dict(start=NATIVE_START, blocks=NATIVE_BLOCKS) and
             n['disk_read_only'] and n['mount_errno'] == 0 and
             n['files'] == NATIVE_FILES and n['files_bytes'] == NATIVE_FILES_BYTES and

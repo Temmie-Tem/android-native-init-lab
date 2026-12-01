@@ -41,7 +41,13 @@
 #include <ufs/ufshcd.h>
 #include "overlay-data.h"
 
-#ifdef G0Q_NATIVE_WRITE
+#ifdef G0Q_NATIVE_CENSUS
+#if defined(G0Q_NATIVE_WRITE) || !defined(G0Q_NATIVE_MOUNT)
+#error "The installation census requires the deny-write composite"
+#endif
+#define G0Q_HANDOVER_TAG 0xf0600000U
+#include "g0q_root_census.h"
+#elif defined(G0Q_NATIVE_WRITE)
 #define G0Q_HANDOVER_TAG	0xf0500000U	/* report_modes.tag(20) */
 #elif defined(G0Q_NATIVE_MOUNT)
 #define G0Q_HANDOVER_TAG	0xf0400000U	/* report_modes.tag(19) */
@@ -76,6 +82,10 @@ enum { STEP_NONE, STEP_ADMITTED, STEP_DRIVERS, STEP_OVERLAY, STEP_HBA, STEP_LU0,
 #endif
 
 struct g0q_report {
+#ifdef G0Q_NATIVE_CENSUS
+	int census_rc;
+	struct census_stats census;
+#endif
 	int rc, step;
 	u32 start_ms, settle_ms;
 	int core_rc, phy_rc, qcom_rc, overlay_rc;
@@ -105,7 +115,12 @@ struct g0q_report {
 			  .write_rc = -EINPROGRESS, .rw_release_rc = -EINPROGRESS, .clean_rc = -EINPROGRESS, \
 			  .verify_rc = -EINPROGRESS, .verify_release_rc = -EINPROGRESS }
 #elif defined(G0Q_NATIVE_MOUNT)
-#define G0Q_REPORT_INIT { .rc = -EINPROGRESS, .hba_state = -1, .gpt_rc = -EINPROGRESS, \
+#ifdef G0Q_NATIVE_CENSUS
+#define G0Q_CENSUS_INIT .census_rc = -EINPROGRESS,
+#else
+#define G0Q_CENSUS_INIT
+#endif
+#define G0Q_REPORT_INIT { G0Q_CENSUS_INIT .rc = -EINPROGRESS, .hba_state = -1, .gpt_rc = -EINPROGRESS, \
 			  .block_rc = -EINPROGRESS, .part_rc = -EINPROGRESS, .sb_rc = -EINPROGRESS, \
 			  .mount_rc = -EINPROGRESS, .files_rc = -EINPROGRESS, .umount_rc = -EINPROGRESS, \
 			  .sb_after_rc = -EINPROGRESS }
@@ -179,6 +194,12 @@ static int report(char *buf, const struct kernel_param *kp)
 		n += scnprintf(buf + n, PAGE_SIZE - n, " %d %d %u %u", r.verify_rc, r.verify_release_rc,
 			       writes[0], writes[1]);
 	}
+#endif
+#ifdef G0Q_NATIVE_CENSUS
+	n += scnprintf(buf + n, PAGE_SIZE - n, " %d %u %u %u %u %u %u %u %u %u",
+		       r.census_rc, r.census.inspected, r.census.matched, r.census.missing,
+		       r.census.changed, r.census.critical_bad, r.census.unknown_roots,
+		       r.census.names, r.census.hashed, r.census.directories);
 #endif
 	return n + scnprintf(buf + n, PAGE_SIZE - n, "\n");
 }

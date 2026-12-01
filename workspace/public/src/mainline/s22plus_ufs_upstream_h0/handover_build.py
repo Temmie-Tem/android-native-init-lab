@@ -7,7 +7,7 @@ the gated ufshcd core (gate_render + combine_render), ufshcd-pltfrm, ufs-qcom, t
 the stage g0q_handover.c with the embedded upstream overlay. The receipt is the component record that
 candidate qualification binds. Host-only, no device action.
 
-usage: python3 -I handover_build.py [--report-version 18|19|20] <private output dir>
+usage: python3 -I handover_build.py [--report-version 18|19|20|21] <private output dir>
 """
 import argparse
 import hashlib
@@ -29,7 +29,7 @@ FLOOR = PRIVATE / "outputs/s22plus-ufs-route-h0-20261127-1/transport-build-floor
 FLOOR_RECORD = PRIVATE / "outputs/s22plus-ufs-route-h0-20261127-1/kernel-floor.json"
 RETAINED = PRIVATE / "outputs/s22plus-mainline-ml028-rc-ssh-cycle-h0-20261105-1/prepare-1/build-1-result.json"
 IMAGE_SHA256 = "5139aab548d194bc078f1cfdcff5f8273eb7613a674c7e6f0ba6ae42d15c42a5"
-VERSIONS = (18, 19, 20)
+VERSIONS = (18, 19, 20, 21)
 STATUS = "BUILT_H0_UPSTREAM_HANDOVER_COMPONENT"
 KS = FLOOR / "kernel-source"
 COPY = {  # unchanged pinned upstream files copied beside the rendered ones
@@ -46,7 +46,8 @@ MOUNT_SOURCES = ("g0q_native_mount.h",)  # V19 only
 
 
 def sources(version):
-    return SOURCES + (MOUNT_SOURCES if version >= 19 else ())
+    return (SOURCES + (MOUNT_SOURCES if version >= 19 else ()) +
+            (("root_census_table.py", "g0q_root_census.h") if version == 21 else ()))
 BANNED_IMPORTS = ("qcom_scm_", "qcom_ice_", "blk_crypto_", "g0q_rpmh_", "g0q_icc_", "g0q_usb_")
 
 
@@ -104,6 +105,11 @@ def build(out, version=18):
         pinned[rel] = digest(KS / rel)
         (obj / name).write_text(fn((KS / rel).read_text()))
     staged = ("g0q_handover.c", "g0q_ufs_gate.h", *(MOUNT_SOURCES if version >= 19 else ()))
+    if version == 21:
+        from root_census_table import render
+        table = PRIVATE / "outputs/s22plus-debian-apt-p463-h0-20261027-1/build-final-5/early/table.bin"
+        (obj / "tree-data.h").write_text(render(table.read_bytes()))
+        staged += ("g0q_root_census.h",)
     for n in staged:
         shutil.copyfile(HERE / n, obj / n)
     blob = (out / "overlay/upstream.dtbo").read_bytes()
@@ -113,7 +119,8 @@ def build(out, version=18):
                                 "\nCFLAGS_ufshcd.o += -I$(src)\n" +
                                 ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_MOUNT\n" if version >= 19 else "") +
                                 ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_WRITE\n"
-                                 "CFLAGS_ufshcd.o += -DG0Q_NATIVE_WRITE\n" if version >= 20 else ""))
+                                 "CFLAGS_ufshcd.o += -DG0Q_NATIVE_WRITE\n" if version == 20 else "") +
+                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_CENSUS\n" if version == 21 else ""))
     kbuild = out / "kbuild"
     subprocess.run(["cp", "-a", str(FLOOR / "kernel-build"), str(kbuild)], check=True)
     shutil.copyfile(kbuild / "vmlinux.symvers", kbuild / "Module.symvers")

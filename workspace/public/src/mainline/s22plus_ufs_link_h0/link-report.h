@@ -58,7 +58,14 @@
 #if defined(G0Q_NATIVE_WRITE) && !defined(G0Q_NATIVE_MOUNT)
 #error "The V20 write report extends the V19 mount report"
 #endif
-#ifdef G0Q_NATIVE_WRITE
+#if defined(G0Q_NATIVE_CENSUS)
+#if defined(G0Q_NATIVE_WRITE) || !defined(G0Q_NATIVE_MOUNT)
+#error "The installed-root census requires the read-only mount"
+#endif
+#define G0Q_REPORT_TAG 0xf0600000U
+#define G0Q_REPORT_FIELDS 106
+#define G0Q_REPORT_BYTES 2048U
+#elif defined(G0Q_NATIVE_WRITE)
 /* V20 appends the read-write phase and marker fields to the V19 report (2048-byte envelope). */
 #define G0Q_REPORT_TAG 0xf0500000U
 #define G0Q_REPORT_FIELDS 133

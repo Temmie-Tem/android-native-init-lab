@@ -111,7 +111,7 @@ class ReportFormat(unittest.TestCase):
         self.assertEqual(report_modes.FIELDS[19] + extra, report_modes.FIELDS[20])
         self.assertIn(f"#define G0Q_HANDOVER_TAG\t0x{report_modes.tag(20):08x}U", text)
         header = (LINK / "link-report.h").read_text()
-        h = header[header.index("#ifdef G0Q_NATIVE_WRITE"):header.index("#elif defined(G0Q_NATIVE_MOUNT)")]
+        h = header[header.index("#elif defined(G0Q_NATIVE_WRITE)"):header.index("#elif defined(G0Q_NATIVE_MOUNT)")]
         self.assertIn(f"#define G0Q_REPORT_FIELDS {report_modes.FIELDS[20]}", h)
         self.assertIn(f"#define G0Q_REPORT_BYTES {report_modes.ENVELOPE[20]}U", h)
         signed = (0, 5, 6, 7, 8, 26, 35, 69, 72, 82, 83, 94, 95, 96, 106, 107, 117, 118, 129, 130)
@@ -122,7 +122,7 @@ class ReportFormat(unittest.TestCase):
         self.assertEqual(handover_build.sources(20), handover_build.sources(19))
         self.assertEqual(report_modes.defines(20)[-3:], ["G0Q_UPSTREAM_HANDOVER", "G0Q_NATIVE_MOUNT", "G0Q_NATIVE_WRITE"])
         text = (UP / "handover_build.py").read_text()
-        self.assertIn('"CFLAGS_ufshcd.o += -DG0Q_NATIVE_WRITE\\n" if version >= 20', text)
+        self.assertIn('"CFLAGS_ufshcd.o += -DG0Q_NATIVE_WRITE\\n" if version == 20', text)
 
     def test_stage_write_order(self):
         text = (UP / "g0q_native_mount.h").read_text()
