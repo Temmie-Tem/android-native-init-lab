@@ -113,11 +113,32 @@ Candidate later steps, not yet selected: SMP and CPU frequency; thermal,
 battery and charge policy; watchdog and stall recovery; restoring UFS power
 management; a resident rescue path and versioned updates; Android retirement.
 
-For the requested attended research loop, use each closed result to select
-the next question and VM comparison. The Wi-Fi three-slot series ended on
-gateway success in slot two. The installed-PID-1 single operation is consumed.
-The next design under consideration mounts native_data once and transitions
-to that same inspected root. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md).
+### Continuing the attended research cycle
+
+The operator wants the research to continue across rounds for as long as the
+server goal has a useful next experiment. After each healthy closure, carry
+the result directly into the next question, compare existing evidence or run
+the relevant VM case, then qualify the next candidate. Use the remaining
+slots of a matching attended grant when the profile admits the next step.
+A successful milestone moves the work to the next selected milestone. An
+expected negative result such as EBUSY moves it to diagnosis and a changed
+comparison. Repeated identical results without new evidence call for a
+different hypothesis.
+
+If a grant ends or attendance lapses, pause new device effects and continue
+authorized host work. When a fresh grant is required, prepare the next
+eligible task and present its exact approval at that boundary. An uncertain
+transfer, unhealthy return or lost recovery stops new launches. Preserve the
+journal and use only the original owner's authorized recovery. Stop the
+research on operator request, completion of the selected goal, or when no
+authorized work can advance it without a decision or new evidence.
+
+The Wi-Fi series ended on gateway success in slot two. The first installed
+PID 1 operation is consumed. For the single-mount successor, the retained VM
+already proves the checked mount can become the PID 1 root with a modeled
+device receipt. The next design question is how the physical kernel supplies
+the verified native_data identity while leaving the only ext4 mount and its
+tree check to RAM userspace. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md).
 
 ## Open questions carried forward
 
