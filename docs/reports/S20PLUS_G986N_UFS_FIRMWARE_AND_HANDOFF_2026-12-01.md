@@ -124,3 +124,21 @@ USB 장치 파일을 가린 환경에서 직전 실기의 물리 Download 도착
 후보 코드에서 이 응답에 도달하려면 런타임 전원과 레귤레이터 3개·호스트 클록 8개 요청이 성공하고, HCI 버전이 허용값이며 HCE가 정확히 1이어야 한다. 이어서 인터럽트 활성화 레지스터, 전송·태스크 도어벨, 전송·태스크 목록 RUN/STOP 중 처음 읽은 0이 아닌 값에서 반환한다. 이번 형식은 해당 레지스터의 이름이나 값을 내보내지 않는다. HCS와 인터럽트 상태를 읽기 전이므로 응답의 0 필드로 Device Present, UIC 오류, 링크 성공·실패를 해석할 수 없다. 링크 기동 명령·매체 명령은 0회였다. [후보의 전원·버전 검사](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/kernel.h) · [busy 분기](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/link.h)
 
 최종 판정은 `OBSERVED_UFS_BUSY_ORIGINAL_RETURNED`, 원복 로그는 `no_record`였다. 후보·원본 전송은 각각 1회였고 실행기 정상 종료, 가드 해제, 후보 소비를 확인했다. 실기 실행기 소스는 `55bdcf1c88`, 비공개 기록은 `workspace/private/runs/s20plus-g986n-ufs-link-f1/run-1796142323695200084/`와 대응 티켓이다. terminal SHA-256 접두사는 `4363554c25f7`이다.
+
+## 첫 비영 busy 레지스터를 구분하는 호스트 후보
+
+12월 2일 01:28의 실기 응답은 다섯 검사 중 하나가 비영임을 입증했다. 새 후보는 각 MMIO 읽기의 반환값을 지역 `u32`에 담는다. 그 값이 0이면 다음 검사로 가고, 비영이면 같은 값을 레지스터 이름과 함께 저장하고 즉시 반환한다. 이 경로에서 HCS·인터럽트 상태 읽기, UIC 인수·명령 쓰기, 두 번째 MMIO 샘플은 없다. `busy`일 때만 기존 응답 줄의 끝에 `busy=이름:8자리소문자hex`를 붙인다. 빌드·nonce 일치와 기존 상태 필드의 모순 검사를 통과해야 호스트가 이름과 부호 없는 32비트 값을 수락한다. 과거 후보의 상세 필드 없는 busy 응답은 원래 판독기로 해석한다.
+
+| 순서 | HCI 오프셋 | 레지스터 | 각각 비영으로 설정한 가상 ACM 실측 |
+| ---: | ---: | --- | --- |
+| 1 | 0x24 | IE, 인터럽트 활성화 | `busy=IE:80000001` |
+| 2 | 0x58 | UTRLDBR, 전송 요청 도어벨 | `busy=UTRLDBR:fedcba98` |
+| 3 | 0x78 | UTMRLDBR, 태스크 관리 요청 도어벨 | `busy=UTMRLDBR:80000000` |
+| 4 | 0x60 | UTRLRSR, 전송 요청 목록 RUN/STOP | `busy=UTRLRSR:00000001` |
+| 5 | 0x80 | UTMRLRSR, 태스크 관리 요청 목록 RUN/STOP | `busy=UTMRLRSR:ffffffff` |
+
+호스트 C 시험은 32개 마스크 전부에서 실제 읽기 순서를 검사했다. 비영 조합 31개는 첫 비영까지 정확히 한 번씩 읽고 MMIO 쓰기 0회·`sent=0`으로 반환했다. 전부 0인 대조군은 기존 후속 검사로 진행했다. ARM64 USB2 ACM에서는 새 AP에서 추출한 RAM PID 1과 새 nonce로 12개 사례를 시험했다. 단독 5개와 복합 2개의 busy 원본 응답을 다시 판독했다. 예를 들어 3·4·5번이 각각 `12345678`, `ffffffff`, `00000001`인 경우 보고된 값은 `UTMRLDBR:12345678` 하나였다. 일곱 busy 사례 모두 UIC 명령·매체 명령 0회였다. 정상 링크, UIC 오류 동반 링크, 컨트롤러 부재, 전원 준비 정지, 다른 빌드의 다섯 대조군도 기대 결과와 일치했다. 절단·중복, 잘못된 빌드·nonce, 미정의 레지스터, 0 값, 자릿수 오류, 상태 모순을 배제했다.
+
+새 boot AP의 SHA-256은 `22e203df3ac3f0f52636f5dc44bcf41d9d345ce51f5910a3916663bc4f6e2aa5`다. 후보와 원본의 단일 boot 멤버·해시를 대조하고, AP 내부의 ARM64 Image·initramfs·PID 1을 빌드 산출물과 확인했다. 이전과 같은 커널 설정, 173개 initcall 순서, 여섯 인계 DT를 확인했고 잘못된 DT 대조군은 거부됐다. 가상 busy 값과 PCI 모델 주입 경로는 배포 Image에서 제외했다. 독립 검토는 이 H0 범위에서 PASS_GO였다. 실기 명령과 승인표 발급은 0회다.
+
+[후보 빌더](../../workspace/public/src/mainline/s20plus_y2q_h0/build_ufs_busy_h0.py) · [실제 커널 변경](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/busy-report.patch) · [호스트 응답 판독기](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs_busy_wire.py) · [회귀 시험](../../tests/test_s20plus_ufs_busy_h0.py). ARM64 재현에는 `verify_ufs_link_h0.py --busy-report`를 사용한다. 패키지와 원시 송수신·QEMU 추적은 비공개 `workspace/private/analysis/s20plus-y2q-ufs-busy-h0-20261202/`에 있다. qualification.json의 SHA-256은 `d288e3f1fa36d31db59c54c153bb36cc40b70255996e5faf53ada9b023f437b5`다.

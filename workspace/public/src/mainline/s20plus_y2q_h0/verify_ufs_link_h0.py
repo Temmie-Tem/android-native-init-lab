@@ -4,13 +4,27 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import shutil
+import tempfile
 
 from build_ufs_link_h0 import EXP, OUT, SRC
 import verify_acm_nonce_h0 as usb
 import ufs_link_wire as wire
 
 
-def model():
+# Each key names the expected first register. Cells are in UFSHCI inspection order.
+BUSY_CASES = {
+    "busy-ie": ("IE", [0x80000001, 0, 0, 0, 0]),
+    "busy-transfer-doorbell": ("UTRLDBR", [0, 0xfedcba98, 0, 0, 0]),
+    "busy-task-doorbell": ("UTMRLDBR", [0, 0, 0x80000000, 0, 0]),
+    "busy-transfer-run": ("UTRLRSR", [0, 0, 0, 1, 0]),
+    "busy-task-run": ("UTMRLRSR", [0, 0, 0, 0, 0xffffffff]),
+    "busy-multiple": ("UTMRLDBR", [0, 0, 0x12345678, 0xffffffff, 1]),
+    "busy-all": ("IE", [1, 2, 4, 8, 16]),
+}
+
+
+def model(busy_report=False):
     src = OUT/"linux-6.18"
     obj = EXP/"usb-model-kernel"
     obj.mkdir(exist_ok=True)
@@ -29,8 +43,25 @@ def model():
     text = backend.read_text()
     marker = "static void y2q_board_attempt(void)"
     check = '\tif (!of_machine_is_compatible("samsung,y2q"))'
-    assert text == (SRC/"kernel.h").read_text() and text.count(marker)==text.count(check)==1
-    text = text.replace(marker,(SRC/"vm-pci.h").read_text()+"\n"+marker)
+    vm_backend = (SRC/"vm-pci.h").read_text()
+    if busy_report:
+        from build_ufs_busy_h0 import apply_busy_report
+        with tempfile.TemporaryDirectory() as tmp:
+            kernel = Path(tmp)/"kernel"
+            kernel.mkdir()
+            shutil.copyfile(SRC/"kernel.h", kernel/"y2q-ufs.h")
+            shutil.copyfile(SRC/"link.h", kernel/"y2q-link.h")
+            apply_busy_report(kernel.parent)
+            assert text == (kernel/"y2q-ufs.h").read_text()
+            assert (src/"kernel/y2q-link.h").read_bytes() == (kernel/"y2q-link.h").read_bytes()
+        read = "return y2q_read(ctx, reg);"
+        assert vm_backend.count(read) == 1
+        vm_backend = vm_backend.replace(read, "return y2q_vm_busy_read(ctx, reg);")
+        vm_backend = (SRC/"vm-busy.h").read_text() + "\n" + vm_backend
+    else:
+        assert text == (SRC/"kernel.h").read_text()
+    assert text.count(marker)==text.count(check)==1
+    text = text.replace(marker,vm_backend+"\n"+marker)
     text = text.replace(check,'\tif (of_machine_is_compatible("lab,y2q-pci-model")) {\n'
                         '\t\ty2q_vm_attempt();\n\t\treturn;\n\t}\n'+check)
     (EXP/"vm-kernel.h").write_text(text)
@@ -61,10 +92,14 @@ def run(case, out):
         if case=="uic-fault":
             compat.append("lab,y2q-uic-fault")
         subprocess.run(["fdtput","-ts",dt,"/","compatible",*compat],check=True)
+    busy = BUSY_CASES.get(case)
+    if busy:
+        subprocess.run(["fdtput", "-tx", dt, "/", "lab,y2q-busy-samples",
+                        *(format(value, "x") for value in busy[1])], check=True)
     cmd = usb.vm.qemu()+["-serial","stdio","-kernel",EXP/"usb-model-kernel/arch/arm64/boot/Image",
         "-dtb",dt,"-initrd",rd,"-append","console=ttyAMA0 rdinit=/lab-start cpuidle.off=1",
         "-device",f"loader,file={usb.REFERENCE/'seed.ram'},addr={usb.vm.BASE-usb.vm.GUARD:#x},force-raw=on"]
-    if case in ("link","wrong-build","uic-fault"):
+    if busy or case in ("link","wrong-build","uic-fault"):
         cmd += ["-device","ufs,id=y2qufs,addr=02.0,serial=y2q-h0"]
     trace_events = ["ufs_process_uiccmd","ufs_process_db","ufs_process_req","ufs_exec_scsi_cmd",
                     "ufs_exec_query_cmd","ufs_exec_nop_cmd"]
@@ -92,8 +127,12 @@ def run(case, out):
                 cap.wait(lambda:re.search(frame,cap.rx) is not None,8)
                 reply, = re.findall(frame,cap.rx)
                 state = wire.response(reply,serial,nonce)
-                assert state["state"] == {"link":"linked", "absent":"no-controller", "board-power":"power",
-                                          "uic-fault":"linked-with-uic-error"}[case], state
+                if busy:
+                    assert state == dict(state="busy", sent=0, before=0, interrupt=0, code=0, after=0,
+                                         busy_register=busy[0], busy_value=next(v for v in busy[1] if v)), state
+                else:
+                    assert state["state"] == {"link":"linked", "absent":"no-controller", "board-power":"power",
+                                              "uic-fault":"linked-with-uic-error"}[case], state
                 (out/"reply.bin").write_bytes(reply)
             cap.wait(lambda:b"stage=REPLY_COMPLETE" in cap.log or b"stage=REQUEST_INVALID" in cap.log,4)
             _,again=wire.request(serial)
@@ -118,10 +157,16 @@ def run(case, out):
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("case",choices=("model","link","absent","wrong-build","board-power","uic-fault"))
+    p.add_argument("case",choices=("model","link","absent","wrong-build","board-power","uic-fault",*BUSY_CASES))
     p.add_argument("--output",type=Path)
+    p.add_argument("--busy-report", action="store_true", help="use the first-busy-register candidate")
     args=p.parse_args()
+    if args.busy_report:
+        from build_ufs_busy_h0 import EXP, OUT
+        import ufs_busy_wire as wire
+    elif args.case in BUSY_CASES:
+        p.error("busy register fixtures require --busy-report")
     if args.case=="model":
-        model()
+        model(args.busy_report)
     else:
         run(args.case, args.output or EXP/("vm-"+args.case))

@@ -1,0 +1,64 @@
+--- a/kernel/y2q-link.h
++++ b/kernel/y2q-link.h
+@@ -10,23 +10,38 @@
+ struct y2q_link_report {
+ 	const char *state;
+ 	u32 sent, before, interrupt, code, after;
++	const char *busy_name;
++	u32 busy_value;
+ };
+ 
+ static void y2q_link_once(struct y2q_hci *io, struct y2q_link_report *r)
+ {
++	static const struct {
++		unsigned int offset;
++		const char *name;
++	} busy_registers[] = {
++		{ REG_INTERRUPT_ENABLE, "IE" },
++		{ REG_UTP_TRANSFER_REQ_DOOR_BELL, "UTRLDBR" },
++		{ REG_UTP_TASK_REQ_DOOR_BELL, "UTMRLDBR" },
++		{ REG_UTP_TRANSFER_REQ_LIST_RUN_STOP, "UTRLRSR" },
++		{ REG_UTP_TASK_REQ_LIST_RUN_STOP, "UTMRLRSR" },
++	};
+ 	unsigned int i;
+ 	void *ctx = io->ctx;
+ 
+ 	r->state = "hce-off";
+ 	if (io->read(ctx, REG_CONTROLLER_ENABLE) != 1)
+ 		return;
+-	r->state = "busy";
+-	if (io->read(ctx, REG_INTERRUPT_ENABLE) ||
+-	    io->read(ctx, REG_UTP_TRANSFER_REQ_DOOR_BELL) ||
+-	    io->read(ctx, REG_UTP_TASK_REQ_DOOR_BELL) ||
+-	    io->read(ctx, REG_UTP_TRANSFER_REQ_LIST_RUN_STOP) ||
+-	    io->read(ctx, REG_UTP_TASK_REQ_LIST_RUN_STOP))
+-		return;
++	for (i = 0; i < ARRAY_SIZE(busy_registers); ++i) {
++		u32 value = io->read(ctx, busy_registers[i].offset);
++
++		if (value) {
++			r->state = "busy";
++			r->busy_name = busy_registers[i].name;
++			r->busy_value = value;
++			return;
++		}
++	}
+ 	r->before = io->read(ctx, REG_CONTROLLER_STATUS);
+ 	if (r->before & (HOST_ERROR_INDICATOR | DEVICE_ERROR_INDICATOR)) {
+ 		r->state = "hcs-error";
+--- a/kernel/y2q-ufs.h
++++ b/kernel/y2q-ufs.h
+@@ -138,8 +138,12 @@
+ {
+ 	ssize_t n;
+ 	mutex_lock(&y2q_link_lock);
+-	n = sysfs_emit(buf, "%s %u %08x %08x %02x %08x\n", y2q_report.state, y2q_report.sent,
++	n = sysfs_emit(buf, "%s %u %08x %08x %02x %08x", y2q_report.state, y2q_report.sent,
+ 		       y2q_report.before, y2q_report.interrupt, y2q_report.code, y2q_report.after);
++	if (y2q_report.busy_name)
++		n += sysfs_emit_at(buf, n, " busy=%s:%08x", y2q_report.busy_name,
++				   y2q_report.busy_value);
++	n += sysfs_emit_at(buf, n, "\n");
+ 	mutex_unlock(&y2q_link_lock);
+ 	return n;
+ }

@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 typedef uint32_t u32;
 #define __iomem
@@ -22,6 +23,12 @@ enum {
 static const char *scenario;
 static unsigned int writes, supplies, clocks;
 static u32 regfile[64];
+#ifdef Y2Q_TEST_BUSY_REPORT
+/* Numeric addresses in bus inspection order, independent of the candidate's table. */
+static const unsigned int preflight_reads[] = {0x34, 0x24, 0x58, 0x78, 0x60, 0x80};
+static const u32 sample_values[] = {0x80000001, 0xfedcba98, 0x80000000, 1, 0xffffffff};
+static unsigned int read_count;
+#endif
 static struct y2q_link_report y2q_report;
 struct device { int pm_domain; };
 struct platform_device { struct device dev; };
@@ -64,6 +71,13 @@ static u32 model_read(void *ctx, unsigned int reg)
 {
 	static unsigned int polls;
 	assert(ctx == regfile);
+#ifdef Y2Q_TEST_BUSY_REPORT
+	if (is("mask")) {
+		if (read_count < ARRAY_SIZE(preflight_reads))
+			assert(reg == preflight_reads[read_count]);
+		read_count++;
+	}
+#endif
 	if (writes == 4 && reg == REG_INTERRUPT_STATUS && is("delayed-uic") && !polls++)
 		return UIC_ERROR;
 	return regfile[reg/4];
@@ -95,15 +109,40 @@ static void y2q_hci_link(void *base)
 #include "warm.inc"
 int main(int argc, char **argv)
 {
-	assert(argc == 2); scenario = argv[1];
+	assert(argc >= 2); scenario = argv[1];
+#ifdef Y2Q_TEST_BUSY_REPORT
+	unsigned int expected_reads = 0;
+	if (is("mask")) {
+		assert(argc == 3);
+		unsigned long mask = strtoul(argv[2], NULL, 10);
+		assert(mask < (1U << ARRAY_SIZE(sample_values)));
+		for (unsigned int i = 0; i < ARRAY_SIZE(sample_values); i++) {
+			if (mask & (1U << i)) {
+				regfile[preflight_reads[i + 1] / 4] = sample_values[i];
+				if (!expected_reads)
+					expected_reads = i + 2; /* HCE, then through first busy read */
+			}
+		}
+	} else
+#endif
+		assert(argc == 2);
 	struct platform_device p = {{!is("domain")}};
 	regfile[REG_UFS_VERSION/4] = is("version") ? UINT32_MAX : 0x310;
 	regfile[REG_CONTROLLER_ENABLE/4] = !is("hce-off");
-	regfile[REG_UTP_TRANSFER_REQ_LIST_RUN_STOP/4] = is("busy");
+	if (is("busy")) regfile[REG_UTP_TRANSFER_REQ_LIST_RUN_STOP/4] = 1;
 	regfile[REG_CONTROLLER_STATUS/4] = is("present") ? 9 : is("not-ready") ? 0 : is("hcs-error") ? UINT32_MAX : 8;
 	regfile[REG_INTERRUPT_STATUS/4] = is("stale") ? 0x400 : 0;
 	y2q_warm_link(&p);
 	assert(writes == 4 * y2q_report.sent);
-	printf("%s %u %08x %08x %02x %08x\n", y2q_report.state, y2q_report.sent,
+	printf("%s %u %08x %08x %02x %08x", y2q_report.state, y2q_report.sent,
 		y2q_report.before,y2q_report.interrupt,y2q_report.code,y2q_report.after);
+#ifdef Y2Q_TEST_BUSY_REPORT
+	if (expected_reads) {
+		assert(read_count == expected_reads && writes == 0 && y2q_report.sent == 0);
+		assert(y2q_report.busy_name && y2q_report.busy_value);
+	}
+	if (y2q_report.busy_name)
+		printf(" busy=%s:%08x", y2q_report.busy_name, y2q_report.busy_value);
+#endif
+	putchar('\n');
 }
