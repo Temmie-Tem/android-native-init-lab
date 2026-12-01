@@ -116,3 +116,5 @@ It keeps candidate-only validation out of stopped-owner original-A recovery.
 Private task and readiness records are in
 `workspace/private/outputs/s22plus-ro-pid1-h0-20261202-1/`. The preparation
 and review do not establish a physical installed-root result.
+
+The [completed handset run](S22PLUS_MAINLINE_READONLY_PID1_RUN_2026-12-02.md) records the negative post-transition result and healthy original Android return.
