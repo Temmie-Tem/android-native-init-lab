@@ -24,7 +24,7 @@ BUSY_CASES = {
 }
 
 
-def model(busy_report=False, run_sample=False, h8_window=False, local_get=False):
+def model(busy_report=False, run_sample=False, h8_window=False, local_get=False, nop=False):
     src = OUT/"linux-6.18"
     obj = EXP/"usb-model-kernel"
     obj.mkdir(exist_ok=True)
@@ -44,7 +44,11 @@ def model(busy_report=False, run_sample=False, h8_window=False, local_get=False)
     marker = "static void y2q_board_attempt(void)"
     check = '\tif (!of_machine_is_compatible("samsung,y2q"))'
     vm_backend = (SRC/"vm-pci.h").read_text()
-    if local_get:
+    if nop:
+        assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"nop.h").read_bytes()
+        assert "y2q_nop_once(base, NULL, &y2q_report)" in text
+        vm_backend = (SRC/"vm-nop.h").read_text()
+    elif local_get:
         assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"local-get.h").read_bytes()
         assert "y2q_get_format(buf, &y2q_report)" in text
         vm_backend = (SRC/"vm-get-backend.h").read_text()
@@ -80,7 +84,7 @@ def model(busy_report=False, run_sample=False, h8_window=False, local_get=False)
         "ARCH=arm64","CROSS_COMPILE=aarch64-linux-gnu-","-j14","olddefconfig","Image"],check=True)
 
 
-def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False):
+def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, nop_mode=None):
     out.mkdir(parents=True,exist_ok=False)
     usb.EXP = EXP
     rd, serial = usb.test_ramdisk(out)
@@ -108,6 +112,8 @@ def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False):
     if sample_case and sample_case[0] is not None:
         subprocess.run(["fdtput", "-tx", dt, "/", "lab,y2q-local-get" if local_get else "lab,y2q-run-samples",
                         *(format(value, "x") for value in sample_case[0])], check=True)
+    if nop_mode is not None:
+        subprocess.run(["fdtput", "-ti", dt, "/", "lab,y2q-nop", str(nop_mode)], check=True)
     cmd = usb.vm.qemu()+["-serial","stdio","-kernel",EXP/"usb-model-kernel/arch/arm64/boot/Image",
         "-dtb",dt,"-initrd",rd,"-append","console=ttyAMA0 rdinit=/lab-start cpuidle.off=1",
         "-device",f"loader,file={usb.REFERENCE/'seed.ram'},addr={usb.vm.BASE-usb.vm.GUARD:#x},force-raw=on"]
@@ -161,7 +167,7 @@ def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False):
             guest.wait(timeout=5)
             (out/"console.log").write_bytes(cap.log)
             (out/"acm-rx.bin").write_bytes(cap.rx)
-    if sample_case and not local_get:
+    if sample_case and not local_get and nop_mode is None:
         reads = [int(v, 16) for v in re.findall(rb"Y2Q_SAMPLE_READ ([0-9a-f]+)", cap.log)]
         offsets = sample_offsets or [0x34, 0x24, 0x58, 0x78, 0x60, 0x80, 0x30, 0x20]
         assert reads == offsets[:sample_case[2]], reads
@@ -170,6 +176,13 @@ def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False):
     expected_events = [command] if case in ("link","uic-fault") else []
     if local_get and case == "native-get":
         expected_events = ["ufs_process_uiccmd uiccmd 0x1, ucmdarg1 0x410000, ucmdarg2 0x0, ucmdarg3 0x0"]
+    if nop_mode is not None and case not in ("absent", "board-power", "wrong-build"):
+        expected_events = [command]  # The emulated previous owner started the link.
+        if case == "owned":
+            expected_events += [name+" UTRLDBR slot 0" for name in
+                                ("ufs_process_db", "ufs_process_req", "ufs_exec_nop_cmd")]
+        end_state = f"Y2Q_NOP_END run={int(nop_mode != 3)} doorbell=0 hce=1".encode()
+        assert end_state in cap.log
     assert events == expected_events, events
     result=dict(case=case,state=state,trace=events,media_commands=0)
     (out/"result.json").write_text(json.dumps(result,indent=2)+"\n")

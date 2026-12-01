@@ -334,3 +334,28 @@ QEMU 10.2.1 기본 UFS 컨트롤러에 로컬 GET을 별도로 한 번 보냈을
 성공 응답은 일곱 로컬 GET 각각에서 발행 직전 IS=0, 발행 후 새 완료 비트 0x400, 결과 코드 0을 확인한 경우에만 생성된다. 기존 완료 비트는 첫 발행 전에 ACK했다. 두 FSM 조회 시점 모두 Hibern8 표시값 1과 달랐다. 첫 조회 전 상태나 조회 도중의 전이 여부는 이 응답으로 판별할 수 없다. 후보는 RUN 변경·링크 기동·저장매체 명령 없이 속성을 읽었다. 같은 부팅의 ACM 배너에서 GPIO 24 반환, 첫 flush 대기 완료와 바깥 반환도 확인했다. 원복 후 Samsung 로그 판독은 `no_record`였다.
 
 05:27:04에 같은 커넥터의 SuperSpeed Download 도착을 확인했고 05:27:19에 원본 Magisk boot 전송을 완료했다. 05:28:07 새 Android 부팅에서 부팅 완료, Magisk 30.7, UID 0, SELinux Enforcing을 확인했다. 후보와 원본 전송은 각각 1회다. 05:28:14에 `PROVED_UFS_LOCAL_GET_ATTRIBUTES_ORIGINAL_RETURNED`로 종료했고 가드가 해제됐다. 실행기 커밋은 `410f2fd53c`, 비공개 기록은 `workspace/private/runs/s20plus-g986n-ufs-link-f1/run-1796156527024797989/` 및 대응 티켓, 종료 기록 SHA-256 접두사는 `33eb94d6`이다.
+
+## 기존 RUN을 유지한 NOP 호스트 대조
+
+| 근거 | 관측 시점 | TX / RX 기어 | TX / RX 사용 레인 |
+| --- | --- | --- | --- |
+| IYC2 순정 Android D0 | 순정 드라이버가 보관한 전원 모드 캐시. FAST/FAST, Rate A | 1 / 1 | 2 / 2 |
+| S20+ 05:24 실기 | 인계 후 로컬 GET 시점. PA_PWRMODE 0x11, HS rate는 조회하지 않음 | 3 / 3 | 1 / 2 |
+| S22+ ML054 · ML057 | ML054는 새 링크 기동, ML057은 자체 목록에서 NOP OUT/IN 확인 | 이 두 결과로 판정 불가 | 이 두 결과로 판정 불가 |
+| S22+ ML066 | 전체 드라이버 인계 후의 전원 모드. FAST/FAST, Rate B | 4 / 4 | 2 / 2 |
+
+세 전원 모드 표본의 부팅 경로와 관측 시점이 다르다. S20+의 TX 1레인 원인, TX lane 1의 물리 상태, 링크 전송률은 미확인이다. [ML054](S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md) · [ML057](S22PLUS_MAINLINE_ML057_UFS_STORAGE_READ_RUN_2026-11-28.md) · [ML066](S22PLUS_MAINLINE_ML066_UFS_UPSTREAM_HANDOVER_PASS_2026-11-29.md)
+
+**DMA 인계.** IYC2 `UFSDxe.efi`(SHA-256 접두사 `09f330bf`)의 0x10034–0x100a4 구간은 0x1400바이트를 런타임 할당하고 주소를 1 KiB 경계로 맞춰 전송·태스크 목록 주소를 설정한다. 0x101c8–0x101d4 경로는 전송 목록 RUN을 켠다. 이것은 가능한 순정 생성 경로이며, 05:24의 목록을 실제로 남긴 호출자는 미확인이다. 인계 DT 6개에는 UFS SMMU 스트림 두 개가 있지만 목록 소유권과 수명을 넘기는 UFS `memory-region`은 없다. 도어벨이 0이어도 실행 중인 목록의 DMA 주소만으로 현재 커널이 쓸 수 있는 RAM 슬롯을 확정할 수 없다. ML057은 정지한 목록을 확인한 후 자체 coherent DMA 목록을 설치하고 RUN을 켰다. 미완료 요청에 대비한 종료 경로도 RUN 정지와 호스트 리셋을 포함한다. [S22+ 전송 목록 구현](../../workspace/public/src/mainline/s22plus_ufs_link_h0/ufs_storage.c) · [Linux DMA 주소와 매핑 수명](https://docs.kernel.org/core-api/dma-api-howto.html)
+
+**H0 후보.** 보드용 ARM64 AP 해시 접두사는 `144c9e7e`다. 보드 진입점은 소유한 슬롯이 없으므로 RUN 등 사전 조건을 읽은 뒤 도어벨 발행 전에 종료한다. VM 전용 시험 코드는 빈 QEMU UFS 컨트롤러에서 자기 RAM에 coherent 슬롯을 준비하고 링크와 목록을 먼저 시작한다. 이후 시험 대상 코드는 RUN·목록 주소·링크 설정을 쓰지 않고 태그 0, 데이터 길이 0, PRDT 0인 NOP 하나만 발행한다. 도어벨 해제 후 DMA 읽기 배리어, 새 OCS 0과 NOP IN 헤더를 확인한다. 시간 초과 때는 재발행하거나 슬롯을 재사용하지 않는다. VM에는 LU나 디스크 이미지를 연결하지 않았다. [NOP 구현](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/nop.h) · [VM 전용 목록 준비](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/vm-nop.h) · [QEMU 컨트롤러](https://github.com/qemu/qemu/blob/v10.2.1/hw/ufs/ufs.c)
+
+| 호스트 검증 | 결과 |
+| --- | --- |
+| 패키지의 RAM PID 1, VM 소유 슬롯, USB2 ACM | 새 nonce 74바이트 요청, 일치하는 83바이트 응답 `nop-in 1`. QEMU 도어벨·요청·NOP 실행 각각 1회, 종료 RUN=1, HCE=1, 도어벨=0. QUERY·SCSI 0회 |
+| 소유권 없음 / 목록 base 불일치 | 각각 `list-unowned 0`, 도어벨 0회 |
+| RUN 정지 / 보드 전원 미준비 / 잘못된 빌드 요청 | 각각 `guard 0`, `power 0`, 응답 없음. 도어벨 0회 |
+| ARM64 오류 주입 | 시간 초과·늦은 완료·외부 RUN 변화는 `uncertain 1`. OCS 오류, 미갱신 헤더, 종류·태그·응답 코드·데이터 길이 오류는 `bad-response 1`. 재발행 0회 |
+| 보드 인계 | 6개 DT가 직전 후보와 바이트 단위로 일치했고 손상된 DT는 거부됐다. 보드 Image에서 VM 백엔드와 NOP 성공 문자열이 제외됐다 |
+
+독립 검토와 호스트 검증을 마친 뒤 운영자 선택에 따라 기존 RUN을 유지하고 H0에서 종료했다. S20+의 실물 NOP는 미확인이며 실기 명령·입회 승인표 발급은 0회다. 비공개 AP, 원시 ACM 응답, QEMU 추적과 검증 해시는 `workspace/private/analysis/s20plus-y2q-ufs-nop-h0-20261202/qualification.json` 및 같은 디렉터리에 보관했다. [검증 실행기](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_nop_h0.py)
