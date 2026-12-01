@@ -2586,6 +2586,9 @@ owner's validated healthy closure. Future qualified candidates use the same
 parent within its permitted effects and changes. No clock, reservation or
 consumed image is reset. Actual device effects require target adoption of the
 child capability, its reviewed runner and the returned finite parent grant.
+The [single-mount installed PID 1 child](S22PLUS_MAINLINE_SINGLE_MOUNT_V1.md) admits its fixed
+read-only kernel media identification, one RAM-owned ext4 mount and installed
+init check under the parent, with its exact two-report original-A return.
 Historical single-operation and series grants retain their original rules.
 
 ## Conditional Autonomous F1

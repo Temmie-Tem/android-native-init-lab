@@ -23,7 +23,17 @@ def digest(path):
         return hashlib.file_digest(stream,'sha256').hexdigest()
 
 
-def qualify(folder):
+def qualify(folder, *, single_mount=False):
+    if single_mount:
+        module_sha = '4c7f1ee3ba85517140d54207267c2450f8f3f869669a491f01b3e0ed0616e6c9'
+        archive_sha = '6834fd7488c2cd8148456221fc9899c981b97704970b6545e48c624b651cf369'
+        ap_sha = '00c48a97b2b86179702f10a1b238819c783d7a3cd44849231c6cd4d96d6b30f9'
+        package_sha = 'a651600c652a58de2b395dad54b8a8b80e23aec130570999dd2be5c6ed866e51'
+        schema = 's22plus-installed-single-mount-v1'
+    else:
+        module_sha, archive_sha, ap_sha = CANDIDATE_MODULE, CANDIDATE_IR, CANDIDATE_AP
+        package_sha = 'a4b7e6cc9d2bc7af9d79043aba3820f49a0b8ceeabc89de4036491a2d03d899f'
+        schema = 's22plus-installed-ro-pid1-v1'
     folder = folder.resolve()
     require(folder.is_relative_to(ROOT/'workspace/private/outputs'),'private immutable candidate required')
     init = folder/'init'
@@ -32,7 +42,7 @@ def qualify(folder):
     loader = read(folder/'loader/result.json')
     board = read(ROOT/'workspace/public/src/device-action/profiles/s22plus_fyg8.json')
     require(ir['vm'] is False and ir['physical_admitted'] is False and ir['device_actions']==0 and
-            ir['schema']=='s22plus-installed-ro-pid1-v1' and package['activation'] is False,'prospective schema')
+            ir['schema']==schema and package['activation'] is False,'prospective schema')
     tree = init/'tree'
     components = ('root_admission','exec_view','coordinator','pid1_transition','witness')
     members = {'handoff/'+n for n in components} | {'usr/lib/g0q_ml030.ko'}
@@ -45,14 +55,14 @@ def qualify(folder):
     for name in members:
         require(pin(tree/name,maximum=8<<20)==ir['handoff_members'][name], 'changed handoff member')
         files[name]=(tree/name).read_bytes()
-    require(hashlib.sha256(files['usr/lib/g0q_ml030.ko']).hexdigest()==CANDIDATE_MODULE,'different physical UFS module')
+    require(hashlib.sha256(files['usr/lib/g0q_ml030.ko']).hexdigest()==module_sha,'different physical UFS module')
     files[debian_ram.OBSERVER]=(tree/debian_ram.OBSERVER).read_bytes()
     require(files[debian_ram.OBSERVER]==(init/'observer').read_bytes(),'observer differs')
     files['etc/inittab']=(tree/'etc/inittab').read_bytes()
     spec=(debian_ram.MEMBERS | dict.fromkeys(members),debian_ram.INITTAB,
           (*debian_ram.DIRS,'handoff','newroot'),debian_ram.LINKS,{'etc/inittab':0o644,'usr/lib/g0q_ml030.ko':0o400})
     archive=init/'initramfs.cpio.gz'
-    require(ir['initramfs']==pin(archive,maximum=8<<20) and digest(archive)==CANDIDATE_IR and
+    require(ir['initramfs']==pin(archive,maximum=8<<20) and digest(archive)==archive_sha and
             gzip.decompress(archive.read_bytes())==debian_ram.pack(files,False,specification=spec),
             'noncanonical CPIO, member, owner, symlink, node or mode')
     for item in ir['inputs']:
@@ -68,7 +78,7 @@ def qualify(folder):
     blob=Path(loader['loader']['path']).read_bytes()
     require(hashlib.sha256(blob).hexdigest()==package['loader_sha256'] and
             blob.count(archive.read_bytes())==1, 'exact RAM archive missing from loader')
-    require(digest(folder/'package/result.json')=='a4b7e6cc9d2bc7af9d79043aba3820f49a0b8ceeabc89de4036491a2d03d899f',
+    require(digest(folder/'package/result.json')==package_sha,
             'exact independent packaging receipt changed')
     for name, field, success in [('loader-tests','qualification_sha256','PASS_H0_ACTUAL_ARM64_LOADER'),
                                  ('entry-tests','entry_vm_sha256','PASS_H0_QEMU_ACTUAL_EXCEPTION_LEVELS')]:
@@ -81,7 +91,7 @@ def qualify(folder):
     require(digest(lz4)==package['lz4_sha256'],'different LZ4 decoder')
     for label,copy in zip(('pack-a','pack-b'),package['copies'],strict=True):
         ap=Path(copy['ap']['path'])
-        require(digest(ap)==CANDIDATE_AP and pin(ap,maximum=128<<20)==copy['ap'],'candidate AP changed')
+        require(digest(ap)==ap_sha and pin(ap,maximum=128<<20)==copy['ap'],'candidate AP changed')
         metadata,frame=boot.parse_ap_tar_md5(ap.read_bytes())
         part=Path(copy['boot']['path'])
         require(part==folder/'package'/label/'boot.img' and ap==part.parent/'odin4/AP.tar.md5',
@@ -96,11 +106,13 @@ def qualify(folder):
     require(rollback['sha256']==original['sha256'] and rollback['size']==original['size'],'original A differs')
     for name,artifact in [('candidate',package['copies'][0]['ap']),('android',rollback)]:
         verify_evidence(ROOT,artifact,read(folder/('odin-'+name)/'verified.json'))
-    return dict(status='QUALIFIED_H0_ONLY',ap=CANDIDATE_AP,initramfs=CANDIDATE_IR,module=CANDIDATE_MODULE,
+    return dict(status='QUALIFIED_H0_ONLY',ap=ap_sha,initramfs=archive_sha,module=module_sha,
                 rollback=rollback['sha256'],device_actions=0)
 
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument('folder',type=Path)
-    print(json.dumps(qualify(cli.parse_args().folder),indent=2))
+    cli.add_argument('--single-mount', action='store_true')
+    args=cli.parse_args()
+    print(json.dumps(qualify(args.folder,single_mount=args.single_mount),indent=2))

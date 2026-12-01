@@ -39,7 +39,7 @@ def selected(request):
     image=request.get('N',{})
     if request.get('operation') != 'mainline-ram':
         return False
-    if profile.timed_return(image) or profile.ro_pid1(image):
+    if profile.timed_return(image) or profile.pid1_exchange(image):
         return True
     if image.get('schema')!='s22plus-mainline-ufs-image-v2':
         return False

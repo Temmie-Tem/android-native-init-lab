@@ -35,7 +35,11 @@ class Adapter:
 
 # Add an entry only when its actual candidate, observer and recovery have
 # passed independent execution review. Historical exact APs do not opt in.
-ADAPTERS: dict[str, Adapter] = {}
+import s22plus_mainline_installed_pid1_v1 as pid1
+
+ADAPTERS: dict[str, Adapter] = {
+    'installed-pid1': Adapter(pid1.POLICY, pid1.SOURCES, pid1.binding, pid1.validate, pid1.classify),
+}
 
 
 def enrolled(topic):

@@ -35,7 +35,7 @@ def sha(data):
     return hashlib.sha256(data).digest()
 
 
-def prepare(out, *, physical_marker=False):
+def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None):
     build(out / 'components', model=not physical_marker)
     key = secrets.token_bytes(32)
     identity = sha(b'S22PLUS-H0-VIRTIO-ONLY' + key)
@@ -60,17 +60,23 @@ def prepare(out, *, physical_marker=False):
     dwell = dwell.replace(anchor, '#ifdef CANARY_H0_VM\n    return vm_handoff_exchange(fd, witness);\n#elif defined(ML030_G0Q_MODULE)\n    return ml030_module_result(fd, witness);')
     (out / 'observer.c').write_text(source.replace('#include "dwell.h"', '#include "vm_backend.h"\n' + dwell))
     exe = out / 'observer'
+    flags = ['-DG0Q_AUTOMATIC_RECOVERY']
+    if handset:
+        from single_mount_vm import prepare as single_mount_observer
+        module = single_mount_observer(out, handset, disk, case)
+        flags = ['-DML030_G0Q_MODULE', *['-D'+d for d in runtime.report_modes.defines(22, observer=True)]]
     subprocess.run(['aarch64-linux-gnu-gcc', '-O2', '-static', '-s', '-DCANARY_H0_VM',
-                    '-DCANARY_DEBIAN_RAM', '-DCANARY_DOWNLOAD_RAM', '-DG0Q_AUTOMATIC_RECOVERY',
+                    '-DCANARY_DEBIAN_RAM', '-DCANARY_DOWNLOAD_RAM', *flags,
                     '-I', HERE, '-I', runtime.HERE, '-I', runtime.CANARY, out / 'observer.c', '-o', exe], check=True)
     files = {name: (TREE / name).read_bytes() for name in debian_ram.MEMBERS}
     if any(sha(data).hex() != debian_ram.MEMBERS[name][1] for name, data in files.items()):
         raise ValueError('signed Debian member differs')
     helpers = {f'handoff/{name}': (out / 'components' / name).read_bytes() for name in
                ('coordinator', 'root_admission', 'exec_view', 'pid1_transition', 'witness')}
-    helpers['disk.ko'] = VIRTIO.read_bytes()
+    module_path = 'usr/lib/g0q_ml030.ko' if handset else 'disk.ko'
+    helpers[module_path] = module if handset else VIRTIO.read_bytes()
     spec = (debian_ram.MEMBERS | dict.fromkeys(helpers), debian_ram.INITTAB,
-            (*debian_ram.DIRS, 'handoff', 'newroot'), debian_ram.LINKS, {'etc/inittab': 0o644, 'disk.ko': 0o400})
+            (*debian_ram.DIRS, 'handoff', 'newroot'), debian_ram.LINKS, {'etc/inittab': 0o644, module_path: 0o400})
     files.update(helpers)
     files.update({debian_ram.OBSERVER: exe.read_bytes(), 'etc/inittab': debian_ram.INITTAB})
     image = out / 'fixture.cpio.gz'
@@ -78,14 +84,14 @@ def prepare(out, *, physical_marker=False):
     return image, key, identity, net
 
 
-def exercise(disk, out, case):
+def exercise(disk, out, case, *, handset=None):
     disk, out = disk.resolve(), out.resolve()
     if not (disk.is_relative_to(OUTPUT) and disk.is_file() and out.is_relative_to(OUTPUT)):
         raise ValueError('private VM fixture and output directory required')
     if sha(KERNEL.read_bytes()).hex() != '5139aab548d194bc078f1cfdcff5f8273eb7613a674c7e6f0ba6ae42d15c42a5':
         raise ValueError('floor kernel changed')
     out.mkdir(mode=0o700, exist_ok=False)
-    image, key, identity, net = prepare(out, physical_marker=(case == 'foreign-marker'))
+    image, key, identity, net = prepare(out, physical_marker=(case == 'foreign-marker'), handset=handset, disk=disk, case=case)
     loopback = str(ipaddress.IPv4Address(socket.INADDR_LOOPBACK))
     with socket.socket() as reservation:
         reservation.bind((loopback, 0))
@@ -134,21 +140,33 @@ def exercise(disk, out, case):
                 wit = receive('late.bin',168)
                 t1 = wire.witness(wit,key,identity,n0,n1,boot,t0,floor_ms=60000)
                 client.sendall(frame(b'G030GO01',18,t1))
-                module = receive('vm-media.bin',168)
-                assert module[:8] == b'G0QVMFS1' and module[8:136] == wit[8:136]
-                assert hmac.compare_digest(module[136:],wire.tag(key,identity,31,module[:136]))
-                raw = receive('post.bin',216)
-                facts = decode(raw,wit,key,identity,vm=True)
-                assert raw[:8] == b'G0QH0PID' and raw[8:136] == wit[8:136] and hmac.compare_digest(raw[184:],wire.tag(key,identity,30,raw[:184]))
-                t2, error, proof, dev, root_ino, init_ino, flags = struct.unpack_from('<QIIQQQQ',raw,136)
-                assert t1 < t2 < 510000
-                expected = case == 'normal'
-                if expected:
-                    assert (error,proof,flags) == (0,1,15) and dev and root_ino == 2 and init_ino > 2
+                if handset:
+                    from single_mount_intake import BootWitness, derive
+                    module = receive('module.bin', wire.result_size(22))
+                    raw = receive('post.bin', 216)
+                    facts = derive(module, raw, wit, key, identity, BootWitness(n0,n1,boot,t0))
+                    assert facts['installed_pid1'] == (case == 'normal')
+                    if case == 'wrong-board':
+                        assert facts['load_errno'] == 19 and facts['post_errno'] == 19
+                    else:
+                        assert facts['load_errno'] == facts['read_errno'] == 0
+                    digest, proof, t2 = facts['control_nonce'], facts['installed_pid1'], facts['post_uptime_ms']
                 else:
-                    assert error and not any((proof,dev,root_ino,init_ino,flags))
-                assert facts['installed_pid1'] == expected
-                digest = return_nonce(module,raw)
+                    module = receive('vm-media.bin',168)
+                    assert module[:8] == b'G0QVMFS1' and module[8:136] == wit[8:136]
+                    assert hmac.compare_digest(module[136:],wire.tag(key,identity,31,module[:136]))
+                    raw = receive('post.bin',216)
+                    facts = decode(raw,wit,key,identity,vm=True)
+                    assert raw[:8] == b'G0QH0PID' and raw[8:136] == wit[8:136] and hmac.compare_digest(raw[184:],wire.tag(key,identity,30,raw[:184]))
+                    t2, error, proof, dev, root_ino, init_ino, flags = struct.unpack_from('<QIIQQQQ',raw,136)
+                    assert t1 < t2 < 510000
+                    expected = case == 'normal'
+                    if expected:
+                        assert (error,proof,flags) == (0,1,15) and dev and root_ino == 2 and init_ino > 2
+                    else:
+                        assert error and not any((proof,dev,root_ino,init_ino,flags))
+                    assert facts['installed_pid1'] == expected
+                    digest = return_nonce(module,raw)
                 control = download_ram.control(key,identity,digest,str(uuid.UUID(bytes=boot)))
                 client.sendall(control)
                 download_ram.verify_ack(receive('return.bin',120),key,identity,digest,str(uuid.UUID(bytes=boot)))
@@ -170,6 +188,7 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('disk', type=Path)
     cli.add_argument('out', type=Path)
-    cli.add_argument('--case', choices=('normal','foreign-marker','changed-tree'), required=True)
+    cli.add_argument('--case', choices=('normal','foreign-marker','changed-tree','wrong-board'), required=True)
+    cli.add_argument('--single-mount-handset', type=Path)
     args = cli.parse_args()
-    exercise(args.disk,args.out,args.case)
+    exercise(args.disk,args.out,args.case,handset=args.single_mount_handset)

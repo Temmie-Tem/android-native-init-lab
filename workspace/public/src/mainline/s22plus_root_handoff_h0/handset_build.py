@@ -26,7 +26,27 @@ def replace(text, old, new):
     return text.replace(old, new)
 
 
-def module(out):
+def identification_only(text):
+    # The source manifest was verified above. Preserve the fixed GPT/disk/partition
+    # checks and remove the kernel filesystem and exclusive-claim code entirely.
+    opening = text.index('static struct file *g0q_native_open(')
+    entry = text.index('static int g0q_native(struct file *lu0,')
+    prefix = text[:text.index('static const char *const g0q_native_files[]')]
+    lookup = text[opening:text.index('/* ext4 holds its device', opening)]
+    check = text[entry:text.index('work.step = STEP_SUPER;', entry)]
+    check = replace(check, 'struct vfsmount *mnt;', '')
+    check = replace(check, 'struct file *part, *claim;', 'struct file *part;')
+    check = replace(check, 'dev_t dev = 0, mounted;', 'dev_t dev = 0;')
+    return prefix + lookup + check + """work.step = STEP_SUPER;
+	work.handoff_dev = dev;
+out_part:
+	bdev_fput(part);
+	return rc;
+}
+"""
+
+
+def module(out, *, single_mount=False):
     manifest = BASE/'result.json'
     if runtime.digest(manifest) != '2056a26f469d058b514adf7da21ebd3ff10569387f0ef60fbd474009ff84b49e':
         raise ValueError('retained V22 component record differs')
@@ -46,15 +66,22 @@ def module(out):
     if kbuild != expected:
         raise ValueError('composite has a different write gate')
     (src/'Kbuild').write_text(kbuild)
-    shutil.copyfile(HERE/'partition_receipt.h',src/'partition_receipt.h')
+    receipt = 'single_mount_partition.h' if single_mount else 'partition_receipt.h'
+    shutil.copyfile(HERE/receipt,src/'partition_receipt.h')
     p = src/'g0q_handover.c'
     body = replace(p.read_text(),'struct g0q_report {','struct g0q_report {\n\tdev_t handoff_dev;')
     p.write_text(replace(body, '#include "g0q_native_mount.h"',
                          '#include "g0q_native_mount.h"\n#include "partition_receipt.h"'))
     p = src/'g0q_native_mount.h'
-    p.write_text(replace(p.read_text(), 'fput(claim);\n\treturn rc ? rc : work.sb_after_rc;',
-                         'fput(claim);\n\tif (!rc && !work.sb_after_rc) work.handoff_dev = mounted;\n'
-                         '\treturn rc ? rc : work.sb_after_rc;'))
+    if single_mount:
+        p.write_text(identification_only(p.read_text()))
+        census = src/'g0q_root_census.h'
+        contents = census.read_text()
+        census.write_text(contents[contents.index('struct census_stats {'):contents.index('struct census_dir {')])
+    else:
+        p.write_text(replace(p.read_text(), 'fput(claim);\n\treturn rc ? rc : work.sb_after_rc;',
+                             'fput(claim);\n\tif (!rc && !work.sb_after_rc) work.handoff_dev = mounted;\n'
+                             '\treturn rc ? rc : work.sb_after_rc;'))
     builddir = BASE/'kbuild'
     if runtime.digest(builddir/'vmlinux.symvers') != runtime.digest(builddir/'Module.symvers'):
         raise ValueError('floor versioned exports differ')
@@ -72,12 +99,12 @@ def module(out):
     return mod
 
 
-def prepare(out):
+def prepare(out, *, single_mount=False):
     out = out.resolve()
     if not out.is_relative_to(OUTPUT):
         raise ValueError('private output required')
     out.mkdir(mode=0o700)
-    mod = module(out)
+    mod = module(out, single_mount=single_mount)
     build(out/'components',model=False)
     init = out/'init'
     init.mkdir()
@@ -92,6 +119,9 @@ def prepare(out):
                               'static uint8_t ml030_result_digest[32];\nstatic int handoff_module_ok;')
     patched_runtime = replace(patched_runtime, '    memcpy(record, witness, ML030_BODY);',
                               '    handoff_module_ok = !load_error && !read_error;\n    memcpy(record, witness, ML030_BODY);')
+    if single_mount:
+        patched_runtime = replace(patched_runtime, '/parameters/result"', '/parameters/handoff_partition"')
+        patched_runtime = replace(patched_runtime, '"G030RES1"', '"G0QDEV01"')
     source = replace(source, '#include "link-runtime.h"', patched_runtime)
     source = replace(source, 'static int serve(void) {',
                      '#include "media.c.inc"\n#include "post_result.h"\nstatic int serve(void) {')
@@ -146,7 +176,7 @@ def prepare(out):
     ir = {field:template[field] for field in ['dtb','initrd_address','kernel_release','port']}
     ir.update(vm=False,physical_admitted=False,device_actions=0,candidate_id=identity.hex(),
               network=net,inputs=inputs,initramfs=debian_ram.pin(archive),init=debian_ram.pin(tree/'usr/sbin/init'),
-              key_path=str(init/'key.bin'),status='H0_INSTALLED_PID1_PROSPECTIVE',schema='s22plus-installed-ro-pid1-v1',
+              key_path=str(init/'key.bin'),status='H0_INSTALLED_PID1_PROSPECTIVE',schema=('s22plus-installed-single-mount-v1' if single_mount else 's22plus-installed-ro-pid1-v1'),
               handoff_members={name:debian_ram.pin(tree/name) for name in extras},observer=debian_ram.pin(exe))
     (init/'result.json').write_text(json.dumps(ir,indent=2)+'\n')
     return ir
@@ -155,6 +185,7 @@ def prepare(out):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('out',type=Path)
+    cli.add_argument('--single-mount', action='store_true')
     args = cli.parse_args()
     os.umask(0o077)
-    print(prepare(args.out)['status'])
+    print(prepare(args.out, single_mount=args.single_mount)['status'])

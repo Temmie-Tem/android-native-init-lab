@@ -484,6 +484,8 @@ For future installed-root integration, adopt the [attended mainline server goal]
 as the parent scope for moving between installed PID 1, Wi-Fi and LAN SSH
 within one returned finite grant. A reviewed topic adapter must enroll before
 its first device effect. The prior exact-image profiles keep their own grants.
+Adopt the [single-mount installed PID 1 child](../S22PLUS_MAINLINE_SINGLE_MOUNT_V1.md)
+for its exact qualified boot-only AP within that goal.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

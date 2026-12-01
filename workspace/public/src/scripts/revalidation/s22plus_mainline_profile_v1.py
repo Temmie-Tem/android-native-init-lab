@@ -171,7 +171,17 @@ def goal_topic(image):
 def goal_review(topic):
     if topic not in GOAL_TOPICS:
         raise ValueError('unknown mainline goal topic')
-    return 'workspace/public/src/device-action/bindings/s22plus_mainline_goal_'+topic.replace('-','_')+'_v1_review.json'
+    revision = 2 if topic == 'installed-pid1' else 1
+    name = topic.replace('-', '_')
+    return f'workspace/public/src/device-action/bindings/s22plus_mainline_goal_{name}_v{revision}_review.json'
+
+
+def installed_pid1(image):
+    return goal_topic(image) == 'installed-pid1'
+
+
+def pid1_exchange(image):
+    return ro_pid1(image) or installed_pid1(image)
 
 
 def ro_pid1(image):

@@ -139,8 +139,10 @@ to authenticated LAN SSH. One finite attended grant can cover the enrolled
 stages and new qualified images within those stages. The host can develop
 the Wi-Fi and SSH observers while the PID 1 experiment is pending. After
 LAN access is proved, continue host design for 5c. A resident lifetime and
-its recovery changes require their own effect scope. The first integrated
-handset adapter is still to be qualified.
+its recovery changes require their own effect scope. The [single-mount PID 1 candidate](docs/reports/S22PLUS_MAINLINE_SINGLE_MOUNT_2026-12-02.md)
+is enrolled. Its modeled positive, foreign-marker refusal and actual-module
+wrong-board refusal all returned on the two-report protocol. A fresh physical
+result is pending. Installed-root Wi-Fi and LAN SSH remain unregistered.
 
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM
@@ -148,9 +150,9 @@ already proves the checked mount can become the PID 1 root with a modeled
 device receipt. The kernel already checks the pinned GPT, partition geometry, first-block
 digest and disk read-only state at `STEP_SUPER`, before its private ext4 mount.
 Its current device-number receipt, however, requires the later filesystem census.
-For the successor, bind that pre-mount identity to RAM and attest the tree on
-the one mounted root before exec. The existing VM receipt alone does not
-qualify that kernel producer. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md).
+The enrolled successor now passes the pre-mount identity to RAM, checks the tree
+on its only ext4 mount and joins the installed PID 1 device to the signed
+partition identity. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md).
 
 ## Open questions carried forward
 

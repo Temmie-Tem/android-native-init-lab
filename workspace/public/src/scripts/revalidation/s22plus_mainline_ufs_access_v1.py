@@ -14,8 +14,11 @@ from s22plus_native_records_v3 import Journal, clock, host_boot, pin, publish, r
 from mainline.s22plus_ufs_link_h0 import link_wire as wire
 from s22plus_mainline_ufs_image_v1 import report_version_for, witness_floor_for
 
-def pid1_intake():
+def pid1_intake(image):
     try:
+        if profile.installed_pid1(image):
+            from mainline.s22plus_root_handoff_h0 import single_mount_intake
+            return single_mount_intake
         from mainline.s22plus_root_handoff_h0 import host_intake
         return host_intake
     except (ImportError, SyntaxError) as error:
@@ -181,7 +184,7 @@ def rederive_link(adapter,request):
     intent=permit_intent(adapter,request);folder=adapter.folder(profile.SELECTION)
     manifest=profile.image_binding(request['N']);base=intent['witness']['base']
     sent=read(folder/'permit-sent.json');done=read(folder/'link-complete.json')
-    pilot=profile.ro_pid1(request['N'])
+    pilot=profile.pid1_exchange(request['N'])
     post={'post':pin(folder/'pid1.capture.json')} if pilot else {}
     require(sent==dict(intent=pin(folder/'permit-intent.json'),sent_ns=sent['sent_ns']) and
             done==dict(permit=pin(folder/'permit-sent.json'),response=pin(folder/'link.capture.json'),finished_ns=done['finished_ns'],**post) and
@@ -193,7 +196,7 @@ def rederive_link(adapter,request):
     data=bytes_for(folder,'link',wire.result_size(report_version_for(request['N'])))
     witness=bytes_for(folder,'witness',wire.HEADER.size+32)
     if pilot:
-        intake=pid1_intake()
+        intake=pid1_intake(request['N'])
         late_query=bytes_for(folder,'late-query',wire.HEADER.size+32)
         n1=wire.HEADER.unpack_from(late_query)[3]
         facts=intake.derive(data,bytes_for(folder,'pid1',216),witness,key,identity,intake.BootWitness(n0,n1,boot,t0))
@@ -301,8 +304,8 @@ def observe(adapter,request,guard,before_permit):
         client.settimeout(min(1,(late['deadline_ns']-clock())/1e9));client.sendall(permit)
         publish(folder/'permit-sent.json',dict(intent=pin(folder/'permit-intent.json'),sent_ns=clock()))
         post={}
-        if profile.ro_pid1(request['N']):
-            result,after=pid1_intake().capture_pair(client,folder,late['deadline_ns'],capture_frame)
+        if profile.pid1_exchange(request['N']):
+            result,after=pid1_intake(request['N']).capture_pair(client,folder,late['deadline_ns'],capture_frame)
             post['post']=pin(after.receipt_path)
         else:
             result=capture_frame(client,folder,'link',wire.result_size(report_version_for(request['N'])),late['deadline_ns'])

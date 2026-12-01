@@ -217,7 +217,7 @@ def link_fact(adapter,request,result):
                 result['automatic_original_a_dispatched']=automatic_a(adapter,observed)
         except (ValueError,OSError,KeyError,TypeError):pass
     if not ufs:return result
-    pilot=profile.ro_pid1(request['N'])
+    pilot=profile.pid1_exchange(request['N'])
     if pilot:
         result.update(status='NO_PROOF',installed_pid1=False)
     try:
