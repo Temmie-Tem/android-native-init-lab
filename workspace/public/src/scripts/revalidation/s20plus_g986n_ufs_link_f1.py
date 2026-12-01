@@ -47,7 +47,7 @@ HEADER_SHA = "30025bbaf10c45e1a4d908fc7dd560af5282c6b84667aad450a2648e61000585"
 INIT_ELF_SHA = "3b248d94d99eb43bf40756989d64280883f8857f17888e3fe1261aee63c2112f"
 BOARD_SHA = "f0beb484c5cf4bf24ddc9155a41825c191a50ba3ea1826567cabb0062b76fef3"
 INITRD_SHA = "da8009389ba0b9b25ced64423da19da4f457f4b95dca2903e6a675bc4ef8c226"
-READER_TEST_SHA = "61b651010ee97dcf6f26396c1548e9343b703f365f2e9026087df2cbc64134a3"
+READER_TEST_SHA = "246625a41de3681fefe3a375b5fef2f0eb1a8bf65013a13f9d9fa4feb248422b"
 CANDIDATE = "1ddc26bc40e338698578625babf6ee9ddf3a3a5a23c8b59521f43d416f83a60f"
 RAW = "69865be3a7e7d01096f12280cfc1299e540a74d8203b3e61459577844962fd4b"
 SOURCE_PINS = {
@@ -90,8 +90,9 @@ def timely(completed, now):
 
 @contextmanager
 def selection_lock(ticket):
-    # Cue claim and ACM selection run in different processes on the same ticket.
-    fd = os.open(ticket, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    # The execution owner holds the directory flock through recovery. Both
+    # selectors share the immutable observation receipt published before polling.
+    fd = os.open(ticket / "acm-intent.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield

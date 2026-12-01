@@ -112,6 +112,8 @@ class Visibility(unittest.TestCase):
             ticket = c.root / RUN.replace("run-", "ticket-")
             ticket.mkdir()
             intent = {"binding_sha256": "a"*64}
+            save(ticket/"acm-intent.json", intent)
+            self.enterContext(trial.base.exclusive(run))
             entered, release = threading.Event(), threading.Event()
             def valid():
                 entered.set()
@@ -178,6 +180,7 @@ class AttendedRoute(unittest.TestCase):
         c.serial=serial
         run,t=root/RUN,root/RUN.replace("run-","ticket-")
         run.mkdir();t.mkdir()
+        self.enterContext(trial.base.exclusive(run))
         now=time.time()
         completed=now-(8 if automatic else 31)
         at=datetime.fromtimestamp(completed,timezone.utc).isoformat()
@@ -283,7 +286,11 @@ if __name__ == "__main__":
     case = AttendedRoute()
     try:
         if sys.argv[1] in ("auto-wins", "cue-wins"):
-            Visibility().exercise_selection_order(sys.argv[1] == "auto-wins")
+            race = Visibility()
+            try:
+                race.exercise_selection_order(sys.argv[1] == "auto-wins")
+            finally:
+                race.doCleanups()
         else:
             case.run_case(sys.argv[1])
     finally:
