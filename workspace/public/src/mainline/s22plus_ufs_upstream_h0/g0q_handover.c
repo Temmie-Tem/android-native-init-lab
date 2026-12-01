@@ -45,7 +45,11 @@
 #if defined(G0Q_NATIVE_WRITE) || !defined(G0Q_NATIVE_MOUNT)
 #error "The installation census requires the deny-write composite"
 #endif
+#ifdef G0Q_CENSUS_PATHS
+#define G0Q_HANDOVER_TAG 0xf0700000U
+#else
 #define G0Q_HANDOVER_TAG 0xf0600000U
+#endif
 #include "g0q_root_census.h"
 #elif defined(G0Q_NATIVE_WRITE)
 #define G0Q_HANDOVER_TAG	0xf0500000U	/* report_modes.tag(20) */
@@ -200,6 +204,13 @@ static int report(char *buf, const struct kernel_param *kp)
 		       r.census_rc, r.census.inspected, r.census.matched, r.census.missing,
 		       r.census.changed, r.census.critical_bad, r.census.unknown_roots,
 		       r.census.names, r.census.hashed, r.census.directories);
+#ifdef G0Q_CENSUS_PATHS
+	for (i = 0; i < ARRAY_SIZE(r.census.differing_rows); i++)
+		n += scnprintf(buf + n, PAGE_SIZE - n, " %u", r.census.differing_rows[i]);
+	for (i = 0; i < ARRAY_SIZE(r.census.unlisted_paths); i++)
+		n += scnprintf(buf + n, PAGE_SIZE - n, " %u %u %u", r.census.unlisted_paths[i].parent,
+			       r.census.unlisted_paths[i].hi, r.census.unlisted_paths[i].lo);
+#endif
 #endif
 	return n + scnprintf(buf + n, PAGE_SIZE - n, "\n");
 }

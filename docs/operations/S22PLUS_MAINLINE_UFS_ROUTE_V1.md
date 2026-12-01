@@ -681,6 +681,20 @@ Neither outcome permits a root switch. All original direct and timed Download
 return rules, original-A recovery, exact final Android health and single-use
 attendance remain in force. This profile cannot join a series.
 
+## Installed Debian path identifiers (report V22)
+
+The read-only V21 comparison produced three changed rows and more unlisted
+names than the VM. The exact V22 AP fixed in the common details uses the
+same traversal. As each difference is counted, the report retains up to
+eight one-based archive row indices in scan order, with bit 16 set for a
+missing row. During enumeration it retains up to 80 unlisted names as
+one-based parent IDs and the leading 64 digest bits of the entire relative
+path. The root and the implicit directory have IDs 9008 and 9009.
+The 354 decimal fields fit a 4,096-byte authenticated envelope. Counts above
+either limit indicate a truncated list. An unmapped or ambiguous fingerprint
+remains unresolved. A name match cannot attest contents or admit execution.
+Reads, write denial, deadlines, mount release and recovery keep the V21 rules.
+
 ## Evidence and claims
 
 A completed run can claim:

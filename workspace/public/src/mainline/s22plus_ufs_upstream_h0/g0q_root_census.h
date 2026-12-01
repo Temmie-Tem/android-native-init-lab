@@ -1,5 +1,6 @@
 /* Fixed read-only installation census, host-built prototype. */
 #include <linux/namei.h>
+#include <linux/unaligned.h>
 #include <linux/mount.h>
 #include <linux/slab.h>
 #include <linux/ktime.h>
@@ -17,6 +18,10 @@ struct census_row {
 struct census_stats {
 	u32 inspected, matched, missing, changed, critical_bad;
 	u32 unknown_roots, names, hashed, directories;
+#ifdef G0Q_CENSUS_PATHS
+	u32 differing_rows[8];
+	struct { u32 parent, hi, lo; } unlisted_paths[80];
+#endif
 };
 
 struct census_dir {
@@ -24,6 +29,7 @@ struct census_dir {
 	struct census_stats *stats;
 	const char *prefix;
 	char *relative;
+	u32 parent_id;
 	u64 end;
 	int error;
 };
@@ -64,12 +70,23 @@ static bool census_entry(struct dir_context *ctx, const char *name, int len,
 		dir->error = -ENAMETOOLONG;
 		return false;
 	}
-	if (!census_known(dir->relative))
+	if (!census_known(dir->relative)) {
+#ifdef G0Q_CENSUS_PATHS
+		u32 slot = dir->stats->unknown_roots;
+		if (slot < ARRAY_SIZE(dir->stats->unlisted_paths)) {
+			u8 digest[SHA256_DIGEST_SIZE];
+			sha256(dir->relative, n, digest);
+			dir->stats->unlisted_paths[slot].parent = dir->parent_id;
+			dir->stats->unlisted_paths[slot].hi = get_unaligned_be32(digest);
+			dir->stats->unlisted_paths[slot].lo = get_unaligned_be32(digest + 4);
+		}
+#endif
 		++dir->stats->unknown_roots;
+	}
 	return true;
 }
 
-static int census_directory(struct path *path, struct census_dir *dir, const char *prefix)
+static int census_directory(struct path *path, struct census_dir *dir, const char *prefix, u32 parent_id)
 {
 	struct file *file;
 	int rc;
@@ -79,6 +96,7 @@ static int census_directory(struct path *path, struct census_dir *dir, const cha
 	if (IS_ERR(file))
 		return PTR_ERR(file);
 	dir->prefix = prefix;
+	dir->parent_id = parent_id;
 	dir->ctx.pos = 0;
 	do {
 		loff_t before = dir->ctx.pos;
@@ -147,7 +165,7 @@ static int census_tree(struct vfsmount *mount, struct census_stats *stats, u64 e
 		return -EPERM;
 	chunk = kmalloc(SZ_64K, GFP_KERNEL);
 	dir.relative = kmalloc(PATH_MAX, GFP_KERNEL);
-	rc = chunk && dir.relative ? census_directory(&path, &dir, "") : -ENOMEM;
+	rc = chunk && dir.relative ? census_directory(&path, &dir, "", ARRAY_SIZE(census_rows) + 1) : -ENOMEM;
 	for (i = 0; !rc && i < ARRAY_SIZE(census_rows); ++i) {
 		const struct census_row *row = &census_rows[i];
 		struct inode *inode;
@@ -159,6 +177,10 @@ static int census_tree(struct vfsmount *mount, struct census_stats *stats, u64 e
 		rc = vfs_path_lookup(mount->mnt_root, mount, row->name,
 			LOOKUP_BENEATH | LOOKUP_NO_XDEV | LOOKUP_NO_MAGICLINKS | LOOKUP_NO_SYMLINKS, &path);
 		if (rc == -ENOENT || rc == -ENOTDIR || rc == -ELOOP) {
+#ifdef G0Q_CENSUS_PATHS
+			if (stats->missing + stats->changed < ARRAY_SIZE(stats->differing_rows))
+				stats->differing_rows[stats->missing + stats->changed] = (i + 1) | BIT(16);
+#endif
 			++stats->missing;
 			stats->critical_bad += row->critical;
 			++stats->inspected;
@@ -186,7 +208,7 @@ static int census_tree(struct vfsmount *mount, struct census_stats *stats, u64 e
 				match = !strcmp(row->link, dest);
 			do_delayed_call(&done);
 		} else if (match && S_ISDIR(row->mode)) {
-			rc = census_directory(&path, &dir, row->name);
+			rc = census_directory(&path, &dir, row->name, i + 1);
 		}
 		path_put(&path);
 		if (!rc) {
@@ -194,6 +216,10 @@ static int census_tree(struct vfsmount *mount, struct census_stats *stats, u64 e
 			if (match)
 				++stats->matched;
 			else {
+#ifdef G0Q_CENSUS_PATHS
+				if (stats->missing + stats->changed < ARRAY_SIZE(stats->differing_rows))
+					stats->differing_rows[stats->missing + stats->changed] = i + 1;
+#endif
 				++stats->changed;
 				stats->critical_bad += row->critical;
 			}
@@ -209,7 +235,7 @@ static int census_tree(struct vfsmount *mount, struct census_stats *stats, u64 e
 		rc = vfs_path_lookup(mount->mnt_root, mount, census_implicit_dirs[i],
 			LOOKUP_DIRECTORY | LOOKUP_BENEATH | LOOKUP_NO_XDEV | LOOKUP_NO_MAGICLINKS | LOOKUP_NO_SYMLINKS, &path);
 		if (!rc) {
-			rc = census_directory(&path, &dir, census_implicit_dirs[i]);
+			rc = census_directory(&path, &dir, census_implicit_dirs[i], ARRAY_SIZE(census_rows) + 2 + i);
 			path_put(&path);
 		}
 	}

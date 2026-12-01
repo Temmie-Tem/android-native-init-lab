@@ -5,7 +5,7 @@ branch; V6 through V20 are cumulative. V21 branches from the read-only V19 mode.
 candidate reproduction and the host decoder derive their choices from here.
 """
 
-LATEST = 21
+LATEST = 22
 # (first report version, builder keyword, C define), in Kbuild/compiler order.
 CHAIN = (
     (6, 'hce_handoff', 'G0Q_HCE_HANDOFF'),
@@ -28,14 +28,15 @@ CHAIN = (
     # V20 (roadmap step 4d) adds the range-gated read-write mount and one persistent marker.
     (20, 'native_write', 'G0Q_NATIVE_WRITE'),
     (21, 'native_census', 'G0Q_NATIVE_CENSUS'),
+    (22, 'census_paths', 'G0Q_CENSUS_PATHS'),
 )
 KEYWORDS = ('pre_effect_return', 'hci_snapshot', *(kw for _, kw, _ in CHAIN))
 # Decimal fields in each report version's status line (host decoder schema).
 FIELDS = {1: 19, 2: 21, 3: 23, 4: 23, 5: 30, 6: 30, 7: 30, 8: 30, 9: 30,
-          10: 33, 11: 33, 12: 33, 13: 38, 14: 54, 15: 55, 16: 55, 17: 57, 18: 69, 19: 96, 20: 133, 21: 106}
+          10: 33, 11: 33, 12: 33, 13: 38, 14: 54, 15: 55, 16: 55, 17: 57, 18: 69, 19: 96, 20: 133, 21: 106, 22: 354}
 # Report envelope in bytes; the storage fields (V14 on) need 512, the V18 handover report 1024 and
 # the V19 mount report 2048.
-ENVELOPE = {v: 2048 if v >= 19 else 1024 if v >= 18 else 512 if v >= 14 else 256 for v in FIELDS}
+ENVELOPE = {v: 4096 if v == 22 else 2048 if v >= 19 else 1024 if v >= 18 else 512 if v >= 14 else 256 for v in FIELDS}
 FIRST = {kw: first for first, kw, _ in CHAIN}
 
 
@@ -53,7 +54,7 @@ def modes(version):
         raise ValueError('unselected module report version')
     out = dict(pre_effect_return=version >= 4, hci_snapshot=version == 5)
     out.update({kw: version >= first for first, kw, _ in CHAIN})
-    if version == 21:
+    if version in (21, 22):
         out['native_write'] = False
     return out
 

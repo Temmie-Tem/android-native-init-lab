@@ -100,7 +100,7 @@ The step 4 design, gate and contract text are in
 [4d](docs/reports/S22PLUS_MAINLINE_UFS_NATIVE_WRITE_4D_H0_2026-11-29.md) H0 reports.
 
 **Step 5 (selected 2026-11-29): boot the native_data Debian on mainline.**
-The operator confirmed 5a followed by 5b on December 1. [The first 5a ARM64 VM and handset census build](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_5A_H0_2026-12-01.md) establish a read-only comparison and installed PID 1 witness. The [December 2 handset census](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_CENSUS_V21_RUN_2026-12-02.md) matched all 8,175 archived boot inputs and restored original Android. It counted three changed non-boot rows and 69 unlisted names (VM 63). Their identities and execution relevance remain to be resolved before the root switch.
+The operator confirmed 5a followed by 5b on December 1. [The first 5a ARM64 VM and handset census build](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_5A_H0_2026-12-01.md) establish a read-only comparison and installed PID 1 witness. The [December 2 handset census](docs/reports/S22PLUS_MAINLINE_DEBIAN_ROOT_CENSUS_V21_RUN_2026-12-02.md) matched all 8,175 archived boot inputs and restored original Android. It counted three changed non-boot rows and 69 unlisted names (VM 63). The [V22 path comparison](docs/reports/S22PLUS_MAINLINE_ROOT_DELTA_V22_H0_2026-12-02.md) locates the differences in VM fixtures, including a startup-directory change with identical V21 counts. The handset paths still need to be measured before the root switch.
 - **5a. Root switch.** After the upstream stack attaches, mount native_data
   read-write and switch the root to it, so Debian on native_data becomes
   PID 1. The write gate stays, and the timer return to Android is kept.

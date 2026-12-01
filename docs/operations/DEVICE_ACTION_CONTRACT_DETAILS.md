@@ -1083,6 +1083,16 @@ permission to perform host-only work.
    exact review, finite single-operation attendance and no-replay conditions
    apply on every result. This scope grants no write, journal replay, installed
    code execution, namespace-visible mount, Wi-Fi, SSH, or series step.
+   V22 may repeat that read-only census once on the exact boot-only AP
+   `794a81bac97a2936c00ea03d61e7c42c6cd22432678fc26800feb1b7ada94446`.
+   Within the same directory iteration and fixed table comparisons it may
+   report the first eight differing row IDs with missing flags and the first
+   80 unlisted entries as parent IDs and the first 64 bits of SHA-256 over
+   the relative pathname. All identifiers are diagnostic. The V21 storage
+   access restrictions, clean first-block pin, budgets, timer, return,
+   Android health and no-replay rules apply. The completed V21 owner remains
+   consumed. V22 requires independent review, its own qualified owner and a
+   fresh finite attended grant. It grants no installation or root transition.
    One narrow S20+ classic-fastboot census exception may be activated only by
    the exact S20+ target contract. It permits the SHA-pinned official Google
    `fastboot` tool to send exactly four fixed read-only requests, in this order:

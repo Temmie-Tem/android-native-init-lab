@@ -62,9 +62,15 @@
 #if defined(G0Q_NATIVE_WRITE) || !defined(G0Q_NATIVE_MOUNT)
 #error "The installed-root census requires the read-only mount"
 #endif
+#ifdef G0Q_CENSUS_PATHS
+#define G0Q_REPORT_TAG 0xf0700000U
+#define G0Q_REPORT_FIELDS 354
+#define G0Q_REPORT_BYTES 4096U
+#else
 #define G0Q_REPORT_TAG 0xf0600000U
 #define G0Q_REPORT_FIELDS 106
 #define G0Q_REPORT_BYTES 2048U
+#endif
 #elif defined(G0Q_NATIVE_WRITE)
 /* V20 appends the read-write phase and marker fields to the V19 report (2048-byte envelope). */
 #define G0Q_REPORT_TAG 0xf0500000U

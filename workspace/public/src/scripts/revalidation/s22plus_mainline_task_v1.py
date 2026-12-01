@@ -177,20 +177,20 @@ NATIVE_MOUNT_VERSION = 19
 NATIVE_MOUNT_SOURCES = ('workspace/public/src/mainline/s22plus_ufs_upstream_h0/g0q_native_mount.h',)
 
 
-ROOT_CENSUS_VERSION = 21
+ROOT_CENSUS_VERSIONS = (21, 22)
 ROOT_CENSUS_SOURCES = tuple('workspace/public/src/mainline/s22plus_ufs_upstream_h0/'+name
                             for name in ('g0q_root_census.h', 'root_census_table.py'))
 ROOT_CENSUS_DECODER = 'workspace/public/src/mainline/s22plus_ufs_link_h0/root_census_bounds.py'
 
 
 def root_census(image):
-    return ufs_storage(image) and read(verify(image['capability']))['fixed']['report_version'] == ROOT_CENSUS_VERSION
+    return ufs_storage(image) and read(verify(image['capability']))['fixed']['report_version'] in ROOT_CENSUS_VERSIONS
 
 
 def handover_sources(version):
     """The composite's reviewed sources for one handover report version (V18 or V19)."""
     return (HANDOVER_SOURCES + (NATIVE_MOUNT_SOURCES if version >= NATIVE_MOUNT_VERSION else ()) +
-            (ROOT_CENSUS_SOURCES if version == ROOT_CENSUS_VERSION else ()))
+            (ROOT_CENSUS_SOURCES if version in ROOT_CENSUS_VERSIONS else ()))
 
 
 def ufs_write(image):

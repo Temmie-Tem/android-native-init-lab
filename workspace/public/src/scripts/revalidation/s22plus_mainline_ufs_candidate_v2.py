@@ -105,6 +105,14 @@ def witness_floor(fixed):
     return route_scope(fixed) and type(value) is int and value==FLOOR_MS
 
 
+# Fixed modules and boot-only packages covered by their distinct attended exceptions.
+CENSUS_ARTIFACTS = {
+    21: ('16b17abb21ad5fe4dd4ce5e55027c18176bfc397f8bf1177a561710b6a830b38',
+         '377b50641bf5bcda2ca56579fdc047be5c83ebebfeddc9056f755f222acd5f7a'),
+    22: ('a9655e1caf9fbec97350db7cb18468bd0c8826bf1ef1aa2f3eddf250f3778fa5', '794a81bac97a2936c00ea03d61e7c42c6cd22432678fc26800feb1b7ada94446'),
+}
+
+
 def fixed_binding(cap):
     fixed = cap['fixed']
     route = cap.get('scope') == tasks.ROUTE_CAPABILITY_SCOPE
@@ -129,9 +137,9 @@ def fixed_binding(cap):
         # The module that runs is built from the reviewed sources, on the floor Image, with the
         # overlay rendered for the capability's route DT.
         sources={Path(rel).name: pin(ROOT/rel)['sha256'] for rel in tasks.handover_sources(fixed['report_version'])}
-        if fixed['report_version'] == tasks.ROOT_CENSUS_VERSION:
-            require(component['module_sha256'] == '16b17abb21ad5fe4dd4ce5e55027c18176bfc397f8bf1177a561710b6a830b38',
-                    'V21 census module differs')
+        if fixed['report_version'] in tasks.ROOT_CENSUS_VERSIONS:
+            require(component['module_sha256'] == CENSUS_ARTIFACTS[fixed['report_version']][0],
+                    'installed root census module differs')
         require(component['source_sha256']==sources, 'v2 V18 component sources differ from the reviewed closure')
         # Sources compiled as copied (not rendered) must be the same bytes in the module directory.
         require(all(component['rendered'].get(n)==s for n,s in sources.items() if n.endswith(('.c','.h'))),
@@ -248,10 +256,10 @@ def artifact_binding(candidate,fixed,kernel,manifest):
             package['loader_sha256']==loader['loader']['sha256'] and
             package['original_a_sha256']==fixed['original_boot']['sha256'] and
             len(package['copies'])==2, 'v2 boot package mismatch')
-    if fixed['report_version'] == tasks.ROOT_CENSUS_VERSION:
+    if fixed['report_version'] in tasks.ROOT_CENSUS_VERSIONS:
         require(package['copies'][0]['ap']['sha256'] ==
-                '377b50641bf5bcda2ca56579fdc047be5c83ebebfeddc9056f755f222acd5f7a',
-                'V21 census is limited to the adopted AP')
+                CENSUS_ARTIFACTS[fixed['report_version']][1],
+                'installed root census is limited to its adopted AP')
     for field in ('ap','boot'):
         rows=[copy[field] for copy in package['copies']]
         require(all((r['size'],r['sha256'])==(rows[0]['size'],rows[0]['sha256']) for r in rows),

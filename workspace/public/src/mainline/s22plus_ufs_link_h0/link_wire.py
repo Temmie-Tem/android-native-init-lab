@@ -55,6 +55,7 @@ UPSTREAM_HANDOVER = report_modes.FIRST['upstream_handover']
 NATIVE_MOUNT = report_modes.FIRST['native_mount']
 NATIVE_WRITE = report_modes.FIRST['native_write']
 NATIVE_CENSUS = report_modes.FIRST['native_census']
+CENSUS_PATHS = report_modes.FIRST['census_paths']
 CENSUS_SUPER_SHA256 = 'ef8b80bf245e5e224b5583e3326df7866cb8b19336e420d945ab7ea25e7e347b'
 CFG1, ORDERED_SELECTION, LINK_IRQ, UPSTREAM_LINK = (report_modes.FIRST[k] for k in
     ('cfg1_diagnostics', 'cfg1_ordered_selection', 'link_irq_diagnostics', 'upstream_link'))
@@ -1064,6 +1065,72 @@ def root_census(values, step):
                 hashed_bytes=hashed, directories=directories, root_execution_admitted=False)
 
 
+def census_path_report(values, counts):
+    from stat import S_IFDIR
+    if __package__:
+        from . import root_census_bounds
+    else:
+        import root_census_bounds
+    bad_count = counts['missing'] + counts['changed']
+    name_count = counts['unlisted_names']
+    row_slots, name_slots = values[:8], values[8:]
+    bad = row_slots[:min(8, bad_count)]
+    used = min(80, name_count) * 3
+    check(len(values) == 248 and not any(row_slots[len(bad):]) and not any(name_slots[used:]),
+          'census path slot padding')
+    missing = sum(bool(code & (1 << 16)) for code in bad)
+    ids = [code & 0xffff for code in bad]
+    check(all(code < (2 << 16) for code in bad) and ids == sorted(set(ids)) and
+          all(1 <= i <= counts['inspected'] for i in ids), 'census changed row identities')
+    check(missing <= counts['missing'] and len(bad) - missing <= counts['changed'],
+          'census path dispositions')
+    check(not bad or counts['inspected'] - ids[-1] >= bad_count - len(bad), 'census truncated difference order')
+    rows = root_census_bounds.rows(Path(__file__).resolve().parents[5]) if bad or used else []
+    critical = sum(rows[i - 1][3] for i in ids)
+    check(critical <= counts['critical_mismatches'] <= critical + bad_count - len(bad),
+          'census changed boot inputs')
+    if counts['errno'] == 0 and bad_count <= len(row_slots):
+        from stat import S_IFREG
+        differing = dict(zip(ids, bad))
+        possible_bytes = {0}
+        matched_bytes = 0
+        matched_dirs = 2  # root and the sealed implicit parent
+        for idx, (_, kind, size, _) in enumerate(rows, 1):
+            if idx not in differing:
+                if kind == S_IFREG:
+                    matched_bytes += size
+                elif kind == S_IFDIR:
+                    matched_dirs += 1
+            elif kind == S_IFREG and not differing[idx] & (1 << 16):
+                # A content mismatch hashes the whole file; metadata mismatch skips it.
+                possible_bytes.update(n + size for n in tuple(possible_bytes))
+        check(counts['hashed_bytes'] - matched_bytes in possible_bytes and
+              counts['directories'] == matched_dirs, 'path IDs conflict with measured bytes or directories')
+    bad_dirs = {i for i in ids if rows[i - 1][1] == S_IFDIR}
+    if bad_dirs:
+        prefix_dirs = sum(row[1] == S_IFDIR for row in rows[:counts['inspected']])
+        check(counts['directories'] <= 1 + prefix_dirs - len(bad_dirs) + (counts['errno'] == 0),
+              'differing directory was counted as enumerated')
+    names = []
+    last_rank = -1
+    for i in range(0, used, 3):
+        parent, hi, lo = name_slots[i:i+3]
+        check((1 <= parent <= min(counts['inspected'] + 1, len(rows)) and rows[parent - 1][1] == S_IFDIR)
+              or parent == len(rows) + 1 or (parent == len(rows) + 2 and counts['inspected'] == len(rows)),
+              'census unlisted parent')
+        rank = 0 if parent == len(rows) + 1 else parent
+        check(parent not in bad_dirs and rank >= last_rank, 'census impossible directory traversal')
+        last_rank = rank
+        names.append(dict(parent=parent, path_sha256_prefix=f'{hi:08x}{lo:08x}'))
+    if counts['errno'] == 0 and name_count <= 80:
+        implicit_parent = next(i for i, row in enumerate(rows, 1) if row[0] == b'var/lib')
+        if counts['directories'] == 1006 or (bad_count <= 8 and implicit_parent not in bad_dirs):
+            implicit_name = dict(parent=implicit_parent, path_sha256_prefix=hashlib.sha256(b'var/lib/lab').hexdigest()[:16])
+            check(implicit_name in names, 'completed census omits the implicit directory entry')
+    return dict(differing=[dict(row=i, missing=bool(code & (1 << 16))) for i, code in zip(ids, bad)],
+                unlisted=names, complete=counts['errno'] == 0 and bad_count <= 8 and name_count <= 80)
+
+
 def upstream_handover(values, version=UPSTREAM_HANDOVER):
     """Facts from a V18 or V19 report. Range and producer-invariant checks only; completion is decided by
     the caller.
@@ -1071,11 +1138,11 @@ def upstream_handover(values, version=UPSTREAM_HANDOVER):
     Producer (g0q_handover.c): a worker publishes at each step; the module init freezes the report at the
     150 s budget (rc -ETIMEDOUT at whatever step was published). Pre-admission refusals are load errors.
     """
-    check(version in (UPSTREAM_HANDOVER, NATIVE_MOUNT, NATIVE_WRITE, NATIVE_CENSUS) and len(values) == REPORT_FIELDS[version],
+    check(version in (UPSTREAM_HANDOVER, NATIVE_MOUNT, NATIVE_WRITE, NATIVE_CENSUS, CENSUS_PATHS) and len(values) == REPORT_FIELDS[version],
           f'V{version} field count')
     mount = version >= NATIVE_MOUNT
     write = version == NATIVE_WRITE
-    census = version == NATIVE_CENSUS
+    census = version in (NATIVE_CENSUS, CENSUS_PATHS)
     steps = WRITE_STEPS if write else NATIVE_STEPS if mount else HANDOVER_STEPS
     done = len(steps) - 1
     signed = (0, 5, 6, 7, 8, 26, 35) + ((69, 72, 82, 83, 94, 95) if mount else ()) + \
@@ -1147,12 +1214,14 @@ def upstream_handover(values, version=UPSTREAM_HANDOVER):
                          prev_rc=values[96] if write else None,
                          pinned_super=CENSUS_SUPER_SHA256 if census else NATIVE_SUPER_SHA256) if mount else {}
     if census:
-        extra['census'] = root_census(values[96:], step)
+        extra['census'] = root_census(values[96:106], step)
+        if version == CENSUS_PATHS:
+            extra['census']['paths'] = census_path_report(values[106:], extra['census'])
     if write:
         extra.update(native_write(values[96:133], step, rc, timeout))
     return dict(
         extra,
-        report='V21_ROOT_CENSUS' if census else 'V20_NATIVE_WRITE' if write else 'V19_NATIVE_MOUNT' if mount else 'V18_UPSTREAM_HANDOVER',
+        report='V22_CENSUS_PATHS' if version == CENSUS_PATHS else 'V21_ROOT_CENSUS' if census else 'V20_NATIVE_WRITE' if write else 'V19_NATIVE_MOUNT' if mount else 'V18_UPSTREAM_HANDOVER',
         operation_errno=-rc, step=steps[step],
         timed_out=timeout,
         start_ms=start_ms, settle_ms=settle_ms,

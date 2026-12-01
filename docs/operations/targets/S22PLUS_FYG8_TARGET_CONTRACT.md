@@ -470,6 +470,10 @@ installed Debian census AP to one attended 1,800-second operation, after its
 independent capability and owner review and returned exact grant. Its host
 uses the sealed archive table to interpret the authenticated counts. A
 completed measurement never admits installed execution.
+The separately pinned V22 boot-only candidate may perform one attended
+read-only census with bounded path identifiers under the common V22 exception,
+using the same return and 1,800-second single-operation owner. It requires a
+fresh capability review and returned approval. V21 remains consumed.
 Every other witness-floor condition, limit and requirement above is unchanged.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant
