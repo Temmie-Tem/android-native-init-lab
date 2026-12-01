@@ -35,7 +35,7 @@ def sha(data):
     return hashlib.sha256(data).digest()
 
 
-def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None):
+def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, virtio=VIRTIO):
     build(out / 'components', model=not physical_marker)
     key = secrets.token_bytes(32)
     identity = sha(b'S22PLUS-H0-VIRTIO-ONLY' + key)
@@ -63,7 +63,7 @@ def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None):
     flags = ['-DG0Q_AUTOMATIC_RECOVERY']
     if handset:
         from single_mount_vm import prepare as single_mount_observer
-        module = single_mount_observer(out, handset, disk, case)
+        module = single_mount_observer(out, handset, disk, case, virtio=virtio)
         flags = ['-DML030_G0Q_MODULE', *['-D'+d for d in runtime.report_modes.defines(22, observer=True)]]
     subprocess.run(['aarch64-linux-gnu-gcc', '-O2', '-static', '-s', '-DCANARY_H0_VM',
                     '-DCANARY_DEBIAN_RAM', '-DCANARY_DOWNLOAD_RAM', *flags,
@@ -84,14 +84,24 @@ def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None):
     return image, key, identity, net
 
 
-def exercise(disk, out, case, *, handset=None):
+def exercise(disk, out, case, *, handset=None, station_virtio=None):
     disk, out = disk.resolve(), out.resolve()
     if not (disk.is_relative_to(OUTPUT) and disk.is_file() and out.is_relative_to(OUTPUT)):
         raise ValueError('private VM fixture and output directory required')
-    if sha(KERNEL.read_bytes()).hex() != '5139aab548d194bc078f1cfdcff5f8273eb7613a674c7e6f0ba6ae42d15c42a5':
-        raise ValueError('floor kernel changed')
+    if case == 'wrong-board' and not handset:
+        raise ValueError('wrong-board test requires the actual handset module')
+    kernel = KERNEL
+    expected_kernel = '5139aab548d194bc078f1cfdcff5f8273eb7613a674c7e6f0ba6ae42d15c42a5'
+    if station_virtio:
+        if not handset or not station_virtio.resolve().is_relative_to(OUTPUT):
+            raise ValueError('station-kernel comparison needs a private virtio fixture and handset observer')
+        kernel = ROOT/'workspace/private/analysis/s22plus-wifi-20261129/followup/station-pool-reserve/build/extracted/Image'
+        expected_kernel = '14f7d7588bcdd3cc35554d7d081ee08b2274f82679131296156e5684a7521b9c'
+    if sha(kernel.read_bytes()).hex() != expected_kernel:
+        raise ValueError('selected VM kernel changed')
     out.mkdir(mode=0o700, exist_ok=False)
-    image, key, identity, net = prepare(out, physical_marker=(case == 'foreign-marker'), handset=handset, disk=disk, case=case)
+    image, key, identity, net = prepare(out, physical_marker=(case == 'foreign-marker'), handset=handset,
+                                        disk=disk, case=case, virtio=station_virtio or VIRTIO)
     loopback = str(ipaddress.IPv4Address(socket.INADDR_LOOPBACK))
     with socket.socket() as reservation:
         reservation.bind((loopback, 0))
@@ -100,7 +110,7 @@ def exercise(disk, out, case, *, handset=None):
     log = out / 'serial.log'
     cmd = [QEMU/'usr/bin/qemu-system-aarch64', '-machine', 'virt,gic-version=3', '-cpu', 'cortex-a76',
            '-m', '512', '-smp', '1', '-no-reboot', '-display', 'none', '-monitor', 'none',
-           '-serial', 'file:' + str(log), '-kernel', KERNEL, '-initrd', image,
+           '-serial', 'file:' + str(log), '-kernel', kernel, '-initrd', image,
            '-netdev', f'user,id=n,restrict=on,net={prefix},host={net["host_ip"]},dhcpstart={net["device_ip"]},hostfwd=tcp:{loopback}:{port}-:47649',
            '-device', 'virtio-net-device,netdev=n', '-drive', f'if=none,id=d,file={disk},format=raw,readonly=on',
            '-device', 'virtio-blk-device,drive=d,logical_block_size=4096,physical_block_size=4096']
@@ -190,5 +200,6 @@ if __name__ == '__main__':
     cli.add_argument('out', type=Path)
     cli.add_argument('--case', choices=('normal','foreign-marker','changed-tree','wrong-board'), required=True)
     cli.add_argument('--single-mount-handset', type=Path)
+    cli.add_argument('--station-virtio', type=Path, help='test the gateway-proven station kernel with this VM-only driver')
     args = cli.parse_args()
-    exercise(args.disk,args.out,args.case,handset=args.single_mount_handset)
+    exercise(args.disk,args.out,args.case,handset=args.single_mount_handset,station_virtio=args.station_virtio)

@@ -47,8 +47,10 @@ Image matches the retained PCIe-corrected link result. The same read-only UFS
 module built against that station kernel's donor build. All 307 imported
 symbols appear in the export table. Offline overlay application succeeded on
 the exact station DT. UFS changes from disabled to enabled while the WLAN
-regulator remains disabled until the post-arm gate. These checks do not exercise
-two live devices. The remaining tests concern a station running on the installed
+regulator remains disabled until the post-arm gate. An additional ARM64 guest used the exact gateway-proven Wi-Fi kernel Image
+and a virtio module built against its matching donor configuration. The
+single-mount path observed installed PID 1 at 69.448 s and the original socket
+verified the return ACK. This guest had no physical PCIe radio. The remaining tests concern a station running on the installed
 root and an authenticated LAN session whose peer and process root match that
 boot. The existing USB SSH session is a different path.
 
