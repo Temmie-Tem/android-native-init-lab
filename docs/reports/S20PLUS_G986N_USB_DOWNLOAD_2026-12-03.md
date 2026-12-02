@@ -98,3 +98,7 @@ S20+ IYC2용 단일 boot AP `a89ef3f1c2786a8cb5b40e43c3011da541a87c7c835168a7711
 이 값들은 모형이 입력한 스위치 상태다. 물리 S20+ 전환값은 아직 미측정이다. 배포용 인계 6종과 거부 입력 2종을 확인했다. 직전 호스트 전송 확인 문제에는 **전송 뒤의 정확한 ENOENT**만 정상 장치 소멸로 처리하는 전용 수정안을 기존 코드에 대입해 7개 경우를 시험했다. 변경된 단말·권한 오류·I/O 오류가 성공이 되지 않음을 확인했다. 수정안과 비교 후보는 호스트 검증 단계이며 소비된 실행기에는 적용하지 않았다. 비공개 결과는 `workspace/private/analysis/s20plus-y2q-cable-return-tty-20261203/qualification-final.json`에 있다. [전송 후 검사 시험](../../workspace/public/src/mainline/s20plus_y2q_h0/cable-compare/postcheck.py)
 
 직전 부팅의 현재 BOOT를 확인하는 별도 입회 D0를 독립 검토하고 준비했다. 해당 실행의 가드·원본 AP·Android 부팅·시리얼·포트가 맞을 때만 정확한 64 MiB BOOT를 열린 읽기 전용 fd로 기기 안에서 한 번 해시한다. 호스트에는 원본과의 일치 여부만 남긴다. 일치해도 직전 Odin 전송 완료, 최초 원복 로그, 가드 해제나 새 F1 승인을 뜻하지 않는다. 이 준비에서 기기 명령은 0회다. 현재 실기 선행 단계는 이 판독의 1회 승인이다. [판독 범위](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-current-boot-comparison-for-the-december-3-route-incident) · [판독 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_route_incident_boot_d0.py)
+
+## 08:42 KST 현재 BOOT 비교 실기
+
+승인 유효시간 안에 기기·포트·부팅 사전 검사를 거쳐 08:42:15 KST에 단일 판독 의도를 저장하고 루트 명령을 전송했다. 비공개 `workspace/private/runs/s20plus-g986n-route-incident-boot-d0/capture.json`은 명령 종료코드 1, 표준출력 0바이트, 표준오류 51바이트를 기록했다. 시간 초과는 없었다. 이 판독 범위는 오류의 길이와 해시만 보존하므로 어느 검사에서 종료됐는지, BOOT 읽기까지 도달했는지는 미확인이다. 일치·불일치 결과가 없어 원본과의 동일성은 판정할 수 없다. 단일 판독 기회는 소비됐고 기존 실기 가드는 유지됐다. 추가 판독·전송·재부팅은 0회다.
