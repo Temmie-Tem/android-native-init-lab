@@ -274,6 +274,26 @@ permission to perform host-only work.
    [Android storage census V1](S22PLUS_ANDROID_STORAGE_CENSUS_V1.md).
    It grants no mode change, module load, other-LU read, storage write or
    format, and does not reuse or renew a closed V3 transition grant.
+   The S20+ cable-attached Download trial on SM-G986N/y2q/G986NKSS8IYC2
+   admits only boot AP `8d2b4572c9a48fb85da511907d88929b876f58a72951bfb535dbac8abe018bf4`
+   and original Magisk boot AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+   Its selected target section and reviewed owner require a fresh 900-second
+   attended grant, proved physical Download recovery and healthy original.
+   The RAM candidate may enable only the qualified GENI I2C bus for the
+   fixed MAX77705 observations and one gated CONTROL1_W(COM_USB) attempt per
+   candidate boot. Runtime identity, supported revision, FIFO mode, USB sink
+   with SDP/CDP and VBUS, stable detached UDC and fresh OPEN are required.
+   A staged or uncertain mailbox operation is never retried. The host may
+   send one USB2 readiness query and one command bound to this run, AP, tty
+   generation and fresh host/guest challenges. Only PID 1 on the exact primary
+   PM8150 may request one masked update of the Gen2 reboot-reason field in
+   SOFT_RB_SPARE to 0x15, preserving bit 0. Successful exact readback is
+   required for one RESTART2 download. UFS, media, PD role, charging,
+   firmware updates, emergency Download and timed candidate reset are excluded.
+   The exact original alone may be returned from verified fresh same-connector
+   SuperSpeed Samsung Download or by the bounded attended fallback. No cable
+   replug is requested. Prior tickets and candidates stay consumed.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;

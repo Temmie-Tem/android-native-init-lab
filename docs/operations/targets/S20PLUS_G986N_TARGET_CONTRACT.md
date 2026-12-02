@@ -5680,3 +5680,38 @@ boot of the candidate, no PMIC changes and no storage experiment. Activation
 requires independent PASS_GO for the exact preparation, runner and hardware
 scope, plus the target's private activation identity. A grant is consumed
 only by the existing attended owner and never by this policy text.
+
+## S20+ attended untouched-cable ACM and commanded Download
+
+For SM-G986N/y2q/y2qksx/G986NKSS8IYC2 the new exact
+`s20plus_g986n_usb_download_f1.py` profile specializes only the cable-attached
+Download trial in common boundary 3. Bind the preceding PM8150 run's original
+Magisk transfer and fresh rooted boot. Recheck that same original Android
+identity at preparation and at the original entry control. Require one exact
+saved 900-second attended approval, the retained TWRP baseline, demonstrated
+same-port physical recovery, unchanged candidate/original boot-only archives
+and the existing shared lease, claim, effect-time and no-replay checks.
+
+The operator keeps the cable connected. The original SuperSpeed connector and
+its reciprocal USB2 port must match the reviewed mapping. Inherit the 180-second
+candidate observation and fixed initial and returned log readers. Suppress all
+replug offers. One fixed GENI FIFO-only route intervention may select COM_USB
+on the IYC2 MAX77705 after 3 seconds of stable not-attached state. Use only its
+qualified PMIC identity and BC/CC/status/CONTROL1 mailbox traffic. Require
+OPEN, unchanged sink and vacant UDC within 50 ms through the start strobe.
+Unknown identity, changed attach state, time or I/O errors end the route attempt.
+One original execution may issue a fresh nonce query on the exact candidate tty.
+Publish raw reply and durable Download intent before a single command on the
+same generation and before the finite grant/deadline expires. Candidate-side
+readback of the one requested reason must precede its reboot. No command
+or transfer is repeated on disconnect, a partial write or recovery resume.
+
+A proved commanded return requires the authenticated USB2 response, complete
+control write, fresh SuperSpeed Download arrival before any physical cue,
+one matching original transfer, and fresh UID 0 original Android health.
+A matching original restoration after an uncertain command still closes
+health without proving the software control. If the endpoint is absent the
+original owner may use its existing attended physical Download cue and single
+original-only recovery. No automatic repeat, other AP, host port power cycle,
+USB role change, NOP or unattended F1. Activation requires the exact independent
+execution and common-scope review.
