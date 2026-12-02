@@ -991,6 +991,16 @@ permission to perform host-only work.
    read-only. It starts no step after the budget ends, and at that point the
    report is fixed, whatever the stage reached; the module stays resident
    until the return.
+
+   For the [base-v1 child](S22PLUS_MAINLINE_BASE_V1.md) only, the overlay is
+   built for the exact station DTB `2c9f4152421d…`. It reuses that DT's
+   existing PMIC `b` S12B and L6B nodes: the PHY's `vdda-pll-supply` is the
+   station L6B, and the late bank's L6/L9/L10 parent is the station S12B. The
+   late bank holds only L7B (2.504 V) and L9B (1.2 V), minimum equal to
+   maximum, with no Linux parent for L7B. After application no RPMh resource
+   (regulator, BCM, clock or power domain) has two providers. The four-rail
+   bank above keeps its meaning for the route-profile candidates.
+
    Delegated: upstream link startup, the HS gear change, LU discovery, SCSI
    disks and block devices created after the permit, and ordinary regulator,
    interconnect and clock votes for these fixed resources from any context
@@ -1007,6 +1017,25 @@ permission to perform host-only work.
    auto-hibernate and keeps runtime PM forbidden on the W-LU. UIC DME link
    attributes are not gated. The report carries the gate's counters and its
    map of refused opcodes and queries.
+
+   In the base-v1 child, the module also exposes one read-only parameter,
+   `handoff_final_gate`. It carries the unchanged 25-word snapshot and a
+   separate count of admitted write-class SCSI commands, which is zero by
+   construction in the read-only build. The parameter has no early-refusal
+   or device-number precondition. The RAM observer reads it once, after both
+   SSH attempts resolve and before the return request, and signs either the
+   words or the read errno on the original control stream, together with each
+   SSH listener child's raw wait status, decoded strictly (exit: only bits
+   8–15; signal: 1–64, core flag only with a signal). A verified attempt counts
+   as cleanly closed only when its child exited with code 0 or 255. Listeners
+   of unverified slots are ended (SIGTERM, then SIGKILL after a fixed bound)
+   once the finish is validated, and their well-formed statuses are reported,
+   including a listener that failed after fork. The counters cover
+   SCSI and device-management submissions at the gate. Task-management
+   requests and UIC DME commands are outside them. The interval after the
+   sample is covered by the deny-by-default allowlist and the shutdown path
+   above, not by measurement.
+
    At restart `sd` may send SYNCHRONIZE CACHE to its disks, and the W-LU
    shutdown sends START STOP UNIT to the W-LU and turns the link off. Before
    the host clocks can stop, and again in the host's own shutdown for a host
@@ -2616,6 +2645,11 @@ both network milestones on one boot only under a parent binding both. Its
 closed operations include the RAM firmware search path, protected executable
 binds, one WLAN association, private DHCP lease, gateway echo and one fixed
 key-only LAN proof, followed by the three-report original-A return.
+The [base-v1 child](S22PLUS_MAINLINE_BASE_V1.md) admits, after the
+installed-network owner closes healthy, the station-baseline shared-rail
+overlay, one installed-root key-only SSH attempt on USB NCM independent of
+Wi-Fi, the existing LAN attempt, one finish frame and one signed final gate
+sample before its original-A return.
 Historical single-operation and series grants retain their original rules.
 
 ## Conditional Autonomous F1

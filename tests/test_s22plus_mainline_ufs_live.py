@@ -466,6 +466,19 @@ class Ml030WireTests(unittest.TestCase):
             self.assertEqual(facts['status'],'PASS_INSTALLED_BASE_V1' if case=='base1-success' else 'NO_PROOF')
             self.assertEqual(facts['installed_usb_ssh'],case!='base1-usb-refused')
             self.assertEqual(prior.session.link_fact(adapter,request,{'status':'NO_PROOF'})['status'],'NO_PROOF')
+            classification = adapter.directory / 'operation-0001'
+            classification.mkdir()
+            operation = dict(request, task={'path': str(adapter.directory / 'task.json')})
+            records.publish(classification / 'operation.json', operation)
+            with mock.patch('s22plus_native_adapter_v3.Adapter', return_value=adapter):
+                if case == 'base1-success':
+                    self.assertEqual(base1_owner.classify(adapter.directory, operation, {'mainline': facts}), 'proved')
+                    for change in (dict(installed_usb_ssh=False), dict(automatic_download_return_proved=False)):
+                        with self.assertRaises(records.SessionError):
+                            base1_owner.classify(adapter.directory, operation, {'mainline': dict(facts, **change)})
+                else:
+                    with self.assertRaisesRegex(records.SessionError, 'unresolved base-v1 observation'):
+                        base1_owner.classify(adapter.directory, operation, {'mainline': facts})
             records.publish(adapter.directory/(profile.SELECTION+'.json'),value)
             self.assertEqual(download.return_request(adapter,request,create=True)['requested_ns'],
                              records.read(folder/'control-intent.json')['requested_ns'])

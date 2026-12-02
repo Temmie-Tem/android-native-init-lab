@@ -30,7 +30,12 @@ def verify_evidence(root, ap, evidence):
     require(path.name == 'AP.tar.md5' and evidence['odin'] == odin and evidence['ap'] == ap
             and evidence['status'] == 'ODIN_ACCEPTED_AP_NO_DEVICE' and evidence['device_actions'] == 0,
             'Wi-Fi Odin evidence is for a different input')
-    handle = raw.load_handle(verify(evidence['capture']))
+    verify_capture(path, evidence['capture'])
+
+
+def verify_capture(path, capture):
+    """Verify captured streams against the AP path recorded by Odin."""
+    handle = raw.load_handle(verify(capture))
     require(not handle.timed_out and not handle.output_exceeded and handle.producer_error_type is None,
             'incomplete isolated Odin capture')
     check_output(path, handle.returncode, raw.read_stdout(handle, maximum=8192),

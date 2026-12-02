@@ -21,6 +21,11 @@ discharge the two final milestones in one reservation after installed PID 1
 has closed healthy. Both must be in the original grant; gateway-only proof
 discharges only installed-wifi.
 
+`installed-base-v1` follows the three installed-root topics. Its reviewed
+adapter must enroll before its first device effect. A combined
+installed-network result counts as exactly the two network topics, never
+as base v1.
+
 After a healthy, expected scientific negative, continue with the cheapest
 comparison that distinguishes the remaining explanations or with independent
 in-goal work. If the next experiment requires the missing result, keep that

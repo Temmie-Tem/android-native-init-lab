@@ -489,6 +489,9 @@ for its exact qualified boot-only AP within that goal.
 Adopt the [installed network child](../S22PLUS_MAINLINE_INSTALLED_NETWORK_V1.md)
 for the two enrolled network milestones in one attended operation on its exact
 qualified AP. The original-A and USB recovery owner remains the same.
+Adopt the [base-v1 child](../S22PLUS_MAINLINE_BASE_V1.md) for its exact
+qualified boot-only AP within that goal, after the installed-network owner
+closed healthy. `maxcpus=1` and the one-CPU decoders are unchanged.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

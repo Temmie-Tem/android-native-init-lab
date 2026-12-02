@@ -1,5 +1,6 @@
 """Cross-topic goal progression against synthetic one-shot owners. No device I/O."""
 from contextlib import nullcontext
+import hashlib
 from pathlib import Path
 import sys
 import tempfile
@@ -11,11 +12,14 @@ sys.path.insert(0, str(ROOT / 'workspace/public/src/scripts/revalidation'))
 sys.path.insert(0, str(ROOT / 'workspace/public/src/scripts/host_tools'))
 import s22plus_mainline_terminal_v1 as connector
 import consumed_candidate_registry_v1 as registry
+import s22plus_mainline_base_v1 as base_v1
+import s22plus_mainline_base_v1_review_record as review_record
 import s22plus_mainline_goal_v1 as goal
 import s22plus_mainline_profile_v1 as profile
 import s22plus_mainline_task_v1 as mainline
 import s22plus_native_target_io_v3 as target
 from s22plus_native_records_v3 import Journal, SessionError, pin, publish, read, verify
+from tests.test_s22plus_boot_only_f1_transport import make_ap
 
 
 class GoalTests(unittest.TestCase):
@@ -202,6 +206,32 @@ class GoalTests(unittest.TestCase):
         with patch.dict(goal.ADAPTERS, clear=True), self.assertRaisesRegex(SessionError, 'not enrolled'):
             self.parent()
 
+    def test_base_parent_after_installed_root_children_requires_enrollment(self):
+        topic = profile.BASE_V1_TOPIC
+        installed_topics = goal.TOPICS[:goal.TOPICS.index(topic)]
+        parent = self.parent()
+        previous = self.first
+        for ordinal, installed_topic in enumerate(installed_topics):
+            task, grant = self.open_child(parent, ordinal, previous, installed_topic)
+            previous = self.close(task, grant, 'proved')
+
+        destination = self.outputs / 's22plus-server-goal-20261202-2'
+        preceding_adapters = {name: goal.ADAPTERS[name] for name in installed_topics}
+        with patch.object(goal, 'ADAPTERS', preceding_adapters):
+            with self.assertRaisesRegex(SessionError, 'capability is not enrolled'):
+                goal.prepare(self.root, destination, previous, (topic,), 1, 3600)
+            self.assertFalse(destination.exists())
+
+        prepared = goal.prepare(self.root, destination, previous, (topic,), 1, 3600)
+        record = read(verify(prepared['goal']))
+        self.assertEqual(record['first'], previous)
+        self.assertEqual(record['topics'], [topic])
+        self.assertEqual(record['boundary']['reviews'], {topic: pin(self.root / profile.BASE_V1_REVIEW)})
+        self.assertEqual(prepared['approval'],
+                         f"APPROVE S22PLUS MAINLINE GOAL V1 {prepared['goal']['sha256']} 1operations 3600s attended")
+        self.assertFalse(prepared['grants_device_authority'])
+        self.assertFalse((destination / 'operator-approval.json').exists())
+
 
 class BaseV1ProgressionTests(unittest.TestCase):
     def test_historical_combined_network_does_not_skip_base(self):
@@ -214,8 +244,130 @@ class BaseV1ProgressionTests(unittest.TestCase):
         with self.assertRaises(SessionError):
             goal.advance(completed, profile.BASE_V1_TOPIC, 'unresolved')
 
-    def test_draft_schema_has_no_reviewed_adapter(self):
+    def test_base_schema_requires_a_reviewed_adapter(self):
         self.assertEqual(profile.goal_topic({'schema':profile.BASE_V1_SCHEMA}), profile.BASE_V1_TOPIC)
         self.assertIsNone(profile.goal_topic({'schema':'s22plus-mainline-goal-installed-base-v1-v1'}))
-        with self.assertRaisesRegex(SessionError, 'no reviewed physical topic'):
-            profile.image_binding({'schema':profile.BASE_V1_SCHEMA})
+        unreviewed = {topic: adapter for topic, adapter in goal.ADAPTERS.items() if topic != profile.BASE_V1_TOPIC}
+        with patch.object(goal, 'ADAPTERS', unreviewed):
+            with self.assertRaisesRegex(SessionError, 'no reviewed physical topic'):
+                profile.image_binding({'schema':profile.BASE_V1_SCHEMA})
+
+
+class BaseV1ReviewTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        for name in base_v1.SOURCES:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(name)
+        self.output = self.root / profile.BASE_V1_REVIEW
+        self.output.parent.mkdir(parents=True, exist_ok=True)
+        self.verdict = self.root / 'verdict.json'
+
+    def generate(self):
+        return review_record.generate(self.root, 'fixture-reviewer', base_v1.SCOPE, self.verdict, self.output)
+
+    def test_fixture_enrollment_and_task_source_closure(self):
+        self.assertIsNone(goal.reviewed_base_v1(self.root))
+        publish(self.verdict, dict(verdict='PASS_GO', findings=[]))
+        receipt = self.generate()
+        review = read(verify(receipt))
+        self.assertEqual(review['schema'], profile.REVIEW_SCHEMA)
+        self.assertEqual(review['findings'], [])
+        self.assertEqual([row['path'] for row in review['sources']], sorted(set(base_v1.SOURCES)))
+        adapter = goal.reviewed_base_v1(self.root)
+        self.assertIs(adapter.bind_image, base_v1.binding)
+        with patch.dict(goal.ADAPTERS, {profile.BASE_V1_TOPIC: adapter}):
+            image = {'schema': profile.BASE_V1_SCHEMA}
+            self.assertEqual(mainline.capability(self.root, image=image), receipt)
+            self.assertEqual(mainline.capability(self.root, image=image, recovery=True), receipt)
+        (self.root / base_v1.SOURCES[0]).write_text('changed after review')
+        self.assertIsNone(goal.reviewed_base_v1(self.root))
+
+    def test_enrollment_refuses_review_without_all_required_fields(self):
+        record = dict(schema=profile.REVIEW_SCHEMA, verdict='PASS_GO', scope=base_v1.SCOPE,
+                      reviewer='fixture-reviewer', findings=[], sources=base_v1.source_pins(self.root))
+        for change in (dict(verdict='HOLD'), dict(findings=['blocking']), dict(sources=record['sources'][:-1]),
+                       dict(scope='wrong'), dict(reviewer=' '), dict(schema='wrong')):
+            with self.subTest(field=next(iter(change))):
+                publish(self.output, dict(record, **change))
+                self.assertIsNone(goal.reviewed_base_v1(self.root))
+                self.output.unlink()
+
+    def test_generator_refuses_missing_malformed_or_blocking_verdict(self):
+        with self.assertRaises(FileNotFoundError):
+            self.generate()
+        for data in (b'PASS_GO', b'{"verdict":"PASS_GO"}', b'{"verdict":"HOLD","findings":[]}',
+                     b'{"verdict":"PASS_GO","findings":[{"severity":"BLOCKING"}]}',
+                     b'{"verdict":"PASS_GO","findings":[{}]}',
+                     b'{"verdict":"HOLD","verdict":"PASS_GO","findings":[]}'):
+            with self.subTest(verdict=data):
+                self.verdict.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    self.generate()
+                self.assertFalse(self.output.exists())
+
+    def test_generator_accepts_nits_and_refuses_overwrite(self):
+        publish(self.verdict, dict(verdict='PASS_GO', findings=[dict(severity='NIT', detail='fixture')]))
+        result = self.generate()
+        self.assertEqual(read(verify(result))['findings'], [])
+        with self.assertRaises(FileExistsError):
+            self.generate()
+
+
+class BaseV1ValidationTests(unittest.TestCase):
+    def test_shallow_retained_candidate_is_rejected(self):
+        with self.assertRaisesRegex(SessionError, 'requires the retained rebuild4 candidate'):
+            base_v1.retained_bundle(Path('/tmp/candidate'))
+
+    def test_exact_published_image_and_ap_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            owner = root / 'workspace/private/fixture'
+            owner.mkdir(parents=True)
+            candidate = root / base_v1.RETAINED
+            keys = candidate / 'lan'
+            keys.mkdir(parents=True)
+            for name in ('known', 'client'):
+                (keys / name).write_bytes(name.encode())
+            key = candidate / 'key'
+            key.write_bytes(b'k' * 32)
+            known = pin(keys / 'known')
+            identity = hashlib.sha256(b'S22PLUS-RO-HANDOFF-1' + key.read_bytes()
+                                      + bytes.fromhex(known['sha256'])).hexdigest()
+            manifest = dict(key_path=str(key), candidate_id=identity, inputs=[known], lan_peer='192.0.2.2',
+                            network=dict(host_ip='198.51.100.1', netmask='255.255.255.252'),
+                            init={}, observer={}, dtb={}, initramfs={}, handoff_members={'usr/lib/g0q_ml030.ko': {}})
+            loader = dict(kernel=dict(image='fixture', sha256='0' * 64, file_size=1), loader={})
+            plan = dict(host='192.0.2.2/24', interface='fixture', ifindex=2, usb_network='198.51.100.0/30',
+                        known=str(keys / 'known'), client=str(keys / 'client'))
+            files = dict(known=known, client=pin(keys / 'client'))
+            for name, path in (('ssh', '/usr/bin/ssh'), ('ip', '/usr/sbin/ip')):
+                files[name] = dict(path=str(Path(path).resolve()), sha256='0' * 64, size=1)
+            ap_path = candidate / 'AP.tar.md5'
+            make_ap(ap_path)
+            ap = pin(ap_path)
+            receipts = dict(static=dict(path=str(candidate / 'qualified-static.json')))
+            qualified = dict(schema=base_v1.QUALIFICATION, status='QUALIFIED_H0_ONLY', device_actions=0,
+                             ap=ap, member=base_v1.member_receipt(ap), retained=receipts, lan_plan=plan, lan_files=files)
+            qualification = publish(owner / 'qualified-final.json', qualified)
+            image = base_v1.image_record(candidate, qualification, qualified, manifest, loader)
+            receipt = publish(owner / 'image-final.json', image)
+
+            def verify_fixture(item, **kwargs):
+                return Path(item['path']) if item in (files['ssh'], files['ip']) else verify(item, **kwargs)
+
+            with patch.object(profile, 'ROOT', root), patch.object(base_v1, 'IMAGE_SHA', receipt['sha256']), \
+                    patch.object(base_v1, 'retained_bundle', return_value=(root, receipts, ap, manifest, loader)), \
+                    patch.object(base_v1, 'verify', side_effect=verify_fixture):
+                base_v1.validate(root, {'N': image})
+                self.assertEqual(base_v1.binding(image)['report_version'], 22)
+                with self.assertRaisesRegex(SessionError, 'unpublished base-v1 image'):
+                    base_v1.validate(root, {'N': dict(image, run_id_hex='0' * 32)})
+                with self.assertRaisesRegex(SessionError, 'checkout differs'):
+                    base_v1.validate(root / 'other', {'N': image})
+                ap_path.write_bytes(b'changed')
+                with self.assertRaises(profile.transport.F1TransportError):
+                    base_v1.validate(root, {'N': image})

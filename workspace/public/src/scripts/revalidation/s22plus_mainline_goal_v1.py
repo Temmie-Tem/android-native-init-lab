@@ -39,6 +39,8 @@ class Adapter:
 import s22plus_mainline_installed_pid1_v1 as pid1
 
 import s22plus_mainline_installed_network_v1 as network
+import s22plus_mainline_base_v1 as base_v1
+import s22plus_mainline_profile_v1 as profile
 
 NETWORK = Adapter(network.POLICY, network.SOURCES, network.binding, network.validate, network.classify)
 ADAPTERS: dict[str, Adapter] = {
@@ -46,6 +48,26 @@ ADAPTERS: dict[str, Adapter] = {
     'installed-lan-ssh': NETWORK,
     'installed-pid1': Adapter(pid1.POLICY, pid1.SOURCES, pid1.binding, pid1.validate, pid1.classify),
 }
+
+
+def reviewed_base_v1(root):
+    """Return the rebuilt owner only for a complete current independent review."""
+    try:
+        review = read(root / profile.BASE_V1_REVIEW)
+        if (set(review) == {'schema', 'verdict', 'scope', 'sources', 'reviewer', 'findings'}
+                and review['schema'] == profile.REVIEW_SCHEMA
+                and review['verdict'] == 'PASS_GO' and review['scope'] == base_v1.SCOPE
+                and review['findings'] == []
+                and isinstance(review['reviewer'], str) and review['reviewer'].strip()
+                and review['sources'] == base_v1.source_pins(root)):
+            return Adapter(base_v1.POLICY, base_v1.SOURCES, base_v1.binding, base_v1.validate, base_v1.classify)
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    return None
+
+
+if (base_adapter := reviewed_base_v1(profile.ROOT)) is not None:
+    ADAPTERS[BASE_V1_TOPIC] = base_adapter
 
 
 def enrolled(topic):

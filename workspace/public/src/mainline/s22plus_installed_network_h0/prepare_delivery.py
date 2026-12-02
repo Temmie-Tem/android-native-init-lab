@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from qualify import ROOT, qualify
-from s22plus_native_records_v3 import pin, private_path, publish, read, require, verify
+from s22plus_native_records_v3 import canonical, pin, private_path, publish, read, require, verify
 from s22plus_wifi_odin_preflight_v1 import qualify as check_odin
 import s22plus_mainline_profile_v1 as profile
 
@@ -73,21 +73,7 @@ def prepare_base1_static(candidate):
                    original_a_boot_sha256=hashlib.sha256(restored).hexdigest()))
 
 
-def prepare(candidate, owner, interface):
-    candidate=private_path(ROOT,candidate.resolve(strict=True))
-    owner=private_path(ROOT,owner.resolve(strict=True))
-    board=read(ROOT/'workspace/public/src/device-action/profiles/s22plus_fyg8.json')
-    original=board['rollback']['ap']
-    ap=read(candidate/'package/result.json')['copies'][0]['ap']
-    for name,receipt in [('candidate',ap),('android',dict(original,path=str(ROOT/original['path'])))]:
-        folder=candidate/('odin-'+name)
-        if not (folder/'verified.json').exists():
-            folder.mkdir(mode=0o700)
-            publish(folder/'verified.json',check_odin(ROOT,receipt,folder))
-    verification=qualify(candidate)
-    q=publish(owner/'qualified-final.json',verification)
-    ir=read(verify(verification['manifest']))
-    loader=read(verify(verification['loader']))
+def lan_binding(candidate, interface, ir):
     addresses=json.loads(subprocess.check_output(['/usr/sbin/ip','-j','-4','address','show','dev',interface]))[0]['addr_info']
     host,=[a for a in addresses if a['local']==ir['lan_peer']]
     subnet=ipaddress.IPv4Network(ir['network']['device_ip']+'/'+ir['network']['netmask'],strict=False)
@@ -102,6 +88,56 @@ def prepare(candidate, owner, interface):
            ('ssh',Path('/usr/bin/ssh').resolve()),('ip',Path('/usr/sbin/ip').resolve())]}
     plan=dict(host=str(prefix),interface=interface,ifindex=socket.if_nametoindex(interface),usb_network=str(subnet),
               known=str(keys/'known'),client=str(keys/'client'))
+    return plan,files
+
+
+def prepare_base1(candidate, owner, interface):
+    from s22plus_mainline_base_v1 import QUALIFICATION, image_record, member_receipt, retained_bundle
+
+    retained_root, receipts, ap, ir, loader = retained_bundle(candidate, verify_delivery=True)
+    require(private_path(retained_root, owner) == candidate.with_name('delivery'),
+            'base-v1 requires the delivery directory beside the retained candidate')
+    plan, files = lan_binding(candidate, interface, ir)
+    qualified = dict(schema=QUALIFICATION, status='QUALIFIED_H0_ONLY', device_actions=0,
+                     retained=receipts, ap=ap, member=member_receipt(ap), lan_plan=plan, lan_files=files)
+    path = owner / 'qualified-final.json'
+    # Compute the complete image before publishing its qualification.
+    data = canonical(qualified)
+    q = dict(path=str(path), size=len(data), sha256=hashlib.sha256(data).hexdigest())
+    image = image_record(candidate, q, qualified, ir, loader)
+    for item in image['runtime_sources'].values():
+        verify(item, maximum=128 << 20)
+    if path.exists():
+        verify(q)
+    else:
+        require(publish(path, qualified) == q, 'base-v1 qualification publication differs')
+    destination = owner / 'image-final.json'
+    if destination.exists():
+        receipt = pin(destination)
+        require(read(verify(receipt)) == image, 'published base-v1 image differs')
+        return receipt
+    return publish(destination, image)
+
+
+def prepare(candidate, owner, interface, *, base_v1=False):
+    candidate=candidate.absolute()
+    if base_v1:
+        return prepare_base1(candidate, owner.absolute(), interface)
+    owner=private_path(ROOT,owner.absolute())
+    candidate=private_path(ROOT,candidate.resolve(strict=True))
+    board=read(ROOT/'workspace/public/src/device-action/profiles/s22plus_fyg8.json')
+    original=board['rollback']['ap']
+    ap=read(candidate/'package/result.json')['copies'][0]['ap']
+    for name,receipt in [('candidate',ap),('android',dict(original,path=str(ROOT/original['path'])))]:
+        folder=candidate/('odin-'+name)
+        if not (folder/'verified.json').exists():
+            folder.mkdir(mode=0o700)
+            publish(folder/'verified.json',check_odin(ROOT,receipt,folder))
+    verification=qualify(candidate)
+    q=publish(owner/'qualified-final.json',verification)
+    ir=read(verify(verification['manifest']))
+    loader=read(verify(verification['loader']))
+    plan,files=lan_binding(candidate,interface,ir)
     k=loader['kernel']
     runtime=dict(kernel=dict(path=k['image'],sha256=k['sha256'],size=k['file_size']),loader=loader['loader'],
                  init=ir['init'],observer=ir['observer'],dtb=ir['dtb'],initramfs=ir['initramfs'],
@@ -120,5 +156,6 @@ if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('candidate',type=Path);parser.add_argument('owner',type=Path);parser.add_argument('interface')
+    parser.add_argument('--base-v1',action='store_true')
     args=parser.parse_args();os.umask(0o077)
-    print(prepare(args.candidate,args.owner,args.interface)['sha256'])
+    print(prepare(args.candidate,args.owner,args.interface,base_v1=args.base_v1)['sha256'])

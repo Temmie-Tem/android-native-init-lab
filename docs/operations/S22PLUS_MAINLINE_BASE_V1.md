@@ -1,16 +1,16 @@
 # S22+ experiment base v1 on installed Debian
 
-Status: **DRAFT — NOT ADOPTED.** This text activates nothing. It becomes a
-`REVIEW_GATED_CAPABILITY` only after the common details, the target contract
-and the server goal adopt it, the pin cascade is regenerated and an independent
-review binds one exact qualified AP. No AP, review binding, approval or grant
-exists for it yet.
+Status: **REVIEW_GATED_CAPABILITY**
 
 After the installed-network predecessor closes healthy, the
 [attended server goal](S22PLUS_MAINLINE_SERVER_GOAL_V1.md) may admit one
-attended, 1,800-second FYG8 Android-origin boot-only operation on the reviewed
-base-v1 AP. It uses the original FYG8 Android A
+attended, 1,800-second FYG8 Android-origin boot-only operation on the
+qualified rebuild4 AP
+`c3a0853436e727b516746a659e0c07ea734f77a0769419d7b530c068f3a344da`.
+It uses the original FYG8 Android A
 `d2373bf88dda342709440dc3db468f11d80a4593856768a4d8ae402bef215a56`.
+Device admission requires independent review of the exact execution closure,
+adapter enrollment, and the finite attended parent grant.
 
 ## Composition
 
