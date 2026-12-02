@@ -61,3 +61,22 @@ S20+ 후보는 USB 가젯을 먼저 바인딩한다. 케이블에 VBUS가 있고
 단일 boot 멤버를 확인하고, 6개 보드 인계와 2개 거부 입력, 7개 USB·PMIC 프로토콜 경우, 구성된 원복 실행기의 8개 분기를 검사했다. 후보와 실행 범위를 독립 검토하고 개정 84에 채택했다. 실제 저장소의 실행기가 USB를 숨긴 환경에서 활성 검증을 통과했다. 비공개 빌드와 결과는 `workspace/private/analysis/s20plus-y2q-route-receipt-final-20261203/`에 있다. [입회 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_usb_route_receipt_f1.py) · [실기 범위](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-attended-usb-route-diagnostic-successor)
 
 티켓 준비에서 호스트 재부팅 후의 옛 커넥터 식별값이 거부됐다. 보존한 커넥터 기록과 비교해 물리 경로, USB2·SuperSpeed 포트와 양쪽 허브 버전이 같고 Type-C 커넥터 inode만 달라진 점을 확인했다. 앞선 실기의 정확한 SuperSpeed Download 도착과 원본 복구를 다시 대조하고, 현재 호스트 세대의 정확한 값에 묶은 실행기를 별도 독립 검토·활성화했다. ADB 인벤토리 첫 조회가 멈춘 뒤 ADB 서버가 떠 있는 상태에서 준비 단계를 다시 수행했다. 04:10:37 KST에 직전 원복과 같은 기기·포트·Android 부팅, Magisk 30.7, UID 0과 SELinux Enforcing이 확인되어 900초 티켓이 발급됐다. 준비 중 후보 전송, 재부팅, Download 명령은 각각 0회였다.
+
+## 07:55 KST 케이블 유지 진단 실기
+
+후보 `2cbc0ce4…`를 한 번 전송했다. 180초 동안 같은 커넥터의 후보 USB2 ACM 응답은 0바이트였다. 호스트 커널 기록에서도 그 구간의 USB2 신규 장치, descriptor, 열거 오류, ACM 등록은 각각 0건이었다. 호스트는 후보 질의와 Download 명령을 보내지 않았다. 원본 Android에서 처음 Download 모드로 들어가는 경로는 성공했다.
+
+| KST | 관측 |
+| --- | --- |
+| 07:55:15 | 원본 Android에서 호스트가 요청한 첫 Samsung Download 도착 |
+| 07:55:43 | 후보 전송 완료, 케이블 유지 관측 시작 |
+| 07:58:47 | 후보 관측 종료 후 수동 Download 복구 안내 |
+| 07:59:20 | 같은 커넥터에서 수동 SuperSpeed Download 도착 |
+| 07:59:38–07:59:40 | 원본 Magisk AP 1회 전송 시도. Odin은 100% 및 Close Connection을 출력하고 종료코드 0, stderr 0바이트로 끝났다. |
+| 08:00:17 | 같은 기기와 포트에서 다른 부팅 ID의 Android, UID 0, Magisk 30.7, SELinux Enforcing 확인 |
+
+**원본 전송 확인 기록이 누락되어 실행 가드는 유지된다.** 실행기는 원본 결과를 `odin_device_session_failure_or_unknown`, `replay_permitted=false`로 저장했다. 호스트 로그에는 07:59:40.109에 전송 프로세스 정리가 끝난 뒤 07:59:40.150에 USB가 끊기고 07:59:40.247에 불확실 결과가 기록됐다. 저장된 Odin 출력 자체는 기존 성공 판독기를 통과한다. 실기에서 저장한 예외 정보는 `B0F1Error` 클래스까지다.
+
+호스트 재현에서 전송 후 사라진 USB 노드의 `FileNotFoundError`가 P0 검사에서 `B0F1Error`로 바뀌어 바깥 전송기의 정상적인 ‘노드 없음’ 분기에 도달하지 못했다. 이 경로는 실기 시간 순서와 일치한다. 실기 예외의 세부 원인은 확정할 수 없다. [전송 후 검사](../../workspace/public/src/scripts/revalidation/s20plus_g986n_boot_recovery_canary_b0_f1.py#L4017) · [P0 USB 식별 검사](../../workspace/public/src/scripts/revalidation/s20plus_g986n_p0_pid1_odin_f1.py#L5857)
+
+실행기는 첫 원복 건강 기록을 남긴 뒤 원본 전송 증명 검사에서 멈췄다. 후보 전 기준 로그는 2,097,136바이트 전체에서 해당 기록 0건이었다. 원복 로그 판독은 시작되지 않아 이번 실물의 PID 1, GENI 및 MAX77705 값은 미측정이다. 현재 실행의 후보와 원본 전송 시도는 모두 소비됐으며 가드와 원시 기록을 보존했다. 실기 기록은 `workspace/private/runs/s20plus-g986n-usb-route-receipt-f1/run-1796252050076040770/`, 호스트 대조와 파일별 해시는 `workspace/private/analysis/s20plus-y2q-route-receipt-final-20261203/close-run-1796252050076040770/`에 있다.
