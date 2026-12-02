@@ -466,7 +466,7 @@ Arm SMMUv2 §5.4.2는 대상 번역을 사용하던 트랜잭션이 전역에서
 
 ## 같은 부팅의 USB ACM 재열거 뒤 NOP 결과 재조회
 
-디스크 없는 ARM64 QEMU에서 기존 후보의 NOP 커널과 UFS 모델을 재사용했다. 시험용 PID 1은 첫 응답을 만들 때 원래 요청 nonce와 결과를 RAM에 유지한다. USB가 다시 열거된 뒤에는 읽기 전용 조회에만 답한다. 호스트는 가상 UDC 바인딩을 해제하고 예전 tty가 사라진 뒤 같은 가젯을 다시 바인딩했다. 여섯 실행 모두 PID 1 진입 1회, 같은 가상 포트·일련번호·480 Mb/s, USB 장치 번호 2에서 3으로의 변화를 확인했다. [가상 호스트](../../tests/s20plus_acm_reenumeration/virtual-host.c) · [PID 1 재조회 코드](../../tests/s20plus_acm_reenumeration/cached-status.h)
+디스크 없는 ARM64 QEMU에서 기존 후보의 NOP 커널과 UFS 모델을 재사용했다. 시험용 PID 1은 첫 응답을 만들 때 원래 요청 nonce와 결과를 RAM에 유지한다. USB가 다시 열거된 뒤에는 읽기 전용 조회에만 답한다. 호스트는 가상 UDC 바인딩을 해제하고 예전 tty가 사라진 뒤 같은 가젯을 다시 바인딩했다. 여섯 실행 모두 PID 1 진입 1회, 같은 가상 포트·일련번호·480 Mb/s, USB 장치 번호 2에서 3으로의 변화를 확인했다. [가상 호스트](../../tests/s20plus_acm_reenumeration/virtual-host.c) · [PID 1 재조회 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/cached-status.h)
 
 | RAM에 보관한 결과 | PID 1의 첫 쓰기 전 단절 | 호스트 tty 도착 뒤 폐기 | 재열거 뒤 회수한 응답 |
 | --- | --- | --- | --- |
@@ -479,3 +479,17 @@ Arm SMMUv2 §5.4.2는 대상 번역을 사용하던 트랜잭션이 전역에서
 QEMU UFS 추적에서 **실행당 슬롯 0 도어벨 1회, NOP 1회, QUERY·SCSI 명령 0회**였다. `hold 1`인 두 실행은 커널 종료 표식에 `return=0`이 남았다. 회수한 상태를 기존 원복 실행기의 합성 저널 시험에 넣었을 때도 보류 기록이 생성됐고, 다시 검사해도 Download 안내·팝업·소리·원본 전송 대역의 호출은 모두 0회였다. 기존 원복 회귀시험 9건도 통과했다. [검증기](../../tests/s20plus_acm_reenumeration/run.py) · [원복 실행기 시험](../../tests/test_s20plus_owned_nop_return_h0.py)
 
 첫 시도에서는 PL011을 raw 모드로 바꾼 뒤 재열거 완료 로그의 줄 끝이 CRLF에서 LF로 바뀌어 호스트 검증기가 시간 초과했다. 원시 로그에서 재열거를 확인하고 호스트의 줄 끝 판독을 수정했다. 수정 후 두 단절 시점과 세 상태의 조합을 모두 재현했다. 독립 검토는 원시 USB 프레임·커널 로그·UFS 추적의 6개 조합을 확인했다. 최종 입력·출력의 해시와 원시 기록은 비공개 `workspace/private/analysis/s20plus-ufs-acm-reenum-20261202-final/`에 있다. 이 결과는 H0 시험용 RAM initrd에 적용된다. 기존 보드 AP와 실기 실행기는 그대로이며 기기 명령·승인표는 0회다. HCE 고착 상태에서 DMA를 해제하거나 원본 Magisk로 복구할 근거는 여전히 없다.
+
+## 보드 AP에서 꺼낸 PID 1의 NOP 결과 재조회
+
+SM-G986N/IYC2 보드용으로 RAM 결과 재조회를 포함한 후보 AP `05d8e5f3db16134f18948bcef6eed85374338beb925fd9751770eb520383f698`을 만들었다. 단일 멤버 `boot.img.lz4`를 풀고 Android boot의 initramfs에서 추출한 ARM64 정적 `/init`은 708,560바이트, SHA-256 `d4847adfbe16aa20b2c64a45edbf80d5f08f510db1fe810652f47d26d42f7783`였다. 가상 시험에는 이 initramfs에 호스트 릴레이 한 파일만 추가했다. USB 단절을 일으키는 코드와 동기화용 파일은 보드 AP에 들어가지 않는다. [보드 후보 빌드](../../workspace/public/src/mainline/s20plus_y2q_h0/build_ufs_owned_board_h0.py)
+
+| 가상 USB2 조건 | 패키지 PID 1과 수신기에서 확인한 결과 |
+| --- | --- |
+| 첫 응답 쓰기 직전 USB 단절, 3건 | 가상 호스트가 PID 1의 첫 응답 쓰기 진입에서 UDC를 분리했다. 세 쓰기는 모두 `EIO`와 함께 0바이트로 끝났다. 같은 부팅의 재열거 뒤 새 조회 nonce로 각각 `nop-stopped 1`, `timeout-hce-off 1`, `hold 1`을 회수했다. |
+| 첫 응답 도착 뒤 파서가 읽기 전에 폐기, 3건 | 호스트 tty에서 88·92·81바이트를 각각 폐기하고 분리했다. 같은 포트의 USB 장치 번호가 2에서 3으로 바뀐 뒤 원래 작업 nonce와 새 조회 nonce를 확인하고 각각 같은 세 결과를 회수했다. |
+| 연결 유지, 1건 | 기존 형식의 첫 응답 88바이트를 정상 판독했다. 같은 연결에서 별도 조회로 받은 121바이트 응답도 `nop-stopped 1`이었다. |
+
+7건 모두 실제 QEMU UFS 추적에서 슬롯 0 도어벨과 NOP는 각각 한 번이었고, QUERY·SCSI 명령은 0회였다. 고착 2건에서 커널은 `return=0`이었고 회수한 `hold 1`으로 기존 원복 실행기의 합성 저널을 재검사해도 안내·원본 전송 대역 호출이 없었다. 보드 AP의 원본 복구나 물리적 DMA 정지를 측정한 결과는 없다. 실제 실행기에 재조회 응답을 허용하는 변경도 없다. [가상 ACM 검증기](../../tests/s20plus_acm_reenumeration/run.py)
+
+보드 DT와 커널 설정, UFS 백엔드 소스, 173개 initcall 순서를 이전 후보와 대조했다. 실제 후보 handoff와 보드 Image를 실행한 별도 QEMU 시험에서 6개 DT 입력이 모두 커널의 DT 전개에서 반환했고, 손상 DT와 일치하지 않는 initrd는 각각 거부됐다. ACM·UFS 시험은 별도의 가상 장치용 커널을 사용했다. 독립 검토는 AP에서 추출한 PID 1, 두 단절 방식의 가상 initramfs와 원시 증거 6건을 확인했다. 비공개 입력·출력 해시 및 증거는 `workspace/private/analysis/s20plus-y2q-ufs-owned-board-readback-h0-20261202/`에 보관했다. 기기 명령·승인표 발급은 0회였다. HCE가 고착된 경우 두 UFS 스트림의 신규 DMA 차단과 이전 DMA 완료를 인계 전에 증명하는 문제가 남아 있다.

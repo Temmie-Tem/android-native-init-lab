@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-/* Guest PID 1, H0 only. Query the outcome already held on respond_once's stack. */
+/* RAM PID 1. Query the outcome already held on respond_once's stack. */
 static _Noreturn void cached_status(int fd, const char *op, const char *status,
                                     int status_len, int64_t deadline)
 {

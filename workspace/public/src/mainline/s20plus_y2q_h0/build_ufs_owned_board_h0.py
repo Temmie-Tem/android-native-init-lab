@@ -26,16 +26,35 @@ def install_board(src):
     path.write_text(s[:start] + 'n = sysfs_emit(buf, "%s %u\\n", y2q_report.state, y2q_report.issued);\n\t' + s[end:])
 
 
-def build(step):
+def add_cached_status(out):
+    link.add_userspace(out)
+    header = out/"nonce-acm.h"
+    source = link.base.sub(header.read_text(), "static void respond_once",
+                           (link.SRC/"cached-status.h").read_text() + "\nstatic void respond_once")
+    source = link.base.sub(source, 'park("REPLY_FAILED", errno);', 'break;')
+    source = link.base.sub(source, 'park(sent == (size_t)len ? "REPLY_COMPLETE" : "REPLY_TIMEOUT", 0);',
+                           'dprintf(2, "Y2Q_FIRST_WRITE %zu/%d\\n", sent, len);\n'
+                           '    cached_status(fd, challenge, status, (int)n, deadline);')
+    header.write_text(source)
+
+
+def build(step, cached_status=False):
+    profile = "ufs-owned-board-readback-h0" if cached_status else "ufs-owned-board-h0"
     recipe = link.base.local_adapter(
         Path(link.__file__), "12849440b40b7354eb3b16e661f9c52a818d079f41a3cb2dae35d076fcbecb40",
         [('    ksys = src/', '    install_board(src)\n    ksys = src/'),
-         ('profile="ufs-link-h0"', 'profile="ufs-owned-board-h0"')], {"install_board": install_board})
+         ('profile="ufs-link-h0"', f'profile="{profile}"')], {"install_board": install_board})
     recipe.EXP, recipe.OUT = EXP, OUT
+    if cached_status:
+        recipe.EXP = EXP.with_name("s20plus-y2q-ufs-owned-board-readback-h0-20261202")
+        recipe.OUT = recipe.EXP/"candidate"
+        recipe.add_userspace = add_cached_status
     recipe.build(step)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("step", choices=("kernel", "package"))
-    build(parser.parse_args().step)
+    parser.add_argument("--cached-status", action="store_true")
+    args = parser.parse_args()
+    build(args.step, args.cached_status)

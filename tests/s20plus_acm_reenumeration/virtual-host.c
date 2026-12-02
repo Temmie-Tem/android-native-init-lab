@@ -6,7 +6,11 @@
 #undef main
 #undef relay
 #include <sys/ioctl.h>
+#if PACKAGED_PID1 && CUT_BEFORE_WRITE
+#include "first-write-stop.h"
+#else
 #include "loss-fixture.h"
+#endif
 
 #define TTY "/dev/ttyACM0"
 #define SYS_TTY "/sys/class/tty/ttyACM0"
@@ -44,7 +48,11 @@ static void bind_udc(const char *value)
 static int lose_response(int fd)
 {
 #if CUT_BEFORE_WRITE
+#if PACKAGED_PID1
+    first_reply_start();
+#else
     await_flag("/dev/nop-cached");
+#endif
     int pending = -1;
     if (ioctl(fd, FIONREAD, &pending) < 0 || pending)
         fail("old-ACM-not-empty");
@@ -71,8 +79,12 @@ static int lose_response(int fd)
         fail("old-generation-still-present");
     dprintf(2, "H0_TTY_REMOVED\n");
 #if CUT_BEFORE_WRITE
+#if PACKAGED_PID1
+    first_reply_end();
+#else
     flag("/dev/old-tty-removed");
     await_flag("/dev/first-write-finished");
+#endif
 #endif
     bind_udc("a600000.usb");
     return attach();
@@ -103,6 +115,10 @@ static void reconnect_relay(void)
         if (pair[1].revents & POLLIN) {
             char data[192];
             ssize_t n = read(console, data, sizeof(data));
+#if PACKAGED_PID1 && CUT_BEFORE_WRITE
+            if (n > 0 && first && data[n-1] == '\n')
+                start_observer();
+#endif
             if (n <= 0 || write(fd, data, n) != n)
                 fail("write");
             dprintf(2, "H0_USB_TX %zd\n", n);

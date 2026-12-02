@@ -2,19 +2,21 @@
 import argparse
 import gzip
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import secrets
 import subprocess
 import sys
+import tarfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT/'workspace/public/src/mainline/s20plus_y2q_h0'), str(ROOT/'tests')]
 import verify_acm_nonce_h0 as usb
 import verify_ufs_nop_owned_h0 as owned
-from ufs_owned_board_wire import request
+from ufs_owned_board_wire import request, response
 from test_s20plus_owned_nop_return_h0 import ReturnPath
 
 BASE = ROOT/'workspace/private/analysis/s20plus-y2q-ufs-owned-board-h0-20261202-r2'
@@ -33,7 +35,7 @@ def initramfs(out, early_cut):
     src = BASE/'candidate'
     # Use only separate H0 binaries. The original init, boot and AP stay immutable.
     header = (src/'nonce-acm.h').read_text()
-    query_code = (HERE/'cached-status.h').read_text()
+    query_code = (Path(owned.__file__).parent/'ufs-link/cached-status.h').read_text()
     header = replace_one(header, 'static void respond_once', query_code + '\nstatic void respond_once')
     header = replace_one(header, 'park("REPLY_FAILED", errno);', 'break;')
     validated = 'park("LINK_FRAME_INVALID", 0);'
@@ -65,6 +67,40 @@ def initramfs(out, early_cut):
     return 'y2q-' + build
 
 
+def packaged_initramfs(out, board, early_cut, connected=False):
+    candidate = board/'candidate'
+    pair = json.loads((board/'packaged/pair.json').read_bytes())
+    assert pair['target'] == 'SM-G986N/y2q/G986NKSS8IYC2'
+    package = (board/'packaged/AP.tar.md5').read_bytes()
+    assert hashlib.sha256(package).hexdigest() == pair['archives']['candidate']['ap']['sha256']
+    with tarfile.open(fileobj=io.BytesIO(package)) as ap:
+        member, = ap.getmembers()
+        assert member.isfile() and member.name == 'boot.img.lz4'
+        boot = subprocess.check_output(['lz4','-dc'], input=ap.extractfile(member).read())
+    _, handoff, rd, _ = usb.split_boot(boot)
+    assert handoff == (candidate/'handoff/handoff.bin').read_bytes()
+    assert rd == (candidate/'initrd.gz').read_bytes()
+    archive = gzip.decompress(rd)
+    entries = subprocess.check_output(['cpio','-it','--quiet'],input=archive).splitlines()
+    assert sorted(entries) == [b'config', b'dev', b'dev/console', b'init', b'sys']
+    pid1 = subprocess.check_output(['cpio','-i','--to-stdout','--quiet','init'],input=archive)
+    assert pid1 == (candidate/'ramfs/init').read_bytes()
+    assert all(marker not in pid1 for marker in (b'/dev/nop-cached', b'/dev/old-tty-removed',
+                                                 b'/dev/first-write-finished', b'H0_'))
+    host = out/'lab-start'
+    relay = usb.SOURCE/'acm-nonce-vm-host.c' if connected else HERE/'virtual-host.c'
+    subprocess.run(['aarch64-linux-gnu-gcc','-static','-Os','-Wall','-Wextra','-Werror',
+                    '-DPACKAGED_PID1=1',f'-DCUT_BEFORE_WRITE={int(early_cut)}',
+                    '-o',host,relay],check=True)
+    assert b'ARM aarch64' in subprocess.check_output(['file',host])
+    manifest = out/'relay.list'
+    manifest.write_text(f'file /lab-start {host} 0755 0 0\n')
+    overlay = subprocess.check_output([candidate/'kernel-build/usr/gen_init_cpio','-t','0',manifest])
+    (out/'test-initrd.gz').write_bytes(rd + gzip.compress(overlay,mtime=0))
+    (out/'extracted-pid1.sha256').write_text(hashlib.sha256(pid1).hexdigest()+'\n')
+    return 'y2q-' + pair['nonce']
+
+
 def decode(frame, build, operation, challenge):
     if (not all(re.fullmatch(rb'[0-9a-f]{32}', v) for v in (build, operation, challenge))
             or operation == challenge):
@@ -92,7 +128,7 @@ def assert_hold(outcome):
         fixture.doCleanups()
 
 
-def exchange(cap, case, serial, out, early_cut):
+def exchange(cap, case, serial, out, early_cut, packaged):
     build = serial[4:].encode()
     cap.wait(lambda: usb.acm(bytes(cap.rx), serial, serial[4:]) is not None, 30)
     op, action = request(serial)
@@ -134,11 +170,14 @@ def exchange(cap, case, serial, out, early_cut):
             continue
         raise AssertionError('invalid query receipt accepted')
     expected_first = len(b' '.join((b'\nY2Q7 R', build, op, outcome))+b'\n')
+    writes = rb'^Y2Q_FIRST_WRITE' if packaged else rb'^H0_FIRST_WRITE'
+    if early_cut and packaged:
+        assert b'H0_FIRST_WRITE_EIO' in cap.log
     if early_cut:
-        assert re.findall(rb'^H0_FIRST_WRITE (\d+)/(\d+)',cap.log,re.M) == [(b'0', str(expected_first).encode())]
+        assert re.findall(writes + rb' (\d+)/(\d+)',cap.log,re.M) == [(b'0', str(expected_first).encode())]
         assert b'H0_EMPTY_BEFORE_CUT' in cap.log and b'H0_DISCARDED' not in cap.log
     else:
-        assert re.findall(rb'^H0_FIRST_WRITE (\d+)/(\d+)',cap.log,re.M) == [(str(expected_first).encode(),)*2]
+        assert re.findall(writes + rb' (\d+)/(\d+)',cap.log,re.M) == [(str(expected_first).encode(),)*2]
         assert re.findall(rb'^H0_DISCARDED (\d+)',cap.log,re.M) == [str(expected_first).encode()]
     assert cap.log.count(b'pid=1 stage=INIT_ENTERED') == 1 and b'Y2Q7 R ' not in cap.rx
     (out/'requests.bin').write_bytes(action + wrong + query)
@@ -150,7 +189,31 @@ def exchange(cap, case, serial, out, early_cut):
                 query_bytes=len(frame), hold_gate_checked=case == 'hce-stuck')
 
 
-def run(case, out, serial, early_cut):
+def connected_exchange(cap, serial, out):
+    cap.wait(lambda: usb.acm(bytes(cap.rx), serial, serial[4:]) is not None, 30)
+    op, action = request(serial)
+    cap.send(action)
+    cap.wait(lambda: re.search(rb'\nY2Q7 R [^\n]+\n', cap.rx) is not None, 8)
+    frame, = re.findall(rb'\nY2Q7 R [^\n]+\n', cap.rx)
+    assert response(frame, serial, op) == dict(state='nop-stopped', issued=1)
+    build = serial[4:].encode()
+    challenge = secrets.token_hex(16).encode()
+    query = b' '.join((b'Y2Q7 Q', build, op, challenge)) + b'\n'
+    cap.send(query)
+    cap.wait(lambda: re.search(rb'\nY2Q7 S [^\n]+\n', cap.rx) is not None
+             and b'stage=QUERY_COMPLETE' in cap.log, 8)
+    cached, = re.findall(rb'\nY2Q7 S [^\n]+\n', cap.rx)
+    assert decode(cached, build, op, challenge) == b'nop-stopped 1'
+    assert cap.log.count(b'pid=1 stage=INIT_ENTERED') == 1
+    assert cap.log.count(b'usb 1-1: new high-speed USB device') == 1
+    assert b'USB disconnect' not in cap.log
+    (out/'requests.bin').write_bytes(action+query)
+    (out/'first-response.bin').write_bytes(frame)
+    (out/'receipt.bin').write_bytes(cached)
+    return dict(state='nop-stopped 1', first_response_bytes=len(frame), query_bytes=len(cached))
+
+
+def run(case, out, serial, early_cut, packaged=False, connected=False):
     out.mkdir()
     trace = out/'ufs.log'
     image = BASE/'usb-model-kernel/arch/arm64/boot/Image'
@@ -165,7 +228,10 @@ def run(case, out, serial, early_cut):
                                                    stderr=err, env=usb.vm.ENV) as guest:
         cap = usb.Capture(guest)
         try:
-            result = exchange(cap, case, serial, out, early_cut)
+            if connected:
+                result = connected_exchange(cap, serial, out)
+            else:
+                result = exchange(cap, case, serial, out, early_cut, packaged)
         finally:
             guest.terminate()
             guest.wait(timeout=5)
@@ -185,6 +251,7 @@ def run(case, out, serial, early_cut):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('out', type=Path, help='fresh private evidence directory')
+    p.add_argument('--board-package', type=Path, help='verify an H0 board AP with the virtual relay only')
     args = p.parse_args()
     dest = args.out.resolve()
     if not dest.is_relative_to(ROOT/'workspace/private/analysis'):
@@ -193,6 +260,14 @@ if __name__ == '__main__':
     for phase, early_cut in [('before-write', True), ('after-delivery', False)]:
         suite = dest/phase
         suite.mkdir()
-        serial = initramfs(suite, early_cut)
+        if args.board_package:
+            serial = packaged_initramfs(suite, args.board_package.resolve(), early_cut)
+        else:
+            serial = initramfs(suite, early_cut)
         for case in CASES:
-            run(case, suite/case, serial, early_cut)
+            run(case, suite/case, serial, early_cut, bool(args.board_package))
+    if args.board_package:
+        suite = dest/'connected'
+        suite.mkdir()
+        serial = packaged_initramfs(suite, args.board_package.resolve(), False, connected=True)
+        run('nop-stop', suite/'nop-stop', serial, False, packaged=True, connected=True)
