@@ -166,7 +166,7 @@ BASE_V1_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_b
 SMP_TOPIC = 'kernel-smp-v1'
 SMP_SCHEMA = 's22plus-mainline-kernel-smp-v1'
 SMP_POLICY = 'docs/operations/S22PLUS_MAINLINE_SMP_V1.md'
-SMP_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_smp_v1_review.json'
+SMP_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_smp_v2_review.json'
 GOAL_TOPICS = ('installed-pid1', *NETWORK_TOPICS, BASE_V1_TOPIC, SMP_TOPIC)
 
 
