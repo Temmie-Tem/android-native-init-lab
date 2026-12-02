@@ -1,0 +1,33 @@
+{
+  "artifacts": {
+    "CANDIDATE": "2cbc0ce4df32dccd78e305e3e4925a5f38611527dbabfaf3493f9ef0fc7617aa",
+    "RAW": "872c631ece22b3efca9d190af154d5985d5de1c41707973a8ac2ec2f08bec27a",
+    "BUILD_SHA": "09ff64f06c928de105795e1140c3e191feaa746724f15a083aad7463d221bf1d",
+    "QUAL_SHA": "2b3e31fa9e146a05d810ee80757b7157ba6df144a0b8153991abd239afb645c2",
+    "H0_SHA": "6ff71e091fb5dd4546c8192ea085697d00b8ae1fecdf385a868f615425dce380",
+    "PAIR_SHA": "e61118ea99d7c1c049d28c68f91efae30ea9b5a202b08ede382947e355cd141c",
+    "STAGE_SHA": "ac24d69bb8ead187cd4f5af061a6eb163a1de4ab97d7ad9aa17e88deedabcc4f",
+    "HEADER_SHA": "237ba62a881268ca768bc8c1d6c0d97ca579cd482d03cc52894af4bd830bd1e0",
+    "INIT_ELF_SHA": "89bcd368bd2e14048de9147e0d996cc86d7b56b1a606921f6a85dc2741e48077",
+    "BOARD_SHA": "5237751d0b422ac5ba93819aecabf106206ef36db13f08a9ca45821b30b81ced",
+    "INITRD_SHA": "e2376bde4e2dafb1c1eb334f48abfb089839b268ad932c8aff770bcdb9a38e31",
+    "KEY_SHA": "44fd32e0839bf8d1874c44013818a4b780473a13503cff0ec59ab70b6c3ad99e",
+    "READER_TEST_SHA": "22367f23fc06dfada26b0cd11f167c29cf50419df2e8204b832fbef3ac19f1de"
+  },
+  "previous": {
+    "terminal.json": "ed75e8d468c2e8511ab2758f01432e74111b4d4ae37373823d58ed1716453e25",
+    "candidate-result.json": "3bc32d5e16b404bbba3a4e5c10532698961e05b494757a02ad781f2876569dd1",
+    "rollback-result.json": "1032bf4f3cd62489a02ebf16d2b361002fddc14ce07622370f5d95f3f5b7a72f",
+    "final-health.json": "47dc64f795650eac09d647c02ceebd473bcfc9dcd986ba585a5ca12c57f1ff3d"
+  },
+  "source": {
+    "kernel.inc": "00d524ae5b84e9dc0dc32073a24e4025e79a5458caa4cbc89920669f3a201a98",
+    "receipt.h": "6d2921b10ca0e298a3641929406ff8533a366647aedb65ad3958461265bc3922",
+    "userspace.h": "fbce8c89300cde941b3f1c1f0f2a74c45526a2370515cf1bc4d9ae8014773d49",
+    "instrument.patch": "32fab5ae675be26c7fa848d9c1749f71baa3bc967dc1bf91c86a600094157e9a",
+    "reader.py": "6d4393e49571a48b9b86c7309dbfb6e513c3261aa370dc916b3ccd6f68a0fcce",
+    "scan.awk": "2f7b668ffbb0967464e4804e3d6f37ba99f6c884d5c7c5b1adb6a40424918985",
+    "verify.py": "2f83148d43de2321d9abdd79e655d4eaeff3958e0620c630d5fb0416bc4cf2c0"
+  },
+  "scope_sha256": "89bc817b9df34cbad020bd79e7d4d7b6ee50b36f206e8329b4d0b7fdecc31b9b"
+}

@@ -43,3 +43,21 @@ S20+ 후보는 USB 가젯을 먼저 바인딩한다. 케이블에 VBUS가 있고
 다음 후보에서 구분해야 할 첫 지점은 PID 1이 USB 경로 선택에 도달했는지, 거기서 GENI 어댑터와 스위치를 실제로 읽었는지다. 기존 후보의 상세 상태는 USB 질의 응답으로만 나가므로 이번과 같은 무열거에서 비어 있다. 같은 케이블을 유지한 채 이 구간을 판별하려면 USB와 독립적인 관측이 필요하다. 앞선 S22+의 성공과 이번 가상 기기의 성공은 이 누락을 채우지 않는다.
 
 비공개 실행 기록은 `workspace/private/runs/s20plus-g986n-usb-download-f1/run-1796233728284110570/`과 대응 티켓에 있다. 원시 VM 기록, 양쪽 AP 검증, 호스트 커널 저널과 마감 영수증은 `workspace/private/analysis/s20plus-y2q-usb-download-20261203/`에 있다. 이 실행에서 다른 목표 기기에 보낸 명령은 0회다.
+
+## USB가 열거되지 않을 때의 경로 진단 후보
+
+새 후보 AP `2cbc0ce4df32dccd78e305e3e4925a5f38611527dbabfaf3493f9ef0fc7617aa`는 케이블을 유지한 채 같은 스위치 전환과 호스트 Download 절차를 시험한다. 후보의 PID 1이 UDC를 기다리기 전부터 기존 Samsung 예약 RAM에 단계와 관측값을 기록한다. GENI 어댑터를 열었는지, 지원하는 칩을 확인했는지, CONTROL1을 읽었는지와 그 바이트, mailbox 쓰기가 어디까지 반환했는지, 독립 재판독값을 구분한다. 원본 Magisk로 돌아온 첫 Android가 기존 `/proc/last_kmsg`를 기기에서 판독해 인증된 결과를 최대 256바이트로 보낸다. 후보 USB가 한 번도 열거되지 않아도 이 판독을 할 수 있다. [후보 빌드](../../workspace/public/src/mainline/s20plus_y2q_h0/usb-route-receipt/build.py) · [원복 판독기](../../workspace/public/src/mainline/s20plus_y2q_h0/usb-route-receipt/reader.py)
+
+| ARM64 가상 기기에서 만든 조건 | 원복 형식으로 회수한 결과 |
+| --- | --- |
+| 배포용 커널과 PID 1, UDC 없음 | PID 1 진입과 UDC 대기 |
+| UDC는 있고 GENI 어댑터가 없음 | 경로 선택 진입, 어댑터 없음 |
+| 케이블 고정, OPEN | 전환 전 `0x3f`, 쓰기 opcode 응답 바이트 `0x09`, 별도 CONTROL1 재판독 `0x09` |
+| opcode 적재가 기한을 넘김 | 전환 전 `0x3f`, opcode 적재 응답, 확정 신호 0회, 재판독값 없음 |
+| 예약 RAM의 기록 조건 불충족 | 완전한 2,097,136바이트 스냅샷에서 `no_record` |
+
+각 결과는 한 슬롯에서 검증된 한 시점의 값이다. 직전 단계만 남으면 이후 전환 여부는 미상이다. 실물에서 중간 리셋 또는 원복 과정이 창 전체를 지우면 원인도 미상으로 남는다. 다운로드 자동 진입은 별도로 같은 USB2 세대의 인증 응답과 명령, 물리 조작 전의 새 Samsung Download, 원본 전송과 새 루트 건강이 필요하다.
+
+단일 boot 멤버를 확인하고, 6개 보드 인계와 2개 거부 입력, 7개 USB·PMIC 프로토콜 경우, 구성된 원복 실행기의 8개 분기를 검사했다. 후보와 실행 범위를 독립 검토하고 개정 84에 채택했다. 실제 저장소의 실행기가 USB를 숨긴 환경에서 활성 검증을 통과했다. 비공개 빌드와 결과는 `workspace/private/analysis/s20plus-y2q-route-receipt-final-20261203/`에 있다. [입회 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_usb_route_receipt_f1.py) · [실기 범위](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-attended-usb-route-diagnostic-successor)
+
+티켓 준비에서 호스트 재부팅 후의 옛 커넥터 식별값이 거부됐다. 보존한 커넥터 기록과 비교해 물리 경로, USB2·SuperSpeed 포트와 양쪽 허브 버전이 같고 Type-C 커넥터 inode만 달라진 점을 확인했다. 앞선 실기의 정확한 SuperSpeed Download 도착과 원본 복구를 다시 대조하고, 현재 호스트 세대의 정확한 값에 묶은 실행기를 별도 독립 검토·활성화했다. ADB 인벤토리 첫 조회가 멈춘 뒤 ADB 서버가 떠 있는 상태에서 준비 단계를 다시 수행했다. 04:10:37 KST에 직전 원복과 같은 기기·포트·Android 부팅, Magisk 30.7, UID 0과 SELinux Enforcing이 확인되어 900초 티켓이 발급됐다. 준비 중 후보 전송, 재부팅, Download 명령은 각각 0회였다.

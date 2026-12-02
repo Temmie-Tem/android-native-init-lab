@@ -1,0 +1,160 @@
+--- a/init.c
++++ b/init.c
+@@ -117,6 +117,7 @@
+     }
+     dprintf(STDERR_FILENO, WITNESS " stage=INIT_ENTERED\n");
+     mount_runtime();
++    publish(UDC_WAIT);
+     for (unsigned int attempt = 0; attempt < 90; ++attempt) {
+         if (access("/sys/class/udc/" UDC, F_OK) == 0) {
+             create_gadget();
+--- a/route.h
++++ b/route.h
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ /* IYC2 max77705: one CONTROL1_W on the connector's dedicated GENI I2C bus. */
++#include "userspace.h"
+ #include <linux/i2c.h>
+ #include <linux/i2c-dev.h>
+ #include <sys/ioctl.h>
+@@ -67,16 +68,21 @@
+     unsigned char pending;
+     if (!read_regs(fd, Y2Q_USBC, 2, &pending, 1) || (pending & ~0x80)) return 0;
+     if (write_usb && !may_switch(fd,expected,deadline)) return 0;
++    if (write_usb) sample.tx = STAGE_ATTEMPT;
+     if (!transfer(fd, &msg, 1)) return 0;
++    if (write_usb) sample.tx = STAGED;
+     msg.buf = trigger;
+     msg.len = sizeof(trigger);
+     if (write_usb && !may_switch(fd,expected,deadline)) return 0;
++    if (write_usb) sample.tx = TRIGGER_ATTEMPT;
+     if (!transfer(fd, &msg, 1)) return 0;
++    if (write_usb) sample.tx = TRIGGERED;
+     for (int attempt=0; attempt<100; attempt++) {
+         unsigned char irq, reply[2];
+         if (!read_regs(fd, Y2Q_USBC, 2, &irq, 1) || (irq & ~0x80)) return 0;
+         if (irq & 0x80) {
+             if (!read_regs(fd, Y2Q_USBC, 0x51, reply, 2) || reply[0] != opcode) return 0;
++            if (write_usb) { sample.tx = REPLIED; sample.reply = reply[1]; }
+             *value = reply[1];
+             return 1;
+         }
+@@ -88,34 +94,47 @@
+ static const char *try_usb_route(int fd)
+ {
+     unsigned char id[2], prior[2], now[2], value, cc;
+-    if (!read_regs(fd, Y2Q_PMIC, 0, id, 2)) return "no-id";
++    if (!read_regs(fd, Y2Q_PMIC, 0, id, 2)) return finish_route(NO_ID, "no-id");
+     if (!((id[0] == 0x15 && (id[1]&7) == 2) ||
+-          (id[0] == 5 && ((id[1]&7) == 3 || (id[1]&7) == 4)))) return "unknown-id";
+-    if (!udc_is("not attached\n") || !sink(fd,prior)) return "skip";
+-    if (!read_regs(fd,Y2Q_USBC,3,&cc,1)) return "no-cc";
++          (id[0] == 5 && ((id[1]&7) == 3 || (id[1]&7) == 4)))) return finish_route(UNKNOWN_ID, "unknown-id");
++    publish(CHIP);
++    if (!udc_is("not attached\n") || !sink(fd,prior)) return finish_route(SKIP, "skip");
++    if (!read_regs(fd,Y2Q_USBC,3,&cc,1)) return finish_route(NO_CC, "no-cc");
+     for (int i=0;i<15;i++) {
+         usleep(200000);
+         if (!udc_is("not attached\n") || !sink(fd,now) || memcmp(now,prior,2) ||
+-            !read_regs(fd,Y2Q_USBC,3,&cc,1) || cc) return "changed";
++            !read_regs(fd,Y2Q_USBC,3,&cc,1) || cc) return finish_route(CHANGED, "changed");
+     }
+-    if (!command(fd,0,&value,NULL,0)) return "no-mailbox";
+-    if (value != 0x3f) return value == 9 ? "already-usb" : "not-open";
++    if (!command(fd,0,&value,NULL,0)) return finish_route(NO_MAILBOX, "no-mailbox");
+     long long sampled = clock_ms();
++    sample.have_before = 1;
++    sample.before = value;
++    publish(BEFORE);
++    if (value != 0x3f)
++        return value == 9 ? finish_route(ALREADY_USB,"already-usb") : finish_route(NOT_OPEN,"not-open");
+     if (!udc_is("not attached\n") || !sink(fd,now) || memcmp(now,prior,2) ||
+         !read_regs(fd,Y2Q_USBC,3,&cc,1) || cc || !udc_is("not attached\n") ||
+-        clock_ms()-sampled >= 50) return "changed";
+-    if (!command(fd,1,&value,prior,sampled+50)) return "write-uncertain";
++        clock_ms()-sampled >= 50) return finish_route(CHANGED, "changed");
++    if (!command(fd,1,&value,prior,sampled+50)) return finish_route(WRITE_UNCERTAIN, "write-uncertain");
++    publish(WRITE_REPLY);
+     usleep(1000000);
+-    return command(fd,0,&value,NULL,0) && value == 9 ? "usb-readback" : "readback-unproved";
++    if (command(fd,0,&value,NULL,0)) {
++        sample.have_after = 1;
++        sample.after = value;
++        if (value == 9) return finish_route(VERIFIED,"usb-readback");
++    }
++    return finish_route(UNPROVED,"readback-unproved");
+ }
+ 
+ static const char *route_once(void)
+ {
+     char resolved[PATH_MAX];
++    publish(ROUTE);
+     if (!realpath("/sys/class/i2c-dev/i2c-0/device/of_node",resolved) ||
+-        strcmp(resolved,Y2Q_ADAPTER)) return "no-adapter";
++        strcmp(resolved,Y2Q_ADAPTER)) return finish_route(NO_ADAPTER, "no-adapter");
+     int fd = open("/dev/i2c-0", O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+-    if (fd < 0) return "no-adapter";
++    if (fd < 0) return finish_route(NO_ADAPTER, "no-adapter");
++    publish(ADAPTER);
+     const char *outcome = try_usb_route(fd);
+     close(fd);
+     return outcome;
+--- a/linux-6.18/init/y2q-progress.c
++++ b/linux-6.18/init/y2q-progress.c
+@@ -159,6 +159,8 @@
+ 
+ /* Mark under core locks using RAM only. The two sole publishing contexts
+  * use disjoint alternating slots at sleepable checkpoints. */
++#include "y2q-route.inc"
++
+ static int lane(void)
+ {
+ 	struct work_struct *work = READ_ONCE(first_work);
+@@ -268,8 +270,8 @@
+ 	int i = global_thread_one() ? 0 : 1;
+ 	struct work_struct *work = READ_ONCE(first_work);
+ 
+-	if (!smp_load_acquire(&recording) || in_interrupt() ||
+-	    (i && (!work || current_work() != work)) || sequence[i] >= 32)
++	if ((!i && receipt_pid1) || !smp_load_acquire(&recording) || in_interrupt() ||
++	    (i && (!work || current_work() != work)) || sequence[i] >= (i ? 32 : 24))
+ 		return;
+ 	frame[0] = i ? 0x32574c54 : 0x32504c54;
+ 	frame[1] = ++sequence[i];
+@@ -379,6 +381,7 @@
+ 	if (path_equal(&exe->f_path, &init_path)) {
+ 		armed = false;
+ 		y2q_progress(315);
++		route_pid1_enter();
+ 		path_put(&init_path);
+ 	}
+ 	fput(exe);
+--- a/linux-6.18/include/linux/y2q-progress.h
++++ b/linux-6.18/include/linux/y2q-progress.h
+@@ -5,6 +5,7 @@
+ void y2q_basic_anchor(void);
+ void y2q_trial_exec(void);
+ void y2q_trial_getpid(void);
++ssize_t y2q_record_route(const char *, size_t);
+ 
+ struct device;
+ struct fwnode_handle;
+--- a/linux-6.18/kernel/ksysfs.c
++++ b/linux-6.18/kernel/ksysfs.c
+@@ -251,9 +251,16 @@
+ 	return sysfs_emit(buf, "%03x\n", y2q_live_status());
+ }
+ KERNEL_ATTR_RO(y2q_live);
++static ssize_t y2q_route_receipt_store(struct kobject *kobj, struct kobj_attribute *attr,
++                                       const char *buf, size_t count)
++{
++	return y2q_record_route(buf, count);
++}
++static struct kobj_attribute route_attr = __ATTR_WO(y2q_route_receipt);
+ 
+ static struct attribute * kernel_attrs[] = {
+ 	&y2q_live_attr.attr,
++	&route_attr.attr,
+ 	&fscaps_attr.attr,
+ 	&uevent_seqnum_attr.attr,
+ 	&cpu_byteorder_attr.attr,
