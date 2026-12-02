@@ -5655,3 +5655,28 @@ interpretation, along with sanitized binding, counts and the parsed numeric
 fields. No sysfs stores, live descriptor queries, device files, block access,
 USB role changes, reboot or replug. Original-Android readings establish
 facts only for that boot. The UFS F1 admission and recovery stay separate.
+
+## S20+ attended PM8150 key configuration observation
+
+For SM-G986N/y2q/y2qksx/G986NKSS8IYC2, the separately reviewed
+`s20plus_g986n_pon_preflight_f1.py` may prepare a single 900-second attended
+ticket for boot-only AP `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`
+and original Magisk AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+It inherits the previous automatic-first connector admission, conditional one
+phone-end replug with popup, sound and chat relay, SuperSpeed physical Download
+return, single original transfer, root health, bounded retained-log scan and
+no replay. Calibrate against the local GET run's validated original return.
+Require a fresh match to its original Android boot at preparation and the
+ordinary effect-time checks. A changed boot stops this owner.
+
+The sole application request is Y2QP L with a fresh nonce after matching
+readiness on the bound USB2 generation. Accept one complete Y2QP R from that
+generation for the matching build and nonce. A stable 12-byte key configuration
+and five Gen2 reason bytes are telemetry; read failure, missing or ambiguous
+evidence still returns by the same physical Download and original route.
+The PM8150 read bounds and exclusions of common boundary 3 apply. The read
+is never retried. This session authorizes no extra cold-key rehearsal or
+boot of the candidate, no PMIC changes and no storage experiment. Activation
+requires independent PASS_GO for the exact preparation, runner and hardware
+scope, plus the target's private activation identity. A grant is consumed
+only by the existing attended owner and never by this policy text.

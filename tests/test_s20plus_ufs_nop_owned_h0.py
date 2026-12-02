@@ -42,6 +42,26 @@ class OwnedOnly(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             faults(Path(tmp), "cc")
 
+    def test_checked_reset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            inc = Path(tmp)
+            for name in ("linux/of_address.h","linux/regmap.h","linux/reset.h",
+                         "dt-bindings/clock/qcom,gcc-sm8250.h","linux/dma-mapping.h","linux/unaligned.h"):
+                header = inc/name
+                header.parent.mkdir(parents=True,exist_ok=True)
+                header.touch()
+            flags=["cc","-std=gnu11","-O2","-Wall","-Wextra","-Werror","-Wno-unused-function",
+                   "-I",inc,"-I",SRC/"ufs-link","-DY2Q_CHECKED_RESET"]
+            binary=inc/"reset"
+            subprocess.run([*flags,Path(__file__).with_name("s20plus_ufs_checked_reset.c"),"-o",binary],check=True)
+            for state in ("not-stuck","wrong-line","wrong-gcc","no-reset","already-set","read-fail",
+                          "domain-lost","version-lost","run-lost","foreign","stuck","write-lost",
+                          "assert-error","unreadable"):
+                subprocess.run([binary,state],check=True,stdout=subprocess.DEVNULL)
+            subprocess.run([*flags,Path(__file__).with_name("s20plus_ufs_nop_owned_faults.c"),"-o",binary],check=True)
+            for case, expected in CASES.items():
+                subprocess.run([binary,case,*map(str,expected)],check=True,stdout=subprocess.DEVNULL)
+
     def test_wire(self):
         serial = "y2q-" + "a"*32
         nonce, req = owned.request(serial)

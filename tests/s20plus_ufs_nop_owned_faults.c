@@ -128,6 +128,9 @@ int main(int argc, char **argv)
 
 	assert(!owned_recovery_ready(&t));
 	y2q_owned_once(&t, &r);
+#ifdef Y2Q_CHECKED_RESET
+	assert(t.stuck_hce == (is("stuck") || is("stuck-sendback")));
+#endif
 	assert(!strcmp(r.state,argv[2]) && issued == r.issued && issued == (unsigned)atoi(argv[3]));
 	assert(count == (unsigned)atoi(argv[4]) && owned_recovery_ready(&t) == (bool)atoi(argv[5]));
 	const u32 allowed[] = {RUN, LO, HI, RUN, DB, RUN, HCE};

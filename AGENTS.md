@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`4c12364751df61009c7e4d938eb0fe31de2a4e27aa332afdbd5e116c912d7a67`.
+`0307c301adbcfcefa824d9758a616cf752769e35aaee8c3b963716223872fafd`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -68,6 +68,8 @@ Read an exception's complete conditions before considering it applicable.
    can specialize these bans.
    The fixed S22+ native and Android storage censuses may read their declared
    GPT metadata only; they grant no partition-table mutation or formatting.
+   The exact S20+ PM8150 observation permits only its fixed read-only key
+   and reset-reason snapshot under the incorporated details.
    The exact S20+ UFS local attribute trial permits only its fixed host
    power/clock setup and up to seven ordered local DME_GET commands with
    the qualified mailbox and completion handling after same-build attended

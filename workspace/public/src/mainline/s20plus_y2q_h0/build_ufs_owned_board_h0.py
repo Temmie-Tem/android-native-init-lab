@@ -8,11 +8,14 @@ EXP = link.EXP.with_name("s20plus-y2q-ufs-owned-board-h0-20261202-r2")
 OUT = EXP / "candidate"
 
 
-def install_board(src):
+def install_board(src, checked_reset=False):
     k = src / "kernel"
     definitions, marker, _ = (link.SRC/"nop.h").read_text().partition("static bool y2q_nop_owner(")
     if not marker:
         raise ValueError("missing prior slot layout")
+    if checked_reset:
+        definitions = "#define Y2Q_CHECKED_RESET 1\n" + definitions
+        (k/"y2q-checked-reset.h").write_bytes((link.SRC/"checked-reset.h").read_bytes())
     (k/"y2q-link.h").write_text(definitions + (link.SRC/"nop-list.h").read_text() +
                                 (link.SRC/"nop-owned.h").read_text())
     path = k/"y2q-ufs.h"
@@ -38,15 +41,18 @@ def add_cached_status(out):
     header.write_text(source)
 
 
-def build(step, cached_status=False):
+def build(step, cached_status=False, checked_reset=False):
     profile = "ufs-owned-board-readback-h0" if cached_status else "ufs-owned-board-h0"
+    if checked_reset:
+        profile = "ufs-owned-checked-reset-h0"
     recipe = link.base.local_adapter(
         Path(link.__file__), "12849440b40b7354eb3b16e661f9c52a818d079f41a3cb2dae35d076fcbecb40",
         [('    ksys = src/', '    install_board(src)\n    ksys = src/'),
-         ('profile="ufs-link-h0"', f'profile="{profile}"')], {"install_board": install_board})
+         ('profile="ufs-link-h0"', f'profile="{profile}"')], {"install_board": lambda src: install_board(src, checked_reset)})
     recipe.EXP, recipe.OUT = EXP, OUT
-    if cached_status:
-        recipe.EXP = EXP.with_name("s20plus-y2q-ufs-owned-board-readback-h0-20261202")
+    if cached_status or checked_reset:
+        name = "ufs-checked-reset" if checked_reset else "ufs-owned-board-readback"
+        recipe.EXP = EXP.with_name(f"s20plus-y2q-{name}-h0-20261202")
         recipe.OUT = recipe.EXP/"candidate"
         recipe.add_userspace = add_cached_status
     recipe.build(step)
@@ -56,5 +62,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("step", choices=("kernel", "package"))
     parser.add_argument("--cached-status", action="store_true")
+    parser.add_argument("--checked-reset", action="store_true", help="H0 reset assertion on confirmed HCE timeout")
     args = parser.parse_args()
-    build(args.step, args.cached_status)
+    build(args.step, args.cached_status, args.checked_reset)

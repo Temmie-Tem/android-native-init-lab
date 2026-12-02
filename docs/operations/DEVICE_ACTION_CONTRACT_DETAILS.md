@@ -274,6 +274,28 @@ permission to perform host-only work.
    [Android storage census V1](S22PLUS_ANDROID_STORAGE_CENSUS_V1.md).
    It grants no mode change, module load, other-LU read, storage write or
    format, and does not reuse or renew a closed V3 transition grant.
+   The S20+ attended PM8150 key-configuration observation is separate. For
+   SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
+   `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;
+   the original Magisk boot-only AP is
+   `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+   One build- and nonce-bound ACM request from the exact connector may ask RAM
+   PID 1 to observe primary PM8150 SID 0 peripheral 8 once. With no active
+   SPMI driver, identify the specified SM8250 v5 arbiter and EE 0, scan at
+   most 512 mapping entries and their candidate owners, require one matching
+   AP-owned entry, and reserve its observer window. Only the fixed observer
+   EXT_READL command is permitted, at most 13 times. Read revision/subtype,
+   offsets 0x40–0x4b twice and 0xc0, 0xc2, 0xc5, 0xc7, 0xca once. Require
+   Gen2 primary subtype 4, exact DONE status, at most 1000 polls per command
+   and consistent key samples. No PMIC write or IRQ acknowledgement, UFS
+   controller or DMA setup, UIC, NOP, media access, S3 trial or additional
+   candidate reboot is permitted. Restore the exact original even on silence,
+   warm-mode indication or unavailable sample through the ordinary attended
+   physical Download path. One reviewed finite 900-second ticket covers at
+   most one candidate and one original. A scope-matched approval, usable
+   recovery, same-return rooted health binding, source/target/connector and
+   journal checks are required. Measurement grants no later NOP or key test.
+
    For SM-G986N/y2q/G986NKSS8IYC2 only, the operator may adopt one
    attended retained-state UFS local attribute trial with boot-only candidate AP
    `476e18529640651066ac7265c5cd7e84189b996d3546affc3e1c0cdce351e70f`

@@ -10,6 +10,9 @@ enum owned_return { OWNED_PINNED, OWNED_NOP_STOPPED, OWNED_HCE_OFF };
 struct y2q_owned {
 	struct y2q_swap hci;
 	bool consumed;
+#ifdef Y2Q_CHECKED_RESET
+	bool stuck_hce;
+#endif
 	enum owned_return disposition;
 	u32 version;
 };
@@ -49,8 +52,14 @@ static void owned_timeout(struct y2q_owned *t, struct y2q_link_report *r)
 	for (;;) {
 		u32 hce = readl(b + REG_CONTROLLER_ENABLE);
 
-		if (!owned_version(t) || ktime_compare(ktime_get(), end) >= 0)
+		if (!owned_version(t))
 			return;
+		if (ktime_compare(ktime_get(), end) >= 0) {
+#ifdef Y2Q_CHECKED_RESET
+			t->stuck_hce = hce == 1;
+#endif
+			return;
+		}
 		if (hce == 0) {
 			t->disposition = OWNED_HCE_OFF;
 			r->state = "timeout-hce-off";

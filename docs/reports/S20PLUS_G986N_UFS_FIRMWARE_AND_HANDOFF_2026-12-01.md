@@ -507,3 +507,15 @@ SM-G986N/IYC2 보드용으로 RAM 결과 재조회를 포함한 후보 AP `05d8e
 | 승인표 | 공통 경계 4가 요구하는 복구 경로는 HCE 고착 또는 정지 증거가 영구히 유실된 NOP에 대해 미입증이다. 실행기·정책 활성화, 기기 명령, 15분 승인표 발급 0회. USB 단절 후 재조회 성공과 이전 GET의 원복은 각자의 실험 결과로 유지한다. |
 
 독립 검토는 기존 보관 증거 65개와 7개 ACM 프레임을 재검사하고 커널 동기화 시험을 재현했다. 준비 결과와 입력은 비공개 `workspace/private/analysis/s20plus-y2q-ufs-owned-board-readback-h0-20261202/physical-preparation-h0-3OiHha7t/`에 있다. 다음 하드웨어 검증에 앞서 두 스트림 전체의 신규 DMA 차단, 기존 DMA 완료와 시간 초과의 구분, Download 인계까지의 격리 유지를 확인할 경로가 필요하다.
+
+## 키만 사용하는 복구를 위한 PM8150 판독 전용 입회 준비
+
+IYC2 XBL 설정 ELF의 CFGL 디렉터리에서 추출한 pmic_settings.bin의 SHA-256은 `3ee6a5c9142f4a2c8b6c293e3d56666a4fb56da019e22fcc5a8e5249b24e06cd`다. 실제 XBL의 해당 테이블 처리 코드를 호스트에서 모의 SPMI 쓰기로 재생했을 때 SID 0 전원·볼륨 조합의 S2 모드 0x08과 enable 0x80을 요청했다. Samsung SM8250 정의에서 0x08은 DVDD_HARD_RESET, 0x01은 WARM_RESET이다. 서로 다른 Qualcomm 칩셋의 PMIC API는 전자를 배터리 제거에 해당하는 셧다운 뒤 자동으로 다시 켜지는 모드로 설명한다. IYC2 순정 Android 커널은 같은 키에 0x01을 요청할 수 있다. 실제 후보 부팅에서 마지막으로 적용된 값, 해당 키로 발생한 cold reset 및 RAM 재사용 순서는 이 테이블에서 판정할 수 없다. [Samsung 계열 SM8250 상수](https://github.com/LineageOS/android_kernel_samsung_sm8250/blob/lineage-22.2/include/dt-bindings/input/qcom%2Cqpnp-power-on.h) · [Qualcomm PMIC API](https://github.com/Rivko/android-firmware-qti-sdm670/blob/main/boot_images/QcomPkg/Include/api/pmic/pm/pm_pon.h#L208-L225)
+
+NOP 후보의 H0 후속 AP `ecd5f95c…`에는 확인된 HCE 고착 분기에 한해 GCC의 UFS 블록 리셋을 한 번 요청하고 리셋 비트를 별도 판독하는 경로를 추가했다. 최초 설정 상태·선·도메인·목록 소유권이 맞지 않으면 요청하지 않는다. 리셋 요청 실패, 비트 그대로 0, 판독 실패, 비트 1을 구분하고 모두 매핑과 원복 보류를 유지한다. ARM64 오류 주입 시험에서 전송 경로 23건과 리셋 대역 14건을 검증했다. 이 AP의 실기 승인표는 발급하지 않았다. [리셋 확인 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/checked-reset.h)
+
+별도로 승인받은 선행 실험은 SM-G986N/IYC2의 **한 번의 판독 전용 부팅**이다. 후보 AP `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`은 UFS·NOP 백엔드를 포함하지 않는다. 정확한 PM8150 Gen2 primary에 대해 v5 arbiter EE 0의 AP 소유 observer 채널로 최대 13회 고정 EXT_READL을 발행한다. 세 키 소스의 설정 12바이트를 두 번 일치 확인하고 리셋 원인 레지스터 다섯 개를 읽는다. PMIC 레지스터 쓰기와 IRQ ACK, 저장매체 접근 및 추가 키 시험은 없다. 읽기가 불가능하거나 warm이 나와도 같은 물리 Download와 원본 Magisk 1회 복원으로 마친다. 관측 성공은 cold reset이나 DMA 정지를 입증하지 않는다. [커널 판독](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/pon-board.h) · [응답 판독기](../../workspace/public/src/mainline/s20plus_y2q_h0/pon_preflight_wire.py)
+
+패키지에서 추출한 RAM PID 1을 사용해 가상 ACM의 DVDD, warm, 미지원 보드 및 과거 빌드 거부를 확인했다. 최초 VM 설정에서 USB 호스트 드라이버가 빠져 열거가 없었고 가상 커널 설정을 수정한 뒤 다시 검증했다. 실기 실행기의 USB 비가시 자식과 원래 호스트의 실제 FD 인계 경로에서 자동 연결·입회 재연결 각각에 대해 세 판독 결과를 검증했다. 별도 SuperSpeed 판독은 이전 로컬 GET의 원본 전송 및 건강 영수증에 맞췄다. 독립 검토 PASS_GO는 이 PON 관측 실행기에만 적용된다. 비공개 시험·검토 입력은 `workspace/private/analysis/s20plus-y2q-pon-preflight-h0-20261202/physical-preparation/`에 있다. [입회 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_pon_preflight_f1.py) · [연결·원복 검증](../../tests/test_s20plus_pon_preflight_f1.py)
+
+판독 전용 실행기를 활성화하고 05:28에 복귀한 원본과 같은 부팅·대상·커넥터에서 현재 루트 건강을 확인했다. 12월 2일 23:34:45 KST에 15분 승인표를 발급했다. 만료는 23:49:45 KST이며 발급 시점 후보·원본 전송은 각각 0회였다. NOP Goal은 별도로 계속된다.
