@@ -72,6 +72,7 @@ static void writel(u32 value, void *p)
 }
 
 #include "nop.h"
+#include "nop-list.h"
 #include "nop-swap.h"
 
 int main(int argc, char **argv)

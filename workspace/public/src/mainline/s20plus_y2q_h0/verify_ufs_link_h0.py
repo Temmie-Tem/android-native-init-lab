@@ -24,7 +24,7 @@ BUSY_CASES = {
 }
 
 
-def model(busy_report=False, run_sample=False, h8_window=False, local_get=False, nop=False, nop_swap=False):
+def model(busy_report=False, run_sample=False, h8_window=False, local_get=False, nop=False, nop_swap=False, nop_owned=False):
     src = OUT/"linux-6.18"
     obj = EXP/"usb-model-kernel"
     obj.mkdir(exist_ok=True)
@@ -44,9 +44,13 @@ def model(busy_report=False, run_sample=False, h8_window=False, local_get=False,
     marker = "static void y2q_board_attempt(void)"
     check = '\tif (!of_machine_is_compatible("samsung,y2q"))'
     vm_backend = (SRC/"vm-pci.h").read_text()
-    if nop_swap:
+    if nop_owned:
         assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"nop.h").read_bytes()
-        vm_backend = (SRC/"nop-swap.h").read_text() + "\n" + (SRC/"vm-nop-swap.h").read_text()
+        vm_backend = "\n".join((SRC/name).read_text() for name in
+                               ("nop-list.h", "vm-nop-owned-fault.h", "nop-owned.h", "vm-nop-owned.h"))
+    elif nop_swap:
+        assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"nop.h").read_bytes()
+        vm_backend = "\n".join((SRC/name).read_text() for name in ("nop-list.h", "nop-swap.h", "vm-nop-swap.h"))
     elif nop:
         assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"nop.h").read_bytes()
         assert "y2q_nop_once(base, NULL, &y2q_report)" in text
@@ -87,7 +91,7 @@ def model(busy_report=False, run_sample=False, h8_window=False, local_get=False,
         "ARCH=arm64","CROSS_COMPILE=aarch64-linux-gnu-","-j14","olddefconfig","Image"],check=True)
 
 
-def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, nop_mode=None, swap_input=None):
+def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, nop_mode=None, swap_input=None, owned=False):
     out.mkdir(parents=True,exist_ok=False)
     usb.EXP = swap_input or EXP
     rd, serial = usb.test_ramdisk(out)
@@ -126,6 +130,8 @@ def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, no
                     "ufs_exec_query_cmd","ufs_exec_nop_cmd"]
     if swap_input:
         trace_events.append("ufs_mmio_write")
+    if owned:
+        trace_events.append("ufs_mmio_read")
     for event in trace_events:
         cmd += ["-trace","enable="+event]
     trace = out/"qemu.stderr"
@@ -179,17 +185,19 @@ def run(case, out, sample_case=None, *, sample_offsets=None, local_get=False, no
     events = [s for s in trace.read_text().splitlines() if s.startswith("ufs_")]
     if swap_input:
         wire.check_writes(case, events)
-        events = [line for line in events if not line.startswith("ufs_mmio_write ")]
+        events = [line for line in events if not line.startswith(("ufs_mmio_write ", "ufs_mmio_read "))]
     command = "ufs_process_uiccmd uiccmd 0x16, ucmdarg1 0x0, ucmdarg2 0x0, ucmdarg3 0x0"
     expected_events = [command] if case in ("link","uic-fault") else []
     if local_get and case == "native-get":
         expected_events = ["ufs_process_uiccmd uiccmd 0x1, ucmdarg1 0x410000, ucmdarg2 0x0, ucmdarg3 0x0"]
     if nop_mode is not None and case not in ("absent", "board-power", "wrong-build"):
         expected_events = [command]  # The emulated previous owner started the link.
-        if case in ("owned", "swapped"):
+        if case in ("owned", "swapped", "nop-stop", "late-stop", "hce-stuck"):
             expected_events += [name+" UTRLDBR slot 0" for name in
                                 ("ufs_process_db", "ufs_process_req", "ufs_exec_nop_cmd")]
-        if swap_input:
+        if owned:
+            wire.check_terminal(case, cap.log)
+        elif swap_input:
             run = int(case != "stopped")
             before = re.search(rb"Y2Q_SWAP_BEGIN run=(\w+) hce=1 hcs=(\w+) is=(\w+) cnr=(\w+)", cap.log)
             after = re.search(rb"Y2Q_SWAP_END run=(\w+) hce=1 hcs=(\w+) is=(\w+) cnr=(\w+) db=0 original=1 intact=1", cap.log)

@@ -17,17 +17,21 @@ VALID = {b"guard 0", b"hold 0", b"hold 1", b"unsent-restored 0",
          b"unproved-restored 1", b"nop-restored 1", b"resource 0"}
 
 
-def response(frame, serial, nonce):
+def decode_report(frame, serial, nonce, valid):
     if not re.fullmatch(rb"[0-9a-f]{32}", nonce):
         raise ValueError("invalid challenge")
     prefix = b"\nY2Q7 R " + build_id(serial) + b" " + nonce + b" "
     if not frame.startswith(prefix) or not frame.endswith(b"\n"):
         raise ValueError("different build, nonce or framing")
     payload = frame[len(prefix):-1]
-    if payload not in VALID:
+    if payload not in valid:
         raise ValueError("invalid swap result")
     state, issued = payload.split()
     return dict(state=state.decode(), issued=int(issued))
+
+
+def response(frame, serial, nonce):
+    return decode_report(frame, serial, nonce, VALID)
 
 
 def check_writes(case, events):
