@@ -5739,3 +5739,31 @@ bounded /proc/last_kmsg read and export only fixed keyed record summaries.
 Treat absent, torn, ambiguous and short results as unknown. Never combine
 fields from different records or infer a later effect from an earlier stage.
 No extra I2C transactions, retries, partition payloads, UFS or reset experiments.
+
+## S20+ current BOOT comparison for the December 3 route incident
+
+Only for route-receipt run `run-1796252050076040770` on operator-owned
+SM-G986N/y2q/y2qksx/IYC2, the separately reviewed
+`s20plus_g986n_route_incident_boot_d0.py` may compare the contents of
+current BOOT on the exact rooted Android boot recorded in final-health.
+The unresolved routine guard must belong to this run and retain its exact
+bytes. Hold the shared target lease and exclude any other campaign or F1
+owner. Pin the candidate result, original intent, unknown rollback result,
+final health, original AP identity and original decoded 64 MiB BOOT digest.
+The old owner, missing receipt and first-return gap remain unchanged.
+
+Host preparation issues a 900-second ticket. Only fresh exact operator approval
+and physical attendance allow one bounded on-device comparison. Use unique
+inventory, previous serial/port and same completed original Android boot
+before and after, including the root-health and boot-ID bracket inside the
+fixed root command. Resolve the known BOOT link to sda23. Check the direct
+block node, major/minor, kernel partition name and number, and 131072 sectors.
+Read only that opened node through a read-only fd, once, to compute SHA-256
+against the pinned original. Only match/different and bounded health metadata
+leave the phone. A 30-second/256-byte root capture and durable exclusive intent
+before dispatch bound the comparison. Any uncertainty after intent consumes it.
+Publish the compact result separately from the old journal. A match proves
+current contents only. No reboot, transfer, mount, block write, retained-log
+read, guard release, new experiment admission or automatic retry is allowed.
+Activation requires independent PASS_GO over this owner, its command, inputs
+and scope. The grant ends with this single comparison or its deadline.
