@@ -180,9 +180,11 @@ proved installed Debian init as PID 1 on the handset at 70.504 s. The
 v94 owner recovered original Android and verified rooted health at 179.12 s.
 The single-mount AP and its one-attempt grant are consumed. The [combined network run](docs/reports/S22PLUS_INSTALLED_NETWORK_2026-12-02.md) proved the Wi-Fi gateway and authenticated LAN SSH against the same installed root on the handset. The owner restored healthy original Android at 194.09 seconds. This goal grant is consumed.
 
-The [base-v1 child](docs/operations/S22PLUS_MAINLINE_BASE_V1.md) names the
-exact rebuild4 AP for the next attended milestone. Enrollment awaits
-independent review of the execution closure.
+The [base-v1 run](docs/reports/S22PLUS_MAINLINE_BASE_V1_2026-12-03.md) proved
+the consolidated experiment base on the handset: installed PID 1, Wi-Fi
+gateway, key-only SSH on both USB NCM and the LAN, and a signed write-free
+final UFS gate sample. It returned to healthy Android at 203.6 s. That goal
+grant is consumed.
 
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM
