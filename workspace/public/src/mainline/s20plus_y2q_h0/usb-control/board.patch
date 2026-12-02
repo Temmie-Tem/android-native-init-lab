@@ -1,0 +1,37 @@
+--- a/drivers/i2c/busses/i2c-qcom-geni.c
++++ b/drivers/i2c/busses/i2c-qcom-geni.c
+@@ -869,6 +869,11 @@
+ 		goto err_clk;
+ 	}
+ 	proto = geni_se_read_proto(&gi2c->se);
++	if (of_machine_is_compatible("samsung,y2q") &&
++	    (proto != GENI_SE_I2C || (readl_relaxed(gi2c->se.base + GENI_IF_DISABLE_RO) & FIFO_IF_DISABLE))) {
++		ret = -ENODEV;
++		goto err_resources;
++	}
+ 	if (proto == GENI_SE_INVALID_PROTO) {
+ 		ret = geni_load_se_firmware(&gi2c->se, GENI_SE_I2C);
+ 		if (ret) {
+--- a/drivers/power/reset/qcom-pon.c
++++ b/drivers/power/reset/qcom-pon.c
+@@ -44,6 +44,8 @@
+ 	return ret;
+ }
+ 
++#include "y2q-pon-download.inc"
++
+ static int qcom_pon_probe(struct platform_device *pdev)
+ {
+ 	struct qcom_pon *pon;
+@@ -81,6 +83,11 @@
+ 	}
+ 
+ 	platform_set_drvdata(pdev, pon);
++	if (of_device_is_compatible(pdev->dev.of_node, "qcom,pm8998-pon") && of_machine_is_compatible("samsung,y2q")) {
++		error = device_create_file(&pdev->dev, &dev_attr_y2q_download);
++		if (error)
++			return error;
++	}
+ 
+ 	return devm_of_platform_populate(&pdev->dev);
+ }
