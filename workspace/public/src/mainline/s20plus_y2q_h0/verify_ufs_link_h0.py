@@ -24,7 +24,7 @@ BUSY_CASES = {
 }
 
 
-def model(busy_report=False, run_sample=False, h8_window=False, local_get=False, nop=False, nop_swap=False, nop_owned=False):
+def model(busy_report=False, run_sample=False, h8_window=False, local_get=False, nop=False, nop_swap=False, nop_owned=False, owned_board=False):
     src = OUT/"linux-6.18"
     obj = EXP/"usb-model-kernel"
     obj.mkdir(exist_ok=True)
@@ -44,7 +44,14 @@ def model(busy_report=False, run_sample=False, h8_window=False, local_get=False,
     marker = "static void y2q_board_attempt(void)"
     check = '\tif (!of_machine_is_compatible("samsung,y2q"))'
     vm_backend = (SRC/"vm-pci.h").read_text()
-    if nop_owned:
+    if owned_board:
+        assert "y2q_board_nop(dev, base)" in text and ".shutdown = y2q_owned_shutdown" in text
+        assert (src/"kernel/y2q-link.h").read_text().endswith((SRC/"nop-owned.h").read_text())
+        inc = '#include "y2q-link.h"'
+        assert text.count(inc) == 1
+        text = text.replace(inc, (SRC/"vm-nop-owned-fault.h").read_text() + "\n" + inc)
+        vm_backend = (SRC/"vm-nop-owned.h").read_text()
+    elif nop_owned:
         assert (src/"kernel/y2q-link.h").read_bytes() == (SRC/"nop.h").read_bytes()
         vm_backend = "\n".join((SRC/name).read_text() for name in
                                ("nop-list.h", "vm-nop-owned-fault.h", "nop-owned.h", "vm-nop-owned.h"))

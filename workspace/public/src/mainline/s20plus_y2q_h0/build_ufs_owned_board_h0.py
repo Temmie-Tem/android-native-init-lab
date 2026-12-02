@@ -1,0 +1,41 @@
+"""Package the SM-G986N owned-list NOP platform backend for offline qualification."""
+import argparse
+from pathlib import Path
+
+import build_ufs_link_h0 as link
+
+EXP = link.EXP.with_name("s20plus-y2q-ufs-owned-board-h0-20261202-r2")
+OUT = EXP / "candidate"
+
+
+def install_board(src):
+    k = src / "kernel"
+    definitions, marker, _ = (link.SRC/"nop.h").read_text().partition("static bool y2q_nop_owner(")
+    if not marker:
+        raise ValueError("missing prior slot layout")
+    (k/"y2q-link.h").write_text(definitions + (link.SRC/"nop-list.h").read_text() +
+                                (link.SRC/"nop-owned.h").read_text())
+    path = k/"y2q-ufs.h"
+    s = path.read_text()
+    start, end = s.index("static u32 y2q_read("), s.index("static int y2q_bind(")
+    s = s[:start] + (link.SRC/"board-nop-owned.h").read_text() + "\n" + s[end:]
+    s = link.base.sub(s, ".probe = y2q_bind,", ".probe = y2q_bind,\n\t.shutdown = y2q_owned_shutdown,")
+    s = link.base.sub(s, "case 0x210: case 0x300: case 0x310:", "case 0x300:")
+    s = link.base.sub(s, "y2q_hci_link(base);", "y2q_board_nop(dev, base);")
+    start, end = s.index("n = sysfs_emit("), s.index("mutex_unlock", s.index("n = sysfs_emit("))
+    path.write_text(s[:start] + 'n = sysfs_emit(buf, "%s %u\\n", y2q_report.state, y2q_report.issued);\n\t' + s[end:])
+
+
+def build(step):
+    recipe = link.base.local_adapter(
+        Path(link.__file__), "12849440b40b7354eb3b16e661f9c52a818d079f41a3cb2dae35d076fcbecb40",
+        [('    ksys = src/', '    install_board(src)\n    ksys = src/'),
+         ('profile="ufs-link-h0"', 'profile="ufs-owned-board-h0"')], {"install_board": install_board})
+    recipe.EXP, recipe.OUT = EXP, OUT
+    recipe.build(step)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("step", choices=("kernel", "package"))
+    build(parser.parse_args().step)

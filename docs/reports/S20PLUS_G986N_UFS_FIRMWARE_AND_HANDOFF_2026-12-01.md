@@ -423,3 +423,22 @@ IYC2 키 결과는 보관한 IYC2 커널 바이트에서 확인했다. 공개 Sa
 원복 가능 판정은 호스트 모델의 판정이다. 보류 중에도 진단 결과는 ACM으로 읽을 수 있으며 실제 Download 전환이나 매핑 해제는 호출하지 않았다. QEMU의 HCE 쓰기 처리는 HCE/HCS 레지스터 전환을 제공한다. 실제 미완료 전송의 취소는 별도 모델의 가정이므로 SM8250 버스에서 마지막 DMA 쓰기가 끝난 시점은 미확인이다. 실기 실행기가 이 판정에 따라 Download 안내·원본 전송을 제어하는 경로도 미검증이다. [QEMU 10.2.1 UFS 구현](https://github.com/qemu/qemu/blob/v10.2.1/hw/ufs/ufs.c)
 
 독립 검토는 H0 범위에서 PASS_GO였다. 기기 명령·승인표는 0회다. VM 커널, MMIO 추적, 원본 ACM 프레임과 ARM64 오류 시험의 해시는 비공개 `workspace/private/analysis/s20plus-y2q-ufs-nop-owned-h0-20261202/qualification.json`에 보관했다.
+
+## 보드용 NOP 후보와 원복 실행기 호스트 검증
+
+SM-G986N/IYC2용 boot 단일 멤버 AP `705b591094d2d55a4c7430ad6c20c3f39d70dacc362bc410df59dd4c18e7e8b7`을 호스트에서 패키징했다. 고정 HCI 버전 3.0·HCS=0x10f, 빈 목록 도어벨, 변환 DMA 도메인, 후보 소유 coherent 페이지를 요구한다. 원래 목록의 메모리를 역참조하거나 그 주소를 다시 게시하는 경로는 없다. 플랫폼 드라이버는 장치 잠금 안에서만 UFS 작업을 시작한다. 소비된 작업의 정지를 입증하지 못한 경우 정상 shutdown 콜백은 대기 루프에 머물러 DMA 자원을 유지한다. 실제 ARM64 커널의 콜백에서 이를 확인했고, ARM64 플랫폼 어댑터 시험 10건에서 도메인 변경, 할당 실패와 종료 중 진입을 포함해 판독했다. [보드 백엔드](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs-link/board-nop-owned.h)
+
+호스트 빌드는 커널 설정, initcall 순서, 인계 DT 6개가 선행 NOP 후보와 같았다. 손상된 DT는 거부했다. AP에서 추출한 RAM PID 1과 별도 VM 커널로 USB2 ACM 6건을 실행했다. 정상 `nop-stopped 1`과 기한 초과 후 정지 확인 `timeout-hce-off 1`이 각각 88·92바이트의 새 nonce 응답으로 구분됐다. HCE 고착은 `hold 1`, 보드 전원 미준비는 `power 0`, 처음부터 정지한 목록은 `guard 0`이었다. 다른 빌드 요청은 응답이 없었다. 가상 UFS에는 일반 LU나 디스크가 없었고 매체 명령은 0회였다. [VM 시험](../../workspace/public/src/mainline/s20plus_y2q_h0/verify_ufs_owned_board_h0.py)
+
+| 원복 실행 조건 | 호스트에서 관측한 동작 |
+| --- | --- |
+| 같은 후보·실행·USB 세대에서 새 nonce의 두 허용 응답 | 기존 restore 함수가 물리 Download 안내 지점에 도달하고 원본 전송 대역을 한 번 호출했다. 타임아웃 후 HCE=0인 응답은 NOP 성공으로 승격하지 않았다. |
+| NOP 요청 후 USB 단절, 180초 만료, 관측 종료 파일 기록 전 프로세스 중단 | 안내 출력·팝업·소리·Download 제어·원본 전송 0회. 보류 기록 후 새 Python 프로세스에서 다시 열어도 같은 결과였다. 기존 도착 기록이나 뒤늦게 채워진 응답은 보류를 풀지 않았다. |
+| `hold`, 세대·후보·nonce 불일치, 잘린 프레임, 중복, 부분 송신 | 실제 원본 전송 호출 직전까지 근거를 다시 검증했다. 캐시에 남은 Download 안내도 보류되거나 릴레이가 끝났으면 출력하지 않았다. |
+| 원본 전송이 이미 소비된 정상 경로 | 기존 건강 확인·마감 경로만 호출하고 원본 전송을 재실행하지 않았다. |
+
+기기 호출은 대역을 사용했다. 실행기 시험에서는 기존 restore 구현, nonce 원시 증거 판독, 저장된 파일을 사용했고, 보드 VM의 실제 요청·응답도 같은 판정 경로로 재생했다. SuperSpeed 원복 경로는 별도로 이전 실기 도착·원본 1회 전송·최종 건강 영수증과 현재 원본 AP 해시 `1b33d098…`를 대조했다. 다른 포트·USB2 ACM·바뀐 Download 세대를 거부하는 호스트 검사도 통과했다. [원복 판정 코드](../../workspace/public/src/scripts/revalidation/s20plus_g986n_owned_nop_return_h0.py) · [복원 경로 시험](../../tests/test_s20plus_owned_nop_return_h0.py)
+
+**입회 승인표는 보류했다.** 공통 경계 4는 전송 전에 사용 가능한 복구 경로가 입증돼야 한다. 요청 이후 USB 응답을 잃거나 실제 HCE가 계속 1이면 후보는 DMA 매핑을 유지하고, 실행기는 Download와 원본 전송을 차단한다. 그 상태에서 SM8250의 마지막 DMA보다 먼저 메모리·변환이 해제되지 않도록 원본으로 돌아가는 물리 경로가 아직 입증되지 않았다. 또한 현행 S20+ 조항은 이전 로컬 GET 후보 전용이며 NOP·HCE 쓰기를 허용하지 않는다. 이번 독립 판정은 H0 PASS_GO, F1 HOLD다. H0 전용 실행기 어댑터에는 연결 실행 진입점이 없으며 기존 규약·승인·실행기는 활성 범위를 추가하지 않았다. [공통 경계](../../AGENTS.md) · [S20+ 현행 조항](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-attended-retained-state-ufs-link-trial)
+
+비공개 AP, 원본 대응 정보, VM 추적, 인계 DT 결과 및 입력 해시는 `workspace/private/analysis/s20plus-y2q-ufs-owned-board-h0-20261202-r2/qualification.json`과 같은 디렉터리에 보관했다. 기기 명령·후보 전송·승인표 발급은 모두 0회였다.
