@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import secrets
+import socket
 import time
 import uuid
 
@@ -16,7 +17,7 @@ from s22plus_mainline_ufs_image_v1 import report_version_for, witness_floor_for
 
 def pid1_intake(image):
     try:
-        if profile.installed_pid1(image) or profile.integrated_network(image) or profile.base_v1(image):
+        if profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image):
             from mainline.s22plus_root_handoff_h0 import single_mount_intake
             return single_mount_intake
         from mainline.s22plus_root_handoff_h0 import host_intake
@@ -165,6 +166,74 @@ def rederive_witness(adapter,request):
                 boot_id=base['proof']['boot_id'],uptime_ms=t1,host_gap_ns=intent['requested_ns']-first_done,**recovery)
 
 
+class SmpPrePermitStop(ValueError):
+    """A sealed partial or changed CPU mask: the guest closed before any permit."""
+
+
+def smp_codec():
+    try:
+        from mainline.s22plus_canary_h0 import smp_wire
+        return smp_wire
+    except (ImportError,SyntaxError) as error:
+        raise ValueError('SMP CPU witness decoder unavailable') from error
+
+
+def rederive_smp(adapter,request):
+    """Both authenticated CPU witnesses from the sealed base, witness and sidecar captures."""
+    require(profile.smp_v1(request['N']),'SMP witness selection')
+    folder=adapter.folder(profile.SELECTION)
+    witness=rederive_witness(adapter,request)
+    done=read(folder/'smp-cpu-complete.json')
+    require(done==dict(witness=pin(folder/'witness-complete.json'),capture=pin(folder/'smp-cpu.capture.json'),
+                       finished_ns=done['finished_ns']) and
+            read(verify(witness['witness']))['finished_ns']<=done['finished_ns']<read(verify(witness['window']))['deadline_ns'],
+            'SMP CPU sidecar does not follow its late witness')
+    manifest=profile.image_binding(request['N'])
+    base=witness['base']
+    n0=bytes.fromhex(read(verify(base['attempt']))['nonce'])
+    n1=wire.HEADER.unpack_from(bytes_for(folder,'late-query',wire.HEADER.size+32))[3]
+    cpu=smp_codec().rederive(raw.load_handle(verify(base['response'])),raw.load_handle(folder/'witness.capture.json'),
+                             raw.load_handle(folder/'smp-cpu.capture.json'),manifest,n0,n1)
+    require(cpu['late_ms']==witness['uptime_ms'],'SMP late sample is not the witness sample')
+    return dict(cpu=cpu,complete=pin(folder/'smp-cpu-complete.json'))
+
+
+def capture_smp(client,folder,deadline):
+    cpu=capture_frame(client,folder,'smp-cpu',smp_codec().LATE_SIZE,deadline)
+    return publish(folder/'smp-cpu-complete.json',dict(witness=pin(folder/'witness-complete.json'),
+                   capture=pin(cpu.receipt_path),finished_ns=clock()))
+
+
+def smp_close(client,folder,deadline):
+    """After a non-0xff pair the guest sends nothing more and closes before any permit."""
+    extra=0
+    while True:
+        remaining=(deadline-clock())/1e9;require(remaining>0,'SMP pre-permit close window expired')
+        client.settimeout(min(1,remaining))
+        try:data=client.recv(1)
+        except socket.timeout:continue
+        extra=len(data);break
+    receipt=publish(folder/'smp-close.json',dict(cpu=pin(folder/'smp-cpu-complete.json'),eof=extra==0,
+                                                  extra_bytes=extra,finished_ns=clock()))
+    require(extra==0,'SMP partial-mask stream carried bytes before its close')
+    return receipt
+
+
+def rederive_smp_close(adapter,request):
+    """The sealed negative: one non-0xff pair, a clean pre-permit EOF and no permit intent."""
+    smp=rederive_smp(adapter,request);folder=adapter.folder(profile.SELECTION)
+    closed=read(folder/'smp-close.json')
+    window=read(verify(rederive_witness(adapter,request)['window']))
+    rows=[r for r in Journal(adapter.directory/'journal').rows() if r['event']=='effect-intent' and
+          r['data']['step']==profile.SELECTION]
+    require(not smp['cpu']['stable_eight'] and
+            closed==dict(cpu=smp['complete'],eof=True,extra_bytes=0,finished_ns=closed['finished_ns']) and
+            read(verify(smp['complete']))['finished_ns']<=closed['finished_ns']<window['deadline_ns'] and
+            not (folder/'permit-intent.json').exists() and not (folder/'permit-sent.json').exists() and not rows,
+            'SMP negative lacks its clean pre-permit close')
+    return dict(smp,close=pin(folder/'smp-close.json'))
+
+
 def permit_intent(adapter,request):
     witness=rederive_witness(adapter,request);folder=adapter.folder(profile.SELECTION)
     manifest=profile.image_binding(request['N']);value=read(folder/'permit-intent.json')
@@ -193,7 +262,8 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
     pilot=profile.pid1_exchange(request['N'])
     post={'post':pin(folder/'pid1.capture.json')} if pilot else {}
     network=profile.integrated_network(request['N'])
-    base1=profile.base_v1(request['N'])
+    base1=profile.base1_exchange(request['N'])
+    smp=profile.smp_v1(request['N'])
     if network or base1: post['network']=pin(folder/'network.capture.json')
     require(sent==dict(intent=pin(folder/'permit-intent.json'),sent_ns=sent['sent_ns']) and
             done==dict(permit=pin(folder/'permit-sent.json'),response=pin(folder/'link.capture.json'),finished_ns=done['finished_ns'],**post) and
@@ -238,6 +308,14 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
             facts.update(status=facts['verdict'],normal_return=facts['installed_pid1'],recovery_return=True)
     else:
         facts=wire.result(data,witness,key,identity,report_version=report_version_for(request['N']))
+    if smp:
+        cpu=rederive_smp(adapter,request)
+        require(cpu['cpu']['stable_eight'] and read(verify(cpu['complete']))['finished_ns']<=intent['requested_ns'],
+                'SMP permit requires both full masks before its intent')
+        facts=dict(facts,smp=cpu)
+        if 'control_nonce' in facts:
+            # The guest binds its Download digest to both sealed CPU witnesses.
+            facts['control_nonce']=smp_codec().return_digest(facts['control_nonce'],cpu['cpu'])
     if 'control_nonce' in facts:facts=dict(facts,control_nonce=facts['control_nonce'].hex())
     return dict(base=base,witness=intent['witness'],result=facts,response=done['response'],complete=pin(folder/'link-complete.json'))
 
@@ -325,6 +403,14 @@ def observe(adapter,request,guard,before_permit):
         reply=capture_frame(client,folder,'witness',wire.HEADER.size+32,late['deadline_ns'])
         publish(folder/'witness-complete.json',dict(intent=pin(folder/'witness-intent.json'),reply=pin(reply.receipt_path),finished_ns=clock()))
         witness=rederive_witness(adapter,request)
+        if profile.smp_v1(request['N']):
+            capture_smp(client,folder,late['deadline_ns'])
+            cpu=rederive_smp(adapter,request)['cpu']
+            if not cpu['stable_eight']:
+                smp_close(client,folder,late['deadline_ns'])
+                rederive_smp_close(adapter,request)
+                # No permit and no control: the armed child's 555 s fallback is the only return.
+                raise SmpPrePermitStop('SMP '+cpu['cpu_result']+'; guest closed before the permit')
         permit=wire.frame(b'G030GO01',18,key,identity,n0,n1,boot,t0,witness['uptime_ms'],floor_ms=floor_for(request))
         planned=raw.publish_captured_bytes(folder,'permit',stdout=permit,stderr=b'')
         def detail():
@@ -346,7 +432,7 @@ def observe(adapter,request,guard,before_permit):
                 from mainline.s22plus_installed_network_h0 import lan
                 third=capture_frame(client,folder,'network',lan.SIZE,late['deadline_ns'])
                 post['network']=pin(third.receipt_path)
-            elif profile.base_v1(request['N']):
+            elif profile.base1_exchange(request['N']):
                 from mainline.s22plus_installed_network_h0 import base1_wire
                 third=capture_frame(client,folder,'network',base1_wire.READY,late['deadline_ns'])
                 post['network']=pin(third.receipt_path)
@@ -357,7 +443,7 @@ def observe(adapter,request,guard,before_permit):
             from s22plus_installed_lan_observation_v1 import observe as observe_lan
             initial=rederive_link(adapter,request,include_lan_outcome=False)
             observe_lan(folder,initial['result'],manifest,late['deadline_ns'],guard)
-        elif profile.base_v1(request['N']):
+        elif profile.base1_exchange(request['N']):
             import s22plus_mainline_base_v1 as owner
             codec=owner.base1_wire
             initial=rederive_link(adapter,request,include_lan_outcome=False)

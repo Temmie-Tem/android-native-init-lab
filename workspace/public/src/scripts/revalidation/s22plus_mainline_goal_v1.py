@@ -5,10 +5,10 @@ from pathlib import Path
 import re
 from typing import Callable
 
-from s22plus_mainline_profile_v1 import (BASE_V1_TOPIC, GOAL_TOPICS as TOPICS, NETWORK_TOPICS,
+from s22plus_mainline_profile_v1 import (BASE_V1_TOPIC, GOAL_TOPICS as TOPICS, NETWORK_TOPICS, SMP_TOPIC,
                                         goal_topic as topic_of, goal_review, integrated_network)
 
-from s22plus_native_records_v3 import (Journal, canonical, clock, host_boot, pin,
+from s22plus_native_records_v3 import (Journal, SessionError, canonical, clock, host_boot, pin,
                                        private_path, publish, read, require, sync_dir, verify)
 
 SCHEMA = 's22plus-attended-mainline-server-goal-v1'
@@ -40,6 +40,7 @@ import s22plus_mainline_installed_pid1_v1 as pid1
 
 import s22plus_mainline_installed_network_v1 as network
 import s22plus_mainline_base_v1 as base_v1
+import s22plus_mainline_smp_v1 as smp_v1
 import s22plus_mainline_profile_v1 as profile
 
 NETWORK = Adapter(network.POLICY, network.SOURCES, network.binding, network.validate, network.classify)
@@ -50,24 +51,50 @@ ADAPTERS: dict[str, Adapter] = {
 }
 
 
-def reviewed_base_v1(root):
-    """Return the rebuilt owner only for a complete current independent review."""
+def reviewed(root, path, owner):
+    """Return an owner only for a complete current independent review."""
     try:
-        review = read(root / profile.BASE_V1_REVIEW)
+        review = read(root / path)
         if (set(review) == {'schema', 'verdict', 'scope', 'sources', 'reviewer', 'findings'}
                 and review['schema'] == profile.REVIEW_SCHEMA
-                and review['verdict'] == 'PASS_GO' and review['scope'] == base_v1.SCOPE
+                and review['verdict'] == 'PASS_GO' and review['scope'] == owner.SCOPE
                 and review['findings'] == []
                 and isinstance(review['reviewer'], str) and review['reviewer'].strip()
-                and review['sources'] == base_v1.source_pins(root)):
-            return Adapter(base_v1.POLICY, base_v1.SOURCES, base_v1.binding, base_v1.validate, base_v1.classify)
+                and review['sources'] == owner.source_pins(root)):
+            return Adapter(owner.POLICY, owner.SOURCES, owner.binding, owner.validate, owner.classify)
     except (OSError, ValueError, TypeError, KeyError):
         pass
     return None
 
 
+def reviewed_base_v1(root):
+    return reviewed(root, profile.BASE_V1_REVIEW, base_v1)
+
+
+def reviewed_smp_v1(root):
+    if smp_v1.IMAGE_SHA is None:
+        return None
+    return reviewed(root, profile.SMP_REVIEW, smp_v1)
+
+
 if (base_adapter := reviewed_base_v1(profile.ROOT)) is not None:
     ADAPTERS[BASE_V1_TOPIC] = base_adapter
+if (smp_adapter := reviewed_smp_v1(profile.ROOT)) is not None:
+    ADAPTERS[SMP_TOPIC] = smp_adapter
+
+# Completed predecessors keep their decoder after shared sources move on, as
+# installed-pid1 and the network child do. This only rederives a closed
+# owner's verdict from its sealed captures. It never admits a new operation:
+# prepare/select/guard and task creation still require ADAPTERS.
+COMPLETED: dict[str, Adapter] = {
+    BASE_V1_TOPIC: Adapter(base_v1.POLICY, base_v1.SOURCES, base_v1.binding, base_v1.validate, base_v1.classify),
+}
+
+
+def decoder(topic):
+    """The reviewed adapter, else the completed-predecessor decoder."""
+    require(topic in TOPICS and (topic in ADAPTERS or topic in COMPLETED), 'no reviewed topic decoder')
+    return ADAPTERS.get(topic) or COMPLETED[topic]
 
 
 def enrolled(topic):
@@ -88,7 +115,74 @@ def advance(completed, topic, verdict):
     return completed + int(verdict == 'proved')
 
 
+def _unproved_recovery_claims(*records):
+    # For SMP negatives, dispatch and arrival observations can survive. Proof
+    # fields for the mechanism or trigger may only report false.
+    for record in records:
+        for name, value in record.items():
+            words = set(name.split('_'))
+            if words & {'proof', 'proved', 'proven'} and (
+                    words & {'fallback', 'trigger'} or
+                    'automatic' in words and words & {'recovery', 'download', 'return'}):
+                if value is not False:
+                    return False
+    return True
+
+
+def _check_smp_pre_permit_recovery(root, op, operation, terminal, closed, rows, stops):
+    """Validate the recovered SMP negative as a predecessor."""
+    unresolved = 'previous journal is unresolved'
+    require(topic_of(operation['N']) == SMP_TOPIC and operation['operation'] == profile.OPERATION
+            and terminal.get('operation_record') == closed['operation'] and len(stops) == 1
+            and stops[0]['data'].get('error_type') == 'SmpPrePermitStop'
+            and closed['recovered'] is terminal['recovered'] is True
+            and _unproved_recovery_claims(closed, terminal, terminal['mainline']), unresolved)
+
+    from s22plus_mainline_ufs_access_v1 import RETURN_EVENT, rederive_smp_close
+    from s22plus_native_adapter_v3 import Adapter
+    from s22plus_native_session_v3 import Step
+
+    effects = [row for row in rows if row['event'] == 'effect-intent']
+    require([(row['data']['step'], row['data']['action'], row['data']['role']) for row in effects] ==
+            [('android-download', 'download', 'A'), ('install-native-first', 'transfer', 'N'),
+             ('recover-android', 'transfer', 'A')]
+            and not any(row['event'] == RETURN_EVENT or
+                        row['event'] == 'step-complete' and row['data'].get('step') == profile.SELECTION
+                        for row in rows), unresolved)
+    download, native, android = effects
+    stop = stops[0]
+    require(native['sequence'] < stop['sequence'] < android['sequence']
+            and download['data']['recovery'] is native['data']['recovery'] is False
+            and android['data']['recovery'] is True, unresolved)
+
+    adapter = Adapter(root, op)
+    facts = terminal['mainline']
+    require(not (adapter.folder(profile.SELECTION)/'control-intent.json').exists(), unresolved)
+    smp = rederive_smp_close(adapter, operation)
+    cpu_result = smp['cpu']['cpu_result']
+    require(facts.get('smp_pre_permit_close') == smp['close']
+            and facts.get('smp_cpu') == dict(cpu=smp['cpu'], complete=smp['complete'])
+            and facts.get('smp_cpu_result') == cpu_result and cpu_result in smp_v1.NEGATIVE
+            and closed['scientific_status'] == 'SMP_' + cpu_result
+            and native['boottime_ns'] <= read(verify(smp['close']))['finished_ns'] <= stop['boottime_ns'],
+            unresolved)
+    rollback = adapter.recover_transfer_result(Step('recover-android', 'transfer', 'A'), operation)
+    completed = [row for row in rows if row['event'] == 'step-complete' and
+                 (row['sequence'] > stop['sequence'] or row['data'].get('step') in ('recover-android', 'recovery-health'))]
+    require(terminal['terminal_step'] == 'recovery-health'
+            and terminal['terminal_result'] == pin(op/'recovery-health.json')
+            and [row['data'] for row in completed] ==
+                [dict(step='recover-android', result=pin(op/'recover-android.json')),
+                 dict(step='recovery-health', result=terminal['terminal_result'])]
+            and completed[0]['sequence'] > android['sequence']
+            and read(op/'recover-android.json') == rollback, unresolved)
+    # The dispatch path is recorded on the A launch. It says nothing about
+    # which mechanism brought the handset into Download.
+    return 'automatic-owner' if 'recovery_window' in read(verify(rollback['launch'])) else 'attended-recover'
+
+
 def checked_closure(root, receipt):
+    """Reopen the original owner's closure and project derived mainline facts."""
     path = private_path(root, receipt['path'])
     require(path.name == 'closed.json' and path.parent.name == 'task-1' and
             path.parent.parent.parent == root/'workspace/private/outputs', 'foreign closure directory')
@@ -109,15 +203,34 @@ def checked_closure(root, receipt):
     require((op/'journal').is_dir(), 'previous journal missing')
     rows = Journal(op/'journal').rows()
     require(len(rows) == closed['journal_rows'] and
-            pin(op/'journal'/f'{len(rows)-1:04d}.json') == closed['journal_tail']
-            and not any(row['event'] == 'stopped' for row in rows), 'previous journal is unresolved')
+            pin(op/'journal'/f'{len(rows)-1:04d}.json') == closed['journal_tail'], 'previous journal is unresolved')
+    stops = [row for row in rows if row['event'] == 'stopped']
+    facts = terminal['mainline']
+    smp_negative = (
+        facts['status'] in smp_v1.NEGATIVE_STATUSES or facts.get('smp_cpu_result') in smp_v1.NEGATIVE)
+    check_recovery = bool(stops) or smp_negative
+    from device_action_raw_capture_v1 import RawCaptureError
     from s22plus_native_target_io_v3 import health_projection
-    final = read(verify(terminal['terminal_result']))
-    health = read(verify(final['health']))
-    require(Path(terminal['terminal_result']['path']).parent == op and
-            Path(final['health']['path']).is_relative_to(op) and health['rooted_android_health'] is True
-            and health_projection(health['captures'], task['target'], task['A']) == health,
-            'final health does not belong to this owner')
+    try:
+        if check_recovery:
+            attribution = _check_smp_pre_permit_recovery(root, op, operation, terminal, closed, rows, stops)
+        final = read(verify(terminal['terminal_result']))
+        health = read(verify(final['health']))
+        require(Path(terminal['terminal_result']['path']).parent == op and
+                Path(final['health']['path']).is_relative_to(op) and health['rooted_android_health'] is True
+                and health_projection(health['captures'], task['target'], task['A']) == health,
+                'final health does not belong to this owner')
+        if check_recovery:
+            health_path = Path(final['health']['path'])
+            require(health_path.is_relative_to(op/'io-recovery-health') and
+                    all(Path(capture['path']).parent == health_path.parent for capture in health['captures']) and
+                    health['boot_id_sha256'] != read(op/'io-preflight'/'health.json')['boot_id_sha256'],
+                    'final health is foreign or reused the initial Android boot')
+            terminal = dict(terminal, mainline=dict(terminal['mainline'], recovery_attribution=attribution))
+    except (OSError, ValueError, KeyError, TypeError, RawCaptureError) as error:
+        if check_recovery:
+            raise SessionError('previous journal is unresolved') from error
+        raise
     return task, operation, terminal
 
 
@@ -159,7 +272,7 @@ def progress(root, previous):
         seen.add(previous['sha256'])
         task, op, terminal = checked_closure(root, previous)
         topic = topic_of(task['N'])
-        require(topic in ADAPTERS, 'previous topic lacks a reviewed decoder')
+        require(topic in ADAPTERS or topic in COMPLETED, 'previous topic lacks a reviewed decoder')
         grant = read(verify(op['grant']))
         claim = read(verify(grant['goal_claim']))
         require(claim['task'] == op['task'] and claim['topic'] == topic and
@@ -168,7 +281,7 @@ def progress(root, previous):
         link = read(child/'connector-preparation.json')
         require(link['task'] == op['task'] and link['preceding_closed'] == claim['previous'],
                 'predecessor differs from the execution owner')
-        verdict = ADAPTERS[topic].classify(root, op, terminal)
+        verdict = decoder(topic).classify(root, op, terminal)
         if verdict == 'proved-both-network-topics':
             scope = read(verify(claim['goal']))
             require(integrated_network(task['N']) and all(t in scope['topics'] for t in NETWORK_TOPICS),
@@ -345,6 +458,7 @@ def research_status(root, closed=None):
         'installed-wifi': 'Bind the station and gateway evidence to the installed-root boot.',
         'installed-lan-ssh': 'Bind authenticated LAN SSH and installed root to the same boot.',
         BASE_V1_TOPIC: 'Qualify shared rails, installed-root USB and LAN SSH, and the final UFS gate sample.',
+        SMP_TOPIC: 'Qualify the uncapped Image, both CPU witnesses and the pre-permit fallback path.',
         None: 'Assess resident runtime and recovery on the host for the next server milestone.',
     }
     return dict(completed=TOPICS[:done], next_topic=topic, physical_adapter_enrolled=topic in ADAPTERS,

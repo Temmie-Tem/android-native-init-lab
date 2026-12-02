@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import struct
 import subprocess
 import sys
 
@@ -35,15 +36,29 @@ def station_preparation(source=None):
     return config,kernel,build,image
 
 
-def build_base1_loader(candidate):
-    from handset_build import BASE1_OUT, STATION_CC
+def build_base1_loader(candidate, *, smp=False):
+    from handset_build import BASE1_OUT, STATION_CC, STATION_TREE, STATION_CONFIG, STATION_EXPORTS
+    import smp_kernel
+
     candidate=candidate.resolve(strict=True)
-    require(candidate.is_relative_to(BASE1_OUT),'base-v1 output required')
+    require(candidate.is_relative_to(smp_kernel.OUT if smp else BASE1_OUT),'station output required')
     sys.path.insert(0,str(ROOT/'workspace/public/src/mainline/s22plus_canary_h0'))
     import build_loader
     require(build_loader.digest('/usr/bin/aarch64-linux-gnu-gcc')==STATION_CC,'station compiler differs')
     retained=ROOT/'workspace/private/outputs/s22plus-mainline-canary-h0-20261027-1'
     config,kernel,build,image=station_preparation()
+    if smp:
+        smp_kernel.validate(STATION_TREE, STATION_CONFIG, STATION_EXPORTS)
+        build, image = smp_kernel.BUILD, smp_kernel.IMAGE
+        with image.open('rb') as stream:
+            header = stream.read(64)
+        offset, size, flags = struct.unpack_from('<QQQ', header, 8)
+        require(header[56:60]==b'ARM\x64' and offset==0 and size>=image.stat().st_size,
+                'SMP Image geometry')
+        config['config_sha256'] = smp_kernel.CONFIG_SHA256
+        kernel.update(config_sha256=smp_kernel.CONFIG_SHA256,sha256=smp_kernel.IMAGE_SHA256,
+                      file_size=image.stat().st_size,text_offset=offset,runtime_size=size,flags=flags)
+        kernel['command'] = dict(tool='aarch64-linux-gnu-gcc', build='build-kernel.sh')
     prepared=candidate/'prepared'
     prepared.mkdir(mode=0o700)
     config['kernel_build']=str(build)
@@ -54,10 +69,10 @@ def build_base1_loader(candidate):
     build_loader.build(retained,prepared,candidate/'init',candidate/'loader',kernel_label='station')
 
 
-def prepare_base1_static(candidate):
+def prepare_base1_static(candidate, *, smp=False):
     """Seal the offline bundle. Loader execution and AP qualification are separate."""
     candidate=candidate.resolve(strict=True)
-    result=qualify(candidate,base_v1=True)
+    result=qualify(candidate,base_v1=True,smp=smp)
     from qualify_artifact import boot
     original=read(ROOT/'workspace/public/src/device-action/profiles/s22plus_fyg8.json')['rollback']['ap']
     a=(ROOT/original['path']).resolve(strict=True)
@@ -91,8 +106,11 @@ def lan_binding(candidate, interface, ir):
     return plan,files
 
 
-def prepare_base1(candidate, owner, interface):
-    from s22plus_mainline_base_v1 import QUALIFICATION, image_record, member_receipt, retained_bundle
+def prepare_base1(candidate, owner, interface, *, smp=False):
+    if smp:
+        from s22plus_mainline_smp_v1 import QUALIFICATION, image_record, member_receipt, retained_bundle
+    else:
+        from s22plus_mainline_base_v1 import QUALIFICATION, image_record, member_receipt, retained_bundle
 
     retained_root, receipts, ap, ir, loader = retained_bundle(candidate, verify_delivery=True)
     require(private_path(retained_root, owner) == candidate.with_name('delivery'),
@@ -119,10 +137,10 @@ def prepare_base1(candidate, owner, interface):
     return publish(destination, image)
 
 
-def prepare(candidate, owner, interface, *, base_v1=False):
+def prepare(candidate, owner, interface, *, base_v1=False, smp=False):
     candidate=candidate.absolute()
-    if base_v1:
-        return prepare_base1(candidate, owner.absolute(), interface)
+    if base_v1 or smp:
+        return prepare_base1(candidate, owner.absolute(), interface, smp=smp)
     owner=private_path(ROOT,owner.absolute())
     candidate=private_path(ROOT,candidate.resolve(strict=True))
     board=read(ROOT/'workspace/public/src/device-action/profiles/s22plus_fyg8.json')
@@ -157,5 +175,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('candidate',type=Path);parser.add_argument('owner',type=Path);parser.add_argument('interface')
     parser.add_argument('--base-v1',action='store_true')
+    parser.add_argument('--smp',action='store_true',help='the durable SMP successor candidate')
     args=parser.parse_args();os.umask(0o077)
-    print(prepare(args.candidate,args.owner,args.interface,base_v1=args.base_v1)['sha256'])
+    print(prepare(args.candidate,args.owner,args.interface,base_v1=args.base_v1,smp=args.smp)['sha256'])

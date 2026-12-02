@@ -47,7 +47,7 @@ def require_fresh_netns(host_ino, links=None, init_ino=_UNREAD):
 
 
 def run(build, out, wrong_key, *, base_v1=False, wifi_failure=False, case='normal', lease='192.168.73.10',
-        host_ino=None, sshd_loglevel=None, peer_case=None, run_prefill=False):
+        host_ino=None, sshd_loglevel=None, peer_case=None, run_prefill=False, vcpus=None, withhold_commit=False):
     require_fresh_netns(host_ino)
     iface='lablan0'
     for args in (['link','set','lo','up'],['tuntap','add','dev',iface,'mode','tap'],
@@ -74,7 +74,7 @@ def run(build, out, wrong_key, *, base_v1=False, wifi_failure=False, case='norma
             exercise(OUTPUT/'s22plus-installed-sysv-handoff-h0-20261202-1/modeled.ext4',out,case,handset=build,
                      station_virtio=OUTPUT/'s22plus-single-mount-h0-20261202-1/station-virtio/virtio_blk.ko',
                      lan_plan=plan,usb_plan=usb_plan,wifi_failure=wifi_failure,sshd_loglevel=sshd_loglevel,
-                     peer_case=peer_case,run_prefill=run_prefill)
+                     peer_case=peer_case,run_prefill=run_prefill,vcpus=vcpus,withhold_commit=withhold_commit)
         finally:
             dhcp.terminate();dhcp.wait(5)
 
@@ -84,6 +84,8 @@ if __name__=='__main__':
     parser.add_argument('build',type=Path);parser.add_argument('out',type=Path)
     parser.add_argument('--wrong-key',type=Path,help='use a different VM known-hosts file')
     parser.add_argument('--base-v1',action='store_true')
+    parser.add_argument('--smp-vcpus',type=int,choices=(1,4,8),help='boot the pinned SMP successor')
+    parser.add_argument('--withhold-commit',action='store_true',help='let the SMP reset owner reach its fallback')
     parser.add_argument('--wifi-failure',action='store_true')
     parser.add_argument('--case',choices=('normal','wrong-board','foreign-marker','changed-tree'),default='normal')
     parser.add_argument('--lease',choices=('192.168.73.10','192.168.73.17'),default='192.168.73.10')
@@ -101,15 +103,19 @@ if __name__=='__main__':
         parser.error('peer and /run cases require --base-v1')
     if args.wifi_failure and not args.base_v1:
         parser.error('--wifi-failure requires --base-v1')
+    if args.smp_vcpus and not args.base_v1:
+        parser.error('--smp-vcpus requires --base-v1')
+    if args.withhold_commit and (args.smp_vcpus!=8 or args.wifi_failure):
+        parser.error('--withhold-commit requires the eight-vCPU normal case')
     if args.inside:
         os.umask(0o077)
         out=args.out.resolve();build=args.build.resolve(strict=True)
-        parent=OUTPUT.parent/'base1-out' if args.base_v1 else OUTPUT
+        parent=OUTPUT.parent/'smp-out' if args.smp_vcpus else OUTPUT.parent/'base1-out' if args.base_v1 else OUTPUT
         if not all(p.is_relative_to(parent) for p in (build,out)) or out.exists():
             raise ValueError('private candidate and new VM output required')
         run(build,out,args.wrong_key,base_v1=args.base_v1,wifi_failure=args.wifi_failure,case=args.case,lease=args.lease,
             host_ino=args.host_netns_ino,sshd_loglevel=args.sshd_loglevel,peer_case=args.peer_case,
-            run_prefill=args.run_prefill)
+            run_prefill=args.run_prefill,vcpus=args.smp_vcpus,withhold_commit=args.withhold_commit)
     else:
         host_ino=os.stat('/proc/self/ns/net').st_ino
         subprocess.run(['unshare','-Urn',sys.executable,__file__,*sys.argv[1:],'--inside',

@@ -98,8 +98,8 @@ def checked_file(root, receipt, *, maximum=4 * 1024 * 1024):
 
 
 # Runtime imports reached by the backend outside its common task source set.
-# The UFS decoder and candidate validator are bound by each UFS capability's own
-# closure and checked unchanged before its start, not by this review.
+# Include goal and evidence modules loaded by the backend. Each UFS child
+# also checks its own candidate and capability closure before launch.
 BACKEND_RUNTIME_IMPORTS = (
     'mainline/s22plus_canary_h0/debian_ram.py',
     'mainline/s22plus_canary_h0/download_ram.py',
@@ -109,8 +109,17 @@ BACKEND_RUNTIME_IMPORTS = (
     'mainline/s22plus_canary_h0/retained_probe_v10.py',
     'mainline/s22plus_canary_h0/retained_trace.py',
     'mainline/s22plus_canary_h0/service_ram.py',
+    'mainline/s22plus_canary_h0/smp_wire.py',
     'mainline/s22plus_canary_h0/ssh_ram.py',
+    'mainline/s22plus_installed_network_h0/base1_wire.py',
+    'mainline/s22plus_installed_network_h0/lan.py',
+    'mainline/s22plus_root_handoff_h0/host_intake.py',
+    'mainline/s22plus_root_handoff_h0/post_wire.py',
+    'mainline/s22plus_root_handoff_h0/single_mount_intake.py',
     'mainline/s22plus_udc_observation_h0/decode.py',
+    'mainline/s22plus_ufs_link_h0/link_wire.py',
+    'mainline/s22plus_ufs_link_h0/report_modes.py',
+    'mainline/s22plus_ufs_link_h0/root_census_bounds.py',
     'scripts/analysis/s22plus_journal_replay_tool_h0.py',
     'scripts/analysis/s22plus_native_ext4_h0.py',
     'scripts/analysis/s22plus_native_journal_recovery_h0.py',
@@ -129,12 +138,19 @@ BACKEND_RUNTIME_IMPORTS = (
     'scripts/revalidation/s22plus_debian_reboot_baseline_v1.py',
     'scripts/revalidation/s22plus_debian_reboot_qualification_v1.py',
     'scripts/revalidation/s22plus_debian_usb_protocol_v1.py',
+    'scripts/revalidation/s22plus_installed_lan_observation_v1.py',
+    'scripts/revalidation/s22plus_mainline_base_v1.py',
+    'scripts/revalidation/s22plus_mainline_goal_v1.py',
+    'scripts/revalidation/s22plus_mainline_installed_network_v1.py',
+    'scripts/revalidation/s22plus_mainline_installed_pid1_v1.py',
+    'scripts/revalidation/s22plus_mainline_smp_v1.py',
     'scripts/revalidation/s22plus_mainline_ufs_access_v1.py',
     'scripts/revalidation/s22plus_mainline_ufs_image_v1.py',
     'scripts/revalidation/s22plus_native_android_storage_v1.py',
     'scripts/revalidation/s22plus_native_gpt_android_v1.py',
     'scripts/revalidation/s22plus_native_gpt_source_v1.py',
     'scripts/revalidation/s22plus_native_staged_preflight_evidence_v1.py',
+    'scripts/revalidation/s22plus_wifi_odin_preflight_v1.py',
 )
 
 

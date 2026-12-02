@@ -13,18 +13,32 @@ from s22plus_native_records_v3 import read, pin, require
 from s22plus_wifi_odin_preflight_v1 import verify_evidence
 
 
-def qualify(folder, *, base_v1=False):
+def qualify(folder, *, base_v1=False, smp=False):
+    import smp_kernel
+
     folder=folder.resolve(strict=True)
-    private = ROOT / ('workspace/private/base1-out' if base_v1 else 'workspace/private/outputs')
+    private = smp_kernel.OUT if smp else ROOT / ('workspace/private/base1-out' if base_v1 else 'workspace/private/outputs')
+    require(not smp or base_v1, 'SMP requires the base-v1 composition')
     require(folder.is_relative_to(private),'selected private build required')
     init=folder/'init'; ir=read(init/'result.json'); tree=init/'tree'
-    require(ir['schema']==('s22plus-installed-base-v1' if base_v1 else 's22plus-installed-network-v1') and not ir['vm'] and
+    schema = smp_kernel.SCHEMA if smp else 's22plus-installed-base-v1' if base_v1 else 's22plus-installed-network-v1'
+    require(ir['schema']==schema and not ir['vm'] and
             ir['physical_admitted'] is False and ir['device_actions']==0,'wrong network candidate')
     loader=read(folder/'loader/result.json')
-    require(digest(STATION/'ramdisk')==RAM_SHA and digest(STATION/'Image')==loader['kernel']['sha256']
-            =='14f7d7588bcdd3cc35554d7d081ee08b2274f82679131296156e5684a7521b9c'
-            and digest(STATION/'dtb')==ir['dtb']['sha256']=='2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19',
+    base_image = '14f7d7588bcdd3cc35554d7d081ee08b2274f82679131296156e5684a7521b9c'
+    require(digest(STATION/'ramdisk')==RAM_SHA and digest(STATION/'Image')==base_image and
+            loader['kernel']['sha256']==(smp_kernel.IMAGE_SHA256 if smp else base_image) and
+            digest(STATION/'dtb')==ir['dtb']['sha256']==smp_kernel.DTB_SHA256,
             'different WLAN kernel, station donor or device tree')
+    if smp:
+        from handset_build import STATION_TREE, STATION_CONFIG, STATION_EXPORTS
+        from verify import SMP_SCHEMA
+        selected = smp_kernel.validate(STATION_TREE, STATION_CONFIG, STATION_EXPORTS)
+        require(Path(loader['kernel']['image'])==smp_kernel.IMAGE and
+                loader['kernel']['config_sha256']==smp_kernel.CONFIG_SHA256 and
+                ir['debian_ram']==dict(schema=SMP_SCHEMA,observer=ir['observer'],
+                                     inittab_sha256=hashlib.sha256(debian_ram.INITTAB).hexdigest()),
+                'SMP loader kernel or runtime schema differs')
     archive=Path(ir['initramfs']['path'])
     require(archive==init/'initramfs.cpio.gz' and pin(archive,maximum=24031232)==ir['initramfs']
             and loader['extents']['initramfs']==[0xb6915000,0xb6915000+archive.stat().st_size],
@@ -38,7 +52,8 @@ def qualify(folder, *, base_v1=False):
         mod=folder/'station-ufs/module/g0q_ml030.ko'
         component_path=folder/'station-ufs/result.json'
         component=read(component_path)
-        require(component['schema']=='s22plus-base-v1-component' and pin(component_path)==ir['component']
+        component_schema = smp_kernel.COMPONENT_SCHEMA if smp else 's22plus-base-v1-component'
+        require(component['schema']==component_schema and pin(component_path)==ir['component']
                 and pin(mod,maximum=4<<20)==component['module'] and mod.read_bytes()==files[ufs].data,
                 'base-v1 clean UFS component differs')
         audit=folder/'station-ufs/overlay'
@@ -46,14 +61,19 @@ def qualify(folder, *, base_v1=False):
                             ('applied.dtb','applied_sha256'),('rpmh-providers.json','provider_audit_sha256')]:
             require(digest(audit/file)==component['overlay'][field],'base-v1 overlay or audit differs')
         require(mod.read_bytes().count((audit/'upstream.dtbo').read_bytes())==1,'base-v1 overlay is not the embedded bytes')
+        if smp:
+            smp_kernel.verify_component(component,pin(mod,maximum=4<<20),selected)
         require(set(ir['station_modules'])==set(MODULES), 'missing clean station module receipts')
         from handset_build import STATION_TREE
+        kbuild = smp_kernel.BUILD if smp else STATION_TREE/'out'
         for name, receipt in ir['station_modules'].items():
             path=Path(receipt['path'])
-            require((path == STATION_TREE/'out'/STATION_MODULES[name] if name in STATION_MODULES else
+            require((path == kbuild/STATION_MODULES[name] if name in STATION_MODULES else
                      path.is_relative_to(private) and path.name=='g0q_wlan_gate.ko') and
                     pin(path,maximum=16<<20)==receipt and path.read_bytes()==files[f'wifi/{name}.ko'].data,
                     'base-v1 clean WLAN module differs')
+            if smp and name == 'g0q_wlan_gate':
+                require(receipt['sha256']==smp_kernel.WLAN_GATE_SHA256, 'SMP WLAN gate differs')
         module_sha=component['module']['sha256']
     else:
         module_sha='612c5c77bf0a83a924b501e775f0c8d5777ef5dea7778544613ab1460fa99fb2'
@@ -115,7 +135,7 @@ def qualify(folder, *, base_v1=False):
             expected=b'g0q-installed' if name=='known' else b'restrict'
             require(member.read_bytes()==expected+b' '+b' '.join(key.read_bytes().split()[:2])+b'\n',
                     'base-v1 SSH public key does not match its pinned file')
-        return dict(schema='s22plus-installed-base-v1-static',status='H0_STATIC_BUNDLE_CHECKED',
+        return dict(schema=f'{schema}-static',status='H0_STATIC_BUNDLE_CHECKED',
                     manifest=pin(init/'result.json'),loader=pin(folder/'loader/result.json'),
                     component=pin(component_path),cpio_members=len(entries),device_actions=0,activation=False)
     package=read(folder/'package/result.json')

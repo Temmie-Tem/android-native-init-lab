@@ -26,6 +26,15 @@ adapter must enroll before its first device effect. A combined
 installed-network result counts as exactly the two network topics, never
 as base v1.
 
+`kernel-smp-v1` is the first kernel-track milestone. It follows a
+validated, healthy `installed-base-v1` pass. Its reviewed adapter must enroll
+before its first device effect. Its outcome is `STABLE_EIGHT` only when both
+authenticated CPU witnesses show `0xff`. A consistent smaller mask is a
+recorded negative (`PARTIAL_MASK`), a differing pair is `CHANGED_MASK`, and
+a missing witness is `NO_PROOF`. Frequency and thermal observations are
+reported separately and do not affect the CPU verdict. A combined SMP pass
+does not count as base v1.
+
 After a healthy, expected scientific negative, continue with the cheapest
 comparison that distinguishes the remaining explanations or with independent
 in-goal work. If the next experiment requires the missing result, keep that

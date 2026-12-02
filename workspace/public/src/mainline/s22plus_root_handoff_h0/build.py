@@ -12,9 +12,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[4]
 
 
-def build(output, *, model, network=False, base_v1=False):
+def build(output, *, model, network=False, base_v1=False, smp=False):
     output = output.resolve()
-    private = ROOT / ('workspace/private/base1-out' if base_v1 else 'workspace/private/outputs')
+    private = ROOT / ('workspace/private/smp-out' if smp else
+                      'workspace/private/base1-out' if base_v1 else 'workspace/private/outputs')
     if not output.is_relative_to(private):
         raise ValueError('generated seals contain private paths')
     output.mkdir(mode=0o700, parents=False, exist_ok=False)

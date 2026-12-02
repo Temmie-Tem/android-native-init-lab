@@ -116,29 +116,38 @@ def partition_source(src, single_mount):
                              '\treturn rc ? rc : work.sb_after_rc;'))
 
 
-def station_component(out, baseline):
+def station_component(out, baseline, *, smp=False):
     """Render the read-only composite from the clean station source and exports."""
+    import smp_kernel
+
     out = out.resolve()
     require = handover_build.require
-    require(out.is_relative_to(BASE1_OUT), 'base-v1 output required')
-    src, kbuild = STATION_TREE/'src', STATION_TREE/'out'
+    require(out.is_relative_to(smp_kernel.OUT if smp else BASE1_OUT), 'station output required')
+    src = STATION_TREE/'src'
+    kbuild = smp_kernel.BUILD if smp else STATION_TREE/'out'
     compiler = Path('/usr/bin/aarch64-linux-gnu-gcc')
-    pinned = {kbuild/'arch/arm64/boot/Image': STATION_IMAGE, kbuild/'.config': STATION_CONFIG,
-              kbuild/'Module.symvers': STATION_EXPORTS, compiler: STATION_CC}
+    pinned = (smp_kernel.validate(STATION_TREE, STATION_CONFIG, STATION_EXPORTS) if smp else
+              {kbuild/'arch/arm64/boot/Image': STATION_IMAGE, kbuild/'.config': STATION_CONFIG,
+               kbuild/'Module.symvers': STATION_EXPORTS})
+    pinned[compiler] = STATION_CC
     require(all(runtime.digest(p) == sha for p, sha in pinned.items()), 'station build inputs differ')
     config = (kbuild/'.config').read_text()
-    require('maxcpus=1 ' in config and 'CONFIG_CMDLINE_FORCE=y\n' in config and
+    require(('maxcpus=1 ' in config) is not smp and 'CONFIG_CMDLINE_FORCE=y\n' in config and
             '# CONFIG_SCSI_UFSHCD is not set\n' in config, 'station gate preconditions differ')
     out.mkdir(mode=0o700)
     overlay = handover_build.upstream_overlay.build(out/'overlay', baseline, station_kernel=src)
+    if smp:
+        require(runtime.digest(baseline) == smp_kernel.DTB_SHA256 and
+                overlay['overlay_sha256'] == smp_kernel.OVERLAY_SHA256,
+                'SMP station DTB or overlay differs from base v1')
     obj, _, upstream = handover_build.stage(out, src, 22, base_v1=True)
     partition_source(obj, True)
     deps = OUTPUT/'s22plus-mainline-canary-h0-20261027-1/build-deps/root/usr/include'
-    env = dict(PATH='/usr/bin:/bin', LC_ALL='C', TMPDIR=str(STATION_TREE/'tmp'),
+    env = dict(PATH='/usr/bin:/bin', LC_ALL='C', TMPDIR=str(kbuild/'tmp' if smp else STATION_TREE/'tmp'),
                SOURCE_DATE_EPOCH='0', KBUILD_BUILD_TIMESTAMP='1970-01-01 00:00:00 +0000',
                KBUILD_BUILD_USER='lab', KBUILD_BUILD_HOST='h0', KBUILD_BUILD_VERSION='1',
                HOSTCFLAGS=f'-O2 -I{deps} -I{deps}/x86_64-linux-gnu',
-               HOSTLDFLAGS=f'-L{STATION_TREE}/system-libs')
+               HOSTLDFLAGS=f'-L{kbuild if smp else STATION_TREE}/system-libs')
     cmd = ['make', '-C', str(src), 'O='+str(kbuild), 'ARCH=arm64',
            'CROSS_COMPILE=aarch64-linux-gnu-', 'M='+str(obj), '-j8', 'modules']
     compiled = {p.name: runtime.digest(p) for p in sorted(obj.iterdir()) if p.suffix in ('.c', '.h') or p.name=='Kbuild'}
@@ -162,7 +171,8 @@ def station_component(out, baseline):
             'compiled module lacks the exact station overlay')
     inherited = [STATION_TREE/p for p in ('REPORT.md', 'build.sh', 'patches.sha256',
                                          'evidence/final-source-check.txt', 'out/vmlinux.symvers')]
-    result = dict(schema='s22plus-base-v1-component', module=debian_ram.pin(mod), overlay=overlay, file=info,
+    result = dict(schema=smp_kernel.COMPONENT_SCHEMA if smp else 's22plus-base-v1-component',
+                  module=debian_ram.pin(mod), overlay=overlay, file=info,
                   vermagic=vermagic, imports=imports, objects=handover_build.OBJECTS, command=cmd,
                   inputs={str(p): sha for p, sha in pinned.items()},
                   provenance={str(p): runtime.digest(p) for p in inherited if p.is_file()},
@@ -171,13 +181,18 @@ def station_component(out, baseline):
     return mod
 
 
-def prepare(out, *, single_mount=False, lan_peer=None, wlan_gate=None):
+def prepare(out, *, single_mount=False, lan_peer=None, wlan_gate=None, smp=False):
+    import smp_kernel
+
     out = out.resolve()
     base_v1 = wlan_gate is not None
-    if not out.is_relative_to(BASE1_OUT if base_v1 else OUTPUT):
+    private = smp_kernel.OUT if smp else BASE1_OUT if base_v1 else OUTPUT
+    if not out.is_relative_to(private) or (smp and not base_v1):
         raise ValueError('private output required')
-    if base_v1 and (not single_mount or lan_peer is None or not wlan_gate.resolve().is_relative_to(BASE1_OUT)):
+    if base_v1 and (not single_mount or lan_peer is None or not wlan_gate.resolve().is_relative_to(private)):
         raise ValueError('base v1 requires a clean WLAN gate and the single-mount network composition')
+    if smp and runtime.digest(wlan_gate) != smp_kernel.WLAN_GATE_SHA256:
+        raise ValueError('SMP WLAN gate differs from the pinned base-v1 module')
     out.mkdir(mode=0o700)
     network = lan_peer is not None
     config = FLOOR/'kernel-build/.config'
@@ -188,10 +203,11 @@ def prepare(out, *, single_mount=False, lan_peer=None, wlan_gate=None):
         config = ROOT/'workspace/private/analysis/s22plus-wifi-20261129/donor-build/.config'
         station_modules = None
         if base_v1:
-            config = STATION_TREE/'out/.config'
-            station_modules = {n: STATION_TREE/'out'/rel for n, rel in payload.STATION_MODULES.items()}
+            kbuild = smp_kernel.BUILD if smp else STATION_TREE/'out'
+            config = kbuild/'.config'
+            station_modules = {n: kbuild/rel for n, rel in payload.STATION_MODULES.items()}
             station_modules['g0q_wlan_gate'] = wlan_gate.resolve()
-            mod = station_component(out/'station-ufs',payload.STATION/'dtb')
+            mod = station_component(out/'station-ufs',payload.STATION/'dtb',smp=smp)
         else:
             original = OUTPUT/'s22plus-single-mount-h0-20261202-1/station-ufs-module/g0q_ml030.ko'
             if runtime.digest(original) != '612c5c77bf0a83a924b501e775f0c8d5777ef5dea7778544613ab1460fa99fb2':
@@ -202,7 +218,7 @@ def prepare(out, *, single_mount=False, lan_peer=None, wlan_gate=None):
         assets, modes = payload.build(out/'lan',peer=lan_peer,model=False,base_v1=base_v1,station_modules=station_modules)
     else:
         mod = module(out, single_mount=single_mount)
-    build(out/'components',model=False,network=network,base_v1=base_v1)
+    build(out/'components',model=False,network=network,base_v1=base_v1,smp=smp)
     init = out/'init'
     init.mkdir()
     tree = init/'tree'
@@ -243,6 +259,9 @@ def prepare(out, *, single_mount=False, lan_peer=None, wlan_gate=None):
         anchor = 'g_hash(hashes, sizeof(hashes), ml030_result_digest);'
         function = 'installed_base1_result' if base_v1 else 'installed_network_result'
         source = replace(source,anchor,anchor+f'\n            error={function}(client,post_witness);')
+    if smp:
+        from smp_render import base, late
+        source = late(base(source))
     (init/'observer.c').write_text(source)
     key = secrets.token_bytes(32)
     helpers = ('coordinator','pid1_transition','root_admission','witness','exec_view')
@@ -252,6 +271,9 @@ def prepare(out, *, single_mount=False, lan_peer=None, wlan_gate=None):
             config,runtime.HERE/'link_initramfs.py',runtime.HERE/'recovery.h',
             runtime.HERE/'link-runtime.h',runtime.HERE/'link-report.h',runtime.CANARY/'protocol.h',
             runtime.CANARY/'download-return.h',init/'observer.c',*[out/'components'/n for n in helpers]]]
+    if smp:
+        inputs.extend(debian_ram.pin(runtime.CANARY/name) for name in
+                      ('smp_render.py','smp_observation.h','verify.py','smp_wire.py'))
     if network:
         inputs.extend(debian_ram.pin(payload.HERE/name) for name in
                       ('payload.py','station','lease','serve.c','ssh_proof.c','check_lease.c','network_result.h'))
@@ -312,8 +334,13 @@ def prepare(out, *, single_mount=False, lan_peer=None, wlan_gate=None):
                   net_members={n:debian_ram.pin(tree/n) for n in assets},
                   lan_peer=lan_peer)
     if base_v1:
-        ir.update(schema='s22plus-installed-base-v1',component=debian_ram.pin(component),
+        ir.update(schema=smp_kernel.SCHEMA if smp else 's22plus-installed-base-v1',
+                  component=debian_ram.pin(component),
                   station_modules={n: debian_ram.pin(path) for n,path in station_modules.items()})
+    if smp:
+        from verify import SMP_SCHEMA
+        ir['debian_ram'] = dict(schema=SMP_SCHEMA,observer=ir['observer'],
+                                inittab_sha256=hashlib.sha256(debian_ram.INITTAB).hexdigest())
     (init/'result.json').write_text(json.dumps(ir,indent=2)+'\n')
     return ir
 

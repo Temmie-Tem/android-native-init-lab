@@ -53,7 +53,8 @@ three deltas:
    fixed unprivileged challenge. Each interface has its own readiness errno,
    host disposition and child raw wait status.
 
-`native_data` stays mounted read-only once. `maxcpus=1` and the strict
+`native_data` stays mounted read-only once. The uncapped successor is the
+separate [SMP child](S22PLUS_MAINLINE_SMP_V1.md). `maxcpus=1` and the strict
 one-CPU decoders are unchanged. No new guest-enforced cutoff applies to an
 unchanged stage. The USB attempt uses the existing 505-second listener bound
 and the existing 540-second exchange deadline.

@@ -1012,7 +1012,8 @@ permission to perform host-only work.
    report is fixed, whatever the stage reached; the module stays resident
    until the return.
 
-   For the [base-v1 child](S22PLUS_MAINLINE_BASE_V1.md) only, the overlay is
+   For the [base-v1 child](S22PLUS_MAINLINE_BASE_V1.md) and its
+   [SMP successor](S22PLUS_MAINLINE_SMP_V1.md) only, the overlay is
    built for the exact station DTB `2c9f4152421d…`. It reuses that DT's
    existing PMIC `b` S12B and L6B nodes: the PHY's `vdda-pll-supply` is the
    station L6B, and the late bank's L6/L9/L10 parent is the station S12B. The
@@ -1038,7 +1039,8 @@ permission to perform host-only work.
    attributes are not gated. The report carries the gate's counters and its
    map of refused opcodes and queries.
 
-   In the base-v1 child, the module also exposes one read-only parameter,
+   In the base-v1 child and its SMP successor, the module also exposes one
+   read-only parameter,
    `handoff_final_gate`. It carries the unchanged 25-word snapshot and a
    separate count of admitted write-class SCSI commands, which is zero by
    construction in the read-only build. The parameter has no early-refusal
@@ -2670,6 +2672,23 @@ installed-network owner closes healthy, the station-baseline shared-rail
 overlay, one installed-root key-only SSH attempt on USB NCM independent of
 Wi-Fi, the existing LAN attempt, one finish frame and one signed final gate
 sample before its original-A return.
+The [SMP child](S22PLUS_MAINLINE_SMP_V1.md) admits, after a validated,
+healthy base-v1 pass, one Image whose forced command line differs from the
+station Image only by the absent `maxcpus=1` token, the resulting secondary
+CPU bring-up with its additional CPU power, idle and interrupt activity, two
+authenticated CPU-mask witnesses and one read-only cpufreq/TSENS
+observation. It retains base v1's station-DTB overlay, installed-root and
+SSH steps and `handoff_final_gate` sample unchanged. It admits no governor,
+frequency, trip-point or affinity write. A witness pair other than two
+`0xff` masks gives no UFS permit; the guest closes the stream before the
+permit and the armed 555-second fallback is the only return. Physical
+Download recovery is verified working before launch, because a failure
+before the reset child forks has no automatic return. The SMP child keeps
+the 1,800-second reservation, the guest deadlines (fork before BOOTTIME
+120 s, commit before 540 s, fallback at 555 s, no syscall at or after
+570 s) and the single reset owner. Its exact finite attended operation
+requires verified original A, original-owner rollback, fresh rooted health
+and no replay. The base-v1 grant supplies no SMP slot.
 Historical single-operation and series grants retain their original rules.
 
 ## Conditional Autonomous F1

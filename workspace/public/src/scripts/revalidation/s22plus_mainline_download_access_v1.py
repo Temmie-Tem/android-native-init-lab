@@ -42,6 +42,19 @@ def selected(request):
     return request.get('operation')=='mainline-ram' and 'download_return' in request.get('N',{})
 
 
+def late_exchange(manifest):
+    """ML030 late exchange: the legacy link runtime or the SMP successor's."""
+    return profile.codec.has_link(manifest) or manifest.get('debian_ram',{}).get('schema')==profile.codec.SMP_SCHEMA
+
+
+def prefix_size(manifest):
+    """Fixed base-frame prefix: 384 bytes for every legacy profile, 388 for SMP."""
+    size=profile.codec.response_size(manifest)
+    require(size==(388 if manifest.get('debian_ram',{}).get('schema')==profile.codec.SMP_SCHEMA else 384),
+            'Download base prefix selection differs')
+    return size
+
+
 def receive(client,writer,size,deadline):
     received=0
     while received<size:
@@ -56,15 +69,16 @@ def receive(client,writer,size,deadline):
 def capture_connection(folder,manifest,found,*,deadline_ns,guard,before_control,connect=None,after_base=None):
     """Raw-first framing; a complete base frame never claims socket EOF."""
     require(profile.codec.has_download(manifest),'unselected Download runtime')
-    require(profile.codec.has_link(manifest)==(after_base is not None),'ML030 late exchange selection differs')
+    require(late_exchange(manifest)==(after_base is not None),'ML030 late exchange selection differs')
     wire=codec(manifest)
     key=Path(manifest['key_path']).read_bytes();identity=bytes.fromhex(manifest['candidate_id'])
     nonce=secrets.token_bytes(32);packet=profile.codec.request(key,identity,nonce,manifest=manifest)
     request=raw.publish_captured_bytes(folder,'request',stdout=packet,stderr=b'')
     attempt=publish(folder/'attempt.json',dict(request=pin(request.receipt_path),nonce=nonce.hex(),endpoint=found,
         opened_ns=clock(),deadline_ns=deadline_ns,host_boot=host_boot()))
-    prefix=raw.RawCaptureWriter(folder,'prefix',stdout_maximum=384,stderr_maximum=0)
-    writer=raw.RawCaptureWriter(folder,'response',stdout_maximum=384+profile.codec.FDT_LIMIT,stderr_maximum=0)
+    head=prefix_size(manifest)
+    prefix=raw.RawCaptureWriter(folder,'prefix',stdout_maximum=head,stderr_maximum=0)
+    writer=raw.RawCaptureWriter(folder,'response',stdout_maximum=head+profile.codec.FDT_LIMIT,stderr_maximum=0)
     ack_writer=raw.RawCaptureWriter(folder,'ack',stdout_maximum=wire.ACK_SIZE+1,stderr_maximum=0)
     client=None;failure=None;prefix_handle=None;base_handle=None;sent=False;control_sent=False;eof=False;closed=False
     try:
@@ -78,11 +92,11 @@ def capture_connection(folder,manifest,found,*,deadline_ns,guard,before_control,
         require(client.getsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,64).rstrip(b'\0').decode()==found['interface'],
                 'Download socket interface binding differs')
         client.settimeout(min(1,(deadline_ns-clock())/1e9));client.sendall(packet);sent=True
-        receive(client,prefix,384,deadline_ns);prefix_handle=prefix.finalize(returncode=0)
-        prefix_bytes=raw.read_stdout(prefix_handle,maximum=384)
+        receive(client,prefix,head,deadline_ns);prefix_handle=prefix.finalize(returncode=0)
+        prefix_bytes=raw.read_stdout(prefix_handle,maximum=head)
         writer.write_stdout(prefix_bytes)
-        length=wire.frame_size(prefix_bytes)
-        receive(client,writer,length-384,deadline_ns);base_handle=writer.finalize(returncode=0)
+        length=wire.frame_size(prefix_bytes,head)
+        receive(client,writer,length-head,deadline_ns);base_handle=writer.finalize(returncode=0)
         finished=clock();require(finished<deadline_ns,'base frame completed after original window')
         publish(folder/'base-complete.json',dict(attempt=attempt,response=pin(base_handle.receipt_path),
             prefix=pin(prefix_handle.receipt_path),sent_complete_request=True,finished_ns=finished,
@@ -145,11 +159,12 @@ def rederive_base(adapter,request):
     planned=access.retained_request(attempt)
     require(raw.read_stdout(planned,maximum=72)==profile.codec.request(Path(manifest['key_path']).read_bytes(),
             bytes.fromhex(manifest['candidate_id']),nonce,manifest=manifest),'retained base request changed')
+    head=prefix_size(manifest)
     prefix=raw.load_handle(verify(completed['prefix']));raw.require_success(prefix)
-    prefix_bytes=raw.read_stdout(prefix,maximum=384)
+    prefix_bytes=raw.read_stdout(prefix,maximum=head)
     response=raw.load_handle(verify(completed['response']));raw.require_success(response)
-    data=raw.read_stdout(response,maximum=384+profile.codec.FDT_LIMIT)
-    require(data[:384]==prefix_bytes and len(data)==codec(manifest).frame_size(prefix_bytes),'sealed frame length differs')
+    data=raw.read_stdout(response,maximum=head+profile.codec.FDT_LIMIT)
+    require(data[:head]==prefix_bytes and len(data)==codec(manifest).frame_size(prefix_bytes,head),'sealed frame length differs')
     proof=access.verify_response(profile.codec,response,manifest,nonce)
     return dict(action=ACTION,proof=proof,response=completed['response'],base=pin(folder/'base-complete.json'),
         attempt=pin(folder/'attempt.json'),endpoint=pin(folder/'endpoint.json'),window=pin(folder/'window.json'))

@@ -28,7 +28,7 @@ continue to govern actual effects. This selection changes no active lane,
 permanent boundary, source review, grant or recovery owner. A90 and S20+
 identities, goals, artifacts and authority remain separate.
 
-## Where things stand (2026-12-02)
+## Where things stand (2026-12-03)
 
 RAM Debian boots on the S22+. USB SSH, Wi-Fi gateway traffic and public HTTPS
 have passed on RAM-root profiles. The single-mount handset trial ran the
@@ -57,11 +57,9 @@ consecutive completed storage stages. Every mainline run closed
 or host recovery step.
 
 **Not yet on mainline:**
-- the installed native_data Debian as PID 1. It ran on the FYG8 vendor kernel
-  (P425–P462: SSH, services, packages, reboot retention), but vendor-route
-  results do not transfer to mainline;
-- SSH on a persistent root, package installation, service lifecycle and
-  reboot retention;
+- package installation, persistent service configuration and reboot retention
+  on the installed mainline root. The December 3 base-v1 handset run verified
+  its read-only installed PID 1 and authenticated USB and LAN SSH;
 - staying up: every run must end before the BOOTTIME ceiling, and the timer
   forces Download;
 - more than one CPU (the command line sets `maxcpus=1`);
@@ -185,6 +183,11 @@ the consolidated experiment base on the handset: installed PID 1, Wi-Fi
 gateway, key-only SSH on both USB NCM and the LAN, and a signed write-free
 final UFS gate sample. It returned to healthy Android at 203.6 s. That goal
 grant is consumed.
+
+The [SMP successor host qualification](docs/reports/S22PLUS_MAINLINE_SMP_H0_2026-12-03.md)
+covers the uncapped Image and the decoder for both CPU samples. The next
+handset question is whether all eight CPUs stay online across the two samples
+and the same boot completes the installed-base checks.
 
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM

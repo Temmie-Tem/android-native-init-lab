@@ -5,7 +5,7 @@ from handset_build import replace
 from vm_trial import HERE, runtime
 
 
-def prepare(out, handset, disk, case, *, virtio, base_v1=False):
+def prepare(out, handset, disk, case, *, virtio, base_v1=False, smp=False):
     product = (handset/'init/observer.c').read_text()
     source = runtime.observer_source()
     start = product.index('/* ---- rendered dwell.h ---- */')
@@ -30,6 +30,17 @@ def prepare(out, handset, disk, case, *, virtio, base_v1=False):
     a = product.index(anchor)
     b = product.index('#ifdef CANARY_DOWNLOAD_RAM', a)
     source = replace(source, anchor, product[a:b])
+    if smp:
+        from smp_render import base, bind_return
+        # The late witness arrives with the copied handset dwell section; serve() is the VM's own.
+        source = bind_return(base(source))
+        recovery = (runtime.HERE/'recovery.h').read_text()
+        recovery = replace(recovery, '        close(0); close(1); close(2);',
+                           '        close(0); close(1); /* VM serial reset evidence on fd 2 */')
+        anchor = '    if (now_ms() >= G0Q_RECOVERY_LAST_MS) _exit(122);'
+        (out/'recovery.h').write_text(replace(recovery, anchor,
+            '    dprintf(2, "G0Q_VM_SMP_RESET %s %llu\\n", committed ? "early" : "fallback",\n'
+            '            (unsigned long long)now_ms());\n' + anchor))
     (out/'observer.c').write_text(source)
     module_path = handset/('station-ufs/module/g0q_ml030.ko' if base_v1 else 'module/g0q_ml030.ko')
     module = (module_path if case == 'wrong-board' else virtio).read_bytes()

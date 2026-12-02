@@ -46,9 +46,11 @@ def verify_ack(data, key, identity, nonce, boot_id):
                 restart_completed=False,download_arrival_proved=False)
 
 
-def frame_size(prefix):
-    """Length framing only. Callers seal the complete bytes before authentication."""
-    require(len(prefix)==384, 'Download base prefix length')
+def frame_size(prefix, prefix_size=384):
+    """Length framing only. Callers seal the complete bytes before authentication.
+
+    The SMP successor's base frame carries a 356-byte body, so its prefix is 388."""
+    require(prefix_size in (384, 388) and len(prefix)==prefix_size, 'Download base prefix length')
     size=struct.unpack_from('<I',prefix,248)[0]
     require(40<=size<=2*1024*1024, 'Download base FDT length')
     return len(prefix)+size

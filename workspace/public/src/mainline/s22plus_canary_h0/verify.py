@@ -22,6 +22,7 @@ SSH_SCHEMA='s22plus-mainline-debian-ssh-ram-v1'
 DOWNLOAD_SCHEMA='s22plus-mainline-debian-download-ram-v1'
 CYCLE_SCHEMA='s22plus-mainline-debian-rc-ssh-ram-v1'
 LINK_SCHEMA='s22plus-mainline-debian-ufs-link-ram-v1'
+SMP_SCHEMA='s22plus-mainline-debian-smp-ram-v1'
 
 
 def has_link(manifest):
@@ -37,11 +38,13 @@ def has_ssh(manifest):
 
 
 def has_download(manifest):
-    return manifest.get('debian_ram',{}).get('schema') in (DOWNLOAD_SCHEMA,CYCLE_SCHEMA,LINK_SCHEMA)
+    return manifest.get('debian_ram',{}).get('schema') in (DOWNLOAD_SCHEMA,CYCLE_SCHEMA,LINK_SCHEMA,SMP_SCHEMA)
 
 
 def protocol(manifest=None):
     if manifest is not None and 'debian_ram' in manifest:
+        if manifest['debian_ram'].get('schema')==SMP_SCHEMA:
+            return b'G0Q-DEBIAN-DOWNLOAD-RAM-v1',b'G0QNRQ1\0',b'G0QXRS1\0',356
         if has_cycle(manifest):return b'G0Q-DEBIAN-RC-SSH-RAM-v1',b'G0QCRQ1\0',b'G0QCRS1\0',352
         if has_download(manifest):return b'G0Q-DEBIAN-DOWNLOAD-RAM-v1',b'G0QNRQ1\0',b'G0QNRS1\0',352
         if has_ssh(manifest):return b'G0Q-DEBIAN-SSH-RAM-v1',b'G0QSRQ1\0',b'G0QSRS1\0',352
@@ -78,6 +81,21 @@ def verify_capture(handle,manifest,nonce):
     return _verify(raw,manifest,nonce,vm=False,directory=handle.receipt_path.parent)
 
 
+def verify_vm_capture(handle,manifest,nonce):
+    """H0 VM entry with the same sealed raw-capture handle as the physical path."""
+    import device_action_raw_capture_v1 as capture
+    require(isinstance(handle,capture.RawCaptureHandle),'VM parser requires an immutable capture handle')
+    capture.require_success(handle)
+    raw=capture.read_stdout(handle,maximum=response_size(manifest)+FDT_LIMIT)
+    return _verify(raw,manifest,nonce,vm=True,directory=handle.receipt_path.parent)
+
+
+def cpu_mask(cpus, mask):
+    require(1<=cpus<=8 and 1<=mask<=0xff and mask&1 and mask.bit_count()==cpus,
+            'SMP CPU mask/count consistency')
+    return dict(mask=mask, count=cpus, ids=[cpu for cpu in range(8) if mask & (1<<cpu)])
+
+
 def _verify(raw,manifest,nonce,*,vm,directory):
     require(manifest['vm'] is vm,'VM/physical artifact mismatch')
     _,_,magic,body_size=protocol(manifest);size_limit=body_size+32
@@ -108,7 +126,12 @@ def _verify(raw,manifest,nonce,*,vm,directory):
                    pid_namespace_consistent=True,runlevel='2',previous_runlevel='N',
                    actual_observer_sha256=body[288:320].hex(),inittab_sha256=body[320:352].hex())
     uptime,pid,cpus,blocks,health,delta,size,variant=struct.unpack_from('<QIIIIQII',body,216)
-    require(0<uptime<120000 and pid==1 and cpus==1 and blocks==0 and health==1,'health fields')
+    require(0<uptime<120000 and pid==1 and blocks==0 and health==1,'health fields')
+    if manifest.get('debian_ram',{}).get('schema')==SMP_SCHEMA:
+        extra['smp_first']=cpu_mask(cpus, struct.unpack_from('<I',body,352)[0])
+        extra['smp_base_frame_sha256']=hashlib.sha256(raw[:size_limit]).hexdigest()
+    else:
+        require(cpus==1,'health fields')
     require(20<=delta<=5000 and size==len(fdt) and 40<=size<=FDT_LIMIT,'timer/FDT fields')
     require(variant==int(vm),'runtime variant')
     require(hashlib.sha256(fdt).digest()==body[88:120],'FDT digest')

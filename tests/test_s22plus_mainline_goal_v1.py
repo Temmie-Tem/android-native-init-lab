@@ -2,10 +2,12 @@
 from contextlib import nullcontext
 import hashlib
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'workspace/public/src/scripts/revalidation'))
@@ -14,11 +16,19 @@ import s22plus_mainline_terminal_v1 as connector
 import consumed_candidate_registry_v1 as registry
 import s22plus_mainline_base_v1 as base_v1
 import s22plus_mainline_base_v1_review_record as review_record
+import s22plus_mainline_auto_recovery_v1 as auto
 import s22plus_mainline_goal_v1 as goal
 import s22plus_mainline_profile_v1 as profile
+import s22plus_mainline_session_v1 as mainline_session
 import s22plus_mainline_task_v1 as mainline
+import s22plus_mainline_ufs_access_v1 as ufs
+import s22plus_native_records_v3 as records
 import s22plus_native_target_io_v3 as target
+from s22plus_native_adapter_v3 import Adapter
+from s22plus_native_session_v3 import Session
 from s22plus_native_records_v3 import Journal, SessionError, pin, publish, read, verify
+from mainline.s22plus_canary_h0 import smp_wire
+from mainline.s22plus_ufs_link_h0 import link_wire
 from tests.test_s22plus_boot_only_f1_transport import make_ap
 
 
@@ -39,8 +49,9 @@ class GoalTests(unittest.TestCase):
         self.patch(goal, 'clock', lambda: self.now)
         self.patch(mainline, 'clock', lambda: self.now)
         self.patch(registry, 'target_session_lease', lambda root: nullcontext())
-        self.health = dict(rooted_android_health=True, captures={'synthetic': True})
-        self.patch(target, 'health_projection', lambda captures, device, original: self.health)
+        self.health = dict(rooted_android_health=True, boot_id_sha256='returned-boot',
+                           captures={'synthetic': True})
+        self.patch(target, 'health_projection', lambda captures, device, original: dict(self.health, captures=captures))
         controller = 'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py'
         for path in (goal.POLICY, goal.SELECTOR, controller, *(profile.goal_review(t) for t in goal.TOPICS)):
             file = self.root / path
@@ -62,10 +73,15 @@ class GoalTests(unittest.TestCase):
         directory = self.outputs / f's22plus-fixture-h0-20261202-{self.task_number}' / 'task-1'
         directory.mkdir(parents=True)
         image = dict(profile=profile.PROFILE, namespace=profile.NAMESPACE, version=profile.VERSION,
+                     ap={'fixture': 'N'}, member={'fixture': 'native boot'},
                      schema=profile.BASE_V1_SCHEMA if topic == profile.BASE_V1_TOPIC else
+                     profile.SMP_SCHEMA if topic == profile.SMP_TOPIC else
                      f's22plus-mainline-goal-{topic}-v1' if topic else 'old')
         review = pin(self.root / profile.goal_review(topic)) if topic else None
-        return publish(directory / 'task.json', dict(target='same handset', lane='same lane', A='original',
+        if topic == profile.SMP_TOPIC:
+            image['ufs_link'] = True
+        android = dict(ap={'fixture': 'A'}, member={'fixture': 'original Android boot'})
+        return publish(directory / 'task.json', dict(target='same handset', lane='same lane', A=android,
                        schema=profile.TASK_SCHEMA, operations=[profile.OPERATION], E=None,
                        N=image, seconds=1800, operation_budget=1, recovery_mode='attended', review=review))
 
@@ -104,11 +120,368 @@ class GoalTests(unittest.TestCase):
                                         operator_statement=parent['approval'], goal_claim=claim)
         return receipt, grant
 
+    def smp_evidence(self, adapter, operation, mask):
+        folder = adapter.folder(profile.SELECTION, create=True)
+        window = publish(folder/'late-window.json', dict(deadline_ns=550*goal.NS))
+        base_capture = target.raw.publish_captured_bytes(folder, 'response', stdout=b'fixture base')
+        key, identity, n0, n1 = (bytes([i])*32 for i in range(1, 5))
+        key_path = folder/'fixture.key'
+        key_path.write_bytes(key)
+        manifest = dict(key_path=str(key_path), candidate_id=identity.hex())
+        boot = uuid.UUID('01234567-89ab-cdef-0123-456789abcdef')
+        first_mask = 0xff if mask == 'STABLE_EIGHT' else 0x0f
+        base = dict(runtime_schema=smp_wire.verify.SMP_SCHEMA, download_ready=True, boot_id=str(boot),
+                    uptime_ms=49_000, smp_base_frame_sha256=base_capture.stdout['sha256'],
+                    smp_first=smp_wire.verify.cpu_mask(first_mask.bit_count(), first_mask))
+        late_mask = 0x0f if mask == 'PARTIAL_MASK' else 0xff
+        query = link_wire.frame(b'G030ASK1', 16, key, identity, n0, n1, boot.bytes, 49_000, 0)
+        reply = link_wire.frame(b'G030WIT1', 17, key, identity, n0, n1, boot.bytes, 49_000, 70_000,
+                                floor_ms=link_wire.FLOOR_MS)
+        diagnostics = (smp_wire.POLICY.pack(2, 0, 2, b'', 2, 0)*len(smp_wire.POLICIES)
+                       + smp_wire.TEMPERATURE.pack(2, 0)*len(smp_wire.ZONES))
+        body = (b'G0QCPU01' + reply[8:136] + bytes.fromhex(base['smp_base_frame_sha256'])
+                + struct.pack('<II', late_mask.bit_count(), late_mask) + diagnostics)
+        sidecar = body + link_wire.tag(key, identity, 23, body)
+        target.raw.publish_captured_bytes(folder, 'late-query', stdout=query)
+        reply_capture = target.raw.publish_captured_bytes(folder, 'witness', stdout=reply)
+        sidecar_capture = target.raw.publish_captured_bytes(folder, 'smp-cpu', stdout=sidecar)
+        intent = publish(folder/'witness-intent.json', dict(requested_ns=120*goal.NS))
+        witness = publish(folder/'witness-complete.json', dict(intent=intent, finished_ns=122*goal.NS,
+                          reply=pin(reply_capture.receipt_path)))
+        publish(folder/'smp-cpu-complete.json', dict(witness=witness, finished_ns=123*goal.NS,
+                capture=pin(sidecar_capture.receipt_path)))
+        base_attempt = publish(folder/'attempt.json', dict(nonce=n0.hex()))
+        # Model the already qualified base and transport brackets. The actual
+        # SMP rederiver still authenticates the sealed late reply and sidecar.
+        self.patch(profile, 'image_binding', lambda *_: manifest)
+        self.patch(smp_wire.verify, 'verify_capture', lambda *_: base)
+        self.patch(ufs, 'rederive_witness', lambda *_: dict(window=window, witness=witness, uptime_ms=70_000,
+                   base=dict(attempt=base_attempt, response=pin(base_capture.receipt_path))))
+        smp = ufs.rederive_smp(adapter, dict(operation, N=dict(operation['N'], schema=profile.SMP_SCHEMA)))
+        self.assertEqual(smp['cpu']['cpu_result'], mask)
+        eof = publish(folder/'smp-close.json', dict(cpu=smp['complete'], eof=True, extra_bytes=0,
+                      finished_ns=124*goal.NS))
+        return smp, eof
+
+    def stopped_child(self, *, topic=profile.SMP_TOPIC, mask='PARTIAL_MASK', error='SmpPrePermitStop',
+                      healthy=True, fresh=True, automatic=True, odin_complete=True, early_stop=False, permit=False,
+                      extra_row=None, recovery_error=False, wrong_owner=False, wrong_a=False,
+                      wrong_status=False, unhealthy_record=None, reversed_effects=False, foreign_health=False,
+                      journal_stop=True):
+        parent = self.parent(attempts=len(goal.TOPICS) + 1)
+        previous = self.first
+        if topic is None:
+            task_pin = self.task(None)
+            grant = publish(Path(task_pin['path']).parent/'grant.json',
+                            dict(host_boot=records.host_boot(), deadline_ns=1810*goal.NS))
+        else:
+            ordinal = goal.TOPICS.index(topic)
+            for i, earlier in enumerate(goal.TOPICS[:ordinal]):
+                task, grant = self.open_child(parent, i, previous, earlier)
+                previous = self.close(task, grant, 'proved')
+            task_pin, grant = self.open_child(parent, ordinal, previous, topic)
+        task = read(verify(task_pin))
+        op = Path(task_pin['path']).parent / 'operation-0001'
+        op.mkdir()
+        operation = dict(operation=profile.OPERATION, grant=grant, task=task_pin, N=task['N'], A=task['A'],
+                         usb_reconnect=False)
+        owner = publish(op/'operation.json', operation)
+        adapter = Adapter(self.root, op)
+        publish(adapter.folder('preflight', create=True)/'health.json',
+                dict(self.health, boot_id_sha256='initial-boot') if fresh else self.health)
+        journal = Journal(op/'journal')
+
+        def append(second, event, **data):
+            with patch.object(records, 'clock', return_value=second * goal.NS):
+                return journal.append(event, **data)
+
+        def launch(step, role, second, end, *, wrong_artifact=False, **extra):
+            folder = adapter.folder(step)/'attempt-fixture'
+            folder.mkdir(parents=True)
+            return publish(folder/'launch.json', dict(step=step, role=role,
+                ap=operation['N' if wrong_artifact else role]['ap'],
+                member=operation[role]['member'], boottime_ns=second*goal.NS, arrival_deadline_ns=end,
+                ticket={'fixture': step}, revalidation={'fixture': True}, **extra))
+
+        departure = dict(step='android-download', action='download', role='A', recovery=False, detail={})
+        if not reversed_effects:
+            append(11, 'effect-intent', **departure)
+        native = launch('install-native-first', 'N', 20, 100*goal.NS)
+        append(20, 'effect-intent', step='install-native-first', action='transfer', role='N',
+               recovery=False, detail=dict(launch=native))
+        if reversed_effects:
+            append(20, 'effect-intent', **departure)
+        append(21, 'step-complete', step='install-native-first', result=publish(op/'install-native-first.json', {}))
+        append(22, 'step-start', step=profile.SELECTION, action='mainline-download', role='N')
+        cpu, eof = self.smp_evidence(adapter, operation, mask)
+        if permit:
+            append(124, 'effect-intent', step=profile.SELECTION, action='mainline-download', role='N',
+                   recovery=False, detail={})
+        if journal_stop:
+            error_class = ufs.SmpPrePermitStop if error == 'SmpPrePermitStop' else TimeoutError
+            session = Session(self.root, op, adapter)
+            with patch.object(auto, 'attempt', return_value=None,
+                              side_effect=TimeoutError('fixture observation stop') if recovery_error else None), \
+                    patch.object(records, 'clock', return_value=(123 if early_stop else 125)*goal.NS):
+                pending = mainline_session.Coordinator(session).stopped(error_class('fixture stop'))
+            self.assertEqual(pending['state'], 'AWAITING_ATTENDED_RECOVERY')
+            stop, = [row for row in journal.rows() if row['event'] == 'stopped']
+            self.assertEqual(stop['data']['error_type'], error)
+
+        window_binding = {}
+        deadline_ns = read(verify(grant))['deadline_ns']
+        if automatic and topic == profile.SMP_TOPIC:
+            recovery = op/auto.FOLDER
+            recovery.mkdir()
+            window = auto.window(adapter, operation, epoch=read(verify(grant))['host_boot'])
+            automatic_window = publish(recovery/'window.json', window)
+            # This arrival is earlier than the removed guest-derived floor.
+            publish(recovery/'observation.json', dict(window=automatic_window,
+                status='EXACT_DOWNLOAD_OBSERVED', observed_ns=580*goal.NS, ticket={'fixture': 'observation'}))
+            window_binding = dict(recovery_window=automatic_window)
+            deadline_ns = window['deadline_ns']
+        rollback_sec = 581 if automatic else 800
+        append(rollback_sec, 'step-start', step='recover-android', action='transfer', role='A')
+        rollback = launch('recover-android', 'A', rollback_sec, deadline_ns,
+                          wrong_artifact=wrong_a, **window_binding)
+        append(rollback_sec, 'effect-intent', step='recover-android', action='transfer', role='A',
+               recovery=True, detail=dict(launch=rollback))
+        output = b'Setup Connection\nUpload Binaries\nboot.img.lz4 100%\nClose Connection\n'
+        odin = target.raw.publish_captured_bytes(Path(rollback['path']).parent, 'odin',
+                                                stdout=output if odin_complete else b'')
+        result = publish(op/'recover-android.json', dict(action='transfer', role='A', launch=rollback,
+                         raw=pin(odin.receipt_path), completed=True))
+        append(rollback_sec+4, 'step-complete', step='recover-android', result=result)
+        append(rollback_sec+5, 'step-start', step='recovery-health', action='health', role='A')
+        health_folder = adapter.folder('recovery-health', create=True)
+        capture_folder = adapter.folder('preflight') if foreign_health else health_folder
+        health_capture = target.raw.publish_captured_bytes(capture_folder, 'health-fixture', stdout=b'rooted')
+        health = publish(health_folder/'health.json', dict(self.health, rooted_android_health=healthy,
+                         captures=[pin(health_capture.receipt_path)]))
+        publish(adapter.folder('recovery-health')/'result.json', dict(action='health', health=health))
+        final = publish(op/'recovery-health.json', dict(action='health', health=health))
+        tail = append(rollback_sec+19, 'step-complete', step='recovery-health', result=final)
+        if extra_row:
+            event, fields = extra_row
+            tail = append(rollback_sec+20, event, **fields)
+        status = 'SMP_' + ('CHANGED_MASK' if wrong_status else mask)
+        goal.ADAPTERS[profile.SMP_TOPIC] = goal.Adapter('fixture', (), Mock(), self.validate, goal.smp_v1.classify)
+        if (topic == profile.SMP_TOPIC and mask in goal.smp_v1.NEGATIVE and healthy and fresh and odin_complete
+                and not any((permit, wrong_owner, wrong_a, wrong_status, unhealthy_record, extra_row))):
+            publish(op.parent/'source-snapshot.json', {'fixture': 'sources'})
+            with patch.object(mainline, 'validate_task'), patch.object(mainline.tasks, 'validate_grant'), \
+                    patch.object(registry, 'retire_f1_owner'):
+                closure = mainline.close_task(self.root, Path(task_pin['path']))
+        else:
+            # Negative cases also cover inconsistent records which the live
+            # close path cannot publish.
+            terminal = publish(op/'terminal.json', dict(grant=grant, research_closed=True, recovered=True,
+                operation_record=self.first if wrong_owner else owner,
+                terminal_state='UNKNOWN' if unhealthy_record == 'terminal' else 'ANDROID_CLOSED_HEALTHY',
+                terminal_step='recovery-health', terminal_result=final,
+                mainline=dict(status=status, smp_cpu=cpu, smp_cpu_result=mask, smp_pre_permit_close=eof,
+                    automatic_download_return_proved=False, original_a_return_proved=True)))
+            closure = publish(op.parent/'closed.json', dict(grant=grant, operation=owner, task=task_pin,
+                current_android_terminal=terminal, original_N_transfers_total=1, original_A_transfers_total=1,
+                scientific_status=status, recovered=True,
+                terminal_state='UNKNOWN' if unhealthy_record == 'closure' else 'ANDROID_CLOSED_HEALTHY',
+                journal_rows=len(journal.rows()), journal_tail=tail))
+        return closure, parent
+
+    def assert_closure_refused(self, closure, message='previous journal is unresolved'):
+        with self.assertRaisesRegex(SessionError, message):
+            goal.checked_closure(self.root, closure)
+        with self.assertRaisesRegex(SessionError, message):
+            goal.progress(self.root, closure)
+        self.assertIn('physical_hold', goal.research_status(self.root, Path(closure['path'])))
+
+    def assert_stopped_child_refused(self, *, message='previous journal is unresolved', **options):
+        closure, parent = self.stopped_child(**options)
+        self.assert_closure_refused(closure, message)
+        return closure, parent
+
+    def assert_smp_retry(self, closure, parent, mask, attribution):
+        self.assertEqual(goal.tip(self.root), closure)
+        _, operation, terminal = goal.checked_closure(self.root, closure)
+        self.assertEqual(goal.smp_v1.classify(self.root, operation, terminal), 'expected-negative')
+        facts = terminal['mainline']
+        self.assertEqual(facts['status'], 'SMP_' + mask)
+        self.assertEqual(facts['recovery_attribution'], attribution)
+        self.assertFalse(facts['replay_authorized'])
+        self.assertFalse(facts['automatic_recovery_proved'])
+        self.assertFalse(facts.get('automatic_recovery_trigger_proved', False))
+        self.assertEqual(goal.progress(self.root, closure), len(goal.TOPICS)-1)
+        status = goal.research_status(self.root)
+        self.assertEqual(status['completed'], goal.TOPICS[:-1])
+        self.assertEqual(status['next_topic'], profile.SMP_TOPIC)
+        goal.prepare(self.root, self.outputs/'s22plus-server-goal-20261202-2', closure, [profile.SMP_TOPIC], 1, 10000)
+        goal.select(self.root, parent['goal'], len(goal.TOPICS), self.task(profile.SMP_TOPIC), closure)
+        persisted = read(verify(read(verify(closure))['current_android_terminal']))
+        self.assertNotIn('recovery_attribution', persisted['mainline'])
+        self.assertEqual(goal.smp_v1.classify(self.root, operation, persisted), 'expected-negative')
+        return facts
+
+    def test_smp_partial_stop_advances_with_automatic_owner_before_old_attribution_floor(self):
+        closure, parent = self.stopped_child()
+        self.assert_smp_retry(closure, parent, 'PARTIAL_MASK', 'automatic-owner')
+
+    def test_smp_changed_stop_advances_with_attended_recovery_without_automatic_arrival(self):
+        closure, parent = self.stopped_child(mask='CHANGED_MASK', automatic=False, recovery_error=True)
+        facts = self.assert_smp_retry(closure, parent, 'CHANGED_MASK', 'attended-recover')
+        self.assertNotIn('automatic_download_arrival_observed', facts)
+
+    def assert_smp_negative_refused(self, closure):
+        closed = read(verify(closure))
+        operation = read(verify(closed['operation']))
+        terminal = read(verify(closed['current_android_terminal']))
+        with self.subTest(entry='classify'), self.assertRaisesRegex(SessionError, 'previous journal is unresolved'):
+            goal.smp_v1.classify(self.root, operation, terminal)
+        with self.subTest(entry='checked_closure'):
+            self.assert_closure_refused(closure)
+
+    def test_base_owner_without_stop_cannot_supply_smp_negative(self):
+        closure, _ = self.stopped_child(topic=profile.BASE_V1_TOPIC, journal_stop=False)
+        self.assert_smp_negative_refused(closure)
+
+    def test_direct_smp_negative_requires_exact_terminal_json_types(self):
+        closure, _ = self.stopped_child()
+        _, operation, projected = goal.checked_closure(self.root, closure)
+        persisted = read(verify(read(verify(closure))['current_android_terminal']))
+        for form, terminal in (('sealed', persisted), ('projected', projected)):
+            for field, impostor in (('original_a_return_proved', 1), ('automatic_recovery_proved', 0)):
+                with self.subTest(form=form, field=field), self.assertRaises(SessionError):
+                    changed = dict(terminal, mainline=dict(terminal['mainline'], **{field: impostor}))
+                    goal.smp_v1.classify(self.root, operation, changed)
+
+    def test_smp_attended_recovery_without_stop_remains_unresolved(self):
+        closure, _ = self.stopped_child(mask='CHANGED_MASK', automatic=False, journal_stop=False)
+        self.assert_smp_negative_refused(closure)
+
+    def test_smp_automatic_recovery_without_stop_remains_unresolved(self):
+        closure, _ = self.stopped_child(journal_stop=False)
+        self.assert_smp_negative_refused(closure)
+
+    def assert_smp_recovery_refuses_proof_claims(self, **options):
+        closure, _ = self.stopped_child(**options)
+        closure_path = verify(closure)
+        closed = read(closure_path)
+        terminal_path = verify(closed['current_android_terminal'])
+        terminal = read(terminal_path)
+        for location in ('closure', 'terminal', 'facts'):
+            for flag in ('automatic_recovery_trigger_proved', 'automatic_recovery_proved',
+                         'automatic_download_return_proved', 'fallback_trigger_proof'):
+                with self.subTest(location=location, flag=flag):
+                    edited_closed = dict(closed)
+                    edited_terminal = dict(terminal, mainline=dict(terminal['mainline']))
+                    records_by_location = dict(closure=edited_closed, terminal=edited_terminal,
+                                               facts=edited_terminal['mainline'])
+                    records_by_location[location][flag] = True
+                    terminal_path.unlink()
+                    edited_closed['current_android_terminal'] = publish(terminal_path, edited_terminal)
+                    closure_path.unlink()
+                    self.assert_smp_negative_refused(publish(closure_path, edited_closed))
+
+    def test_smp_attended_recovery_refuses_proof_claims(self):
+        self.assert_smp_recovery_refuses_proof_claims(mask='CHANGED_MASK', automatic=False)
+
+    def test_smp_automatic_recovery_refuses_proof_claims(self):
+        self.assert_smp_recovery_refuses_proof_claims()
+
+    def test_smp_other_stop_remains_unresolved(self):
+        closure, parent = self.assert_stopped_child_refused(error='TimeoutError')
+        with self.assertRaisesRegex(SessionError, 'previous journal is unresolved'):
+            goal.prepare(self.root, self.outputs/'s22plus-server-goal-20261202-2', closure,
+                         [profile.SMP_TOPIC], 1, 10000)
+        with self.assertRaisesRegex(SessionError, 'previous journal is unresolved'):
+            goal.select(self.root, parent['goal'], len(goal.TOPICS), self.task(profile.SMP_TOPIC), closure)
+
+    def test_smp_stop_after_permit_remains_unresolved(self):
+        self.assert_stopped_child_refused(permit=True)
+
+    def test_smp_stop_with_permit_sent_receipt_remains_unresolved(self):
+        closure, _ = self.stopped_child()
+        op = Path(closure['path']).parent/'operation-0001'
+        publish(op/('io-' + profile.SELECTION)/'permit-sent.json', {'sent_ns': 90*goal.NS})
+        self.assert_closure_refused(closure)
+
+    def test_smp_stop_with_mainline_control_receipt_remains_unresolved(self):
+        closure, _ = self.stopped_child()
+        op = Path(closure['path']).parent/'operation-0001'
+        publish(op/('io-' + profile.SELECTION)/'control-intent.json', {'requested_ns': 90*goal.NS})
+        self.assert_closure_refused(closure)
+
+    def test_smp_stop_with_ml030_return_intent_remains_unresolved(self):
+        self.assert_stopped_child_refused(extra_row=(ufs.RETURN_EVENT, dict(step=profile.SELECTION)))
+
+    def test_smp_stop_with_mainline_control_completion_remains_unresolved(self):
+        self.assert_stopped_child_refused(extra_row=('step-complete', dict(step=profile.SELECTION)))
+
+    def test_smp_stop_without_healthy_recovery_remains_unresolved(self):
+        self.assert_stopped_child_refused(healthy=False)
+
+    def test_smp_stop_with_initial_boot_health_remains_unresolved(self):
+        self.assert_stopped_child_refused(fresh=False)
+
+    def test_smp_stop_with_foreign_health_capture_remains_unresolved(self):
+        self.assert_stopped_child_refused(foreign_health=True)
+
+    def test_smp_stop_with_unhealthy_terminal_remains_unresolved(self):
+        self.assert_stopped_child_refused(unhealthy_record='terminal', message='original A unproved')
+
+    def test_smp_stop_with_unhealthy_closure_remains_unresolved(self):
+        self.assert_stopped_child_refused(unhealthy_record='closure', message='original A unproved')
+
+    def test_smp_stop_before_sealed_witness_remains_unresolved(self):
+        self.assert_stopped_child_refused(early_stop=True)
+
+    def test_smp_stop_with_missing_or_changed_sidecar_remains_unresolved(self):
+        closure, _ = self.stopped_child()
+        folder = Path(closure['path']).parent/'operation-0001'/('io-' + profile.SELECTION)
+        raw_path = target.raw.load_handle(folder/'smp-cpu.capture.json').stdout_path
+        raw_path.chmod(0o600)
+        raw_path.write_bytes(b'bad sidecar')
+        self.assert_closure_refused(closure)
+        raw_path.unlink()
+        self.assert_closure_refused(closure)
+
+    def test_smp_stop_with_stable_eight_remains_unresolved(self):
+        self.assert_stopped_child_refused(mask='STABLE_EIGHT')
+
+    def test_smp_stop_with_scientific_status_disagreeing_with_capture_remains_unresolved(self):
+        self.assert_stopped_child_refused(wrong_status=True)
+
+    def test_smp_two_stops_remain_unresolved(self):
+        closure, _ = self.stopped_child(extra_row=('stopped', dict(error_type='SmpPrePermitStop')))
+        self.assert_smp_negative_refused(closure)
+
+    def test_smp_stop_with_replayed_transfer_remains_unresolved(self):
+        self.assert_stopped_child_refused(extra_row=('effect-intent', dict(step='recover-android',
+            action='transfer', role='A', recovery=True, detail={})))
+
+    def test_smp_stop_with_reversed_effects_remains_unresolved(self):
+        self.assert_stopped_child_refused(reversed_effects=True)
+
+    def test_smp_stop_with_foreign_terminal_owner_remains_unresolved(self):
+        self.assert_stopped_child_refused(wrong_owner=True)
+
+    def test_smp_stop_with_different_a_remains_unresolved(self):
+        self.assert_stopped_child_refused(wrong_a=True)
+
+    def test_smp_stop_without_completed_raw_rollback_remains_unresolved(self):
+        self.assert_stopped_child_refused(odin_complete=False)
+
+    def test_base_stop_remains_unresolved_even_with_smp_stop_type(self):
+        self.assert_stopped_child_refused(topic=profile.BASE_V1_TOPIC)
+
+    def test_legacy_stop_remains_unresolved_even_with_smp_stop_type(self):
+        self.assert_stopped_child_refused(topic=None)
+
     def test_one_returned_statement_across_negative_and_all_topics(self):
-        parent = self.parent()
+        parent = self.parent(attempts=len(goal.TOPICS) + 1)
         previous = self.first
         for i, (topic, status) in enumerate(zip((goal.TOPICS[0], *goal.TOPICS),
-                                                ('expected-negative', 'proved', 'proved', 'proved', 'proved'))):
+                                                ('expected-negative', 'proved', 'proved', 'proved', 'proved',
+                                                 'proved'))):
             self.assertEqual(goal.research_status(self.root)['next_topic'], topic)
             task, grant = self.open_child(parent, i, previous, topic)
             self.assertEqual(read(verify(grant))['returned_approval'], parent['approval'])
@@ -116,7 +489,7 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(goal.tip(self.root), previous)
         self.assertIsNone(goal.research_status(self.root)['next_topic'])
         with self.assertRaises(SessionError):
-            goal.select(self.root, parent['goal'], 5, self.task(goal.TOPICS[0]), previous)
+            goal.select(self.root, parent['goal'], 6, self.task(goal.TOPICS[0]), previous)
 
     def test_unresolved_reservation_and_stale_parent_cannot_branch(self):
         first = self.parent()
@@ -240,17 +613,29 @@ class BaseV1ProgressionTests(unittest.TestCase):
         self.assertEqual(completed, 3)
         self.assertEqual(goal.next_topic(completed), profile.BASE_V1_TOPIC)
         self.assertEqual(goal.advance(completed, profile.BASE_V1_TOPIC, 'expected-negative'), completed)
-        self.assertIsNone(goal.next_topic(goal.advance(completed, profile.BASE_V1_TOPIC, 'proved')))
+        based = goal.advance(completed, profile.BASE_V1_TOPIC, 'proved')
+        self.assertEqual(goal.next_topic(based), profile.SMP_TOPIC)
+        # A partial or changed CPU mask is a recorded negative: the SMP topic stays open.
+        self.assertEqual(goal.advance(based, profile.SMP_TOPIC, 'expected-negative'), based)
+        self.assertIsNone(goal.next_topic(goal.advance(based, profile.SMP_TOPIC, 'proved')))
         with self.assertRaises(SessionError):
             goal.advance(completed, profile.BASE_V1_TOPIC, 'unresolved')
 
     def test_base_schema_requires_a_reviewed_adapter(self):
         self.assertEqual(profile.goal_topic({'schema':profile.BASE_V1_SCHEMA}), profile.BASE_V1_TOPIC)
         self.assertIsNone(profile.goal_topic({'schema':'s22plus-mainline-goal-installed-base-v1-v1'}))
-        unreviewed = {topic: adapter for topic, adapter in goal.ADAPTERS.items() if topic != profile.BASE_V1_TOPIC}
+        unreviewed = {topic: adapter for topic, adapter in goal.ADAPTERS.items()
+                      if topic not in (profile.BASE_V1_TOPIC, profile.SMP_TOPIC)}
         with patch.object(goal, 'ADAPTERS', unreviewed):
+            # Admission needs the reviewed adapter. The closed base-v1 owner keeps
+            # only its completed-predecessor decoder for rederivation.
             with self.assertRaisesRegex(SessionError, 'no reviewed physical topic'):
-                profile.image_binding({'schema':profile.BASE_V1_SCHEMA})
+                goal.enrolled(profile.BASE_V1_TOPIC)
+            self.assertIs(goal.decoder(profile.BASE_V1_TOPIC), goal.COMPLETED[profile.BASE_V1_TOPIC])
+            with self.assertRaisesRegex(SessionError, 'no reviewed physical topic'):
+                goal.enrolled(profile.SMP_TOPIC)
+            with self.assertRaisesRegex(SessionError, 'no reviewed topic decoder'):
+                profile.image_binding({'schema':profile.SMP_SCHEMA})
 
 
 class BaseV1ReviewTests(unittest.TestCase):

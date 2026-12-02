@@ -60,7 +60,7 @@ def sshd_config(loglevel=None):
 
 
 def build(directory, *, peer, model, base_v1=False, station_modules=None, model_wifi_failure=False,
-          sshd_loglevel=None):
+          sshd_loglevel=None, smp=False):
     if base_v1 and not model and set(station_modules or {}) != set(MODULES):
         raise ValueError('base v1 requires all clean station modules')
     if model_wifi_failure and not (model and base_v1):
@@ -110,6 +110,9 @@ def build(directory, *, peer, model, base_v1=False, station_modules=None, model_
         if base_v1:
             kernel = (ROOT/'workspace/private/analysis/s22plus-base1-tree').resolve()
             source, build = kernel/'src', kernel/'out'
+            if smp:
+                from smp_kernel import BUILD
+                build = BUILD
         else:
             donor_root=ROOT/'workspace/private/analysis/s22plus-wifi-20261129'
             source, build = donor_root/'donor-source', donor_root/'donor-build'

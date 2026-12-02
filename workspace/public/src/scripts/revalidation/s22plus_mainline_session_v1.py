@@ -232,6 +232,19 @@ def link_fact(adapter,request,result):
     except (ImportError,SyntaxError,ValueError,OSError,KeyError,TypeError,RawCaptureError) as error:
         result['ufs_witness_error']=dict(type=type(error).__name__,message=str(error)[:256])
         return result
+    if profile.smp_v1(request['N']):
+        # CPU, frequency and thermal outcomes stay separate from the installed-root result.
+        try:
+            from s22plus_mainline_ufs_access_v1 import rederive_smp, rederive_smp_close
+            smp=rederive_smp(adapter,request)
+            result.update(smp_cpu=smp,smp_cpu_result=smp['cpu']['cpu_result'])
+            if not smp['cpu']['stable_eight']:
+                closed=rederive_smp_close(adapter,request)
+                result.update(status='SMP_'+smp['cpu']['cpu_result'],smp_pre_permit_close=closed['close'])
+                return result
+        except (ImportError,SyntaxError,ValueError,OSError,KeyError,TypeError,RawCaptureError) as error:
+            result['smp_cpu_error']=dict(type=type(error).__name__,message=str(error)[:256])
+            return result
     try:
         link=rederive_link(adapter,request)
         if pilot:
@@ -244,14 +257,15 @@ def link_fact(adapter,request,result):
                 result.update(installed_wifi_gateway=facts['wifi_ok'],installed_lan_ssh=facts['lan_ssh'],
                               status='PASS_INSTALLED_LAN_SSH' if facts['lan_ssh'] else
                                      'PASS_INSTALLED_WIFI' if facts['wifi_ok'] else 'NO_PROOF')
-            elif profile.base_v1(request['N']):
+            elif profile.base1_exchange(request['N']):
                 facts=link['result']
                 complete=(facts['verdict']=='INSTALLED_BASE_V1_OBSERVED'
                           and result.get('automatic_download_return_proved') is True
                           and result.get('original_a_return_proved') is True)
+                passed='PASS_KERNEL_SMP_V1' if profile.smp_v1(request['N']) else 'PASS_INSTALLED_BASE_V1'
                 result.update(installed_wifi_gateway=facts['wifi_ok'],installed_usb_ssh=facts['usb_ssh'],
                               installed_lan_ssh=facts['lan_ssh'],ufs_gate_write_free=facts['write_free'],
-                              status='PASS_INSTALLED_BASE_V1' if complete else 'NO_PROOF')
+                              status=passed if complete else 'NO_PROOF')
             return result
         complete=link['result']['status']=='UFS_LINK_COMPLETED'
         result.update(ufs_link_completed=complete,ufs_evidence=link)
