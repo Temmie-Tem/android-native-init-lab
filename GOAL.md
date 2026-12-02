@@ -62,7 +62,6 @@ or host recovery step.
   its read-only installed PID 1 and authenticated USB and LAN SSH;
 - staying up: every run must end before the BOOTTIME ceiling, and the timer
   forces Download;
-- more than one CPU (the command line sets `maxcpus=1`);
 - frequency, thermal, battery and charge control. The write gate also keeps
   UFS clock gating and runtime power management off;
 - watchdog and stall recovery (the Gunyah watchdog ABI is studied in
@@ -115,7 +114,7 @@ track below.
 
 ### Kernel track (operator, 2026-12-02)
 
-The mainline kernel still carries bring-up settings. The built-in command line
+The one-CPU baseline still carries bring-up settings. Its built-in command line
 in [g0q.fragment](workspace/public/src/mainline/s22plus_canary_h0/g0q.fragment)
 is `maxcpus=1 clk_ignore_unused pd_ignore_unused panic=0 ignore_loglevel
 log_buf_len=4M cpuidle.off=1`. `maxcpus=1` was a first-build simplification
@@ -124,10 +123,9 @@ that ML020 refuted, and it was never removed. Treat the kernel configuration as
 its own track, in this order. Each change is one variable with its reason and
 a verifying run, and the configuration is pinned in the repository.
 
-1. **Normalize: remove the bring-up settings.** Remove `maxcpus=1` first and
-   check per-CPU bring-up, cpufreq and TSENS. Under Gunyah, a hang in secondary
-   CPU bring-up comes before PID 1 arms the timer, so it needs physical
-   Download recovery. Then remove `cpuidle.off=1`. PSCI suspend and cluster
+1. **Normalize: remove the bring-up settings.** The uncapped handset boot passed with CPU 0–7
+   online in both authenticated samples, three cpufreq domains and 17 TSENS
+   readings. The next setting is `cpuidle.off=1`. PSCI suspend and cluster
    power-down under Gunyah are unproven, so this needs the watchdog from step
    2. Then remove `clk_ignore_unused` and `pd_ignore_unused` one consumer at a
    time, because a missing DT dependency fails when its clock or domain is
@@ -184,10 +182,10 @@ gateway, key-only SSH on both USB NCM and the LAN, and a signed write-free
 final UFS gate sample. It returned to healthy Android at 203.6 s. That goal
 grant is consumed.
 
-The [SMP successor host qualification](docs/reports/S22PLUS_MAINLINE_SMP_H0_2026-12-03.md)
-covers the uncapped Image and the decoder for both CPU samples. The next
-handset question is whether all eight CPUs stay online across the two samples
-and the same boot completes the installed-base checks.
+The [SMP handset run](docs/reports/S22PLUS_MAINLINE_SMP_RUN_2026-12-03.md)
+proved eight online CPUs, read-only installed Debian PID 1, Wi-Fi gateway,
+USB and LAN SSH, and a write-free UFS gate on the same boot. Original Android
+returned healthy at 192.1 s. The one-operation SMP grant is consumed.
 
 The Wi-Fi series ended on gateway success in slot two. The first installed
 PID 1 operation is consumed. For the single-mount successor, the retained VM
