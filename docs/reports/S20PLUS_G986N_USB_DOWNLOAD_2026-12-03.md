@@ -80,3 +80,21 @@ S20+ 후보는 USB 가젯을 먼저 바인딩한다. 케이블에 VBUS가 있고
 호스트 재현에서 전송 후 사라진 USB 노드의 `FileNotFoundError`가 P0 검사에서 `B0F1Error`로 바뀌어 바깥 전송기의 정상적인 ‘노드 없음’ 분기에 도달하지 못했다. 이 경로는 실기 시간 순서와 일치한다. 실기 예외의 세부 원인은 확정할 수 없다. [전송 후 검사](../../workspace/public/src/scripts/revalidation/s20plus_g986n_boot_recovery_canary_b0_f1.py#L4017) · [P0 USB 식별 검사](../../workspace/public/src/scripts/revalidation/s20plus_g986n_p0_pid1_odin_f1.py#L5857)
 
 실행기는 첫 원복 건강 기록을 남긴 뒤 원본 전송 증명 검사에서 멈췄다. 후보 전 기준 로그는 2,097,136바이트 전체에서 해당 기록 0건이었다. 원복 로그 판독은 시작되지 않아 이번 실물의 PID 1, GENI 및 MAX77705 값은 미측정이다. 현재 실행의 후보와 원본 전송 시도는 모두 소비됐으며 가드와 원시 기록을 보존했다. 실기 기록은 `workspace/private/runs/s20plus-g986n-usb-route-receipt-f1/run-1796252050076040770/`, 호스트 대조와 파일별 해시는 `workspace/private/analysis/s20plus-y2q-route-receipt-final-20261203/close-run-1796252050076040770/`에 있다.
+
+## 케이블 유지·분리·재연결 비교 준비
+
+S20+ IYC2용 단일 boot AP `a89ef3f1c2786a8cb5b40e43c3011da541a87c7c835168a7711a30afd52d34d0`를 만들었다. 같은 부팅의 PID 1이 처음 상태, VBUS 소실과 CC 분리, VBUS 복귀와 CC sink, 이후 USB 설정 완료 시점을 RAM에 저장한다. 최대 120초, 480회 표본 이내에서 측정한다. 지원 칩과 전용 버스가 확인된 경우에만 CONTROL1 읽기 opcode 5를 최대 네 번 요청한다. 응답이 불확실하면 남은 mailbox 요청을 중단한다. USB 경로 쓰기, PMIC Download 및 UFS 접근은 이번 비교 후보의 기능에서 제외했다. [폰 쪽 관측기](../../workspace/public/src/mainline/s20plus_y2q_h0/cable-compare/observe.h)
+
+처음부터 USB가 구성된 가상 기기에서는 분리 뒤 새 USB 장치가 정상 열거됐어도 이전 tty 파일을 쥔 후보에서 보고가 끊겼다. 응답용 tty를 관측 이후에 열도록 바꿔 동일 조건의 실제 ARM64 PID 1로 다시 시험했다. 각 표본의 시간은 게스트 단조 시계 기준이다. 호스트 질의는 실제 비교 시 입회자의 한 번의 재연결 완료 뒤 동일 커넥터의 새 세대에서 시작해야 한다. 빌드·nonce·응답 세대를 확인하고, 처음부터 USB 장치가 있었으면 이전 세대와 구분한다. 처음 장치가 없었다면 호스트 빈 포트 관측이 필요하다. 폰과 호스트 시간의 일치는 근사치이므로 물리 분리·재연결은 호스트 포트 관측과 입회 기록으로 대조한다. [응답 판독](../../workspace/public/src/mainline/s20plus_y2q_h0/cable-compare/wire.py)
+
+| ARM64 USB 모형 입력 | 최종 AP의 PID 1에서 회수한 결과 |
+| --- | --- |
+| 처음 미연결, 분리 뒤 USB 경로로 복귀 | CONTROL1 `3f / 00 / 09 / 09` |
+| 처음부터 USB 구성, 실제 가상 포트 분리·새 장치 열거 | UDC `configured / not attached / default / configured`, 새 tty에서 네 표본 회수 |
+| CONTROL1이 줄곧 USB | `09 / 09 / 09 / 09` |
+| 첫 mailbox opcode echo 오류 | 추가 mailbox 요청 0회, CONTROL1 네 값 모두 미확인 |
+| GENI 어댑터 없음 | 55초 뒤 부분 응답, CONTROL1 미확인 |
+
+이 값들은 모형이 입력한 스위치 상태다. 물리 S20+ 전환값은 아직 미측정이다. 배포용 인계 6종과 거부 입력 2종을 확인했다. 직전 호스트 전송 확인 문제에는 **전송 뒤의 정확한 ENOENT**만 정상 장치 소멸로 처리하는 전용 수정안을 기존 코드에 대입해 7개 경우를 시험했다. 변경된 단말·권한 오류·I/O 오류가 성공이 되지 않음을 확인했다. 수정안과 비교 후보는 호스트 검증 단계이며 소비된 실행기에는 적용하지 않았다. 비공개 결과는 `workspace/private/analysis/s20plus-y2q-cable-return-tty-20261203/qualification-final.json`에 있다. [전송 후 검사 시험](../../workspace/public/src/mainline/s20plus_y2q_h0/cable-compare/postcheck.py)
+
+직전 부팅의 현재 BOOT를 확인하는 별도 입회 D0를 독립 검토하고 준비했다. 해당 실행의 가드·원본 AP·Android 부팅·시리얼·포트가 맞을 때만 정확한 64 MiB BOOT를 열린 읽기 전용 fd로 기기 안에서 한 번 해시한다. 호스트에는 원본과의 일치 여부만 남긴다. 일치해도 직전 Odin 전송 완료, 최초 원복 로그, 가드 해제나 새 F1 승인을 뜻하지 않는다. 이 준비에서 기기 명령은 0회다. 현재 실기 선행 단계는 이 판독의 1회 승인이다. [판독 범위](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-current-boot-comparison-for-the-december-3-route-incident) · [판독 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_route_incident_boot_d0.py)
