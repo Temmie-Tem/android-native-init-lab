@@ -5715,3 +5715,27 @@ original owner may use its existing attended physical Download cue and single
 original-only recovery. No automatic repeat, other AP, host port power cycle,
 USB role change, NOP or unattended F1. Activation requires the exact independent
 execution and common-scope review.
+
+## S20+ attended USB route diagnostic successor
+
+The exact SM-G986N/y2q/IYC2 route receipt successor adopts the common diagnostic
+paragraph and inherits the preceding cable-attached USB profile's controls and
+exclusions. Bind candidate 2cbc0ce4df32dccd78e305e3e4925a5f38611527dbabfaf3493f9ef0fc7617aa
+and its predecessor's proved original-only rollback and new healthy rooted boot.
+The predecessor's candidate control result was negative. All old effects remain
+consumed. Require an independent execution review, separate activation and one
+fresh 900-second attended grant for the new exact owner. Keep the cable attached.
+After one candidate transfer and at most one nonce query and Download command,
+admit the same finite physical Download fallback and one original-only transfer.
+Both recovery branches retain the same target, fresh endpoint, lease and effect
+intent checks. Require the first returned original Android's rooted health.
+
+Dedicated PID 1 can record its admitted getpid, UDC wait, route entry, GENI
+open, supported chip, CONTROL1 byte, mailbox write progress and readback in
+the inherited reserved RAM window. Retain at most eight records per candidate
+boot in its two alternating PID 1 slots, sharing the existing write budget.
+The two original-Android scans each check the same boot around the existing
+bounded /proc/last_kmsg read and export only fixed keyed record summaries.
+Treat absent, torn, ambiguous and short results as unknown. Never combine
+fields from different records or infer a later effect from an earlier stage.
+No extra I2C transactions, retries, partition payloads, UFS or reset experiments.

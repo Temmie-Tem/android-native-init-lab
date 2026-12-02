@@ -294,6 +294,20 @@ permission to perform host-only work.
    SuperSpeed Samsung Download or by the bounded attended fallback. No cable
    replug is requested. Prior tickets and candidates stay consumed.
 
+   The single S20+ cable-attached USB route diagnostic successor on
+   SM-G986N/y2q/G986NKSS8IYC2 admits only boot AP
+   `2cbc0ce4df32dccd78e305e3e4925a5f38611527dbabfaf3493f9ef0fc7617aa`
+   with the preceding cable-attached trial's exact original, hardware gates,
+   per-boot route budget, one-shot USB command, usable physical recovery,
+   attendance, 900-second grant and no-replay rules. Its exact PID 1 may
+   publish up to eight fixed eight-byte route samples in the same two initial
+   thread slots in the existing reserved Samsung log window. Initial kernel
+   checkpoints use at most 24 of that lane's 32 slot writes. Worker and total
+   store limits remain 32 slots and 3,160 byte stores. One bounded baseline
+   and one first original-return scan may reduce this build's authenticated
+   records on-device to 256 output bytes each. Each slot stands alone. The
+   observation cannot authorize control, transfer, repeat or recovery.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;
