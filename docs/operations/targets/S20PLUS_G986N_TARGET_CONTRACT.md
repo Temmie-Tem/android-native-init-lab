@@ -5767,3 +5767,28 @@ current contents only. No reboot, transfer, mount, block write, retained-log
 read, guard release, new experiment admission or automatic retry is allowed.
 Activation requires independent PASS_GO over this owner, its command, inputs
 and scope. The grant ends with this single comparison or its deadline.
+
+## S20+ staged current BOOT comparison after the December 3 fd check
+
+For the same exact route-receipt incident and unchanged returned Android boot,
+the separately reviewed `s20plus_g986n_route_incident_boot_staged_d0.py` may
+admit one fresh attended comparison of current BOOT against the same decoded
+original digest. Its immutable owner binds the consumed 08:42 comparison's
+intent and failure capture, the historical guard and the source profile's
+unchanged identity, recovery, one-shot and evidence constraints. It uses its
+own activation, store, approval prefix and fresh 900-second ticket. Preserve
+the previous attempt and its unknown comparison outcome.
+
+The shell opens the same validated 64 MiB BOOT node once, read-only. Verify
+its held fd type in the shell, duplicate it onto stdin for the child stat
+and for one SHA-256, and keep the open-node, partition geometry, root-health
+and same-boot checks. Up to 256 captured bytes and 30 seconds bound the
+privileged command. Fixed, ordered step codes may leave the phone alongside
+the comparison verdict. A failure record may name the host phase and last
+complete in-order device step, with the existing sizes and digests; arbitrary
+stderr, node data and actual BOOT digest are not exported as diagnostics.
+Only a complete correct sequence with clean successful exit and the final
+public snapshot and inventory checks establishes a current comparison result.
+No read replay after intent, guard release, transfer, reboot, block write or
+historical transfer attribution. Host preparation has no device effects;
+activation requires independent PASS_GO over this exact scope and owner.
