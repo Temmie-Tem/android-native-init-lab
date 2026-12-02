@@ -422,16 +422,14 @@ class TestSmpAdapter(unittest.TestCase):
         self.assertTrue(set(goal.base_v1.SOURCES) <= set(smp_v1.SOURCES))
         self.assertEqual(str(smp_v1.RETAINED), 'workspace/private/outputs/s22plus-smp-v1-20261203/candidate')
 
-    def test_topic_profile_and_unreviewed_enrollment(self):
+    def test_topic_profile_and_reviewed_enrollment(self):
         image = {'schema': profile.SMP_SCHEMA}
         self.assertEqual(profile.goal_topic(image), profile.SMP_TOPIC)
         self.assertEqual(goal.TOPICS[-2:], (profile.BASE_V1_TOPIC, profile.SMP_TOPIC))
         self.assertTrue(profile.pid1_exchange(image) and profile.base1_exchange(image) and not profile.base_v1(image))
         self.assertEqual(profile.goal_review(profile.SMP_TOPIC), profile.SMP_REVIEW)
-        self.assertFalse((ROOT/profile.SMP_REVIEW).exists())
-        self.assertNotIn(profile.SMP_TOPIC, goal.ADAPTERS)
-        with self.assertRaisesRegex(SessionError, 'no reviewed physical topic'):
-            goal.enrolled(profile.SMP_TOPIC)
+        self.assertTrue((ROOT/profile.SMP_REVIEW).is_file())
+        self.assertIn(profile.SMP_TOPIC, goal.ADAPTERS)
 
     def test_review_generator_and_guarded_enrollment(self):
         with tempfile.TemporaryDirectory() as temporary:
