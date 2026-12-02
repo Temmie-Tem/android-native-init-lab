@@ -493,3 +493,17 @@ SM-G986N/IYC2 보드용으로 RAM 결과 재조회를 포함한 후보 AP `05d8e
 7건 모두 실제 QEMU UFS 추적에서 슬롯 0 도어벨과 NOP는 각각 한 번이었고, QUERY·SCSI 명령은 0회였다. 고착 2건에서 커널은 `return=0`이었고 회수한 `hold 1`으로 기존 원복 실행기의 합성 저널을 재검사해도 안내·원본 전송 대역 호출이 없었다. 보드 AP의 원본 복구나 물리적 DMA 정지를 측정한 결과는 없다. 실제 실행기에 재조회 응답을 허용하는 변경도 없다. [가상 ACM 검증기](../../tests/s20plus_acm_reenumeration/run.py)
 
 보드 DT와 커널 설정, UFS 백엔드 소스, 173개 initcall 순서를 이전 후보와 대조했다. 실제 후보 handoff와 보드 Image를 실행한 별도 QEMU 시험에서 6개 DT 입력이 모두 커널의 DT 전개에서 반환했고, 손상 DT와 일치하지 않는 initrd는 각각 거부됐다. ACM·UFS 시험은 별도의 가상 장치용 커널을 사용했다. 독립 검토는 AP에서 추출한 PID 1, 두 단절 방식의 가상 initramfs와 원시 증거 6건을 확인했다. 비공개 입력·출력 해시 및 증거는 `workspace/private/analysis/s20plus-y2q-ufs-owned-board-readback-h0-20261202/`에 보관했다. 기기 명령·승인표 발급은 0회였다. HCE가 고착된 경우 두 UFS 스트림의 신규 DMA 차단과 이전 DMA 완료를 인계 전에 증명하는 문제가 남아 있다.
+
+## 재조회 후보 실기 준비와 승인표 보류
+
+후보 AP `05d8e5f3…`와 원본 Magisk AP `1b33d098…`의 전체 바이트, 단일 boot.img.lz4 멤버, 압축 해제한 boot의 SHA-256을 확인했다. 직전 실기에서 실제 전송한 로컬 GET 후보는 `476e1852…`였고, 같은 원본을 1회 전송한 뒤 rooted Android로 건강하게 복귀한 기록이 있다. 이번 준비는 호스트에서 완료했다. 현재 연결된 폰의 부팅이나 건강은 다시 측정하지 않았다.
+
+읽기 전용 호스트 수신기에 원래 작업 nonce로 별도 조회 nonce를 생성하는 코드와 새 응답 판독을 추가했다. 최초 작업, 빌드와 조회 nonce가 모두 일치하는 완전한 단일 프레임만 판독한다. NOP 발행 전의 9가지 결과와 발행 후의 3가지 결과를 구분하며, 응답 판독 자체는 원복 권한을 만들지 않는다. 후보 AP의 실제 PID 1로 재열거 6건과 연결 유지 1건을 다시 실행했다. 각 실행에서 NOP와 도어벨은 한 번이었고 QUERY·SCSI는 0회였다. HCE 고착 2건 모두 `hold 1`과 원복 보류가 유지됐다. 수신기와 기존 원복 경로의 집중 시험 12건도 통과했다. [호스트 수신기](../../workspace/public/src/mainline/s20plus_y2q_h0/ufs_owned_readback_wire.py) · [프로토콜 시험](../../tests/test_s20plus_owned_readback_wire.py)
+
+| 확인 항목 | 실기 준비 판정 |
+| --- | --- |
+| 현재 실행기와 규약 | 활성 실행기는 로컬 GET AP `476e1852…` 및 같은 USB 세대의 최초 응답에 묶여 있다. 공통 경계 3은 이 범위에서 NOP를 제외한다. 이전 NOP의 오프라인 원복 도구도 구형 AP `705b5910…`에 묶여 있다. 새 후보의 실기 실행·재조회·원복 입회표를 발급하는 경로는 활성화되지 않았다. [공통 규약](../operations/DEVICE_ACTION_CONTRACT_DETAILS.md) · [S20+ 대상 규약](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md) |
+| DMA 정지와 원복 | 보드 Image의 `qcom_smmu_tlb_sync`를 실제 ARM64 명령어로 실행했다. 모의 MMIO에서 active가 1번째 또는 11번째 표본에 사라지면 함수가 반환했다. active를 계속 1로 유지해도 200회 판독·지연 함수 20회 후 반환했다. 이 함수는 호출자에게 성공·시간 초과 결과를 전달하지 않는다. blocked-domain 연결도 스트림 캐시 상태가 같으면 쓰기를 생략할 수 있고, 요청한 차단 상태를 두 스트림에서 직접 읽어 확인하지 않는다. 보드가 실물에서 이 경로로 DMA를 멈췄다고 판정할 근거가 없다. |
+| 승인표 | 공통 경계 4가 요구하는 복구 경로는 HCE 고착 또는 정지 증거가 영구히 유실된 NOP에 대해 미입증이다. 실행기·정책 활성화, 기기 명령, 15분 승인표 발급 0회. USB 단절 후 재조회 성공과 이전 GET의 원복은 각자의 실험 결과로 유지한다. |
+
+독립 검토는 기존 보관 증거 65개와 7개 ACM 프레임을 재검사하고 커널 동기화 시험을 재현했다. 준비 결과와 입력은 비공개 `workspace/private/analysis/s20plus-y2q-ufs-owned-board-readback-h0-20261202/physical-preparation-h0-3OiHha7t/`에 있다. 다음 하드웨어 검증에 앞서 두 스트림 전체의 신규 DMA 차단, 기존 DMA 완료와 시간 초과의 구분, Download 인계까지의 격리 유지를 확인할 경로가 필요하다.

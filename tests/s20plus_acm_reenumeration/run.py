@@ -6,7 +6,6 @@ import io
 import json
 from pathlib import Path
 import re
-import secrets
 import subprocess
 import sys
 import tarfile
@@ -17,6 +16,7 @@ sys.path[:0] = [str(ROOT/'workspace/public/src/mainline/s20plus_y2q_h0'), str(RO
 import verify_acm_nonce_h0 as usb
 import verify_ufs_nop_owned_h0 as owned
 from ufs_owned_board_wire import request, response
+from ufs_owned_readback_wire import query_request, query_response
 from test_s20plus_owned_nop_return_h0 import ReturnPath
 
 BASE = ROOT/'workspace/private/analysis/s20plus-y2q-ufs-owned-board-h0-20261202-r2'
@@ -101,19 +101,6 @@ def packaged_initramfs(out, board, early_cut, connected=False):
     return 'y2q-' + pair['nonce']
 
 
-def decode(frame, build, operation, challenge):
-    if (not all(re.fullmatch(rb'[0-9a-f]{32}', v) for v in (build, operation, challenge))
-            or operation == challenge):
-        raise ValueError('invalid identity')
-    prefix = b' '.join((b'\nY2Q7 S', build, operation, challenge)) + b' '
-    if not frame.startswith(prefix):
-        raise ValueError('unmatched query receipt')
-    outcome = frame[len(prefix):]
-    if outcome not in (b'nop-stopped 1\n', b'timeout-hce-off 1\n', b'hold 1\n'):
-        raise ValueError('invalid cached outcome')
-    return outcome[:-1]
-
-
 def assert_hold(outcome):
     # Feed the decoded outcome into the existing synthetic journal/rollback fixture.
     # This is a second, host-only check. No Q/S packet becomes live authority.
@@ -147,9 +134,7 @@ def exchange(cap, case, serial, out, early_cut, packaged):
     assert re.findall(rb'usb 1-1: new high-speed USB device number (\d+)', cap.log) == gens
     assert b'usb 1-1: USB disconnect, device number '+gens[0] in cap.log
     assert cap.log.count(b'H0_TTY_REMOVED') == 1
-    challenge = secrets.token_hex(16).encode()
-    assert op != challenge
-    query = b' '.join((b'Y2Q7 Q', build, op, challenge)) + b'\n'
+    challenge, query = query_request(serial, op)
     # A validly formed query for a different operation, followed by a fragmented correct one.
     wrong = query.replace(op, b'0'*32)
     assert wrong != query
@@ -161,11 +146,11 @@ def exchange(cap, case, serial, out, early_cut, packaged):
     cap.wait(lambda: re.search(rb'\nY2Q7 S [^\n]+\n', cap.rx[cut:]) is not None
              and b'stage=QUERY_COMPLETE' in cap.log, 8)
     frame = bytes(cap.rx[cut:])
-    outcome = decode(frame, build, op, challenge)
+    outcome = query_response(frame, serial, op, challenge)
     assert outcome == CASES[case][1].encode()+b' 1'
     for candidate in [frame[:-1], frame+frame, frame.replace(challenge,op), frame.replace(op,challenge)]:
         try:
-            decode(candidate, build, op, challenge)
+            query_response(candidate, serial, op, challenge)
         except ValueError:
             continue
         raise AssertionError('invalid query receipt accepted')
@@ -196,14 +181,12 @@ def connected_exchange(cap, serial, out):
     cap.wait(lambda: re.search(rb'\nY2Q7 R [^\n]+\n', cap.rx) is not None, 8)
     frame, = re.findall(rb'\nY2Q7 R [^\n]+\n', cap.rx)
     assert response(frame, serial, op) == dict(state='nop-stopped', issued=1)
-    build = serial[4:].encode()
-    challenge = secrets.token_hex(16).encode()
-    query = b' '.join((b'Y2Q7 Q', build, op, challenge)) + b'\n'
+    challenge, query = query_request(serial, op)
     cap.send(query)
     cap.wait(lambda: re.search(rb'\nY2Q7 S [^\n]+\n', cap.rx) is not None
              and b'stage=QUERY_COMPLETE' in cap.log, 8)
     cached, = re.findall(rb'\nY2Q7 S [^\n]+\n', cap.rx)
-    assert decode(cached, build, op, challenge) == b'nop-stopped 1'
+    assert query_response(cached, serial, op, challenge) == b'nop-stopped 1'
     assert cap.log.count(b'pid=1 stage=INIT_ENTERED') == 1
     assert cap.log.count(b'usb 1-1: new high-speed USB device') == 1
     assert b'USB disconnect' not in cap.log
