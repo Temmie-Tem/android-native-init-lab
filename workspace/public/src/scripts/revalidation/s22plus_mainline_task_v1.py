@@ -326,7 +326,7 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         require(selected is profile, 'UDC observation requires the mainline RAM profile')
         declaration = profile.UDC_TIMER_DECLARATION if profile.timed_udc(image) else profile.UDC_DECLARATION
         paths.extend([declaration, 'workspace/public/src/mainline/s22plus_udc_observation_h0/decode.py'])
-    if image is not None and (profile.installed_pid1(image) or profile.integrated_network(image)):
+    if image is not None and (profile.installed_pid1(image) or profile.integrated_network(image) or profile.base_v1(image)):
         paths = [path for path in paths if path not in V2_RETIRED]
         paths += [ROUTE_CAPABILITY_POLICY,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_image_v1.py',

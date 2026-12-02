@@ -58,7 +58,8 @@ class GoalTests(unittest.TestCase):
         directory = self.outputs / f's22plus-fixture-h0-20261202-{self.task_number}' / 'task-1'
         directory.mkdir(parents=True)
         image = dict(profile=profile.PROFILE, namespace=profile.NAMESPACE, version=profile.VERSION,
-                     schema=f's22plus-mainline-goal-{topic}-v1' if topic else 'old')
+                     schema=profile.BASE_V1_SCHEMA if topic == profile.BASE_V1_TOPIC else
+                     f's22plus-mainline-goal-{topic}-v1' if topic else 'old')
         review = pin(self.root / profile.goal_review(topic)) if topic else None
         return publish(directory / 'task.json', dict(target='same handset', lane='same lane', A='original',
                        schema=profile.TASK_SCHEMA, operations=[profile.OPERATION], E=None,
@@ -80,7 +81,7 @@ class GoalTests(unittest.TestCase):
                        current_android_terminal=terminal, original_N_transfers_total=1, original_A_transfers_total=1,
                        scientific_status=status, terminal_state='ANDROID_CLOSED_HEALTHY', journal_rows=1, journal_tail=tail))
 
-    def parent(self, ordinal=1, attempts=4, approve=True):
+    def parent(self, ordinal=1, attempts=5, approve=True):
         directory = self.outputs / f's22plus-server-goal-20261202-{ordinal}'
         proposal = goal.prepare(self.root, directory, self.first, goal.TOPICS, attempts, 10000)
         if approve:
@@ -103,7 +104,7 @@ class GoalTests(unittest.TestCase):
         parent = self.parent()
         previous = self.first
         for i, (topic, status) in enumerate(zip((goal.TOPICS[0], *goal.TOPICS),
-                                                ('expected-negative', 'proved', 'proved', 'proved'))):
+                                                ('expected-negative', 'proved', 'proved', 'proved', 'proved'))):
             self.assertEqual(goal.research_status(self.root)['next_topic'], topic)
             task, grant = self.open_child(parent, i, previous, topic)
             self.assertEqual(read(verify(grant))['returned_approval'], parent['approval'])
@@ -111,7 +112,7 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(goal.tip(self.root), previous)
         self.assertIsNone(goal.research_status(self.root)['next_topic'])
         with self.assertRaises(SessionError):
-            goal.select(self.root, parent['goal'], 4, self.task(goal.TOPICS[0]), previous)
+            goal.select(self.root, parent['goal'], 5, self.task(goal.TOPICS[0]), previous)
 
     def test_unresolved_reservation_and_stale_parent_cannot_branch(self):
         first = self.parent()
@@ -200,3 +201,21 @@ class GoalTests(unittest.TestCase):
     def test_unregistered_child_cannot_open_parent(self):
         with patch.dict(goal.ADAPTERS, clear=True), self.assertRaisesRegex(SessionError, 'not enrolled'):
             self.parent()
+
+
+class BaseV1ProgressionTests(unittest.TestCase):
+    def test_historical_combined_network_does_not_skip_base(self):
+        completed = goal.advance(0, 'installed-pid1', 'proved')
+        completed = goal.advance(completed, 'installed-wifi', 'proved-both-network-topics')
+        self.assertEqual(completed, 3)
+        self.assertEqual(goal.next_topic(completed), profile.BASE_V1_TOPIC)
+        self.assertEqual(goal.advance(completed, profile.BASE_V1_TOPIC, 'expected-negative'), completed)
+        self.assertIsNone(goal.next_topic(goal.advance(completed, profile.BASE_V1_TOPIC, 'proved')))
+        with self.assertRaises(SessionError):
+            goal.advance(completed, profile.BASE_V1_TOPIC, 'unresolved')
+
+    def test_draft_schema_has_no_reviewed_adapter(self):
+        self.assertEqual(profile.goal_topic({'schema':profile.BASE_V1_SCHEMA}), profile.BASE_V1_TOPIC)
+        self.assertIsNone(profile.goal_topic({'schema':'s22plus-mainline-goal-installed-base-v1-v1'}))
+        with self.assertRaisesRegex(SessionError, 'no reviewed physical topic'):
+            profile.image_binding({'schema':profile.BASE_V1_SCHEMA})

@@ -244,6 +244,14 @@ def link_fact(adapter,request,result):
                 result.update(installed_wifi_gateway=facts['wifi_ok'],installed_lan_ssh=facts['lan_ssh'],
                               status='PASS_INSTALLED_LAN_SSH' if facts['lan_ssh'] else
                                      'PASS_INSTALLED_WIFI' if facts['wifi_ok'] else 'NO_PROOF')
+            elif profile.base_v1(request['N']):
+                facts=link['result']
+                complete=(facts['verdict']=='INSTALLED_BASE_V1_OBSERVED'
+                          and result.get('automatic_download_return_proved') is True
+                          and result.get('original_a_return_proved') is True)
+                result.update(installed_wifi_gateway=facts['wifi_ok'],installed_usb_ssh=facts['usb_ssh'],
+                              installed_lan_ssh=facts['lan_ssh'],ufs_gate_write_free=facts['write_free'],
+                              status='PASS_INSTALLED_BASE_V1' if complete else 'NO_PROOF')
             return result
         complete=link['result']['status']=='UFS_LINK_COMPLETED'
         result.update(ufs_link_completed=complete,ufs_evidence=link)

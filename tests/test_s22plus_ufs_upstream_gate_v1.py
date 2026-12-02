@@ -1,10 +1,12 @@
 """Roadmap step 4a: the deny-by-default UFS write gate (policy table, ufshcd.c rendering) and the upstream overlay."""
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -170,6 +172,49 @@ class UpstreamOverlay(unittest.TestCase):
             self.assertNotIn(banned, text)
 
 
+STATION_DTB = (upstream_overlay.ROOT / "workspace/private/analysis/s22plus-wifi-20261129/followup/"
+               "station-pool-reserve/build/extracted/dtb")
+STATION_KERNEL = upstream_overlay.ROOT / "workspace/private/analysis/s22plus-base1-tree/src"
+
+
+@unittest.skipUnless(STATION_DTB.exists() and STATION_KERNEL.is_dir() and shutil.which("fdtoverlay"),
+                     "station DTB, clean station source and dtc required")
+class StationSharedRailOverlay(unittest.TestCase):
+    def build(self, tmp):
+        return upstream_overlay.build(Path(tmp) / "out", STATION_DTB, station_kernel=STATION_KERNEL)
+
+    def test_shared_s12b_l6b_and_only_missing_late_rails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self.build(tmp)
+            audit = json.loads((Path(tmp) / "out/rpmh-providers.json").read_text())
+            text = (Path(tmp) / "out/upstream.dts").read_text()
+        self.assertEqual(result["branch"], "station")
+        self.assertEqual(set(audit["applied"]) - set(audit["base"]), {"ldob7", "ldob9"})
+        # The audit itself refuses a resource name seen twice; each regulator node is also one rail.
+        rails = [v["provider"] for v in audit["applied"].values() if "/regulators-" in v["provider"]]
+        self.assertEqual(len(rails), len(set(rails)))
+        rsc = upstream_overlay.RSC
+        self.assertEqual(audit["applied"]["smpb12"]["provider"], rsc + "/regulators-0/smps12")
+        self.assertEqual(audit["applied"]["ldob6"]["provider"], rsc + "/regulators-0/ldo6")
+        self.assertEqual(audit["supplies"]["/soc@0/phy@1d87000:vdda-pll-supply"], rsc + "/regulators-0/ldo6")
+        self.assertEqual(audit["supplies"][rsc + "/regulators-9:vdd-l6-l9-l10-supply"], rsc + "/regulators-0/smps12")
+        for banned in ("smps12 {", "ldo6 {", "vdd-s12-supply", "vdd-l2-l7-supply", "reset-gpios"):
+            self.assertNotIn(banned, text)
+
+    def test_second_provider_of_one_rpmh_resource_is_refused(self):
+        # Negative: a late bank that re-declares S12B/L6B gives those resources two providers.
+        with tempfile.TemporaryDirectory() as tmp, \
+                unittest.mock.patch.object(upstream_overlay, "late_rails", lambda station: upstream_overlay.RAILS):
+            with self.assertRaisesRegex(ValueError, "duplicate RPMh resource (smpb12|ldob6)"):
+                self.build(tmp)
+
+    def test_route_baseline_is_not_accepted_as_station(self):
+        if not upstream_overlay.ROUTE_DTB.exists():
+            self.skipTest("route DT required")
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "baseline does not match"):
+            upstream_overlay.build(Path(tmp) / "out", upstream_overlay.ROUTE_DTB, station_kernel=STATION_KERNEL)
+
+
 import phy_render  # noqa: E402
 
 KERNEL_QMP = KERNEL_UFSHCD.parents[2] / "phy/qualcomm/phy-qcom-qmp-ufs.c"
@@ -191,3 +236,160 @@ class PhyRendering(unittest.TestCase):
     def test_drifted_source_is_refused(self):
         with self.assertRaises(ValueError):
             phy_render.render(KERNEL_QMP.read_text() + "\n")
+
+
+sys.path.insert(0, str(ROOT / "workspace/public/src/scripts/revalidation"))
+from s22plus_fyg8_p241_dtbo_role_contract import parse_fdt  # noqa: E402
+
+BASE1_UFS = ROOT / "workspace/private/base1-out/rebuild/candidate/station-ufs"
+BASE1_DTBO_SHA256 = "33f29234c5457acc1c449212774bcf0ef5d7e48cb5732cf4407723c3c1458fb0"
+BASE1_APPLIED_SHA256 = "d523f7caa516a38bd21b1888ba7ec3ddf7f0c5862aac5c9fb9c599c34bc58e72"
+BASE1_MODULE_SHA256 = "479a2fa0480b0d05cfedfdd4640b582e069e9f414c7e976ecb2e2b2336669b2a"
+
+
+def _strings(value):
+    return [s for s in value.decode().split("\0") if s]
+
+
+class _Tree:
+    """Independent of upstream_overlay's own audit: phandles and banks read from the FDT bytes."""
+
+    def __init__(self, blob):
+        self.nodes = {n.path: n.properties for n in parse_fdt(blob)}
+        self.by_phandle = {int.from_bytes(p["phandle"], "big"): path
+                           for path, p in self.nodes.items() if "phandle" in p}
+
+    def enabled(self, path):
+        while path:
+            if _strings(self.nodes[path].get("status", b"okay\0")) not in (["okay"], ["ok"]):
+                return False
+            path = path.rpartition("/")[0]
+        return True
+
+    def children(self, path):
+        return sorted(p for p in self.nodes if p.rpartition("/")[0] == path)
+
+    def banks(self):
+        return sorted(p for p, props in self.nodes.items() if self.enabled(p)
+                      and any(c.endswith("-rpmh-regulators") for c in _strings(props.get("compatible", b""))))
+
+    def providers(self):
+        """(pmic-id, rail) -> every enabled regulator node that votes that RPMh resource."""
+        out = {}
+        for bank in self.banks():
+            pmic = _strings(self.nodes[bank]["qcom,pmic-id"])[0]
+            for child in self.children(bank):
+                if self.enabled(child):
+                    out.setdefault((pmic, child.rpartition("/")[2].split("@")[0]), []).append(child)
+        return out
+
+    def supply(self, path, name):
+        value = self.nodes[path][name]
+        assert len(value) == 4, (path, name)
+        return self.by_phandle[int.from_bytes(value, "big")]
+
+    def consumers(self, target):
+        return sorted(f"{p}:{n}" for p, props in self.nodes.items() for n, v in props.items()
+                      if n.endswith("-supply") and len(v) == 4 and
+                      self.by_phandle.get(int.from_bytes(v, "big")) == target)
+
+
+@unittest.skipUnless(STATION_DTB.exists() and shutil.which("fdtoverlay"), "station DTB and dtc required")
+class StationRegulatorRefcount(unittest.TestCase):
+    """B1: one regulator_dev per shared PMIC-b RPMh resource, so S12B/L6B consumers share one use count."""
+
+    def compose(self, dtbo):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "o.dtbo").write_bytes(dtbo)
+            subprocess.run(["fdtoverlay", "-i", STATION_DTB, "-o", Path(tmp, "a.dtb"), Path(tmp, "o.dtbo")],
+                           check=True, capture_output=True)
+            return Path(tmp, "a.dtb").read_bytes()
+
+    def check(self, dtbo):
+        import hashlib
+        station = STATION_DTB.read_bytes()
+        self.assertEqual(hashlib.sha256(station).hexdigest(), upstream_overlay.STATION_DTB_SHA256)
+        applied = self.compose(dtbo)
+        base, tree = _Tree(station), _Tree(applied)
+        rsc = upstream_overlay.RSC
+        shared = {"smps12": rsc + "/regulators-0/smps12", "ldo6": rsc + "/regulators-0/ldo6"}
+        # The overlay never targets an existing regulator bank; every fragment lands outside them.
+        overlay = _Tree(dtbo)
+        targets = [_strings(p["target-path"])[0] for p in overlay.nodes.values() if "target-path" in p]
+        self.assertTrue(targets)
+        for target in targets:
+            self.assertFalse(any(target == b or target.startswith(b + "/") for b in base.banks()), target)
+        # No RPMh regulator resource has a second provider; pmic-b S12/L6/L7/L9 have exactly one each.
+        providers = tree.providers()
+        self.assertEqual({k: v for k, v in providers.items() if len(v) > 1}, {})
+        for rail, path in shared.items():
+            self.assertEqual(providers[("b", rail)], [path])
+            self.assertEqual(base.providers()[("b", rail)], [path])
+        # The late bank is the only new bank: pmic b, children exactly L7B/L9B, absent from the station base.
+        late, = sorted(set(tree.banks()) - set(base.banks()))
+        self.assertNotIn(late, base.nodes)
+        self.assertEqual(_strings(tree.nodes[late]["qcom,pmic-id"]), ["b"])
+        self.assertEqual([c.rpartition("/")[2] for c in tree.children(late)], ["ldo7", "ldo9"])
+        self.assertEqual(providers[("b", "ldo7")], [late + "/ldo7"])
+        self.assertEqual(providers[("b", "ldo9")], [late + "/ldo9"])
+        self.assertNotIn(("b", "ldo7"), base.providers())
+        self.assertNotIn(("b", "ldo9"), base.providers())
+        # Every late-bank parent supply resolves by phandle to an existing station regulators-0 node.
+        supplies = {n: tree.supply(late, n) for n in tree.nodes[late] if n.endswith("-supply")}
+        self.assertEqual(supplies, {"vdd-l6-l9-l10-supply": shared["smps12"]})
+        for target in supplies.values():
+            self.assertIn(target, base.nodes)
+        phy, host = "/soc@0/phy@1d87000", "/soc@0/ufshc@1d84000"
+        self.assertEqual(tree.supply(phy, "vdda-pll-supply"), shared["ldo6"])
+        self.assertTrue(tree.supply(phy, "vdda-phy-supply").startswith(rsc + "/regulators-0/"))
+        self.assertEqual({n: tree.supply(host, n) for n in ("vcc-supply", "vccq-supply", "vdd-hba-supply")},
+                         {"vcc-supply": late + "/ldo7", "vccq-supply": late + "/ldo9", "vdd-hba-supply": late + "/ldo9"})
+        # Shared station nodes are untouched, and their consumers only grow by the two UFS-side references.
+        for path in base.nodes:
+            if path.startswith(rsc + "/regulators-0"):
+                self.assertEqual(tree.nodes[path], base.nodes[path], path)
+        self.assertEqual(sorted(set(tree.consumers(shared["smps12"])) - set(base.consumers(shared["smps12"]))),
+                         [late + ":vdd-l6-l9-l10-supply"])
+        self.assertTrue(set(base.consumers(shared["smps12"])) <= set(tree.consumers(shared["smps12"])))
+        self.assertEqual(sorted(set(tree.consumers(shared["ldo6"])) - set(base.consumers(shared["ldo6"]))),
+                         [phy + ":vdda-pll-supply"])
+        self.assertTrue(set(base.consumers(shared["ldo6"])) <= set(tree.consumers(shared["ldo6"])))
+        return applied
+
+    @unittest.skipUnless(STATION_KERNEL.is_dir(), "clean station source required")
+    def test_fresh_overlay_composition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            upstream_overlay.build(Path(tmp) / "out", STATION_DTB, station_kernel=STATION_KERNEL)
+            self.check((Path(tmp) / "out/upstream.dtbo").read_bytes())
+
+    @unittest.skipUnless((BASE1_UFS / "module/g0q_ml030.ko").is_file(), "private base-v1 build required")
+    def test_built_module_overlay_composition(self):
+        import hashlib
+        dtbo = (BASE1_UFS / "overlay/upstream.dtbo").read_bytes()
+        module = (BASE1_UFS / "module/g0q_ml030.ko").read_bytes()
+        self.assertEqual(hashlib.sha256(dtbo).hexdigest(), BASE1_DTBO_SHA256)
+        self.assertEqual(hashlib.sha256(module).hexdigest(), BASE1_MODULE_SHA256)
+        self.assertEqual(module.count(dtbo), 1)
+        applied = self.check(dtbo)
+        self.assertEqual(hashlib.sha256(applied).hexdigest(), BASE1_APPLIED_SHA256)
+
+    def test_second_s12b_provider_is_detected_independently(self):
+        # Negative: a late bank re-declaring S12B (the pre-fix four-rail bank) is caught by this census.
+        source = (BASE1_UFS / "overlay/upstream.dts")
+        if not source.is_file():
+            self.skipTest("private base-v1 overlay source required")
+        text = source.read_text()
+        self.assertIn("ldo7 {", text)
+        bad = text.replace("ldo7 {", "smps12 {\n\t\t\t\t\tregulator-name = \"dup_s12b\";\n\t\t\t\t};\n\t\t\t\tldo7 {", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "bad.dts").write_text(bad)
+            subprocess.run(["dtc", "-q", "-@", "-I", "dts", "-O", "dtb", "-o", Path(tmp, "bad.dtbo"), Path(tmp, "bad.dts")],
+                           check=True, capture_output=True)
+            with self.assertRaises(AssertionError) as caught:
+                self.check(Path(tmp, "bad.dtbo").read_bytes())
+        # Exactly the duplicate-provider assertion, naming both S12B voters.
+        message = str(caught.exception)
+        self.assertTrue(message.splitlines()[0].endswith("!= {}"), message)
+        for part in ("('b', 'smps12')", "'/soc@0/rsc@17a00000/regulators-0/smps12'",
+                     "'/soc@0/rsc@17a00000/regulators-9/smps12'"):
+            self.assertIn(part, message)

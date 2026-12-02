@@ -29,13 +29,7 @@ def decode(module, post, record, witness, key, identity, binding):
             (error==0)!=(flags==3) or not facts['installed_pid1'] and (flags or error!=19)):
         raise ValueError('inconsistent installed network result')
     if flags:
-        if not int(mask) or int(mask) & 0x80000000 == 0:
-            raise ValueError('invalid lease netmask')
-        lease=ipaddress.IPv4Network(f'{addr}/{mask}',strict=False)
-        if (lease.prefixlen>30 or addr==gw or gw not in lease or
-                not all(valid_lan(ip) for ip in (lease.network_address,lease.broadcast_address)) or
-                any(ip in (lease.network_address,lease.broadcast_address) for ip in (addr,gw))):
-            raise ValueError('invalid DHCP or gateway result')
+        lease_network(addr,gw,mask)
     elif int(addr) or int(gw) or int(mask):
         raise ValueError('unexpected address without gateway proof')
     dev,inode,exe=struct.unpack_from('<QQQ',post,152)
@@ -50,21 +44,39 @@ def valid_lan(ip):
                ipaddress.IPv4Network('172.16.0.0/12'),ipaddress.IPv4Network('192.168.0.0/16')))
 
 
-def direct(facts, plan, output):
+def lease_network(addr, gw, mask):
+    if int(mask) & 0x80000000 == 0:
+        raise ValueError('invalid lease netmask')
+    lease=ipaddress.IPv4Network(f'{addr}/{mask}',strict=False)
+    if (lease.prefixlen>30 or addr==gw or gw not in lease or
+            not all(valid_lan(ip) for ip in (lease.network_address,lease.broadcast_address)) or
+            any(ip in (lease.network_address,lease.broadcast_address) for ip in (addr,gw))):
+        raise ValueError('invalid DHCP or gateway result')
+    return lease
+
+
+def direct_route(facts, plan, output):
     net=ipaddress.IPv4Interface(plan['host'])
     peer=ipaddress.IPv4Address(facts['station'])
-    gateway=ipaddress.IPv4Address(facts['gateway'])
-    usb=ipaddress.IPv4Network(plan['usb_network'])
-    if (not facts['listening'] or not valid_lan(net.ip) or net.network.overlaps(usb) or peer not in net.network
-            or gateway not in net.network or peer in (net.ip,net.network.network_address,net.network.broadcast_address)
-            or not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',plan['interface']) or plan['interface']=='lo'):
-        raise ValueError('station endpoint is not on the selected LAN')
+    if (not facts['listening'] or not valid_lan(net.ip) or peer not in net.network or
+            peer in (net.ip,net.network.network_address,net.network.broadcast_address) or
+            not re.fullmatch(r'[A-Za-z0-9_-]{1,15}',plan['interface']) or plan['interface']=='lo'):
+        raise ValueError('SSH endpoint is not on the selected interface')
     routes=json.loads(output)
-    if len(routes)!=1:raise ValueError('ambiguous LAN route')
+    if len(routes)!=1:raise ValueError('ambiguous SSH route')
     route=routes[0]
     if (route.get('dst')!=str(peer) or route.get('dev')!=plan['interface'] or any(k in route for k in ('gateway','via','encap','nexthops','multipath')) or
             route.get('type','unicast')!='unicast' or route.get('prefsrc',route.get('from'))!=str(net.ip)):
-        raise ValueError('kernel did not select the direct LAN interface')
+        raise ValueError('kernel did not select the direct interface')
+
+
+def direct(facts, plan, output):
+    net=ipaddress.IPv4Interface(plan['host'])
+    gateway=ipaddress.IPv4Address(facts['gateway'])
+    usb=ipaddress.IPv4Network(plan['usb_network'])
+    if net.network.overlaps(usb) or gateway not in net.network:
+        raise ValueError('station endpoint is not on the selected LAN')
+    direct_route(facts,plan,output)
 
 
 def command(facts, plan):

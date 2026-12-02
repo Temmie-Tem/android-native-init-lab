@@ -1,7 +1,8 @@
 /* The RAM owner retains the authenticated USB connection throughout. */
 #include <poll.h>
 #include <sys/ioctl.h>
-static int installed_net_program(const char *program, char *result, size_t capacity, int background)
+static int installed_net_start(const char *program, const char *peer, char *result, size_t capacity,
+                               int background, uint64_t until, pid_t *child)
 {
     int pipefd[2], status = 0;
     if (pipe2(pipefd,O_CLOEXEC)) return errno;
@@ -12,18 +13,19 @@ static int installed_net_program(const char *program, char *result, size_t capac
         if (root<0 || fstat(root,&st) || st.st_dev!=network_root_dev || st.st_ino!=2 ||
             fchdir(root) || chroot(".") || chdir("/") || dup2(pipefd[1],1)<0) _exit(124);
         if (close_range(3,~0U,0)) _exit(124);
-        char *const argv[]={(char *)program,NULL};
+        char *const argv[]={(char *)program,peer ? "usb" : NULL,(char *)peer,NULL};
         char *const env[]={"PATH=/run/net:/usr/sbin:/usr/bin", "LANG=C", NULL};
         execve(program,argv,env);
         _exit(126);
     }
     close(pipefd[1]);
     if (pid<0) { close(pipefd[0]); return ECHILD; }
+    if (child) *child=pid;
     int error=0;
     size_t used=0;
     while (used<capacity-1) {
         struct pollfd ready={.fd=pipefd[0],.events=POLLIN};
-        if (now_ms()>=475000) { error=ETIMEDOUT; break; }
+        if (now_ms()>=until) { error=ETIMEDOUT; break; }
         int rc=poll(&ready,1,250);
         if (rc<0 && errno==EINTR) continue;
         if (rc<0) { error=errno; break; }
@@ -42,6 +44,11 @@ static int installed_net_program(const char *program, char *result, size_t capac
         if (waitpid(pid,&status,0)!=pid || !WIFEXITED(status) || WEXITSTATUS(status)) return ECANCELED;
     }
     return 0;
+}
+
+static int installed_net_program(const char *program, char *result, size_t capacity, int background)
+{
+    return installed_net_start(program,NULL,result,capacity,background,475000,NULL);
 }
 
 static int installed_modules(void)
@@ -83,30 +90,37 @@ static int installed_modules(void)
     return 0;
 }
 
-static int installed_network_result(int client, const uint8_t *witness)
+static int installed_wifi(struct in_addr *ip, struct in_addr *gw, struct in_addr *mask)
 {
-    uint8_t record[196]={0}, hashes[64];
-    struct in_addr ip={0}, gw={0}, mask={0};
     char text[40];
-    unsigned int flags=0;
     int error=network_root_dev ? installed_modules() : ENODEV;
     if (!error) error=installed_net_program("/run/net/station",text,sizeof(text),0);
     if (!error) {
         char *lf=strchr(text,'\n');
         if (!lf || lf[1]) error=EBADMSG;
-        else { *lf=0; if (inet_pton(AF_INET,text,&gw)!=1) error=EBADMSG; }
+        else { *lf=0; if (inet_pton(AF_INET,text,gw)!=1) error=EBADMSG; }
     }
     if (!error) {
         int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
         struct ifreq req={.ifr_name="wlan0"};
         if (fd<0 || ioctl(fd,SIOCGIFADDR,&req)) error=errno;
         else {
-            ip=((struct sockaddr_in *)&req.ifr_addr)->sin_addr;
+            *ip=((struct sockaddr_in *)&req.ifr_addr)->sin_addr;
             if (ioctl(fd,SIOCGIFNETMASK,&req)) error=errno;
-            else mask=((struct sockaddr_in *)&req.ifr_netmask)->sin_addr;
+            else *mask=((struct sockaddr_in *)&req.ifr_netmask)->sin_addr;
         }
         if (fd>=0) close(fd);
     }
+    return error;
+}
+
+static int installed_network_result(int client, const uint8_t *witness)
+{
+    uint8_t record[196]={0}, hashes[64];
+    struct in_addr ip={0}, gw={0}, mask={0};
+    char text[40];
+    unsigned int flags=0;
+    int error=installed_wifi(&ip,&gw,&mask);
     if (!error) {
         flags=1;
         error=installed_net_program("/run/net/serve",text,sizeof(text),1);
@@ -125,3 +139,7 @@ static int installed_network_result(int client, const uint8_t *witness)
     }
     return rc;
 }
+
+#ifdef G0Q_BASE_V1
+#include "base1_result.h"
+#endif

@@ -16,11 +16,11 @@ def route_argv(facts):
     return ['/usr/sbin/ip','-j','-4','route','get',facts['station']]
 
 
-def checked_route(facts, plan, capture):
+def checked_route(facts, plan, capture, *, direct=lan.direct):
     if capture.timed_out or capture.output_exceeded or capture.producer_error_type or capture.returncode!=0:
         return False
     try:
-        lan.direct(facts,plan,raw.read_stdout(capture,maximum=4096))
+        direct(facts,plan,raw.read_stdout(capture,maximum=4096))
     except (ValueError,KeyError,TypeError):
         return False
     return True
@@ -77,13 +77,13 @@ def ssh_over_socket(tcp,challenge,argv,folder,deadline,guard):
         return handle,not errors
 
 
-def observe(folder, facts, manifest, deadline, guard):
+def observe(folder, facts, manifest, deadline, guard, *, direct=lan.direct, link=None):
     plan=manifest['lan_plan']
     if not facts['listening']:return
     def before():
         guard()
         require(clock()<deadline,'installed LAN observation expired')
-    request=dict(link=pin(folder/'link-complete.json'),challenge=facts['challenge'],
+    request=dict(link=pin(link or folder/'link-complete.json'),challenge=facts['challenge'],
                  route=route_argv(facts),opened_ns=clock(),deadline_ns=deadline)
     intent=publish(folder/'lan-route-intent.json',request)
     route=raw.acquire_command(request['route'],folder,'lan-route',timeout=3,stdout_maximum=4096,stderr_maximum=1024,
@@ -91,7 +91,7 @@ def observe(folder, facts, manifest, deadline, guard):
     route_pin=pin(route.receipt_path)
     ssh=None
     connected=None
-    if checked_route(facts,plan,route):
+    if checked_route(facts,plan,route,direct=direct):
         for value in manifest['lan_files'].values(): verify(value,maximum=16<<20)
         choice=publish(folder/'lan-connect-intent.json',dict(route=route_pin,owner=intent,
                        interface=plan['interface'],endpoint=facts['station'],opened_ns=clock()))
@@ -110,22 +110,23 @@ def observe(folder, facts, manifest, deadline, guard):
     publish(folder/'lan-done.json',dict(intent=intent,route=route_pin,socket=connected,ssh=ssh,finished_ns=clock()))
 
 
-def outcome(folder, facts, manifest, deadline):
+def outcome(folder, facts, manifest, deadline, *, direct=lan.direct, link=None, receipt_limit=None):
     if not facts['listening']:
         require(not (folder/'lan-route-intent.json').exists(),'LAN attempted without a listener')
         return False
     plan=manifest['lan_plan']
     intent=pin(folder/'lan-route-intent.json')
     start=read(verify(intent))
-    require(start==dict(link=pin(folder/'link-complete.json'),challenge=facts['challenge'],
+    require(start==dict(link=pin(link or folder/'link-complete.json'),challenge=facts['challenge'],
                         route=route_argv(facts),opened_ns=start['opened_ns'],deadline_ns=deadline),
             'different LAN route question')
     done=read(folder/'lan-done.json')
     route=raw.load_handle(folder/'lan-route.capture.json')
     require(done['intent']==intent and done['route']==pin(route.receipt_path) and
-            read(verify(start['link']))['finished_ns']<=start['opened_ns']<done['finished_ns']<deadline,
+            read(verify(start['link']))['finished_ns']<=start['opened_ns']<min(deadline,done['finished_ns'])
+            and done['finished_ns']<(deadline if receipt_limit is None else receipt_limit),
             'LAN capture outside selected operation')
-    if not checked_route(facts,plan,route):
+    if not checked_route(facts,plan,route,direct=direct):
         require(done['socket'] is None and done['ssh'] is None and not (folder/'lan-connect-intent.json').exists() and not (folder/'lan-ssh-intent.json').exists(),'SSH attempted off the direct LAN')
         return False
     choice=pin(folder/'lan-connect-intent.json');request=read(verify(choice))

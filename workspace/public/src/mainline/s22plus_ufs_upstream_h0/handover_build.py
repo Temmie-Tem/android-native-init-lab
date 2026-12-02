@@ -61,8 +61,8 @@ def require(cond, msg):
         raise ValueError(msg)
 
 
-def phy_headers():
-    qc = KS / "drivers/phy/qualcomm"
+def phy_headers(kernel=KS):
+    qc = kernel / "drivers/phy/qualcomm"
     names, todo = set(), ["phy-qcom-qmp-ufs.c"]
     while todo:
         for line in (qc / todo.pop()).read_text().splitlines():
@@ -72,6 +72,45 @@ def phy_headers():
                     names.add(n)
                     todo.append(n)
     return sorted(names)
+
+
+def stage(out, kernel, version, *, base_v1=False):
+    obj = out / "module"
+    obj.mkdir()
+    pinned = {}
+    for sub, names in COPY.items():
+        for n in names:
+            shutil.copyfile(kernel / sub / n, obj / n)
+            pinned[f"{sub}/{n}"] = digest(kernel / sub / n)
+    for n in phy_headers(kernel):
+        shutil.copyfile(kernel / "drivers/phy/qualcomm" / n, obj / n)
+        pinned[f"drivers/phy/qualcomm/{n}"] = digest(kernel / "drivers/phy/qualcomm" / n)
+    for rel, fn, name in (("drivers/ufs/core/ufshcd.c", combine_render.ufshcd, "ufshcd.c"),
+                          ("drivers/ufs/host/ufs-qcom.c", combine_render.ufs_qcom, "ufs-qcom.c"),
+                          ("drivers/phy/qualcomm/phy-qcom-qmp-ufs.c", combine_render.qmp_ufs, "phy-qcom-qmp-ufs.c")):
+        pinned[rel] = digest(kernel / rel)
+        (obj / name).write_text(fn((kernel / rel).read_text()))
+    staged = ("g0q_handover.c", "g0q_ufs_gate.h", *(MOUNT_SOURCES if version >= 19 else ()))
+    if version in (21, 22):
+        if not base_v1:  # The single-mount transform removes the kernel census.
+            from root_census_table import render
+            table = PRIVATE / "outputs/s22plus-debian-apt-p463-h0-20261027-1/build-final-5/early/table.bin"
+            (obj / "tree-data.h").write_text(render(table.read_bytes()))
+        staged += ("g0q_root_census.h",)
+    for n in staged:
+        shutil.copyfile(HERE / n, obj / n)
+    blob = (out / "overlay/upstream.dtbo").read_bytes()
+    (obj / "overlay-data.h").write_text("static const unsigned char ml030_overlay[] __aligned(8) = {\n" +
+        ",\n".join(", ".join(f"0x{x:02x}" for x in blob[n:n + 16]) for n in range(0, len(blob), 16)) + "\n};\n")
+    (obj / "Kbuild").write_text("obj-m += g0q_ml030.o\ng0q_ml030-y := " + " ".join(OBJECTS) +
+                                "\nCFLAGS_ufshcd.o += -I$(src)\n" +
+                                ("CFLAGS_ufshcd.o += -DG0Q_BASE_V1\n" if base_v1 else "") +
+                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_MOUNT\n" if version >= 19 else "") +
+                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_WRITE\n"
+                                 "CFLAGS_ufshcd.o += -DG0Q_NATIVE_WRITE\n" if version == 20 else "") +
+                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_CENSUS\n" if version in (21, 22) else "") +
+                                ("CFLAGS_g0q_handover.o += -DG0Q_CENSUS_PATHS\n" if version == 22 else ""))
+    return obj, staged, pinned
 
 
 def build(out, version=18):
@@ -89,39 +128,7 @@ def build(out, version=18):
     require(digest(cc) == retained["command"]["compiler"]["sha256"], "compiler identity")
     out.mkdir(mode=0o700)
     overlay = upstream_overlay.build(out / "overlay")
-    obj = out / "module"
-    obj.mkdir()
-    pinned = {}
-    for sub, names in COPY.items():
-        for n in names:
-            shutil.copyfile(KS / sub / n, obj / n)
-            pinned[f"{sub}/{n}"] = digest(KS / sub / n)
-    for n in phy_headers():
-        shutil.copyfile(KS / "drivers/phy/qualcomm" / n, obj / n)
-        pinned[f"drivers/phy/qualcomm/{n}"] = digest(KS / "drivers/phy/qualcomm" / n)
-    for rel, fn, name in (("drivers/ufs/core/ufshcd.c", combine_render.ufshcd, "ufshcd.c"),
-                          ("drivers/ufs/host/ufs-qcom.c", combine_render.ufs_qcom, "ufs-qcom.c"),
-                          ("drivers/phy/qualcomm/phy-qcom-qmp-ufs.c", combine_render.qmp_ufs, "phy-qcom-qmp-ufs.c")):
-        pinned[rel] = digest(KS / rel)
-        (obj / name).write_text(fn((KS / rel).read_text()))
-    staged = ("g0q_handover.c", "g0q_ufs_gate.h", *(MOUNT_SOURCES if version >= 19 else ()))
-    if version in (21, 22):
-        from root_census_table import render
-        table = PRIVATE / "outputs/s22plus-debian-apt-p463-h0-20261027-1/build-final-5/early/table.bin"
-        (obj / "tree-data.h").write_text(render(table.read_bytes()))
-        staged += ("g0q_root_census.h",)
-    for n in staged:
-        shutil.copyfile(HERE / n, obj / n)
-    blob = (out / "overlay/upstream.dtbo").read_bytes()
-    (obj / "overlay-data.h").write_text("static const unsigned char ml030_overlay[] __aligned(8) = {\n" +
-        ",\n".join(", ".join(f"0x{x:02x}" for x in blob[n:n + 16]) for n in range(0, len(blob), 16)) + "\n};\n")
-    (obj / "Kbuild").write_text("obj-m += g0q_ml030.o\ng0q_ml030-y := " + " ".join(OBJECTS) +
-                                "\nCFLAGS_ufshcd.o += -I$(src)\n" +
-                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_MOUNT\n" if version >= 19 else "") +
-                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_WRITE\n"
-                                 "CFLAGS_ufshcd.o += -DG0Q_NATIVE_WRITE\n" if version == 20 else "") +
-                                ("CFLAGS_g0q_handover.o += -DG0Q_NATIVE_CENSUS\n" if version in (21, 22) else "") +
-                                ("CFLAGS_g0q_handover.o += -DG0Q_CENSUS_PATHS\n" if version == 22 else ""))
+    obj, staged, pinned = stage(out, KS, version)
     kbuild = out / "kbuild"
     subprocess.run(["cp", "-a", str(FLOOR / "kernel-build"), str(kbuild)], check=True)
     shutil.copyfile(kbuild / "vmlinux.symvers", kbuild / "Module.symvers")

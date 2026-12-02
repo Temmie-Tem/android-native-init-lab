@@ -158,18 +158,29 @@ RO_PID1_PREDECESSOR = ROOT/'workspace/private/outputs/s22plus-root-paths-h0-2026
 RO_PID1_PREDECESSOR_SHA = 'd41dc8eb5ab3581f429fb7feea6b1f7a8f0df03cfd4b9a0f2c7787047ea201de'
 
 
-GOAL_TOPICS = ('installed-pid1', 'installed-wifi', 'installed-lan-ssh')
+NETWORK_TOPICS = ('installed-wifi', 'installed-lan-ssh')
+BASE_V1_TOPIC = 'installed-base-v1'
+BASE_V1_SCHEMA = 's22plus-mainline-installed-base-v1'
+BASE_V1_POLICY = 'docs/operations/S22PLUS_MAINLINE_BASE_V1.md'
+BASE_V1_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_base_v1_review.json'
+GOAL_TOPICS = ('installed-pid1', *NETWORK_TOPICS, BASE_V1_TOPIC)
 
 
 def integrated_network(image):
     return image.get('schema') == 's22plus-mainline-installed-network-v1'
 
 
+def base_v1(image):
+    return image.get('schema') == BASE_V1_SCHEMA
+
+
 def goal_topic(image):
     if integrated_network(image):
         return 'installed-wifi'
+    if base_v1(image):
+        return BASE_V1_TOPIC
     for topic in GOAL_TOPICS:
-        if image.get('schema') == f's22plus-mainline-goal-{topic}-v1':
+        if topic != BASE_V1_TOPIC and image.get('schema') == f's22plus-mainline-goal-{topic}-v1':
             return topic
     return None
 
@@ -177,7 +188,9 @@ def goal_topic(image):
 def goal_review(topic):
     if topic not in GOAL_TOPICS:
         raise ValueError('unknown mainline goal topic')
-    if topic in ('installed-wifi','installed-lan-ssh'):
+    if topic == BASE_V1_TOPIC:
+        return BASE_V1_REVIEW
+    if topic in NETWORK_TOPICS:
         return 'workspace/public/src/device-action/bindings/s22plus_mainline_installed_network_v1_review.json'
     revision = 2 if topic == 'installed-pid1' else 1
     name = topic.replace('-', '_')
@@ -189,7 +202,7 @@ def installed_pid1(image):
 
 
 def pid1_exchange(image):
-    return ro_pid1(image) or installed_pid1(image) or integrated_network(image)
+    return ro_pid1(image) or installed_pid1(image) or integrated_network(image) or base_v1(image)
 
 
 def ro_pid1(image):

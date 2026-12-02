@@ -1,4 +1,5 @@
 """Bind the offline-qualified AP, Android A, two SSH keys and the bench LAN."""
+import hashlib
 import ipaddress
 import json
 import os
@@ -11,6 +12,65 @@ from qualify import ROOT, qualify
 from s22plus_native_records_v3 import pin, private_path, publish, read, require, verify
 from s22plus_wifi_odin_preflight_v1 import qualify as check_odin
 import s22plus_mainline_profile_v1 as profile
+
+
+def station_preparation(source=None):
+    """The pinned clean-station preparation and its unchanged chain to the station tree."""
+    from handset_build import (STATION_TREE, STATION_CONFIG, STATION_IMAGE, STATION_PREPARED,
+                               STATION_PREPARED_SHA256)
+    source=Path(source or STATION_PREPARED)
+    sys.path.insert(0,str(ROOT/'workspace/public/src/mainline/s22plus_canary_h0'))
+    import build_loader
+    for name,expected in STATION_PREPARED_SHA256.items():
+        require(build_loader.digest(source/name)==expected,'station preparation differs: '+name)
+    original_prepared=source/'prepared.json'
+    config=read(original_prepared)
+    kernel=read(source/'station-result.json')
+    build=STATION_TREE/'out'
+    image=build/'arch/arm64/boot/Image'
+    require(build_loader.digest(original_prepared)==kernel['command']['prepared_sha256']
+            and build_loader.digest(build/'.config')==config['config_sha256']==kernel['config_sha256']==STATION_CONFIG
+            and build_loader.digest(image)==kernel['sha256']==STATION_IMAGE and kernel.get('retained_marker') is None,
+            'clean station inputs must match the existing loader preparation')
+    return config,kernel,build,image
+
+
+def build_base1_loader(candidate):
+    from handset_build import BASE1_OUT, STATION_CC
+    candidate=candidate.resolve(strict=True)
+    require(candidate.is_relative_to(BASE1_OUT),'base-v1 output required')
+    sys.path.insert(0,str(ROOT/'workspace/public/src/mainline/s22plus_canary_h0'))
+    import build_loader
+    require(build_loader.digest('/usr/bin/aarch64-linux-gnu-gcc')==STATION_CC,'station compiler differs')
+    retained=ROOT/'workspace/private/outputs/s22plus-mainline-canary-h0-20261027-1'
+    config,kernel,build,image=station_preparation()
+    prepared=candidate/'prepared'
+    prepared.mkdir(mode=0o700)
+    config['kernel_build']=str(build)
+    config_pin=publish(prepared/'prepared.json',config)
+    kernel['command']['prepared_sha256']=config_pin['sha256']
+    kernel['image']=str(image)
+    publish(prepared/'station-result.json',kernel)
+    build_loader.build(retained,prepared,candidate/'init',candidate/'loader',kernel_label='station')
+
+
+def prepare_base1_static(candidate):
+    """Seal the offline bundle. Loader execution and AP qualification are separate."""
+    candidate=candidate.resolve(strict=True)
+    result=qualify(candidate,base_v1=True)
+    from qualify_artifact import boot
+    original=read(ROOT/'workspace/public/src/device-action/profiles/s22plus_fyg8.json')['rollback']['ap']
+    a=(ROOT/original['path']).resolve(strict=True)
+    actual=pin(a,maximum=128<<20)
+    require(actual['sha256']==original['sha256'] and actual['size']==original['size'],'original A differs')
+    # The pinned vendor-origin A keeps its own tar metadata, as in the Odin preflight's is_original case.
+    member,frame=boot.parse_ap_tar_md5(a.read_bytes(),require_deterministic_metadata=False)
+    require(member['member']['name']=='boot.img.lz4','original A is not boot-only')
+    restored=boot.decompress_lz4(Path('/usr/bin/lz4'),frame,96<<20)
+    original_boot=boot.parse_boot_v4(restored)
+    require(len(restored)==96<<20 and original_boot.kernel,'original A boot envelope differs')
+    return publish(candidate/'qualified-static.json',dict(result,original_a=actual,original_a_member=member['member'],
+                   original_a_boot_sha256=hashlib.sha256(restored).hexdigest()))
 
 
 def prepare(candidate, owner, interface):

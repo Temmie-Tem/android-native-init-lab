@@ -16,7 +16,7 @@ from s22plus_mainline_ufs_image_v1 import report_version_for, witness_floor_for
 
 def pid1_intake(image):
     try:
-        if profile.installed_pid1(image) or profile.integrated_network(image):
+        if profile.installed_pid1(image) or profile.integrated_network(image) or profile.base_v1(image):
             from mainline.s22plus_root_handoff_h0 import single_mount_intake
             return single_mount_intake
         from mainline.s22plus_root_handoff_h0 import host_intake
@@ -99,6 +99,12 @@ def wire_identity(manifest,base):
     first=bytes.fromhex(read(verify(base['attempt']))['nonce'])
     boot=uuid.UUID(base['proof']['boot_id']).bytes
     return key,identity,first,boot,base['proof']['uptime_ms']
+
+
+def base1_limits(folder, late_ns, t1):
+    from mainline.s22plus_installed_network_h0 import base1_wire
+    dispatch = read(folder/'witness-intent.json')['requested_ns']
+    return base1_wire.attempt_deadline(late_ns,dispatch,t1), min(late_ns,dispatch+(535_000-t1)*1_000_000)
 
 
 def arm_receipt(adapter,request,base,*,late=False,nonce=None):
@@ -187,7 +193,8 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
     pilot=profile.pid1_exchange(request['N'])
     post={'post':pin(folder/'pid1.capture.json')} if pilot else {}
     network=profile.integrated_network(request['N'])
-    if network: post['network']=pin(folder/'network.capture.json')
+    base1=profile.base_v1(request['N'])
+    if network or base1: post['network']=pin(folder/'network.capture.json')
     require(sent==dict(intent=pin(folder/'permit-intent.json'),sent_ns=sent['sent_ns']) and
             done==dict(permit=pin(folder/'permit-sent.json'),response=pin(folder/'link.capture.json'),finished_ns=done['finished_ns'],**post) and
             intent['requested_ns']<=sent['sent_ns']<done['finished_ns']<intent['deadline_ns'],
@@ -203,7 +210,23 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
         n1=wire.HEADER.unpack_from(late_query)[3]
         binding=intake.BootWitness(n0,n1,boot,t0)
         after=bytes_for(folder,'pid1',216)
-        if network:
+        if base1:
+            import s22plus_mainline_base_v1 as owner
+            codec=owner.base1_wire
+            ready=bytes_for(folder,'network',codec.READY)
+            facts=codec.readiness(data,after,ready,witness,key,identity,binding)
+            if include_lan_outcome:
+                endpoint=read(verify(base['endpoint']))
+                require(access.endpoint(raw.load_handle(folder/'usb-before-base1-finish.capture.json'),manifest)==endpoint,
+                        'base-v1 finish endpoint changed')
+                args=(folder,facts,ready,manifest,endpoint)
+                cutoff,receipt_limit=base1_limits(folder,intent['deadline_ns'],intent['witness']['uptime_ms'])
+                finish=codec.finish_frame(ready,owner.rederive_receipts(*args,cutoff,receipt_limit),key,identity)
+                final=owner.rederive_final(folder,finish,receipt_limit,bytes_for)
+                facts=codec.final_result(facts,ready,finish,final,witness,key,identity)
+                facts['final_capture']=pin(folder/'base1-complete.json')
+            facts.update(status=facts['verdict'],normal_return=False)
+        elif network:
             from mainline.s22plus_installed_network_h0 import lan
             from s22plus_installed_lan_observation_v1 import outcome
             facts=lan.decode(data,after,bytes_for(folder,'network',lan.SIZE),witness,key,identity,binding)
@@ -211,7 +234,8 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
                 facts['lan_ssh']=outcome(folder,facts,manifest,intent['deadline_ns'])
         else:
             facts=intake.derive(data,after,witness,key,identity,binding)
-        facts.update(status=facts['verdict'],normal_return=facts['installed_pid1'],recovery_return=True)
+        if not base1:
+            facts.update(status=facts['verdict'],normal_return=facts['installed_pid1'],recovery_return=True)
     else:
         facts=wire.result(data,witness,key,identity,report_version=report_version_for(request['N']))
     if 'control_nonce' in facts:facts=dict(facts,control_nonce=facts['control_nonce'].hex())
@@ -322,6 +346,10 @@ def observe(adapter,request,guard,before_permit):
                 from mainline.s22plus_installed_network_h0 import lan
                 third=capture_frame(client,folder,'network',lan.SIZE,late['deadline_ns'])
                 post['network']=pin(third.receipt_path)
+            elif profile.base_v1(request['N']):
+                from mainline.s22plus_installed_network_h0 import base1_wire
+                third=capture_frame(client,folder,'network',base1_wire.READY,late['deadline_ns'])
+                post['network']=pin(third.receipt_path)
         else:
             result=capture_frame(client,folder,'link',wire.result_size(report_version_for(request['N'])),late['deadline_ns'])
         publish(folder/'link-complete.json',dict(permit=pin(folder/'permit-sent.json'),response=pin(result.receipt_path),finished_ns=clock(),**post))
@@ -329,6 +357,16 @@ def observe(adapter,request,guard,before_permit):
             from s22plus_installed_lan_observation_v1 import observe as observe_lan
             initial=rederive_link(adapter,request,include_lan_outcome=False)
             observe_lan(folder,initial['result'],manifest,late['deadline_ns'],guard)
+        elif profile.base_v1(request['N']):
+            import s22plus_mainline_base_v1 as owner
+            codec=owner.base1_wire
+            initial=rederive_link(adapter,request,include_lan_outcome=False)
+            ready=bytes_for(folder,'network',codec.READY)
+            cutoff,receipt_limit=base1_limits(folder,late['deadline_ns'],initial['witness']['uptime_ms'])
+            receipts=owner.observe_attempts(folder,initial['result'],ready,manifest,found,cutoff,receipt_limit,guard)
+            finish=codec.finish_frame(ready,receipts,key,identity)
+            owner.observe_finish(client,folder,finish,receipt_limit,capture_frame,
+                                 lambda: checked_endpoint('before-base1-finish',receipt_limit))
         link=rederive_link(adapter,request)
         require(wire.return_allowed(link['result']),'ML030 hardware result stops normal control')
         return bytes.fromhex(link['result']['control_nonce']),late['deadline_ns']

@@ -24,6 +24,33 @@
 #define G0Q_GATE_QUERY_OPCODE	12	/* struct utp_upiu_query after the 12-byte header */
 #define G0Q_GATE_QUERY_IDN	13
 
+/* Existing report ABI. The final sample prepends a separate write counter. */
+#define G0Q_GATE_SNAPSHOT_WORDS 25
+#define G0Q_GATE_FINAL_PREFIX "g0q-final-gate-v1"
+#define G0Q_GATE_FINAL_BYTES (sizeof(G0Q_GATE_FINAL_PREFIX) - 1 + 9 * (1 + G0Q_GATE_SNAPSHOT_WORDS) + 1)
+
+static inline unsigned int g0q_gate_final_line(char buf[G0Q_GATE_FINAL_BYTES + 1],
+					      const unsigned int words[G0Q_GATE_SNAPSHOT_WORDS],
+					      unsigned int scsi_write_ok)
+{
+	static const char prefix[] = G0Q_GATE_FINAL_PREFIX;
+	static const char hex[] = "0123456789abcdef";
+	char *p = buf;
+
+	for (unsigned int i = 0; i < sizeof(prefix) - 1; i++)
+		*p++ = prefix[i];
+	for (unsigned int i = 0; i <= G0Q_GATE_SNAPSHOT_WORDS; i++) {
+		unsigned int value = i ? words[i - 1] : scsi_write_ok;
+
+		*p++ = ' ';
+		for (int shift = 28; shift >= 0; shift -= 4)
+			*p++ = hex[(value >> shift) & 15];
+	}
+	*p++ = '\n';
+	*p = '\0';
+	return p - buf;
+}
+
 /* cdb_len >= 1 is guaranteed by the SCSI midlayer; 0x9e also needs byte 1. */
 static inline int g0q_gate_scsi_allowed(const unsigned char *cdb, unsigned int cdb_len,
 					unsigned char upiu_lun)
@@ -233,9 +260,8 @@ static int g0q_gate_report(char *buf, const struct kernel_param *kp)
 
 /* For the composite step-4b module: 5 counters, caps before/after, ahit, W-LU flag,
  * 8 refused-opcode bitmap words, 8 refused-query slots. */
-#define G0Q_GATE_SNAPSHOT_WORDS 25
 void g0q_gate_snapshot(u32 out[G0Q_GATE_SNAPSHOT_WORDS]);
-void g0q_gate_snapshot(u32 out[G0Q_GATE_SNAPSHOT_WORDS])
+static void gate_snapshot(u32 out[G0Q_GATE_SNAPSHOT_WORDS], u32 *scsi_write_ok)
 {
 	unsigned long flags;
 
@@ -253,8 +279,37 @@ void g0q_gate_snapshot(u32 out[G0Q_GATE_SNAPSHOT_WORDS])
 		out[9 + i] = (u32)bitmap_read(g0q_gate.refused_ops, i * 32, 32);
 	for (int i = 0; i < G0Q_GATE_QUERY_LOG; i++)
 		out[17 + i] = g0q_gate.refused_query[i];
+	if (scsi_write_ok) {
+#ifdef G0Q_NATIVE_WRITE
+		*scsi_write_ok = g0q_gate.writes_allowed;
+#else
+		/* Only the optional native write branch can admit a write CDB. */
+		*scsi_write_ok = 0;
+#endif
+	}
 	spin_unlock_irqrestore(&g0q_gate.lock, flags);
 }
+
+void g0q_gate_snapshot(u32 out[G0Q_GATE_SNAPSHOT_WORDS])
+{
+	gate_snapshot(out, NULL);
+}
+
+#ifdef G0Q_BASE_V1
+#ifdef G0Q_NATIVE_WRITE
+#error "base v1 requires the read-only gate"
+#endif
+static int handoff_final_gate(char *buf, const struct kernel_param *kp)
+{
+	u32 words[G0Q_GATE_SNAPSHOT_WORDS], scsi_write_ok;
+
+	gate_snapshot(words, &scsi_write_ok);
+	return g0q_gate_final_line(buf, words, scsi_write_ok);
+}
+
+static const struct kernel_param_ops handoff_final_gate_ops = { .get = handoff_final_gate };
+module_param_cb(handoff_final_gate, &handoff_final_gate_ops, NULL, 0400);
+#endif
 
 static const struct kernel_param_ops g0q_gate_ops = { .get = g0q_gate_report };
 module_param_cb(g0q_gate, &g0q_gate_ops, NULL, 0444);

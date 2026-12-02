@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import socket
 import struct
 import subprocess
@@ -29,14 +30,17 @@ KERNEL = OUTPUT / 's22plus-ufs-route-h0-20261127-1/transport-build-floor/kernel-
 TREE = OUTPUT / 's22plus-root-delta-h0-20261202-1/delivery-v22-current/init/tree'
 VIRTIO = OUTPUT / 's22plus-mainline-debian-root-5a-h0-20261201-1/virtio/virtio_blk.ko'
 QEMU = ROOT / 'workspace/private/tools/qemu-arm64-10.2.1/root'
+# Operator-confirmed retained build (Ubuntu 10.2.1 debs), admitted only through this harness.
+BASE1_QEMU_SHA256 = '15d18809121fe6237c9170a5d820cc44196942d1df2df0dad0c5d8cd6154b35e'
 
 
 def sha(data):
     return hashlib.sha256(data).digest()
 
 
-def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, virtio=VIRTIO, lan_plan=None):
-    build(out / 'components', model=not physical_marker, network=bool(lan_plan))
+def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, virtio=VIRTIO,
+            lan_plan=None, base_v1=False, wifi_failure=False, sshd_loglevel=None, run_prefill=False):
+    build(out / 'components', model=not physical_marker, network=bool(lan_plan), base_v1=base_v1)
     key = secrets.token_bytes(32)
     identity = sha(b'S22PLUS-H0-VIRTIO-ONLY' + key)
     net = json.loads((OUTPUT / 's22plus-mainline-ml028-rc-ssh-cycle-h0-20261105-1/network.json').read_bytes())
@@ -63,10 +67,14 @@ def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, v
     flags = ['-DG0Q_AUTOMATIC_RECOVERY']
     if handset:
         from single_mount_vm import prepare as single_mount_observer
-        module = single_mount_observer(out, handset, disk, case, virtio=virtio)
+        module = single_mount_observer(out, handset, disk, case, virtio=virtio,base_v1=base_v1)
         flags = ['-DML030_G0Q_MODULE', *['-D'+d for d in runtime.report_modes.defines(22, observer=True)]]
     if lan_plan:
         flags.append('-DG0Q_INSTALLED_NETWORK')
+    if base_v1:
+        flags.extend(['-DG0Q_BASE_V1','-I',HERE.parent/'s22plus_installed_network_h0'])
+        if case!='wrong-board':
+            flags.append('-DG0Q_BASE_V1_VM_GATE')
     subprocess.run(['aarch64-linux-gnu-gcc', '-O2', '-static', '-s', '-DCANARY_H0_VM',
                     '-DCANARY_DEBIAN_RAM', '-DCANARY_DOWNLOAD_RAM', *flags,
                     '-I', HERE, '-I', runtime.HERE, '-I', runtime.CANARY, out / 'observer.c', '-o', exe], check=True)
@@ -77,6 +85,15 @@ def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, v
                ('coordinator', 'root_admission', 'exec_view', 'pid1_transition', 'witness')}
     module_path = 'usr/lib/g0q_ml030.ko' if handset else 'disk.ko'
     helpers[module_path] = module if handset else VIRTIO.read_bytes()
+    if base_v1 and case != 'wrong-board':
+        # Virtio has no Qualcomm SCSI gate. These sample words only exercise its wire contract.
+        words = [0,37,0,5,0,0,1,0,1,0] + [0]*16
+        helpers['vm-final-gate'] = ('g0q-final-gate-v1'+''.join(f' {word:08x}' for word in words)+'\n').encode()
+    if run_prefill:
+        if not base_v1 or case != 'normal' or run_prefill not in ('blocks','inodes'):
+            raise ValueError('the /run prefill is a base-v1 normal-case VM fixture')
+        helpers['vm-run-prefill' if run_prefill=='blocks' else 'vm-run-prefill-inodes'] = (
+            b'fill /run until ENOSPC; does not model wpa_supplicant log growth\n')
     spec = (debian_ram.MEMBERS | dict.fromkeys(helpers), debian_ram.INITTAB,
             (*debian_ram.DIRS, 'handoff', 'newroot'), debian_ram.LINKS, {'etc/inittab': 0o644, module_path: 0o400})
     files.update(helpers)
@@ -84,19 +101,72 @@ def prepare(out, *, physical_marker=False, handset=None, disk=None, case=None, v
     if lan_plan:
         sys.path.insert(0,str(HERE.parent/'s22plus_installed_network_h0'))
         import payload
-        extra, modes=payload.build(out/'lan',peer=str(ipaddress.IPv4Interface(lan_plan['host']).ip),model=True)
+        extra, modes=payload.build(out/'lan',peer=str(ipaddress.IPv4Interface(lan_plan['host']).ip),model=True,
+                                   base_v1=base_v1,model_wifi_failure=wifi_failure,sshd_loglevel=sshd_loglevel)
         spec=payload.extend(spec,files,extra,modes)
     image = out / 'fixture.cpio.gz'
     image.write_bytes(gzip.compress(debian_ram.pack(files, True, specification=spec), mtime=0))
     return image, key, identity, net
 
 
-def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=None):
+def vm_peer(kind, facts, lan_plan):
+    """Base-v1 VM peer cases on the LAN listener, before the owner's attempts.
+
+    stray: a non-admitted source (192.168.73.5) connects; serve.c must close it and keep listening.
+    stalled: the admitted LAN peer connects and stays silent, taking the single slot until LoginGraceTime.
+    no-route: the host's LAN route is removed, so the owner never connects (disposition 1, idle listener).
+    """
+    station=(facts['station'],2222)
+    iface=lan_plan['interface']
+    if kind=='stray':
+        subprocess.run(['ip','addr','add','192.168.73.5/24','dev',iface],check=True)
+        try:
+            with socket.socket() as stray:
+                stray.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,iface.encode()+b'\0')
+                stray.bind(('192.168.73.5',0))
+                stray.settimeout(10)
+                stray.connect(station)
+                try:
+                    data=stray.recv(64)
+                    closed='eof' if data==b'' else None
+                except ConnectionResetError:
+                    data,closed=b'','reset'
+                if closed is None:
+                    raise ValueError('stray peer was not closed by the guest listener')
+                return dict(kind=kind,source='192.168.73.5',connected=True,closed_by_guest=closed), None
+        finally:
+            subprocess.run(['ip','addr','del','192.168.73.5/24','dev',iface],check=True)
+    if kind=='stalled':
+        stalled=socket.socket()
+        stalled.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,iface.encode()+b'\0')
+        stalled.bind((str(ipaddress.IPv4Interface(lan_plan['host']).ip),0))
+        stalled.settimeout(10)
+        stalled.connect(station)
+        return dict(kind=kind,source=stalled.getsockname()[0],connected=True,opened_ns=time.monotonic_ns()), stalled
+    if kind=='no-route':
+        net=str(ipaddress.IPv4Interface(lan_plan['host']).network)
+        subprocess.run(['ip','route','del',net,'dev',iface],check=True)
+        return dict(kind=kind,removed_route=net), None
+    raise ValueError('unknown VM peer case')
+
+
+def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=None, usb_plan=None, wifi_failure=False,
+             sshd_loglevel=None, peer_case=None, run_prefill=False):
     disk, out = disk.resolve(), out.resolve()
-    if not (disk.is_relative_to(OUTPUT) and disk.is_file() and out.is_relative_to(OUTPUT)):
+    base_v1 = usb_plan is not None
+    private = ROOT/'workspace/private/base1-out' if base_v1 else OUTPUT
+    qemu=QEMU/'usr/bin/qemu-system-aarch64'
+    if base_v1:
+        if sha(qemu.read_bytes()).hex()!=BASE1_QEMU_SHA256:
+            raise ValueError('retained qemu-system-aarch64 differs')
+        if not handset or not handset.resolve().is_relative_to(private) or not station_virtio or not lan_plan:
+            raise ValueError('base-v1 VM requires the handset module, virtio fixture and both isolated links')
+    if not (disk.is_relative_to(OUTPUT) and disk.is_file() and out.is_relative_to(private)):
         raise ValueError('private VM fixture and output directory required')
     if case == 'wrong-board' and not handset:
         raise ValueError('wrong-board test requires the actual handset module')
+    if (peer_case or run_prefill) and (usb_plan is None or case != 'normal' or wifi_failure):
+        raise ValueError('peer and /run cases are base-v1 normal-case VM fixtures')
     kernel = KERNEL
     expected_kernel = '5139aab548d194bc078f1cfdcff5f8273eb7613a674c7e6f0ba6ae42d15c42a5'
     if station_virtio:
@@ -108,19 +178,24 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=Non
         raise ValueError('selected VM kernel changed')
     out.mkdir(mode=0o700, exist_ok=False)
     image, key, identity, net = prepare(out, physical_marker=(case == 'foreign-marker'), handset=handset,
-                                        disk=disk, case=case, virtio=station_virtio or VIRTIO,lan_plan=lan_plan)
+                                        disk=disk, case=case, virtio=station_virtio or VIRTIO,lan_plan=lan_plan,
+                                        base_v1=base_v1,wifi_failure=wifi_failure,sshd_loglevel=sshd_loglevel,
+                                        run_prefill=run_prefill)
     loopback = str(ipaddress.IPv4Address(socket.INADDR_LOOPBACK))
     with socket.socket() as reservation:
         reservation.bind((loopback, 0))
         port = reservation.getsockname()[1]
     prefix = ipaddress.IPv4Interface(net['device_ip'] + '/' + net['netmask']).network
     log = out / 'serial.log'
-    cmd = [QEMU/'usr/bin/qemu-system-aarch64', '-machine', 'virt,gic-version=3', '-cpu', 'cortex-a76',
+    cmd = [qemu, '-machine', 'virt,gic-version=3', '-cpu', 'cortex-a76',
            '-m', '512', '-smp', '1', '-no-reboot', '-display', 'none', '-monitor', 'none',
            '-serial', 'file:' + str(log), '-kernel', kernel, '-initrd', image,
            '-netdev', f'user,id=n,restrict=on,net={prefix},host={net["host_ip"]},dhcpstart={net["device_ip"]},hostfwd=tcp:{loopback}:{port}-:47649',
            '-device', 'virtio-net-device,netdev=n', '-drive', f'if=none,id=d,file={disk},format=raw,readonly=on',
            '-device', 'virtio-blk-device,drive=d,logical_block_size=4096,physical_block_size=4096']
+    if base_v1:
+        index=cmd.index('-netdev')
+        cmd[index+1]='tap,id=n,ifname='+usb_plan['interface']+',script=no,downscript=no'
     if lan_plan:
         # In the isolated VM namespace, a second adapter is the LAN. The
         # original TCP witness and recovery remain on the first adapter.
@@ -128,8 +203,10 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=Non
         cmd[index:index]=['-netdev','tap,id=lan,ifname='+lan_plan['interface']+',script=no,downscript=no',
                           '-device','virtio-net-device,netdev=lan']
     (out/'command.json').write_text(json.dumps(list(map(str, cmd))))
+    env=os.environ.copy()
+    env['LD_LIBRARY_PATH']=str(QEMU/'usr/lib/x86_64-linux-gnu')
     with (out/'stderr').open('xb') as stderr:
-        proc = subprocess.Popen(cmd, env=os.environ | {'LD_LIBRARY_PATH':str(QEMU/'usr/lib/x86_64-linux-gnu')},
+        proc = subprocess.Popen(cmd, env=env,
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr)
         try:
             start = time.monotonic()
@@ -137,7 +214,8 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=Non
                 if proc.poll() is not None or time.monotonic() - start > 45:
                     raise RuntimeError('VM initial observer unavailable')
                 time.sleep(0.1)
-            with socket.create_connection((loopback,port), timeout=12) as client:
+            with socket.create_connection((net['device_ip'],47649) if base_v1 else (loopback,port),
+                                          timeout=12,source_address=(net['host_ip'],0) if base_v1 else None) as client:
                 client.settimeout(135)
                 def receive(name, size):
                     data = exact(client,size)
@@ -158,6 +236,8 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=Non
                 time.sleep(max(0,61-t0/1000))
                 def frame(magic, kind, t1):
                     return wire.frame(magic,kind,key,identity,n0,n1,boot,t0,t1,floor_ms=60000)
+                from time import CLOCK_BOOTTIME, clock_gettime_ns
+                query_ns=clock_gettime_ns(CLOCK_BOOTTIME)
                 client.sendall(frame(b'G030ASK1',16,0))
                 wire.recovery_arm(receive('late-arm.bin',168),key,identity,n0,n1,boot,late=True)
                 wit = receive('late.bin',168)
@@ -190,7 +270,48 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=Non
                         assert error and not any((proof,dev,root_ino,init_ino,flags))
                     assert facts['installed_pid1'] == expected
                     digest = return_nonce(module,raw)
-                if lan_plan:
+                if base_v1:
+                    sys.path[:0]=[str(ROOT/'workspace/public/src/scripts/revalidation'),str(ROOT/'workspace/public/src')]
+                    import s22plus_mainline_base_v1 as owner
+                    from s22plus_native_records_v3 import clock, publish, pin
+                    codec=owner.base1_wire
+                    ready=receive('ready.bin',codec.READY)
+                    facts=codec.readiness(module,raw,ready,wit,key,identity,BootWitness(n0,n1,boot,t0))
+                    plan=dict(lan_plan,ifindex=socket.if_nametoindex(lan_plan['interface']),
+                              known=str(lan_plan.get('test_known',out/'lan/known')),client=str(out/'lan/client'),
+                              usb_network=str(prefix))
+                    endpoint=dict(usb_plan,ifindex=socket.if_nametoindex(usb_plan['interface']))
+                    manifest=dict(lan_plan=plan,lan_files={k:pin(Path(plan[k])) for k in ('known','client')},network=net)
+                    peer,held=vm_peer(peer_case,facts,lan_plan) if peer_case else (None,None)
+                    folder=out/'ssh-captures';folder.mkdir(mode=0o700)
+                    publish(folder/'link-complete.json',dict(finished_ns=clock(),fixture='two isolated VM TAP links'))
+                    limit=query_ns+(535000-t1)*1_000_000
+                    attempts=codec.attempt_deadline(limit,query_ns,t1)
+                    receipts=owner.observe_attempts(folder,facts,ready,manifest,endpoint,attempts,limit,lambda: None)
+                    finish=codec.finish_frame(ready,receipts,key,identity)
+                    (out/'finish.bin').write_bytes(finish)
+                    client.sendall(finish)
+                    final=receive('final.bin',codec.FINAL)
+                    if held:
+                        held.close()
+                    facts=codec.final_result(facts,ready,finish,final,wit,key,identity)
+                    if run_prefill=='inodes':
+                        # The USB listener forks, then fails its /run/sshd mkdir before announcing R.
+                        assert facts['usb_errno'] and not facts['usb_ssh'] and not facts['lan_ssh']
+                    else:
+                        assert facts['usb_ssh'] == (case=='normal' and not lan_plan.get('test_known'))
+                    if run_prefill:
+                        pass  # recorded, not predicted: an exhausted /run is the observation
+                    elif peer_case=='no-route':
+                        assert not facts['lan_ssh'] and facts['wifi_ok'] and facts['final_ms']-facts['ready_ms']<60000
+                    elif peer_case=='stalled':
+                        assert not facts['lan_ssh'] and facts['wifi_ok']
+                    else:
+                        assert facts['lan_ssh'] == (facts['usb_ssh'] and not wifi_failure)
+                    if wifi_failure and case=='normal':
+                        assert facts['wifi_errno']==2 and facts['lan_errno']==2
+                    digest=facts['control_nonce']
+                elif lan_plan:
                     import lan
                     netraw=receive('network.bin',lan.SIZE)
                     facts=lan.decode(module,raw,netraw,wit,key,identity,BootWitness(n0,n1,boot,t0))
@@ -214,7 +335,22 @@ def exercise(disk, out, case, *, handset=None, station_virtio=None, lan_plan=Non
             assert proc.wait(20) == 0
             result = dict(case=case, signed_post_pid1=bool(proof), authenticated_return=True, vm_exited=True,
                           late_ms=t1, post_ms=t2, media_readonly=True, physical_device_actions=0)
-            if lan_plan:
+            if base_v1:
+                result.update(gateway=facts['wifi_ok'],installed_usb_ssh=facts['usb_ssh'],
+                              installed_lan_ssh=facts['lan_ssh'],gate_sample=facts['gate'],
+                              gate_backend='real wrong-board module refusal' if case=='wrong-board' else 'modeled virtio counter',
+                              wifi_failure=wifi_failure,peer_case=peer,run_prefill=run_prefill,
+                              usb_child_wait_status=facts['usb_child_wait_status'],
+                              lan_child_wait_status=facts['lan_child_wait_status'],
+                              wifi_errno=facts['wifi_errno'],usb_errno=facts['usb_errno'],lan_errno=facts['lan_errno'],
+                              ready_ms=facts['ready_ms'],final_ms=facts['final_ms'],
+                              vm_diagnostics=[line for line in log.read_text(errors='replace').splitlines()
+                                              if line.startswith('G0Q_VM_BASE1_')],
+                              ready_sha256=sha(ready).hex(),
+                              finish_sha256=sha(finish).hex(),final_sha256=sha(final).hex(),
+                              kernel_sha256=expected_kernel,initramfs_sha256=sha(image.read_bytes()).hex(),
+                              qemu_sha256=sha(qemu.read_bytes()).hex())
+            elif lan_plan:
                 result.update(gateway=facts['wifi_ok'],ssh_ready=facts['listening'],net_errno=facts['net_errno'],
                               installed_lan_ssh=ssh_proved)
             (out/'result.json').write_text(json.dumps(result, indent=2)+'\n')

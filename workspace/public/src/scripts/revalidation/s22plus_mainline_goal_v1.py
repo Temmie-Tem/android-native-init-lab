@@ -5,7 +5,8 @@ from pathlib import Path
 import re
 from typing import Callable
 
-from s22plus_mainline_profile_v1 import GOAL_TOPICS as TOPICS, goal_topic as topic_of, goal_review, integrated_network
+from s22plus_mainline_profile_v1 import (BASE_V1_TOPIC, GOAL_TOPICS as TOPICS, NETWORK_TOPICS,
+                                        goal_topic as topic_of, goal_review, integrated_network)
 
 from s22plus_native_records_v3 import (Journal, canonical, clock, host_boot, pin,
                                        private_path, publish, read, require, sync_dir, verify)
@@ -60,7 +61,7 @@ def next_topic(completed):
 def advance(completed, topic, verdict):
     require(topic == next_topic(completed) and topic is not None, 'unproved goal prerequisite')
     if topic == 'installed-wifi' and verdict == 'proved-both-network-topics':
-        return len(TOPICS)
+        return completed + len(NETWORK_TOPICS)
     require(verdict in ('proved', 'expected-negative'), 'unresolved device outcome')
     return completed + int(verdict == 'proved')
 
@@ -148,7 +149,7 @@ def progress(root, previous):
         verdict = ADAPTERS[topic].classify(root, op, terminal)
         if verdict == 'proved-both-network-topics':
             scope = read(verify(claim['goal']))
-            require(integrated_network(task['N']) and all(t in scope['topics'] for t in TOPICS[1:]),
+            require(integrated_network(task['N']) and all(t in scope['topics'] for t in NETWORK_TOPICS),
                     'combined network result outside its original scope')
         chain.append((topic, verdict))
         previous = claim['previous']
@@ -184,8 +185,8 @@ def prepare(root, directory, previous, topics, attempts, seconds):
     done = progress(root,previous)
     require(topics and tuple(topics)==TOPICS[done:done+len(topics)] and all(t in ADAPTERS for t in topics),
             'selected topic capability is not enrolled')
-    if ADAPTERS.get('installed-wifi') is NETWORK and set(topics).intersection(TOPICS[1:]):
-        require(all(t in topics for t in TOPICS[1:]), 'both stages belong to the single integrated child')
+    if ADAPTERS.get('installed-wifi') is NETWORK and set(topics).intersection(NETWORK_TOPICS):
+        require(all(t in topics for t in NETWORK_TOPICS), 'both stages belong to the single integrated child')
     require(type(attempts) is int and 0 < attempts and type(seconds) is int and SECONDS < seconds,
             'positive finite count and full recovery window required')
     task, _, _ = checked_closure(root,previous)
@@ -241,7 +242,7 @@ def select(root, receipt, index, task_pin, previous):
             task_path.parent.parent.parent==root/'workspace/private/outputs','wrong child directory')
     topic=topic_of(task['N'])
     if integrated_network(task['N']):
-        require(all(t in parent['topics'] for t in TOPICS[1:]), 'combined child requires both network effects')
+        require(all(t in parent['topics'] for t in NETWORK_TOPICS), 'combined child requires both network effects')
     require(topic in parent['topics'] and topic==next_topic(progress(root,previous)) and
             task['A']==prior_task['A']==parent['A'] and task['target']==prior_task['target']==parent['target']
             and task['lane']==prior_task['lane']==parent['lane'] and task['review']==parent['boundary']['reviews'][topic]
@@ -293,7 +294,7 @@ def guard(root, task_pin, grant):
     task=read(verify(task_pin))
     topic=topic_of(task['N'])
     if integrated_network(task['N']):
-        require(all(t in parent['topics'] for t in TOPICS[1:]), 'combined effects exceed this parent')
+        require(all(t in parent['topics'] for t in NETWORK_TOPICS), 'combined effects exceed this parent')
     require(read(edge_path(root,claim['previous']))==claim,'goal reservation lost its device-chain edge')
     enrolled(topic).validate(root,task)
     require(task['A']==parent['A'] and task['target']==parent['target'] and task['lane']==parent['lane']
@@ -321,6 +322,7 @@ def research_status(root, closed=None):
         'installed-pid1': 'Verify a single read-only mount and installed PID 1 in the VM.',
         'installed-wifi': 'Bind the station and gateway evidence to the installed-root boot.',
         'installed-lan-ssh': 'Bind authenticated LAN SSH and installed root to the same boot.',
+        BASE_V1_TOPIC: 'Qualify shared rails, installed-root USB and LAN SSH, and the final UFS gate sample.',
         None: 'Assess resident runtime and recovery on the host for the next server milestone.',
     }
     return dict(completed=TOPICS[:done], next_topic=topic, physical_adapter_enrolled=topic in ADAPTERS,

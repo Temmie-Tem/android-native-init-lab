@@ -1,7 +1,10 @@
 """Actual ML030 host consumer over one socket with a modeled device and clock."""
 import contextlib
 import copy
+import errno
 import hashlib
+import ipaddress
+import os
 import socket
 import struct
 import subprocess
@@ -16,6 +19,8 @@ import s22plus_mainline_ufs_access_v1 as link
 import s22plus_mainline_ufs_image_v1 as ufs_image
 from mainline.s22plus_ufs_link_h0 import link_wire as wire
 from mainline.s22plus_ufs_link_h0 import report_modes
+from mainline.s22plus_installed_network_h0 import base1_wire, lan as base1_lan
+import s22plus_mainline_base_v1 as base1_owner
 
 raw=prior.raw
 records=prior.records
@@ -55,16 +60,21 @@ class Ml030WireTests(unittest.TestCase):
         window=dict(operation=records.pin(directory/'operation.json'),candidate_launch={'fixture':'original N'},
                     host_boot=records.host_boot(),opened_ns=start,deadline_ns=start+120*10**9)
         request={'operation':'mainline-ram','N':{'ufs_link':True,'debian_ram':{},'download_return':{}},'grant':grant}
-        pilot = case.startswith('pid1-')
+        base1 = case.startswith('base1-')
+        pilot = case.startswith('pid1-') or base1
         if pilot:
-            request['N']['schema'] = profile.RO_PID1_SCHEMA
+            request['N']['schema'] = profile.BASE_V1_SCHEMA if base1 else profile.RO_PID1_SCHEMA
+        if base1:
+            # USB slot = the original Download socket's endpoint/plan; LAN slot = a separate bench plan.
+            manifest['network']=dict(manifest['network'],netmask='255.255.255.252')
+            manifest['lan_plan']=dict(host='192.168.73.2/24',interface='lan0',ifindex=3,usb_network='127.0.0.0/30')
         class Adapter:
             def folder(self,name,create=False):
                 if create:folder.mkdir()
                 return folder
             def configuration(self,req):return {'mainline_access':{}}
         adapter=Adapter();adapter.directory=directory
-        found={'interface':'lo'}
+        found={'interface':'lo','ifindex':1} if base1 else {'interface':'lo'}
         def endpoint_capture(dest,name):
             if (case=='expired-at-permit' and name=='usb-before-permit' or
                     case in ('expired-at-return','pre-effect-expired-at-return') and name=='usb-before-control'):
@@ -97,6 +107,36 @@ class Ml030WireTests(unittest.TestCase):
                 if not chunk:return data
                 data+=chunk
             return data
+        def base1_device(c,wit):
+            key,ident=fixture.key,fixture.identity
+            tag=lambda b,k:b+wire.tag(key,ident,k,b)
+            head=wit[8:wire.HEADER.size];media=b'8:41\n'
+            module=tag(b'G0QDEV01'+head+struct.pack('<III',0,0,len(media))+
+                       media.ljust(wire.result_size(22)-wire.HEADER.size-12-32,b'\0'),20)
+            post=tag(b'G0QP1R01'+head+base1_lan.pid1.FORMAT.pack(68000,0,1,os.makedev(8,41),2,1234,15),30)
+            wifi=errno.ENOENT if case=='base1-wifi-failure' else 0
+            lease=bytes(12) if wifi else b''.join(ipaddress.IPv4Address(x).packed for x in ('192.168.73.17','192.168.73.1','255.255.255.0'))
+            ready=tag(b'G0QRDY01'+head+struct.pack('<QIII',71000,wifi,0,wifi)+lease,33)
+            c.sendall(module+post+ready)
+            finish=exact(c,base1_wire.FINISH)
+            if len(finish)!=base1_wire.FINISH:return
+            observed.append('FINISH')
+            self.assertEqual(finish[:40],b'G0QFIN01'+base1_wire.sha(ready))
+            self.assertEqual(finish[-32:],wire.tag(key,ident,34,finish[:-32]))
+            writes=1 if case=='base1-admitted-write' else 0
+            words=[37,0,5,0,0,1,0,1,0]+[0]*16
+            final=tag(b'G0QGAT01'+head+struct.pack('<Q',72000)+base1_wire.sha(finish)+
+                      struct.pack('<29I',0,0,0,writes,*words),35)
+            if case=='base1-partial-final':c.sendall(final[:100]);return
+            c.sendall(final)
+            control=exact(c,88)
+            if not control:return
+            observed.append('Download')
+            nonce=base1_wire.sha(base1_lan.pid1.return_nonce(module,post)+base1_wire.sha(ready)+
+                                 base1_wire.sha(finish)+base1_wire.sha(final))
+            self.assertEqual(control,codec.control(key,ident,nonce,str(__import__('uuid').UUID(bytes=boot))))
+            head2=codec.ACK_MAGIC+ident+nonce+boot
+            c.sendall(head2+codec.tag(key,ident,3,head2));c.shutdown(socket.SHUT_WR);c.recv(1)
         def device():
             try:
                 with listener.accept()[0] as c:
@@ -120,10 +160,12 @@ class Ml030WireTests(unittest.TestCase):
                         if case=='wrong-live':live=live[:-1]+bytes([live[-1]^1])
                         c.sendall(live)
                     floor_ms=60000 if floor else None
-                    c.sendall(wire.frame(b'G030WIT1',17,fixture.key,fixture.identity,fixture.nonce,n1,boot,t0,t1,floor_ms=floor_ms))
+                    wit=wire.frame(b'G030WIT1',17,fixture.key,fixture.identity,fixture.nonce,n1,boot,t0,t1,floor_ms=floor_ms)
+                    c.sendall(wit)
                     go=exact(c,168)
                     if not go:return
                     observed.append('GO');self.assertEqual(go,wire.frame(b'G030GO01',18,fixture.key,fixture.identity,fixture.nonce,n1,boot,t0,t1,floor_ms=floor_ms))
+                    if base1:base1_device(c,wit);return
                     body=b'G030RES1'+go[8:wire.HEADER.size]
                     numbers=b'0 6 1073741824 1 6 1 8 1024 0 9 1 3 7 7 7 0 0 1 1\n'
                     if version>=2:numbers=numbers[:-1]+b' 132352 0\n'
@@ -236,7 +278,18 @@ class Ml030WireTests(unittest.TestCase):
             def __exit__(self,*args):self.sock.close()
             def connect(self,target):self.sock.connect(address)
             def __getattr__(self,name):return getattr(self.sock,name)
+        attempts=[]
+        def ssh_observe(path,att,bound,deadline,guard,*,direct,link):
+            # Stands in for the real installed-SSH observer at the owner boundary only.
+            attempts.append((path.name,att['station'],bound['lan_plan']['interface'],bound['lan_plan']['host'],direct))
+            if case=='base1-late-attempt':current[0]=deadline+31*10**9
+            if att['listening']:records.publish(path/'lan-done.json',dict(finished_ns=clock()))
+        def ssh_outcome(path,att,bound,deadline,*,direct,link,receipt_limit):
+            return att['listening'] and not (case=='base1-usb-refused' and path.name=='ssh-usb')
         with contextlib.ExitStack() as stack:
+            if base1:
+                for name,value in (('observe',ssh_observe),('outcome',ssh_outcome),('clock',clock)):
+                    stack.enter_context(mock.patch.object(base1_owner,name,value))
             for obj,name,value in ((profile,'image_binding',lambda *a,**k:manifest),(access,'window_for',lambda *a:window),
                 (access,'capture_endpoint',endpoint_capture),(access,'endpoint',lambda *a:found),
                 (access,'configure',configure),(access,'require_host',lambda h:raw.require_success(h)),
@@ -250,6 +303,9 @@ class Ml030WireTests(unittest.TestCase):
             try:value=link.observe(adapter,request,session.check,before_permit)
             except (ValueError,OSError,raw.RawCaptureError) as e:error=e
             thread.join(4);self.assertFalse(thread.is_alive());self.assertFalse(errors)
+            if base1:
+                self.base1_checks(case,adapter,request,folder,journal,session,before_permit,value,error,observed,attempts,consumed)
+                return
             if pilot:
                 facts=prior.session.link_fact(adapter,request,{'status':'PASS_MAINLINE_UFS_LINK'})
                 self.assertEqual(consumed,['permit'])
@@ -382,6 +438,64 @@ class Ml030WireTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):link.observe(adapter,request,session.check,before_permit)
         self.assertEqual(observed.count('GO'),int(case not in ('before-permit','intent-only','expired-at-permit')))
         self.assertEqual(observed.count('Download'),int(case in ('success','bad-ack','pre-effect-success','pre-effect-bad-ack') or completed_failure))
+
+    def base1_checks(self,case,adapter,request,folder,journal,session,before_permit,value,error,observed,attempts,consumed):
+        proved=dict(status='NO_PROOF',automatic_download_return_proved=True,original_a_return_proved=True)
+        self.assertEqual(consumed,['permit'])
+        self.assertEqual(observed[:2],['W0','GO'])
+        usb=[a for a in attempts if a[0]=='ssh-usb']
+        self.assertEqual(usb,[('ssh-usb','127.0.0.1','lo','127.0.0.1/30',base1_lan.direct_route)])
+        lan_attempts=[a for a in attempts if a[0]=='ssh-lan']
+        station='0.0.0.0' if case=='base1-wifi-failure' else '192.168.73.17'
+        self.assertEqual([a[1:] for a in lan_attempts],[(station,'lan0','192.168.73.2/24',base1_lan.direct)])
+        if case in ('base1-success','base1-wifi-failure','base1-usb-refused'):
+            self.assertIsNone(error)
+            self.assertEqual(observed,['W0','GO','FINISH','Download'])
+            self.assertEqual(value,download.rederive(adapter,request))
+            result=link.rederive_link(adapter,request)['result']
+            self.assertFalse(result['normal_return']);self.assertTrue(result['recovery_return'])
+            self.assertTrue(result['write_free']);self.assertEqual(result['gate']['scsi_write_ok'],0)
+            self.assertEqual(result['usb_ssh'],case!='base1-usb-refused')
+            self.assertEqual(result['lan_ssh'],case=='base1-success' or case=='base1-usb-refused')
+            self.assertEqual(result['wifi_ok'],case!='base1-wifi-failure')
+            self.assertEqual(result['status'],'INSTALLED_BASE_V1_OBSERVED' if case=='base1-success' else 'NO_PROOF')
+            self.assertEqual(records.read(folder/'ssh-lan/disposition.json')['status'],
+                             0 if case=='base1-wifi-failure' else 2)
+            self.assertFalse((folder/'ssh-lan/lan-done.json').exists() and case=='base1-wifi-failure')
+            facts=prior.session.link_fact(adapter,request,dict(proved))
+            self.assertEqual(facts['status'],'PASS_INSTALLED_BASE_V1' if case=='base1-success' else 'NO_PROOF')
+            self.assertEqual(facts['installed_usb_ssh'],case!='base1-usb-refused')
+            self.assertEqual(prior.session.link_fact(adapter,request,{'status':'NO_PROOF'})['status'],'NO_PROOF')
+            records.publish(adapter.directory/(profile.SELECTION+'.json'),value)
+            self.assertEqual(download.return_request(adapter,request,create=True)['requested_ns'],
+                             records.read(folder/'control-intent.json')['requested_ns'])
+        else:
+            self.assertIsNotNone(error)
+            self.assertNotIn('Download',observed)
+            self.assertFalse((folder/'control-intent.json').exists())
+            self.assertEqual(prior.session.link_fact(adapter,request,dict(proved))['status'],'NO_PROOF')
+            if case=='base1-admitted-write':
+                self.assertIn('FINISH',observed)
+                result=link.rederive_link(adapter,request)['result']
+                self.assertFalse(result['write_free'] or result['recovery_return'] or result['normal_return'])
+                self.assertEqual(result['gate']['scsi_write_ok'],1)
+            if case=='base1-partial-final':
+                self.assertIn('FINISH',observed)
+                self.assertEqual((folder/'base1-final.stdout.bin').stat().st_size,100)
+                self.assertFalse((folder/'base1-complete.json').exists())
+                with self.assertRaises((ValueError,OSError)):link.rederive_link(adapter,request)
+            if case=='base1-late-attempt':
+                # A disposition sealed past the receipt limit stops before any finish is sent.
+                self.assertNotIn('FINISH',observed)
+                self.assertFalse((folder/'base1-finish-intent.json').exists())
+        intents=[r for r in journal.rows() if r['event']=='effect-intent' and r['data']['step']==profile.SELECTION]
+        self.assertEqual(len(intents),1)
+        with self.assertRaises(FileExistsError):link.observe(adapter,request,session.check,before_permit)
+
+    def test_base1_host_owner_end_to_end_on_original_socket(self):
+        for case in ('base1-success','base1-wifi-failure','base1-usb-refused','base1-admitted-write',
+                     'base1-partial-final','base1-late-attempt'):
+            with self.subTest(case=case):self.run_case(case,22,True)
 
     def test_pid1_negative_pair_returns_and_partial_waits_for_timer(self):
         self.run_case('pid1-negative',22,True)

@@ -1131,6 +1131,30 @@ def census_path_report(values, counts):
                 unlisted=names, complete=counts['errno'] == 0 and bad_count <= 8 and name_count <= 80)
 
 
+def gate_snapshot(gate):
+    """Validate the unchanged 25-word accounting shape shared by both samples."""
+    check(len(gate) == 25 and all(type(v) is int and 0 <= v < 1 << 32 for v in gate), 'UFS gate word count or range')
+    scsi_allowed, scsi_refused, devman_allowed, devman_refused, query_logged = gate[:5]
+    caps_before, caps_after, ahit_disabled, wlun_rpm_kept = gate[5:9]
+    refused_bitmap, refused_queries = gate[9:17], gate[17:25]
+    refused_ops = sorted(32 * w + b for w, word in enumerate(refused_bitmap) for b in range(32) if word >> b & 1)
+    logged = min(query_logged, 8)
+    check(query_logged == devman_refused and (scsi_refused == 0) == (not refused_ops) and
+          len(refused_ops) <= scsi_refused, 'V18 gate counters')
+    check(not set(refused_ops) & GATE_ALLOWED_OPS, 'V18 gate refused an always-allowed opcode')
+    check(all(q == 0 for q in refused_queries[logged:]) and
+          all(q <= 0xffff and _refused_query_possible(q) for q in refused_queries[:logged]), 'V18 gate query log')
+    check(ahit_disabled in (0, 1) and wlun_rpm_kept in (0, 1) and
+          caps_before & ~GATE_CAPS_DEFINED == 0 and
+          (caps_before == caps_after == 0 or caps_after == caps_before & ~GATE_CAPS_CLEARED), 'V18 gate state')
+    return dict(scsi_allowed=scsi_allowed, scsi_refused=scsi_refused, devman_allowed=devman_allowed,
+                devman_refused=devman_refused, refused_opcodes=[f'0x{op:02x}' for op in refused_ops],
+                refused_queries=[dict(opcode=q >> 8, idn=q & 0xff) if q < 0xff00 else dict(upiu_type=q & 0xff)
+                                 for q in refused_queries[:logged]],
+                caps_before=caps_before, caps_after=caps_after, auto_hibernate_disabled=bool(ahit_disabled),
+                wlun_runtime_pm_kept_forbidden=bool(wlun_rpm_kept), writes_possible=False)
+
+
 def upstream_handover(values, version=UPSTREAM_HANDOVER):
     """Facts from a V18 or V19 report. Range and producer-invariant checks only; completion is decided by
     the caller.
@@ -1189,20 +1213,8 @@ def upstream_handover(values, version=UPSTREAM_HANDOVER):
     check(step != 5 or (gpt_rc != 0 and (rc == gpt_rc or (timeout and block_rc == -EINPROGRESS))), 'V18 GPT failure')
     check(step != 6 or (block_rc != 0 and (rc == block_rc or (timeout and block_rc == -EINPROGRESS))), 'V18 block failure')
     check(block_rc != -EINPROGRESS or timeout or step < 5, 'V18 block read not finished')
-    scsi_allowed, scsi_refused, devman_allowed, devman_refused, query_logged = gate[:5]
-    caps_before, caps_after, ahit_disabled, wlun_rpm_kept = gate[5:9]
-    refused_bitmap, refused_queries = gate[9:17], gate[17:25]
-    refused_ops = sorted(32 * w + b for w, word in enumerate(refused_bitmap) for b in range(32) if word >> b & 1)
-    logged = min(query_logged, 8)
-    check(query_logged == devman_refused and (scsi_refused == 0) == (not refused_ops) and
-          len(refused_ops) <= scsi_refused, 'V18 gate counters')
-    check(not set(refused_ops) & GATE_ALLOWED_OPS, 'V18 gate refused an always-allowed opcode')
-    check(all(q == 0 for q in refused_queries[logged:]) and
-          all(q <= 0xffff and _refused_query_possible(q) for q in refused_queries[:logged]), 'V18 gate query log')
-    check(ahit_disabled in (0, 1) and wlun_rpm_kept in (0, 1) and
-          caps_before & ~GATE_CAPS_DEFINED == 0 and
-          (caps_before == caps_after == 0 or caps_after == caps_before & ~GATE_CAPS_CLEARED), 'V18 gate state')
-    check(step < 4 or (caps_before and ahit_disabled == 1), 'V18 gate not applied to the probed host')
+    gate = gate_snapshot(gate)
+    check(step < 4 or (gate['caps_before'] and gate['auto_hibernate_disabled']), 'V18 gate not applied to the probed host')
     gpt = _words_digest(gpt_words) if step >= 6 else None
     block = _words_digest(block_words) if block_rc == 0 else None
     outcome = None if block is None else ('PATTERN' if block == STORAGE_PATTERN_SHA256 else
@@ -1233,12 +1245,7 @@ def upstream_handover(values, version=UPSTREAM_HANDOVER):
         device=dict(spec_version=spec, manufacturer=manufacturer, scsi_devices=devices),
         lu0=dict(block_size=block_size, blocks=blocks), gpt_errno=-gpt_rc, gpt_sha256=gpt,
         gpt_match=gpt == HANDOVER_GPT_SHA256, block_errno=-block_rc, block_sha256=block, block=outcome,
-        gate=dict(scsi_allowed=scsi_allowed, scsi_refused=scsi_refused, devman_allowed=devman_allowed,
-                  devman_refused=devman_refused, refused_opcodes=[f'0x{op:02x}' for op in refused_ops],
-                  refused_queries=[dict(opcode=q >> 8, idn=q & 0xff) if q < 0xff00 else dict(upiu_type=q & 0xff)
-                                   for q in refused_queries[:logged]],
-                  caps_before=caps_before, caps_after=caps_after, auto_hibernate_disabled=bool(ahit_disabled),
-                  wlun_runtime_pm_kept_forbidden=bool(wlun_rpm_kept), writes_possible=False))
+        gate=gate)
 
 
 def upstream_completed(facts):

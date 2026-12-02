@@ -5,7 +5,7 @@ from handset_build import replace
 from vm_trial import HERE, runtime
 
 
-def prepare(out, handset, disk, case, *, virtio):
+def prepare(out, handset, disk, case, *, virtio, base_v1=False):
     product = (handset/'init/observer.c').read_text()
     source = runtime.observer_source()
     start = product.index('/* ---- rendered dwell.h ---- */')
@@ -31,7 +31,8 @@ def prepare(out, handset, disk, case, *, virtio):
     b = product.index('#ifdef CANARY_DOWNLOAD_RAM', a)
     source = replace(source, anchor, product[a:b])
     (out/'observer.c').write_text(source)
-    module = (handset/'module/g0q_ml030.ko' if case == 'wrong-board' else virtio).read_bytes()
+    module_path = handset/('station-ufs/module/g0q_ml030.ko' if base_v1 else 'module/g0q_ml030.ko')
+    module = (module_path if case == 'wrong-board' else virtio).read_bytes()
     with (out/'seal.h').open('a') as seal:
         seal.write('\n#define ML030_MODULE_SIZE '+str(len(module))+'\n')
         seal.write('static const unsigned char ml030_module_sha256[32]={'+
