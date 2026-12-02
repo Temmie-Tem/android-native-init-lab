@@ -519,3 +519,15 @@ NOP 후보의 H0 후속 AP `ecd5f95c…`에는 확인된 HCE 고착 분기에 �
 패키지에서 추출한 RAM PID 1을 사용해 가상 ACM의 DVDD, warm, 미지원 보드 및 과거 빌드 거부를 확인했다. 최초 VM 설정에서 USB 호스트 드라이버가 빠져 열거가 없었고 가상 커널 설정을 수정한 뒤 다시 검증했다. 실기 실행기의 USB 비가시 자식과 원래 호스트의 실제 FD 인계 경로에서 자동 연결·입회 재연결 각각에 대해 세 판독 결과를 검증했다. 별도 SuperSpeed 판독은 이전 로컬 GET의 원본 전송 및 건강 영수증에 맞췄다. 독립 검토 PASS_GO는 이 PON 관측 실행기에만 적용된다. 비공개 시험·검토 입력은 `workspace/private/analysis/s20plus-y2q-pon-preflight-h0-20261202/physical-preparation/`에 있다. [입회 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_pon_preflight_f1.py) · [연결·원복 검증](../../tests/test_s20plus_pon_preflight_f1.py)
 
 판독 전용 실행기를 활성화하고 05:28에 복귀한 원본과 같은 부팅·대상·커넥터에서 현재 루트 건강을 확인했다. 12월 2일 23:34:45 KST에 15분 승인표를 발급했다. 만료는 23:49:45 KST이며 발급 시점 후보·원본 전송은 각각 0회였다. NOP Goal은 별도로 계속된다.
+
+## PM8150 키 설정 실기 판독과 원본 복귀
+
+12월 2일 23:41:04 KST에 `OBSERVED_PON_CONFIGURATION_ORIGINAL_RETURNED`로 마감했다. SM-G986N/IYC2 후보 `70928e87…` 전송 1회, 팝업과 채팅 안내에 따른 휴대폰 쪽 재연결 1회 후, USB2의 123바이트 nonce 응답으로 Gen2 primary(subtype 4, revision 1)를 확인했다. NOP, UFS DMA, PMIC 설정 쓰기는 0회였다.
+
+| 판독 항목 | 값 | 해석 |
+| --- | --- | --- |
+| 전원 / 볼륨 / 조합 키 설정 | `0f070800 0f070400 0e060880` | 단독 키 S2 둘 다 비활성. 조합 키 S2 모드 8과 enable 비트가 설정됨. 두 번의 설정 표본이 일치했다. |
+| PON / WARM / POFF / OFF / S3 | `41 00 02 80 00` (16진수) | 이 표본은 이번 복귀 키를 누르기 전이다. 이전 POFF는 PS_HOLD(bit 1)이며 조합 키(bit 5)가 아니었다. |
+| 원본 복귀 | 같은 커넥터의 SuperSpeed Download, 원본 `1b33d098…` 전송 1회 | 새 Android 부팅과 rooted Magisk 건강을 확인했다. 두 전송 모두 소비됐으며 재실행 권한은 없다. |
+
+실기에서 `DVDD_HARD_RESET` 설정과 통상 물리 복귀를 확인했다. 이번 키가 남긴 원인을 직접 읽기 위한 두 번째 후보 부팅은 이 승인 범위 밖이었다. 다음 조건부 NOP 설계는 첫 부팅을 판독만 허용하고, 입회 키 재부팅 직후 같은 후보의 새 세션에서 PMIC 표본이 새로 hard reset 및 조합 키를 가리키는지 검사한다. 이 입력과 발행 직전의 설정이 일치하는 경우에만 NOP 1회를 검토할 수 있다. 새 후보·실행기의 실제 개입 시점, 실패 시 원본 복구, 독립 검토 및 별도 승인이 필요하다.
