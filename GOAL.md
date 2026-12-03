@@ -97,9 +97,13 @@ USB during one verified WLAN outage, then LAN after a second validated DHCP
 lease. Installed SysVinit starts a supervisor that waits for verified root
 admission before starting the services. The RAM observer loads the modules.
 
-Common contract revision 88 adopted the bounded read-only delegation.
-The exact M2 child, target adoption and runner still need review before
-enrollment. In QEMU the installed service supervisor completed both the
+Common contract revision 90 adopted the M2 service owner's private read-only
+procfs and the outer supervisor's confinement. Independent review of the
+[draft M2 child](docs/operations/S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md)
+blocked handset enrollment on association counts, outage observations,
+deadlines, negative-result classification and teardown evidence. The goal
+reader verifies the consumed SMP closure and reports five completed topics.
+In QEMU the installed service supervisor completed both the
 same-address and changed-address DHCP comparisons, with all three SSH slots
 verified in each boot. All 15 defined cases have a passing VM comparison
 across TAP and Slirp. With finish withheld, the timer reset once at guest

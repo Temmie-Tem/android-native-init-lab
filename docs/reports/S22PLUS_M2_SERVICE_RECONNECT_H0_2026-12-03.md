@@ -79,3 +79,38 @@ The retained private index is
 It identifies the raw results, network backend, and harness revision for
 each indexed comparison. The r9 source snapshot and the one-file r10
 host fixture correction are retained alongside it.
+
+## Revision 90 and physical enrollment review
+
+The operator adopted the independently reviewed M2-specific read-only procfs
+change in commit `e14944aaf4`. A new handset-format H0 initramfs has SHA-256
+`35b0c75355f3e2eca8139d7cce48dea83ea1dec16dbcac58fdf082946569538c`.
+The supervisor in it has SHA-256
+`7f168250c48eb3b39bbeb4ebdee036b56c9b4947511eace367ec4bb674a97bb7`.
+The outer supervisor's filter was checked with a native fixture and its
+ARM64 build under emulation. Twenty-eight focused host tests passed. Four
+TAP cases exercised the revised guest. Both DHCP address comparisons
+passed all three SSH slots. The cached-lease case reported incomplete
+deconfiguration. The deliberately stalled SSH session yielded the expected
+`NO_PROOF` and the later two slots authenticated.
+
+Independent review blocked physical enrollment of this candidate on five
+findings.
+
+| Required evidence | Finding in the reviewed code |
+| --- | --- |
+| At most two WLAN associations | The station accepts any increase in connected events on reconnect, and the decoder accepts a positive count even after an extra event. |
+| An observed WLAN outage | Failed interface flag and carrier reads can look like link-down. The decoder accepts unrelated carrier read errors. |
+| Completion on time | The decoder allows 16 seconds for a 15-second slot. The final record cannot establish that workers were reaped by 405 seconds. |
+| Cause of an expected negative | Setup or read errors can be classified as RAM exhaustion, and a failed link-up command as a reassociation timeout. |
+| Complete process teardown | Unchecked waits, missing worker replies and failed process enumeration can leave zeroes that look like successful exit or zero survivors. |
+
+The [draft child](../operations/S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md)
+remains at H0. The SMP closure can be verified against its retained
+evidence after its admission review expires. The goal reader reports five
+completed topics and no enrolled M2 adapter. No M2 handset operation ran.
+
+The reviewed sources, four TAP result records and the prospective initramfs
+receipt are indexed in
+`workspace/private/outputs/s22plus-m2-protected-proc-review-20261203/manifest.json`
+(SHA-256 `da3357ee3ac571579318ff7d950837a85e0a166a126747beb55d40136b29a117`).
