@@ -91,13 +91,18 @@ installed mounts when it executed from RAM. A failed service start left two
 inodes to clean up. Both findings are reflected in the resident boot design.
 The VM used virtio storage and synthetic network services. [QEMU qualification](docs/reports/S22PLUS_RESIDENT_QEMU_QUALIFICATION_2026-12-03.md) · [Resident boot design](docs/operations/S22PLUS_RESIDENT_BOOT_DESIGN_V1.md)
 
-The operator selected resident design milestone 2 as the next host task.
-Its proposed trial starts from the successful SMP boot and moves SSH and
-WLAN service supervision under installed SysVinit. The proposed checks are
-USB SSH during one WLAN outage, followed by a fresh DHCP lease, route and
-authenticated LAN SSH session on the same boot. The design is under review.
-Implementation, VM qualification with the real services and an enrolled
-attended handset trial remain open.
+Resident design milestone 2 is in host implementation. The design review
+narrowed the experiment to three SSH sessions in one boot: baseline LAN,
+USB during one verified WLAN outage, then LAN after a second validated DHCP
+lease. Installed SysVinit starts a supervisor that waits for verified root
+admission before starting the services. The RAM observer loads the modules. The host VM acceptance cases include
+both same-address and changed-address lease renewal.
+
+The proposed common delegation was independently reviewed against revision
+87. It limits later read-only children to the existing SMP kernel, storage and
+recovery envelope. Adoption is pending. The exact M2 child, target and runner
+still need review before enrollment. Its service-reconnect VM suite is
+separate from the 13 completed resident-boot cases; qualification is pending.
 
 ## Operator roadmap
 
