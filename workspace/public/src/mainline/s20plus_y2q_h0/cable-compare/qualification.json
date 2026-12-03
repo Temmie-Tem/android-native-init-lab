@@ -1,0 +1,35 @@
+{
+  "adapters": {
+    "s20plus_g986n_acm_nonce_chat_f1.py": "6595f487f566b30ef9b6beb562251c67113c5b6054bb986a0229c1ffeca5efff",
+    "s20plus_g986n_acm_nonce_f1.py": "ad8724c75c616aa319b007e135f2baf49b576b913956ae34aa591f72132c5801",
+    "s20plus_g986n_tlmm_replug_f1.py": "bd0bfe7e122a63cb34a23e139ee758e88251f20fde3642afd13332f00a440e5e"
+  },
+  "artifacts": {
+    "BOARD_SHA": "5237751d0b422ac5ba93819aecabf106206ef36db13f08a9ca45821b30b81ced",
+    "HEADER_SHA": "75920058edbfbb1d23421816038b7867e6dc3a8207c7d654a4b698991a058331",
+    "INITRD_SHA": "c39eb7a9f130d6e9ea0864edf191d330549eeebed5e67aff6277c8e0f6d41155",
+    "INIT_ELF_SHA": "2f69c9e43321cc1dce8184c3d7f181ecb91a49df80a8e40f5020702481397c4e",
+    "PAIR_SHA": "faf3c56148ee1b49521abf1be20dcce5cba7120bd817917585681dc913fc52a8",
+    "QUAL_SHA": "dccc4ce05753a5c2c998baaa92c9d752651931106fce26df3075de95113322e0",
+    "READER_TEST_SHA": "6387ea7b9b53fb9fe881bdde1e8708995e743a248368c823333af463baa26176",
+    "STAGE_SHA": "d9af3abcec6ba93e29d6a8629df9c707dbe8e3f5980a9c02ef620824af16bcd8"
+  },
+  "close_owner": "078ccd53ebd84209741ea1d488ffa25d9f26c886f6bb126ffd59d785a0c1090f",
+  "common": "aa1edcbbb41f0d289217ead4b5d0cf439ee077455edd4d66c2b5ed0f9e4e27bf",
+  "history": {
+    "workspace/private/runs/s20plus-g986n-route-incident-disposition/activation.json": "dde4e8d946629bd9638b62efeb01929f038dddeb617921b43f903274c714d990",
+    "workspace/private/runs/s20plus-g986n-route-incident-disposition/close.json": "0d292b51ca13bb7df9973c4279f5c1008ee73a74c8d4bca076988d8663cb83b7",
+    "workspace/private/runs/s20plus-g986n-route-incident-disposition/decision.json": "0cfeeb284c620278f47ce84177fe3ed86ea164d0002e026200a78ce5d3bdc740",
+    "workspace/private/runs/s20plus-g986n-route-incident-disposition/released.json": "cc08ddc1cb4d81c5b22cef371fc4549cb8f82a5d67426dfd83104b87df148925",
+    "workspace/private/runs/s20plus-g986n-usb-route-receipt-f1/run-1796252050076040770/final-health.json": "d69f46cee54eece37d84cf2c8c767e56f5a7fb907c73df13809fd83ab00c69b3"
+  },
+  "observer": "dc373dfbf78529df2a411f04bfdd847155a89ed5c48127b1bb18dabfc17db2cc",
+  "raw": "2eab9c294ea050c36dc555a3476ac6857c566cb44f93445103f682c63e86ef5c",
+  "source": {
+    "build.py": "28179158376cd15bad207163c712b1e48c065ed700aa7be471d663ca2957b6b6",
+    "observe.h": "52ab596b99aee251eb0eed6c19a4d70b59db094a9de03257f60c212fc4345322",
+    "postcheck.py": "d071e8338c42d503e0f706b796be914f014515a5cebc7dc27eee7ec0ca41b68e",
+    "verify.py": "f98ea295b1f9e8b2678270641d164ad5aad768c6515ea8e4f78e6c55a0b0c129",
+    "wire.py": "b7eca470d409ce6eb26cc8c13d266b2c07167ecf153d1ddb7dcee2285bd8390c"
+  }
+}

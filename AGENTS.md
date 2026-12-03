@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **84** (supersedes revision 83; 2026-12-03)
+Contract-Revision: **85** (supersedes revision 84; 2026-12-03)
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`94ac29d2af9ebaf6320d2a503a5144615551274e06334509193563eefab247be`.
+`3adc80f12207a5a81df8c6b736334f1c18116479e05c58b3152cdd9c10a020bb`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -73,6 +73,8 @@ Read an exception's complete conditions before considering it applicable.
    The exact S20+ cable-attached Download trial may select the validated
    MAX77705 USB path and request one checked PM8150 Download reason and
    reboot under the incorporated details and its separately reviewed scope.
+   The exact S20+ three-phase cable comparison permits its bounded MAX77705
+   samples and read-opcode mailbox under the incorporated details.
    The exact S20+ UFS local attribute trial permits only its fixed host
    power/clock setup and up to seven ordered local DME_GET commands with
    the qualified mailbox and completion handling after same-build attended

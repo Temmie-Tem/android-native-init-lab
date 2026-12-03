@@ -5808,3 +5808,30 @@ No old journal or D0 verdict is rewritten. No observation, payload, live
 control or new experiment is authorized by closure. A prospective owner
 may use this exact disposition only if it explicitly adopts it and freshly
 rebinds the healthy BOOT-matched Android, original AP, port and recovery.
+
+## S20+ attended three-phase USB cable comparison
+
+Only the exact candidate and original in the incorporated three-phase
+comparison scope may use this owner. Require its independent PASS_GO,
+matching activation, the disposition of run-1796252050076040770, the same
+freshly verified rooted original Android boot, its demonstrated physical
+Download path, and a new 900-second attended token. Previous grants and
+claims stay consumed. A single boot-only transfer launches the RAM witness.
+Keep the original connector attached until the observer records either the
+candidate or both vacant routes and presents its cue at 30 to under 35
+seconds after the completed candidate transfer. Exclude partial, foreign
+and ambiguous enumeration. Permit one phone-end replug. Record the visible
+cue, paired-port vacancy, operator completion and a different verified USB2
+candidate generation before opening a tty. If initially vacant, require
+the explicit initial vacancy and the observed post-cue vacancy.
+
+Revalidate the live grant, build, connector, descriptor and generation
+before one 74-byte Y2QC query. Bound the ready wait to 70 seconds, reply
+observation to 12 seconds and total observation to 180 seconds. Interpret
+the raw response against same-host monotonic evidence. A compatible guest
+sequence is a timing comparison only. A partial or missing observation
+still proceeds to the bounded attended physical Download and original-only
+return, with final rooted health. No candidate-commanded Download or NOP.
+Only the prospective transport may recognize P0's exact ENOENT after the
+Odin process finishes under the retained output and quiescence checks.
+No other exception, earlier check or historical receipt changes.

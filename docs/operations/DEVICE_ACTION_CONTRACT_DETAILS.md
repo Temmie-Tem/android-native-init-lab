@@ -308,6 +308,23 @@ permission to perform host-only work.
    records on-device to 256 output bytes each. Each slot stands alone. The
    observation cannot authorize control, transfer, repeat or recovery.
 
+   The S20+ three-phase cable comparison on SM-G986N/y2q/G986NKSS8IYC2
+   admits one attended boot AP a89ef3f1c2786a8cb5b40e43c3011da541a87c7c835168a7711a30afd52d34d0
+   and original Magisk AP 1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2.
+   From the verified original, bind the exact released December 3 incident,
+   same Android boot, physical recovery and a fresh 900-second grant. Its
+   RAM PID 1 may enable only the qualified GENI FIFO I2C adapter for one
+   MAX77705 identity read, up to 480 BC/CC sample pairs at 250 ms intervals
+   and four bracketing pairs during 120 seconds. Only a supported chip may
+   stage CONTROL1_R opcode 5 and its read strobe at most four times, with
+   at most 100 completion polls per command. A mailbox error retires it.
+   No switch programming, charging or PD control, PMIC reset, UFS or media
+   access. Permit one cued phone-end replug on the bound connector, then one
+   nonce query to its verified returned USB2 ACM generation. The unchanged
+   bounded boot-stage observation and first-return reader may be used. The
+   attended physical Download path may return the exact original once.
+   Every transfer and the query remain one-shot, including on uncertainty.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;
