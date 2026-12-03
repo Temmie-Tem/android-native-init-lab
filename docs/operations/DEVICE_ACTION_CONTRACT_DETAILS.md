@@ -391,6 +391,26 @@ permission to perform host-only work.
    Require independent review and one fresh 900-second attended grant.
    Both the earlier payload and grant remain consumed.
 
+   The OPP-enabled S20+ SE0 observation on SM-G986N/y2q/G986NKSS8IYC2
+   permits boot AP e693d80634621f11343a08f8d7ff6127de33fd989724daef2544a18f2b4ae1dc
+   and original Magisk AP 1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2
+   once each following the confirmed G3 closure. Only this new candidate
+   enables PM_OPP on the retained board. Admit normal built-in genpd/OPP
+   registration, consumer attach, performance, runtime power and sync-state
+   processing including RPMhPD active, wake and sleep votes for its SM8250
+   domains and the existing clock/interconnect/GENI FIFO driver activity.
+   Its PID 1 reads seven fixed RAM words in each of two ordered samples.
+   Only in the single build-bound host query, after late-word registration,
+   matching and provider gates, may it open the bound SE0 adapter once,
+   identify the supported MAX77705 once, and request CONTROL1_R opcode 5
+   once, with the fixed register, completion, identity and deadline limits
+   in the target clause. No switch programming, arbitrary I2C, direct
+   userspace power requests, PMIC reset commands, UFS or media I/O. Retain
+   the confirmed 55-second original-port replug, finite 900-second attended
+   grant, physical Download return, exact original and first-return health.
+   Require independent review and fresh target/rollback/recovery binding.
+   All previous candidates and transfers stay consumed.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;

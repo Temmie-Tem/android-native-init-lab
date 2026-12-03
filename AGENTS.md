@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **91** (supersedes revision 90; 2026-12-03)
+Contract-Revision: **92** (supersedes revision 91; 2026-12-03)
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`fae460242ad57558fd910fa18129e4f5dfe39bb1017b3ab61abd7b2d5d2b2413`.
+`568333e50b424a1006a422eb1c5cc6db27f93770687f78ee6d8f6825f5a22a62`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -83,6 +83,8 @@ Read an exception's complete conditions before considering it applicable.
    and SE0 in RAM under the additional scope in the details.
    Its separately bound G3 follow-up retains those effects with a
    55-second operator completion window as specified in the details.
+   A separate exact S20+ OPP-enabled SE0 candidate admits normal RPMhPD
+   power votes and one gated switch-state read under the pinned details.
    The exact S20+ UFS local attribute trial permits only its fixed host
    power/clock setup and up to seven ordered local DME_GET commands with
    the qualified mailbox and completion handling after same-build attended

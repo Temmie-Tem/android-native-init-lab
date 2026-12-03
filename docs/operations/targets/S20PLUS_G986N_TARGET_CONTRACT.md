@@ -5939,3 +5939,36 @@ bounded reply, guest/host observation limits, physical Download return,
 one original rollback and final first-return rooted health are inherited.
 This follow-up grants no new candidate control, power vote, I2C, PMIC,
 UFS or storage operation.
+
+## S20+ attended OPP-enabled SE0 and conditional CONTROL1 read
+
+Only the OPP-enabled S20+ candidate and original AP in the common details
+may follow G3 run-1796262845186696738. Bind both completed transfers, the
+matched -95 RPMhPD and -517 SE0 evidence and the first restored rooted
+boot. Recheck the current healthy original boot, port, rollback artifact and
+physical Download recovery. Require independent review and a fresh 900-second
+attended grant. Previous trials have no further budget.
+
+Only PM_OPP changes in the final kernel configuration. Retain the board,
+pins, GENI protocol/FIFO gates, disabled UFS and block layers. Ordinary
+kernel activity can now register performance tables and RPMhPD, attach and
+power consumers, enable clocks and interconnects and synchronize active,
+wake and sleep ARC votes for the compiled SM8250 descriptor. This includes
+the provider's sync_state iteration independent of SE0. No direct userspace
+performance setting, arbitrary clock operation, raw MMIO or NOP.
+
+On the same fixed G3 receipts add the existing GENI probe/adapter word.
+After the single confirmed G4 query only, all five late fields must show
+registered OF child with expected resource, GENI match and callback success,
+provider registration success and SE0 adapter registration success with
+I2C protocol 3. Require the exact SE0 OF path and matching character device
+89:0 before and after opening. One chip ID read at address 0x66 accepts
+0x15/revision 2 or 0x05/revision 3 or 4 (low three bits). At 0x25 require
+clear interrupt status, stage CONTROL1_R at register 0x21 and strobe 0x41
+with zero once, poll register 2 at most 100 times for 0x80 alone and accept
+the two-byte register 0x51 result only with opcode-5 echo. Stop on any
+uncertainty and use the 120-second guest deadline before each transfer.
+The result describes the time of the post-replug query. No route change,
+additional host command or retry. Retain the G3 confirmation timing, new
+generation receipt, 256-byte reply bound, observation and original-only
+recovery limits, stage scans and first-return rooted health.

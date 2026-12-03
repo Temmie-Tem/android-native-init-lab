@@ -1,0 +1,40 @@
+{
+  "artifacts": {
+    "BOARD_SHA": "5237751d0b422ac5ba93819aecabf106206ef36db13f08a9ca45821b30b81ced",
+    "HEADER_SHA": "941982117a9efd653f92ffb97cc7d0bc49e3bede5837a97367da666fd61db92e",
+    "INITRD_SHA": "4aca9c2755c3b85282cd20a9de6b29eebb0ac748f22bb0c3d6b8d7a44b9b9291",
+    "INIT_ELF_SHA": "4bfeb47a67b583ac68aec3cf8d4b1756959692991604072bc1dd690005dbda8d",
+    "PAIR_SHA": "8980b5717d15263dc3af6d1725de1440c601c92cdca81b6f1aeb6d880f7bbf4f",
+    "QUAL_SHA": "130b16409bff2daa8993fcad90ce37ccd734b085dbe776348dd4f56b62f569bc",
+    "READER_TEST_SHA": "5b21624d059c2aa0d64ac8716da2036302d25f24263e0af9f055b5ec6b1a8df9",
+    "STAGE_SHA": "e75564c2a05e801f4519fddc43e4066af5e336e0edae8e08729f15de7ba1a981"
+  },
+  "candidate": "e693d80634621f11343a08f8d7ff6127de33fd989724daef2544a18f2b4ae1dc",
+  "closure": {
+    "accepted.json": "f6fb95141dbdcdc9c83703770facce677128210a19712f5b064fd5dec151ae54",
+    "candidate-result.json": "ab208101eeacd400269004953e55b2dc1248726441154ed688fc6e2c495c74cc",
+    "final-health.json": "c0535ee329d2ee1777944fe1f5738a326762ebff915b1bb4f1bf87cd5a31023e",
+    "first-observed-return.json": "669973f99490542581f9c4e4ee2882d6dd04060498f442dcdc771fe4fd8d6a7b",
+    "nonce-intent.json": "122cd21edd0c0a5f379195619c7d465ce4d2794d4fa8dd422fb4bc16b82b0803",
+    "nonce-raw.json": "f628850273ee0391e667b8fd41d51a7db7ad71ddc51480870229f849d0ce49a9",
+    "rollback-result.json": "47b4e0908b78359ab7ecc2e337fc1e9892078bd1e382d5cd63da717e96642035",
+    "terminal.json": "eaac9b76a6a8102e4fa9785199af1954b129cfd872b7c5f74032a315dfad4473"
+  },
+  "common": "1c464f1860969ca63cd6c144ea33e8386c1eaaa9bb740e02fa141588486bc92c",
+  "deferred_index": 160,
+  "previous": {
+    "candidate-result.json": "ab208101eeacd400269004953e55b2dc1248726441154ed688fc6e2c495c74cc",
+    "final-health.json": "c0535ee329d2ee1777944fe1f5738a326762ebff915b1bb4f1bf87cd5a31023e",
+    "rollback-result.json": "47b4e0908b78359ab7ecc2e337fc1e9892078bd1e382d5cd63da717e96642035",
+    "terminal.json": "eaac9b76a6a8102e4fa9785199af1954b129cfd872b7c5f74032a315dfad4473"
+  },
+  "raw": "caf06c85342f368003afbfe6e264e7d66385daeb6c640e543aca1e5f43958f84",
+  "regular_initcalls": 167,
+  "source": {
+    "build.py": "be2ba6df6f1b3a11d61d218cfc8d5b7c19d19d4c009bbfc30d90e660168aabae",
+    "control.h": "3ab180d2501419bae7c100c5c484e59c4189c32d4897b1b7992201d05341ad45",
+    "verify.py": "028af5820d844cd421d27bb228c585652ea2051cca806484664d8abe32e4236f",
+    "wire.py": "60b391714f0a68a05dd1bfbc02e3adf8b058e3ca105ce3cc6b04ad9b07e86d3a"
+  },
+  "test": "186cf21abafedeb2fdd910051940e3868f726030785748a5708cc5634afcf9ec"
+}
