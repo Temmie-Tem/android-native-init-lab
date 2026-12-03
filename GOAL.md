@@ -91,7 +91,8 @@ installed mounts when it executed from RAM. A failed service start left two
 inodes to clean up. Both findings are reflected in the resident boot design.
 The VM used virtio storage and synthetic network services. [QEMU qualification](docs/reports/S22PLUS_RESIDENT_QEMU_QUALIFICATION_2026-12-03.md) · [Resident boot design](docs/operations/S22PLUS_RESIDENT_BOOT_DESIGN_V1.md)
 
-Resident design milestone 2 is ready for its first attended handset trial. The design review
+The first attended trial of resident design milestone 2 returned to healthy
+original Android with `NO_PROOF`. The design review
 narrowed the experiment to three SSH sessions in one boot: baseline LAN,
 USB during one verified WLAN outage, then LAN after a second validated DHCP
 lease. Installed SysVinit starts a supervisor that waits for verified root
@@ -106,9 +107,12 @@ adopted one directed reconnect for M2 and requires a stop on an additional
 autonomous association or unreliable monitoring. Fresh QEMU boots preserved
 the first LAN and USB receipts and withheld the last LAN slot on either
 stop. The [M2 child](docs/operations/S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md)
-has an exact host-checked boot AP and an enrolled physical adapter. Its first
-handset trial requires a separately returned one-operation attended approval.
-The goal reader verifies the consumed SMP closure and reports five completed topics.
+has an enrolled physical adapter. Its first handset grant was consumed.
+Installed PID 1 and both eight-CPU witnesses passed. The station worker
+exited before the first SSH slot. All three SSH observations remain open.
+The host recovered original Android and verified seven final health captures.
+The M2 stop leaves the five preceding milestones intact.
+[Handset result and recovery](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_RUN_2026-12-03.md)
 In QEMU the installed service supervisor completed both the
 same-address and changed-address DHCP comparisons, with all three SSH slots
 verified in each boot. All 15 defined cases have a passing VM comparison

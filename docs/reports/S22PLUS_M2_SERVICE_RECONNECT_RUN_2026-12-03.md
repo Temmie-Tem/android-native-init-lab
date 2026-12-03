@@ -1,0 +1,74 @@
+# First S22+ installed-service reconnect trial
+
+The operator-owned SM-S906N / g0q / FYG8 booted the qualified M2 image.
+Both CPU witnesses passed the eight-CPU check before the storage permit.
+Installed Debian ran as PID 1. The signed service record reported
+`WORKER_DIED` at guest uptime 74.107 s. The station child died from
+signal 6 (SIGABRT). Neither a DHCP lease nor a verified WLAN outage was
+recorded. All three SSH slots remained unopened. This boot left USB SSH
+during an outage and LAN SSH after reconnect unproved.
+
+The final signed sample at 74.761 s counted 8,828 admitted SCSI commands
+and zero completed writes. The supervisor reported zero surviving service
+processes. It could not verify all worker exit statuses and the full cleanup
+predicate was false. The result is `NO_PROOF`.
+
+## Two independent failure points
+
+The handset-only endpoint check uses two 256-byte destination buffers for
+`realpath`. A host rebuild matched both the code and read-only data
+sections of the delivered ARM64 supervisor byte for byte. Its station
+routine calls the fortified libc entry, which rejects a destination smaller
+than 4,096 bytes. The wired VM fixture skips that endpoint check.
+This explains how ordinary endpoint discovery can cause the observed
+SIGABRT. The signed report carries the signal and has no stack trace.
+
+After the signed service result, the host stored the per-slot session exit
+status as a JSON array. Its decoder returned a Python tuple for each of the
+three slots. Those three fields accounted for the entire difference during
+return-intent validation. The time ordering passed. The original connection
+record showed no complete control send, no ACK bytes and no confirmed EOF.
+The machine stopped the early return and kept the original recovery owner.
+
+An isolated host comparison used `PATH_MAX` buffers and a JSON-compatible
+session value. The supervisor cross-compiled as static ARM64. Under ARM64
+user emulation the corrected endpoint check accepted matching synthetic
+sysfs links and chip identity and rejected a changed chip identity, with
+the managed-interface response held fixed. The corrected decoder reproduced
+the sealed return intent from the original
+captures. This check left the consumed run and its reviewed code intact.
+The private proposal is
+`workspace/private/analysis/s22plus-m2-run1-corrections-20261203/proposed.patch`.
+
+## Original Android return
+
+The original owner observed the exact Download endpoint in the reserved
+window, transferred the original FYG8 Android boot image once, and
+verified fresh rooted health against all seven raw captures on a changed
+boot ID. The candidate was also transferred once. The final state was
+`ANDROID_CLOSED_HEALTHY` and the device owner was released. The host
+observed Download arrival, but the evidence cannot attribute its trigger.
+
+| Seconds after grant | Journal event |
+| ---: | --- |
+| 29.076 | Candidate transfer complete |
+| 129.450 | Conditional return intent recorded |
+| 129.562 | Host stopped before sending the complete return control |
+| 621.037 | Original Android transfer started |
+| 622.595 | Original Android transfer complete |
+| 677.710 | Fresh rooted Android health verified |
+
+The original terminal record has SHA-256
+`0cdf98f5df96e9fd1c59a87972a5c71d9f0e7d3404a7b49792f2b451f123fd39`.
+Host rederivation from the preserved recovery and health records reproduced
+every byte of that JSON. The historical task close command compares Python
+values before serialization and rejects the slot status tuples on reread.
+An independently reviewed, host-only finalizer compared the entire
+serialized terminal, checked 6,983 raw captures, and published the paged
+raw index, canonical timeline and task closure. The connector verified
+`CLOSED_BY_ORIGINAL_OWNER`. The goal reader still reports
+`previous journal is unresolved` for milestone progression.
+The closure SHA-256 is
+`7e7218edff23e90e68243dd2ec87e0b59fe37fcb663aaac28a64a12c66619a45`.
+The terminal, journal, reporting provenance and captures remain under
+`workspace/private/outputs/s22plus-m2-reconnect-h0-20261203-1/task-1/`.
