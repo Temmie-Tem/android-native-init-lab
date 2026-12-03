@@ -5917,3 +5917,25 @@ replug, one 74-byte challenge, at most 256 response bytes, inherited
 observation deadlines, physical Download return, one exact original boot
 restore, first-return rooted health, bounded stage reads, durable consumption
 and no replay. No candidate I2C open, switch command, PMIC request or UFS.
+
+## S20+ attended G3 confirmation follow-up
+
+Only the exact candidate and original in the common G3 confirmation
+follow-up clause may be used. The predecessor is G3 run-1796262013285334528
+with a closed popup, no operator confirmation, no ACM bytes or query,
+one completed candidate and original transfer, and the same first-return
+rooted health. Require the same healthy starting Android boot and exact
+port, current physical Download recovery, independent review and a fresh
+900-second attended grant. The previous run and payload remain consumed.
+
+Retain the G3 guest observer, board and OPP configuration, stage meanings,
+30-to-under-35-second cue and single phone-end replug. The bound desktop
+confirmation may remain visible for up to 55 seconds. Accept an explicit
+completion only while the observation remains open and strictly before
+that deadline. Check the stored monotonic interval at admission and
+interpretation. Without confirmation, keep the query unattempted. The
+original-port vacancy and new-generation checks, one 74-byte challenge,
+bounded reply, guest/host observation limits, physical Download return,
+one original rollback and final first-return rooted health are inherited.
+This follow-up grants no new candidate control, power vote, I2C, PMIC,
+UFS or storage operation.

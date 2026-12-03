@@ -378,6 +378,19 @@ permission to perform host-only work.
    review, fresh exact target and recovery binding, one 900-second attended
    grant, physical Download and original-only rollback. No replay.
 
+   The S20+ G3 confirmation follow-up on SM-G986N/y2q/G986NKSS8IYC2
+   permits candidate boot AP 652757419fa06d338654852465837af2d19c9c7dd0f2ad1ed493e9f64cfc46c3
+   and original Magisk AP 1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2
+   once each under the preceding G3 limits. Bind the closed no-query G3
+   run, its completed transfers and healthy first original return. Keep
+   the same board, OPP setting, guest functions and USB query. Only this
+   follow-up extends the visible replug completion dialog to 55 seconds.
+   Require actual completion in that window before the verified new
+   generation is admitted. Keep the original cue, bind/recheck, query
+   and outer limits, attended physical Download and original-only recovery.
+   Require independent review and one fresh 900-second attended grant.
+   Both the earlier payload and grant remain consumed.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;
