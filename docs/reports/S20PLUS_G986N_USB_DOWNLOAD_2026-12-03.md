@@ -241,3 +241,23 @@ S22+의 성공 후보는 QUP0/SE5(0x994000)에서 TLMM과 GPI DMA를 비활성�
 전송 후보의 인계 DT 여섯 개 모두에서 SE0의 직접 `power-domains` 참조는 `/soc@0/rsc@18200000/power-controller`의 도메인 0(`SM8250_CX`)이다. 노드는 활성이고 `qcom,sm8250-rpmhpd`와 일치하며 전송 커널 설정에는 RPMh와 RPMhPD가 내장돼 있다. S22+의 성공한 SE5 DT에는 해당 I²C 노드의 직접 `power-domains` 속성이 없다. 실기 응답에 담긴 값은 공급자 분류까지다. S20+의 다음 구분점은 부모 RSC가 자식 장치를 생성했는지, 생성됐다면 `rpmhpd_probe()`가 전원 도메인 공급자 등록까지 도달했는지다. 두 보드의 참조 대조는 비공개 분석 폴더의 `physical-preparation/run-power-domain-cross-check.json`에 보관했다.
 
 최종 판정은 `BINDING_OBSERVED_ORIGINAL_RETURNED`이다. 후보와 원본 전송은 각각 1회로 소비됐다. 원복 후 예약 로그의 판정은 `no_record`이며, 위 두 표본은 후보 부팅 중 USB로 수신한 원시 응답에서 회수했다. 후보의 MAX77705 명령, PMIC Download 요청 및 UFS NOP는 각각 0회다. 비공개 원시 기록은 `workspace/private/runs/s20plus-g986n-se0-bind-f1/`의 `run-1796260222784052700`과 대응 티켓에 있다.
+
+## SE0 전원 공급자와 OPP 호스트 대조
+
+직전 전송 커널의 RSC 드라이버에는 Command DB 확인과 자식 생성 전후에 네 번의 관측 함수 호출이 있다. 해당 커널에서 `y2q_provider_progress()`의 본문은 비어 있어 지난 부팅의 값은 회수할 수 없다. 새 후보는 같은 지점의 반환값, 정확한 RPMhPD 자식의 장치 등록, 공급자 등록의 진입·결과를 RAM에 따로 기록한다. 기존 SE0 생성·매칭·바인딩 세 값과 함께 PID 1이 두 번 읽어 재연결 후 G3 응답으로 보낸다. 한 표본 안에서도 여섯 값은 순차적으로 읽는다.
+
+| QEMU에 제공한 조건 | RSC | RPMhPD | SE0가 마지막으로 도달한 곳 |
+| --- | --- | --- | --- |
+| Command DB 없음 | Command DB 대기(-517) | 장치 등록·콜백 미관측 | 공급자 대기(-517) |
+| 정상 DB에서 CX 항목만 제외 | 자식 생성 함수 반환 0 | 장치 등록 성공, 콜백 -19 | 공급자 대기(-517) |
+| 정상 DB와 보드의 OPP 표, 전송 후보와 같은 OPP 설정 | 자식 생성 함수 반환 0 | 장치 등록 성공, 공급자 등록 -95 | 공급자 대기(-517) |
+| 직전 행과 동일한 입력, 가상 커널에 CONFIG_PM_OPP=y | 자식 생성 함수 반환 0 | 장치 및 공급자 등록 성공 | GENI 콜백 진입, 클록이 없는 가상 보드에서 -2 |
+| 다른 RSC 경로의 동명 자식 | 대상 RSC 미관측 | 대상 자식과 콜백 미관측 | 소비자 자신의 공급자 대기는 관측됨 |
+
+전송 패키지에서 꺼낸 PID 1로 가상 USB 요청·응답 5건을 검증했다. OPP 대조 두 건은 DTB, Command DB, 가상 레지스터 초기값이 바이트 단위로 같고 가상 커널 설정 차이는 `CONFIG_PM_OPP=y` 한 줄이었다. Command DB 내용과 MMIO는 시험 입력이다. 별도 가상 부팅에서는 직전 실기에 전송된 Image와 새 전송용 Image 자체를 같은 입력으로 각각 부팅했다. 두 커널 모두 CX의 OPP 표 인덱스 0 등록에서 -95를 출력했고, 독립 sysfs 조사에서 SE0 장치 한 개와 같은 공급자 대기가 확인됐다. 이 두 시험은 별도의 진단 PID 1을 사용했다. 실제 폰에서 RSC가 이 지점까지 도달했는지는 새 실기의 판별 대상이다.
+
+두 전송 커널에서는 `dev_pm_opp_of_add_table_indexed()`가 -EOPNOTSUPP를 반환하는 스텁으로 컴파일됐다. RPMhPD가 CX의 성능 상태 콜백을 지정하므로 정상 DB를 읽더라도 도메인 공급자를 게시하기 전에 이 경로를 거친다. S22+의 SE5 성공 커널에는 PM_OPP가 켜져 있었고 SE5의 직접 power-domains 참조는 없었다. S20+ 전송 후보는 기존 전원 및 핀 설정을 유지했다. 호스트 판독기는 전송 후보에서 나올 수 없는 OPP 활성 대조의 공급자 등록 성공 응답을 거부한다. [관측기 빌드](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-power/build.py) · [가상 보드 시험](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-power/verify.py) · [G3 판독기](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-power/wire.py)
+
+실기 후보는 boot 전용 AP `a7dcac9d6a58f2d9592a62748478d99fe82ea8b98b987d0efbc3fcdacbe3962f`이다. 인계 시험은 여섯 보드에서 통과했고 잘못된 DT와 initrd를 각각 거부했다. 상세 원시 자료는 `workspace/private/analysis/s20plus-y2q-se0-power-observed-20261203/`에 있으며 원래 전송 Image 두 개의 대조는 `physical-preparation/production-controls.json`에 있다.
+
+실기 실행기의 독립 검토는 PASS_GO로 마감됐다. 검토 후 실제 활성형의 SHA-256은 `4c6d513458d941200ca6392a73e6965b3b08f0669f076760643ed42f1863cdd0`이다. 10:40 KST에 현재 S20+ 포트와 첫 원복 부팅의 연속성, Magisk 30.7, UID 0, SELinux Enforcing을 확인하고 15분짜리 입회표를 발급했다. 이 준비에서 후보 전송과 재부팅은 각각 0회다. 승인 후 실기는 기존과 같이 안내에 맞춘 폰 쪽 재연결 한 번과 수동 Download 원복을 사용한다.

@@ -364,6 +364,20 @@ permission to perform host-only work.
    replug cue and confirmation, one new-generation USB query, stage scans,
    one physical Download recovery, exact original-only return and no replay.
 
+   The S20+ RSC and RPMhPD observation on SM-G986N/y2q/G986NKSS8IYC2
+   admits boot AP a7dcac9d6a58f2d9592a62748478d99fe82ea8b98b987d0efbc3fcdacbe3962f
+   and original Magisk AP 1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2
+   only. Retain the preceding SE0 binding candidate's board, configuration,
+   ordinary driver operations and stops. In each of its two ordered samples,
+   additionally read three fixed RAM parameters for the exact board RSC,
+   direct RPMhPD child registration, and its driver/provider result. No
+   added hardware input, power vote, I2C open, PMIC, switch, UFS or media
+   command. Keep the same confirmed phone-end replug and single fresh ACM
+   query with a bounded G3 response. Require the last binding run's two
+   completed transfers and same-first-return rooted health, independent
+   review, fresh exact target and recovery binding, one 900-second attended
+   grant, physical Download and original-only rollback. No replay.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;

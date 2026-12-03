@@ -5894,3 +5894,26 @@ request and bounded G2 response, 70-second ready, 12-second reply and
 180-second outer observation. Keep original-only physical recovery, final
 rooted health and the existing bounded stage reader. A partial measurement
 cannot authorize control, transfer or repetition.
+
+## S20+ attended RSC and RPMhPD observation for SE0
+
+Only the exact S20+ SE0 binding run that closed with BINDING_OBSERVED_ORIGINAL_RETURNED
+and first-return Magisk health may advance to the candidate and original AP
+in the common RSC and RPMhPD observation clause. Recheck the exact target,
+boot, original port, rollback artifact and physical Download recovery.
+Require independent review and one fresh 900-second attended ticket.
+
+Retain the G2 consumer word meanings and all its driver/board restrictions.
+Read the six fixed RAM parameters in order at the first sample from five
+seconds and the one confirmed ACM query within 120 guest seconds. G3 adds
+three words selected on samsung,y2q for /soc@0/rsc@18200000 and its direct
+power-controller child: the last observed RSC stage and result, sticky
+successful child device_add, and the most recent RPMhPD callback or
+provider-registration result. A pending, unseen, missing or later sampled
+word does not establish uninterrupted waiting. Use only the reviewed unchanged
+board configuration for this transfer. The OPP-enabled comparison is H0 only.
+Preserve the original-port W+30 to under W+35 cue, one confirmed phone-end
+replug, one 74-byte challenge, at most 256 response bytes, inherited
+observation deadlines, physical Download return, one exact original boot
+restore, first-return rooted health, bounded stage reads, durable consumption
+and no replay. No candidate I2C open, switch command, PMIC request or UFS.
