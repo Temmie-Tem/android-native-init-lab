@@ -110,3 +110,7 @@ S20+ IYC2용 단일 boot AP `a89ef3f1c2786a8cb5b40e43c3011da541a87c7c835168a7711
 후속 판독은 셸이 검증한 fd 3을 자식의 표준입력으로 복제하고 `stat -Lc '%t:%T' /proc/self/fd/0 <&3`로 장치 번호를 확인한다. SHA-256도 같은 열린 fd에서 계산한다. 실제 ARM64 셸 시험에서 원본 이미지의 일치와 다른 64 MiB 이미지의 불일치를 각각 확인했다. 대상·노드·fd·해시·최종 부팅 등 29개 단계의 순서가 맞아야 결과를 채택한다. 실패 시 호스트 단계와 마지막으로 **진입한** 기기 단계, 종료코드와 출력 길이·해시를 비공개로 남긴다. 기기 표식을 받기 전에 끊기면 호스트 단계까지만 알 수 있다. 잘린 출력, 순서 오류, 시간 초과, 사후 부팅 변경은 비교 결과로 채택하지 않는다. [후속 판독기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_route_incident_boot_staged_d0.py) · [재현 시험](../../tests/test_s20plus_route_incident_boot_staged_d0.py)
 
 후속 D0는 독립 검토와 호스트 활성 확인을 마쳤다. 기존 미확인 결과와 가드를 유지하며, 별도의 900초 입회 승인 뒤 같은 원복 부팅에서 BOOT를 한 번만 비교한다. 이번 준비의 기기 명령은 0회다. [실기 범위](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-staged-current-boot-comparison-after-the-december-3-fd-check)
+
+## 09:01 KST 현재 BOOT 일치 확인
+
+09:01:52 KST에 승인된 읽기 전용 비교를 완료했다. 같은 S20+ 원복 부팅에서 현재 BOOT 64 MiB의 SHA-256이 원본 Magisk boot와 일치했다. 열린 파일의 장치 번호 검사를 포함한 29개 표식이 순서대로 도착했고, 루트 명령은 종료코드 0, 표준오류 0바이트로 끝났다. 사후 부팅·포트·기기 검사도 통과했다. 전송과 재부팅은 0회였다. 직전 Odin 전송 확인 기록과 첫 원복 로그는 여전히 미확인이며 기존 실행 가드는 유지됐다. 비공개 결과는 `workspace/private/runs/s20plus-g986n-route-incident-boot-staged-d0/result.json`에 있다.
