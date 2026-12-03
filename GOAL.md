@@ -76,11 +76,28 @@ The milestones are defined in [Milestones toward the final server](#milestones-t
 | # | Milestone | Status |
 | --- | --- | --- |
 | 1 | Mainline boot and access | **Done on the RAM root.** Boot, USB and recovery are claimed separately (ML021–ML028); the route write removed the replug. |
-| 2 | Power and recoverability | **Open.** Verified early Download after report receipt and the 555 s fallback support bounded trials. Watchdog is H0 only; frequency, thermal, battery and charging are untouched. |
+| 2 | Power and recoverability | **Open.** Verified early Download after report receipt and the 555 s fallback support bounded trials. The SMP handset reported three cpufreq domains and 17 temperature readings. Watchdog recovery, sustained thermal behavior and charge control remain open. |
 | 3 | Protected Debian integration | **Storage half done.** Read-only UFS, journal replay and writes confined to native_data are proven (ML066–ML069). The single-mount successor proved installed Debian PID 1 on the handset. Step 5b also proved same-boot authenticated wireless LAN access to the installed root. |
-| 4 | Useful persistent runtime | **Next.** None of it is on mainline yet. |
+| 4 | Useful persistent runtime | Installed PID 1 and authenticated USB and LAN SSH passed on the read-only handset root. Debian-managed service restart, WLAN reconnection and durable configuration remain open. |
 | 5 | Resident recovery and updates | Open. |
 | 6 | Android retirement | Open. |
+
+### Current resident boot work (December 3)
+
+All 13 retained ARM64 QEMU cases passed, including the signed controls.
+Installed SysVinit took over the read-only root without the experiment
+observer in the normal resident case. The shutdown helper released the
+installed mounts when it executed from RAM. A failed service start left two
+inodes to clean up. Both findings are reflected in the resident boot design.
+The VM used virtio storage and synthetic network services. [QEMU qualification](docs/reports/S22PLUS_RESIDENT_QEMU_QUALIFICATION_2026-12-03.md) · [Resident boot design](docs/operations/S22PLUS_RESIDENT_BOOT_DESIGN_V1.md)
+
+The operator selected resident design milestone 2 as the next host task.
+Its proposed trial starts from the successful SMP boot and moves SSH and
+WLAN service supervision under installed SysVinit. The proposed checks are
+USB SSH during one WLAN outage, followed by a fresh DHCP lease, route and
+authenticated LAN SSH session on the same boot. The design is under review.
+Implementation, VM qualification with the real services and an enrolled
+attended handset trial remain open.
 
 ## Operator roadmap
 
@@ -221,8 +238,9 @@ The initial preferred mainline boot route is:
                         -> admitted Debian root -> exec Debian host PID 1
 
 uniLoader has delivered the FYG8 Android control, ML003's early mainline entry
-and ML021's authenticated RAM PID1/USB boot. Installed Debian on mainline is
-still unproved. The initial carrier
+and ML021's authenticated RAM PID1/USB boot. The single-mount and SMP handset runs
+proved installed Debian PID 1 on read-only UFS. Host-independent startup
+on the handset remains open. The initial carrier
 should retain stock vendor_boot/DTBO and avoid changing the bootloader or
 recovery partition. Pin the complete loader/kernel/patch/config/DTB/initramfs
 set. Do not copy the sister port's Android-removal or flashing workflow.
