@@ -5865,3 +5865,32 @@ response under the 70-second ready, 12-second reply and 180-second outer
 limits. Preserve partial evidence and carry out the attended physical
 Download, single original-only return, final rooted health and first-return
 stage scan. No additional USB control or storage access is admitted.
+
+## S20+ attended SE0 creation and pre-probe binding
+
+Only the preceding SE0 trial's subject may advance to the exact new binding
+candidate and original AP in the common details. Bind the consumed SE0
+terminal and its two completed transfers, healthy final rooted Android and
+same first-identified return boot. Preserve its reserved-log observation gap.
+Recheck the current S20+ boot, port, exact archives and demonstrated physical
+Download recovery. Require independent review of the new owner and one fresh
+attended 900-second ticket. All prior grants and actions stay consumed.
+
+The diagnostic selects the exact DT path /soc@0/geniqup@9c0000/i2c@980000
+on samsung,y2q, independently of translated resource availability. It keeps
+the successful device_add receipt in RAM and classifies its first memory
+resource as absent, expected base and extent, or different. Separate words
+record the last geni_i2c platform match and reached binding stage/result.
+Only an enumerated supplier class may accompany a supplier defer. No raw
+kernel pointer, arbitrary device listing or supplier string is exported.
+Read the three words in order at the first sample from 5 seconds and again
+at the confirmed query under the existing 120-second guest deadline. The
+words and time samples need not form a simultaneous snapshot. Never open an
+I2C device or initiate a peripheral operation in this observer.
+
+Retain the previous owner’s 30-to-under-35-second visual cue, original
+connector generation checks, one phone-end replug, confirmation, 74-byte
+request and bounded G2 response, 70-second ready, 12-second reply and
+180-second outer observation. Keep original-only physical recovery, final
+rooted health and the existing bounded stage reader. A partial measurement
+cannot authorize control, transfer or repetition.

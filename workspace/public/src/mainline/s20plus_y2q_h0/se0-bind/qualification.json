@@ -1,0 +1,32 @@
+{
+  "artifacts": {
+    "BOARD_SHA": "5237751d0b422ac5ba93819aecabf106206ef36db13f08a9ca45821b30b81ced",
+    "HEADER_SHA": "278419978dd852d0d2342109f4f6a54d5a03bf672a4b5be0b4a8db7cd18800cb",
+    "INITRD_SHA": "b552dabaa6db2440f38dc8af42d67c4c52537d00ec91d80570df9b6716c89dd0",
+    "INIT_ELF_SHA": "d4e51030dbbd03f4bf51c51b694b011cf2371efa369184a44649cef8cce019b9",
+    "PAIR_SHA": "a28f1af8c6b74157d42d3a8c4485b29793d49956ebc788a3af709c07c6540790",
+    "QUAL_SHA": "fefeeac59e7db894cb4a299c45f6433f73fb840811677d4853252819cec1605d",
+    "READER_TEST_SHA": "5b21624d059c2aa0d64ac8716da2036302d25f24263e0af9f055b5ec6b1a8df9",
+    "STAGE_SHA": "1f1be67be6948d7f7dee4cbc7b46aca7f79e64c90f5a6280ef8d69f9b13e8c28"
+  },
+  "candidate": "1d86e7a2851f6607c31421af48492668d5d51f37861b1e1b0c9403c8c04f9733",
+  "common": "126069950d7da9a8821d4a795e08e9e40261fbe989ace1e8e11bb185ee9ceaf7",
+  "first_return": "64bc0d5d6e7f4ff4f54cac384965399b9dc1bd27e626a9a1f16af9780ba7557c",
+  "previous": {
+    "candidate-result.json": "ac8f0102e366cafd61058a77029155db47f77ad329a7e09f9032f32d84ecf21b",
+    "final-health.json": "ecd22b14775d9462b6e7314daa50c9932396baf91202e09442a4d3a98c286971",
+    "rollback-result.json": "7fe77e39194f24dacb5ad77df5febf48f01083dd089efc640fa1aaba7ac5b2f1",
+    "terminal.json": "5b54e6165e3d5d2899031e7aee4fdfb9b85bea8696ae5beadb0480bc3a96f038"
+  },
+  "previous_accepted": "e879ec19d2d33569f1a78761757d8eac5c3c148051dec7cfeb14b0bb330229a2",
+  "previous_scan": "9c9a3bdf4d1ae0e488e8e3768a9579b2826c716e50558bdc990c7ecb4c2bcd8c",
+  "raw": "c6f0e70d38e69b1b0f063c5e76eee82b99e2c6fefd13671e20631c02918b1aa4",
+  "source": {
+    "build.py": "a492a2b200370023a0ae75051ff353b5a764c89dd83a63f0fcd5e1a2364fbf51",
+    "trace.h": "f60c03cf8d4a75c26fce49ed8d63af0154535ac7d947b68b298380abd5fbd4fa",
+    "trace.inc": "c41a79f7ad9ada193712fc04ac7b884bee2a91c76ddbae5d7585b0db652919a0",
+    "verify.py": "9e629df062249cbb40eb7ad805515b27f1f3f2bb2bf5d350c993b74523223ca4",
+    "wire.py": "1eafa4cdc52bb9dbae243e2fb8927d458abb47c183c600ec89dac6b79e1b3f9c"
+  },
+  "test": "0e2575e5d940be5472e4f224e9b1d3dda2f340ccf5dfcdb75b9fb15989a74cd3"
+}

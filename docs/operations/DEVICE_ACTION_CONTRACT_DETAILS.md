@@ -346,6 +346,24 @@ permission to perform host-only work.
    USB2 query, bounded stage scans and one original-only physical recovery.
    An uncertain transfer or query remains consumed.
 
+   The S20+ SE0 platform binding observation on SM-G986N/y2q/G986NKSS8IYC2
+   admits only candidate boot AP 1d86e7a2851f6607c31421af48492668d5d51f37861b1e1b0c9403c8c04f9733
+   and original Magisk AP 1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2.
+   Keep the preceding SE0 trial's board, kernel configuration and FIFO-only
+   behavior, including the stop on a changed second FIFO read. The fixed
+   kernel may additionally observe the exact OF child under QUP0 in RAM:
+   its OF creation and first memory resource class, match with geni_i2c,
+   original pre-probe stages, bounded supplier class and callback result.
+   Preserve the original kernel operations, return values, and retries.
+   Two guest samples may read the three fixed read-only parameters through
+   the existing 120-second RAM observer. No I2C node open, transaction,
+   added MMIO, switch write, PMIC reset, UFS or media access. Require the
+   previous SE0 owner's completed original transfer and first-return
+   boot-matched final health, fresh recovery and target binding, independent
+   review and one fresh 900-second attended grant. Retain its original-port
+   replug cue and confirmation, one new-generation USB query, stage scans,
+   one physical Download recovery, exact original-only return and no replay.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;
