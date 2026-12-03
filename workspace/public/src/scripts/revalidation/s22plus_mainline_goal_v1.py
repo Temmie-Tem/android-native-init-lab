@@ -16,6 +16,7 @@ POLICY = 'docs/operations/S22PLUS_MAINLINE_SERVER_GOAL_V1.md'
 SELECTOR = 'workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_current.json'
 BASELINE = 'workspace/private/outputs/s22plus-ro-pid1-h0-20261202-1/task-1/closed.json'
 BASELINE_HASH = 'ff65aff61adda9aa100a78e6e6bfe4e5a1bc311e65a9208e60457be14c641406'
+SMP_CLOSED_SHA256 = '3426073d95f9df9a7fdacc32b68022ad12a3e1228704dc67ce784c831bc87381'
 CHAIN = 'workspace/private/runs/s22plus-mainline-server-goal-v1'
 NS = 1_000_000_000
 SECONDS = 1800
@@ -88,6 +89,7 @@ if (smp_adapter := reviewed_smp_v1(profile.ROOT)) is not None:
 # prepare/select/guard and task creation still require ADAPTERS.
 COMPLETED: dict[str, Adapter] = {
     BASE_V1_TOPIC: Adapter(base_v1.POLICY, base_v1.SOURCES, base_v1.binding, base_v1.validate, base_v1.classify),
+    SMP_TOPIC: Adapter(smp_v1.POLICY, smp_v1.SOURCES, smp_v1.binding, smp_v1.validate, smp_v1.classify),
 }
 
 
@@ -272,6 +274,8 @@ def progress(root, previous):
         seen.add(previous['sha256'])
         task, op, terminal = checked_closure(root, previous)
         topic = topic_of(task['N'])
+        if topic == SMP_TOPIC and topic not in ADAPTERS:
+            require(previous['sha256'] == SMP_CLOSED_SHA256, 'unknown completed SMP predecessor')
         require(topic in ADAPTERS or topic in COMPLETED, 'previous topic lacks a reviewed decoder')
         grant = read(verify(op['grant']))
         claim = read(verify(grant['goal_claim']))

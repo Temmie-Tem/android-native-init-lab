@@ -429,7 +429,9 @@ class TestSmpAdapter(unittest.TestCase):
         self.assertTrue(profile.pid1_exchange(image) and profile.base1_exchange(image) and not profile.base_v1(image))
         self.assertEqual(profile.goal_review(profile.SMP_TOPIC), profile.SMP_REVIEW)
         self.assertTrue((ROOT/profile.SMP_REVIEW).is_file())
-        self.assertIn(profile.SMP_TOPIC, goal.ADAPTERS)
+        # The historical on-disk review may have been superseded by a common
+        # contract change. Exact fixture enrollment is exercised below.
+        self.assertEqual(profile.SMP_TOPIC in goal.ADAPTERS, goal.reviewed_smp_v1(ROOT) is not None)
 
     def test_review_generator_and_guarded_enrollment(self):
         with tempfile.TemporaryDirectory() as temporary:

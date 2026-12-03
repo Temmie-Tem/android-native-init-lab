@@ -450,6 +450,13 @@ class GoalTests(unittest.TestCase):
     def test_smp_stop_with_scientific_status_disagreeing_with_capture_remains_unresolved(self):
         self.assert_stopped_child_refused(wrong_status=True)
 
+    def test_unenrolled_smp_rejects_a_different_closed_owner(self):
+        closure, _ = self.stopped_child()
+        adapters = {topic: adapter for topic, adapter in goal.ADAPTERS.items() if topic != profile.SMP_TOPIC}
+        with patch.object(goal, 'ADAPTERS', adapters):
+            with self.assertRaisesRegex(SessionError, 'unknown completed SMP predecessor'):
+                goal.progress(self.root, closure)
+
     def test_smp_two_stops_remain_unresolved(self):
         closure, _ = self.stopped_child(extra_row=('stopped', dict(error_type='SmpPrePermitStop')))
         self.assert_smp_negative_refused(closure)
@@ -634,8 +641,8 @@ class BaseV1ProgressionTests(unittest.TestCase):
             self.assertIs(goal.decoder(profile.BASE_V1_TOPIC), goal.COMPLETED[profile.BASE_V1_TOPIC])
             with self.assertRaisesRegex(SessionError, 'no reviewed physical topic'):
                 goal.enrolled(profile.SMP_TOPIC)
-            with self.assertRaisesRegex(SessionError, 'no reviewed topic decoder'):
-                profile.image_binding({'schema':profile.SMP_SCHEMA})
+            self.assertIs(goal.decoder(profile.SMP_TOPIC), goal.COMPLETED[profile.SMP_TOPIC])
+
 
 
 class BaseV1ReviewTests(unittest.TestCase):
