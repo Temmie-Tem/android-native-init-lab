@@ -26,9 +26,14 @@ procfs flags and PID 1 identity check. The outer supervisor drops all
 capabilities and can terminate only its original direct child through its
 original pidfd. Confinement failure ends service startup.
 
-One boot permits at most two associations to the same approved WLAN, one
+One boot permits an initial association and one experiment-directed
+reconnect to the same approved WLAN, one
 `wlan0` down/up pair, at most one conditional reassociation command and two
-validated DHCP generations. In order, the host must authenticate the
+validated DHCP generations. An additional autonomous association on that
+WLAN, or loss of reliable association evidence, ends new experiment work
+at detection. Record the available per-link receipts, tear down and return
+under the existing deadlines. The whole trial yields NO_PROOF unless a
+safety failure takes precedence. In order, the host must authenticate the
 baseline LAN SSH session, the USB SSH session during the verified outage,
 and the LAN SSH session after the second lease. Each slot retains the fixed
 peer, pinned host key and unprivileged challenge. A renewed address may
@@ -67,8 +72,8 @@ health. An uncertain or consumed effect cannot be repeated.
 The [H0 report](../reports/S22PLUS_M2_SERVICE_RECONNECT_H0_2026-12-03.md)
 records the prospective initramfs and the independent review findings.
 The M2 adapter is unregistered. The separate USB and WLAN host-key controls
-and the observation-error checks ran in QEMU. Review of the prospective
-handset path found that the station can autonomously complete a third
-association before its supervisor sees the event. Physical enrollment
-requires prevention of that association, a qualified exact handset archive,
-reviewed host receipt collection and target adoption.
+and the observation-error checks ran in QEMU. The reviewed candidate can report a
+third association at shutdown. Enrollment requires demonstrating that
+detection also stops new work during each active phase, qualifying the
+exact handset archive, reviewing the host receipt collector and adopting
+the exact target child.

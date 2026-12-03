@@ -2870,6 +2870,22 @@ release pipe, waits, timekeeping, exit, and bounded termination via the
 original direct child's pidfd. No process lookup, tracing, new fd
 acquisition or signal to the observer or return child is admitted by this
 restriction. Failure to establish either confinement stops service startup.
+For this M2 child alone, the preceding two-association limit applies to
+the initial association and one experiment-directed reconnect to the same
+approved WLAN. Only the existing single enabled station profile, one
+planned interface down/up pair and at most one conditional REASSOCIATE
+within that reconnect are admitted. The station may autonomously associate
+again to that same WLAN while enabled in the existing time window. The
+supervisor must begin monitoring before it enables the profile and retain
+evidence through station shutdown. An observed additional association or
+loss of reliable association evidence ends new experiment work at detection:
+open no further SSH slot, request no further association or lease, and
+proceed to bounded teardown and the original return. The whole trial then
+yields NO_PROOF unless a safety failure takes precedence. Keep already
+obtained per-link receipts. No additional reconnect, repeat or time budget
+is granted. A pass still requires exactly two observed associations and all
+three verified SSH receipts in order.
+
 All other conditions of the preceding delegation apply, including the fixed
 station, DHCP and SSH workload, RAM-only service state and the one original
 return owner. The target must still adopt the exact child after independent
