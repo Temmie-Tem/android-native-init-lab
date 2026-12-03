@@ -283,3 +283,24 @@ S22+의 성공 후보는 QUP0/SE5(0x994000)에서 TLMM과 GPI DMA를 비활성�
 호스트 시험에서는 42초와 54.8초에 완료를 눌렀을 때 확인 기록이 생성됐고, 55초 경계·취소·관측 조기 종료에서는 생성되지 않았다. 43.5초 뒤 확인한 기록으로 실제 교환 코드를 소켓에서 실행해 질의 1회와 G3 응답을 확인했다. USB 연결 세대가 바뀐 입력에서는 전송이 0회였다. 새 패키지의 PID 1은 가상 보드 네 조건에서 이전과 같은 RSC·RPMhPD·SE0 상태를 반환했다. 가상 부트 인계는 여섯 보드와 두 거부 입력을 통과했다. 이전 실행의 물리 결과는 `POWER_NO_PROOF_ORIGINAL_RETURNED`로 보존한다. [재관측 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_se0_power_confirm_f1.py) · [완료 확인 처리](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-power-confirm/confirmation.py)
 
 재관측 실행기의 독립 검토는 PASS_GO로 마감됐다. 검토한 활성형의 SHA-256은 `a6ba631173056136cdc6916558e9d50859e87ce5d406d653bb97d295192d0e99`다. 10:54:06 KST에 직전 첫 원복과 동일한 Android 부팅·포트에서 Magisk 30.7, UID 0, SELinux Enforcing을 확인하고 새 입회표를 발급했다. 준비 시점에 후보 전송과 재부팅은 각각 0회다.
+
+## 10:57 KST RPMhPD 공급자 등록 실패 실측
+
+| 호스트 시각(KST) | 관측 |
+| --- | --- |
+| 10:56:17–10:57:00 | 원본 Android에서 요청한 Download 도착을 확인하고 새 G3 후보 boot를 1회 전송했다. |
+| 10:57:30–10:57:38 | 폰 쪽 재연결 안내와 포트가 빈 상태를 기록했다. 안내 후 7.62초에 완료 입력이 기록됐고, 같은 포트에 돌아온 새 USB 연결을 확인했다. |
+| 10:57:41 | 고정 질의 74바이트를 한 번 보내고 빌드·nonce·연결 세대가 일치하는 G3 응답 195바이트를 수신했다. |
+| 11:00:02–11:00:45 | 수동 Download 안내 후 11:00:25에 같은 포트에서 도착을 확인했고 원본 Magisk boot 단일 전송을 완료했다. |
+| 11:01:34–11:01:41 | 처음 확인한 원복 Android와 같은 부팅에서 Magisk 30.7, UID 0, SELinux Enforcing을 확인했다. 실행을 마감하고 잠금 해제를 확인했다. |
+
+| PID 1 관측 시작 후 | RSC 자식 생성 | RPMhPD 자식 장치 | RPMhPD 공급자 등록 | SE0 |
+| --- | --- | --- | --- | --- |
+| 5.001초 | 반환 0 | 등록 성공 | 반환 -95 | 기대 주소·길이로 등록, GENI 매칭, 전원 공급자 대기(-517) |
+| 5.068초 | 반환 0 | 등록 성공 | 반환 -95 | 동일 |
+
+각 시각은 PID 1이 런타임 파일시스템을 마운트한 뒤 시작한 시계 기준이다. 두 표본은 67밀리초 간격이며, 각 표본의 여섯 값은 순서대로 읽었다. RSC가 Command DB 준비 검사를 통과해 자식 생성까지 진행했고, RPMhPD 자식이 실제로 등록됐다. RPMhPD가 호출한 `of_genpd_add_provider_onecell()`은 -EOPNOTSUPP를 반환했고, SE0는 `device_links_check_suppliers()`에서 -EPROBE_DEFER를 반환했다.
+
+같은 설정의 호스트 대조에서는 CX의 OPP 표 등록 실패가 이 반환값을 만들었다. 전송 커널과 호스트 대조의 보드·설정·관련 OPP 및 전원 도메인 코드는 일치한다. 폰에서 회수한 G3 응답은 공급자 등록 함수의 반환값까지 담고, 함수 내부의 OPP 호출 반환값은 별도로 담지 않는다. OPP를 켰을 때 SE0가 GENI 콜백으로 진행하는 것은 현재 가상 대조에서 확인됐다.
+
+최종 판정은 `POWER_OBSERVED_ORIGINAL_RETURNED`다. 두 표본의 근거는 후보의 USB 응답이며 원복 후 예약 로그는 `no_record`였다. 후보와 원본 boot 전송은 각각 1회, 후보의 MAX77705 명령·PMIC Download 요청·UFS NOP는 각각 0회다. 비공개 원시 기록은 `workspace/private/runs/s20plus-g986n-se0-power-confirm-f1/`의 `run-1796262845186696738`과 대응 티켓에 있다.
