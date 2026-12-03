@@ -1082,8 +1082,10 @@ permission to perform host-only work.
    report is fixed, whatever the stage reached; the module stays resident
    until the return.
 
-   For the [base-v1 child](S22PLUS_MAINLINE_BASE_V1.md) and its
-   [SMP successor](S22PLUS_MAINLINE_SMP_V1.md) only, the overlay is
+   For the [base-v1 child](S22PLUS_MAINLINE_BASE_V1.md), its
+   [SMP successor](S22PLUS_MAINLINE_SMP_V1.md) and the later read-only
+   server-goal children admitted under the
+   [cross-topic goal](#s22-cross-topic-attended-mainline-goal) only, the overlay is
    built for the exact station DTB `2c9f4152421d…`. It reuses that DT's
    existing PMIC `b` S12B and L6B nodes: the PHY's `vdda-pll-supply` is the
    station L6B, and the late bank's L6/L9/L10 parent is the station S12B. The
@@ -1109,20 +1111,23 @@ permission to perform host-only work.
    attributes are not gated. The report carries the gate's counters and its
    map of refused opcodes and queries.
 
-   In the base-v1 child and its SMP successor, the module also exposes one
+   In the base-v1 child, its SMP successor and those later children, the
+   module also exposes one
    read-only parameter,
    `handoff_final_gate`. It carries the unchanged 25-word snapshot and a
    separate count of admitted write-class SCSI commands, which is zero by
    construction in the read-only build. The parameter has no early-refusal
-   or device-number precondition. The RAM observer reads it once, after both
-   SSH attempts resolve and before the return request, and signs either the
+   or device-number precondition. The RAM observer reads it once, after the
+   child's enumerated SSH attempts resolve and before the return request, and signs either the
    words or the read errno on the original control stream, together with each
    SSH listener child's raw wait status, decoded strictly (exit: only bits
    8–15; signal: 1–64, core flag only with a signal). A verified attempt counts
-   as cleanly closed only when its child exited with code 0 or 255. Listeners
-   of unverified slots are ended (SIGTERM, then SIGKILL after a fixed bound)
-   once the finish is validated, and their well-formed statuses are reported,
-   including a listener that failed after fork. The counters cover
+   as cleanly closed only when its child exited with code 0 or 255. Base v1
+   and SMP end unverified listeners after finish validation. A later child
+   admitted under the cross-topic goal ends them within its bounded slot
+   after the host attempt expires or completes, before the next slot. Both
+   paths use SIGTERM, then SIGKILL after a fixed bound, and report the
+   well-formed wait status, including a listener that failed after fork. The counters cover
    SCSI and device-management submissions at the gate. Task-management
    requests and UIC DME commands are outside them. The interval after the
    sample is covered by the deny-by-default allowlist and the shutdown path
@@ -2759,6 +2764,48 @@ the 1,800-second reservation, the guest deadlines (fork before BOOTTIME
 570 s) and the single reset owner. Its exact finite attended operation
 requires verified original A, original-owner rollback, fresh rooted health
 and no replay. The base-v1 grant supplies no SMP slot.
+A later child of this goal is admitted only when the target contract adopts
+its exact policy after an independent review, and only after the preceding
+topic's validated healthy closure. For children enrolled under this
+paragraph, common adoption is by this goal delegation, and the target
+adoption names the exact child policy. Such a child keeps the SMP child's
+exact Image, command line, station DTB and overlay, module files, order and
+RAM-side loading, both authenticated `0xff` CPU witnesses before the UFS
+permit, read-only media and `handoff_final_gate` sample, and the single
+reset owner. It keeps the single read-only, `noload` installed-root mount
+and the existing protected binds. Writable service state uses only the
+existing 256 KiB `/run` tmpfs, with no disk-backed spill or fallback; byte
+or inode exhaustion stops service work under the original return rules.
+Within that envelope it may change only the following. After the RAM
+observer verifies the installed PID 1 root/executable join, one sealed
+supervisor started by installed PID 1 may manage only the station, DHCP and
+fixed SSH workers; the child pins its required executable and configuration
+changes. The supervisor and its descendants drop `CAP_SYS_ADMIN`,
+`CAP_SYS_BOOT`, `CAP_SYS_MODULE`, `CAP_SYS_RAWIO`, `CAP_SYS_PTRACE` and
+`CAP_MKNOD` before service work and cannot signal, trace or control the
+observer or the reset owner. Per boot it may perform at most two
+associations to the same approved WLAN, one `wlan0` down/up pair, one
+conditional `REASSOCIATE` within that reconnect, two validated lease
+generations and three one-shot SSH slots, in the order baseline LAN, USB
+NCM during the proved outage, then LAN after the second lease; a child may
+select a subset. USB NCM configuration, peer and key checks and the fixed
+unprivileged SSH command remain unchanged. Its exchange may add
+child-versioned signed phase records on the original stream, host receipt
+verification for each fixed slot, bounded per-slot teardown with raw wait
+status, one authenticated finish, one final gate sample after cleanup and a
+return digest binding that exchange; legacy decoder meanings and host time
+caps are preserved, and only the corresponding host observer changes are
+permitted. Such a child admits no module load or unload from installed
+userspace, no rail, regulator, PCIe or firmware-path change, no writable
+`native_data`, sysfs or configfs mount, no gadget reconfiguration and no
+second reset path. Each later child requires a separately returned,
+single-operation attended parent grant naming that child, after its
+required predecessor result and validated healthy closure. It reserves
+1,800 seconds and retains verified physical Download before launch, the
+sole reset owner, fork before BOOTTIME 120 s, commit before 540 s, fallback
+at 555 s, no reset syscall at or after 570 s, original-owner return to
+verified A, fresh rooted health and no replay; a child may only tighten
+these deadlines.
 Historical single-operation and series grants retain their original rules.
 
 ## Conditional Autonomous F1
