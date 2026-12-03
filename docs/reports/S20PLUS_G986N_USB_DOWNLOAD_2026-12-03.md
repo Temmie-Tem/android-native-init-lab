@@ -261,3 +261,17 @@ S22+의 성공 후보는 QUP0/SE5(0x994000)에서 TLMM과 GPI DMA를 비활성�
 실기 후보는 boot 전용 AP `a7dcac9d6a58f2d9592a62748478d99fe82ea8b98b987d0efbc3fcdacbe3962f`이다. 인계 시험은 여섯 보드에서 통과했고 잘못된 DT와 initrd를 각각 거부했다. 상세 원시 자료는 `workspace/private/analysis/s20plus-y2q-se0-power-observed-20261203/`에 있으며 원래 전송 Image 두 개의 대조는 `physical-preparation/production-controls.json`에 있다.
 
 실기 실행기의 독립 검토는 PASS_GO로 마감됐다. 검토 후 실제 활성형의 SHA-256은 `4c6d513458d941200ca6392a73e6965b3b08f0669f076760643ed42f1863cdd0`이다. 10:40 KST에 현재 S20+ 포트와 첫 원복 부팅의 연속성, Magisk 30.7, UID 0, SELinux Enforcing을 확인하고 15분짜리 입회표를 발급했다. 이 준비에서 후보 전송과 재부팅은 각각 0회다. 승인 후 실기는 기존과 같이 안내에 맞춘 폰 쪽 재연결 한 번과 수동 Download 원복을 사용한다.
+
+## 10:44 KST 전원 공급자 실기 관측
+
+| 호스트 시각(KST) | 관측 |
+| --- | --- |
+| 10:43:04–10:43:49 | 원본 Android에서 요청한 Download 도착을 확인하고 G3 후보 boot 전송을 한 번 완료했다. |
+| 10:44:20–10:44:48 | 폰 쪽 재연결 안내 창이 표시됐다. 두 USB 포트가 비어 있다는 기록이 남았다. 창은 28.11초 후 닫혔고 완료 확인 기록은 없었다. |
+| 10:46:49–10:46:52 | 관측기가 `not_seen`과 ACM 수신 0바이트를 저장했다. 수동 Download 복원 안내를 발행했다. |
+| 10:47:22–10:47:46 | 같은 포트에서 물리 Download 도착을 확인하고 원본 Magisk boot를 한 번 전송했다. |
+| 10:48:24–10:48:31 | 첫 복귀 Android에서 Magisk 30.7, UID 0, SELinux Enforcing을 확인했다. 최종 결과를 저장했고 실행 잠금이 해제됐다. |
+
+완료 확인 기록이 있어야 관측기가 재연결된 USB 장치를 선택한다. 이번에는 그 조건이 충족되지 않아 질의 기록도 생성되지 않았다. 사용자가 실제로 케이블을 조작했는지는 이 기록만으로 판별할 수 없다. G3 표본은 0개이며 RSC의 Command DB 확인, RPMhPD 등록 결과와 SE0의 재시도 상태는 이번 실기에서 측정되지 않았다. 앞선 실기의 SE0 공급자 대기(-517)와 가상 보드의 RPMhPD 등록 실패(-95)는 각각 원래 근거를 유지한다.
+
+최종 판정은 `POWER_NO_PROOF_ORIGINAL_RETURNED`다. 후보 및 원본 boot 전송은 각각 1회, G3 질의와 UFS NOP는 각각 0회다. 첫 원복 부팅의 예약 로그 판독 결과는 `no_record`였다. 비공개 원시 자료는 `workspace/private/runs/s20plus-g986n-se0-power-f1/`의 `run-1796262013285334528`과 대응 티켓에 있다.
