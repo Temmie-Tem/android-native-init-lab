@@ -219,3 +219,25 @@ S22+의 성공 후보는 QUP0/SE5(0x994000)에서 TLMM과 GPI DMA를 비활성�
 단일 boot AP는 `1d86e7a2851f6607c31421af48492668d5d51f37861b1e1b0c9403c8c04f9733`이다. 직전·신규 전송 Image의 가상 보드 시험 10건, 패키지의 PID 1과 실제 가상 USB 응답 9건, 부트 인계 정상 6건과 거부 2건을 확인했다. USB 시험의 핀 오류와 전원 도메인 지연은 명시적으로 주입한 입력이다. 공급자 단계의 -517과 콜백 단계의 -517도 별개로 회수했다. 부팅 5초부터 보관한 표본과 재연결 후 질의 시점의 표본을 받는다. PID 1은 I²C 장치를 열지 않으며 MAX77705 명령·UFS 접근도 하지 않는다. 비공개 자료는 `workspace/private/analysis/s20plus-y2q-se0-bind-observed-20261203/`에 있다. [실기 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_se0_bind_f1.py) · [결과 판독](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-bind/wire.py)
 
 최종 후보는 독립 검토와 활성 실행기 확인을 통과했다. 10:10 KST에 직전 원복과 동일한 SM-G986N/IYC2 부팅·포트 및 Magisk 30.7, UID 0, SELinux Enforcing을 확인해 새 15분 입회 실기표를 발급했다. 준비까지 후보 전송과 재부팅은 각각 0회다.
+
+## 10:14 KST SE0 장치 등록 및 전원 공급자 대기 실측
+
+| 호스트 시각(KST) | 관측 |
+| --- | --- |
+| 10:13:11 | 원본 Android에서 요청한 Download 도착을 확인했다. |
+| 10:13:43 | SE0 바인딩 후보의 boot 전송이 1회 완료됐다. |
+| 10:14:13–10:14:35 | 폰 쪽 케이블 재연결 안내, 빈 포트, 작업자 완료 및 새 USB 연결을 기록했다. 같은 후보에 요청 74바이트를 1회 보내고 빌드와 nonce가 일치하는 응답 142바이트를 받았다. |
+| 10:16:44 | 후보 관측을 마치고 수동 Download 복원 안내를 발행했다. |
+| 10:19:05–10:19:20 | 수동 Download 도착을 확인하고 원본 Magisk boot 전송을 1회 완료했다. |
+| 10:20:09–10:20:16 | 첫 복귀 Android에서 Magisk 30.7, UID 0, SELinux Enforcing을 확인했다. 실행이 마감됐고 공유 잠금 해제를 확인했다. |
+
+| 후보 부팅 후 | 플랫폼 장치 등록 | GENI 드라이버 매칭 | 가장 최근 바인딩 단계 |
+| --- | --- | --- | --- |
+| 5.049초 | 성공, 첫 메모리 자원 0x980000 / 0x4000 | 일치 | 공급자 검사, power_controller, -517 |
+| 16.245초 | 성공, 같은 자원 | 일치 | 공급자 검사, power_controller, -517 |
+
+두 표본 모두 SE0 장치의 등록 성공을 보존하고 있었다. 최신 바인딩 시도에서는 `device_links_check_suppliers()`가 `-EPROBE_DEFER`를 반환했다. 이 반환은 `pinctrl_bind_pins()`와 GENI 콜백 호출보다 앞선다. 두 시점 사이의 모든 재시도와 공급자 자체의 실패 단계는 측정하지 않았다.
+
+전송 후보의 인계 DT 여섯 개 모두에서 SE0의 직접 `power-domains` 참조는 `/soc@0/rsc@18200000/power-controller`의 도메인 0(`SM8250_CX`)이다. 노드는 활성이고 `qcom,sm8250-rpmhpd`와 일치하며 전송 커널 설정에는 RPMh와 RPMhPD가 내장돼 있다. S22+의 성공한 SE5 DT에는 해당 I²C 노드의 직접 `power-domains` 속성이 없다. 실기 응답에 담긴 값은 공급자 분류까지다. S20+의 다음 구분점은 부모 RSC가 자식 장치를 생성했는지, 생성됐다면 `rpmhpd_probe()`가 전원 도메인 공급자 등록까지 도달했는지다. 두 보드의 참조 대조는 비공개 분석 폴더의 `physical-preparation/run-power-domain-cross-check.json`에 보관했다.
+
+최종 판정은 `BINDING_OBSERVED_ORIGINAL_RETURNED`이다. 후보와 원본 전송은 각각 1회로 소비됐다. 원복 후 예약 로그의 판정은 `no_record`이며, 위 두 표본은 후보 부팅 중 USB로 수신한 원시 응답에서 회수했다. 후보의 MAX77705 명령, PMIC Download 요청 및 UFS NOP는 각각 0회다. 비공개 원시 기록은 `workspace/private/runs/s20plus-g986n-se0-bind-f1/`의 `run-1796260222784052700`과 대응 티켓에 있다.
