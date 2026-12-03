@@ -114,3 +114,77 @@ The reviewed sources, four TAP result records and the prospective initramfs
 receipt are indexed in
 `workspace/private/outputs/s22plus-m2-protected-proc-review-20261203/manifest.json`
 (SHA-256 `da3357ee3ac571579318ff7d950837a85e0a166a126747beb55d40136b29a117`).
+
+## Separate WLAN and USB experiments
+
+These ARM64 QEMU boots use one modeled station interface and a separate
+modeled USB network interface. The host checks one SSH receipt per slot.
+The same-address and changed-address comparisons authenticated all three
+slots. Deliberately changing the pinned host key for just one slot
+produced the following independent results.
+
+| Experiment | First LAN SSH | USB SSH while WLAN is down | LAN SSH after reconnect |
+| --- | --- | --- | --- |
+| Wrong USB host key | Authenticated | Host key rejected | Authenticated |
+| Wrong host key after WLAN reconnect | Authenticated | Authenticated | Host key rejected |
+| Station carrier read unavailable at outage | Authenticated | Not opened | Not opened |
+| Cached address still present at outage | Authenticated | Not opened | Not opened |
+| Synthetic third association in final record | Authenticated | Authenticated | Authenticated |
+| Status unavailable after second connection event | Authenticated | Authenticated | Not opened |
+
+Both wrong-key cases and the missing carrier read yielded `NO_PROOF`.
+The retained address yielded `EXPECTED_NEGATIVE_DECONFIG_INCOMPLETE`.
+The synthetic third association yielded `NO_PROOF` despite all three
+authenticated SSH receipts. This last control tests the classifier using
+an injected count. It does not exercise a radio.
+
+The revised guest attaches its station monitor before enabling the
+configured network. The host requires association counts of one, one and
+two at the three successful phases. The final record carries the cleanup
+time and final observed association count. Unknown process waits and failed
+censuses can no longer establish clean completion. The guest and decoder
+distinguish unavailable observations from measured link or lease failure.
+
+The final handset-format initramfs produced during this cycle has SHA-256
+`54981787af0199d999ad3efa697dc02c79ecce1f23c4de92dba84ac20b06d412`.
+Its two ARM64 executables were cross-compiled. Its supervisor has SHA-256
+`f77ddc68b94941ca6acf3e812e0fcbb867cba5fc708879502b140be009805b26`.
+The final confirmation covered the corrected after-link-up observation
+handling. Thirty focused host tests passed.
+
+Two earlier VM expectations failed under the revised decoder. In the
+carrier-off comparison the wired supplicant still reported a second
+connection event. The guest could not verify the link and returned
+`NO_PROOF` at 79.370 s. In the worker-death comparison the station exited
+with code 70. Both survivor counts were zero, but the station never sent
+its supplicant and DHCP wait statuses. The three-count placeholder in
+that missing reply does not establish a third association. The run
+returned `NO_PROOF` and its original expected-negative comparison remains
+failed. Both VMs took the authenticated early return.
+
+A fresh wired-only control then held the station disconnected across the
+entire reconnect window. The first LAN and outage USB slots authenticated.
+At guest uptime 300.091 s the guest reported `REASSOCIATION_TIMEOUT`. The
+second LAN slot stayed closed. The authenticated final record produced
+`EXPECTED_NEGATIVE_REASSOCIATION_TIMEOUT`. This fixture compiled to a
+byte-identical handset supervisor.
+
+Across the five batches, 22 QEMU boots exercised 14 distinct cases and
+20 matched their declared expectations. The eight link-separation cases
+all matched. Offline verification re-read each saved signed phase, joined
+its SSH receipt, rebuilt the finish and decoded the signed final record.
+The per-run results and raw capture digests are in
+`workspace/private/outputs/s22plus-m2-link-separation-20261203/results.json`
+(SHA-256 `df7076ec6fab50892771822de52cb06180ef2402034e1304f3f029c401008024`).
+
+### Remaining physical limit
+
+The common contract caps actual associations at two. After the second
+association the current handset supplicant remains enabled during LAN SSH.
+A third association can complete before userspace receives the event.
+Counting events closes the proof gap on the host but cannot enforce that
+physical limit. The retained SMP observer loads the Broadcom module with
+empty parameters. The corresponding driver source exposes a firmware
+roaming setting, and the forced kernel command line supplies no roaming
+override. These source checks establish no per-boot association limit.
+The physical adapter remains unregistered.

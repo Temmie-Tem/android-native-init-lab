@@ -98,11 +98,14 @@ lease. Installed SysVinit starts a supervisor that waits for verified root
 admission before starting the services. The RAM observer loads the modules.
 
 Common contract revision 90 adopted the M2 service owner's private read-only
-procfs and the outer supervisor's confinement. Independent review of the
+procfs and the outer supervisor's confinement. The M2 host and guest now
+check outage observations, the SSH and cleanup deadlines, missing process
+waits and the final association count. Targeted host-key controls
+independently failed only USB SSH or only the second LAN SSH. The
 [draft M2 child](docs/operations/S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md)
-blocked handset enrollment on association counts, outage observations,
-deadlines, negative-result classification and teardown evidence. The goal
-reader verifies the consumed SMP closure and reports five completed topics.
+still lacks a way to prevent a third physical WLAN association while its
+supplicant remains enabled. The goal reader verifies the consumed SMP
+closure and reports five completed topics.
 In QEMU the installed service supervisor completed both the
 same-address and changed-address DHCP comparisons, with all three SSH slots
 verified in each boot. All 15 defined cases have a passing VM comparison

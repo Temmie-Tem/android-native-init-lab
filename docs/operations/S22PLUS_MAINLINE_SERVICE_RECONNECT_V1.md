@@ -66,6 +66,9 @@ health. An uncertain or consumed effect cannot be repeated.
 
 The [H0 report](../reports/S22PLUS_M2_SERVICE_RECONNECT_H0_2026-12-03.md)
 records the prospective initramfs and the independent review findings.
-The M2 adapter is unregistered. A qualified handset archive, corrected
-producer and decoder, reviewed host receipt collection and exact target
-adoption are outstanding.
+The M2 adapter is unregistered. The separate USB and WLAN host-key controls
+and the observation-error checks ran in QEMU. Review of the prospective
+handset path found that the station can autonomously complete a third
+association before its supervisor sees the event. Physical enrollment
+requires prevention of that association, a qualified exact handset archive,
+reviewed host receipt collection and target adoption.
