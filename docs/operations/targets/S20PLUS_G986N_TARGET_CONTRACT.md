@@ -5792,3 +5792,19 @@ public snapshot and inventory checks establishes a current comparison result.
 No read replay after intent, guard release, transfer, reboot, block write or
 historical transfer attribution. Host preparation has no device effects;
 activation requires independent PASS_GO over this exact scope and owner.
+
+## S20+ host-only disposition after current BOOT equality
+
+For route incident run `run-1796252050076040770` only, the independently
+reviewed `s20plus_g986n_route_incident_close.py` may retire its exact routine
+guard on explicit operator agreement after the staged current BOOT match.
+Bind the immutable old attempts, claims, quiescence, missing historical
+receipt, healthy returned Android and separately approved current digest.
+Keep both local and global consumption claims. Take the target-session lease
+and original ticket lock, exclude competing owners, publish the separate
+immutable non-replay disposition before releasing the matching guard, and
+record the release. A reporting cut may resume only that ordered close.
+No old journal or D0 verdict is rewritten. No observation, payload, live
+control or new experiment is authorized by closure. A prospective owner
+may use this exact disposition only if it explicitly adopts it and freshly
+rebinds the healthy BOOT-matched Android, original AP, port and recovery.
