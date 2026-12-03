@@ -153,3 +153,25 @@ S20+ IYC2용 단일 boot AP `a89ef3f1c2786a8cb5b40e43c3011da541a87c7c835168a7711
 보관된 실제 ARM64 명령 분기를 호스트에서 재실행했다. 후보는 Y2Q 조건에서 I²C·FIFO 활성 입력만 다음 검사로 갔고 I²C·FIFO 비활성, 미설정 프로토콜, 다른 프로토콜 입력은 모두 ENODEV였다. 순정은 FIFO 상태에 따라 위의 두 경로로 나뉘었다. 입력은 모형값이며 09:21 실행의 레지스터 측정값은 없다. 추출기, 디스어셈블리, 표 해석과 재현 결과는 비공개 분석 디렉터리 `workspace/private/analysis/s20plus-y2q-cable-return-tty-20261203/geni-static-audit/`에 보관했다.
 
 다음 측정은 드라이버가 이미 읽는 값을 재사용할 수 있다. 먼저 상위 QUP가 자식 장치를 생성했는지, 해당 I²C probe가 시작됐는지와 마지막 단계·반환값을 기록한다. 이미 도달한 분기에서만 프로토콜과 FIFO 판정을 기록한다. 어댑터 등록까지 성공했다면 PID 1에서 of_node 경로 해석·비교와 장치 열기의 결과를 구분한다. 이렇게 하면 재연결 후 이미 검증한 응답 한 번으로 커널 초기화 실패와 사용자 공간 식별 실패를 가를 수 있다. [현재 PID 1의 어댑터 탐색](../../workspace/public/src/mainline/s20plus_y2q_h0/cable-compare/observe.h)
+
+## QUP0와 SE0의 등록 단계 관측
+
+S22+의 앞선 실기는 케이블이 연결된 채 MAX77705의 OPEN을 읽고 USB_AP 전환 후 같은 부팅에서 configured 및 0x09를 확인했다. S20+는 재연결 뒤 PID 1 응답을 받았지만 스위치까지 접근하지 못했다. IYC2 순정과 후보의 GENI 등록 순서도 다르다. 따라서 S20+의 다음 실기는 스위치를 조작하기 전에 **상위 QUP0가 SE0 자식을 만들었는지, SE0가 어디서 어떤 결과로 끝났는지**를 확인한다. [S22+ 실기 대조](S22PLUS_MAINLINE_MAX77705_ROUTE_RUN_2026-11-26.md)
+
+후보는 앞선 실기와 동일한 DT와 커널 설정을 사용한다. QUP0·SE0 드라이버가 진행한 단계와 반환값을 각각 RAM 한 단어에 남긴다. 프로토콜과 FIFO는 기존 드라이버의 판독을 이용한다. 첫 FIFO 검사와 원래의 두 번째 판독 사이에 사용 가능 상태가 바뀌면 SE0에서 GPI 설정 전에 중단하고 이를 별도 단계로 남긴다. 각 단어는 가장 최근의 커널 probe 시도를 나타낸다. 지연된 probe가 새로 시도되면 다음 관측에서 값이 달라질 수 있다.
+
+PID 1은 게스트 시각 5초부터 첫 표본을 저장하고, 같은 후보의 새 USB 세대에서 인증된 질의가 오면 두 번째 표본을 보낸다. 두 표본 모두 어댑터 등록 성공이 기록된 경우에만 OF 경로와 문자 장치 신원을 검사하고 읽기 전용으로 열었다 닫는다. I²C 요청, MAX77705 명령, 후보의 Download 명령, UFS NOP는 모두 0회다. USB 모형의 경로와 FIFO 상태는 시험 입력이며 실기의 레지스터 값은 실기 응답으로 확인한다. [커널 관측기](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-observe/probe.h) · [PID 1 표본](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-observe/snapshot.h)
+
+| 실기 응답 | 다음 판단 |
+| --- | --- |
+| QUP0 또는 SE0가 not_entered | 두 단어의 시점과 QUP0의 자식 생성 결과를 비교한다. 두 단어는 순서대로 읽으며 하나의 원자적 스냅샷은 아니다. |
+| 자원 단계의 음수 반환 | 클록·핀·IRQ·인터커넥트 등 기록된 단계에 한해 반환값과 공급자를 좁힌다. 단계 안에서 공동으로 처리하는 자원은 구분되지 않을 수 있다. |
+| protocol_rejected / fifo_disabled / fifo_changed | 이미 읽힌 프로토콜과 어느 FIFO 검사에서 멈췄는지 판정한다. |
+| register_adapter | 커널의 반환값과 PID 1의 경로 확인·장치 열기 결과를 대조한다. |
+| unavailable 또는 USB 응답 누락 | 읽지 못한 단어나 구간은 미확인으로 남기고 원복한다. |
+
+호스트는 후보 전송 완료 후 30초가 지난 시점에 원래 커넥터를 확인한다. 화면 안내가 뜨면 폰 쪽 케이블만 3초간 분리했다가 다시 연결하고 완료를 누른다. 확인된 새 USB 세대에서 질의는 최대 한 번이다. 이후 수동 Download 진입, 원본 Magisk boot 한 번 복원, Android 루트 확인 순서로 마감한다.
+
+최종 boot AP는 `27a4a5c57a63b0c20f8a2de8e05a1a66f29de0eb2ca702c38efc9ea323eb8107`이다. 전송용 Image의 ARM64 probe 명령어를 모형 자원·레지스터로 실행해 11개 결과를 확인했다. 패키지에서 꺼낸 PID 1으로 가상 USB 7개 경우를 실행했고 보드 인계 6개와 거부 입력 2개가 통과했다. 첫 표본이 늦어지는 경우를 포함해 120초 경계에서 파일 열기·읽기 시작을 중단하는 동작도 ARM64로 확인했다. 세대가 달라진 호스트 소켓 시험에서는 요청 전송이 0회였다. 원시 결과와 실행 당시 입력은 비공개 `workspace/private/analysis/s20plus-y2q-se0-timed-20261203/`에 있다.
+
+실행기와 범위는 독립 검토에서 PASS_GO를 받았다. 09:51 KST에 S20+ SM-G986N/IYC2의 직전 원복 부팅과 포트, Magisk 30.7, UID 0, SELinux Enforcing을 다시 확인해 15분짜리 입회 실기표를 발급했다. 준비 시점에 후보 전송·기기 재부팅은 각각 0회였다. [실기 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_se0_observe_f1.py)

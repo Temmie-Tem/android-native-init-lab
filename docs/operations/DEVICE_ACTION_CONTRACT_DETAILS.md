@@ -325,6 +325,27 @@ permission to perform host-only work.
    attended physical Download path may return the exact original once.
    Every transfer and the query remain one-shot, including on uncertainty.
 
+   The S20+ SE0 probe observation on SM-G986N/y2q/G986NKSS8IYC2 admits
+   candidate boot AP 27a4a5c57a63b0c20f8a2de8e05a1a66f29de0eb2ca702c38efc9ea323eb8107
+   and original Magisk AP 1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2.
+   Retain the cable comparison's qualified board and FIFO-only driver
+   path. Record two boot-local RAM words from the original QUP0/SE0 probe
+   calls, including their original return status and already-read protocol
+   or FIFO decision. If the existing second FIFO read changes to disabled,
+   stop SE0 before GPI selection with the separate fifo_changed stage and
+   ENODEV. No additional MMIO or bus transfer for the observation.
+   PID 1 samples the two read-only module parameters twice within 120 seconds.
+   Only after a recorded successful adapter registration may each sample
+   validate the exact OF link and open the exact character device read-only
+   for fd identity, then close it without an ioctl or data transfer.
+   No switch command, PMIC reset, UFS, media or persistent diagnostic write.
+   Require the previous cable trial's completed original transfer and healthy
+   returned boot, fresh same-boot and port binding, demonstrated physical
+   Download, a separate 900-second attended grant and an independent review.
+   Retain the cable owner's one cued phone-end replug, confirmed new-generation
+   USB2 query, bounded stage scans and one original-only physical recovery.
+   An uncertain transfer or query remains consumed.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;

@@ -5835,3 +5835,33 @@ return, with final rooted health. No candidate-commanded Download or NOP.
 Only the prospective transport may recognize P0's exact ENOENT after the
 Odin process finishes under the retained output and quiescence checks.
 No other exception, earlier check or historical receipt changes.
+
+## S20+ attended SE0 probe observation
+
+Use only the exact S20+ candidate and original under the incorporated SE0
+paragraph. Independently qualify and activate the exact diagnostic owner.
+Bind the completed candidate, one completed original transfer, terminal
+partial comparison and healthy rooted Android of run-1796257000718255183.
+Freshly match that returned boot, target and port and revalidate the original
+and its physical Download recovery. Prepare one new 900-second attended
+ticket. The earlier candidate, transfer, recovery and grants stay consumed.
+
+The kernel records the most recent QUP0 and SE0 probe stages in two RAM
+words. A retry by the original kernel probe machinery begins a new observation
+in that word. A changed FIFO decision at the existing second read stops
+before GPI setup and returns ENODEV with its own phase. All other probe
+returns are preserved. The observer neither initiates nor delays retries. The read-only
+parameters expose only phase, protocol where available and return status.
+Capture one early sample from 5 seconds of guest time, then one at the
+confirmed query. A sample may classify the validated adapter path, node or
+read-only open only after a successful recorded adapter registration. Never
+send I2C data. Unavailable words and asynchronous samples have explicit
+limited meanings. A failure code is a diagnostic outcome.
+
+Use the reviewed cable owner’s completed-transfer window, original connector,
+30-to-under-35-second visible replug cue, vacancy receipt, confirmation and
+new-generation tty handoff. Accept one bound 74-byte request and one G1
+response under the 70-second ready, 12-second reply and 180-second outer
+limits. Preserve partial evidence and carry out the attended physical
+Download, single original-only return, final rooted health and first-return
+stage scan. No additional USB control or storage access is admitted.
