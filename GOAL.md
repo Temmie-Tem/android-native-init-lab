@@ -95,14 +95,16 @@ Resident design milestone 2 is in host implementation. The design review
 narrowed the experiment to three SSH sessions in one boot: baseline LAN,
 USB during one verified WLAN outage, then LAN after a second validated DHCP
 lease. Installed SysVinit starts a supervisor that waits for verified root
-admission before starting the services. The RAM observer loads the modules. The host VM acceptance cases include
-both same-address and changed-address lease renewal.
+admission before starting the services. The RAM observer loads the modules.
 
-The proposed common delegation was independently reviewed against revision
-87. It limits later read-only children to the existing SMP kernel, storage and
-recovery envelope. Adoption is pending. The exact M2 child, target and runner
-still need review before enrollment. Its service-reconnect VM suite is
-separate from the 13 completed resident-boot cases; qualification is pending.
+Common contract revision 88 adopted the bounded read-only delegation.
+The exact M2 child, target adoption and runner still need review before
+enrollment. In QEMU the installed service supervisor completed both the
+same-address and changed-address DHCP comparisons, with all three SSH slots
+verified in each boot. All 15 defined cases have a passing VM comparison
+across TAP and Slirp. With finish withheld, the timer reset once at guest
+uptime 555.101 s. Handset WLAN reconnection remains open.
+[M2 VM results and proof limits](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_H0_2026-12-03.md)
 
 ## Operator roadmap
 
