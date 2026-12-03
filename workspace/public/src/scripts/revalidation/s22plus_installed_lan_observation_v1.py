@@ -52,11 +52,12 @@ def bound_tcp(facts,plan,deadline):
         raise
 
 
-def ssh_over_socket(tcp,challenge,argv,folder,deadline,guard):
+def ssh_over_socket(tcp,challenge,argv,folder,deadline,guard, *, bounded_proxy=False):
     errors=[]
     with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as server:
         server.bind('\0g0q-lan-'+challenge)
-        server.settimeout(5);server.listen(1)
+        server.listen(1)
+        server.settimeout(min(5, max(0, (deadline - clock()) / 1e9)) if bounded_proxy else 5)
         def send_once():
             try:
                 client,_=server.accept()
@@ -73,11 +74,16 @@ def ssh_over_socket(tcp,challenge,argv,folder,deadline,guard):
                                        boottime_deadline_ns=deadline,before_spawn=guard,
                                        env={'PATH':'/usr/bin:/usr/sbin','LC_ALL':'C'},start_new_session=True)
         finally:
+            if bounded_proxy:
+                try:
+                    server.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
             worker.join()
         return handle,not errors
 
 
-def observe(folder, facts, manifest, deadline, guard, *, direct=lan.direct, link=None):
+def observe(folder, facts, manifest, deadline, guard, *, direct=lan.direct, link=None, bounded_proxy=False):
     plan=manifest['lan_plan']
     if not facts['listening']:return
     def before():
@@ -105,7 +111,8 @@ def observe(folder, facts, manifest, deadline, guard, *, direct=lan.direct, link
                 connected=publish(folder/'lan-socket.json',dict(intent=choice,error=0,observed=observed))
                 argv=lan.command(facts,plan)
                 ssh_intent=publish(folder/'lan-ssh-intent.json',dict(argv=argv,socket=connected,opened_ns=clock()))
-                handle,passed=ssh_over_socket(tcp,facts['challenge'],argv,folder,deadline,before)
+                handle,passed=ssh_over_socket(tcp,facts['challenge'],argv,folder,deadline,before,
+                                              bounded_proxy=bounded_proxy)
                 ssh=dict(intent=ssh_intent,capture=pin(handle.receipt_path),passed=passed)
     publish(folder/'lan-done.json',dict(intent=intent,route=route_pin,socket=connected,ssh=ssh,finished_ns=clock()))
 

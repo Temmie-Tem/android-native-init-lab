@@ -232,7 +232,7 @@ def link_fact(adapter,request,result):
     except (ImportError,SyntaxError,ValueError,OSError,KeyError,TypeError,RawCaptureError) as error:
         result['ufs_witness_error']=dict(type=type(error).__name__,message=str(error)[:256])
         return result
-    if profile.smp_v1(request['N']):
+    if profile.smp_witness(request['N']):
         # CPU, frequency and thermal outcomes stay separate from the installed-root result.
         try:
             from s22plus_mainline_ufs_access_v1 import rederive_smp, rederive_smp_close
@@ -252,7 +252,14 @@ def link_fact(adapter,request,result):
             result.update(status='PASS_MAINLINE_INSTALLED_PID1' if installed else 'NO_PROOF',
                           installed_pid1=installed,ufs_link_completed=link['result']['storage']=='UFS_LINK_COMPLETED',
                           ufs_evidence=link)
-            if profile.integrated_network(request['N']):
+            if profile.m2_v1(request['N']):
+                proof=link['result']['m2']
+                if (proof['verdict'] == 'SAFETY_FAILURE_ADMITTED_WRITES' or
+                        result.get('automatic_download_return_proved') and result.get('original_a_return_proved')):
+                    result.update(status=proof['verdict'])
+                else:
+                    result.update(status='NO_PROOF')
+            elif profile.integrated_network(request['N']):
                 facts=link['result']
                 result.update(installed_wifi_gateway=facts['wifi_ok'],installed_lan_ssh=facts['lan_ssh'],
                               status='PASS_INSTALLED_LAN_SSH' if facts['lan_ssh'] else

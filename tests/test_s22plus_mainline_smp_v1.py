@@ -425,7 +425,7 @@ class TestSmpAdapter(unittest.TestCase):
     def test_topic_profile_and_reviewed_enrollment(self):
         image = {'schema': profile.SMP_SCHEMA}
         self.assertEqual(profile.goal_topic(image), profile.SMP_TOPIC)
-        self.assertEqual(goal.TOPICS[-2:], (profile.BASE_V1_TOPIC, profile.SMP_TOPIC))
+        self.assertEqual(goal.TOPICS[goal.TOPICS.index(profile.BASE_V1_TOPIC):goal.TOPICS.index(profile.SMP_TOPIC)+1], (profile.BASE_V1_TOPIC, profile.SMP_TOPIC))
         self.assertTrue(profile.pid1_exchange(image) and profile.base1_exchange(image) and not profile.base_v1(image))
         self.assertEqual(profile.goal_review(profile.SMP_TOPIC), profile.SMP_REVIEW)
         self.assertTrue((ROOT/profile.SMP_REVIEW).is_file())

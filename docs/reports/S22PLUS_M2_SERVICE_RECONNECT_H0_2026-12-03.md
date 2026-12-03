@@ -177,9 +177,9 @@ The per-run results and raw capture digests are in
 `workspace/private/outputs/s22plus-m2-link-separation-20261203/results.json`
 (SHA-256 `df7076ec6fab50892771822de52cb06180ef2402034e1304f3f029c401008024`).
 
-### Remaining physical limit
+### Physical limit before revision 94
 
-The common contract caps actual associations at two. After the second
+Revision 90 capped actual associations at two. After the second
 association the current handset supplicant remains enabled during LAN SSH.
 A third association can complete before userspace receives the event.
 Counting events closes the proof gap on the host but cannot enforce that
@@ -187,4 +187,69 @@ physical limit. The retained SMP observer loads the Broadcom module with
 empty parameters. The corresponding driver source exposes a firmware
 roaming setting, and the forced kernel command line supplies no roaming
 override. These source checks establish no per-boot association limit.
-The physical adapter remains unregistered.
+At revision 90 the physical adapter was unregistered.
+
+## Revision 94 active-stop experiment
+
+The operator adopted the M2-specific directed reconnect budget in
+`6d7cc58ee4`. The prospective handset supervisor starts monitoring before
+enabling the sealed station profile. A stop remains visible to listeners
+and the RAM observer, which checks it while publishing a signed slot offer.
+The final record retains the reason for stopping and gives admitted media
+writes precedence over an inconclusive network result.
+
+| ARM64 TAP control | First LAN | USB during outage | Second LAN | Result |
+| --- | --- | --- | --- | --- |
+| Same or changed second DHCP address | Verified | Verified | Verified | Functional pass |
+| Additional connection before second LAN | Verified | Verified | Unopened | `NO_PROOF` |
+| Monitor loss before USB | Verified | Unopened | Unopened | `NO_PROOF` |
+| Monitor loss after the owner's last checkpoint, before publication | Verified | Verified | Unopened | `NO_PROOF` |
+| Verified reconnect delayed to 300.017 s | Verified | Verified | Unopened | `PHASE_LATE`, `NO_PROOF` |
+| First host attempt expired before dispatch | Unverified | Verified | Verified | `NO_PROOF` |
+
+The additional connection control caused the wired test supplicant to emit
+a real third monitor event. An earlier race fixture stopped before the
+owner checkpoint returned. It preserved both SSH receipts but failed the
+expected-errno comparison. A subsequent fixture waited for the owner's
+checkpoint, induced the loss, then requested publication. The observer
+withheld the offer. All six controls in the final guest comparison met
+their expectations. The signed time decoder accepted 299,999 ms and
+rejected 300,000 and 300,001 ms.
+
+The host checked each phase challenge, direct interface, peer, host key,
+client identity, installed root and bounded response using the raw SSH
+captures. The 12-second active window admits at most three more seconds
+for unsuccessful-attempt bookkeeping, within the original owner deadline.
+The finish intent is durable before its one transmission. An injected
+uncertain send followed by a second call produced one attempted send.
+The recomputed return nonce verified the QEMU acknowledgement on the same
+stream. It establishes no physical Android restoration.
+
+The exact inactive handset AP is
+`e84fff7b4fb96fdc8fecd25a411b21469e3be279a00be196fb7ca44677c529c1`.
+Both AP builds matched. The loader passed 20 host checks and the three
+emulated entry-level cases. The isolated Odin parser accepted the AP with
+no device. Archive comparison against the qualified SMP boot checked all
+90 initramfs entries, including the installed configuration, supervisor,
+SSH keys and retained kernel modules. Terminal backend v99 independently
+revalidated the earlier source drift. Its ordinary worker was connected.
+No M2 handset grant or operation was issued.
+
+## Handset trial preparation
+
+The independent review covered 224 source and policy entries. Its accepted
+source set has SHA-256
+`f50133bff5ec7a21363ba142ca9ea23dd8138b885173449542fbb16bf188a0cb`.
+The goal controller now selects the enrolled M2 adapter after the healthy
+SMP return. The connected terminal worker loaded backend v100. The
+M2 parent permits one attended operation, including original-A return
+and fresh Android health verification. The proposed child task has SHA-256
+`653dc95ca5db0f193aadde36f1fb8ca1f1edcde2621eff3e961a1455b28d25cf`.
+
+Across fixture revisions, 45 of 46 VM comparisons matched their
+expectations. The earlier checkpoint timing mismatch is described above.
+With the finish message withheld, the final guest triggered its fallback
+once at uptime 555.101 s. The aggregate comparison record is
+`workspace/private/outputs/s22plus-m2-active-stop-20261203/results.json`,
+SHA-256 `41f3e1c75c165c9ffc16070779b3c1b9a8c6f35ec49ef104d5a93daeecf05c34`.
+Physical WLAN reconnection and the three handset SSH observations remain open.

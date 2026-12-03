@@ -1,0 +1,25 @@
+#!/run/net/busybox sh
+# M2 udhcpc hook. One generation per client process; every report carries the generation and
+# its nonce so the station worker can refuse a stale callback. deconfig removes the address
+# (and with it the connected route).
+set -eu
+b=/run/net/busybox
+[ "${interface-}" = wlan0 ] || exit 1
+case "${G0Q_GEN-}" in 1|2) ;; *) exit 1 ;; esac
+case "${G0Q_NONCE-}${G0Q_REPORT_NONCE-}" in *[!0-9a-f]*) exit 1 ;; esac
+[ "${#G0Q_NONCE}" = 32 ] && [ "${#G0Q_REPORT_NONCE}" = 32 ] || exit 1
+report() { printf 'G0QLEASE %s %s %s\n' "$G0Q_GEN" "$G0Q_REPORT_NONCE" "$*"; }
+case "$1" in
+    deconfig)
+        "$b" ip -4 addr flush dev wlan0
+        report deconfig
+        exit 0 ;;
+    bound|renew) ;;
+    *) report "$1"; exit 0 ;;
+esac
+case "${ip-}:${subnet-}:${router-}" in *[!0-9.\ :]*) report reject syntax; exit 1 ;; esac
+set -- "$1" ${router-}
+[ "$#" = 2 ] || { report reject routers "$#"; exit 1; }
+if ! /run/net/check_lease "$ip" "$subnet" "$2"; then report reject check "$ip" "$subnet" "$2"; exit 1; fi
+"$b" ifconfig wlan0 "$ip" netmask "$subnet" up
+report "$1 $ip $subnet $2"

@@ -167,7 +167,11 @@ SMP_TOPIC = 'kernel-smp-v1'
 SMP_SCHEMA = 's22plus-mainline-kernel-smp-v1'
 SMP_POLICY = 'docs/operations/S22PLUS_MAINLINE_SMP_V1.md'
 SMP_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_smp_v2_review.json'
-GOAL_TOPICS = ('installed-pid1', *NETWORK_TOPICS, BASE_V1_TOPIC, SMP_TOPIC)
+M2_TOPIC = 'installed-service-reconnect-v1'
+M2_SCHEMA = 's22plus-mainline-installed-service-reconnect-v1'
+M2_POLICY = 'docs/operations/S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md'
+M2_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_m2_v1_review.json'
+GOAL_TOPICS = ('installed-pid1', *NETWORK_TOPICS, BASE_V1_TOPIC, SMP_TOPIC, M2_TOPIC)
 
 
 def integrated_network(image):
@@ -182,6 +186,14 @@ def smp_v1(image):
     return image.get('schema') == SMP_SCHEMA
 
 
+def m2_v1(image):
+    return image.get('schema') == M2_SCHEMA
+
+
+def smp_witness(image):
+    return smp_v1(image) or m2_v1(image)
+
+
 def base1_exchange(image):
     """Base v1 and its SMP successor share the installed-root/SSH/final-gate exchange."""
     return base_v1(image) or smp_v1(image)
@@ -192,10 +204,12 @@ def goal_topic(image):
         return 'installed-wifi'
     if base_v1(image):
         return BASE_V1_TOPIC
+    if m2_v1(image):
+        return M2_TOPIC
     if smp_v1(image):
         return SMP_TOPIC
     for topic in GOAL_TOPICS:
-        if topic not in (BASE_V1_TOPIC, SMP_TOPIC) and image.get('schema') == f's22plus-mainline-goal-{topic}-v1':
+        if topic not in (BASE_V1_TOPIC, SMP_TOPIC, M2_TOPIC) and image.get('schema') == f's22plus-mainline-goal-{topic}-v1':
             return topic
     return None
 
@@ -205,6 +219,8 @@ def goal_review(topic):
         raise ValueError('unknown mainline goal topic')
     if topic == BASE_V1_TOPIC:
         return BASE_V1_REVIEW
+    if topic == M2_TOPIC:
+        return M2_REVIEW
     if topic == SMP_TOPIC:
         return SMP_REVIEW
     if topic in NETWORK_TOPICS:
@@ -219,7 +235,7 @@ def installed_pid1(image):
 
 
 def pid1_exchange(image):
-    return ro_pid1(image) or installed_pid1(image) or integrated_network(image) or base1_exchange(image)
+    return ro_pid1(image) or installed_pid1(image) or integrated_network(image) or base1_exchange(image) or m2_v1(image)
 
 
 def ro_pid1(image):

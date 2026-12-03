@@ -76,6 +76,7 @@ class GoalTests(unittest.TestCase):
                      ap={'fixture': 'N'}, member={'fixture': 'native boot'},
                      schema=profile.BASE_V1_SCHEMA if topic == profile.BASE_V1_TOPIC else
                      profile.SMP_SCHEMA if topic == profile.SMP_TOPIC else
+                     profile.M2_SCHEMA if topic == profile.M2_TOPIC else
                      f's22plus-mainline-goal-{topic}-v1' if topic else 'old')
         review = pin(self.root / profile.goal_review(topic)) if topic else None
         if topic == profile.SMP_TOPIC:
@@ -103,7 +104,7 @@ class GoalTests(unittest.TestCase):
 
     def parent(self, ordinal=1, attempts=5, approve=True):
         directory = self.outputs / f's22plus-server-goal-20261202-{ordinal}'
-        proposal = goal.prepare(self.root, directory, self.first, goal.TOPICS, attempts, 10000)
+        proposal = goal.prepare(self.root, directory, self.first, goal.TOPICS[:goal.TOPICS.index(profile.M2_TOPIC)], attempts, 10000)
         if approve:
             publish(directory / 'operator-approval.json', dict(goal=proposal['goal'],
                     actual_user_text=proposal['approval'], attended=True))
@@ -310,12 +311,12 @@ class GoalTests(unittest.TestCase):
         self.assertFalse(facts['replay_authorized'])
         self.assertFalse(facts['automatic_recovery_proved'])
         self.assertFalse(facts.get('automatic_recovery_trigger_proved', False))
-        self.assertEqual(goal.progress(self.root, closure), len(goal.TOPICS)-1)
+        self.assertEqual(goal.progress(self.root, closure), goal.TOPICS.index(profile.SMP_TOPIC))
         status = goal.research_status(self.root)
-        self.assertEqual(status['completed'], goal.TOPICS[:-1])
+        self.assertEqual(status['completed'], goal.TOPICS[:goal.TOPICS.index(profile.SMP_TOPIC)])
         self.assertEqual(status['next_topic'], profile.SMP_TOPIC)
         goal.prepare(self.root, self.outputs/'s22plus-server-goal-20261202-2', closure, [profile.SMP_TOPIC], 1, 10000)
-        goal.select(self.root, parent['goal'], len(goal.TOPICS), self.task(profile.SMP_TOPIC), closure)
+        goal.select(self.root, parent['goal'], goal.TOPICS.index(profile.SMP_TOPIC)+1, self.task(profile.SMP_TOPIC), closure)
         persisted = read(verify(read(verify(closure))['current_android_terminal']))
         self.assertNotIn('recovery_attribution', persisted['mainline'])
         self.assertEqual(goal.smp_v1.classify(self.root, operation, persisted), 'expected-negative')
@@ -393,7 +394,7 @@ class GoalTests(unittest.TestCase):
             goal.prepare(self.root, self.outputs/'s22plus-server-goal-20261202-2', closure,
                          [profile.SMP_TOPIC], 1, 10000)
         with self.assertRaisesRegex(SessionError, 'previous journal is unresolved'):
-            goal.select(self.root, parent['goal'], len(goal.TOPICS), self.task(profile.SMP_TOPIC), closure)
+            goal.select(self.root, parent['goal'], goal.TOPICS.index(profile.SMP_TOPIC)+1, self.task(profile.SMP_TOPIC), closure)
 
     def test_smp_stop_after_permit_remains_unresolved(self):
         self.assert_stopped_child_refused(permit=True)
@@ -483,20 +484,27 @@ class GoalTests(unittest.TestCase):
     def test_legacy_stop_remains_unresolved_even_with_smp_stop_type(self):
         self.assert_stopped_child_refused(topic=None)
 
-    def test_one_returned_statement_across_negative_and_all_topics(self):
-        parent = self.parent(attempts=len(goal.TOPICS) + 1)
+    def test_legacy_series_cannot_spend_a_slot_on_m2(self):
+        earlier = goal.TOPICS[:goal.TOPICS.index(profile.M2_TOPIC)]
+        parent = self.parent(attempts=len(earlier) + 2)
         previous = self.first
-        for i, (topic, status) in enumerate(zip((goal.TOPICS[0], *goal.TOPICS),
-                                                ('expected-negative', 'proved', 'proved', 'proved', 'proved',
-                                                 'proved'))):
+        for i, (topic, status) in enumerate(zip((earlier[0], *earlier),
+                                                ('expected-negative', *('proved' for _ in earlier)))):
             self.assertEqual(goal.research_status(self.root)['next_topic'], topic)
             task, grant = self.open_child(parent, i, previous, topic)
             self.assertEqual(read(verify(grant))['returned_approval'], parent['approval'])
             previous = self.close(task, grant, status)
         self.assertEqual(goal.tip(self.root), previous)
-        self.assertIsNone(goal.research_status(self.root)['next_topic'])
+        self.assertEqual(goal.research_status(self.root)['next_topic'], profile.M2_TOPIC)
         with self.assertRaises(SessionError):
-            goal.select(self.root, parent['goal'], 6, self.task(goal.TOPICS[0]), previous)
+            goal.select(self.root, parent['goal'], len(earlier)+1, self.task(profile.M2_TOPIC), previous)
+        for topics, attempts in (([profile.SMP_TOPIC,profile.M2_TOPIC],1), ([profile.M2_TOPIC],2)):
+            with self.assertRaises(SessionError):
+                goal.m2_parent_scope(topics,attempts)
+        exact = goal.prepare(self.root, self.outputs/'s22plus-server-goal-20261202-2', previous,
+                             [profile.M2_TOPIC],1,10000)
+        with self.assertRaises((OSError,SessionError)):
+            goal.authorized(self.root,exact['goal'])
 
     def test_unresolved_reservation_and_stale_parent_cannot_branch(self):
         first = self.parent()
@@ -624,7 +632,7 @@ class BaseV1ProgressionTests(unittest.TestCase):
         self.assertEqual(goal.next_topic(based), profile.SMP_TOPIC)
         # A partial or changed CPU mask is a recorded negative: the SMP topic stays open.
         self.assertEqual(goal.advance(based, profile.SMP_TOPIC, 'expected-negative'), based)
-        self.assertIsNone(goal.next_topic(goal.advance(based, profile.SMP_TOPIC, 'proved')))
+        self.assertEqual(goal.next_topic(goal.advance(based, profile.SMP_TOPIC, 'proved')), profile.M2_TOPIC)
         with self.assertRaises(SessionError):
             goal.advance(completed, profile.BASE_V1_TOPIC, 'unresolved')
 

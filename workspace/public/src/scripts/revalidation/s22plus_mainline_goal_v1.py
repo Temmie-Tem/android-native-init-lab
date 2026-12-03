@@ -84,6 +84,12 @@ if (smp_adapter := reviewed_smp_v1(profile.ROOT)) is not None:
     ADAPTERS[SMP_TOPIC] = smp_adapter
 
 # Completed predecessors keep their decoder after shared sources move on, as
+# Only load the physical M2 module when its independently published review exists.
+if (profile.ROOT/profile.M2_REVIEW).is_file():
+    import s22plus_mainline_m2_v1 as m2_owner
+    if (m2_adapter := reviewed(profile.ROOT, profile.M2_REVIEW, m2_owner)) is not None:
+        ADAPTERS[profile.M2_TOPIC] = m2_adapter
+
 # installed-pid1 and the network child do. This only rederives a closed
 # owner's verdict from its sealed captures. It never admits a new operation:
 # prepare/select/guard and task creation still require ADAPTERS.
@@ -317,6 +323,12 @@ def location(root, path):
     return path
 
 
+def m2_parent_scope(topics, attempts):
+    if profile.M2_TOPIC in topics:
+        require(tuple(topics) == (profile.M2_TOPIC,) and type(attempts) is int and attempts == 1,
+                'M2 requires a separately returned one-operation parent')
+
+
 def prepare(root, directory, previous, topics, attempts, seconds):
     root = Path(root).resolve(strict=True)
     directory = location(root,directory)
@@ -328,6 +340,7 @@ def prepare(root, directory, previous, topics, attempts, seconds):
         require(all(t in topics for t in NETWORK_TOPICS), 'both stages belong to the single integrated child')
     require(type(attempts) is int and 0 < attempts and type(seconds) is int and SECONDS < seconds,
             'positive finite count and full recovery window required')
+    m2_parent_scope(topics,attempts)
     task, _, _ = checked_closure(root,previous)
     now = clock()
     parent = dict(schema=SCHEMA, topics=list(topics), boundary=boundary(root,topics), target=task['target'],
@@ -352,6 +365,7 @@ def authorized(root, receipt):
             and parent['seconds'] > SECONDS and parent['expires']==parent['created']+parent['seconds']*NS
             and host_boot()==parent['host_boot'] and parent['created'] <= clock() < parent['expires']
             and not (directory/'withdrawn.json').exists(),'goal exhausted, expired or withdrawn')
+    m2_parent_scope(ts,parent['attempts'])
     approval=read(directory/'operator-approval.json')
     statement=expected_approval(parent,receipt)
     require(approval==dict(goal=receipt,actual_user_text=statement,attended=True),'actual attended parent approval required')
@@ -463,6 +477,7 @@ def research_status(root, closed=None):
         'installed-lan-ssh': 'Bind authenticated LAN SSH and installed root to the same boot.',
         BASE_V1_TOPIC: 'Qualify shared rails, installed-root USB and LAN SSH, and the final UFS gate sample.',
         SMP_TOPIC: 'Qualify the uncapped Image, both CPU witnesses and the pre-permit fallback path.',
+        profile.M2_TOPIC: 'Verify installed service ownership, three signed SSH slots and original-owner recovery.',
         None: 'Assess resident runtime and recovery on the host for the next server milestone.',
     }
     return dict(completed=TOPICS[:done], next_topic=topic, physical_adapter_enrolled=topic in ADAPTERS,

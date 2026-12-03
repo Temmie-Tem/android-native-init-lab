@@ -101,6 +101,10 @@ def checked_file(root, receipt, *, maximum=4 * 1024 * 1024):
 # Include goal and evidence modules loaded by the backend. Each UFS child
 # also checks its own candidate and capability closure before launch.
 BACKEND_RUNTIME_IMPORTS = (
+    'device-action/bindings/s22plus_mainline_m2_v1_review.json',
+    'mainline/s22plus_service_reconnect_h0/m2_host.py',
+    'mainline/s22plus_service_reconnect_h0/m2_wire.py',
+    'scripts/revalidation/s22plus_mainline_m2_v1.py',
     'mainline/s22plus_canary_h0/debian_ram.py',
     'mainline/s22plus_canary_h0/download_ram.py',
     'mainline/s22plus_canary_h0/download_vm.py',

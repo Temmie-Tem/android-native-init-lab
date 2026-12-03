@@ -326,7 +326,7 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         require(selected is profile, 'UDC observation requires the mainline RAM profile')
         declaration = profile.UDC_TIMER_DECLARATION if profile.timed_udc(image) else profile.UDC_DECLARATION
         paths.extend([declaration, 'workspace/public/src/mainline/s22plus_udc_observation_h0/decode.py'])
-    if image is not None and (profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image)):
+    if image is not None and (profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image) or profile.m2_v1(image)):
         paths = [path for path in paths if path not in V2_RETIRED]
         paths += [ROUTE_CAPABILITY_POLICY,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_image_v1.py',
@@ -510,6 +510,12 @@ def validate_access(plan,*,ssh=False):
         tasks.unchanged(plan['ssh'],maximum=32*1024*1024)
 
 
+def adopted_child_reference(policy, image, details):
+    if profile.m2_v1(image) and policy == profile.M2_POLICY:
+        return b'For the prospective S22+ `installed-service-reconnect-v1` child alone,' in details
+    return Path(policy).name.encode() in details
+
+
 def validate_task(root,task,*,live=False,recovery=False,require_android=True):
     root=Path(root)
     selected=selected_profile(task.get('N',{}))
@@ -561,7 +567,7 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
             from s22plus_mainline_goal_v1 import POLICY, enrolled
             target_text=read_bytes(root/tasks.TARGET_CONTRACT)
             for policy in (POLICY,enrolled(profile.goal_topic(task['N'])).policy_path):
-                require(Path(policy).name.encode() in details and Path(policy).name.encode() in target_text
+                require(adopted_child_reference(policy,task['N'],details) and Path(policy).name.encode() in target_text
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.scm_board(task['N']):
@@ -592,7 +598,7 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
         if not recovery and selected is profile and task['N'].get('ufs_link') is True:
             from s22plus_mainline_ufs_image_v1 import policy_for
             policy=policy_for(task['N'])
-            require(Path(policy).name.encode() in details and
+            require(adopted_child_reference(policy,task['N'],details) and
                     Path(policy).name.encode() in read_bytes(root/tasks.TARGET_CONTRACT) and
                     b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                     'selected UFS-link candidate lacks its common/target adoption')

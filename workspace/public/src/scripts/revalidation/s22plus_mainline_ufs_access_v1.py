@@ -17,7 +17,7 @@ from s22plus_mainline_ufs_image_v1 import report_version_for, witness_floor_for
 
 def pid1_intake(image):
     try:
-        if profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image):
+        if profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image) or profile.m2_v1(image):
             from mainline.s22plus_root_handoff_h0 import single_mount_intake
             return single_mount_intake
         from mainline.s22plus_root_handoff_h0 import host_intake
@@ -180,7 +180,7 @@ def smp_codec():
 
 def rederive_smp(adapter,request):
     """Both authenticated CPU witnesses from the sealed base, witness and sidecar captures."""
-    require(profile.smp_v1(request['N']),'SMP witness selection')
+    require(profile.smp_witness(request['N']),'SMP witness selection')
     folder=adapter.folder(profile.SELECTION)
     witness=rederive_witness(adapter,request)
     done=read(folder/'smp-cpu-complete.json')
@@ -254,6 +254,25 @@ def permit_intent(adapter,request):
     return value
 
 
+def m2_context(adapter, request, intent, manifest):
+    """Only the original signed CPU witness, journaled permit and actual USB peer."""
+    from mainline.s22plus_root_handoff_h0.single_mount_intake import BootWitness
+    folder = adapter.folder(profile.SELECTION)
+    witness = intent['witness']
+    base = witness['base']
+    cpu = rederive_smp(adapter, request)
+    require(cpu['cpu']['stable_eight'] and read(verify(cpu['complete']))['finished_ns'] <= intent['requested_ns'],
+            'M2 permit preceded the full CPU evidence')
+    key, identity, n0, boot, t0 = wire_identity(manifest, base)
+    q = bytes_for(folder, 'late-query', wire.HEADER.size+32)
+    n1 = wire.HEADER.unpack_from(q)[3]
+    dispatch = read(folder/'witness-intent.json')['requested_ns']
+    return (bytes_for(folder,'link',wire.result_size(report_version_for(request['N']))),
+            bytes_for(folder,'pid1',216),bytes_for(folder,'witness',wire.HEADER.size+32),
+            key,identity,BootWitness(n0,n1,boot,t0),manifest,read(verify(base['endpoint'])),
+            dispatch,witness['uptime_ms'],intent['deadline_ns'],cpu['cpu'])
+
+
 def rederive_link(adapter,request,*,include_lan_outcome=True):
     """Independent of Download intent, ACK, step completion, rollback and health."""
     intent=permit_intent(adapter,request);folder=adapter.folder(profile.SELECTION)
@@ -280,7 +299,20 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
         n1=wire.HEADER.unpack_from(late_query)[3]
         binding=intake.BootWitness(n0,n1,boot,t0)
         after=bytes_for(folder,'pid1',216)
-        if base1:
+        if profile.m2_v1(request['N']):
+            from mainline.s22plus_service_reconnect_h0 import m2_host
+            facts = intake.derive(data, after, witness, key, identity, binding)
+            ctx = m2_context(adapter, request, intent, manifest)
+            facts.pop('control_nonce', None)
+            facts.update(status='M2_HANDOFF_ONLY', normal_return=False, recovery_return=False)
+            if include_lan_outcome:
+                require(access.endpoint(raw.load_handle(folder/'usb-before-m2-finish.capture.json'),manifest)
+                        == read(verify(base['endpoint'])), 'M2 finish endpoint changed')
+                evidence, nonce = m2_host.read_original_stream(folder,*ctx)
+                allowed = evidence['verdict'] != 'SAFETY_FAILURE_ADMITTED_WRITES'
+                facts.update(m2=evidence,verdict=evidence['verdict'],status=evidence['verdict'],
+                             normal_return=False,recovery_return=allowed,control_nonce=nonce)
+        elif base1:
             import s22plus_mainline_base_v1 as owner
             codec=owner.base1_wire
             ready=bytes_for(folder,'network',codec.READY)
@@ -304,7 +336,7 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
                 facts['lan_ssh']=outcome(folder,facts,manifest,intent['deadline_ns'])
         else:
             facts=intake.derive(data,after,witness,key,identity,binding)
-        if not base1:
+        if not base1 and not profile.m2_v1(request['N']):
             facts.update(status=facts['verdict'],normal_return=facts['installed_pid1'],recovery_return=True)
     else:
         facts=wire.result(data,witness,key,identity,report_version=report_version_for(request['N']))
@@ -320,19 +352,27 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
     return dict(base=base,witness=intent['witness'],result=facts,response=done['response'],complete=pin(folder/'link-complete.json'))
 
 
+def return_limit(request, folder, link, deadline):
+    if not profile.m2_v1(request['N']):
+        return deadline
+    dispatch = read(folder/'witness-intent.json')['requested_ns']
+    return min(deadline, dispatch + (465_000-link['witness']['uptime_ms'])*1_000_000)
+
+
 def return_intent(adapter,request):
     link=rederive_link(adapter,request);folder=adapter.folder(profile.SELECTION)
     require(wire.return_allowed(link['result']),'ML030 result cannot select return')
     value=read(folder/'control-intent.json');window=read(verify(link['witness']['window']))
+    cutoff=return_limit(request,folder,link,window['deadline_ns'])
     grant=read(verify(request['grant']))
     require(value==dict(operation=pin(adapter.directory/'operation.json'),link=link,control=pin(folder/'control.capture.json'),
             requested_ns=value['requested_ns'],deadline_ns=min(grant['deadline_ns'],value['requested_ns']+600_000_000_000),
-            observation_deadline_ns=window['deadline_ns'],host_boot=window['host_boot']) and
-            read(verify(link['complete']))['finished_ns']<=value['requested_ns']<window['deadline_ns'],
+            observation_deadline_ns=cutoff,host_boot=window['host_boot']) and
+            read(verify(link['complete']))['finished_ns']<=value['requested_ns']<cutoff,
             'ML030 return intent ordering')
     rows=[r for r in Journal(adapter.directory/'journal').rows() if r['event']==RETURN_EVENT]
     require(len(rows)==1 and rows[0]['data']==dict(step=profile.SELECTION,intent=pin(folder/'control-intent.json')) and
-            value['requested_ns']<=rows[0]['boottime_ns']<window['deadline_ns'],'ML030 unique conditional return intent')
+            value['requested_ns']<=rows[0]['boottime_ns']<cutoff,'ML030 unique conditional return intent')
     manifest=profile.image_binding(request['N']);key,identity,_,_,_=wire_identity(manifest,link['base'])
     require(bytes_for(folder,'control',download.codec(manifest).CONTROL_SIZE)==download.codec(manifest).control(
             key,identity,bytes.fromhex(link['result']['control_nonce']),link['base']['proof']['boot_id']),
@@ -403,7 +443,7 @@ def observe(adapter,request,guard,before_permit):
         reply=capture_frame(client,folder,'witness',wire.HEADER.size+32,late['deadline_ns'])
         publish(folder/'witness-complete.json',dict(intent=pin(folder/'witness-intent.json'),reply=pin(reply.receipt_path),finished_ns=clock()))
         witness=rederive_witness(adapter,request)
-        if profile.smp_v1(request['N']):
+        if profile.smp_witness(request['N']):
             capture_smp(client,folder,late['deadline_ns'])
             cpu=rederive_smp(adapter,request)['cpu']
             if not cpu['stable_eight']:
@@ -439,7 +479,13 @@ def observe(adapter,request,guard,before_permit):
         else:
             result=capture_frame(client,folder,'link',wire.result_size(report_version_for(request['N'])),late['deadline_ns'])
         publish(folder/'link-complete.json',dict(permit=pin(folder/'permit-sent.json'),response=pin(result.receipt_path),finished_ns=clock(),**post))
-        if profile.integrated_network(request['N']):
+        if profile.m2_v1(request['N']):
+            from mainline.s22plus_service_reconnect_h0 import m2_host
+            rederive_link(adapter,request,include_lan_outcome=False)
+            ctx = m2_context(adapter,request,permit_intent(adapter,request),manifest)
+            m2_host.original_stream(client,folder,*ctx,guard,
+                    before_finish=lambda: checked_endpoint('before-m2-finish',late['deadline_ns']))
+        elif profile.integrated_network(request['N']):
             from s22plus_installed_lan_observation_v1 import observe as observe_lan
             initial=rederive_link(adapter,request,include_lan_outcome=False)
             observe_lan(folder,initial['result'],manifest,late['deadline_ns'],guard)
@@ -455,19 +501,20 @@ def observe(adapter,request,guard,before_permit):
                                  lambda: checked_endpoint('before-base1-finish',receipt_limit))
         link=rederive_link(adapter,request)
         require(wire.return_allowed(link['result']),'ML030 hardware result stops normal control')
-        return bytes.fromhex(link['result']['control_nonce']),late['deadline_ns']
+        return bytes.fromhex(link['result']['control_nonce']),return_limit(request,folder,link,late['deadline_ns'])
     def before_return(proof,packet):
         link=rederive_link(adapter,request);require(link['base']['proof']==proof and wire.return_allowed(link['result']),'ML030 return condition')
-        guard();now=clock();require(now<late['deadline_ns'],'ML030 return intent expired')
+        cutoff=return_limit(request,folder,link,late['deadline_ns'])
+        guard();now=clock();require(now<cutoff,'ML030 return intent expired')
         grant=read(verify(request['grant']))
         value=dict(operation=pin(adapter.directory/'operation.json'),link=link,control=packet,requested_ns=now,
-                   deadline_ns=min(grant['deadline_ns'],now+600_000_000_000),observation_deadline_ns=late['deadline_ns'],host_boot=host_boot())
+                   deadline_ns=min(grant['deadline_ns'],now+600_000_000_000),observation_deadline_ns=cutoff,host_boot=host_boot())
         receipt=publish(folder/'control-intent.json',value)
         journal=Journal(adapter.directory/'journal')
         require(not any(row['event']==RETURN_EVENT for row in journal.rows()),'ML030 return already consumed')
         journal.append(RETURN_EVENT,step=profile.SELECTION,intent=receipt)
         return_intent(adapter,request)
-        guard();require(clock()<late['deadline_ns'],'ML030 final return guard expired')
+        guard();require(clock()<cutoff,'ML030 final return guard expired')
     download.capture_connection(folder,manifest,found,deadline_ns=window['deadline_ns'],guard=socket_guard,
                                 before_control=before_return,after_base=after_base)
     value=rederive_return(adapter,request);publish(folder/'result.json',value)

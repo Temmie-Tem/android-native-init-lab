@@ -495,6 +495,12 @@ closed healthy. `maxcpus=1` and the one-CPU decoders are unchanged.
 Adopt the [SMP child](../S22PLUS_MAINLINE_SMP_V1.md) for its exact
 qualified boot-only AP within that goal, after a validated, healthy base-v1
 pass. The base-v1 child keeps its exact Image and its one-CPU clauses.
+Adopt the [installed-service reconnect child](../S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md)
+only for the exact boot AP `e84fff7b4fb96fdc8fecd25a411b21469e3be279a00be196fb7ca44677c529c1`
+after the sealed healthy SMP closure and under the common M2-only delegation.
+A separate one-operation attended parent, verified physical Download and
+the original recovery owner are required. Missing final or control evidence
+leaves scientific closure unresolved. The earlier grants remain consumed.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

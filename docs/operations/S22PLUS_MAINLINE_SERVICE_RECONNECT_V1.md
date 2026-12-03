@@ -1,6 +1,6 @@
 # S22+ installed Debian service reconnect
 
-Status: **DRAFT_H0**
+Status: **REVIEW_GATED_CAPABILITY**
 
 This prospective child of the [attended server goal](S22PLUS_MAINLINE_SERVER_GOAL_V1.md)
 would test whether installed Debian can keep USB SSH reachable through one
@@ -71,9 +71,19 @@ health. An uncertain or consumed effect cannot be repeated.
 
 The [H0 report](../reports/S22PLUS_M2_SERVICE_RECONNECT_H0_2026-12-03.md)
 records the prospective initramfs and the independent review findings.
-The M2 adapter is unregistered. The separate USB and WLAN host-key controls
-and the observation-error checks ran in QEMU. The reviewed candidate can report a
-third association at shutdown. Enrollment requires demonstrating that
-detection also stops new work during each active phase, qualifying the
-exact handset archive, reviewing the host receipt collector and adopting
-the exact target child.
+The exact prospective child requires a matching reviewed adapter and its separately returned one-operation attended grant. The H0 boot AP has SHA-256
+`e84fff7b4fb96fdc8fecd25a411b21469e3be279a00be196fb7ca44677c529c1`.
+On the modeled station, a third connection and a loss of monitoring after
+the owner's checkpoint both stopped publication of the last LAN slot.
+Separate signed records identify the time of verified reassociation and
+the monitor failure. The H0 host collector rederives the per-link receipts,
+final record and return nonce. Physical enrollment requires the exact
+child's reviewed integration with the original operation, recovery journal
+and final Android health, plus target adoption and a fresh attended grant.
+
+A stopped post-permit operation with missing final evidence retains its one
+original rollback owner. The journal must be inspected for outstanding
+transfer or control intents. An unsigned or missing finish, control, ACK
+or EOF cannot certify automatic return or advance the research goal.
+Original-A transfer and fresh rooted health are separate observations.
+The physical owner must not repeat either transfer or the finish or control.

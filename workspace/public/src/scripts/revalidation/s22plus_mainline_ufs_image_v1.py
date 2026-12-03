@@ -110,6 +110,8 @@ def selection(image):
 
 
 def policy_for(image):
+    if profile.m2_v1(image):
+        return profile.M2_POLICY
     if profile.smp_v1(image):
         return profile.SMP_POLICY
     if profile.base_v1(image):
