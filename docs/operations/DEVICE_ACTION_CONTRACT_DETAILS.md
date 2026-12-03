@@ -2820,6 +2820,27 @@ sole reset owner, fork before BOOTTIME 120 s, commit before 540 s, fallback
 at 555 s, no reset syscall at or after 570 s, original-owner return to
 verified A, fresh rooted health and no replay; a child may only tighten
 these deadlines.
+
+For the prospective S22+ `installed-service-reconnect-v1` child alone,
+after its verified installed PID 1 root/executable join, the sealed supervisor
+may create one service owner in new PID and mount namespaces. Only that
+owner may make mount propagation private in its own namespace and mount one
+procfs over its own `/proc`, before starting any worker. The new procfs must
+be read-only, nosuid, nodev and noexec from its creation. The owner must
+verify all four flags and that its own process and namespace PID 1 identify
+the same procfs entry. No mount, propagation or bind change reaches the
+installed PID 1, the RAM observer, the return child, or another namespace.
+The inherited protected `/sys` and the single read-only installed root stay
+in place. Before releasing the owner, the outer supervisor must irrevocably
+drop all capabilities and restrict itself to the original reporting socket,
+release pipe, waits, timekeeping, exit, and bounded termination via the
+original direct child's pidfd. No process lookup, tracing, new fd
+acquisition or signal to the observer or return child is admitted by this
+restriction. Failure to establish either confinement stops service startup.
+All other conditions of the preceding delegation apply, including the fixed
+station, DHCP and SSH workload, RAM-only service state and the one original
+return owner. The target must still adopt the exact child after independent
+review. This specialization grants no device operation by itself.
 Historical single-operation and series grants retain their original rules.
 
 ## Conditional Autonomous F1
