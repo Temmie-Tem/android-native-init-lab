@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **92** (supersedes revision 91; 2026-12-03)
+Contract-Revision: **93** (supersedes revision 92; 2026-12-03)
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -422,3 +422,5 @@ are scoped to the current action and reusable while their inputs are unchanged.
 For S20+ deferred-worker run `run-1795780019923307510` only, boundary 7 admits the [single incident recovery](docs/operations/S20PLUS_DEFERRED_WORKER_ONE_RUN_RECOVERY_2026-11-27.md) under all its conditions, the matching target section, independent execution review and a fresh finite attended incident grant. The earlier physical observation stays consumed.
 
 For S20+ GPIO reservation run `run-1795893866079887990` only, boundary 7 admits the [single original boot recovery](docs/operations/S20PLUS_RESERVED_GPIO_ONE_RUN_RECOVERY_2026-11-29.md) under its complete conditions, matching target section, independent review and fresh finite attended grant. The original observation remains consumed.
+
+For S20+ G4 run `run-1796264156113436101` only, boundary 7 admits the [single original boot recovery](docs/operations/S20PLUS_OPP_ONE_RUN_RECOVERY_2026-12-03.md) under all its conditions, the matching target section, independent execution review and a new exact attended incident grant. The original physical observation remains consumed.

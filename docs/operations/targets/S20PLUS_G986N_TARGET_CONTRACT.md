@@ -5972,3 +5972,7 @@ The result describes the time of the post-replug query. No route change,
 additional host command or retry. Retain the G3 confirmation timing, new
 generation receipt, 256-byte reply bound, observation and original-only
 recovery limits, stage scans and first-return rooted health.
+
+## S20+ OPP G4 single incident recovery
+
+Only the [G4 incident recovery](../S20PLUS_OPP_ONE_RUN_RECOVERY_2026-12-03.md) may identify a newly reported Download endpoint once and perform the first original Magisk boot transfer for the named run. Require the original guard, a verified candidate transfer, zero-endpoint physical miss and no prior rollback intent, independent review, fresh finite attended incident approval, exact USB endpoint and current rollback artifact. Preserve the G4 observation gap, original first-return and health semantics, transfer quiescence and terminal checks. An uncertain identification or transfer never replays.
