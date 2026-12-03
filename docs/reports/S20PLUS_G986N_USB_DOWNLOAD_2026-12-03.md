@@ -137,3 +137,19 @@ S20+ IYC2용 단일 boot AP `a89ef3f1c2786a8cb5b40e43c3011da541a87c7c835168a7711
 게스트 시각 5.257초의 첫 UDC 상태는 `not attached`였다. 55.267초에 보낸 응답은 `partial / no-adapter`였고, BC·CC·CONTROL1 판독값은 없었다. 후보는 첫 15초 동안 정해진 GENI 어댑터 경로를 찾고 장치 열기를 시도한다. 이번 응답은 경로 부재, 경로 불일치, 열기 실패를 구분하지 않는다. 실제 전송한 DT에서 `i2c0`은 예상된 `i2c@980000`을 가리키며 상위 컨트롤러와 해당 버스는 모두 enabled다. 후보 커널에는 GENI I²C와 문자 장치 드라이버가 내장돼 있다. 남은 확인 지점은 실기 부팅 시 해당 컨트롤러가 언제 등록되고 어느 단계에서 열기에 이르는지다.
 
 원복 후 예약 로그에는 이 후보의 기록이 없었다. 두 전송은 각각 1회이며 후보에서 Download 명령, PMIC 사유 변경, UFS NOP는 각각 0회다. 비공개 실행 및 티켓은 `workspace/private/runs/s20plus-g986n-cable-compare-f1/`의 `run-1796257000718255183`과 대응 티켓에 있다. 최종 판정은 `PARTIAL_CABLE_COMPARISON_ORIGINAL_RETURNED`이다.
+
+## IYC2 펌웨어와 전송된 후보에서 확인한 GENI 초기화 순서
+
+실기 후 호스트에서 후보 AP의 해시를 전송 기록과 맞추고, 단일 LZ4 멤버를 풀어 64 MiB boot와 그 안의 ARM64 Image를 보관본과 바이트 단위로 대조했다. 그 Image의 명령어를 System.map으로 식별했다. 순정 IYC2와 원복용 Magisk 커널은 각각의 보존된 해시로 확인했고, 아래에서 비교한 순정 함수 여섯 개의 기계어는 원복 커널에서도 같았다. 이번 분석에서 기기에 보낸 명령은 0회다.
+
+| 확인 대상 | 바이너리 또는 장치 트리에서 얻은 결과 |
+| --- | --- |
+| 실제 버스와 핀 | 여섯 순정 보드 DT와 각 후보 인계 DT에서 컨트롤러 기본 주소 0x980000, 범위 0x4000, IRQ 명세의 SPI 번호 601, 데이터 핀 GPIO28·29의 qup0 설정이 일치했다. 순정에는 MAX77705가 0x66 자식으로 있고, 후보는 i2c0 별칭으로 같은 컨트롤러를 지정한다. 후보 PID 1은 i2c-dev를 통해 어댑터에서 직접 칩을 식별한다. |
+| 순정 GENI | 순정의 geni_i2c_probe는 함수 시작 기준 +0x5b8에서 i2c_add_adapter를 호출한다. 프로토콜이 I²C인지 검사하고 FIFO 사용 가능 여부에 따라 분기하는 코드는 geni_i2c_runtime_resume에 있다. FIFO 비활성 입력에서는 전송 모드 2를 선택하는 호출로, 활성 입력에서는 TX FIFO 깊이 확인 경로로 진행했다. |
+| 실제 후보 GENI | 후보의 geni_i2c_probe는 IRQ, 인터커넥트 대역폭 및 클록·핀 준비 후 Y2Q 전용 검사에 들어간다. 프로토콜이 3이고 FIFO 사용이 가능해야 해당 검사를 통과한다. 다른 프로토콜이거나 FIFO가 비활성이면 ENODEV로 끝난다. 어댑터 등록 호출은 이보다 뒤인 +0x4b4에 있다. 이 검사를 통과해도 FIFO 깊이와 어댑터 등록 자체 등 후속 단계가 남는다. [후보 드라이버 변경](../../workspace/public/src/mainline/s20plus_y2q_h0/usb-control/board.patch) |
+| 부트 펌웨어 | 해시를 확인한 IYC2 BL의 qupv3fw.elf에서 프로토콜 3(I²C), FW 버전 0x0103, 설정 버전 9의 유효 범위 내 ELF 세그먼트를 확인했다. devcfg.mbn에서 장치 이름과 속성 포인터를 따라가면 두 데이터 구간 모두 기본 qupac 표의 SE0은 프로토콜 3, FIFO 허용 및 펌웨어 로드 플래그 1이다. 별도 이름 qupac/15의 SE0은 프로토콜 4, FIFO 허용 0이다. 이 실행에서 선택된 표와 인계 시점의 레지스터 값은 미확인이다. 필드 해석은 Qualcomm이 공개한 구조 설명과 대조했다. [Qualcomm QUP v3 설정 필드](https://docs.qualcomm.com/bundle/publicresource/topics/80-70020-8SC/references.html) |
+| 순정 USB 스위치 | 순정 MUIC 종료 함수에서 com_to_open 호출을 확인했다. OPEN과 USB_AP 함수는 각각 0x3f, 0x09를 준비하고 조건이 맞으면 opcode 6의 쓰기를 요청한다. 상태 플래그에 따라 요청을 건너뛰는 분기도 양쪽에 있다. 호출 경로만으로 후보 부팅 때의 실제 스위치 값은 정할 수 없다. |
+
+보관된 실제 ARM64 명령 분기를 호스트에서 재실행했다. 후보는 Y2Q 조건에서 I²C·FIFO 활성 입력만 다음 검사로 갔고 I²C·FIFO 비활성, 미설정 프로토콜, 다른 프로토콜 입력은 모두 ENODEV였다. 순정은 FIFO 상태에 따라 위의 두 경로로 나뉘었다. 입력은 모형값이며 09:21 실행의 레지스터 측정값은 없다. 추출기, 디스어셈블리, 표 해석과 재현 결과는 비공개 분석 디렉터리 `workspace/private/analysis/s20plus-y2q-cable-return-tty-20261203/geni-static-audit/`에 보관했다.
+
+다음 측정은 드라이버가 이미 읽는 값을 재사용할 수 있다. 먼저 상위 QUP가 자식 장치를 생성했는지, 해당 I²C probe가 시작됐는지와 마지막 단계·반환값을 기록한다. 이미 도달한 분기에서만 프로토콜과 FIFO 판정을 기록한다. 어댑터 등록까지 성공했다면 PID 1에서 of_node 경로 해석·비교와 장치 열기의 결과를 구분한다. 이렇게 하면 재연결 후 이미 검증한 응답 한 번으로 커널 초기화 실패와 사용자 공간 식별 실패를 가를 수 있다. [현재 PID 1의 어댑터 탐색](../../workspace/public/src/mainline/s20plus_y2q_h0/cable-compare/observe.h)
