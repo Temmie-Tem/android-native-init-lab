@@ -468,3 +468,15 @@ G4의 USB2 포트 기록은 180.16초 동안 0건이고 원복 로그도 `no_rec
 | 무재연결 성공 S22+ | SE5로 MAX77705에 접근한 뒤 같은 부팅에서 `CONTROL1=0x3f`를 읽고 한 번 `0x09`로 전환했다. 약 0.8초 뒤 UDC가 configured에 도달했다. [S22+ 실측](S22PLUS_MAINLINE_MAX77705_ROUTE_RUN_2026-11-26.md#phone-side-record) |
 
 S20+ 후보가 USB2 gadget을 구성해도 외부 USB 스위치를 USB 경로로 복구할 동작은 실행되지 않는다. 이는 S22+ 성공 코드와의 구체적인 차이다. 순정 종료 함수와 XBL 모두 스위치를 바꿀 수 있으므로, 순정 종료 함수의 OPEN 호출만으로 Download 인계 뒤의 CONTROL1을 확정할 수 없다. `devcfg` 표 선택, 실제 인계 레지스터 값, 재연결 전 후보의 SE0 결과와 UDC 상태는 보관 기록에서 확인되지 않는다. 자료는 `workspace/private/analysis/s20plus-y2q-usb-firmware-compare-20261204/`에 보관했다. 이 대조에서 기기 명령은 0회다.
+
+## 12월 4일 공개 커널·동계 기기와 내부 실기 교차 검토
+
+| 관측 지점 | 공개 근거와 실제 전송 후보의 대조 |
+| --- | --- |
+| SE0 펌웨어와 FIFO | Qualcomm 자료에서 프로토콜, FIFO 허용, 소유권, 펌웨어 적재는 각기 다른 QUP 설정 항목이다. Linux v6.18의 GENI I²C는 미설정 프로토콜에서 로더를 호출하고, 이미 설정된 I²C에 FIFO가 없으면 GPI 경로를 사용한다. S20+의 y2q 전용 검사에서는 해당 분기보다 먼저 `-ENODEV`를 돌려준다. [Qualcomm QUP 명세](https://docs.qualcomm.com/doc/80-70030-8/topic/load-linux-firmware.html) · [Linux v6.18 GENI I²C](https://github.com/torvalds/linux/blob/v6.18/drivers/i2c/busses/i2c-qcom-geni.c) |
+| S20+ 후보의 Linux 측 펌웨어 로딩 | 전송용 커널에 로더 함수 심볼은 있다. 함수는 QUP 래퍼의 `firmware-name`을 읽어 `request_firmware()`를 호출한다. 전송 후보의 동봉 DT에는 그 속성이 없고, `CONFIG_FW_LOADER`는 꺼져 있으며, initramfs에는 `/init`만 있다. y2q 검사 조건을 바꾸는 것만으로 이 후보에서 펌웨어를 다시 적재할 수 없다. [Linux v6.18 QUP 펌웨어 로더](https://github.com/torvalds/linux/blob/v6.18/drivers/soc/qcom/qcom-geni-se.c) |
+| DWC3와 MAX77705 | Qualcomm DWC3 래퍼의 VBUS override는 SoC 내부 QSCRATCH에 적용된다. v6.18 MAX77705 MFD의 하위 장치 목록에는 MUIC/Type-C 스위치 제어가 없고 probe에 리비전 조건도 있다. S20+ 후보의 `CONFIG_MFD_MAX77705`, `CONFIG_TYPEC`, `CONFIG_USB_ROLE_SWITCH`는 모두 꺼져 있다. 실기 전송 후보에서 외부 D+/D− 경로 변경을 맡는 코드가 없음과 일치한다. [DWC3 래퍼](https://github.com/torvalds/linux/blob/v6.18/drivers/usb/dwc3/dwc3-qcom-legacy.c) · [MAX77705 MFD](https://github.com/torvalds/linux/blob/v6.18/drivers/mfd/max77705.c) |
+| 공개 기기 사례 | 같은 SM8250의 S20 FE `r8q` 포트 작성자는 재부팅 뒤 MAX77705 데이터 스위치가 열린 채 유지되는 문제를 기술했고, 부팅·연결 시 스위치를 USB로 돌리는 패치를 공개했다. 이 포트는 별도의 UEFI 및 GENI 설정을 사용한다. S22 `r0q`에서는 MAX77705 Type-C와 DWC3 역할 전환을 함께 적용한 부팅에서 무재연결 연결을 보고했다. SM-G986N의 공개 XNU 포트도 확인했으며, 동일 IYC2 Download → Linux 후보 조건에서 재연결 전 스위치 상태를 담은 공개 실측은 찾지 못했다. [r8q MAX77705 패치](https://github.com/sitsirK/r8q-arch/blob/main/patches/0009-r8q-usb-typec-max77705-usbc.patch) · [r0q 변경 기록](https://github.com/cammo1997/SM-S901E-Linux-Part-Working/blob/main/docs/CHANGELOG.md) · [SM-G986N XNU 포트](https://github.com/leh0726/G986N-iOS) |
+| S20+의 자체 선행 시도 | 12월 3일에는 조건부 USB 전환 코드가 있는 후보도 시험했다. 가상 기기에서는 OPEN → USB → 열거가 됐다. 케이블을 유지한 실기에서는 USB 열거와 경로 진단 기록이 모두 없어 SE0 도달, 스위치 읽기 및 전환 실행을 확인하지 못했다. 12월 4일 재연결 실기는 이번 후보의 PID 1·USB2 열거를 증명했고, 재연결 전 SE0·CONTROL1·UDC 표본은 남지 않았다. [경로 제어 선행 실기](#12월-3일-첫-입회-실기) · [재연결 실기](#12월-4일-opp-활성-재연결-실기-결과) |
+
+공개 검색은 13회에서 결과 65건, URL 중복 제거 후 59건을 검토했다. Samsung Open Source의 SM-G986N과 IYC2 조회는 이 환경에서 접근이 거부되어 정확한 공개 소스 패키지와의 대조를 완료하지 못했다. 순정 IYC2의 동작 근거로는 해시를 확인한 펌웨어와 실제 커널 바이너리 분석을 사용했다. 공개·내부 대조는 MAX77705 경로를 우선 조사할 근거를 강화한다. 이 기기의 원인을 가르려면 같은 후보 부팅의 재연결 전에 SE0 probe 결과, I²C 접근이 된 경우의 CONTROL1 및 VBUS/CC, UDC 상태를 기록해 확보해야 한다. 기기 명령은 0회다.
