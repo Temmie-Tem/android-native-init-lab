@@ -3188,3 +3188,10 @@ under [the calibrated RAM backup policy](S22PLUS_MAINLINE_RAM_BACKUP_V1.md).
 The linked policy is incorporated at this precedence, including separate
 attended one-operation consent, staging, time limits, physical recovery and
 original Android health. It grants no writes to native_data.
+
+For the one routed successor in [the same backup policy](S22PLUS_MAINLINE_RAM_BACKUP_V1.md),
+the exact previously qualified MAX77705 observation and one gated USB route
+selection may precede USB peer authentication, solely within the named
+candidate, deadline and limits. This selects the USB data switch on the FYG8
+board. The passive grant is consumed. UFS write denial, one original owner,
+calibration, original Android return and a fresh attended grant remain required.

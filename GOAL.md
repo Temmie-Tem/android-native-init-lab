@@ -197,6 +197,13 @@ current rooted health captures passed on a changed Android boot. The candidate
 is consumed. The service-persistence experiment still awaits a verified handset
 backup. [Physical run](docs/reports/S22PLUS_CALIBRATED_USB_BACKUP_H0_2026-12-05.md#first-attended-handset-run)
 
+The [wired SSH comparison and routed backup successor](docs/reports/S22PLUS_BACKUP_USB_ROUTE_COMPARISON_2026-12-05.md)
+reuse the successful NCM setup and gated MAX77705 route selection. The new
+candidate sends signed switch observations before calibration. Its positive
+USB-NCM model, interrupted capture, two-pass restore and independent review
+passed. Physical enumeration, switch evidence and backup remain pending a
+fresh single-operation attended approval.
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:

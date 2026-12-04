@@ -9,18 +9,23 @@ import threading
 
 from s22plus_native_records_v3 import Journal,clock,host_boot,pin,publish,read,require,verify
 
-OWNER='workspace/private/outputs/s22plus-backup-attended-h0-20261205-1'
+PASSIVE_OWNER='workspace/private/outputs/s22plus-backup-attended-h0-20261205-1'
+OWNER='workspace/private/outputs/s22plus-backup-route-attended-h0-20261205-1'
 SCHEMA='s22plus-mainline-mountless-backup-image-v1'
 POLICY='docs/operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md'
-REVIEW='workspace/public/src/device-action/bindings/s22plus_mainline_ram_backup_v1_review.json'
-SCOPE='S22PLUS_FYG8_CALIBRATED_RAM_BACKUP_V1'
+REVIEW='workspace/public/src/device-action/bindings/s22plus_mainline_ram_backup_route_v2_review.json'
+SCOPE='S22PLUS_FYG8_ROUTED_CALIBRATED_RAM_BACKUP_V2'
 STATUS='AUTHENTICATED_FYG8_BACKUP_RECEIPT'
-PREVIOUS='62055523abb225dd17191cd358aa322083af0a082c2c9e1cf9cdf494aeab9aec'
-AP='a96916796a42d8232245d3270c9fdb0a21b93a7c5bb96f0c20a4054d166df004'
-DELIVERY='workspace/private/outputs/s22plus-usb-backup-image-h0-20261204-1/qualified/delivery.json'
-SEALED='dded72c2bbfd714f75ae34f1438af1a53495e22138d538448d1d06072ce9def8'
+WIFI_CLOSED='62055523abb225dd17191cd358aa322083af0a082c2c9e1cf9cdf494aeab9aec'
+PREVIOUS='65b5b389bce83b8cb14910601b9af3d1ee15c76a7512e382ff32134b7c0933de'
+PASSIVE_AP='a96916796a42d8232245d3270c9fdb0a21b93a7c5bb96f0c20a4054d166df004'
+AP='f89bdd3cbb22e5787d6159c438af9b110f863adbb49941c13cf7b23514bb51e3'
+PASSIVE_DELIVERY='workspace/private/outputs/s22plus-usb-backup-image-h0-20261204-1/qualified/delivery.json'
+DELIVERY='workspace/private/outputs/s22plus-backup-route-h0-20261205-1/qualified/delivery.json'
+PASSIVE_SEALED='dded72c2bbfd714f75ae34f1438af1a53495e22138d538448d1d06072ce9def8'
+SEALED='06161d3a361f025ec16aedacf7a84ce1064e8132bcf8ad357c51e32c752bdc75'
 ARRIVAL_NS=930_000_000_000
-SOURCES=(POLICY,
+SOURCES=(POLICY,'workspace/public/src/mainline/s22plus_canary_h0/max77705_route_record.py',
          *('workspace/public/src/scripts/revalidation/'+p+'.py' for p in
            ('s22plus_mainline_m2_v1','s22plus_mainline_goal_v1','s22plus_mainline_smp_v1','s22plus_mainline_base_v1',
             's22plus_wifi_odin_preflight_v1')),'workspace/public/src/scripts/revalidation/s22plus_mainline_backup_v1.py',
@@ -31,23 +36,24 @@ def selected(image):
     return image.get('schema')==SCHEMA
 
 def exact_span(image):
-    require(selected(image) and image['ap']['sha256']==AP and image['qualification']['sha256']==SEALED,
+    require(selected(image) and (image['ap']['sha256'],image['qualification']['sha256']) in ((AP,SEALED),(PASSIVE_AP,PASSIVE_SEALED)),
             'wrong backup return identity')
     return ARRIVAL_NS
 
-def delivery(root):
-    ref=pin(root/DELIVERY)
-    require(ref['sha256']==SEALED,'backup delivery changed')
+def delivery(root, *, passive=False):
+    ref=pin(root/(PASSIVE_DELIVERY if passive else DELIVERY))
+    require(ref['sha256']==(PASSIVE_SEALED if passive else SEALED),'backup delivery changed')
     return ref,read(verify(ref))
 
-def image_for(root):
-    ref,v=delivery(root)
+def image_for(root, *, passive=False):
+    ref,v=delivery(root,passive=passive)
     return dict(schema=SCHEMA,profile='mainline-ram-v1',namespace='ml001',version='mainline-ram-1',
-                run_id_hex=AP[:32],ap=v['ap'],member=v['member'],qualification=ref,runtime_sources=v['runtime_sources'])
+                run_id_hex=v['ap']['sha256'][:32],ap=v['ap'],member=v['member'],qualification=ref,runtime_sources=v['runtime_sources'])
 
 def binding(root,image,*,artifact_bytes=False):
-    ref,v=delivery(root)
-    require(image==image_for(root) and image['ap']['sha256']==AP,'unqualified backup image')
+    passive=image['ap']['sha256']==PASSIVE_AP
+    ref,v=delivery(root,passive=passive)
+    require(image==image_for(root,passive=passive) and image['ap']['sha256']==(PASSIVE_AP if passive else AP),'unqualified backup image')
     if artifact_bytes:
         from s22plus_mainline_smp_v1 import member_receipt
         from s22plus_wifi_odin_preflight_v1 import verify_evidence
@@ -55,7 +61,7 @@ def binding(root,image,*,artifact_bytes=False):
         tls_context(v)
         require(v['member']==member_receipt(v['ap']),'backup boot archive member changed')
         verify_evidence(root,v['ap'],read(verify(v['odin'])))
-    return dict(candidate_id=AP,network=v['network'],port=47649)
+    return dict(candidate_id=image['ap']['sha256'],network=v['network'],port=47649)
 
 def tls_context(v):
     from cryptography import x509
@@ -74,9 +80,28 @@ def tls_context(v):
 
 def original_predecessor(root,base):
     from s22plus_mainline_goal_v1 import tip,checked_closure
+    from s22plus_native_target_io_v3 import health_projection
+    require(base==root/OWNER,'different route candidate owner')
     prior=read(base/'connector-preparation.json')['preceding_closed']
-    require(prior['sha256']==PREVIOUS and prior==tip(root),'different backup predecessor')
-    checked_closure(root,prior)
+    directory=root/PASSIVE_OWNER/'task-1'
+    require(prior==pin(directory/'closed.json') and prior['sha256']==PREVIOUS,'different passive closure')
+    closed=read(verify(prior)); op=directory/'operation-0001'
+    wifi=read(directory.parent/'connector-preparation.json')['preceding_closed']
+    require(wifi==tip(root) and wifi['sha256']==WIFI_CLOSED,'different Wi-Fi chain')
+    checked_closure(root,wifi)
+    require(closed['task']==pin(directory/'task.json') and closed['operation']==pin(op/'operation.json')
+            and closed['current_android_terminal']==pin(op/'terminal.json'),'different passive operation')
+    task=read(verify(closed['task'])); terminal=read(verify(closed['current_android_terminal']))
+    require(task['N']['ap']['sha256']==PASSIVE_AP and closed['scientific_status']=='NO_PROOF' and
+            terminal['research_closed'] and closed['terminal_state']==terminal['terminal_state']=='ANDROID_CLOSED_HEALTHY'
+            and closed['original_A_transfers_total']==closed['original_N_transfers_total']==1
+            and terminal['mainline']['automatic_original_a_dispatched'] is True,'passive recovery is unproved')
+    rows=Journal(op/'journal').rows()
+    require(len(rows)==closed['journal_rows'] and pin(op/'journal'/f'{len(rows)-1:04d}.json')==closed['journal_tail'],
+            'passive journal changed')
+    health=read(verify(read(verify(terminal['terminal_result']))['health']))
+    require(health==health_projection(health['captures'],task['target'],task['A']) and health['rooted_android_health']
+            and health['boot_id_sha256']!=read(op/'io-preflight/health.json')['boot_id_sha256'],'passive final health differs')
 
 def check_storage(base):
     require(shutil.disk_usage(base).free >= (18<<30),'insufficient private staging and verification space')
@@ -89,6 +114,7 @@ def observe(adapter,request,guard):
     import s22plus_mainline_profile_v1 as profile
     from s22plus_native_session_v3 import Step
     manifest=binding(adapter.root,request['N'])
+    require(manifest['candidate_id']==AP,'only fresh route candidate can start capture')
     _,v=delivery(adapter.root)
     plan=adapter.configuration(request)['mainline_access']
     folder=adapter.folder(profile.SELECTION,create=True)
@@ -130,9 +156,13 @@ def observe(adapter,request,guard):
                 p=publish(folder/'backup-permit.json',dict(intent=intent,boot_id=boot,rate=rate,when_ns=clock()))
                 Journal(adapter.directory/'journal').append('backup-permit-intent',permit=p)
                 live()
+            def save_route(result):
+                endpoint('route-receipt')
+                record=publish(folder/'backup-route.json',dict(intent=intent,receipt=result))
+                Journal(adapter.directory/'journal').append('backup-route-observed',receipt=record)
             try:
                 proof=receive_tls.receive(tls,folder/'backup.partial.ext4',cert.fingerprint(hashes.SHA256()),
-                          nonce=nonce,before_permit=permit,before_ack=lambda:endpoint('before-ack'))
+                          nonce=nonce,on_route=save_route,before_permit=permit,before_ack=lambda:endpoint('before-ack'))
                 require(clock()<limit,'backup completion expired')
                 os.chmod(folder/'backup.partial.ext4',0o400)
                 complete=publish(folder/'backup-finished.json',dict(intent=intent,proof=proof,finished_ns=clock()))
@@ -155,7 +185,7 @@ def rederive(adapter,request):
     intent=pin(folder/'backup-intent.json');i=read(verify(intent))
     permit=pin(folder/'backup-permit.json');p=read(verify(permit))
     fin=read(folder/'backup-finished.json');v=fin['proof']
-    require(i['operation']==pin(adapter.directory/'operation.json') and i['source']==AP and
+    require(i['operation']==pin(adapter.directory/'operation.json') and i['source']==manifest['candidate_id'] and
             i['host_boot']==window['host_boot']==grant['host_boot'] and i['endpoint']==pin(folder/'endpoint.json') and
             i['deadline_ns']==min(grant['deadline_ns'],start+805_000_000_000) and start<=p['when_ns']<fin['finished_ns']<i['deadline_ns']
             and p['intent']==fin['intent']==intent and i['nonce']==v['nonce'] and p['boot_id']==v['boot_id']
@@ -165,9 +195,20 @@ def rederive(adapter,request):
             [dict(intent=intent),dict(permit=permit)],'backup intents changed')
     require([x['data'] for x in journal if x['event']=='backup-capture-complete']==[dict(receipt=pin(folder/'backup-finished.json'))],
             'backup receipt differs from original completion')
-    _,meta=delivery(adapter.root)
+    _,meta=delivery(adapter.root,passive=manifest['candidate_id']==PASSIVE_AP)
     cert=x509.load_pem_x509_certificate(verify(meta['credentials']['server.crt']).read_bytes())
     require(cert.fingerprint(hashes.SHA256()).hex()==v['server_sha256'],'backup peer identity differs')
+    if manifest['candidate_id']==AP:
+        route_pin=pin(folder/'backup-route.json')
+        require([x['data'] for x in journal if x['event']=='backup-route-observed']==[dict(receipt=route_pin)],
+                'USB route receipt has different owner')
+        route=read(verify(route_pin))
+        evidence=route['receipt']
+        require(route['intent']==intent and evidence['boot_id']==v['boot_id'] and evidence['nonce']==i['nonce']
+                and evidence['peer']==v['server_sha256'],'USB route session differs')
+        from mainline.s22plus_native_data_backup_h0.receive_tls import admit_route, verify_route_signature
+        verify_route_signature(cert,evidence)
+        admit_route(evidence)
     for phase in ('before-connect','after-connect','before-permit','before-ack'):
         require(access.endpoint(raw.load_handle(folder/('usb-'+phase+'.capture.json')),manifest)==read(verify(i['endpoint'])),
                 'retained backup endpoint differs')

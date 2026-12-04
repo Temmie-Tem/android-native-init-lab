@@ -79,10 +79,8 @@ def window(adapter,request,*,epoch=None):
             span=exact_arrival_span(request['N'])
         if profile.backup_image(request['N']):
             # Read only immutable task metadata after N consumption.
-            require(request['N']['ap']['sha256']=='a96916796a42d8232245d3270c9fdb0a21b93a7c5bb96f0c20a4054d166df004' and
-                    request['N']['qualification']['sha256']=='dded72c2bbfd714f75ae34f1438af1a53495e22138d538448d1d06072ce9def8',
-                    'wrong timed backup owner')
-            span=930_000_000_000
+            from s22plus_mainline_backup_v1 import exact_span
+            span=exact_span(request['N'])
         end=opened+span;basis=receipt;phase='N_INTENDED'
     else:
         # A failed original Android->Download can require recovery before N.

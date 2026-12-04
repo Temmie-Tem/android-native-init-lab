@@ -2,6 +2,8 @@
 
 Status: **REVIEW_GATED_CAPABILITY**
 
+## Original passive candidate (consumed)
+
 Only the operator-owned SM-S906N / g0q / S906NKSS7FYG8 and the attended
 mainline RAM single-operation runner may select this profile. The exact BOOT AP
 has SHA-256 a96916796a42d8232245d3270c9fdb0a21b93a7c5bb96f0c20a4054d166df004.
@@ -56,3 +58,35 @@ a read-only network-isolated verification copy. Service-file writes, restore
 to the handset, a second candidate or reuse after an uncertain run require a
 different scope. The single candidate, exact owner and fresh separate approval
 expire on consumption or grant expiry.
+
+## Single routed successor
+
+For the same FYG8 target, the only eligible future task selects BOOT AP
+`f89bdd3cbb22e5787d6159c438af9b110f863adbb49941c13cf7b23514bb51e3`.
+Its immediate predecessor is the closed passive run
+`65b5b389bce83b8cb14910601b9af3d1ee15c76a7512e382ff32134b7c0933de`.
+The passive candidate timed out with zero endpoints and a verified original
+Android return. Its grant and candidate stay consumed. The successor retains
+the single attended operation, BOOT-only transfers, all read-only media limits,
+authenticated calibration and reserve, and original-owner return above.
+
+For this AP alone, the service may observe the fixed FYG8 MAX77705 before
+NCM binding, using the exact rendered adapter and mailbox implementation
+from the retained wired-SSH image. The service samples after binding while
+waiting for its one USB client. Its absolute deadline is boot +120 s. No
+initial observation or periodic tick begins in the last second. The existing
+single gated CONTROL1_W(COM_USB) can route the USB data lines before peer
+authentication. It requires matching PMIC identity, a stable unattached UDC
+for 3 s, fresh double-sided UDC and chip samples, VBUS, SDP/CDP, sink state
+and a successful OPEN read. No retry after a refused, uncertain or attempted
+write. The retained cap is 32 mailbox commands; no route payload or start
+strobe for the route write at or after the deadline. No operator replug cue.
+Once the first connection is accepted, the service snapshots the observations,
+closes the adapter and sends its 832-byte record with a separate signature
+bound to device certificate, USB-client nonce and boot ID over mutual TLS.
+The host preserves the signed report before checking its command, identity and
+route safety fields. An invalid or uncertain route write stops before the
+UFS permit, including a payload with an expired start strobe. A verified
+report can survive an insufficient-rate result. Only the existing
+RAM bandwidth test and authenticated permit can admit UFS; the switch report
+does not authorize a read, prove enumeration by itself or publish a backup.

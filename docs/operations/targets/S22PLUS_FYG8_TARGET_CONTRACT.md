@@ -3622,3 +3622,7 @@ file/directory-fsynced before parsing; parsers accept only its immutable handle,
 The [attended RAM backup profile](../S22PLUS_MAINLINE_RAM_BACKUP_V1.md) is
 review-gated for its exact new BOOT candidate and predecessor. The returned
 single-task approval and current readiness precede Android departure and candidate execution.
+
+The passive run is consumed and closed healthy. Only the independently
+reviewed routed successor in that policy may start a new task, with its own
+attended approval and the passive closure as its exact predecessor.

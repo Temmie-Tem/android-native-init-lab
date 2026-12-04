@@ -81,7 +81,13 @@ static int accept_peer(const char *iface)
         int rc=poll(&p,1,200);
         if(rc<0 && errno==EINTR)continue;
         if(rc<0)break;
-        if(!rc)continue;
+        if(!rc){
+#ifndef BACKUP_VM
+            uint64_t tick=now_ms();
+            if(tick<deadline && deadline-tick>=MX_TICK_GUARD_MS)mx_tick();
+#endif
+            continue;
+        }
         struct sockaddr_in peer;socklen_t n=sizeof peer;
         int c=accept4(s,(struct sockaddr *)&peer,&n,SOCK_CLOEXEC);
         close(s);
@@ -175,16 +181,30 @@ static int session(void)
     if(network("eth0"))return 11;
     const char *iface="eth0";
 #else
+    /* Arm recovery first. Observe the retained board before binding NCM. */
+    if(now_ms()>=deadline-1000)return 11;
+    mx_begin();
     if(usb())return 11;
     const char *iface="usb0";
 #endif
     int c=accept_peer(iface),ctl[2],data[2];
     if(c<0 || socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,ctl) || pipe2(data,O_CLOEXEC))return 12;
+    uint8_t route[832]={0};
+#ifndef BACKUP_VM
+    /* Use accumulated records only. End bus access before TLS or media. */
+    _Static_assert(sizeof(route)==MX_RECORD_SIZE,"route receipt size");
+    mx_fill(route);
+    if(mx.fd>=0 && close(mx.fd))return 12;
+#else
+    /* Model has no MAX77705; report its absent adapter. */
+    route[0]=2;route[4]=1;
+#endif
     pid_t tls=fork();
     if(tls==0)start_tls(c,ctl[1],data[0]);
     if(tls<0)return 13;
     close(c);close(ctl[1]);close(data[0]);
     unsigned char timing[8];uint64_t rate=0;
+    if(send(ctl[0],route,sizeof(route),MSG_NOSIGNAL)!=(ssize_t)sizeof(route))return 14;
     if(nextbyte(ctl[0],'A') || recv(ctl[0],timing,8,MSG_WAITALL)!=8)return 14;
     for(unsigned i=0;i<8;i++)rate=(rate<<8)|timing[i];
     if(!rate || rate>(1ULL<<32))return 14;

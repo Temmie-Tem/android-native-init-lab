@@ -20,6 +20,54 @@ class Transcript:
         self.digest.update(data)
         return data
 
+def receive_route(stream, cert, nonce, boot):
+    if frame.exact(stream,8)!=b'S22BKMX1':
+        raise ValueError('missing USB switch receipt')
+    raw=frame.exact(stream,832)
+    signature=frame.exact(stream,frame.exact(stream,1)[0])
+    peer=cert.fingerprint(hashes.SHA256())
+    record=dict(raw=raw.hex(),signature=signature.hex(),boot_id=boot.decode(),nonce=nonce.hex(),peer=peer.hex())
+    verify_route_signature(cert,record)
+    return record
+
+
+def verify_route_signature(cert,record):
+    peer=cert.fingerprint(hashes.SHA256())
+    nonce=bytes.fromhex(record['nonce'])
+    raw=bytes.fromhex(record['raw'])
+    if peer.hex()!=record['peer'] or len(raw)!=832 or len(nonce)!=32 or raw[:4]!=struct.pack('<I',2):
+        raise ValueError('invalid USB route record')
+    message=b'S22-FYG8-USB-ROUTE-v1'+peer+nonce+record['boot_id'].encode('ascii')+raw
+    cert.public_key().verify(bytes.fromhex(record['signature']),message,ec.ECDSA(hashes.SHA256()))
+
+
+def admit_route(record):
+    """Validate the pre-client snapshot before calibrating or sending GO."""
+    from mainline.s22plus_canary_h0 import max77705_route_record as mx
+    raw=bytes.fromhex(record['raw'])
+    if len(raw)!=mx.SIZE:
+        raise ValueError('USB switch snapshot size')
+    if raw[35]==1 and raw[40]==mx.GATE.index('stale'):
+        # Real V13 outcome: a route payload reached the mailbox but the
+        # dispatch window expired before its start strobe. Retain the signed
+        # observation, then stop. A later USB endpoint cannot settle it.
+        raise ValueError('USB route payload with expired start window')
+    out=mx.decode(raw,before_client=True)
+    if out['route_writes']:
+        if out['write_status']!='ok' or out['write_echo']!=6:
+            raise ValueError('USB route outcome uncertain')
+        pre=[e for e in out['events'] if e['kind']=='prewrite']
+        writes=[e for e in out['events'] if e['kind']=='write']
+        if (len(pre)!=1 or len(writes)!=1 or pre[0]['ctrl1']!=mx.OPEN
+                or pre[0]['t_ms']>out['write_ms'] or out['write_ms']>=120000
+                or writes[0]['t_ms']<out['write_ms'] or writes[0]['bc_status']&0x80==0
+                or writes[0]['bc_status']&3 not in (1,2) or writes[0]['cc_status0']&7!=1):
+            raise ValueError('USB route gate preconditions differ')
+    elif out['adapter']!='ok' and (any(raw[40:48]) or any(raw[48:56])):
+        raise ValueError('unidentified adapter carries route state')
+    return out
+
+
 def measure(stream, conn, nonce):
     for index in range(2):
         digest=hashlib.sha256(nonce+bytes([index]))
@@ -30,7 +78,7 @@ def measure(stream, conn, nonce):
         raise ValueError('calibration receipt differs')
     return frame.exact(stream,8)
 
-def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, nonce=None, before_permit=None, before_ack=None):
+def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, nonce=None, before_permit=None, before_ack=None, on_route=None):
     if conn.version() != 'TLSv1.3' or hashlib.sha256(conn.getpeercert(binary_form=True)).digest() != server_sha256:
         raise ValueError('server certificate differs')
     if not model and model_oracle is not None:
@@ -44,6 +92,11 @@ def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, non
         boot = frame.exact(stream,36)
         if str(uuid.UUID(boot.decode())).encode()!=boot:
             raise ValueError('invalid boot identity')
+        if on_route is not None:
+            cert=x509.load_der_x509_certificate(conn.getpeercert(binary_form=True))
+            route=receive_route(stream,cert,nonce,boot)
+            on_route(route)
+            admit_route(route)
         measured=measure(stream,conn,nonce)
         if before_permit:before_permit(boot.decode(),int.from_bytes(measured,'big'))
         conn.sendall(b'S22BKGO1'+nonce)

@@ -126,6 +126,19 @@ func run() error {
 	if err = send(sc, []byte("S22BKHEL"), binding[:], nonce, boot[:36]); err != nil {
 		return err
 	}
+	route := make([]byte, 832)
+	if _, err = io.ReadFull(ctl, route); err != nil {
+		return err
+	}
+	attest := sha256.New()
+	for _, field := range [][]byte{[]byte("S22-FYG8-USB-ROUTE-v1"), binding[:], nonce, boot[:36], route} {
+		attest.Write(field)
+	}
+	routeSig, err := ecdsa.SignASN1(rand.Reader, pair.PrivateKey.(*ecdsa.PrivateKey), attest.Sum(nil))
+	if err != nil { return err }
+	if err = send(sc, []byte("S22BKMX1"), route, []byte{byte(len(routeSig))}, routeSig); err != nil {
+		return err
+	}
 	rate, err := calibration(sc, nonce)
 	if err != nil {
 		return err

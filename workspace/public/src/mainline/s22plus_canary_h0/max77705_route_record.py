@@ -39,7 +39,7 @@ def _order(total):
     return list(range(half)) + [half + (start - half + i) % half for i in range(half)]
 
 
-def decode(record):
+def decode(record, *, before_client=False):
     if len(record) != SIZE:
         raise ValueError('MAX77705 route record size')
     version, adapter, err, number = struct.unpack_from('<IIII', record, 0)
@@ -80,13 +80,13 @@ def decode(record):
                               'ctrl1_status': CTRL1[status], 'udc': UDC[udc], 'raw': ctrl1})
     if out['writes_rejected']:
         raise ValueError('observer attempted a disallowed write')
-    _consistent(out)
+    _consistent(out, before_client=before_client)
     for e in out['events']:
         del e['raw']
     return out
 
 
-def _consistent(out):
+def _consistent(out, *, before_client=False):
     """Reject records the producer cannot emit; a signed record is still checked."""
     events = out['events']
     if out['commands'] > COMMAND_LIMIT:
@@ -146,10 +146,10 @@ def _consistent(out):
         raise ValueError('MAX77705 commanded events exceed the command count')
     if out['events_total'] <= EVENTS and sum(e['ctrl1_status'] in COMMANDED for e in events) != out['commands']:
         raise ValueError('MAX77705 command count differs from its complete event list')
-    _grammar(out)
+    _grammar(out, before_client=before_client)
 
 
-def _grammar(out):
+def _grammar(out, *, before_client=False):
     """The producer's event grammar (max77705-usb-route.h), beyond kind/status."""
     events = out['events']
     if out['pmic_id'] != 0x15 or out['pmic_rev'] & 7 != 0x02:
@@ -166,7 +166,9 @@ def _grammar(out):
             raise ValueError('MAX77705 failed read carries a value')
         if kind != 'begin' and kind in ('periodic', 'prewrite', 'write', 'readback', 'deferred', 'udc') and e['cc_int']:
             raise ValueError('MAX77705 event carries a CC interrupt it never reads')
-    if len(events) > 1 and events[-1]['kind'] not in ('request', 'gap'):
+    if before_client and any(e['kind']=='request' for e in events):
+        raise ValueError('backup observer takes no final request sample')
+    if not before_client and len(events) > 1 and events[-1]['kind'] not in ('request', 'gap'):
         raise ValueError('MAX77705 record does not end at the request')
     if out['adapter_errno']:
         raise ValueError('MAX77705 identified adapter with an error')

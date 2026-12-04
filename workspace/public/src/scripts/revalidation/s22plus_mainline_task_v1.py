@@ -498,8 +498,9 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         # mandatory after a stop; candidate build/checker files are not A inputs.
         source = row['path']
         # Loader access imports the Android storage helper even during recovery.
-        if recovery and image is not None and profile.backup_image(image) and source.startswith(
-                'workspace/public/src/mainline/s22plus_native_data_backup_h0/'):
+        if recovery and image is not None and profile.backup_image(image) and (
+                source.startswith('workspace/public/src/mainline/s22plus_native_data_backup_h0/') or
+                source=='workspace/public/src/mainline/s22plus_canary_h0/max77705_route_record.py'):
             continue
         optional_marker = marker_only(source) and (selected is profile or source != ANDROID_STORAGE_SOURCE)
         if recovery and image is not None and profile.ro_pid1(image) and source in RO_PID1_CANDIDATE_SOURCES:
@@ -744,7 +745,8 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.backup_image(task['N']):
-        from s22plus_mainline_backup_v1 import original_predecessor, check_storage, OWNER
+        from s22plus_mainline_backup_v1 import AP, original_predecessor, check_storage, OWNER
+        require(task['N']['ap']['sha256']==AP,'only the fresh route AP is eligible')
         require(task_path==root/OWNER/'task-1/task.json' and operator_statement==returned_approval and series_claim is None,
                 'backup requires the exact new attended statement and owner')
         original_predecessor(root,task_path.parent.parent)

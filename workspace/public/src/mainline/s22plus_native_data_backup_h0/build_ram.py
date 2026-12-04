@@ -51,6 +51,11 @@ def build(o,vm,*,ncm=False):
     inc+=section(source,'static uint64_t now_ms(void)','static int transfer(')
     inc+=section(source,'static int download_ready(void)','\n#ifdef G0Q_AUTOMATIC_RECOVERY')
     inc+=section(source,'static int recovery_property(','/* Fixed local datagrams')
+    if not vm:
+        # Exact rendered route implementation from the pinned USB SSH image.
+        inc += '#define CANARY_DEBIAN_RAM 1\n'
+        inc += 'static void g_put32(uint8_t *p,uint32_t v){for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}\n'
+        inc += section(source,'/* ---- rendered max77705-usb-route.h ---- */','\n#undef G0Q_BODY_SIZE')
     (folder/'board.inc').write_text(inc)
     (folder/'uuid').write_bytes(uuid.UUID(baseline.filesystem()['filesystem_uuid']).bytes)
     e=OUTPUT/'s22plus-native-ext4-h0-20260917-1'
