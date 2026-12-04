@@ -56,7 +56,20 @@ def admission_binaries(out):
     return binaries
 
 
-def capture(cmd, env, output, disk, baseline, init_inode, *, reject=None):
+def save_once(path, record):
+    """Consume a VM opportunity durably before a serial write; an existing file stops replay."""
+    with path.open('x') as stream:
+        json.dump(record, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    directory = os.open(path.parent, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def capture(cmd, env, output, disk, baseline, init_inode, *, reject=None, cut_reboot_ack=False):
     nonce = secrets.token_hex(16)
     boot_ids = []
     services = []
@@ -102,9 +115,20 @@ def capture(cmd, env, output, disk, baseline, init_inode, *, reject=None):
                             phase = 'R'
                             if reject == 'first-block-ro-before-mount':
                                 expected = ('1' if expected[0] == '0' else '0') + expected[1:]
-                        guest.stdin.write(f'{phase} {boot} {value} {expected}\n'.encode())
+                        frame = f'{phase} {boot} {value} {expected}\n'.encode()
+                        if phase == 'W':
+                            save_once(output.parent/'write-intent.json',
+                                      dict(boot=boot, volume=fsid, frame_sha256=hashlib.sha256(frame).hexdigest()))
+                        if reject == 'no-complete-phase':
+                            frame = frame[:-1]
+                        guest.stdin.write(frame)
                         guest.stdin.flush()
                     if words[:2] == ['M4', 'REFUSED']:
+                        if cut_reboot_ack:
+                            vm.require(words[2:] == ['no-complete-reboot-ack'] and len(boot_ids) == 1 and
+                                       services == ['W'] and len(releases) == 1 and head(disk) == post_write and
+                                       guest.wait(timeout=10) == 0, 'incomplete reboot ACK handling')
+                            return {'refused': words[2], 'boots': 1}
                         vm.require(reject and words[2:] == [reject] and
                                    len(boot_ids) == 1 and not services and not releases, 'unexpected refusal')
                         vm.require(guest.wait(timeout=10) == 0 and head(disk) == baseline, 'refusal shutdown')
@@ -129,17 +153,12 @@ def capture(cmd, env, output, disk, baseline, init_inode, *, reject=None):
                             vm.require(post_write != baseline and post_write[1082:1084] == b'\x01\x00' and
                                        not post_write[1120] & 4, 'post-write ext4 state')
                             # Persist the closed-state evidence before releasing the one reboot.
-                            with (output.parent/'boot-a-closed.json').open('x') as receipt:
-                                json.dump(dict(boot=boot_ids[0], disk_sha256=words[5],
-                                               file_sha256=hashlib.sha256(value.encode()).hexdigest()), receipt)
-                                receipt.flush()
-                                os.fsync(receipt.fileno())
-                            directory = os.open(output.parent, os.O_DIRECTORY | os.O_RDONLY)
-                            try:
-                                os.fsync(directory)
-                            finally:
-                                os.close(directory)
-                            guest.stdin.write(f'NEXT {value} {words[5]}\n'.encode())
+                            ack = f'NEXT {value} {words[5]}\n'.encode()
+                            save_once(output.parent/'boot-a-closed.json',
+                                      dict(boot=boot_ids[0], disk_sha256=words[5],
+                                           file_sha256=hashlib.sha256(value.encode()).hexdigest(),
+                                           reboot_intent_sha256=hashlib.sha256(ack).hexdigest()))
+                            guest.stdin.write(ack[:-1] if cut_reboot_ack else ack)
                             guest.stdin.flush()
                         else:
                             vm.require(writes == sectors == 0 and head(disk) == post_write, 'read-only boot changed')
@@ -152,6 +171,33 @@ def capture(cmd, env, output, disk, baseline, init_inode, *, reject=None):
                 guest.wait()
     return dict(admitted_trees=trees, releases=releases, value_sha256=hashlib.sha256(value.encode()).hexdigest(),
                 closed_first_block_sha256=hashlib.sha256(post_write).hexdigest())
+
+
+def check_consumed_restart(cmd, env, interrupted, cut_disk, init_inode):
+    # Restart the *actual* host producer against the consumed directory and a new VM boot.
+    # The backing disk is enforced read-only for this re-admission control.
+    before_retry = vm.disk_digest(cut_disk)
+    vm.require(cmd[cmd.index('-drive') + 1] == f'if=none,id=d,file={cut_disk},format=raw,readonly=on',
+               'replay control requires a read-only VM drive')
+    try:
+        capture(cmd, env, interrupted/'restart.log', cut_disk, head(cut_disk), init_inode)
+    except FileExistsError as error:
+        vm.require(Path(error.filename) == interrupted/'write-intent.json', 'wrong restart refusal')
+    else:
+        raise ValueError('host restart admitted a second write')
+    lines = (interrupted/'restart.log').read_bytes().splitlines()
+    vm.require(sum(line.startswith(b'M4 HELLO ') for line in lines) == 1 and
+               not any(line.startswith((b'M4 TREE', b'M4 SERVICE', b'M4 CLOSED')) for line in lines) and
+               vm.disk_digest(cut_disk) == before_retry, 'replay produced a disk or service effect')
+    path = interrupted/'boot-a-closed.json'
+    original = path.read_bytes()
+    try:
+        save_once(path, {'replay': True})
+    except FileExistsError:
+        pass
+    else:
+        raise ValueError('spent reboot intent accepted')
+    vm.require(original == path.read_bytes(), 'reboot intent changed')
 
 
 def qualify(receipt):
@@ -193,11 +239,24 @@ def qualify(receipt):
     # A separate cold boot can only read this disk. Send a deliberately stale receipt.
     cmd[index] = f'if=none,id=d,file={disk},format=raw,readonly=on'
     result['refusals'] = []
-    for reason in ('first-block-ro-before-mount', 'protected-tree-before-init'):
+    for reason in ('first-block-ro-before-mount', 'protected-tree-before-init', 'no-complete-phase'):
         # The second control has the right block digest but a new, wrong service value.
         negative = capture(cmd, env, out/(reason+'.log'), disk, head(disk), truth['init'], reject=reason)
         vm.require(negative.get('refused') == reason, 'unexpected negative control')
         result['refusals'].append(reason)
+    # Interrupt after the actual file has been synced and its post-unmount receipt recorded.
+    interrupted = out/'interrupted'
+    interrupted.mkdir()
+    cut_disk = interrupted/'working.ext4'
+    subprocess.run(['cp', '--reflink=auto', '--sparse=always', source, cut_disk], check=True)
+    cmd[index] = f'if=none,id=d,file={cut_disk},format=raw,readonly=off'
+    stopped = capture(cmd, env, interrupted/'serial.log', cut_disk, baseline, truth['init'], cut_reboot_ack=True)
+    vm.require(stopped == {'refused': 'no-complete-reboot-ack', 'boots': 1}, 'unexpected reboot after cutoff')
+    cmd[index] = f'if=none,id=d,file={cut_disk},format=raw,readonly=on'
+    check_consumed_restart(cmd, env, interrupted, cut_disk, truth['init'])
+    with (interrupted/'fsck.log').open('xb') as log:
+        subprocess.run(['e2fsck', '-fn', cut_disk], check=True, stdout=log, stderr=subprocess.STDOUT)
+    result['interrupted'] = stopped
     now = entries(disk)
     vm.require(now.pop(name, None) and now == previous, 'unexpected directory change')
     with (out/'fsck.log').open('xb') as log:

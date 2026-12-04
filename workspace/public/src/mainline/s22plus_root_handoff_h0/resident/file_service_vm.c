@@ -22,6 +22,7 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 #define STATE "/run/phase"
@@ -44,6 +45,45 @@ static void transfer(int fd, void *p, size_t size, int writing)
         cursor += n;
         size -= n;
     }
+}
+
+/* VM serial only. Use one deadline for the entire frame, including its newline. */
+static int64_t monotonic_ms(void)
+{
+    struct timespec now;
+    require(!clock_gettime(CLOCK_MONOTONIC, &now), "clock");
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+static int read_frame(int fd, char *line, size_t capacity, int timeout_ms)
+{
+    int64_t end = monotonic_ms() + timeout_ms;
+    size_t used = 0;
+    while (used + 1 < capacity) {
+        int64_t remaining = end - monotonic_ms();
+        if (remaining <= 0) return 0;
+        struct pollfd ready = {.fd = fd, .events = POLLIN};
+        int rc = poll(&ready, 1, (int)remaining);
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc != 1 || !(ready.revents & POLLIN)) return 0;
+        char c;
+        ssize_t n = read(fd, &c, 1);
+        if (n < 0 && errno == EINTR) continue;
+        if (n != 1 || monotonic_ms() >= end || (c != '\n' && (c < ' ' || c > '~'))) return 0;
+        line[used++] = c;
+        if (c == '\n') {
+            line[used] = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void refuse_control(const char *reason)
+{
+    dprintf(1, "M4 REFUSED %s\n", reason);
+    reboot(RB_POWER_OFF);
+    require(0, "refusal power");
 }
 
 static void digest_of(const unsigned char *block, size_t size, char hex[65])
@@ -141,13 +181,13 @@ static void shutdown_actor(void)
     require(s.phase == 'W' || (!writes && !sectors), "read-only writes");
     if (s.phase == 'W') {
         int tty = open("/dev/ttyAMA0", O_RDONLY | O_NOCTTY | O_CLOEXEC);
-        struct pollfd ready = {.fd = tty, .events = POLLIN};
         char ack[192], expected[192];
-        require(tty >= 0 && poll(&ready, 1, 5000) == 1, "closed ACK deadline");
+        require(tty >= 0, "ACK serial");
         int n = snprintf(expected, sizeof(expected), "NEXT %s %s\n", s.value, digest);
         require(n > 0 && (size_t)n < sizeof(expected), "ACK length");
-        transfer(tty, ack, n, 0);
-        require(!memcmp(ack, expected, n) && !close(tty), "closed ACK");
+        if (!read_frame(tty, ack, sizeof(ack), 5000) || strcmp(ack, expected))
+            refuse_control("no-complete-reboot-ack");
+        require(!close(tty), "ACK close");
     }
     reboot(s.phase == 'W' ? RB_AUTOBOOT : RB_POWER_OFF);
     require(0, "VM power");
@@ -182,7 +222,8 @@ static void bootstrap(void)
     dprintf(1,"\n");
     char input[256], owner[37], expected[65], actual[65];
     struct state s = {0};
-    require(fgets(input,sizeof(input),stdin) && sscanf(input,"%c %36s %105s %64s",&s.phase,owner,s.value,expected)==4 &&
+    if (!read_frame(0, input, sizeof(input), 8000)) refuse_control("no-complete-phase");
+    require(sscanf(input,"%c %36s %105s %64s",&s.phase,owner,s.value,expected)==4 &&
             !strcmp(owner,boot) && (s.phase=='R' || s.phase=='W'), "host boot binding");
     digest_of(block, sizeof(block), actual);
     if (strcmp(expected, actual)) {
