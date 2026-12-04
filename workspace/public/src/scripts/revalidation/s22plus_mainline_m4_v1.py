@@ -17,6 +17,19 @@ BASE = 'workspace/public/src/'
 CANDIDATE_SOURCES = tuple(BASE + p for p in (
     'mainline/s22plus_root_handoff_h0/m4_collect.py',
     'mainline/s22plus_root_handoff_h0/m4_readback.py',
+    'mainline/s22plus_root_handoff_h0/resident/local_network_ram.inc',
+    'mainline/s22plus_installed_network_h0/service_readback.c',
+    'mainline/s22plus_installed_network_h0/service_readback.py',
+    'mainline/s22plus_installed_network_h0/lease_notice.go',
+    'mainline/s22plus_installed_network_h0/local_readback_owner.py',
+    'mainline/s22plus_installed_network_h0/lan.py',
+    'mainline/s22plus_installed_network_h0/pass_fd.py',
+    'mainline/s22plus_installed_network_h0/payload.py',
+    'mainline/s22plus_installed_network_h0/serve.c',
+    'mainline/s22plus_installed_network_h0/ssh_proof.c',
+    'mainline/s22plus_installed_network_h0/check_lease.c',
+    'mainline/s22plus_installed_network_h0/station',
+    'mainline/s22plus_installed_network_h0/lease',
     'mainline/s22plus_root_handoff_h0/resident/build_m4_handset_io.py',
     'mainline/s22plus_root_handoff_h0/m4_control.py',
     'mainline/s22plus_native_data_backup_h0/receive_tls.py',
@@ -37,7 +50,7 @@ CANDIDATE_SOURCES = tuple(BASE + p for p in (
     'mainline/s22plus_root_handoff_h0/resident/m4_window_controller.h',
 ))
 SOURCES = CANDIDATE_SOURCES + tuple(BASE + 'scripts/revalidation/' + p + '.py' for p in (
-    's22plus_mainline_m4_v1', 's22plus_mainline_backup_v1', 's22plus_mainline_m2_v1',
+    's22plus_installed_lan_observation_v1', 's22plus_mainline_m4_v1', 's22plus_mainline_backup_v1', 's22plus_mainline_m2_v1',
     's22plus_mainline_smp_v1', 's22plus_mainline_base_v1', 's22plus_wifi_odin_preflight_v1',
 ))
 
@@ -68,8 +81,19 @@ COLD = Release('s22plus-mainline-m4-cold-readback-image-v1',
                'AUTHENTICATED_COLD_SERVICE_FILE_READBACK')
 
 
+LOCAL = Release('s22plus-mainline-local-lan-service-image-v1',
+                'cffa91a9693f59ad14b023f6ce124ca295e0011e9bcea2233899f271e95cb677',
+                '9c1906480faf0ba39d8b1b67da824cb53433927e0ac7ffbe3c6296622275feec',
+                'workspace/private/outputs/s22plus-local-lan-service-vm-WwHO0PiL/qualified-delivery.json',
+                'workspace/private/outputs/s22plus-local-lan-service-attended-h0-20261205-1',
+                'e30a61e55a3539b194383d9c321749b90c6703c02427028fd0fdf15986075e29', COLD.owner,
+                'S22PLUS_FYG8_LOCAL_LAN_SERVICE_READBACK',
+                'workspace/public/src/device-action/bindings/s22plus_mainline_local_lan_service_v1_review.json',
+                'AUTHENTICATED_INSTALLED_LOCAL_SERVICE_LAN_READBACK')
+
+
 def release(image):
-    for version in (WARM, COLD):
+    for version in (WARM, COLD, LOCAL):
         if image.get('schema') == version.schema:
             return version
     raise ValueError('unknown M4 image schema')
@@ -122,15 +146,23 @@ def binding(root, image, *, artifact_bytes=False):
             verify(receipt, maximum=128 << 20)
         require(member_receipt(value['ap']) == value['member'], 'M4 BOOT member changed')
         verify_evidence(root, value['ap'], read(verify(value['odin'])))
-        tls_context(value)
+        if version == LOCAL:
+            for field in ('client','known','notice_key','ip_tool','ssh_tool','python_tool','origin_evidence'):
+                verify(value[field], maximum=32 << 20)
+            for path in value['handset_sources']:
+                verify(path, maximum=32 << 20)
+        else:
+            tls_context(value)
         for result in value['qemu']:
             verify(result)
         backup_ready(value)
-        if version == COLD:
+        if version in (COLD, LOCAL):
             from mainline.s22plus_root_handoff_h0 import m4_readback
             expected = m4_readback.predecessor(root)
             require(value['media'] == dict(fs_uuid=expected.fs_uuid.hex(), initial=expected.block.hex(),
                                            identity=expected.identity.hex()), 'M4 cold media differs')
+    if version == LOCAL:
+        return dict(candidate_id=version.ap, lan_plan=value['lan_plan'])
     return dict(candidate_id=version.ap, network=value['network'], port=value['port'])
 
 
@@ -171,8 +203,12 @@ def observe(adapter, request, guard):
     intent = publish(root/'m4-collection.json', dict(operation=operation, grant=request['grant'], task=request['task']))
     journal = Journal(adapter.directory/'journal')
     journal.append('m4-collection-intent', intent=intent)
-    result = m4_collect.collect(adapter, request, manifest, value, owner_binding(request, value), grant, guard,
-                                grant['deadline_ns'] - m4_collect.ANDROID_RESERVE - m4_collect.DOWNLOAD_OBSERVATION)
+    if version == LOCAL:
+        from mainline.s22plus_installed_network_h0 import local_readback_owner
+        result = local_readback_owner.collect(adapter,request,value,root,guard)
+    else:
+        result = m4_collect.collect(adapter, request, manifest, value, owner_binding(request, value), grant, guard,
+                                    grant['deadline_ns'] - m4_collect.ANDROID_RESERVE - m4_collect.DOWNLOAD_OBSERVATION)
     receipt = publish(root/'m4-result.json', dict(intent=intent, proof=result))
     journal.append('m4-collection-complete', receipt=receipt)
     return rederive(adapter, request)
@@ -186,14 +222,18 @@ def rederive(adapter, request):
     root = adapter.folder(profile.SELECTION)
     version = release(request['N'])
     _, value = delivery(adapter.root, version)
-    cert = x509.load_pem_x509_certificate(verify(value['credentials']['server.crt']).read_bytes())
     try:
         binding = owner_binding(request, value)
-        if version == COLD:
-            from mainline.s22plus_root_handoff_h0 import m4_readback
-            proof = m4_readback.result(root/'m4', cert, binding['task'], m4_readback.predecessor(adapter.root))
+        if version == LOCAL:
+            from mainline.s22plus_installed_network_h0 import local_readback_owner
+            proof = local_readback_owner.rederive(adapter,request,value,root)
         else:
-            proof = m4_control.retained_result(root/'m4', cert, **binding)
+            cert = x509.load_pem_x509_certificate(verify(value['credentials']['server.crt']).read_bytes())
+            if version == COLD:
+                from mainline.s22plus_root_handoff_h0 import m4_readback
+                proof = m4_readback.result(root/'m4', cert, binding['task'], m4_readback.predecessor(adapter.root))
+            else:
+                proof = m4_control.retained_result(root/'m4', cert, **binding)
     except InvalidSignature as error:
         raise ValueError('M4 retained device signature differs') from error
     intent = pin(root/'m4-collection.json')

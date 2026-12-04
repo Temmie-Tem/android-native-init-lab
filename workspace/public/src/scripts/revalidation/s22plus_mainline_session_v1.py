@@ -79,10 +79,13 @@ def terminal(adapter,request,*,recovered):
         result['service_file_state'] = 'UNVERIFIED'
         try:
             observation = access.rederive(adapter, request)
-            from s22plus_mainline_m4_v1 import COLD, release
-            state = 'READ_BACK_ON_LATER_COLD_BOOT' if release(request['N']) == COLD else 'RETAINED_ACROSS_REBOOT'
+            from s22plus_mainline_m4_v1 import COLD, LOCAL, release
+            version = release(request['N'])
+            state = 'READ_BACK_ON_LATER_COLD_BOOT' if version in (LOCAL,COLD) else 'RETAINED_ACROSS_REBOOT'
             result.update(status=observation['proof']['status'], service_file_state=state,
-                          mainline_pid1=True, authenticated_usb=True, observation=observation)
+                          mainline_pid1=True, authenticated_usb=version!=LOCAL, observation=observation)
+            if version == LOCAL:
+                result.update(installed_lan_ssh=True, local_service_before_network=True)
         except (ImportError, SyntaxError, ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
             result['evidence_error'] = str(error)[:256]
         return link_fact(adapter, request, result)

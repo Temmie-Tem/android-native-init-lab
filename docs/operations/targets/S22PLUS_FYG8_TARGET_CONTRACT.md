@@ -3650,3 +3650,8 @@ The M4 two-boot operation is consumed. Its authenticated first-boot release
 and healthy original Android closure may be used by the [cold readback
 successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-cold-readback-of-the-m4-service-file)
 after separate activation and an exact attended grant.
+
+The cold M4 readback is consumed and closed healthy before media admission.
+The [local service and direct LAN readback](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-local-service-and-direct-lan-readback)
+may qualify the single successor with local read-only startup and authenticated
+LAN reporting under a new exact attended grant.

@@ -3382,3 +3382,56 @@ normal reboot, warm-boot replay, archive restore or extra partition access.
 Independent review of changed reachable machinery and qualification of the
 exact candidate, VM positive and refusal evidence and registration precede
 the attended physical grant.
+
+### S22+ local service and direct LAN readback
+
+For the single separately enrolled SM-S906N/g0q/FYG8 successor to the consumed
+cold readback, the original attended owner may transfer one exact BOOT that
+starts its fixed installed service without host input. Bind the healthy cold
+closure `e30a61e55a3539b194383d9c321749b90c6703c02427028fd0fdf15986075e29`,
+the original M4 signed write/release, recoverable PC archive, immutable
+expected file and post-write first block, new candidate keys and fresh target
+and Android health. Require a fresh 1800-second one-operation approval,
+one candidate transfer, boot-only original Android rescue, original-owner
+journal and usable physical Download. Account for the real Odin timeout and
+boot transition before departure; reserve 680 seconds at latest Download
+admission. Existing no-replay and attended recovery conditions apply.
+
+Inside this boot only the fixed, write-closed readback phase may load UFS.
+Arm the independent RAM return timer and require the recovery platform before
+media. Check a different boot ID, exact GPT and LU0 geometry, ext4 identity,
+clean filesystem, pinned first block and installed tree including exactly the
+previous file. Mount ro,noload and expose only the immutable executable views.
+Installed SysVinit starts the confined uid/gid 1000 service with no network;
+it reads the one predeclared file and leaves its measured digest in RAM. No
+host permit or network event is required for this local read. No general RW,
+second boot, automatic write, restore, repair, replug cue or repeat trial.
+
+Only after service exit may the board use the previously qualified ordered
+seven WLAN modules and firmware, selected personal station, bounded association,
+one private connected DHCP lease and gateway echo. The fixed firmware path,
+runtime, supplicant, keys, accounting and notices stay on RAM. The earlier
+station inputs and protections, fixed read-only root and independent return
+apply. No default route, shell, forwarding or general LAN scan. Allow one
+DHCP-address notice to the fixed on-link host and one installed key-only
+OpenSSH proof on wlan0 port 2222, using a fresh bound host challenge. Require
+a per-candidate authenticated notice, exact receiving host/interface, direct
+route, strict host key, client key, source port, boot, installed root/init
+inodes, unprivileged identity and the original file digest. The host may
+connect only to the authenticated lease. The candidate sends to UDP port
+47650 on that host and accepts no network command to acquire or write media.
+The listening and station budgets fit the existing 555-second Download fallback.
+
+After the SSH session ends, reap the local service, perform ordinary unmount,
+exclusive reopen, verify the kernel-sealed clean read-only media, unchanged
+first block and zero written blocks/commands. A single authenticated final LAN
+datagram may report those actual measurements from RAM. Bind both notices,
+the SSH reply, and fresh original-A health to the same owner. SSH alone
+cannot establish the final release. Missing packets or rejected credentials
+stop the affected proof. No retry, second candidate or second control.
+Only the original owner's Download and Android rescue may follow a stop.
+The normal end requests Download once; the independent per-boot deadline
+remains effective through failure. This trial confers no standing permission
+to leave Debian as the default OS. Require independent review and exact
+qualification of the reachable image, runner, positive and negative paths
+before activation. The scope expires on consumption or expiry.
