@@ -240,3 +240,26 @@ health and signed Wi-Fi PASS are preserved. This host-side check dispatched no c
 opened no grant. The regression tests are in
 [the Wi-Fi return tests](../../tests/test_s22plus_wifi_ten_return_json.py), and the local
 verification transcript is under `workspace/private/outputs/s22plus-host-return-json-h0-20261204/`.
+
+## Attended early-return verification preparation
+
+Bridge v107 selects the corrected collector for the new boot-only AP
+`ae4db4d54b1e548437f11917ab9f671df3f5652d85e4a7b019db86eee7272118`.
+The reviewed source commit is `ed59750dff55b0fe6ac0a0f86ee849e288459b2c`.
+Reconstruction from the previous handset captures validated the command before
+send, its empty acknowledgment, one original-A recovery, and fresh rooted
+Android. The two consumed APs failed prospective admission.
+
+The rebuilt AP passed the 20-case loader check, exception-level entry
+checks, duplicate packaging and archive verification. Reopening the recorded
+V2 VM frames with the selected collector verified the normal, hot, hot-entry
+and missing-sensor results and their same-boot ACKs. Empty or altered ACKs
+were rejected. The original disconnected VM case retained only the fallback
+result. All 191 focused host tests passed with the published sources.
+
+The connected worker reported v107. The first preapproval health read
+captured the ADB daemon startup message on stderr. A fresh read completed all
+seven health captures and verified the target and original Android. The new
+physical early-return command and its ACK await the operator's returned
+single-operation approval. The private host checks are in
+`workspace/private/outputs/s22plus-wifi-return-check-h0-20261204/`.
