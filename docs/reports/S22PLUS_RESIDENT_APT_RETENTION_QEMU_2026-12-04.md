@@ -33,3 +33,31 @@ The mirror was stopped before boot B. No host command launched the daemon. The i
 The VM used a RAM bootstrap, a static address and HTTP for the signed repository. Public DNS/TLS from the installed handset, physical UFS package writes, and sustained availability still need their own evidence. During installation APT could not open a pseudo-terminal for its terminal log; the serial output, exit status, package state and HTTP response were verified. The first host mirror transport closed after InRelease. A new private VM copy used a fresh local mirror connection per guest TCP connection; all three archive requests completed.
 
 Private evidence and the exact host and guest fixtures are in `workspace/private/outputs/s22plus-resident-apt-http-33PSVf2w/run-_84mrfmx/`. The adjacent mirror retains the signed Debian inputs.
+
+## Installation alongside the existing boot services
+
+A new disposable ARM64 guest used the same signed mirror and restored root.
+The fixture left the original inittab in place and kept every pre-existing
+runlevel 2 service enabled. It added a virtio address under
+`/etc/network/interfaces.d` and an observation hook invoked by the existing
+rc.local. After installation the guest rebooted on the same disk, with the
+package mirror closed. Installed SysVinit entered runlevel 2, Debian's packaged
+lighttpd ran as www-data, and a host HTTP client received 200 and the exact
+saved content. The guest requested normal Debian shutdown. Read-only e2fsck
+passed.
+
+All eight original runlevel 2 start targets survived. The new tree included
+`S01lighttpd`; the existing lab-usb target moved from `S02lab-usb` to
+`S01lab-usb`. The inittab contents matched byte-for-byte. A handset APT
+transaction must account for this legitimate update to an existing service
+link as well as the newly installed package files. The individual health of
+all eight services was outside this check.
+
+The first host check stopped on a sparse-extent fingerprint, which includes
+allocation layout. A second trial compared the source's logical nonzero pages
+by position and byte content; that digest matched before and after. Its checker
+then stopped on the changed lab-usb priority. The offline close reopened the
+retained disk, compared every service link target, checked the HTTP access
+log and the saved content against the initramfs token, and reran read-only
+e2fsck. Both host exits are preserved. The [verified result](../../workspace/private/outputs/s22plus-apt-original-sysv-kbwzSu8B/run-r36jdtfn/verified-original-boot.json)
+refers to the second trial, with no additional guest boot for that close.
