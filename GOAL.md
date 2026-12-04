@@ -129,11 +129,12 @@ zones. The worker used 2.398 CPU seconds and exited before cooldown. The final g
 writes, and original Android returned with verified fresh rooted health. Seven enrolled topics are complete.
 [Handset measurements and recovery](docs/reports/S22PLUS_M3_SHORT_BASELINE_H0_2026-12-04.md#december-4-handset-result)
 
-The next handset trial measures ten minutes of installed-root Wi-Fi service with separate USB controls.
-Its boot-only AP retains the eight original S22+ kernel modules under common revision 98. In the
-integrated ARM64 VM the service completed all eleven modeled WLAN and three USB SSH challenges over
-600.022 seconds, with ten DHCP renewals and zero admitted storage writes. The exact candidate and
-its single-operation attended parent are prepared. Handset radio continuity and temperature remain open.
+The attended ten-minute Wi-Fi trial closed healthy with NO_PROOF. The first handset temperature
+set reached 39.0 °C against the 38.0 °C startup limit. The observer stopped before station admission
+and before any WLAN or USB SSH slot. The original boot returned with fresh rooted Android health
+178.38 seconds after grant. The one-operation parent is consumed. The goal reader holds further
+device work because the early thermal stop has no service-cleanup receipt. The ten-minute positive
+(600.022 seconds, eleven modeled WLAN and three USB replies) remains VM evidence.
 [Ten-minute VM comparison and physical scope](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md)
 
 ## Operator roadmap

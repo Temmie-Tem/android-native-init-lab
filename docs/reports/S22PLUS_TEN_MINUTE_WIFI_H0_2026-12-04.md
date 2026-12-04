@@ -109,3 +109,26 @@ and the qualified-h0-20261204-2 delivery directory.
 The reviewed foreground readiness check completed on the S22+ and its raw health projection
 verified the rooted original Android boot. The readiness record reports zero device controls and
 zero partition transfers. The parent had no opened grant at preparation close.
+
+## December 4 handset result
+
+The single attended operation closed with NO_PROOF. Both CPU witnesses reported eight online CPUs.
+At guest BOOTTIME 69.836–69.837 seconds the first reference set covered all 17 temperature zones.
+The hottest readings were 39.0 °C on both cpuss0-thermal and cpuss1-thermal. The cpu6-bottom-thermal
+reading was 38.3 °C. The entry condition requires every zone at or below 38.0 °C for two reference
+sets. The observer stopped on the first set. It recorded zero station events, zero WLAN and USB
+SSH offers and zero admitted storage writes. The original USB control stream completed the
+authenticated return exchange.
+
+The canonical timeline measured from grant opening records candidate transfer completion at 28.49 s,
+original-A transfer completion at 137.32 s and verified rooted Android health at 178.38 s.
+There was one candidate transfer and one original-A transfer. The terminal is ANDROID_CLOSED_HEALTHY.
+The original owner, journal, signed raw evidence and timeline are under
+workspace/private/outputs/s22plus-wifi-ten-minute-h0-20261204-2/task-1/.
+The closure SHA-256 is c511705f78e54e8c7196981da4943c69b6f039825b06f7077d01a3d482cdf247.
+
+The goal reader reports “unresolved ten-minute result”. The early thermal stop precedes service
+admission, so the signed result has no service-cleanup receipt and the current negative-result
+classifier cannot advance. This one-shot grant is consumed. The next host-side question is how
+to represent a thermal stop before any service starts while preserving the existing cleanup
+requirement for every run that admitted the service.
