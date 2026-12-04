@@ -220,9 +220,16 @@ The [attended UFS preparation run](docs/reports/S22PLUS_BACKUP_UFS_PREPARATION_2
 confirmed GO receipt at boot +8.001 s and UFS worker success at +60.164 s.
 The userspace partition receipt still returned ENODEV at +300.042 s, before
 the 315 s host window expired. No backup was captured. The original owner
-restored Android BOOT once and verified fresh rooted health. The next
-host-side check is to distinguish the receipt's device-number and SCSI
-refusal conditions using the retained module and a controlled fixture.
+restored Android BOOT once and verified fresh rooted health. The precise
+receipt condition remains unobserved. The operator selected a file-level
+backup from read-only installed Debian using the proven installed UFS stack.
+
+The [USB SSH file backup](docs/reports/S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md)
+transferred the model's files to the host, restored them to a fresh ext4 and
+booted installed Debian PID 1 from that disk. The 9,081 restored members and
+the independent re-export matched. The single physical candidate requires
+its own fresh attended approval. A restorable copy of the handset's own
+files and the later service-file write remain pending.
 
 ## Operator roadmap
 

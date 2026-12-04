@@ -271,7 +271,7 @@ def ro_pid1(image):
 
 
 def backup_image(image):
-    return image.get('schema') == 's22plus-mainline-mountless-backup-image-v1'
+    return image.get('schema') in ('s22plus-mainline-mountless-backup-image-v1','s22plus-mainline-file-backup-image-v1')
 
 
 def timed_return(image):

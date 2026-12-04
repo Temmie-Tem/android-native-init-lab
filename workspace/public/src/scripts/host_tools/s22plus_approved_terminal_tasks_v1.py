@@ -102,6 +102,7 @@ def checked_file(root, receipt, *, maximum=4 * 1024 * 1024):
 # also checks its own candidate and capability closure before launch.
 BACKEND_RUNTIME_IMPORTS = (
     'device-action/bindings/s22plus_mainline_ram_backup_ufs_ready_v4_review.json',
+    'device-action/bindings/s22plus_mainline_ram_backup_file_export_v1_review.json',
     'device-action/bindings/s22plus_mainline_wifi_ten_minute_return_v1_review.json',
     'mainline/s22plus_wifi_ten_minute_h0/collector.py',
     'scripts/revalidation/s22plus_mainline_wifi_ten_v1.py',
@@ -211,6 +212,8 @@ def review_sources(root):
                        and not marker_only(str(p.relative_to(root)))}
     backup_sources={root/'workspace/public/src/scripts/revalidation/s22plus_mainline_backup_v1.py',
                     root/'docs/operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md'}
+    from s22plus_mainline_backup_v1 import FILE_SOURCES
+    backup_sources.update(root/p for p in FILE_SOURCES)
     runtime_sources={root/'workspace/public/src'/path for path in BACKEND_RUNTIME_IMPORTS}
     return sorted(set(paths)|mainline_sources|loader_sources|scm_sources|mx_sources|mxr_sources|mxt_sources|wifi_sources|station_sources|backup_sources|runtime_sources)
 

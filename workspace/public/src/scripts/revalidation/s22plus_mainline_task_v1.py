@@ -594,6 +594,10 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.backup_image(task['N']):
             from s22plus_mainline_backup_v1 import POLICY
+            if task['N']['schema']=='s22plus-mainline-file-backup-image-v1':
+                require(b'### S22+ one installed Debian file backup over USB' in details and
+                        b'#s22-one-installed-debian-file-backup-over-usb' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'file-level export not adopted')
             require(Path(POLICY).name.encode() in details and Path(POLICY).name.encode() in read_bytes(root/tasks.TARGET_CONTRACT)
                     and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/POLICY), 'backup adoption missing')
         if not recovery and profile.scm_board(task['N']):

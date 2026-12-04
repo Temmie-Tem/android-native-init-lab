@@ -1,0 +1,61 @@
+# S22+ Debian file backup over USB SSH
+
+## ARM64 QEMU result
+
+A PC OpenSSH client received 171,601,920 bytes from the installed Debian model
+over a virtual USB NCM link (dummy_hcd, cdc_ncm and a separate host network
+namespace). Installed SysVinit was PID 1. The source ext4 was attached
+read-only and mounted with journal replay disabled. The archive reader used
+a nonrecursive view of that mount, so runtime mounts did not hide the
+installed files or add RAM credentials to the archive. Source disk writes
+were zero.
+
+Restoration in an isolated VM populated a newly formatted ext4. Offline
+e2fsck passed. A separate boot of that restored disk joined PID 1 to its
+installed init inode, started the verification service and shut down cleanly
+with zero disk writes. A second SSH export from the fresh filesystem matched
+the PC's original archive byte for byte. All 9,081 member comparisons passed,
+including file contents, numeric ownership, modes, mtime, links and archived
+attributes. The set included 1,146 symbolic links and one hard-link entry.
+
+The source archive and the independent re-export had SHA-256
+`ed908a3e21d971041c9606e988840969881158c97f8b6ca129ca0c40830fe4d1`.
+An intermediate tar stream created by a different process on the writable
+restore mount had another digest. The read-only re-export and the per-member
+comparison established the result. Filesystem UUIDs, inode numbers, creation
+and change times are properties of the new filesystem. The model size is
+not a measurement of this handset's files, runtime or throughput.
+
+## Candidate qualification and return
+
+Revision 107 limits the file export to a single read-only native_data mount,
+one authorized USB SSH session and 8 GiB. A separate pinned control session
+authenticates the USB route and two RAM samples and signs the 60-second
+boot witness before the read permit. The handset SSH account has no media
+handle. After authenticating the one fixed command, a local reader runs a
+pinned GNU tar in a separate root and network namespace. Its read-only,
+nodev, nosuid, noexec source view excludes later mounts. The syscall filter
+restricts the reader while permitting the privileges needed to enumerate
+ACLs and trusted extended attributes. The receiver checks the archive size
+and hash against the signed producer result and the final write-gate sample.
+
+| Integrated VM check | Result |
+| --- | --- |
+| Readable file with user and trusted attributes and a named-user ACL | The signed capture completed. After extraction to a fresh ext4, the three stored attributes matched the source, including the ACL bytes. |
+| Wrong SSH key | No archive data or signed success. The sole return owner requested return at boot +74.091 s. |
+| Receiver stops after its test byte cap | No signed success. The return request was observed at +74.059 s. |
+| Receiver deadline expires during the archive | No signed success. The return request was observed at +76.160 s. |
+
+Two offline packagings produced identical BOOT AP
+`abfe22cd191001f7e8ac49297ff154a34522357e78dec411868e93d3103b37d6`.
+Reopening the AP verified the handset initramfs, distinct host and client
+credentials, fixed reader capsule and retained installed SMP UFS module.
+The loader placement, EL1/EL2/EL3 entry and isolated Odin parsing passed.
+The installed module retains its historical internal test-block read. SSH
+exports only files on native_data. The module's SCSI opcode filter denies
+writes and is not an LBA range filter.
+
+On the handset the original Android transfer and fresh rooted health close
+the attended run. Only a separately checked restore of the actual PC archive
+can establish a restorable handset copy. Full model and failure evidence is
+under `workspace/private/outputs/s22plus-debian-file-backup-h0-20261205/`.
