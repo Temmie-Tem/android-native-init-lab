@@ -105,6 +105,8 @@ def exchange_boot(folder, journal, phase, previous, manifest, plan, ctx, cert, b
 
 class _PhaseNetwork:
     """Use the existing owner's exact-profile cleanup on the phase that created it."""
+    m4_phase_network = True
+
     def __init__(self, adapter, folder):
         self.configuration = adapter.configuration
         self.directory = folder
@@ -132,7 +134,7 @@ def collect(adapter, request, manifest, delivery, binding, grant, guard, deadlin
     guard()
     ctx, cert = tls_context(delivery)
     plan = adapter.configuration(request)['mainline_access']
-    root = adapter.folder(access.profile.SELECTION, create=True)
+    root = adapter.folder(access.profile.SELECTION)
     journal = root/'m4'
     journal.mkdir(mode=0o700)  # A restarted collector cannot re-enter this owner.
     previous = None
@@ -145,6 +147,6 @@ def collect(adapter, request, manifest, delivery, binding, grant, guard, deadlin
         finally:
             result = access.cleanup(_PhaseNetwork(adapter, folder), request)
         if phase == b'A':
-            require(result['status'] == 'REMOVED', 'first boot network profile not released')
+            require(result['status'] in ('REMOVED', 'ALREADY_ABSENT'), 'first boot network profile not released')
     return m4_control.retained_result(journal, cert, binding['task'], binding['identity'],
                                       binding['initial'], binding['fs_uuid'])

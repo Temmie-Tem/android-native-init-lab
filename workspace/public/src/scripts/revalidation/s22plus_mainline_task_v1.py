@@ -337,6 +337,12 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         adapter=enrolled(profile.goal_topic(image))
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
+    if image is not None and profile.m4_image(image):
+        from s22plus_mainline_m4_v1 import SOURCES
+        require(selected is profile and not ordinary_cue, 'M4 requires its exact no-cue profile')
+        paths = [p for p in paths if p not in V2_RETIRED]
+        paths.extend(SOURCES)
+        paths.extend('workspace/public/src/scripts/revalidation/'+name+'.py' for name in REVIEW_SHARED_IMPORTS)
     if image is not None and profile.backup_image(image):
         from s22plus_mainline_backup_v1 import SOURCES
         require(selected is profile and not ordinary_cue, 'backup has no cue')
@@ -449,6 +455,9 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         topic=profile.goal_topic(image)
         review,scope=profile.goal_review(topic),'S22PLUS_MAINLINE_GOAL_'+topic.upper().replace('-','_')
         if profile.integrated_network(image): scope='S22PLUS_INSTALLED_WIFI_AND_LAN_SSH'
+    elif image is not None and profile.m4_image(image):
+        from s22plus_mainline_m4_v1 import REVIEW, SCOPE
+        review, scope = REVIEW, SCOPE
     elif image is not None and profile.backup_image(image):
         from s22plus_mainline_backup_v1 import REVIEW, SCOPE
         review, scope = REVIEW, SCOPE
@@ -497,6 +506,10 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         # only its actually imported owner/observer/transport/authority closure
         # mandatory after a stop; candidate build/checker files are not A inputs.
         source = row['path']
+        if recovery and image is not None and profile.m4_image(image):
+            from s22plus_mainline_m4_v1 import CANDIDATE_SOURCES
+            if source in CANDIDATE_SOURCES:
+                continue
         # Loader access imports the Android storage helper even during recovery.
         if recovery and image is not None and profile.backup_image(image) and (
                 source.startswith('workspace/public/src/mainline/s22plus_native_data_backup_h0/') or
@@ -592,6 +605,10 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(adopted_child_reference(policy,task['N'],details) and Path(policy).name.encode() in target_text
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
+        if not recovery and profile.m4_image(task['N']):
+            require(b'### S22+ M4 one service file across two boots' in details and
+                    b'#s22-m4-one-service-file-across-two-boots' in read_bytes(root/tasks.TARGET_CONTRACT),
+                    'M4 service-file scope not adopted')
         if not recovery and profile.backup_image(task['N']):
             from s22plus_mainline_backup_v1 import AP, POLICY
             if task['N']['schema']=='s22plus-mainline-file-backup-image-v1':
@@ -751,6 +768,12 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
                 'actual returned operator task grant is required')
     import s22plus_mainline_series_v1 as series
     station_series = None
+    if profile.m4_image(task['N']):
+        from s22plus_mainline_m4_v1 import OWNER, delivery, verify_predecessor
+        require(task_path == root/OWNER/'task-1/task.json' and operator_statement == returned_approval and
+                series_claim is None, 'M4 requires its one exact attended owner')
+        _, value = delivery(root)
+        verify_predecessor(root, task_path.parent.parent, value['predecessor'])
     if profile.backup_image(task['N']):
         from s22plus_mainline_backup_v1 import AP, original_predecessor, check_storage, OWNER
         require(task['N']['ap']['sha256']==AP,'only the fresh route AP is eligible')

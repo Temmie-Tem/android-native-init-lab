@@ -105,6 +105,7 @@ BACKEND_RUNTIME_IMPORTS = (
     'device-action/bindings/s22plus_mainline_ram_backup_file_export_v1_review.json',
     'device-action/bindings/s22plus_mainline_ram_backup_file_export_v2_review.json',
     'device-action/bindings/s22plus_mainline_ram_backup_file_calibration_v1_review.json',
+    'device-action/bindings/s22plus_mainline_m4_service_v1_review.json',
     'device-action/bindings/s22plus_mainline_wifi_ten_minute_return_v1_review.json',
     'mainline/s22plus_wifi_ten_minute_h0/collector.py',
     'scripts/revalidation/s22plus_mainline_wifi_ten_v1.py',
@@ -216,6 +217,8 @@ def review_sources(root):
                     root/'docs/operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md'}
     from s22plus_mainline_backup_v1 import FILE_SOURCES
     backup_sources.update(root/p for p in FILE_SOURCES)
+    from s22plus_mainline_m4_v1 import SOURCES as m4_sources
+    backup_sources.update(root/p for p in m4_sources if p.endswith('.py') and '/resident/' not in p)
     runtime_sources={root/'workspace/public/src'/path for path in BACKEND_RUNTIME_IMPORTS}
     return sorted(set(paths)|mainline_sources|loader_sources|scm_sources|mx_sources|mxr_sources|mxt_sources|wifi_sources|station_sources|backup_sources|runtime_sources)
 

@@ -368,6 +368,9 @@ def capture_ssh(folder,manifest,plan,found,proof,*,deadline_ns,guard):
 
 
 def rederive(adapter,request):
+    if profile.m4_image(request['N']):
+        from s22plus_mainline_m4_v1 import rederive as m4_rederive
+        return m4_rederive(adapter,request)
     if profile.backup_image(request['N']):
         from s22plus_mainline_backup_v1 import rederive as backup_rederive
         return backup_rederive(adapter,request)
@@ -483,6 +486,9 @@ def window_for(adapter,request):
 
 
 def observe(adapter,request,guard):
+    if profile.m4_image(request['N']):
+        from s22plus_mainline_m4_v1 import observe as m4_observe
+        return m4_observe(adapter,request,guard)
     if profile.backup_image(request['N']):
         from s22plus_mainline_backup_v1 import observe as backup_observe
         return backup_observe(adapter,request,guard)
@@ -519,7 +525,11 @@ def observe(adapter,request,guard):
 
 def cleanup(adapter,request):
     """Owned UUID only, after A handling. Never a precondition for device recovery."""
-    try:return _cleanup(adapter,request)
+    try:
+        if profile.m4_image(request.get('N', {})) and not getattr(adapter, 'm4_phase_network', False):
+            from mainline.s22plus_root_handoff_h0.m4_collect import cleanup_network
+            return cleanup_network(adapter, request, adapter.folder(profile.SELECTION))
+        return _cleanup(adapter,request)
     except Exception as error:
         return dict(status='HOST_CLEANUP_UNPROVED',error_type=type(error).__name__,device_recovery_blocked=False)
 

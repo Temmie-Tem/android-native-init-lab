@@ -40,7 +40,12 @@ TRANSFER_SOURCE=pin(Path(__file__).resolve())
 
 def before_window_transfer(image,grant,now):
     if image['profile']=='mainline-ram-v1':
-        from s22plus_mainline_profile_v1 import wifi_ten, backup_image
+        from s22plus_mainline_profile_v1 import wifi_ten, backup_image, m4_image
+        if m4_image(image):
+            from s22plus_mainline_m4_v1 import require_recovery_image
+            from mainline.s22plus_root_handoff_h0.m4_collect import check_budget
+            require_recovery_image(image)
+            check_budget(grant['deadline_ns'], 'departure', now)
         if backup_image(image):
             from s22plus_mainline_backup_v1 import exact_span
             require(now+exact_span(image)+680_000_000_000<=grant['deadline_ns'], 'backup lacks original-A and health reserve')
@@ -442,10 +447,10 @@ class Adapter:
             return detail
         def dispatch():
             if request.get('operation') == 'mainline-ram' and step.name == 'android-download':
-                from s22plus_mainline_profile_v1 import service_exchange, backup_image
-                if backup_image(request['N']):
+                from s22plus_mainline_profile_v1 import service_exchange, backup_image, m4_image
+                if backup_image(request['N']) or m4_image(request['N']):
                     before_window_transfer(request['N'],read(verify(request['grant'])),clock())
-                if service_exchange(request['N']) or backup_image(request['N']):
+                if service_exchange(request['N']) or backup_image(request['N']) or m4_image(request['N']):
                     from s22plus_mainline_m2_v1 import check_empty_download
                     check_empty_download(self.configuration(request)['odin'], folder)
             before_dispatch(intent_detail)

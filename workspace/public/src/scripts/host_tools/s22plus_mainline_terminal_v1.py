@@ -36,6 +36,10 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
     require(previous['terminal_state']==terminal['terminal_state']=='ANDROID_CLOSED_HEALTHY' and
         terminal['research_closed'] is True and previous_task['target']==task['target'] and
         previous_task['A']==task['A'],'mainline predecessor target/Android closure differs')
+    if mainline.profile.m4_image(task['N']):
+        from s22plus_mainline_m4_v1 import OWNER, PREVIOUS
+        require(base == root/OWNER and previous_pin['sha256'] == PREVIOUS and previous_task['lane'] == task['lane'],
+                'wrong M4 owner or predecessor')
     import s22plus_mainline_series_v1 as series
     if mainline.profile.backup_image(task['N']):
         from s22plus_mainline_backup_v1 import release
@@ -68,7 +72,7 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
             (goal_child or value['selected_returned_approval']==proposal['approval']) and value['attended'] is True and
             type(value['actual_user_text']) is str and 0<len(value['actual_user_text'].strip())<=4096,
             'actual finite attended mainline approval is absent or differs')
-        if mainline.profile.backup_image(task['N']):
+        if mainline.profile.backup_image(task['N']) or mainline.profile.m4_image(task['N']):
             require(set(value)==keys and value['actual_user_text']==proposal['approval'],'exact attended backup approval required')
         if mainline.profile.ro_pid1(task['N']):
             require('series' not in value and value['actual_user_text'].strip()==proposal['approval'],

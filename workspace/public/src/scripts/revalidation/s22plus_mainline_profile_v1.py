@@ -274,9 +274,13 @@ def backup_image(image):
     return image.get('schema') in ('s22plus-mainline-mountless-backup-image-v1','s22plus-mainline-file-backup-image-v1')
 
 
+def m4_image(image):
+    return image.get('schema') == 's22plus-mainline-m4-service-file-image-v1'
+
+
 def timed_return(image):
     """Boards whose only normal return is the armed child's Download attempt."""
-    return backup_image(image) or timed_udc(image) or max77705_route_timer_board(image) or wifi_board(image)
+    return m4_image(image) or backup_image(image) or timed_udc(image) or max77705_route_timer_board(image) or wifi_board(image)
 
 
 def ordinary_cue(adapter, request):
@@ -315,6 +319,9 @@ def observation_wire(manifest):
 
 
 def image_binding(image,*,artifact_bytes=False):
+    if m4_image(image):
+        from s22plus_mainline_m4_v1 import binding
+        return binding(ROOT, image, artifact_bytes=artifact_bytes)
     if backup_image(image):
         from s22plus_mainline_backup_v1 import binding
         return binding(ROOT, image, artifact_bytes=artifact_bytes)

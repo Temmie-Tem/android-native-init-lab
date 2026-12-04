@@ -62,7 +62,7 @@ def window(adapter,request,*,epoch=None):
     launches=[r for r in rows if r['event']=='effect-intent' and r['data']['action']=='transfer'
               and r['data']['role']=='N']
     require(len(launches)<=1,'automatic recovery has multiple native intents')
-    require(launches or not profile.timed_return(request.get('N', {})), 'timed return requires the original N launch')
+    require(launches or profile.m4_image(request.get('N', {})) or not profile.timed_return(request.get('N', {})), 'timed return requires the original N launch')
     if launches:
         row=launches[0];receipt=row['data']['detail']['launch'];path=verify(receipt);launch=read(path)
         require(row['data']['step']==launch['step']=='install-native-first' and launch['role']=='N' and
@@ -82,6 +82,13 @@ def window(adapter,request,*,epoch=None):
             from s22plus_mainline_backup_v1 import exact_span
             span=exact_span(request['N'])
         end=opened+span;basis=receipt;phase='N_INTENDED'
+        if profile.m4_image(request['N']):
+            # The second guest timer starts on its boot. Both boots share this
+            # immutable outer cap, even if contact or a reboot ACK is lost.
+            from s22plus_mainline_m4_v1 import require_recovery_image
+            require_recovery_image(request['N'])
+            end=grant['deadline_ns']-680_000_000_000
+            require(opened < end, 'M4 original Android reserve exhausted')
     else:
         # A failed original Android->Download can require recovery before N.
         # Reuse that command's existing arrival bound, never open a new one.
