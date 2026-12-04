@@ -70,39 +70,49 @@ def file_value(nonce, boot, fs_uuid):
     return b'-'.join((nonce[:16].hex().encode(), boot, fs_uuid.hex().encode()))
 
 
-def prior_boot(folder, cert, task, identity, initial, fs_uuid):
-    """Re-verify A's signed release and consumed reboot intent before B, even after a host restart."""
-    intent = read(folder/'m4-reboot-intent.json')
+def _retained_phase(folder, cert, task, identity, initial, fs_uuid, previous=None):
+    phase, label, action = (b'B', b'M4READ01', 'return') if previous else (b'A', b'M4WRITE1', 'reboot')
+    prefix = 'm4-'+phase.decode().lower()
+    intent = read(folder/('m4-'+action+'-intent.json'))
     closure_path = verify(intent['closure'])
-    require(closure_path == folder/'m4-a-closed.json', 'foreign M4 receipt')
+    require(closure_path == folder/(prefix+'-closed.json'), 'foreign M4 receipt')
     closure = read(closure_path)
     issued_path = verify(closure['permit'])
-    require(issued_path == folder/'m4-a-permit.json', 'foreign write permit')
+    require(issued_path == folder/(prefix+'-permit.json'), 'foreign permit')
     permit = read(issued_path)
     start_path = verify(permit['start'])
-    require(start_path == folder/'m4-a-start.json', 'foreign start')
+    require(start_path == folder/(prefix+'-start.json'), 'foreign start')
     start = read(start_path)
     peer = cert.fingerprint(hashes.SHA256())
     require(start['task'] == task.hex() and start['peer'] == peer.hex(), 'different M4 task or candidate')
     boot = boot_id(start['boot'].encode())
     nonce = bytes.fromhex(start['challenge'])
-    require(len(nonce) == 32, 'wrong retained challenge')
+    require(len(nonce) == 32 and nonce != bytes(32), 'wrong retained challenge')
     route = start['route']
     require(route['boot_id'] == start['boot'] and route['nonce'] == nonce.hex() and route['peer'] == peer.hex(),
             'different retained route')
     receive_tls.verify_route_signature(cert, route)
     receive_tls.admit_route(route)
-    value = file_value(nonce, boot, fs_uuid)
-    ctx = b'S22-FYG8-M4-v1' + peer + task + nonce + boot + b'A' + identity + initial + value
+    if previous:
+        old_boot, value, block = previous
+        require(boot != old_boot, 'retained B reused boot A')
+    else:
+        value, block = file_value(nonce, boot, fs_uuid), initial
+    ctx = b'S22-FYG8-M4-v1' + peer + task + nonce + boot + phase + identity + block + value
     ready = bytes.fromhex(permit['ready'])
-    stamp = validate_ready(ready, b'A', identity, initial)
+    stamp = validate_ready(ready, phase, identity, block)
     cert.public_key().verify(bytes.fromhex(permit['signature']), ctx+b'M4READY1'+ready, ec.ECDSA(hashes.SHA256()))
     closed = bytes.fromhex(closure['closed'])
-    digest = validate_closed(closed, b'A', identity, initial, value, stamp)
-    message = ctx + ready + b'M4WRITE1' + b'M4CLOSE1' + closed
+    after = validate_closed(closed, phase, identity, block, value, stamp)
+    message = ctx + ready + label + b'M4CLOSE1' + closed
     cert.public_key().verify(bytes.fromhex(closure['signature']), message, ec.ECDSA(hashes.SHA256()))
-    require(intent['ack_digest'] == sha(message).hex(), 'different M4 reboot intent')
-    return boot, value, digest
+    require(intent['ack_digest'] == sha(message).hex(), 'different M4 end intent')
+    return boot, value, after
+
+
+def prior_boot(folder, cert, task, identity, initial, fs_uuid):
+    """Re-verify A's signed release and consumed reboot intent before B, even after a host restart."""
+    return _retained_phase(folder, cert, task, identity, initial, fs_uuid)
 
 
 def exchange(conn, cert, folder, task, identity, initial, fs_uuid, phase, admit_effect):
@@ -151,3 +161,11 @@ def exchange(conn, cert, folder, task, identity, initial, fs_uuid, phase, admit_
         admit_effect(action, boot)
         conn.sendall((b'M4REBOOT' if phase == b'A' else b'M4RETURN')+digest)
         return closure
+
+
+def retained_result(folder, cert, task, identity, initial, fs_uuid):
+    """Re-derive both service receipts; original Android return/health is checked by the owner separately."""
+    previous = prior_boot(folder, cert, task, identity, initial, fs_uuid)
+    boot, value, block = _retained_phase(folder, cert, task, identity, initial, fs_uuid, previous)
+    return dict(status='AUTHENTICATED_SERVICE_FILE_RETAINED', write_boot=previous[0].decode(), read_boot=boot.decode(),
+                file_sha256=sha(value).hex(), post_block_sha256=block.hex(), read_boot_writes=0)

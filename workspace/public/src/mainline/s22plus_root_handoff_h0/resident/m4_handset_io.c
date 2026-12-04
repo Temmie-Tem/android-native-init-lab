@@ -414,3 +414,62 @@ int m4_start_media_session(int finish_listener, struct m4_handset_session *s)
     s->parent=pair[0];
     return 0;
 }
+
+static int send_frame(int fd,const void *data,size_t size)
+{
+    /* One bounded local frame. A short send consumes the attempt. */
+    ssize_t n=send(fd,data,size,MSG_NOSIGNAL|MSG_DONTWAIT);
+    return n==(ssize_t)size?0:(n<0?errno:EIO);
+}
+
+int m4_await_service_permit(const struct m4_handset_session *s, uint64_t *until_ms)
+{
+    /* Caller has checked the protected tree. A must already have unmounted it. */
+    if (getpid()!=1 || !s || !until_ms || !bound_dev || (s->phase!='A' && s->phase!='B')) return EPERM;
+    char buf[254];size_t n;
+    int e=read_small("/sys/module/g0q_ml030/parameters/handoff_final_gate",buf,sizeof(buf),&n);
+    if (e || n!=252 || memcmp(buf,"g0q-final-gate-v1 00000000 ",27)) return EPROTO;
+    uint8_t digest[32];e=observation(s->disk,bound_dev,digest);
+    if (e || memcmp(digest,s->expected,32)) return ESTALE;
+    if (s->phase=='A') {
+        int claim=open(NODE,O_RDONLY|O_NOFOLLOW|O_EXCL|O_CLOEXEC);
+        if (claim<0) return errno;
+        struct stat st;int valid=!fstat(claim,&st) && S_ISBLK(st.st_mode) && st.st_rdev==bound_dev;
+        if (close(claim) || !valid) return ESTALE;
+    }
+    uint64_t stamp=now_ms(),nettime=htobe64(stamp);
+    if (stamp<60000 || stamp>=495000) return ETIMEDOUT;
+    uint8_t frame[92],grant[48];
+    memcpy(frame,"M4READY1",8); memcpy(frame+8,s->identity,32);memcpy(frame+40,digest,32);
+    uint32_t rows=htonl(s->phase=='A'?9080:9081),zero=0,flags=htonl(s->phase=='A'?31:15);
+    memcpy(frame+72,&rows,4);memcpy(frame+76,&zero,4);memcpy(frame+80,&flags,4);memcpy(frame+84,&nettime,8);
+    e=send_frame(s->parent,frame,sizeof(frame));
+    if (!e) e=bounded_read(s->parent,grant,s->phase=='A'?48:40,stamp+60000);
+    if (e) return e;
+    if (memcmp(grant,s->phase=='A'?"M4WRITE1":"M4READ01",8)) return EPROTO;
+    *until_ms=0;
+    if (s->phase=='A') {
+        memcpy(&nettime,grant+40,8); *until_ms=be64toh(nettime);
+        if (*until_ms!=stamp+60000) return ESTALE;
+        return m4_begin_window(s->disk,*until_ms);
+    }
+    return 0;
+}
+
+int m4_ack_release(int peer, const struct m4_handset_session *s, const uint8_t file_hash[32],
+                   const struct m4_media_closure *c, uint64_t until)
+{
+    if (getpid()!=1 || !s || !file_hash || !c || (s->phase!='A' && s->phase!='B')) return EINVAL;
+    if (s->phase=='A' && (!until || c->released_ms>=until)) return ETIMEDOUT;
+    uint8_t msg[128],ack[40];
+    memcpy(msg,"M4CLOSE1",8);memcpy(msg+8,s->identity,32);memcpy(msg+40,c->digest,32);memcpy(msg+72,file_hash,32);
+    uint32_t flags=htonl(31),writes=htonl(c->writes);
+    uint64_t blocks=htobe64(c->blocks),stamp=htobe64(c->released_ms);
+    memcpy(msg+104,&flags,4);memcpy(msg+108,&writes,4);memcpy(msg+112,&blocks,8);memcpy(msg+120,&stamp,8);
+    int e=send_frame(peer,msg,sizeof(msg));
+    uint64_t now=now_ms();
+    if (!e && now>=550000) return ETIMEDOUT;
+    if (!e) e=bounded_read(peer,ack,sizeof(ack),now+10000<550000?now+10000:550000);
+    if (!e && memcmp(ack,s->phase=='A'?"M4REBOOT":"M4RETURN",8)) e=EPROTO;
+    return e;
+}

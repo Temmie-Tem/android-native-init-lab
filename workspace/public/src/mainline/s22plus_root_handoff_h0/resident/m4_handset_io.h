@@ -17,6 +17,9 @@ struct m4_media_closure {
 };
 int m4_start_return_owner(void);
 int m4_request_end(const char *control_dir, char action);
+int m4_await_service_permit(const struct m4_handset_session *s, uint64_t *until_ms);
+int m4_ack_release(int peer, const struct m4_handset_session *s, const uint8_t file_hash[32],
+                   const struct m4_media_closure *closed, uint64_t until_ms);
 int m4_usb_peer(uint8_t route[832]);
 int m4_load_partition(char phase, const uint8_t expected[32], int *fd);
 int m4_begin_window(int fd, uint64_t deadline_ms);
