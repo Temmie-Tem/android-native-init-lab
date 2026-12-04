@@ -47,6 +47,7 @@ static void transfer(int fd, void *p, size_t size, int writing)
     }
 }
 
+#ifndef M4_TLS_VM
 /* VM serial only. Use one deadline for the entire frame, including its newline. */
 static int64_t monotonic_ms(void)
 {
@@ -86,6 +87,7 @@ static void refuse_control(const char *reason)
     require(0, "refusal power");
 }
 
+#endif
 static void digest_of(const unsigned char *block, size_t size, char hex[65])
 {
     struct s22plus_max77705_runtime_sha256 ctx;
@@ -96,7 +98,17 @@ static void digest_of(const unsigned char *block, size_t size, char hex[65])
     for (unsigned i = 0; i < sizeof(digest); i++) snprintf(hex + 2*i, 3, "%02x", digest[i]);
 }
 
-struct state { char phase, value[106]; };
+struct state {
+    char phase, value[106];
+#ifdef M4_TLS_VM
+    pid_t tls_pid;
+    uint64_t until;
+    unsigned char identity[32];
+#endif
+};
+#ifdef M4_TLS_VM
+#include "m4_auth_vm.h"
+#endif
 static struct state load_state(void)
 {
     struct state s;
@@ -122,6 +134,10 @@ static void service(void)
             parent.st_dev == root.st_dev && opened.st_dev == parent.st_dev && opened.st_ino == parent.st_ino &&
             !statvfs("/", &root_view) && (root_view.f_flag & ST_RDONLY) && !fstatvfs(dir, &state_view) &&
             !!(state_view.f_flag & ST_RDONLY) == (s.phase == 'R'), "protected root and service directory");
+#ifdef M4_TLS_VM
+    int evidence=open("/run/service-result",O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0400);
+    require(evidence>=0,"fresh RAM service receipt");
+#endif
     require(!setgroups(0, NULL) && !setgid(1000) && !setuid(1000) &&
             !prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), "unprivileged service");
     size_t n = strlen(s.value);
@@ -138,6 +154,10 @@ static void service(void)
     char actual[sizeof(s.value)];
     transfer(fd, actual, n, 0);
     require(!memcmp(actual, s.value, n), "service payload");
+#ifdef M4_TLS_VM
+    struct service_result proof = {.pid=getpid()};
+    raw_digest(actual,n,proof.digest);transfer(evidence,&proof,sizeof(proof),1);close(evidence);
+#endif
     dprintf(1, "M4 SERVICE %c %s %lu\n", s.phase, s.value, (unsigned long)init.st_ino);
 }
 
@@ -154,13 +174,27 @@ static void shutdown_actor(void)
 {
     struct state s = load_state();
     /* SysV has started its final wait entry and re-executed us as PID 1. */
+#ifdef M4_TLS_VM
+    struct service_result proof;
+    int proof_fd=open("/run/service-result",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    struct stat proof_stat;
+    require(proof_fd>=0 && !fstat(proof_fd,&proof_stat) && proof_stat.st_size==sizeof(proof),"service proof size");
+    transfer(proof_fd,&proof,sizeof(proof),0);close(proof_fd);
+    require(proof.pid>1 && kill(proof.pid,0)<0 && errno==ESRCH,"SysV reaped service");
+    int control=local_socket("/run/m4-control/finish",0);
+#else
     while (waitpid(-1, NULL, 0) > 0 || errno == EINTR) {}
-    require(errno == ECHILD && !chdir("/run") && !syscall(SYS_pivot_root, ".", "old") && !chdir("/"), "RAM pivot");
+    require(errno == ECHILD,"children reaped");
+#endif
+    require(!chdir("/run") && !syscall(SYS_pivot_root, ".", "old") && !chdir("/"), "RAM pivot");
     require(!mkdir("/sys",0700) && !mkdir("/dev",0700) &&
             !mount("/old/sys","/sys",NULL,MS_MOVE,NULL) && !mount("/old/dev","/dev",NULL,MS_MOVE,NULL),
             "move instrumentation to RAM");
     int stats = open("/sys/class/block/vda/stat", O_RDONLY | O_CLOEXEC);
     require(stats >= 0, "disk counters");
+#ifdef M4_TLS_VM
+    require(!umount("/m4-control"),"release RAM peer directory");
+#endif
     if (s.phase == 'W') require(!umount("/private/home"), "service bind release");
     const char *mounts[] = {"/old/usr/sbin/init", "/old/etc", "/old/var/log", "/old/proc", "/old"};
     for (size_t i = 0; i < sizeof(mounts)/sizeof(*mounts); i++)
@@ -170,6 +204,9 @@ static void shutdown_actor(void)
     char digest[65];
     int ro = 1;
     require(disk >= 0 && !ioctl(disk, BLKROSET, &ro), "released exclusive disk");
+#ifdef M4_TLS_VM
+    uint64_t released=boot_ms();
+#endif
     transfer(disk, block, sizeof(block), 0);
     require(!close(disk), "release disk");
     digest_of(block, sizeof(block), digest);
@@ -179,6 +216,10 @@ static void shutdown_actor(void)
     require(sscanf(line, "%*s%*s%*s%*s%llu%*s%llu", &writes, &sectors) == 2, "stat parse");
     dprintf(1, "M4 CLOSED %c %llu %llu %s\n", s.phase, writes, sectors, digest);
     require(s.phase == 'W' || (!writes && !sectors), "read-only writes");
+#ifdef M4_TLS_VM
+    require(block[1082]==1 && block[1083]==0 && !(block[1120]&4) && !(sectors%8),"clean released filesystem");
+    auth_finish(control,&s,&proof,block,released,writes,sectors/8);
+#else
     if (s.phase == 'W') {
         int tty = open("/dev/ttyAMA0", O_RDONLY | O_NOCTTY | O_CLOEXEC);
         char ack[192], expected[192];
@@ -189,6 +230,7 @@ static void shutdown_actor(void)
             refuse_control("no-complete-reboot-ack");
         require(!close(tty), "ACK close");
     }
+#endif
     reboot(s.phase == 'W' ? RB_AUTOBOOT : RB_POWER_OFF);
     require(0, "VM power");
 }
@@ -220,8 +262,11 @@ static void bootstrap(void)
     dprintf(1, "M4 HELLO %s ", boot);
     for (int i=1128; i<1144; i++) dprintf(1, "%02x", block[i]);
     dprintf(1,"\n");
-    char input[256], owner[37], expected[65], actual[65];
     struct state s = {0};
+#ifdef M4_TLS_VM
+    int control=auth_select(&s,disk,block,boot);
+#else
+    char input[256], owner[37], expected[65], actual[65];
     if (!read_frame(0, input, sizeof(input), 8000)) refuse_control("no-complete-phase");
     require(sscanf(input,"%c %36s %105s %64s",&s.phase,owner,s.value,expected)==4 &&
             !strcmp(owner,boot) && (s.phase=='R' || s.phase=='W'), "host boot binding");
@@ -233,6 +278,7 @@ static void bootstrap(void)
         reboot(RB_POWER_OFF);
         require(0, "refusal power");
     }
+#endif
     unsigned long safe = MS_NODEV | MS_NOSUID | MS_NOEXEC | MS_NOATIME | MS_RDONLY;
     require(!mount("/dev/vda","/newroot","ext4",safe,"noload"), "protected admission mount");
     pid_t child = fork();
@@ -254,6 +300,9 @@ static void bootstrap(void)
     }
     dprintf(1, "M4 TREE %c\n", s.phase);
     if (s.phase == 'W') require(!umount("/newroot"), "pre-write protected release");
+#ifdef M4_TLS_VM
+    auth_ready(control,&s,block,disk);
+#endif
     ro = s.phase == 'R';
     require(!ioctl(disk,BLKROSET,&ro) && !close(disk), "disk mode");
     if (ro) require(!mount(NULL,"/newroot",NULL,MS_REMOUNT|MS_BIND|MS_NOSUID|MS_NODEV|MS_NOATIME|MS_RDONLY,NULL),
@@ -263,6 +312,10 @@ static void bootstrap(void)
     const char *dirs[] = {"/newroot/run", "/newroot/etc", "/newroot/var/log"};
     for (size_t i=0;i<sizeof(dirs)/sizeof(*dirs);i++)
         require(!mount("tmpfs",dirs[i],"tmpfs",MS_NOSUID|MS_NODEV,"size=4m,mode=0755"), dirs[i]);
+#ifdef M4_TLS_VM
+    require(!mkdir("/newroot/run/m4-control",0700) &&
+            !mount("/control","/newroot/run/m4-control",NULL,MS_BIND,NULL),"RAM shutdown socket");
+#endif
     if (!ro) {
         require(!mkdir("/newroot/run/private",0700) && !mkdir("/newroot/run/private/home",0700) &&
                 !mount("/newroot/home/lab","/newroot/run/private/home",NULL,MS_BIND,NULL),

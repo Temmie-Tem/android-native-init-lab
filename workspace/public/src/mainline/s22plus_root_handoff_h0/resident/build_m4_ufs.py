@@ -39,9 +39,9 @@ def build():
         check(Path(name).name == name, 'unexpected donor member')
         shutil.copyfile(donor/'module'/name, module/name)
         check(digest(module/name) == expected, f'retained module input differs: {name}')
-    for name in ('m4_write_window.h', 'm4_boot_media.h'):
+    for name in ('m4_write_window.h', 'm4_boot_media.h', 'm4_window_controller.h'):
         shutil.copyfile(HERE/name, module/name)
-    for name in ('m4_ufs_gate.patch', 'm4_boot_media.patch'):
+    for name in ('m4_ufs_gate.patch', 'm4_boot_media.patch', 'm4_window_controller.patch'):
         subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-i', HERE/name], cwd=module, check=True)
     test = out/'check-m4-window'
     subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-I', module,
@@ -56,12 +56,14 @@ def build():
     check('ARM aarch64' in info and 'relocatable' in info, 'ARM64 module required')
     symbols = {line.split()[-1] for line in subprocess.check_output(['aarch64-linux-gnu-nm', ko],
                                                                    text=True).splitlines() if line.split()}
-    check({'g0q_m4_open_once', 'g0q_m4_close', '__param_handoff_partition', '__param_m4_phase'} <= symbols,
+    check({'g0q_m4_open_once', 'g0q_m4_close', '__param_handoff_partition', '__param_m4_phase', '__param_m4_control'} <= symbols,
           'missing M4 hooks or partition evidence')
     check(not {'g0q_gate_write_window', 'g0q_native_write'} & symbols, 'legacy marker write path')
     result = dict(status='BUILT_H0_M4_UFS_COMPONENT', module_sha256=digest(ko), donor_receipt=RECEIPT,
                   file=info, patch_sha256=digest(HERE/'m4_ufs_gate.patch'), state_sha256=digest(HERE/'m4_write_window.h'),
-                  media_patch_sha256=digest(HERE/'m4_boot_media.patch'), media_sha256=digest(HERE/'m4_boot_media.h'))
+                  media_patch_sha256=digest(HERE/'m4_boot_media.patch'), media_sha256=digest(HERE/'m4_boot_media.h'),
+                  controller_sha256=digest(HERE/'m4_window_controller.h'),
+                  controller_patch_sha256=digest(HERE/'m4_window_controller.patch'))
     (out/'result.json').write_text(json.dumps(result, indent=2)+'\n')
     return result
 

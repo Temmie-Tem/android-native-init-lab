@@ -1,0 +1,28 @@
+--- a/g0q_native_mount.h
++++ b/g0q_native_mount.h
+@@ -154,0 +155,2 @@
++static struct gendisk *m4_admitted_disk;
++
+@@ -213,0 +216,2 @@
++	get_device(disk_to_dev(disk));
++	m4_admitted_disk = disk;
+--- a/g0q_handover.c
++++ b/g0q_handover.c
+@@ -289,0 +290 @@
++#include "m4_window_controller.h"
+@@ -466,0 +468 @@
++	m4_bind_owner();
+--- a/g0q_ufs_gate.h
++++ b/g0q_ufs_gate.h
+@@ -198,0 +199,11 @@
++void g0q_m4_counts(u32 *writes, u64 *blocks);
++void g0q_m4_counts(u32 *writes, u64 *blocks)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&g0q_gate.lock, flags);
++	*writes = g0q_gate.m4.writes;
++	*blocks = g0q_gate.m4.blocks;
++	spin_unlock_irqrestore(&g0q_gate.lock, flags);
++}
++

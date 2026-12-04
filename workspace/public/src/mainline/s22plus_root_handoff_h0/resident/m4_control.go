@@ -1,5 +1,6 @@
 // M4 fixed two-boot exchange. FD 3 is an accepted USB connection; FD 4 belongs
-// to the RAM supervisor. This process cannot open a UFS window or reboot.
+// to the bootstrap and FD 5 is its private Unix shutdown listener. Only the RAM
+// actor running as initial PID 1 may publish closure. This peer never opens UFS.
 package main
 
 import (
@@ -15,6 +16,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"syscall"
 	"time"
 )
 
@@ -56,7 +58,7 @@ func attest(c io.Writer, key *ecdsa.PrivateKey, message, label, body []byte) err
 
 // Cert/key and exact DER client pin are the same trust model as the USB backup
 // transport. Each M4 candidate uses a fresh pair, also pinned by the host.
-func serve(usb, parent net.Conn, pair tls.Certificate, clientDER, boot []byte) error {
+func serve(usb, parent net.Conn, finish *net.UnixListener, pair tls.Certificate, clientDER, boot []byte) error {
 	cfg := &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
 		ClientAuth: tls.RequireAnyClientCert, SessionTicketsDisabled: true,
 		VerifyConnection: func(s tls.ConnectionState) error {
@@ -153,6 +155,34 @@ func serve(usb, parent net.Conn, pair tls.Certificate, clientDER, boot []byte) e
 	if err = send(parent, grant); err != nil {
 		return err
 	}
+	// SysVinit replaces the bootstrap. Its RAM shutdown actor is PID 1
+	// and reconnects through the private tmpfs directory after re-exec.
+	if err = finish.SetDeadline(end); err != nil {
+		return err
+	}
+	actor, err := finish.AcceptUnix()
+	if err != nil {
+		return err
+	}
+	defer actor.Close()
+	raw, err := actor.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var credentials *syscall.Ucred
+	var socketErr error
+	if err = raw.Control(func(fd uintptr) {
+		credentials, socketErr = syscall.GetsockoptUcred(int(fd), syscall.SOL_SOCKET, syscall.SO_PEERCRED)
+	}); err != nil {
+		return err
+	}
+	if socketErr != nil || credentials == nil || credentials.Pid != 1 || credentials.Uid != 0 {
+		return errors.New("shutdown actor identity")
+	}
+	if err = actor.SetDeadline(end); err != nil {
+		return err
+	}
+	parent = actor
 	if err = expect(parent, []byte("M4CLOSE1")); err != nil {
 		return err
 	}
@@ -210,7 +240,21 @@ func run() error {
 	if e != nil || len(b) != 37 || b[36] != '\n' {
 		return errors.New("boot ID")
 	}
-	return serve(c, p, pair, pin.Bytes, b[:36])
+	f := os.NewFile(5, "shutdown listener")
+	if f == nil {
+		return errors.New("missing shutdown listener")
+	}
+	listener, e := net.FileListener(f)
+	f.Close()
+	if e != nil {
+		return e
+	}
+	defer listener.Close()
+	finish, ok := listener.(*net.UnixListener)
+	if !ok {
+		return errors.New("shutdown listener type")
+	}
+	return serve(c, p, finish, pair, pin.Bytes, b[:36])
 }
 
 func main() {
