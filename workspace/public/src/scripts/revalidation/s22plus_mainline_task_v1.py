@@ -513,7 +513,8 @@ def validate_access(plan,*,ssh=False):
 def adopted_child_reference(policy, image, details):
     if profile.wifi_ten(image) and policy == profile.LONG_POLICY:
         return (b'### S22+ attended ten-minute installed Wi-Fi service observation' in details and
-                b'### S22+ attended ten-minute Wi-Fi thermal successor' in details)
+                b'### S22+ attended ten-minute Wi-Fi thermal successor' in details and
+                b'### S22+ attended Wi-Fi early-return verification' in details)
     if profile.m3_v1(image) and policy == profile.M3_POLICY:
         return b'### S22+ attended M3 short read-only service measurement' in details
     if profile.m2_v1(image) and policy == profile.M2_POLICY:

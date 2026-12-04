@@ -35,3 +35,13 @@ and all unchanged original conditions, including physical recovery, the empty Do
 and a fresh one-operation attended parent. Interpret only this candidate's signed final frame
 with the 45 °C entry and 50 °C running thresholds for the 17 CPU zones. Keep per-zone rise as
 an observation. The original frame retains the original thresholds and its NO_PROOF verdict.
+
+## Attended early-return verification
+
+After the exact recovered Wi-Fi pre-send stop, adopt only boot AP
+`ae4db4d54b1e548437f11917ab9f671df3f5652d85e4a7b019db86eee7272118` under the [common early-return conditions](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-wi-fi-early-return-verification).
+Use the verified original FYG8 A and the full 45/50 °C measurement, witness,
+guest return and host observation windows. Verify the persisted command against
+the signed result before sending it, authenticate the acknowledgment, and bind
+the subsequent Download generation and restored rooted Android to this run.
+Both earlier Wi-Fi APs are consumed.

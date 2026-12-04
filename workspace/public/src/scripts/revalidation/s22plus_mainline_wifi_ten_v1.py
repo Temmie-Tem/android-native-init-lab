@@ -27,11 +27,19 @@ FIRST = Candidate(
     '011a0cf3139fa7abe986b6cd85d6899e3679adec67733489a03b8f8c7ec8d403',
     'c4d8773c9cf4c59110a8b067012e281a9aab3afa3476607dda4abc01dd43f33b',
     's22plus-wifi-ten-minute-guest-h0-v1')
-DELIVERY = Path('workspace/private/outputs/s22plus-wifi-45-50-h0-20261204')
-PREDECESSOR = 'c511705f78e54e8c7196981da4943c69b6f039825b06f7077d01a3d482cdf247'
-AP_SHA = 'f55cd57d705411d74110eef1f5fe6017cb07f26b8c72a641388b94cbb9903fe7'
-DESCRIPTOR_SHA = 'bfb1b70740887fe3ee6f4924c1d75609a43523d6da3f3a2fc371abdbcead87d3'
-INDEX_SHA = 'c4c72f2f338ff870915e94078181449184d04a492a73aed34bef59ed67b1c45c'
+WARM = Candidate(
+    Path('workspace/private/outputs/s22plus-wifi-45-50-h0-20261204'),
+    'f55cd57d705411d74110eef1f5fe6017cb07f26b8c72a641388b94cbb9903fe7',
+    'bfb1b70740887fe3ee6f4924c1d75609a43523d6da3f3a2fc371abdbcead87d3',
+    'c4c72f2f338ff870915e94078181449184d04a492a73aed34bef59ed67b1c45c',
+    'c511705f78e54e8c7196981da4943c69b6f039825b06f7077d01a3d482cdf247',
+    's22plus-wifi-ten-minute-guest-h0-v2')
+WARM_CLOSED = '39789684a6848b7d7263e4a6832ecf12e860faf07fa366db8f5c5893cfc646a7'
+DELIVERY = Path('workspace/private/outputs/s22plus-wifi-return-check-h0-20261204')
+PREDECESSOR = WARM_CLOSED
+AP_SHA = 'ae4db4d54b1e548437f11917ab9f671df3f5652d85e4a7b019db86eee7272118'
+DESCRIPTOR_SHA = '26b7498ca14b452c2a23f409c0906a39d980f0be8b1bda086818ef8d4a0dc6b0'
+INDEX_SHA = '7f0a924065720e80a532a295aa897e98588950db5f9d432f8f51094b3e5effc0'
 
 
 def current_candidate():
@@ -40,7 +48,10 @@ def current_candidate():
 
 
 def candidate_for(image):
-    return FIRST if image['ap']['sha256']==FIRST.ap else current_candidate()
+    for historical in (FIRST, WARM):
+        if image['ap']['sha256'] == historical.ap:
+            return historical
+    return current_candidate()
 
 
 MAIN = 'workspace/public/src/mainline/s22plus_wifi_ten_minute_h0/'
@@ -108,6 +119,54 @@ def validate(root, task):
     binding(task['N'],artifact_bytes=True)
 
 
+def check_warm_recovery(root, op, operation, terminal, rows):
+    """Reopen the single sealed pre-send stop and its original-A completion."""
+    from device_action_raw_capture_v1 import load_handle, read_stdout
+    from s22plus_mainline_ufs_access_v1 import RETURN_EVENT, return_intent
+    from s22plus_native_adapter_v3 import Adapter
+    from s22plus_native_session_v3 import Session, Step
+
+    require(pin(op.parent/'closed.json')['sha256'] == WARM_CLOSED and
+            operation['N']['ap']['sha256'] == WARM.ap and
+            operation['operation'] == profile.OPERATION, 'different Wi-Fi predecessor')
+    stops = [row for row in rows if row['event'] == 'stopped']
+    returns = [row for row in rows if row['event'] == RETURN_EVENT]
+    effects = [row for row in rows if row['event'] == 'effect-intent']
+    require(len(stops) == len(returns) == 1 and
+            stops[0]['data']['error_message'] == 'ML030 return intent ordering' and
+            [(r['data']['step'], r['data']['role'], r['data']['recovery']) for r in effects] ==
+            [('android-download','A',False), ('install-native-first','N',False),
+             (profile.SELECTION,'N',False), ('recover-android','A',True)] and
+            effects[2]['sequence'] < returns[0]['sequence'] < stops[0]['sequence'] < effects[3]['sequence'],
+            'different Wi-Fi recovery sequence')
+    adapter = Adapter(root, op)
+    session = Session(root, op, adapter)
+    intent = return_intent(adapter, operation)
+    folder = adapter.folder(profile.SELECTION)
+    conn = read(folder/'connection.json')
+    ack = load_handle(verify(conn['ack']))
+    require(conn['ack'] == pin(folder/'ack.capture.json') and conn['sent_complete_control'] is False
+            and read_stdout(ack, maximum=1) == b'', 'Wi-Fi pre-send stop differs')
+    proof = intent['link']['result']['wifi_ten']
+    require(proof['verdict'] == 'PASS_INSTALLED_WIFI_TEN_MINUTES' and proof['writes'] == 0
+            and proof['cleanup'] and proof['gate'] is not None, 'historical Wi-Fi service differs')
+    steps = (Step('recover-android','transfer','A'), Step('recovery-health','health','A'))
+    values = session.completed(steps)
+    rollback = adapter.recover_transfer_result(steps[0], operation)
+    require(values[0] == rollback and 'recovery_window' in read(verify(rollback['launch'])),
+            'missing original-A recovery transfer')
+    derived = adapter.terminal(steps, values, operation, recovered=True)
+    facts = terminal['mainline']
+    expected = {k: terminal[k] for k in derived}
+    expected['mainline'] = dict(facts, evidence_error=dict(type='SessionError', message='ML030 return connection incomplete'))
+    require(terminal['recovered'] is True and facts['status'] == 'NO_PROOF'
+            and facts['automatic_download_return_proved'] is False
+            and facts['evidence_error'] == dict(type='SessionError', message='ML030 return intent ordering')
+            and derived == expected,
+            'Wi-Fi recovery terminal differs')
+    return 'automatic-owner'
+
+
 def classify(root, operation, terminal):
     from s22plus_native_adapter_v3 import Adapter
     from s22plus_mainline_ufs_access_v1 import rederive_return
@@ -122,7 +181,7 @@ def classify(root, operation, terminal):
     if operation['N']['ap']['sha256']==FIRST.ap:
         from mainline.s22plus_wifi_ten_minute_h0 import collector
         from s22plus_mainline_ufs_access_v1 import bytes_for
-        require(pin(op.parent/'closed.json')['sha256']==PREDECESSOR,'unknown historical Wi-Fi closure')
+        require(pin(op.parent/'closed.json')['sha256']==WARM.predecessor,'unknown historical Wi-Fi closure')
         # rederive_return authenticated this frame and all preceding exchanges with the V1 key.
         frame=bytes_for(Adapter(root,op).folder(profile.SELECTION),'lw-final',collector.FINAL+32)
         fields=struct.unpack_from('<22I',frame,40)

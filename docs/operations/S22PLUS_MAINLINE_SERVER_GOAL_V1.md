@@ -74,6 +74,9 @@ and a separate attended one-operation parent restricted to this child.
 The same milestone admits one changed 45/50 °C candidate after the exact pre-station thermal-stop
 closure, under the [common successor delegation](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-ten-minute-wi-fi-thermal-successor),
 separate target adoption, qualification and a fresh single-operation parent.
+After the exact recovered pre-send stop, the same milestone admits the single
+[early-return verification successor](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-wi-fi-early-return-verification)
+with its own attended parent. Both earlier APs and grants remain consumed.
 All other parent and original-owner restrictions continue to apply.
 
 The parent binds the enrolled capability reviews, topic dependencies, shared

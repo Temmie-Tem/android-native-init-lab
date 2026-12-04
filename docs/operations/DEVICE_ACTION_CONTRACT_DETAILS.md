@@ -3117,6 +3117,26 @@ with zero offers, station events or acknowledgments, a clean storage gate, authe
 return, exactly one N and one original A and fresh rooted health, suffices to establish
 the predecessor. It grants no WLAN milestone or repeated operation.
 
+### S22+ attended Wi-Fi early-return verification
+
+Following only the recovered pre-send stop with closure
+`39789684a6848b7d7263e4a6832ecf12e860faf07fa366db8f5c5893cfc646a7`,
+the target may adopt one freshly keyed boot-only AP for the same 45/50 °C
+ten-minute measurement. Reopen the signed service result, original unsent return
+and empty acknowledgment, original-A transfer and fresh rooted Android health.
+Keep its NO_PROOF terminal, consumed AP and grant. Its verified closure permits
+selection of this successor and leaves the ten-minute milestone open.
+
+Apply every thermal-successor and original ten-minute condition to the new
+candidate, including target adoption, independent review, VM qualification,
+one new attended parent and the original time, health and recovery bounds.
+The host persists the signed slots and station events in their JSON array
+representation and rechecks them against the original signed stream before
+dispatch. Early-return proof requires one complete command on that stream,
+its authenticated same-boot acknowledgment before the cutoff, the new measured
+Download generation, one normal original-A transfer and fresh rooted Android
+health. Recovery after an incomplete exchange retains its own evidence.
+
 ## Conditional Autonomous F1
 
 This revision defines a delegation; it activates no target or session.

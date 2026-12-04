@@ -241,6 +241,9 @@ def checked_closure(root, receipt):
         elif receipt['sha256'] == m2_owner.FIRST_CLOSED:
             require(check_recovery, 'missing historical M2 stop')
             attribution = m2_owner.check_first_recovery(root, op, operation, terminal, closed, rows)
+        elif receipt['sha256'] == wifi_ten_owner.WARM_CLOSED:
+            require(check_recovery, 'missing historical Wi-Fi stop')
+            attribution = wifi_ten_owner.check_warm_recovery(root, op, operation, terminal, rows)
         elif check_recovery:
             attribution = _check_smp_pre_permit_recovery(root, op, operation, terminal, closed, rows, stops)
         final = read(verify(terminal['terminal_result']))
@@ -302,7 +305,8 @@ def progress(root, previous):
         task, op, terminal = checked_closure(root, previous)
         topic = topic_of(task['N'])
         if topic==profile.LONG_TOPIC and topic not in ADAPTERS:
-            require(previous['sha256']==wifi_ten_owner.PREDECESSOR,'unknown historical ten-minute closure')
+            require(previous['sha256'] in (wifi_ten_owner.WARM.predecessor, wifi_ten_owner.WARM_CLOSED),
+                    'unknown historical ten-minute closure')
         if topic == profile.M3_TOPIC and topic not in ADAPTERS:
             require(previous['sha256'] == M3_CLOSED_SHA256, 'unknown completed M3 predecessor')
         if topic == SMP_TOPIC and topic not in ADAPTERS:
@@ -319,10 +323,14 @@ def progress(root, previous):
         link = read(child/'connector-preparation.json')
         require(link['task'] == op['task'] and link['preceding_closed'] == claim['previous'],
                 'predecessor differs from the execution owner')
-        if previous['sha256']==wifi_ten_owner.PREDECESSOR:
+        if previous['sha256']==wifi_ten_owner.WARM.predecessor:
             require(topic==profile.LONG_TOPIC and claim['previous']['sha256']==M3_CLOSED_SHA256,
                     'wrong original thermal-stop predecessor')
-        if previous['sha256'] == m2_owner.PRETRANSFER_CLOSED:
+        if previous['sha256'] == wifi_ten_owner.WARM_CLOSED:
+            require(topic == profile.LONG_TOPIC and claim['previous']['sha256'] == wifi_ten_owner.WARM.predecessor,
+                    'wrong pre-send stop predecessor')
+            verdict = 'expected-negative'
+        elif previous['sha256'] == m2_owner.PRETRANSFER_CLOSED:
             require(topic == profile.M2_TOPIC and claim['previous']['sha256'] == m2_owner.FIRST_CLOSED,
                     'different M2 pre-transfer predecessor')
             verdict = 'recovered-no-proof'
@@ -391,7 +399,7 @@ def prepare(root, directory, previous, topics, attempts, seconds):
             'positive finite count and full recovery window required')
     m2_parent_scope(topics,attempts)
     if profile.LONG_TOPIC in topics:
-        require(previous['sha256']==wifi_ten_owner.PREDECESSOR, 'Wi-Fi successor requires original thermal-stop closure')
+        require(previous['sha256']==wifi_ten_owner.PREDECESSOR, 'Wi-Fi successor requires the exact recovered pre-send stop')
     if profile.M3_TOPIC in topics:
         require(previous['sha256'] == m3_owner.PREDECESSOR, 'M3 requires healthy M2 PASS')
     if profile.M2_TOPIC in topics:

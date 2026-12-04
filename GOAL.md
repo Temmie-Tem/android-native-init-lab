@@ -139,11 +139,16 @@ The host stopped before sending early return because the in-memory SSH slot and 
 rows differed in representation from their persisted JSON arrays. The original owner observed
 a new Download generation at N+861.431 s, restored original A once and verified fresh rooted
 Android at grant+948.475 s. The terminal retains NO_PROOF for the complete operation and the
-goal reader holds further device work. Both ten-minute grants are consumed. The corrected host
+original goal reader stopped at that closure. Both ten-minute grants are consumed. The corrected host
 collector now returns JSON arrays for both slot and event rows. Offline reconstruction from the
 retained handset captures passes the production pre-send intent check and still rejects the
 missing transmission. [Host verification](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#host-verification-of-the-return-intent)
 [Handset results and recovery](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#handset-result-with-the-4550-cpu-thresholds)
+
+The early-return successor binds one freshly keyed AP to that recovered closure. Its goal
+reader revalidates the original unsent command, empty ACK and original-A health before
+admitting a new attended parent. The physical command, authenticated ACK and normal
+original-A return for this successor are pending.
 
 ## Operator roadmap
 

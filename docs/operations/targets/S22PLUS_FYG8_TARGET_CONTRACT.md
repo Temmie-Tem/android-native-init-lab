@@ -526,6 +526,10 @@ The common successor applies only to the 17 CPU sensors. Preserve the exact orig
 795/825/840-second early/fallback/latest reset limits, N+930-second host bound and fresh one-operation attended parent.
 Research and host qualification may advance across topics now.
 
+For the recovered pre-send stop alone adopt the [early-return verification successor](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md#attended-early-return-verification),
+boot AP `ae4db4d54b1e548437f11917ab9f671df3f5652d85e4a7b019db86eee7272118`, with the same exact guest and host deadline exceptions and one fresh attended parent.
+
+
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant
 adds the exact packaged OpenSSH daemon/split executables and one noninteractive
 public-key session executing a fixed UID/GID 1000 command. Its complete signed

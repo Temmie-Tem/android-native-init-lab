@@ -34,12 +34,14 @@ class WifiWindowTests(WindowTests):
                 with self.assertRaises(ValueError):
                     auto.admit_ticket(self.adapter,self.request,receipt,new)
 
-    def test_first_temperature_profile_is_historical_only(self):
-        first={'schema':owner.profile.LONG_SCHEMA,'profile':owner.profile.PROFILE,
-               'ap':{'sha256':owner.FIRST.ap},'qualification':{'sha256':owner.FIRST.descriptor}}
-        self.assertEqual(owner.candidate_for(first),owner.FIRST)
-        self.assertEqual(owner.exact_arrival_span(first),930_000_000_000)
-        with self.assertRaisesRegex(ValueError,'consumed ten-minute candidate'):
-            owner.validate(owner.profile.ROOT,{'N':first})
-        with self.assertRaises(ValueError):
-            owner.exact_arrival_span(dict(first,qualification={'sha256':owner.DESCRIPTOR_SHA}))
+    def test_consumed_temperature_profiles_are_historical_only(self):
+        for candidate in (owner.FIRST, owner.WARM):
+            with self.subTest(ap=candidate.ap):
+                image = dict(schema=owner.profile.LONG_SCHEMA, profile=owner.profile.PROFILE,
+                             ap={'sha256':candidate.ap}, qualification={'sha256':candidate.descriptor})
+                self.assertEqual(owner.candidate_for(image), candidate)
+                self.assertEqual(owner.exact_arrival_span(image), 930_000_000_000)
+                with self.assertRaisesRegex(ValueError, 'consumed ten-minute candidate'):
+                    owner.validate(owner.profile.ROOT, {'N':image})
+                with self.assertRaises(ValueError):
+                    owner.exact_arrival_span(dict(image, qualification={'sha256':owner.DESCRIPTOR_SHA}))
