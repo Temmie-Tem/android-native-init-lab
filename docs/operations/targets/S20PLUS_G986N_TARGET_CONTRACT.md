@@ -6030,3 +6030,59 @@ report one snapshot at a time without asserting the last boot of a loop.
 Missing, torn, incomplete or ambiguous evidence proves no unobserved
 stage. Preflight, recovery and these two narrow stock scans are the full
 device scope. No rescan of a later boot may substitute for lost continuity.
+
+## S20+ early handoff and OPP checkpoints in one boot
+
+This exact boot-only Process-v2 trial remains dormant until independent
+review and exact owner activation. Use
+`workspace/public/src/scripts/revalidation/s20plus_g986n_opp_handoff_f1.py`.
+Its only candidate and exact original Magisk AP are respectively
+`3e0fe51344b70f5730588bc87869bad101c74168e9d587852f078c0c4619b55a` and
+`1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Each AP has one regular boot member. Require the prior OPP checkpoint run
+`run-1796368067040773893` to be proved closed with one verified original
+transfer, first original rooted health, and the complete no-record scan.
+The earlier candidate, readback and recovery stay consumed.
+
+Inherit the reviewed y2q mainline stage transport and the preceding OPP
+checkpoint trial's exact rooted baseline, endpoint, ownership, no-replay,
+recovery and first-return requirements. An attended request admits
+preparation. Verify current root, a complete baseline with no current build
+record, the unconsumed content claim, exact boot-only APs and physical
+Download recovery. The owner binds one 900-second operator approval after
+the current initial Download arrival. After the proved candidate transfer, keep
+the cable in place and wait 180 seconds with zero candidate commands. Then
+use the inherited separately confirmed same-port physical Download arrival
+and a single original Magisk transfer. Verify first original Android boot,
+Magisk root, Enforcing and owned closure. Failed or uncertain effects never
+replay. No original-return scan may be newly made on a later boot to fill a
+lost first-return observation.
+
+The DT and final kernel configuration match the preceding OPP candidate.
+Use its ordinary driver and PID 1 gadget handling. No MAX77705 mailbox
+command, direct PMIC action, UFS work, media I/O or automatic reset.
+The loader prebranch and Linux primary entry may each commit one
+40-byte fixed candidate-bound frame at offsets 160 and 200 of the same
+256-byte Samsung RAM window. Before access retain the reviewed stock
+bootarg, RAM bank, reservation, no-map, outgoing DT, execution level,
+translation/cache/interrupt state, LOGM header and cursor guards. The
+primary entry path must additionally match the loader cookie and
+header and verify the prebranch frame at its slot. Invalidate the
+destination tag before storing the payload and verify the payload and
+header before publishing the tag. The LOGM header is never stored.
+The later writer retains its 80-byte anchor and two alternating 40-byte
+OPP slots at offsets 0, 80 and 120 with at most 96 publications. Its
+previous deferred-worker reserve writes are excluded. The highest
+written offset is 239 and the total distinct-byte budget is 240.
+
+Use the same two exact stock-only scans through /proc/last_kmsg with
+at most 2,097,137 bytes including the overflow sentinel, fixed Magisk
+BusyBox, exact rooted before/after boot identity, 120 seconds,
+640 stdout bytes and 1024 stderr bytes. Return only independently
+authenticated per-build early stage counts and the existing bounded
+late snapshots. Early-record counts show at-least-once execution
+in a candidate attempt. Physical proximity to late records does not
+prove a common boot. A complete scan with no eligible records gives
+no stage proof. A complete scan with valid records supports only
+their observed stages. Original recovery and final health are separately
+required for closure.
