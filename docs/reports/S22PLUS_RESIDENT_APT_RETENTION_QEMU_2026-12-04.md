@@ -16,11 +16,20 @@ archive for tree 2.2.1-1. Its SHA-256 was checked before installation.
 
 The final filesystem passed host e2fsck -fn. The original retained disk still
 matched the sparse digest recorded by the earlier [resident VM qualification](S22PLUS_RESIDENT_QEMU_QUALIFICATION_2026-12-03.md).
-This exercise covers install and remove. Network repository acquisition, purge
-of conffiles and a handset package transaction remain open.
+This first exercise covers local install and removal. The December 5 network/service result follows below. Conffile purge and a handset package transaction remain open.
 
 The host also qualified allocated-block backup and restoration on a separate copy
 of the original model for the [read-only backup proposal](../plans/S22PLUS_NATIVE_DATA_READONLY_BACKUP_PROPOSAL_2026-12-04.md).
 Private raw serial output, guest program, package and kernel provenance, three
 boot identities and restoration evidence are under
 `workspace/private/outputs/s22plus-resident-m4-apt-h0-20261204/`.
+
+## Signed APT installation and HTTP service after reboot (December 5)
+
+One ARM64 QEMU process booted twice from one writable disposable copy of the verified handset file restore. On A the installed Debian userspace verified the official Debian trixie arm64 InRelease and package index, then used apt-get to install the previously absent lighttpd 1.4.79-2. The isolated guest fetched the signed index and package over HTTP from a host mirror of Debian archive bytes obtained over HTTPS. Host gpgv, the release index hash and package hash were checked independently. APT's simulation selected only lighttpd. The post-install dpkg audit passed. The installer policy suppressed an immediate daemon start. The guest saved its configuration and a fresh content value, unmounted ext4 and requested a normal machine reboot.
+
+The mirror was stopped before boot B. No host command launched the daemon. The installed SysVinit entered runlevel 2 using persistent inittab and Debian's rc and package-provided startup link. The fixture selected only that link in the disposable root and used a persistent static network setup on an isolated virtio network. The ready check verified the PID 1 executable, changed boot ID, package version, daemon executable and www-data UID. A host client received HTTP 200 and the exact saved content through a loopback-only forwarded port. The guest verified the access log, stopped lighttpd and remounted its root read-only before poweroff. Read-only e2fsck passed, and the initial restored image retained its original sparse digest.
+
+The VM used a RAM bootstrap, a static address and HTTP for the signed repository. Public DNS/TLS from the installed handset, physical UFS package writes, and sustained availability still need their own evidence. During installation APT could not open a pseudo-terminal for its terminal log; the serial output, exit status, package state and HTTP response were verified. The first host mirror transport closed after InRelease. A new private VM copy used a fresh local mirror connection per guest TCP connection; all three archive requests completed.
+
+Private evidence and the exact host and guest fixtures are in `workspace/private/outputs/s22plus-resident-apt-http-33PSVf2w/run-_84mrfmx/`. The adjacent mirror retains the signed Debian inputs.
