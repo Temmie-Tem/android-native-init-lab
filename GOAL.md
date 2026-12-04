@@ -180,8 +180,8 @@ The [offline APT trial](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12
 passed on arm64 with one local tree package, two real QEMU reboots, retained
 installation and retained removal. The operator selected a separate
 [read-only native_data backup proposal](docs/plans/S22PLUS_NATIVE_DATA_READONLY_BACKUP_PROPOSAL_2026-12-04.md)
-before M4. The model backup and restored boot passed. The handset data copy,
-M4 candidate and physical approval are pending.
+before M4. The block-copy model passed. The later file-export successor produced
+a verified handset copy. The M4 candidate and physical approval are pending.
 
 The operator then selected a [dedicated read-only RAM backup boot design](docs/plans/S22PLUS_NATIVE_DATA_BACKUP_RAM_BOOT_DESIGN_2026-12-04.md).
 The ARM64 model streamed the 507,062 allocated blocks twice and booted the restored
@@ -231,21 +231,19 @@ the independent re-export matched. The attended handset run verified the
 signed USB route but ended before a read permit or SSH archive. The returned
 Download USB node already existed about 98 seconds before the host recorded
 its timeout. The original owner restored Android BOOT once and verified
-fresh rooted health. The candidate is consumed. A restorable handset copy
-and the later service-file write remain pending.
+fresh rooted health. That first file-export candidate is consumed.
 
 ### Next attended unit
 
-In consultation with Claude Opus 5.5, the selected next unit is the
-[USB file-backup calibration follow-up](docs/reports/S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md#calibration-follow-up).
-The signed physical route was negotiated at 480 Mb/s. The original receiver
-passed in QEMU, and a delayed ACK reproduced an early return before the
-read permit. Revision 108 adds bounded host evidence and a calibration-only
-cutoff for one fresh candidate. The physical cause and the handset archive
-remain open. After an authenticated capture, verify the PC copy in QEMU,
-then run the two-boot service-file check. Package persistence, host-independent
-service startup, sustained power/thermal/network operation and independent
-rescue remain on the resident roadmap.
+The [attended file export and PC restore](docs/reports/S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md#verified-handset-copy)
+completed under revision 108. All 9,081 entries matched on the newly created
+ext4, and installed Debian booted as PID 1 on that read-only disk. The original
+owner restored Android BOOT once after the observed Download screen and
+verified fresh rooted health. The task is consumed. The next unit is M4,
+one service-owned file written on boot A and consumed on read-only boot B.
+Use a disposable copy for host qualification. Package persistence,
+host-independent startup, sustained power/thermal/network operation and
+independent rescue remain on the resident roadmap.
 
 ## Operator roadmap
 

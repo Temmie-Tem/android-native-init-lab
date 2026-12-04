@@ -127,3 +127,29 @@ The final receiver persisted both ACK completions, the rate and the wait for
 the signed witness. The model requested its single return at boot +115.506 s.
 Private evidence is under
 `workspace/private/outputs/s22plus-file-calibration-h0-20261205-1/`.
+
+
+## Verified handset copy
+
+The revision 108 candidate ran once. From the start of the first RAM sample,
+the host completed ACK 1 at +0.418 s and ACK 2 at +0.818 s. It received the
+rate at +0.833 s. Both samples were 16 MiB and the calibrated rate was
+23,588,070 B/s. The signed witness recorded guest boot +60.050 s. From permit
+publication to authenticated completion took 14.323 s. The retained SSH archive
+contains 206,018,560 bytes. Its independently recomputed SHA-256 matches the
+signed device result, `f52a8053df3d8414b88bd7b72b852481b79b7cb4e61c2fbd5850810d4bbb7943`.
+
+The PC received the final signed evidence before the return observer stopped
+on a USB inventory change. The operator confirmed the Download screen. The
+original owner restored Android BOOT once, with one candidate transfer and
+no replay. At session +289.765 s seven captures verified rooted Android on
+a changed boot. Closure SHA-256 is
+`90049d90193ed88c70e603469dcd98129c1aaccd56f60b4498efc60c8c8e84b8`.
+
+An isolated QEMU VM extracted the handset archive to a fresh private ext4.
+Its re-export was byte-identical and every one of 9,081 member comparisons
+passed. Read-only e2fsck passed. An independent boot of the restored disk
+verified installed SysVinit as PID 1, service startup, zero disk writes and
+clean release. The post-closure result is `RESTORABLE_FILE_COPY_VERIFIED`.
+The private archive, restored disk and verification records are under
+`workspace/private/outputs/s22plus-file-calibration-attended-h0-20261205-1/task-1/file-restore-z9zgduko/`.
