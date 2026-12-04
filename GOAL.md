@@ -41,6 +41,10 @@ The next milestone is a useful state change made by installed Debian and retaine
 
 Keep qualification for the components a change can affect. Reuse the unchanged kernel, DTB, modules, installed init, SSH and original-owner return at their verified revisions and within the applicable contract. At each step retain the smallest test that distinguishes a real failure from success. An open mechanism question can remain in the backlog when the same hardware path already delivers the required result.
 
+**Review reuse for the resident milestones.** Common revisions 103–108 were six changes for one backup objective. Revision 105 added host sample/ACK metadata within the preceding transfer limits. Revision 108 bounded a host calibration wait and kept the existing device and return budgets. Their earlier single-candidate wording made even these successors common-contract work. Revision 109 is already adopted. Build and qualify its M4 candidate under that text. Reuse unchanged source-bound reviews, original return evidence and the verified PC restore. Review the changed UFS window, two-boot authentication, one-shot control and their interaction with recovery together. Each build still needs its actual bindings and the operation still needs its attended grant. The ML069 and SMP donor source contain the same LU0 extent predicate. In the donor the deadline check precedes locking of the counters; revision 109 requires admission under the lock. This changed section needs its own implementation evidence. A routine correction during M4 preparation does not itself select another common revision.
+
+At the next genuine change of effect (for example APT modifying the package database), design the scope around the server operation and its bounded permitted variations. Put replaceable candidate hashes in the reviewed runner binding and permit bounded host diagnostics explicitly where appropriate. This is future scope design; revision 109 still covers only its one qualified candidate and one operation.
+
 ### Handset evidence
 
 RAM Debian boots on the S22+. USB SSH, Wi-Fi gateway traffic and public HTTPS
