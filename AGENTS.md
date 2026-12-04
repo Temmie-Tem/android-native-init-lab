@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **102** (supersedes revision 101; 2026-12-04)
+Contract-Revision: **103** (supersedes revision 102; 2026-12-05)
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`9145959016f28686ee9d800c5c68bd1a6ffed2d28ea95fea4729140a54f4d6c1`.
+`547e7928ec58cb235b2916c60c82c6b454b0e6596027565ff44de36339087446`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -372,6 +372,7 @@ linked policy; an abbreviated routing cell does not remove a limit or grant.
 | S22+ ML033 mainline UFS link followup | [Same bounded link with prepared timely attachment](docs/operations/S22PLUS_MAINLINE_UFS_LINK_TIMED_ATTACH_V1.md) |
 | S22+ reusable mainline UFS capability | [Fixed reviewed capability, key-only candidates and narrow pre-effect return](docs/operations/S22PLUS_MAINLINE_UFS_CAPABILITY_V2.md) |
 | S22+ G2 GPT reservation/reset | [Exact reservation and Android32 successor](docs/operations/S22PLUS_NATIVE_GPT_RESERVATION_V1.md) |
+| S22+ calibrated native_data backup | [One attended RAM-only backup and original Android return](docs/operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md) |
 | S22+ native ext4 | [Exact native_data filesystem and witness](docs/operations/S22PLUS_NATIVE_EXT4_V1.md) |
 | S22+ Debian first boot | [Exact native_data installation and PID 1 handoff](docs/operations/S22PLUS_DEBIAN_FIRST_BOOT_V1.md) |
 | S22+ installed Debian boot | [Exact completed-root PID 1 and P399 return](docs/operations/S22PLUS_DEBIAN_INSTALLED_BOOT_V1.md) |

@@ -337,6 +337,12 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         adapter=enrolled(profile.goal_topic(image))
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
+    if image is not None and profile.backup_image(image):
+        from s22plus_mainline_backup_v1 import SOURCES
+        require(selected is profile and not ordinary_cue, 'backup has no cue')
+        paths = [p for p in paths if p not in V2_RETIRED]
+        paths += list(SOURCES)
+        paths += ['workspace/public/src/scripts/revalidation/'+name+'.py' for name in REVIEW_SHARED_IMPORTS]
     if image is not None and profile.ro_pid1(image):
         paths += list(RO_PID1_CANDIDATE_SOURCES)
         require(selected is profile and not ordinary_cue,'exact PID1 owner selection')
@@ -443,6 +449,9 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         topic=profile.goal_topic(image)
         review,scope=profile.goal_review(topic),'S22PLUS_MAINLINE_GOAL_'+topic.upper().replace('-','_')
         if profile.integrated_network(image): scope='S22PLUS_INSTALLED_WIFI_AND_LAN_SSH'
+    elif image is not None and profile.backup_image(image):
+        from s22plus_mainline_backup_v1 import REVIEW, SCOPE
+        review, scope = REVIEW, SCOPE
     elif image is not None and profile.ro_pid1(image):
         review,scope=profile.RO_PID1_REVIEW,profile.RO_PID1_SCOPE
     elif image is not None and profile.scm_board(image):
@@ -489,6 +498,9 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         # mandatory after a stop; candidate build/checker files are not A inputs.
         source = row['path']
         # Loader access imports the Android storage helper even during recovery.
+        if recovery and image is not None and profile.backup_image(image) and source.startswith(
+                'workspace/public/src/mainline/s22plus_native_data_backup_h0/'):
+            continue
         optional_marker = marker_only(source) and (selected is profile or source != ANDROID_STORAGE_SOURCE)
         if recovery and image is not None and profile.ro_pid1(image) and source in RO_PID1_CANDIDATE_SOURCES:
             continue
@@ -579,6 +591,10 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(adopted_child_reference(policy,task['N'],details) and Path(policy).name.encode() in target_text
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
+        if not recovery and profile.backup_image(task['N']):
+            from s22plus_mainline_backup_v1 import POLICY
+            require(Path(POLICY).name.encode() in details and Path(POLICY).name.encode() in read_bytes(root/tasks.TARGET_CONTRACT)
+                    and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/POLICY), 'backup adoption missing')
         if not recovery and profile.scm_board(task['N']):
             require(Path(profile.SCM_POLICY).name.encode() in read_bytes(root/tasks.TARGET_CONTRACT) and
                     b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/profile.SCM_POLICY),
@@ -651,6 +667,9 @@ def preflight(adapter,request,guard):
     from s22plus_native_adapter_v3 import image_identity
     guard();task=adapter.configuration(request)
     selected_profile(task['N']).image_binding(task['N'],artifact_bytes=True)
+    if profile.backup_image(task['N']):
+        from s22plus_mainline_backup_v1 import check_storage
+        check_storage(adapter.directory)
     with adapter.original_android(request):pass
     registry.preflight_candidate(adapter.root,image_identity(request['N'],pin(adapter.directory/'operation.json')['sha256']))
     target.lane.revalidate_binding(task['lane'],source_topology=target.lane.SOURCE_TOPOLOGY)
@@ -724,6 +743,12 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
                 'actual returned operator task grant is required')
     import s22plus_mainline_series_v1 as series
     station_series = None
+    if profile.backup_image(task['N']):
+        from s22plus_mainline_backup_v1 import original_predecessor, check_storage, OWNER
+        require(task_path==root/OWNER/'task-1/task.json' and operator_statement==returned_approval and series_claim is None,
+                'backup requires the exact new attended statement and owner')
+        original_predecessor(root,task_path.parent.parent)
+        check_storage(task_path.parent)
     if profile.ro_pid1(task['N']):
         require(task_path == profile.RO_PID1_OWNER/'task-1/task.json' and series_claim is None and
                 operator_statement.strip()==returned_approval,'one exact attended PID1 operation required')

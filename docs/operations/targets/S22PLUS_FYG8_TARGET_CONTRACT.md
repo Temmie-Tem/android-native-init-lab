@@ -3616,3 +3616,9 @@ file/directory-fsynced before parsing; parsers accept only its immutable handle,
 - This target contract may be made more precise without copying current
   campaign state into it. Put changing frontier and authority state in
   `GOAL.md`.
+
+## One calibrated read-only native_data backup
+
+The [attended RAM backup profile](../S22PLUS_MAINLINE_RAM_BACKUP_V1.md) is
+review-gated for its exact new BOOT candidate and predecessor. The returned
+single-task approval and current readiness precede Android departure and candidate execution.

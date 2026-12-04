@@ -3179,3 +3179,12 @@ Existing pre-F1, resident-D1, R1, F2 and fastboot exceptions do not inherit it.
 Activating a target needs its actual automatic-recovery evidence, exact runner
 implementation and focused normal/failure-path validation. Policy approval,
 capability PASS_GO, a ready manifest and this revision are not that activation.
+
+### S22+ attended calibrated native_data backup
+
+For the single named FYG8 BOOT candidate, boundaries 2 and 3 admit the
+fixed read-only UFS discovery and two bounded native_data allocation passes
+under [the calibrated RAM backup policy](S22PLUS_MAINLINE_RAM_BACKUP_V1.md).
+The linked policy is incorporated at this precedence, including separate
+attended one-operation consent, staging, time limits, physical recovery and
+original Android health. It grants no writes to native_data.

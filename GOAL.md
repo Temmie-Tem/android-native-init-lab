@@ -186,7 +186,11 @@ M4 candidate and physical approval are pending.
 The operator then selected a [dedicated read-only RAM backup boot design](docs/plans/S22PLUS_NATIVE_DATA_BACKUP_RAM_BOOT_DESIGN_2026-12-04.md).
 The ARM64 model streamed the 507,062 allocated blocks twice and booted the restored
 copy. The FYG8 stock block-device claim alone does not exclude ordinary writers.
-Handset transport, the physical candidate and enrollment remain open.
+The [calibrated FYG8 backup candidate](docs/reports/S22PLUS_CALIBRATED_USB_BACKUP_H0_2026-12-05.md)
+qualifies one read-only BOOT image and a separate attended owner. Full-size
+model restore and calibrated USB NCM model transfer and interruption passed.
+The exact handset capture, healthy return and boot of its recovered filesystem
+remain the prerequisites for the service-persistence experiment.
 
 ## Operator roadmap
 

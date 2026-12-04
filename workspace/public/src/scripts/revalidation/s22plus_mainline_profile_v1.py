@@ -270,9 +270,13 @@ def ro_pid1(image):
     return image.get('schema') == RO_PID1_SCHEMA
 
 
+def backup_image(image):
+    return image.get('schema') == 's22plus-mainline-mountless-backup-image-v1'
+
+
 def timed_return(image):
     """Boards whose only normal return is the armed child's Download attempt."""
-    return timed_udc(image) or max77705_route_timer_board(image) or wifi_board(image)
+    return backup_image(image) or timed_udc(image) or max77705_route_timer_board(image) or wifi_board(image)
 
 
 def ordinary_cue(adapter, request):
@@ -311,6 +315,9 @@ def observation_wire(manifest):
 
 
 def image_binding(image,*,artifact_bytes=False):
+    if backup_image(image):
+        from s22plus_mainline_backup_v1 import binding
+        return binding(ROOT, image, artifact_bytes=artifact_bytes)
     topic=goal_topic(image)
     if topic is not None:
         try:

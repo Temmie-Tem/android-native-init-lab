@@ -368,6 +368,9 @@ def capture_ssh(folder,manifest,plan,found,proof,*,deadline_ns,guard):
 
 
 def rederive(adapter,request):
+    if profile.backup_image(request['N']):
+        from s22plus_mainline_backup_v1 import rederive as backup_rederive
+        return backup_rederive(adapter,request)
     if profile.wifi_board(request['N']):
         from s22plus_mainline_task_v1 import capability
         capability(adapter.root, image=request['N'])
@@ -480,6 +483,9 @@ def window_for(adapter,request):
 
 
 def observe(adapter,request,guard):
+    if profile.backup_image(request['N']):
+        from s22plus_mainline_backup_v1 import observe as backup_observe
+        return backup_observe(adapter,request,guard)
     if profile.wifi_board(request['N']):
         from s22plus_mainline_wifi_access_v1 import observe as wifi_observe
         return wifi_observe(adapter, request, guard)

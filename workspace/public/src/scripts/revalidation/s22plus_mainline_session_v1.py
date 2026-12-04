@@ -28,6 +28,9 @@ def validate_result(adapter,step,value,request):
         expected=profile.MXT_STATUS
     if profile.wifi_board(request['N']):
         expected=profile.STATION_STATUS if profile.station_board(request['N']) else profile.WIFI_STATUS
+    if profile.backup_image(request['N']):
+        from s22plus_mainline_backup_v1 import STATUS
+        expected=STATUS
     selected=download.selected(request)
     require(step.action==(download.ACTION if selected else 'mainline-evidence') and
             value==(download.rederive(adapter,request) if selected else access.rederive(adapter,request)) and
@@ -69,6 +72,13 @@ def terminal(adapter,request,*,recovered):
     result=dict(status='NO_PROOF',mainline_pid1=False,authenticated_usb=False,
                 automatic_recovery_proved=False,original_a_return_proved=True,
                 native_admitted=False,replay_authorized=False)
+    if profile.backup_image(request.get('N', {})):
+        try:
+            from s22plus_mainline_backup_v1 import terminal as backup_terminal
+            result.update(backup_terminal(adapter,request))
+        except (ImportError, SyntaxError, ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
+            result['evidence_error']=str(error)[:256]
+        return link_fact(adapter,request,result)
     if profile.scm_board(request.get('N', {})):
         result['scm_binding']=None
         # A is already healthy here. Missing candidate machinery can only
@@ -223,7 +233,7 @@ def link_fact(adapter,request,result):
                 automatic_download_arrival_observed=observed['status']=='EXACT_DOWNLOAD_OBSERVED',
                 automatic_recovery_trigger_proved=False)
             # (Route-timer only: sealed ML050 terminals keep their original fields.)
-            if profile.max77705_route_timer_board(request.get('N', {})):
+            if profile.max77705_route_timer_board(request.get('N', {})) or profile.backup_image(request.get('N', {})):
                 result['automatic_original_a_dispatched']=automatic_a(adapter,observed)
         except (ValueError,OSError,KeyError,TypeError):pass
     if not ufs:return result
