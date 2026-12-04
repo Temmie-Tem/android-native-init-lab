@@ -183,6 +183,11 @@ installation and retained removal. The operator selected a separate
 before M4. The model backup and restored boot passed. The handset data copy,
 M4 candidate and physical approval are pending.
 
+The operator then selected a [dedicated read-only RAM backup boot design](docs/plans/S22PLUS_NATIVE_DATA_BACKUP_RAM_BOOT_DESIGN_2026-12-04.md).
+The ARM64 model streamed the 507,062 allocated blocks twice and booted the restored
+copy. The FYG8 stock block-device claim alone does not exclude ordinary writers.
+Handset transport, the physical candidate and enrollment remain open.
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:
