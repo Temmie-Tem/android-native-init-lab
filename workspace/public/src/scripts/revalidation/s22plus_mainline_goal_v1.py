@@ -43,6 +43,7 @@ import s22plus_mainline_installed_network_v1 as network
 import s22plus_mainline_base_v1 as base_v1
 import s22plus_mainline_smp_v1 as smp_v1
 import s22plus_mainline_m2_v1 as m2_owner
+import s22plus_mainline_m3_v1 as m3_owner
 import s22plus_mainline_profile_v1 as profile
 
 NETWORK = Adapter(network.POLICY, network.SOURCES, network.binding, network.validate, network.classify)
@@ -93,7 +94,12 @@ if (profile.ROOT/profile.M2_REVIEW).is_file():
 # installed-pid1 and the network child do. This only rederives a closed
 # owner's verdict from its sealed captures. It never admits a new operation:
 # prepare/select/guard and task creation still require ADAPTERS.
+if (m3_adapter := reviewed(profile.ROOT, profile.M3_REVIEW, m3_owner)) is not None:
+    ADAPTERS[profile.M3_TOPIC] = m3_adapter
+
+
 COMPLETED: dict[str, Adapter] = {
+    profile.M2_TOPIC: Adapter(m2_owner.POLICY, m2_owner.SOURCES, m2_owner.binding, m2_owner.validate, m2_owner.classify),
     BASE_V1_TOPIC: Adapter(base_v1.POLICY, base_v1.SOURCES, base_v1.binding, base_v1.validate, base_v1.classify),
     SMP_TOPIC: Adapter(smp_v1.POLICY, smp_v1.SOURCES, smp_v1.binding, smp_v1.validate, smp_v1.classify),
 }
@@ -290,6 +296,9 @@ def progress(root, previous):
         if topic == SMP_TOPIC and topic not in ADAPTERS:
             require(previous['sha256'] == SMP_CLOSED_SHA256, 'unknown completed SMP predecessor')
         require(topic in ADAPTERS or topic in COMPLETED, 'previous topic lacks a reviewed decoder')
+        if topic == profile.M2_TOPIC and topic not in ADAPTERS:
+            require(previous['sha256'] in (m2_owner.FIRST_CLOSED,m2_owner.PRETRANSFER_CLOSED,m3_owner.PREDECESSOR),
+                    'unknown completed M2 predecessor')
         grant = read(verify(op['grant']))
         claim = read(verify(grant['goal_claim']))
         require(claim['task'] == op['task'] and claim['topic'] == topic and
@@ -343,6 +352,9 @@ def location(root, path):
 
 
 def m2_parent_scope(topics, attempts):
+    if profile.M3_TOPIC in topics:
+        require(tuple(topics) == (profile.M3_TOPIC,) and type(attempts) is int and attempts == 1,
+                'M3 requires a separately returned one-operation parent')
     if profile.M2_TOPIC in topics:
         require(tuple(topics) == (profile.M2_TOPIC,) and type(attempts) is int and attempts == 1,
                 'M2 requires a separately returned one-operation parent')
@@ -360,6 +372,8 @@ def prepare(root, directory, previous, topics, attempts, seconds):
     require(type(attempts) is int and 0 < attempts and type(seconds) is int and SECONDS < seconds,
             'positive finite count and full recovery window required')
     m2_parent_scope(topics,attempts)
+    if profile.M3_TOPIC in topics:
+        require(previous['sha256'] == m3_owner.PREDECESSOR, 'M3 requires healthy M2 PASS')
     if profile.M2_TOPIC in topics:
         require(previous['sha256'] == m2_owner.PRETRANSFER_CLOSED, 'fresh M2 requires recovered pre-transfer stop')
     task, _, _ = checked_closure(root,previous)
@@ -387,6 +401,8 @@ def authorized(root, receipt):
             and host_boot()==parent['host_boot'] and parent['created'] <= clock() < parent['expires']
             and not (directory/'withdrawn.json').exists(),'goal exhausted, expired or withdrawn')
     m2_parent_scope(ts,parent['attempts'])
+    if profile.M3_TOPIC in ts:
+        require(parent['first']['sha256'] == m3_owner.PREDECESSOR, 'wrong M3 parent predecessor')
     if profile.M2_TOPIC in ts:
         require(parent['first']['sha256'] == m2_owner.PRETRANSFER_CLOSED, 'wrong fresh M2 parent predecessor')
     approval=read(directory/'operator-approval.json')
@@ -500,6 +516,7 @@ def research_status(root, closed=None):
         'installed-lan-ssh': 'Bind authenticated LAN SSH and installed root to the same boot.',
         BASE_V1_TOPIC: 'Qualify shared rails, installed-root USB and LAN SSH, and the final UFS gate sample.',
         SMP_TOPIC: 'Qualify the uncapped Image, both CPU witnesses and the pre-permit fallback path.',
+        profile.M3_TOPIC: 'Measure the bounded CPU load and the three wired SSH phases.',
         profile.M2_TOPIC: 'Verify installed service ownership, three signed SSH slots and original-owner recovery.',
         None: 'Assess resident runtime and recovery on the host for the next server milestone.',
     }

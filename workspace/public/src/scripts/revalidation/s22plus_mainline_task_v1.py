@@ -326,7 +326,7 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         require(selected is profile, 'UDC observation requires the mainline RAM profile')
         declaration = profile.UDC_TIMER_DECLARATION if profile.timed_udc(image) else profile.UDC_DECLARATION
         paths.extend([declaration, 'workspace/public/src/mainline/s22plus_udc_observation_h0/decode.py'])
-    if image is not None and (profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image) or profile.m2_v1(image)):
+    if image is not None and (profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image) or profile.service_exchange(image)):
         paths = [path for path in paths if path not in V2_RETIRED]
         paths += [ROUTE_CAPABILITY_POLICY,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_image_v1.py',
@@ -511,6 +511,8 @@ def validate_access(plan,*,ssh=False):
 
 
 def adopted_child_reference(policy, image, details):
+    if profile.m3_v1(image) and policy == profile.M3_POLICY:
+        return b'### S22+ attended M3 short read-only service measurement' in details
     if profile.m2_v1(image) and policy == profile.M2_POLICY:
         return b'For the prospective S22+ `installed-service-reconnect-v1` child alone,' in details
     return Path(policy).name.encode() in details

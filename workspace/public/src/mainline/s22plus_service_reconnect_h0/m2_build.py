@@ -244,7 +244,7 @@ def observer_flags():
     return ['-DG0Q_INSTALLED_NETWORK', '-DG0Q_BASE_V1', '-I', str(NET), '-I', str(HERE), '-I', str(HANDOFF)]
 
 
-def prepare_handset(out, *, lan_peer):
+def prepare_handset(out, *, lan_peer, m3=False):
     """Non-activated handset M2 initramfs (phase 1 stops before boot-image/AP packaging)."""
     import secrets
     out = Path(out).resolve()
@@ -255,12 +255,20 @@ def prepare_handset(out, *, lan_peer):
     require(smp_source == (smp['candidate']/'init/observer.c').read_text(), 'SMP re-render differs from retained')
     init = out/'init'
     (init/'tree').mkdir(parents=True)
-    (init/'observer.c').write_text(render_m2(smp_source))
-    assets, modes, supervisor = m2_payload(out/'lan', peer=lan_peer, model=False, station_modules=smp['modules'])
+    if m3:
+        from mainline.s22plus_m3_short_h0 import m3_build
+        render, make_payload = m3_build.observer, m3_build.payload
+    else:
+        render, make_payload = render_m2, m2_payload
+    (init/'observer.c').write_text(render(smp_source))
+    assets, modes, supervisor = make_payload(out/'lan', peer=lan_peer, model=False, station_modules=smp['modules'])
     build_components(out/'components', model=False)
     key = secrets.token_bytes(32)
     sources = [HERE/n for n in GUEST_SOURCES] + [Path(__file__)]
-    identity = hashlib.sha256(b'S22PLUS-M2-HANDOFF-1' + key + b''.join(bytes.fromhex(digest(p)) for p in sources) +
+    if m3:
+        sources.extend(m3_build.SOURCES)
+    label = b'S22PLUS-M3-SHORT-1' if m3 else b'S22PLUS-M2-HANDOFF-1'
+    identity = hashlib.sha256(label + key + b''.join(bytes.fromhex(digest(p)) for p in sources) +
                               bytes.fromhex(SMP_OBSERVER_C)).digest()
     template = json.loads((smp['candidate']/'init/result.json').read_bytes())
     net = template['network'].copy()
@@ -270,7 +278,7 @@ def prepare_handset(out, *, lan_peer):
     (init/'seal.h').write_text(runtime.seal_text(identity, key, net, smp['module']))
     (init/'key.bin').write_bytes(key)
     cmd = runtime.compile_command(init, vm=False, **report_modes.modes(22))
-    cmd[1:1] = observer_flags()
+    cmd[1:1] = observer_flags() + (['-I',str(m3_build.HERE)] if m3 else [])
     subprocess.run(cmd, check=True)
     exe = init/'observer'
     require('ARM aarch64' in subprocess.check_output(['file', exe], text=True), 'observer format')
@@ -292,7 +300,8 @@ def prepare_handset(out, *, lan_peer):
     archive.write_bytes(gzip.compress(debian_ram.pack(files, False, specification=spec), mtime=0))
     require(archive.stat().st_size <= 24_031_232, 'M2 CPIO exceeds the station loader extent')
     pin = debian_ram.pin
-    manifest = dict(schema=SCHEMA, status='H0_M2_PROSPECTIVE', vm=False, physical_admitted=False, device_actions=0,
+    manifest = dict(schema='s22plus-installed-m3-short-v1' if m3 else SCHEMA,
+                    status='H0_M3_PROSPECTIVE' if m3 else 'H0_M2_PROSPECTIVE', vm=False, physical_admitted=False, device_actions=0,
                     candidate_id=identity.hex(), network=net, lan_peer=lan_peer, key_path=str(init/'key.bin'),
                     initramfs=pin(archive), observer=pin(exe), observer_c=pin(init/'observer.c'),
                     supervisor=pin(out/'lan/service-supervisor'), supervisor_file=supervisor,
@@ -301,6 +310,8 @@ def prepare_handset(out, *, lan_peer):
                     cpio_members=sorted(files), smp_reused=smp['pins'],
                     sources={str(p.relative_to(ROOT)): digest(p) for p in sources},
                     net_members={n: pin(init/'tree'/n) for n in assets})
+    if m3:
+        manifest.update(schema='s22plus-m3-short-guest-h0-v1',status='H0_M3_PROSPECTIVE')
     (init/'result.json').write_text(json.dumps(manifest, indent=2) + '\n')
     del tree
     return manifest

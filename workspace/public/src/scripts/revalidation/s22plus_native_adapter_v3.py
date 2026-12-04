@@ -433,8 +433,8 @@ class Adapter:
             return detail
         def dispatch():
             if request.get('operation') == 'mainline-ram' and step.name == 'android-download':
-                from s22plus_mainline_profile_v1 import m2_v1
-                if m2_v1(request['N']):
+                from s22plus_mainline_profile_v1 import service_exchange
+                if service_exchange(request['N']):
                     from s22plus_mainline_m2_v1 import check_empty_download
                     check_empty_download(self.configuration(request)['odin'], folder)
             before_dispatch(intent_detail)

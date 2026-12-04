@@ -510,6 +510,10 @@ After the separately verified December 4 pre-transfer stop, adopt one fresh
 attended owner for the first transfer of that exact corrected AP, under the
 child policy's pre-transfer successor conditions and empty Download census.
 The earlier departure, grants and Android recovery remain consumed.
+For the exact healthy M2 PASS successor, adopt the [short USB service measurement](../S22PLUS_MAINLINE_M3_SHORT_BASELINE_V1.md)
+only for boot AP `acb934594e868318e42e44cbf443e00b69c27ceec88524fcd8387fe58d4807ef`
+under the common M3 delegation, its separately returned single-operation attended parent
+and original Download and Android recovery. Apply the empty pre-departure Download census.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

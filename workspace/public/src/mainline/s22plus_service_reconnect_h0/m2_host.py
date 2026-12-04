@@ -70,10 +70,14 @@ def slot_outcome(path, facts, bound, direct, link, deadline, receipt_limit):
 
 def collect(folder, index, phase, frame, root, manifest, endpoint, deadline, owner_deadline, guard):
     name, facts, bound, direct = binding(index, phase, frame, root, manifest, endpoint)
+    return collect_bound(folder, name, facts, bound, direct, deadline,
+                         min(owner_deadline, deadline + 3_000_000_000), guard)
+
+
+def collect_bound(folder, name, facts, bound, direct, deadline, receipt_limit, guard):
     path = folder/name
     path.mkdir(mode=0o700)
     link = folder/'link-complete.json'
-    receipt_limit = min(owner_deadline, deadline + 3_000_000_000)
 
     guard_failures = []
     def before():

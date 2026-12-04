@@ -1,5 +1,6 @@
 """One already-authenticated WLAN endpoint, direct SSH challenge and retained result."""
 import array
+import errno
 import ipaddress
 import os
 import socket
@@ -105,7 +106,8 @@ def observe(folder, facts, manifest, deadline, guard, *, direct=lan.direct, link
         try:
             tcp,observed=bound_tcp(facts,plan,deadline)
         except OSError as error:
-            connected=publish(folder/'lan-socket.json',dict(intent=choice,error=error.errno,observed=None))
+            code = errno.ETIMEDOUT if isinstance(error, TimeoutError) else error.errno or errno.EIO
+            connected=publish(folder/'lan-socket.json',dict(intent=choice,error=code,observed=None))
         else:
             with tcp:
                 connected=publish(folder/'lan-socket.json',dict(intent=choice,error=0,observed=observed))
@@ -142,7 +144,9 @@ def outcome(folder, facts, manifest, deadline, *, direct=lan.direct, link=None, 
             'LAN connect intent differs')
     connected=pin(folder/'lan-socket.json');record=read(verify(connected))
     require(done['socket']==connected and record['intent']==choice,'LAN socket owner differs')
-    if record['error']:
+    if record['error'] != 0:
+        require(record['error'] is None or type(record['error']) is int and record['error'] > 0,
+                'invalid TCP failure code')
         require(record['observed'] is None and done['ssh'] is None and not (folder/'lan-ssh-intent.json').exists(),
                 'SSH without a connected LAN socket')
         return False

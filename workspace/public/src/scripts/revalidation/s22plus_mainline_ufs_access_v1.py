@@ -17,7 +17,7 @@ from s22plus_mainline_ufs_image_v1 import report_version_for, witness_floor_for
 
 def pid1_intake(image):
     try:
-        if profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image) or profile.m2_v1(image):
+        if profile.installed_pid1(image) or profile.integrated_network(image) or profile.base1_exchange(image) or profile.service_exchange(image):
             from mainline.s22plus_root_handoff_h0 import single_mount_intake
             return single_mount_intake
         from mainline.s22plus_root_handoff_h0 import host_intake
@@ -299,18 +299,24 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
         n1=wire.HEADER.unpack_from(late_query)[3]
         binding=intake.BootWitness(n0,n1,boot,t0)
         after=bytes_for(folder,'pid1',216)
-        if profile.m2_v1(request['N']):
+        if profile.service_exchange(request['N']):
             from mainline.s22plus_service_reconnect_h0 import m2_host
             facts = intake.derive(data, after, witness, key, identity, binding)
             ctx = m2_context(adapter, request, intent, manifest)
             facts.pop('control_nonce', None)
-            facts.update(status='M2_HANDOFF_ONLY', normal_return=False, recovery_return=False)
+            service = 'm3' if profile.m3_v1(request['N']) else 'm2'
+            facts.update(status=service.upper()+'_HANDOFF_ONLY', normal_return=False, recovery_return=False)
             if include_lan_outcome:
-                require(access.endpoint(raw.load_handle(folder/'usb-before-m2-finish.capture.json'),manifest)
+                require(access.endpoint(raw.load_handle(folder/f'usb-before-{service}-finish.capture.json'),manifest)
                         == read(verify(base['endpoint'])), 'M2 finish endpoint changed')
-                evidence, nonce = m2_host.read_original_stream(folder,*ctx)
+                if service == 'm3':
+                    from mainline.s22plus_m3_short_h0 import m3_host
+                    evidence, nonce = m3_host.exchange(None,folder,*ctx)
+                else:
+                    evidence, nonce = m2_host.read_original_stream(folder,*ctx)
                 allowed = evidence['verdict'] != 'SAFETY_FAILURE_ADMITTED_WRITES'
-                facts.update(m2=evidence,verdict=evidence['verdict'],status=evidence['verdict'],
+                facts[service]=evidence
+                facts.update(verdict=evidence['verdict'],status=evidence['verdict'],
                              normal_return=False,recovery_return=allowed,control_nonce=nonce)
         elif base1:
             import s22plus_mainline_base_v1 as owner
@@ -336,7 +342,7 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
                 facts['lan_ssh']=outcome(folder,facts,manifest,intent['deadline_ns'])
         else:
             facts=intake.derive(data,after,witness,key,identity,binding)
-        if not base1 and not profile.m2_v1(request['N']):
+        if not base1 and not profile.service_exchange(request['N']):
             facts.update(status=facts['verdict'],normal_return=facts['installed_pid1'],recovery_return=True)
     else:
         facts=wire.result(data,witness,key,identity,report_version=report_version_for(request['N']))
@@ -353,7 +359,7 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
 
 
 def return_limit(request, folder, link, deadline):
-    if not profile.m2_v1(request['N']):
+    if not profile.service_exchange(request['N']):
         return deadline
     dispatch = read(folder/'witness-intent.json')['requested_ns']
     return min(deadline, dispatch + (465_000-link['witness']['uptime_ms'])*1_000_000)
@@ -479,12 +485,17 @@ def observe(adapter,request,guard,before_permit):
         else:
             result=capture_frame(client,folder,'link',wire.result_size(report_version_for(request['N'])),late['deadline_ns'])
         publish(folder/'link-complete.json',dict(permit=pin(folder/'permit-sent.json'),response=pin(result.receipt_path),finished_ns=clock(),**post))
-        if profile.m2_v1(request['N']):
+        if profile.service_exchange(request['N']):
             from mainline.s22plus_service_reconnect_h0 import m2_host
             rederive_link(adapter,request,include_lan_outcome=False)
             ctx = m2_context(adapter,request,permit_intent(adapter,request),manifest)
-            m2_host.original_stream(client,folder,*ctx,guard,
-                    before_finish=lambda: checked_endpoint('before-m2-finish',late['deadline_ns']))
+            if profile.m3_v1(request['N']):
+                from mainline.s22plus_m3_short_h0 import m3_host
+                m3_host.exchange(client,folder,*ctx,guard,
+                        before_finish=lambda: checked_endpoint('before-m3-finish',late['deadline_ns']))
+            else:
+                m2_host.original_stream(client,folder,*ctx,guard,
+                        before_finish=lambda: checked_endpoint('before-m2-finish',late['deadline_ns']))
         elif profile.integrated_network(request['N']):
             from s22plus_installed_lan_observation_v1 import observe as observe_lan
             initial=rederive_link(adapter,request,include_lan_outcome=False)

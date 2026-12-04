@@ -60,9 +60,12 @@ def expected_image(root):
 def binding(image, *, artifact_bytes=False):
     root = profile.ROOT
     require(image == expected_image(root), 'different M2 image')
+    return runtime_binding(image, read(root/DELIVERY/'candidate/init/result.json'), artifact_bytes=artifact_bytes)
+
+
+def runtime_binding(image, original, *, artifact_bytes):
     d = read(verify(image['qualification']))
     guest = read(verify(d['guest']))
-    folder = root/DELIVERY/'candidate'
     for row in [*image['lan_files'].values(),image['key']]:
         verify(row, maximum=16<<20)
     if artifact_bytes:
@@ -70,7 +73,6 @@ def binding(image, *, artifact_bytes=False):
         for row in image['runtime_sources'].values():
             verify(row,maximum=128<<20)
     rt = image['runtime_sources']
-    original = read(folder/'init/result.json')
     return dict(guest, port=47649, key_path=image['key']['path'], init=rt['init'], observer=rt['observer'], dtb=rt['dtb'],
                 initrd_address=original['initrd_address'], kernel_release=original['kernel_release'],
                 initramfs=rt['initramfs'], lan_plan=image['lan_plan'], lan_files=image['lan_files'],

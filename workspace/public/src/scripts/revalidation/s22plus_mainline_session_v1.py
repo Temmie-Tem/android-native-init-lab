@@ -252,8 +252,8 @@ def link_fact(adapter,request,result):
             result.update(status='PASS_MAINLINE_INSTALLED_PID1' if installed else 'NO_PROOF',
                           installed_pid1=installed,ufs_link_completed=link['result']['storage']=='UFS_LINK_COMPLETED',
                           ufs_evidence=link)
-            if profile.m2_v1(request['N']):
-                proof=link['result']['m2']
+            if profile.service_exchange(request['N']):
+                proof=link['result']['m3' if profile.m3_v1(request['N']) else 'm2']
                 if (proof['verdict'] == 'SAFETY_FAILURE_ADMITTED_WRITES' or
                         result.get('automatic_download_return_proved') and result.get('original_a_return_proved')):
                     result.update(status=proof['verdict'])
