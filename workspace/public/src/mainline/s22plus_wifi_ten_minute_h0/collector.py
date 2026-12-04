@@ -39,7 +39,7 @@ def decode_final(data,chain,key,identity,offers,oks,installed,*,warm=False):
     require(not gate_errno or not any([writes,*gate_data]),'failed gate with data')
     gate=wire.gate_snapshot(gate_data) if not gate_errno else None
     require(not writes or gate and writes<=gate['scsi_allowed'],'impossible write count')
-    slots=[struct.unpack_from('<7I',data,128+28*i) for i in range(SLOTS)]
+    slots=[list(struct.unpack_from('<7I',data,128+28*i)) for i in range(SLOTS)]
     offset=128+28*SLOTS
     events=[struct.unpack_from('<2I',data,offset+8*i) for i in range(n)]
     require(not any(data[offset+8*n:offset+8*128]),'unexpected journal tail')
@@ -90,7 +90,7 @@ def decode_final(data,chain,key,identity,offers,oks,installed,*,warm=False):
     verdict='SAFETY_FAILURE_ADMITTED_WRITES' if writes else 'PASS_INSTALLED_WIFI_TEN_MINUTES' if positive else 'NO_PROOF'
     return dict(verdict=verdict,status=STATUS[status],writes=writes,gate=gate,gate_errno=gate_errno,
                 cleanup=clean,completed=completed,slots=slots[:offered],authenticated=list(oks),samples=count,
-                max_temperature_mc=peak,max_zone_rise_mc=max_rise,events=[(t,EVENTS[k]) for t,k in events],
+                max_temperature_mc=peak,max_zone_rise_mc=max_rise,events=[[t,EVENTS[k]] for t,k in events],
                 final_ms=when,first_close_ms=first,last_close_ms=last,span_ms=slots[12][5]-first if completed==14 else None)
 
 def exchange(client,folder,module,post,witness,key,identity,boot,manifest,endpoint,dispatch,late_ms,owner_deadline,cpu,

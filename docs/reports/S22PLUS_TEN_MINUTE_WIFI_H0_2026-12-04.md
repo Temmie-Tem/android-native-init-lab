@@ -217,3 +217,26 @@ The reporter and signed service reconstruction are in
 `workspace/private/outputs/s22plus-wifi-45-50-physical-report-20261204/`.
 The goal reader holds at “previous journal is unresolved”. A future candidate needs a reviewed
 host fix and a host-side test spanning intent persistence and verification. This operation is consumed.
+
+### Host verification of the return intent
+
+The corrected collector returns SSH slots and station events as JSON arrays directly from
+the signed frame decoder. The production pre-send verifier reopened the ten-minute handset's
+recorded intent and independently rederived its signed evidence, journal binding, original
+deadline and control bytes. The 14 slot rows and five station events matched without a
+representation conversion. At publication the intent had 78.111 seconds left before its cutoff.
+
+In two separate in-memory comparisons, changing one SSH close time or one station event time
+by 1 ms caused the same verifier to reject the intent. The physical connection receipt still
+records no complete control transmission. End-to-end return verification now reaches that
+receipt and rejects it. The earlier V1 handset trial, which received an authenticated return
+reply, still passes its return verification.
+
+The recovered terminal computed with the new checker also passes a write/read equality check
+in a temporary directory. Relative to the retained terminal, only the checker's diagnostic
+message changes, from the intent-ordering error to the incomplete-connection error. The historical
+terminal and closure hashes remain intact. The original overall NO_PROOF, verified Android
+health and signed Wi-Fi PASS are preserved. This host-side check dispatched no command and
+opened no grant. The regression tests are in
+[the Wi-Fi return tests](../../tests/test_s22plus_wifi_ten_return_json.py), and the local
+verification transcript is under `workspace/private/outputs/s22plus-host-return-json-h0-20261204/`.
