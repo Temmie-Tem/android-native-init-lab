@@ -61,3 +61,10 @@ retained disk, compared every service link target, checked the HTTP access
 log and the saved content against the initramfs token, and reran read-only
 e2fsck. Both host exits are preserved. The [verified result](../../workspace/private/outputs/s22plus-apt-original-sysv-kbwzSu8B/run-r36jdtfn/verified-original-boot.json)
 refers to the second trial, with no additional guest boot for that close.
+
+
+## Persistent SSH identity alongside the HTTP service
+
+On December 5 a client pinned the Ed25519 public host key already present on the restored Debian disk before boot. On two distinct ARM64 boots, ordinary Debian SysVinit automatically started the installed sshd and lighttpd. The client authenticated as lab (UID 1000) and read both the current boot ID and the exact application bytes over SSH. The boot IDs matched the serial observations and differed across the reboot. Both HTTP requests returned 200 and the same saved bytes. On each boot the client rejected an incorrect server key and the server denied an unknown client key. The guest requested its own reboot and final shutdown on a timer. Read-only e2fsck passed and the source disk's logical digest stayed unchanged.
+
+The test used a private copy of the existing APT service disk, one VM-only client credential, the existing static virtio network, and two loopback forwards. Only the public host key was exported to pin the client. The first fixture mistakenly set FIFO inode types on its two replacement files and was stopped. The passing run used a fresh copy and verified regular-file types as well as permissions before boot. The [two-boot result](../../workspace/private/outputs/s22plus-resident-ssh-reboot-5CwtGSVP/verified.json) covers installed service startup and identity across a VM reboot. WLAN renewal, handset startup without the development PC and physical file retention remain open.
