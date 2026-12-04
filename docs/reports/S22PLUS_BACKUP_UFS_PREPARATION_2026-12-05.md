@@ -58,3 +58,36 @@ The physical fallback and original Android return are separate observations.
 Private captures, test commands and per-stage signatures are under
 `workspace/private/outputs/s22plus-backup-ufs-ready-h0-20261205-1/`.
 [Single-operation policy](../operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md#ufs-preparation-successor)
+
+## Attended handset result
+
+Both USB RAM samples completed at a calibrated rate of 25,510,482 B/s. The
+four saved signatures were verified again against the handset certificate,
+the operation's nonce, boot ID and calibrated rate. Host times below are
+relative to permit intent. Guest times are relative to boot.
+
+| Signed event | Guest time | Host receipt | Result |
+| --- | ---: | ---: | --- |
+| GO received by the reader | 8.001 s | +0.022 s | Read permit received |
+| UFS module start | 60.000 s | +52.020 s | Load started |
+| UFS module result | 60.164 s | +52.185 s | Syscall and report read succeeded. Worker returned 0 at step 12 (`STEP_DONE`). |
+| Partition result | 300.042 s | +292.064 s | Partition receipt timed out. Last sysfs read returned ENODEV (19). |
+
+In this module, worker success requires matching GPT, partition geometry and
+first-block digest, and a read-only disk. The userspace reader waited for the
+kernel to expose the partition's device number. At the guest deadline it
+reported the last read error before the 315 s host deadline. The receipt
+can return ENODEV when it has no admitted device number or when the SCSI
+refusal counter is nonzero. The signed records do not include those values.
+The reader never reached the exclusive open, and the host recorded neither
+a staging image nor a signed completion. Restore validation had no input.
+The earlier run's unobserved guest stages remain unresolved.
+
+During the USB transition an endpoint disappeared during the automatic
+recovery observer's initial inventory. The operator confirmed the Download
+screen. The original owner then restored the original Android BOOT once,
+from session +370.921 s to +372.452 s. At +426.746 s, seven fresh health
+captures verified rooted Android on a changed boot. The candidate and
+original BOOT each transferred once. Closure is `ANDROID_CLOSED_HEALTHY`
+with backup verdict `NO_PROOF`, SHA-256
+`ab56d55412accbd3d4a72722f4f3f324d2d9f6ac53a5204b92caa9541d071c70`.

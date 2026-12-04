@@ -216,11 +216,13 @@ completed both samples and ACKs and returned 24,472,887 B/s. The host stopped
 backup completion. Original Android returned healthy. This AP and grant are
 consumed. The handset's media-admission stage and a restorable copy remain open.
 
-The [UFS preparation successor](docs/reports/S22PLUS_BACKUP_UFS_PREPARATION_2026-12-05.md)
-adds guest-timed signed milestones between authenticated GO and media reads
-and a 315 s preparation window within the original return budget. The previous
-run cannot be diagnosed retrospectively from these new measurements. Handset
-UFS readiness and a verified native_data backup await a fresh attended grant.
+The [attended UFS preparation run](docs/reports/S22PLUS_BACKUP_UFS_PREPARATION_2026-12-05.md#attended-handset-result)
+confirmed GO receipt at boot +8.001 s and UFS worker success at +60.164 s.
+The userspace partition receipt still returned ENODEV at +300.042 s, before
+the 315 s host window expired. No backup was captured. The original owner
+restored Android BOOT once and verified fresh rooted health. The next
+host-side check is to distinguish the receipt's device-number and SCSI
+refusal conditions using the retained module and a controlled fixture.
 
 ## Operator roadmap
 
