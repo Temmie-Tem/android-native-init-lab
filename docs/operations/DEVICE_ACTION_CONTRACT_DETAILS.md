@@ -2892,6 +2892,63 @@ return owner. The target must still adopt the exact child after independent
 review. This specialization grants no device operation by itself.
 Historical single-operation and series grants retain their original rules.
 
+### S22+ attended M3 short read-only service measurement
+
+Only after rederiving the healthy M2 PASS closure
+`14673e298362e8b8b2380298d5cf90352ca82b0463fd7bec4d5b218ca0a42e43`,
+the target may independently adopt one exact new short measurement child.
+Retain the qualified SMP Image, command line, DTB, overlay, module files
+and RAM-side load order, both pre-permit eight-CPU witnesses, protected
+read-only installed root, final storage gate, original return owner and
+the M2 confinement checks. Only the service owner's private PID and mount
+namespaces and its private read-only procfs may use the exact M2 exception
+above. Retain the M2 final/early return limits of 450/465 seconds, reset
+fork before 120, single fallback at 555, no reset at or after 570, and
+the original full 1,800-second reservation. No watchdog, cpuidle, thermal,
+governor, affinity, clock, power-domain, firmware or storage policy change.
+
+After admission of installed PID 1, permit a single fixed USB-NCM listener
+and three one-shot key-pinned unprivileged SSH challenges to the same
+peer, one per phase. Leave the WLAN station disabled. Each phase lasts at
+most 12 seconds: no deliberate load, bounded CPU work, then cooldown after
+worker exit. Start no later than BOOTTIME 180 seconds. Permit one child
+process, single-threaded, with a fixed integer workload, no capabilities,
+UID/GID 1000, no affinity change or fork, no device access and no network
+or filesystem writes. Pace at most one 20 ms work burst per 100 ms with
+no catch-up. Limit it to 12 seconds BOOTTIME and at most 3 CPU seconds.
+The parent must be able to stop and reap its own worker. Service work
+cannot renew the return budget. No other load worker or retry is allowed.
+
+Allow at most 37 one-second observation sets using only the SMP child's
+three read-only cpufreq domains and 17 named CPU/cluster TSENS zones.
+Use guest BOOTTIME timestamps, require two consecutive fresh valid idle
+samples before load, per-domain identity checks and valid named sensors.
+Require strictly positive frequencies, every named temperature inside
+0 to 100,000 m°C and at most 38,000 m°C in each of the last two valid
+idle sets before load. The reference for each zone is the last idle set.
+At any phase, a sample at or above 40,000 m°C, or a zone at least 3,000
+m°C above its reference once set, latches a terminal thermal stop:
+end the worker, admit no further SSH slot or load, withhold PASS,
+preserve signed evidence and proceed to bounded teardown and return. Sample intervals or collection gaps
+above 1,500 ms, absent readings, monitor loss, peer failure or deadlines
+end new work and withhold PASS. A worker may take a burst only within
+1,500 ms of the last complete valid measurement even if the collector
+stalls. Numeric cutoffs bound this experiment, with no claim of a
+hardware safety rating. Preserve raw signed observations including any
+negative, reap children and follow the original owner's return. Enforce
+load expiry independently of the sample collector. A missing result cannot
+authorize a repeated effect. Earlier operations stay consumed.
+
+A positive requires three fresh authenticated sessions in their respective
+phase windows, same installed root and USB route, signed timestamped
+measurements and actual worker CPU progress bracketing the load challenge,
+observed worker exit before cooldown, bounded cleanup, zero admitted writes,
+authenticated original-stream return and verified fresh rooted original-A
+health. Missing or ambiguous evidence withholds the milestone. Further
+effects require exact target adoption, an independently reviewed executable
+and decoder, fresh health, verified Download and rollback, and a new
+single-operation attended grant. This scope authorizes no longer trial.
+
 ## Conditional Autonomous F1
 
 This revision defines a delegation; it activates no target or session.
