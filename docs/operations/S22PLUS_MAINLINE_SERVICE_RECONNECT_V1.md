@@ -87,3 +87,34 @@ transfer or control intents. An unsigned or missing finish, control, ACK
 or EOF cannot certify automatic return or advance the research goal.
 Original-A transfer and fresh rooted health are separate observations.
 The physical owner must not repeat either transfer or the finish or control.
+
+## Corrected candidate after the first recovered trial
+
+The first grant and AP are consumed. For one changed comparison on the
+same milestone the target adopts the exact successor boot AP
+`cc9d9fa5982fab284ddc35f188266c0c92a2fd9dbda6ca16b041bfb0b9b73e18`.
+The station checks its sysfs endpoint using full-size realpath buffers.
+Per-slot exit statuses use the same representation in memory and in JSON.
+The guest and its host keep the three original SSH slots, stop conditions,
+storage limits, deadlines and original-A recovery.
+
+Only the [first recovered trial](../reports/S22PLUS_M2_SERVICE_RECONNECT_RUN_2026-12-03.md)
+with closure SHA-256
+`7e7218edff23e90e68243dd2ec87e0b59fe37fcb663aaac28a64a12c66619a45`
+may precede this successor. Validate its original execution provenance,
+ordered journal and captures. Its signed result recorded a station death
+with all SSH slots unopened, incomplete cleanup and zero completed writes.
+The original host stopped inside the pre-send callback. Verify its one
+candidate transfer, later exact Download arrival, one original-A transfer
+and fresh rooted health on a changed boot. The Download trigger remains
+unproved. Keep the first NO_PROOF and its consumed reservation. It earns no
+milestone. Any different stop retains the existing stop semantics.
+
+The corrected AP requires independent qualification, verified physical
+Download recovery, fresh preapproval health and a separately returned
+M2-only one-operation attended parent with the full recovery reservation.
+Endpoint failure, missing final proof or control uncertainty permits only
+the original owner's existing return. A further candidate requires separate
+adoption. This exception to predecessor selection expires with the sole
+fresh reservation from the first trial's closure. Recheck it on any
+evidence, authority, candidate or recovery change.

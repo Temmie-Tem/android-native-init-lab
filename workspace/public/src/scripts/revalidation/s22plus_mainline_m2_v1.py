@@ -1,4 +1,4 @@
-"""Prospective rev94 M2 owner. Its exact independent enrollment is separate."""
+"""Rev94 M2 corrected successor and the consumed first-trial evidence."""
 from pathlib import Path
 import ipaddress
 
@@ -8,9 +8,10 @@ from s22plus_native_records_v3 import pin, private_path, read, require, verify
 
 POLICY = 'docs/operations/S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md'
 SCOPE = 'S22PLUS_MAINLINE_GOAL_INSTALLED_SERVICE_RECONNECT_V1'
-DELIVERY = Path('workspace/private/outputs/s22plus-m2-active-stop-20261203')
-DELIVERY_SHA = '0e1191bd5caa0c6753240e176fa3ca82bfdd2adbc7d5b0f04d248763b7be6981'
-AP_SHA = 'e84fff7b4fb96fdc8fecd25a411b21469e3be279a00be196fb7ca44677c529c1'
+DELIVERY = Path('workspace/private/outputs/s22plus-m2-corrected-20261204')
+DELIVERY_SHA = '21ccfb8ea809136831e7a87f5de25fe3ca1c4448ab98f6b9487c5c2609805520'
+AP_SHA = 'cc9d9fa5982fab284ddc35f188266c0c92a2fd9dbda6ca16b041bfb0b9b73e18'
+FIRST_CLOSED = '7e7218edff23e90e68243dd2ec87e0b59fe37fcb663aaac28a64a12c66619a45'
 MAIN = 'workspace/public/src/mainline/s22plus_service_reconnect_h0/'
 SOURCES = tuple(sorted({*smp.SOURCES, POLICY,
     'workspace/public/src/scripts/revalidation/s22plus_mainline_m2_v1.py',
@@ -28,13 +29,13 @@ def expected_image(root):
     require(descriptor['sha256'] == DELIVERY_SHA, 'different M2 delivery')
     d = read(verify(descriptor))
     index = pin(root/DELIVERY/'delivery/artifacts.json')
-    require(index['sha256']=='3b6bc8fe9d037d75c2f00daf25dffa7cfa17b14a11f1f320a7526977425fde7c',
+    require(index['sha256']=='e889a40dfc00f929b60cc63ff10a5a1f72affdceedcd28b52586231c81ad809d',
             'different M2 artifact set')
     artifacts = read(verify(index))
     g = read(verify(d['guest']))
     static = read(verify(d['static']))
     require(d['ap']['sha256'] == AP_SHA and d['ap']['path'] == str(folder/'AP.tar.md5') and
-            g['vm'] is False and d['candidate_id'] == g['candidate_id'] and static['ap']['sha256'] == AP_SHA and
+            d['predecessor_closure_sha256'] == FIRST_CLOSED and g['vm'] is False and d['candidate_id'] == g['candidate_id'] and static['ap']['sha256'] == AP_SHA and
             static['guest']['sha256'] == d['guest']['sha256'] and static['status'] == 'M2_EXACT_H0_IMAGE_CHECKED',
             'different qualified M2 identity')
     for name in ('init/result.json','loader/result.json','guest/init/result.json','verified-image.json'):
@@ -103,3 +104,63 @@ def classify(root, operation, terminal):
         return 'expected-negative'
     require(actual['verdict'].startswith('EXPECTED_NEGATIVE_'), 'M2 result is unproved; do not advance the goal')
     return 'expected-negative'
+
+
+def check_first_recovery(root, op, operation, terminal, closed, rows):
+    """Reopen only the first incident for a changed comparison of the same milestone."""
+    import device_action_raw_capture_v1 as raw
+    from s22plus_mainline_session_v1 import automatic_a
+    from s22plus_native_adapter_v3 import Adapter
+    from s22plus_native_records_v3 import canonical, digest
+    from s22plus_native_session_v3 import Step
+
+    expected = root/'workspace/private/outputs/s22plus-m2-reconnect-h0-20261203-1/task-1'
+    require(op == expected/'operation-0001' and pin(expected/'closed.json')['sha256'] == FIRST_CLOSED
+            and operation['task'] == closed['task'] and closed['source_binding'] == read(verify(closed['task']))['review']
+            and closed['scientific_status'] == 'NO_PROOF' and closed['recovered'] is terminal['recovered'] is True,
+            'different recovered M2 trial')
+    snapshot = read(verify(closed['source_snapshot']))
+    for entry in snapshot['sources']:
+        verify(entry['retained'])
+        require(entry['original']['sha256'] == entry['retained']['sha256'], 'different historical execution source')
+    # The bound source raised the ordering error in before_control, before sendall.
+    # The false sent flag alone cannot distinguish a partial send.
+    receipts = [pin(p) for p in sorted((op/'journal').glob('*.json'))]
+    require(digest(canonical(receipts)) == '10ff71d4754769e0bc66e6651a20edfe11b7ce5842059b06a52ac114ef5b21f1'
+            and len(rows) == len(receipts) and rows[9]['event'] == 'ml030-return-intent'
+            and rows[10]['event'] == 'stopped' and rows[10]['data']['error_message'] == 'ML030 return intent ordering',
+            'different M2 return or stop ordering')
+    folder = op/'io-mainline-evidence'
+    # All original protocol receipts, including the signed result, its sole finish,
+    # the empty ACK and the three unopened slots. Routine USB censuses are separate.
+    files = sorted(p for p in folder.glob('*.json') if not p.name.startswith('usb-') or
+                   p.name == 'usb-before-control.capture.json')
+    require(digest(canonical([pin(p) for p in files])) ==
+            '93eab2c8f9882e85bac2d58b0ab00c94c020d3bc4ebf7e8e33edda6c78dd1ec6', 'different M2 protocol records')
+    for path in files:
+        if path.name.endswith('.capture.json'):
+            handle = raw.load_handle(path)
+            raw.read_stdout(handle, maximum=max(handle.stdout['size'], 1))
+            raw.read_stderr(handle, maximum=max(handle.stderr['size'], 1))
+    connection = read(folder/'connection.json')
+    facts = terminal['mainline']
+    proof = facts['ufs_evidence']['result']['m2']
+    require(rows[9]['data']['intent'] == pin(folder/'control-intent.json')
+            and read(folder/'control-intent.json')['link'] == facts['ufs_evidence']
+            and connection['sent_complete_control'] is False and connection['eof'] is False
+            and connection['descriptor_closed'] is True and read(folder/'ack.capture.json')['stdout']['size'] == 0
+            and proof['write_free'] is True and proof['gate']['scsi_write_ok'] == 0
+            and proof['terminal'] == 'WORKER_DIED' and proof['cleanup'] is False
+            and proof['lifecycle']['decoded']['station'] == ['signaled', 6]
+            and [slot['opened'] for slot in proof['slots']] == [False]*3
+            and facts['automatic_download_return_proved'] is facts['automatic_recovery_trigger_proved'] is False
+            and facts['automatic_recovery_proved'] is facts['replay_authorized'] is False,
+            'different M2 scientific or control evidence')
+    adapter = Adapter(root, op)
+    for step,role in [('install-native-first','N'), ('recover-android','A')]:
+        value = adapter.recover_transfer_result(Step(step,'transfer',role), operation)
+        require(value == read(op/(step+'.json')), 'different M2 transfer evidence')
+    observed = read(verify(facts['automatic_recovery_observation']))
+    require(automatic_a(adapter, observed) and terminal['terminal_step'] == 'recovery-health'
+            and terminal['terminal_result'] == pin(op/'recovery-health.json'), 'different M2 recovery owner')
+    return 'automatic-owner'

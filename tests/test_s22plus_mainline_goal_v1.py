@@ -501,10 +501,13 @@ class GoalTests(unittest.TestCase):
         for topics, attempts in (([profile.SMP_TOPIC,profile.M2_TOPIC],1), ([profile.M2_TOPIC],2)):
             with self.assertRaises(SessionError):
                 goal.m2_parent_scope(topics,attempts)
-        exact = goal.prepare(self.root, self.outputs/'s22plus-server-goal-20261202-2', previous,
-                             [profile.M2_TOPIC],1,10000)
-        with self.assertRaises((OSError,SessionError)):
-            goal.authorized(self.root,exact['goal'])
+        destination = self.outputs/'s22plus-server-goal-20261202-2'
+        with self.assertRaisesRegex(SessionError, 'requires recovered first trial'):
+            goal.prepare(self.root, destination, previous, [profile.M2_TOPIC], 1, 10000)
+        with patch.object(goal.m2_owner, 'FIRST_CLOSED', previous['sha256']):
+            with self.assertRaisesRegex(SessionError, 'missing historical M2 stop'):
+                goal.prepare(self.root, destination, previous, [profile.M2_TOPIC], 1, 10000)
+        self.assertFalse(destination.exists())
 
     def test_unresolved_reservation_and_stale_parent_cannot_branch(self):
         first = self.parent()

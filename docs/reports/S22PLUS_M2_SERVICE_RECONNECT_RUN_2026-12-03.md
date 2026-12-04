@@ -72,3 +72,24 @@ The closure SHA-256 is
 `7e7218edff23e90e68243dd2ec87e0b59fe37fcb663aaac28a64a12c66619a45`.
 The terminal, journal, reporting provenance and captures remain under
 `workspace/private/outputs/s22plus-m2-reconnect-h0-20261203-1/task-1/`.
+
+## December 4 corrected candidate
+
+The successor contains the corrected ARM64 supervisor and JSON decoder.
+The loader passed 20 checks and three QEMU exception-level cases. Both
+separate package copies produced the same boot-only AP, SHA-256
+`cc9d9fa5982fab284ddc35f188266c0c92a2fd9dbda6ca16b041bfb0b9b73e18`.
+The archive check covered 90 entries. The isolated Odin parser accepted
+the final delivery. The kernel, device tree, modules and original Android
+image retain their qualified identities.
+
+On the VM's two virtual network links, the normal exchange authenticated
+the first LAN, outage USB and second LAN sessions. The extra-association
+control authenticated the first two and left the last unopened. Both
+exchanges verified the signed final record and the return acknowledgement.
+The isolated host suite passed 185 tests. Independent review accepted
+the corrected image, exact first-trial evidence and host execution path.
+The goal reader preserves the first M2 `NO_PROOF` and selects the same
+milestone for this successor. Terminal backend v101 is connected. The new
+task SHA-256 is
+`36805a237548b9d5937d94691986be825c9585fc963ef7ea131e1e1e2ebb6031`.

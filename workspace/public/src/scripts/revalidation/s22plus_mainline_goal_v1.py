@@ -42,6 +42,7 @@ import s22plus_mainline_installed_pid1_v1 as pid1
 import s22plus_mainline_installed_network_v1 as network
 import s22plus_mainline_base_v1 as base_v1
 import s22plus_mainline_smp_v1 as smp_v1
+import s22plus_mainline_m2_v1 as m2_owner
 import s22plus_mainline_profile_v1 as profile
 
 NETWORK = Adapter(network.POLICY, network.SOURCES, network.binding, network.validate, network.classify)
@@ -86,7 +87,6 @@ if (smp_adapter := reviewed_smp_v1(profile.ROOT)) is not None:
 # Completed predecessors keep their decoder after shared sources move on, as
 # Only load the physical M2 module when its independently published review exists.
 if (profile.ROOT/profile.M2_REVIEW).is_file():
-    import s22plus_mainline_m2_v1 as m2_owner
     if (m2_adapter := reviewed(profile.ROOT, profile.M2_REVIEW, m2_owner)) is not None:
         ADAPTERS[profile.M2_TOPIC] = m2_adapter
 
@@ -220,7 +220,10 @@ def checked_closure(root, receipt):
     from device_action_raw_capture_v1 import RawCaptureError
     from s22plus_native_target_io_v3 import health_projection
     try:
-        if check_recovery:
+        if receipt['sha256'] == m2_owner.FIRST_CLOSED:
+            require(check_recovery, 'missing historical M2 stop')
+            attribution = m2_owner.check_first_recovery(root, op, operation, terminal, closed, rows)
+        elif check_recovery:
             attribution = _check_smp_pre_permit_recovery(root, op, operation, terminal, closed, rows, stops)
         final = read(verify(terminal['terminal_result']))
         health = read(verify(final['health']))
@@ -291,7 +294,12 @@ def progress(root, previous):
         link = read(child/'connector-preparation.json')
         require(link['task'] == op['task'] and link['preceding_closed'] == claim['previous'],
                 'predecessor differs from the execution owner')
-        verdict = decoder(topic).classify(root, op, terminal)
+        if previous['sha256'] == m2_owner.FIRST_CLOSED:
+            require(topic == profile.M2_TOPIC and claim['previous']['sha256'] == SMP_CLOSED_SHA256,
+                    'first M2 incident has a different predecessor')
+            verdict = 'recovered-no-proof'
+        else:
+            verdict = decoder(topic).classify(root, op, terminal)
         if verdict == 'proved-both-network-topics':
             scope = read(verify(claim['goal']))
             require(integrated_network(task['N']) and all(t in scope['topics'] for t in NETWORK_TOPICS),
@@ -301,7 +309,10 @@ def progress(root, previous):
     checked_closure(root, first)
     done = 0
     for topic, outcome in reversed(chain):
-        done = advance(done, topic, outcome)
+        if outcome == 'recovered-no-proof':
+            require(topic == next_topic(done) == profile.M2_TOPIC, 'wrong milestone for recovered M2')
+        else:
+            done = advance(done, topic, outcome)
     return done
 
 
@@ -341,6 +352,8 @@ def prepare(root, directory, previous, topics, attempts, seconds):
     require(type(attempts) is int and 0 < attempts and type(seconds) is int and SECONDS < seconds,
             'positive finite count and full recovery window required')
     m2_parent_scope(topics,attempts)
+    if profile.M2_TOPIC in topics:
+        require(previous['sha256'] == m2_owner.FIRST_CLOSED, 'corrected M2 requires recovered first trial')
     task, _, _ = checked_closure(root,previous)
     now = clock()
     parent = dict(schema=SCHEMA, topics=list(topics), boundary=boundary(root,topics), target=task['target'],
@@ -366,6 +379,8 @@ def authorized(root, receipt):
             and host_boot()==parent['host_boot'] and parent['created'] <= clock() < parent['expires']
             and not (directory/'withdrawn.json').exists(),'goal exhausted, expired or withdrawn')
     m2_parent_scope(ts,parent['attempts'])
+    if profile.M2_TOPIC in ts:
+        require(parent['first']['sha256'] == m2_owner.FIRST_CLOSED, 'wrong corrected M2 parent predecessor')
     approval=read(directory/'operator-approval.json')
     statement=expected_approval(parent,receipt)
     require(approval==dict(goal=receipt,actual_user_text=statement,attended=True),'actual attended parent approval required')

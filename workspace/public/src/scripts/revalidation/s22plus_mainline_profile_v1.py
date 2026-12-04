@@ -170,7 +170,7 @@ SMP_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_smp_v
 M2_TOPIC = 'installed-service-reconnect-v1'
 M2_SCHEMA = 's22plus-mainline-installed-service-reconnect-v1'
 M2_POLICY = 'docs/operations/S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md'
-M2_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_m2_v1_review.json'
+M2_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_m2_corrected_v1_review.json'
 GOAL_TOPICS = ('installed-pid1', *NETWORK_TOPICS, BASE_V1_TOPIC, SMP_TOPIC, M2_TOPIC)
 
 

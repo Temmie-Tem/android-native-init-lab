@@ -147,7 +147,7 @@ def final_record(final, finish, last_phase, witness, key, identity, phases):
         if opened:
             wire.check(open_ms <= close_ms and close_ms - open_ms <= 15_000, 'M2 slot exceeded its budget')
         slots.append(dict(slot=name, link=link, disposition=dispositions[i], opened=bool(opened), eligible=eligible,
-                          wrong_peers=wrong, session_wait_status=raw, session=decoded, survivors=survivors,
+                          wrong_peers=wrong, session_wait_status=raw, session=list(decoded), survivors=survivors,
                           open_ms=open_ms, close_ms=close_ms,
                           clean=bool(opened and eligible and decoded in (('exited', 0), ('exited', 255)) and survivors == 0)))
     names = ('station', 'supplicant', 'dhcp_gen1', 'dhcp_gen2', 'usb_listener', 'lan_listener', 'owner')

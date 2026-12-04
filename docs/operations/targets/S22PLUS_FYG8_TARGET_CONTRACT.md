@@ -501,6 +501,11 @@ after the sealed healthy SMP closure and under the common M2-only delegation.
 A separate one-operation attended parent, verified physical Download and
 the original recovery owner are required. Missing final or control evidence
 leaves scientific closure unresolved. The earlier grants remain consumed.
+For one changed comparison of that same M2 topic, adopt the corrected AP
+`cc9d9fa5982fab284ddc35f188266c0c92a2fd9dbda6ca16b041bfb0b9b73e18`
+only after the exact recovered first-trial closure and under the conditions
+in the linked child policy. This admits a separately approved prospective
+trial. The first scientific result remains NO_PROOF.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

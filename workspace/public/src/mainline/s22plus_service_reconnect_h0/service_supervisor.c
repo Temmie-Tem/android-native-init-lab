@@ -11,6 +11,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/capability.h>
 #include <linux/reboot.h>
 #include <net/if.h>
@@ -558,7 +559,7 @@ static int wired_command(struct station *s, const char *command)
 static int endpoint_ready(void)
 {
     if (vm) return 1;
-    char a[256], b[256], v[32];
+    char a[PATH_MAX], b[PATH_MAX], v[32];
     ssize_t n;
     const char *ep = "/sys/bus/pci/devices/0000:01:00.0";
     if (access("/sys/bus/pci/devices/0000:01:00.0/net/wlan0", F_OK)) return 0;
