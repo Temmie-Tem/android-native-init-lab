@@ -151,6 +151,31 @@ then sent the bound command and authenticated the same-boot acknowledgment. A ne
 generation accepted the original A once, and fresh rooted Android health passed. The
 ten-minute terminal is PASS_INSTALLED_WIFI_TEN_MINUTES. Resident operation remains open.
 
+### Remaining checks for a resident server (December 4)
+
+The next proposed handset result is a Debian service reading back its own state
+after a clean reboot on mainline. The earlier [P462](docs/reports/S22PLUS_DEBIAN_PACKAGE_P462_RUN_2026-10-27.md)
+proved installation and retention of an embedded package with dpkg on the vendor kernel.
+[P463](docs/reports/S22PLUS_DEBIAN_APT_P463_RUN_2026-10-27.md) stopped in host network setup
+before it obtained package evidence. Its parser fix passed host tests. Mainline
+[ML069](docs/reports/S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md) proved a bounded
+kernel-stage ext4 write. These results supply comparison cases for the following proposals.
+
+| Order | Handset question | Evidence to collect |
+| --- | --- | --- |
+| 1 | Can installed Debian retain a service-owned file and stop cleanly? | Verify a restorable copy of the affected native_data first. Write one fresh value in the designated service directory, sync the file and parent, stop the service and release the root from RAM. On the next boot read the same digest from the same root, record a new boot ID, check ext4 before any new write, and show no intervening image transfer. |
+| 2 | Does the package lifecycle survive reboot? | Choose one initially absent, version-pinned arm64 package. Install and run it on boot A. On B verify its dpkg state, version and function before removing it. On C verify the executable is absent, the package is no longer installed, dpkg audit is clean and a separate service data file is intact. A package with a declared conffile can also demonstrate remove and purge semantics. |
+| 3 | Can APT acquire packages over the server's intended network? | Start with retained package bytes or a signed local test repository for step 2. Separately check address, route, DNS, clock, TLS, signed repository metadata and package verification. Install and run the specified version from the authenticated repository. |
+| 4 | Does a useful service return on its own? | Boot without the development host's permit. Verify persistent SSH host identity, automatic startup of one configured Debian service, an application response carrying the retained state, and recovery after client disconnect, service restart and WLAN lease renewal. |
+| 5 | Can the phone run continuously on its intended power supply? | Increase observed uptime in stages. Record idle/load temperatures, battery and charge behavior, network outages and reconnects, service availability, log growth and remaining storage. Compare uptime against the planned interval and record any restart. |
+| 6 | Can an operator recover from a failed boot or update? | Qualify a separately versioned rescue independent of the normal root, watchdog behavior, boot-loop containment, and rollback to a known-good kernel, DTB, modules and root data. Model interrupted writes and updates on disposable copies first. Test rescue on the handset before selecting a resident boot default or retiring Android. |
+
+The [resident design](docs/operations/S22PLUS_RESIDENT_BOOT_DESIGN_V1.md#7-milestones-25)
+places the narrow service write in M4. The original Android boot image restores the
+boot path. Restoring Debian files requires a separate data copy. Package tests and
+rescue qualification can be prepared in parallel on a disposable VM root. These are
+planning items and carry no physical grant.
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:
