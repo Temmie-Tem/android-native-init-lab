@@ -3640,3 +3640,8 @@ a new task, under its fresh one-operation attended approval.
 Only the separately reviewed and exact-bound candidate in the [installed Debian file backup clause](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-one-installed-debian-file-backup-over-usb) is eligible after the named healthy closure, within its one-operation attended limits. No physical candidate is currently activated by this clause.
 
 The original file export closed healthy before a read permit. Only the one calibration-instrumented successor in the [incorporated file backup clause](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-one-installed-debian-file-backup-over-usb) may next be qualified and separately approved.
+
+The calibrated file backup is consumed. Its verified PC restore and healthy
+original Android closure may serve the single M4 service-file successor
+under the [incorporated common scope](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-m4-one-service-file-across-two-boots).
+That successor requires separate activation and a fresh exact attended grant.

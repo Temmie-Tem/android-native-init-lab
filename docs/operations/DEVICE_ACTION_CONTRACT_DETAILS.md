@@ -3272,3 +3272,81 @@ witness window. Partial data, timeout or missing witness may not admit UFS
 or another attempt. After independent qualification the fresh AP requires
 one separate exact 1800 s attended approval. This specialization expires on
 consumption or expiry. All earlier operations remain consumed.
+
+### S22+ M4 one service file across two boots
+
+For one separately qualified, attended SM-S906N/g0q/FYG8 candidate, boundaries
+2 and 3 permit one predeclared service file creation within native_data and
+one normal reboot of the same BOOT image for read-only consumption. This
+exception expires on consumption or expiry. Require a fresh 1800-second
+one-operation approval, one original owner, one candidate BOOT transfer,
+the verified original Android BOOT, usable Download, exact live target and
+health checks, and the closed predecessor
+`90049d90193ed88c70e603469dcd98129c1aaccd56f60b4498efc60c8c8e84b8`.
+Reverify the recoverable PC archive and restore qualification before departure.
+Data restoration to the handset requires its own separately reviewed scope.
+
+Start every boot with the write-denying UFS gate and RAM-only control and a
+bounded Download fallback independent of installed services. Bind kernel, DTB,
+modules, root inputs, executable views, AP, device and authenticated USB
+control, candidate-specific keys, fresh boot ID and challenge to the exact
+owner. Retain the original identity, GPT, LU0 geometry, ext4 feature and
+installed-tree checks. Boot A requires the known pre-write first-block hash,
+clean ext4 with no journal recovery needed and absence of the designated file.
+Prove exclusive access against other writers and release the initial protected
+mount before enabling its RW successor. All installed views are read-only
+except the one confined nonroot service's necessary state path. Use only an
+immutable reviewed helper launched by the installed SysVinit, with no shell,
+network or alternate writable paths to persistent media. Put accounting,
+runtime and temporary files on RAM.
+
+A fresh authenticated one-shot write permit tied to that admitted boot consumes
+the one write opportunity durably at the host before publication. A later boot
+can never receive a fresh write permit from the same task. All ordinary media
+writes must pass the ML069 kernel condition at each command: nonzero WRITE(10)
+or WRITE(16), LU0, full extent within the bound native_data range, no overflow,
+under the lock and before a separately expiring window of at most 60 seconds.
+Retain the existing fixed non-writing command and cache-flush rules. Admit only
+the ext4 and journal updates needed by this clean mount and the one file.
+No filesystem replay, discard, lazy inode initialization, unrelated user
+data or package change. Create only /home/lab/.s22-service-state-v1 relative
+to the verified existing parent, UID/GID 1000, regular, 0600, one link,
+exclusive and no-follow. Bind its bounded value to the task, filesystem and
+boot A. Sync file and parent, stop and reap the service, ordinary clean
+unmount, prove exclusive release on the same device while the expiring window
+still admits final ext4 writes, then close the gate, set the disk read-only,
+and verify clean media. On release timeout or error the gate must close by
+its deadline regardless; report the uncertain state and stop.
+Never reopen the write window after timeout, failure or ambiguity.
+
+Only a fresh authenticated device receipt after release may establish the
+post-write first-block hash and service digest. Bind them with the partition
+identity, gate counters, closed window, clean state and boot A to that owner.
+Only after durable receipt and one-shot reboot intent may the owner admit
+one normal guest restart; no candidate retransmission. Before B mounts, require
+the same pinned identity and clean ext4, an authenticated read-only permit
+bound to a different fresh boot ID and the exact full post-write first-block
+digest from A. Keep writes denied throughout B, mount ro,noload, require the
+original tree admission including immutable contents plus exactly the one
+expected file and parent membership change. The installed service must read
+the expected digest on the same filesystem. Require zero B media writes and
+ordinary release for success. A missing receipt, stale boot, extra child,
+wrong bytes or dirty journal cannot authorize repair, replay or another boot.
+
+Reserve time for original Android BOOT and fresh rooted health before any
+departure or control. Bind the per-boot Download fallback at no more than
+555 seconds, and require at least 680 seconds of actual remaining owner
+time at latest possible Download admission, including the second boot,
+transition and observation allowance. A, B, timer and host deadlines must
+fit that owner before any dependent effect. On missing admission, loss of
+USB or uncertain write/control, stop new effects and follow only the original
+owner's existing Download and boot-only Android recovery without replay.
+USB re-enumeration may use the existing attended Download confirmation.
+Returning Android does not establish Debian data health after an uncertain
+write. Keep that state unresolved and retain the restorable PC copy.
+
+Activation requires independent review of the exact reachable machinery, VM
+success and changed-path refusal/timeout/recovery controls, qualification and
+registration of the exact successor. The VM's virtio write controls alone
+cannot qualify the physical UFS gate. This scope permits no permanent Debian
+boot default, other partition transfer, unattended operation or general RW.
