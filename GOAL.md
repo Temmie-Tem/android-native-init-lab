@@ -145,10 +145,11 @@ retained handset captures passes the production pre-send intent check and still 
 missing transmission. [Host verification](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#host-verification-of-the-return-intent)
 [Handset results and recovery](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#handset-result-with-the-4550-cpu-thresholds)
 
-The early-return successor binds one freshly keyed AP to that recovered closure. Its goal
-reader revalidates the original unsent command, empty ACK and original-A health before
-admitting a new attended parent. The physical command, authenticated ACK and normal
-original-A return for this successor are pending.
+The [early-return handset trial](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#handset-verification-of-early-return)
+completed the eighth enrolled topic. It recorded eleven wireless and three USB SSH replies,
+then sent the bound command and authenticated the same-boot acknowledgment. A new Download
+generation accepted the original A once, and fresh rooted Android health passed. The
+ten-minute terminal is PASS_INSTALLED_WIFI_TEN_MINUTES. Resident operation remains open.
 
 ## Operator roadmap
 

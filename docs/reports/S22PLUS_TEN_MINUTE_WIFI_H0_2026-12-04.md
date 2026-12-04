@@ -263,3 +263,24 @@ seven health captures and verified the target and original Android. The new
 physical early-return command and its ACK await the operator's returned
 single-operation approval. The private host checks are in
 `workspace/private/outputs/s22plus-wifi-return-check-h0-20261204/`.
+
+## Handset verification of early return
+
+On December 4 the attended successor completed with PASS_INSTALLED_WIFI_TEN_MINUTES.
+The signed service result covered 600.021 seconds, eleven authenticated WLAN SSH replies
+and three USB SSH replies. It recorded 618 sample sets, a peak CPU-zone temperature of
+40.7 °C, a maximum per-zone rise of 4.1 °C, clean service shutdown and zero admitted
+storage writes.
+
+The production collector verified its persisted intent against the signed stream and sent
+the command once. The original connection captured the 120-byte same-boot acknowledgment
+and closed 74.843 seconds before the host's early-return cutoff. The normal original-A
+transfer started on a new measured Download generation 726.734 seconds after the candidate
+launch. Both candidate and original A transferred once. Seven final health captures verified
+a fresh Android boot and rooted FYG8 health. The canonical timeline closed at grant+809.486 s.
+The original journal reached ANDROID_CLOSED_HEALTHY through the normal return steps.
+
+The host reopened the command, acknowledgment, Download tickets, transfer receipts and
+final health captures. The goal reader accepted all eight enrolled topics. The private
+closure is `workspace/private/outputs/s22plus-wifi-return-check-h0-20261204-1/task-1/closed.json`
+with SHA-256 `62055523abb225dd17191cd358aa322083af0a082c2c9e1cf9cdf494aeab9aec`.
