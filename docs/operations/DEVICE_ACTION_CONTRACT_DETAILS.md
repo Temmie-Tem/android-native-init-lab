@@ -411,6 +411,22 @@ permission to perform host-only work.
    Require independent review and fresh target/rollback/recovery binding.
    All previous candidates and transfers stay consumed.
 
+   The S20+ USB-independent OPP boot-stage observation permits only boot AP
+   8d49a4645b43883d43fa549459a89ba60b2d39dbe8d40e73259dace245292091
+   and original Magisk boot AP
+   1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2
+   once each under the matching attended S20+ target clause. Require the
+   proved G4 original-only closure and a fresh exact root, target, rollback
+   and demonstrated physical recovery binding. Retain ordinary G4 built-in
+   OPP, RPMhPD votes, clocks, interconnect, GENI and USB driver activity on
+   the same board and kernel configuration. Permit only the checked bounded
+   Samsung reserved-RAM boot checkpoints and fixed first-original-return
+   scan described by the target clause. The host issues no candidate commands.
+   Candidate PID 1 uses the RAM gadget and fixed UDC state observations.
+   No MAX77705 mailbox or route operation, direct PMIC command, UFS action,
+   storage I/O or spontaneous recovery is admitted. Require exact independent
+   review, activation, and a fresh finite attended grant. G4 stays consumed.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;

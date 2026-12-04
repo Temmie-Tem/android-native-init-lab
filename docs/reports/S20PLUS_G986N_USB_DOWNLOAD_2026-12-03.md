@@ -353,3 +353,24 @@ OPP 활성화는 전원 도메인 등록 뒤 실제 동작도 바꾼다. RPMhPD�
 | 15:36:41 | 실행기가 `OPP_NO_PROOF_ORIGINAL_RETURNED`로 마감했고 실행 잠금 해제를 확인했다. |
 
 G4 후보와 원본 전송은 각각 1회다. 원복 후 예약 로그 판독은 `no_record`였다. 앞선 후보에서 USB 질의는 발행되지 않아 실제 OPP 공급자 등록, SE0 어댑터 및 CONTROL1은 미확인이다. 복원 중 후보 재전송과 UFS NOP는 0회다.
+
+## 12월 4일 USB 독립 OPP 부팅 관측 후보
+
+G4의 USB2 포트 기록은 180.16초 동안 0건이고 원복 로그도 `no_record`였다. 같은 포트에서 G3는 서로 다른 두 실행에 열거가 기록됐다. G4의 케이블 조작과 내부 부팅 단계는 확인되지 않았다. CONTROL1 단계는 호스트 질의를 받아야 실행되므로 질의가 0회였던 G4에서 스위치 판독이 원인이 되는 경로는 없다.
+
+`CONFIG_PM_OPP=y`는 RPMhPD 등록 이후의 경로를 연다. RPMhPD 공급자 등록이 성공하면 SE0가 SM8250 CX 전원 도메인에 붙을 수 있고, 그 과정에서 초기 CX 투표의 상향 요청이 응답을 기다릴 수 있다. RPMhPD의 `sync_state`도 별도로 활성·깨움·절전 상태에 투표한다. RPMh의 명령 제출 대기와 제출 뒤 ACK 대기는 각각 다른 지점이다. 전송용 S20+ DT에서 USB glue는 `/soc@0/usb@a6f8800`이고 GCC의 GDSC를 직접 참조한다. `/soc@0/usb@a6f8800/usb@a600000`은 그 아래 DWC3 코어다. USB 드라이버의 공급자 검사, GDSC 연결, glue probe, 코어와 PHY 단계를 각각 확인해야 CX 대기와 USB 자체 초기화 실패를 구별할 수 있다. 어느 쪽이 G4 실기 원인이었는지는 열려 있다.
+
+새 후보는 G4와 완성된 커널 설정 및 보드 DT가 바이트 단위로 같다. Samsung 예약 RAM의 기존 256바이트 창에서 80바이트 빌드 표식과 두 개의 교대 40바이트 슬롯을 사용한다. 기존 지연 워커에는 별도 두 슬롯이 있고 헤더와 마지막 16바이트는 보존한다. RPMhPD 등록·CX 요청·동기화, SE0 연결과 probe, USB 공급자·GDSC·DWC3·PHY, 기본 초기화 및 PID 1, UDC 대기 및 bind를 기록한다. gadget bind 이후 5초와 25초의 UDC 상태 및 최초 `configured`도 기록한다. 첫 원본 Magisk Android에서 `/proc/last_kmsg`를 정해진 크기로 한 번 스캔해 무결성 검증을 통과한 슬롯의 단계·결과만 돌려준다. 부팅 루프에서는 슬롯 하나를 하나의 스냅샷으로 해석한다. 무기록은 표식의 미실행과 저장·보존·회수 실패를 함께 포함할 수 있다.
+
+| 격리 ARM64 조건 | 실제 전송용 Image와 PID 1에서 읽은 결과 |
+| --- | --- |
+| UDC 없는 가상 보드, RPMhPD 등록 성공 | PID 1과 파일시스템 초기화가 끝나고 UDC 대기에 들어간 기록을 회수했다. |
+| CX Command DB 리소스 없음, UDC 없음 | RPMhPD 콜백은 들어갔다가 실패했다. 공급자 등록은 없었고 PID 1과 UDC 대기까지 회수했다. |
+| 가상 CX 상향 요청에 완료를 공급하지 않음 | 공급자 등록 성공, SE0 도메인 연결 진입, CX 요청 진입을 회수했다. 캡처 시점에는 해당 CX 반환과 PID 1이 없었다. |
+| 예약 RAM 기록 조건 불충족 | 기준 이미지와 RAM 바이트가 동일했고 판독기는 `no_record`를 반환했다. |
+
+네 시험은 USB 통신 경로 없이 게스트 RAM 스냅샷을 취했다. 주입한 가상 Command DB와 상태는 하드웨어 재현 모델이다. 실제 G986N의 ACK나 SEC LOG 보존에 대한 실측은 아직 없다. 각 시험에서 허용된 기록 창 바깥의 바이트와 헤더를 대조했다. 전송용 boot에서 Image와 initramfs의 일치를 확인했다. 기존 여섯 보드 DT 인계 사례와 잘못된 FDT·initrd 차단이 통과했다. 후보 AP는 `8d49a4645b43883d43fa549459a89ba60b2d39dbe8d40e73259dace245292091`이다. [생성 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/build.py) · [검증 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/verify.py)
+
+실기는 케이블을 꽂은 채 후보를 180초 관측한 다음 같은 포트에서 입회 Download, 원본 Magisk boot 1회 전송, 첫 원본 부팅의 루트와 표식 확인으로 마감한다. 후보로 보내는 USB 질의와 스위치·PMIC 명령, UFS 명령은 0회다. USB에서 `configured`를 기록하면 gadget 이후로 좁힐 수 있고, PID 1에서 UDC 대기만 기록되면 커널 공급자·DWC3 단계와 대조한다. CX 진입만 남으면 캡처한 해당 호출의 반환은 미증명이다. [입회 범위](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-opp-boot-stages-without-candidate-usb)
+
+판독기는 중간에 기록된 PID 1 등 성공 전용 표식도 실패 상태로 해석할 수 없도록 검사한다. 독립 검토에서 이 조건을 보완한 후 PASS_GO를 받았다. 최종 판독기로 가상 RAM 스냅샷 네 개를 다시 읽어 기존 결과와 일치함을 확인했다. 회귀 시험 6건과 활성 실행기의 호스트 검증을 통과했다. 실기 준비용 `--prepare`가 현재 루트와 기준 로그를 검사하고 Download 도착을 확인한 뒤 15분 승인을 발급한다. 이 단계에는 현재 입회가 필요하고, 활성 검증까지는 기기 명령 0회다. [실기 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_opp_boot_f1.py)

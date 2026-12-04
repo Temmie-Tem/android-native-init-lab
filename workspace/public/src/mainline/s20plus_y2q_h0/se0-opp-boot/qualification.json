@@ -1,0 +1,36 @@
+{
+  "candidate": "8d49a4645b43883d43fa549459a89ba60b2d39dbe8d40e73259dace245292091",
+  "common_suffix": "af87a5dccefeafc354beb54b19edff0d2de8d22353926ee42a886fbcde577705",
+  "g4": {
+    "candidate-result.json": "e42889777f55b7bb4ac1fa1f6a5cef4512416d43fdb56e66a69df3f3a635e282",
+    "final-health.json": "995dbb25059a968c046327ad33052991b09da3078b0324a008a69118f5c6d18f",
+    "incident-download-arrival.json": "fc1f7bb340409088d499e47d98931e4574561267db414cad00838a90ef150300",
+    "incident-identification-intent.json": "43ac78824f314326fa5237403cdcd243e87c2e7fcdc0f942f27f2c7b65ccbdd7",
+    "rollback-result.json": "5b2c1bd7a9ec21761582301c407341bc8c1626fe2d9c5c3d34e15e36aa4dda3d",
+    "terminal.json": "5c2f03986c4b4391f2fe91cb4b500710095b59504ee44b58c77110c03755a879"
+  },
+  "g4_candidate": "e693d80634621f11343a08f8d7ff6127de33fd989724daef2544a18f2b4ae1dc",
+  "pair": "400f8748464535ec53be59b9ac63e984f126ab4785e732a588fa788c834819eb",
+  "qemu": {
+    "cx-pending": "9c35c001cb7a104a046ba24b3d300611bb2f2b25153b633af6c068bc60a0f7bc",
+    "no-anchor": "d870568aa3f2f9e8a36d3ad309923927d8ccfcb8f9ecf23f7f84a2790d3a5d35",
+    "no-udc": "9dace955a1430d0d7881d01c89bd6322369aa5f5e71cd19677887a61cb77f764",
+    "provider-missing": "169bf35f2b38d533e8c35d39cc36397efb06f25f8528db69cf803c58b60439f5"
+  },
+  "readback": "f78dbfad42ff2c0cdac3d2d4195327b1e9e5f5533866208adf9124ce160e7aea",
+  "source": {
+    "tests/test_s20plus_opp_boot_readback.py": "a8defd7d0202ef192dd175504aa033c2e564b1a06e5d844cbea93951a795efe2",
+    "workspace/public/src/mainline/s20plus_y2q_h0/mainline-handoff/return-stage.awk": "58c44217e5d523d74c2aa2ec15b1ff3673ec7892daf2c4e14d19e4f7affcdfc8",
+    "workspace/public/src/mainline/s20plus_y2q_h0/mainline-handoff/return_stage.py": "1fc37c9a3bcf1b1cc6410628a766ad8b5b0f15db9104bc4f3327a6a07ef2f8e5",
+    "workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/build.py": "ea332b4185b4bd0e045b6007950290318ed684d6f4c3104d3d58d1d196f04553",
+    "workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/kernel.inc": "29a0c3254d215e279c29cac3e344ce64934de5a886ec0f26d1958b7179ad7442",
+    "workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/reader.py": "bea9db4679b965d0fe3a4222d25ba9cfa4dce198c24887bc10aa1ae7c5a8e988",
+    "workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/scan.awk": "037d42e96799187d349ff6eabc3ca8ff92f4161d66f64fa30ed42100c2ea8c8c",
+    "workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/stages.h": "95b4b3fdb9de9e71867e331c12a68f8e6fc539f04194b3edc978639a3e487ba7",
+    "workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/userspace.h": "de59f03c9b69d54887d21411d4cc0c1eb7e0761a2eed22a633593ed76663ce40",
+    "workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-boot/verify.py": "5a6e60922ad33f39762909878842c764df1e06b37b2c9d5b2c586c090d2ff08e",
+    "workspace/public/src/mainline/s20plus_y2q_h0/tlmm-return-filter.awk": "9c7c65e8aef2604e802f82927535e96a5291df7b5e0991761251869515628410",
+    "workspace/public/src/mainline/s20plus_y2q_h0/tlmm_return_reader.py": "62c24c00c5e09bb2baecfb3ad58267b9c5f1feba0a9e09dc970c751229c5296d"
+  },
+  "stage": "2af1ddee901aa5685652e7b8c8dc510dd88e9ed5c9ccf2ec1de82197936fc539"
+}

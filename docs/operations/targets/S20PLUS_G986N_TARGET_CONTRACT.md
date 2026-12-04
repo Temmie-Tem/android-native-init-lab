@@ -5976,3 +5976,57 @@ recovery limits, stage scans and first-return rooted health.
 ## S20+ OPP G4 single incident recovery
 
 Only the [G4 incident recovery](../S20PLUS_OPP_ONE_RUN_RECOVERY_2026-12-03.md) may identify a newly reported Download endpoint once and perform the first original Magisk boot transfer for the named run. Require the original guard, a verified candidate transfer, zero-endpoint physical miss and no prior rollback intent, independent review, fresh finite attended incident approval, exact USB endpoint and current rollback artifact. Preserve the G4 observation gap, original first-return and health semantics, transfer quiescence and terminal checks. An uncertain identification or transfer never replays.
+
+## S20+ OPP boot stages without candidate USB
+
+This boot-only trial is dormant until independent review and exact owner
+activation. Its owner is
+`workspace/public/src/scripts/revalidation/s20plus_g986n_opp_boot_f1.py`.
+The common details pin candidate AP `8d49a4645b43883d43fa549459a89ba60b2d39dbe8d40e73259dace245292091`
+and original Magisk AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`.
+Each AP contains only the one regular boot member. Its predecessor is G4
+`run-1796264156113436101` with both transfers, exactly one original
+restoration and its fresh first-observed original root accepted. The old
+candidate, failed observation and incident recovery remain consumed.
+
+Use the retained y2q mainline stage transport and proof rules under Process
+v2 for this one attempt. Require an attended request, exact fresh stock
+root and endpoint, the proved physical Download topology, absent unresolved
+owners, an unconsumed candidate and one complete stock baseline scan with
+no current anchor or records. A 900-second one-use approval binds the exact
+prepared pair and device. After the proved candidate transfer, wait 180
+seconds with the cable in place and send zero candidate commands. Use the
+inherited separately confirmed physical Download arrival on the exact port
+and one original Magisk transfer. Verify fresh Android completion, Magisk
+root and SELinux Enforcing. Uncertain transfers never replay. An
+unrecoverable continuity gap closes as no proof after verified original
+health under the existing owner rules.
+
+Keep the G4 DT, CONFIG_PM_OPP, boot configuration, clocks and normal
+SM8250 driver power handling. The candidate includes no userspace
+MAX77705 or PMIC command, media operation or UFS action. The writer uses
+only the inherited checked Samsung reserved-RAM 256-byte window, with the
+header untouched, a fresh per-candidate anchor, up to 96 publications into
+two 40-byte alternating slots and at most 32 existing worker snapshots in
+their separate two slots. The anchor is 80 bytes, leaving the final 16
+bytes untouched. Thus at most 240 distinct bytes may be overwritten per
+kernel entry. Before admitting the writer require the existing compatible,
+DT geometry, no-map, RAM bank, LOGM header, cursor and read-back checks.
+Use a bounded try-lock in sleepable contexts. Only the exact armed /init's
+PID 1 can publish its fixed mount, gadget and UDC receipt fields. It checks
+the named UDC state for at most 90 seconds after successful binding and
+records fixed observations at 5 and 25 seconds plus first configured
+state if seen. The image never reads or programs the MAX77705 switch.
+
+After the original transfer and fresh root, the same physical confirmation
+process may scan the first observed original Android boot once. Reuse the
+stock-only exact UID, target, Magisk BusyBox and before/after boot checks.
+Read at most 2,097,137 bytes of /proc/last_kmsg including the overflow
+sentinel. The command has a 120-second timeout, a 640-byte stdout limit and
+a 1024-byte stderr limit. The exact build anchor and intact keyed slot are
+both required. Return at most twelve compact snapshots; keep their windows
+and slots separate. A run-level anchor and a random-epoch anchor each
+report one snapshot at a time without asserting the last boot of a loop.
+Missing, torn, incomplete or ambiguous evidence proves no unobserved
+stage. Preflight, recovery and these two narrow stock scans are the full
+device scope. No rescan of a later boot may substitute for lost continuity.
