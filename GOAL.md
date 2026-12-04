@@ -216,6 +216,12 @@ completed both samples and ACKs and returned 24,472,887 B/s. The host stopped
 backup completion. Original Android returned healthy. This AP and grant are
 consumed. The handset's media-admission stage and a restorable copy remain open.
 
+The [UFS preparation successor](docs/reports/S22PLUS_BACKUP_UFS_PREPARATION_2026-12-05.md)
+adds guest-timed signed milestones between authenticated GO and media reads
+and a 315 s preparation window within the original return budget. The previous
+run cannot be diagnosed retrospectively from these new measurements. Handset
+UFS readiness and a verified native_data backup await a fresh attended grant.
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:

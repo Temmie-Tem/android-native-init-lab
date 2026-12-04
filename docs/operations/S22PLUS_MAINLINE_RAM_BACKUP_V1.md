@@ -107,3 +107,32 @@ receipt of the final 16-byte rate frame separately. No sample content is
 logged. Interrupted ACK delivery is uncertain. A host progress record never
 authorizes media, extends a deadline, retries an ACK or establishes guest
 receipt. Original-A recovery remains independent of progress records.
+
+## UFS preparation successor
+
+Only the fresh AP `052b40a61e85da1b1c78986267450fe0811d7c97ddb0dbc70fcafbd2c9012617` follows the closed
+RAM calibration run `8ffb33f87ba2a381adc8da026e29816b0c350c38a5c9807e0f630f095e8b5da5`.
+All earlier backup APs and approvals are consumed. This one attended task
+retains the same two authenticated RAM samples, original GO, USB route,
+fixed protected UFS module, read-only partition, media limits, sole reset
+and original-A recovery budgets. The device's media owner emits four ordered
+milestones over its existing control socket: validated GO with rate, module
+start, module load result and protected partition result. On a module load
+failure the partition is not attempted. Each milestone carries guest boot
+milliseconds. Once after a successful load, on the physical image only,
+the guest may read at most one bounded existing read-only kernel module
+result snapshot from sysfs to project the worker rc and step. Raw kernel
+report contents remain on the device. Signing binds each 32-byte record to
+the scoped certificate, challenge, boot ID and calibrated rate on the same TLS
+connection. The device sends no additional storage command for this evidence.
+No new host-to-device permit, retry or timeout renewal is introduced.
+
+Following GO the host waits up to 315 s total for preparation, allowing for
+boot-relative partition polling through +300 s and a 15 s transport margin.
+After preparation it restores the 125 s payload socket timeout. The existing
+N+805 s host cap, +780 s service cutoff, +825 s fallback, N+930 s return
+window and original-A/health reserve remain in force. The private host
+journal records receipt time and the signed result of each completed stage,
+including failures, before accepting any payload. A missing stage leaves
+its result unproved. A readiness report cannot qualify a backup without
+the allocation, two-pass, signature, original-A health and restore checks.

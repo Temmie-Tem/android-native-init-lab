@@ -3630,3 +3630,7 @@ attended approval and the passive closure as its exact predecessor.
 The routed operation is consumed and closed healthy. The RAM sample progress
 successor in the same policy is the only eligible new backup task. It uses
 that routed closure and a fresh separate attended approval.
+
+The RAM sample progress run is consumed and closed healthy. Only the exact
+UFS preparation successor in the incorporated backup policy is eligible for
+a new task, under its fresh one-operation attended approval.

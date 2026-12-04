@@ -100,7 +100,57 @@ static int accept_peer(const char *iface)
     close(s);return -1;
 }
 
-static int admit_media(void)
+/* Fixed little-endian ARM64 local record. The unprivileged transport signs
+ * it for this authenticated session and confirms the TLS write locally. */
+enum prep_stage { GO_RECEIVED=1, MODULE_START, MODULE_RESULT, PARTITION_RESULT };
+enum prep_reason { READY, MOD_OPEN, MOD_LOAD, MOD_CLOSE, RECEIPT_TIMEOUT,
+                   RECEIPT_FORMAT, NODE_CREATE, NODE_OPEN, NODE_IOCTL,
+                   NODE_GEOMETRY, WRITE_GATE };
+struct prep_event {
+    uint32_t stage, reason;
+    uint64_t boot_ms;
+    int32_t error, report_error, worker_rc, worker_step;
+};
+_Static_assert(sizeof(struct prep_event)==32,"media preparation wire size");
+
+static int report_prep(int ctl, struct prep_event event)
+{
+    event.boot_ms=now_ms();
+    if(event.boot_ms>=SERVICE_END)return -1;
+    if(send(ctl,&event,sizeof(event),MSG_NOSIGNAL)!=(ssize_t)sizeof(event))return -1;
+    return nextbyte(ctl,'K');
+}
+
+static int load_media_module(int ctl, const char *mod)
+{
+    if(report_prep(ctl,(struct prep_event){.stage=MODULE_START}))return -1;
+    struct prep_event e={.stage=MODULE_RESULT};
+    int f=open(mod,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if(f<0){e.reason=MOD_OPEN;e.error=errno;}
+    else {
+        if(syscall(SYS_finit_module,f,"",0)){e.reason=MOD_LOAD;e.error=errno;}
+        if(close(f) && !e.error){e.reason=MOD_CLOSE;e.error=errno;}
+    }
+#ifndef BACKUP_VM
+    if(!e.error){
+        char buf[4096];size_t size=0;unsigned tag=0;
+        e.report_error=read_small("/sys/module/g0q_ml030/parameters/result",buf,sizeof(buf)-1,&size);
+        if(!e.report_error){
+            int rc=0,step=0;
+            buf[size]=0;
+            if(sscanf(buf,"%d %d %u",&rc,&step,&tag)!=3 || tag!=0xf0700000U ||
+               rc>0 || rc < -4095 || step<0 || step>12)e.report_error=EPROTO;
+            else {e.worker_rc=rc;e.worker_step=step;}
+        }
+    }
+#endif
+    int sent=report_prep(ctl,e);
+    return sent || e.error ? -1 : 0;
+}
+
+static int gate(char *buf,size_t *size);
+
+static int admit_media(int ctl)
 {
 #ifdef BACKUP_VM
     const char *mod="/disk.ko", *node="/dev/vda";
@@ -111,27 +161,35 @@ static int admit_media(void)
         while(clock_nanosleep(CLOCK_BOOTTIME,TIMER_ABSTIME,&start,NULL)==EINTR) {}
     }
 #endif
-    int f=open(mod,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
-    if(f<0 || syscall(SYS_finit_module,f,"",0) || close(f))return -1;
+    if(load_media_module(ctl,mod))return -1;
+    struct prep_event e={.stage=PARTITION_RESULT};
+    int fd=-1,err=0;
 #ifndef BACKUP_VM
     char text[40];size_t n=0;unsigned maj,min;int length=-1;
-    while(read_small("/sys/module/g0q_ml030/parameters/backup_partition",text,sizeof(text)-1,&n)) {
-        if(now_ms()>=300000)return -1;
+    while((err=read_small("/sys/module/g0q_ml030/parameters/backup_partition",text,sizeof(text)-1,&n))){
+        if(now_ms()>=300000){e.reason=RECEIPT_TIMEOUT;e.error=err;goto finish;}
         usleep(50000);
     }
     text[n]=0;
     if(sscanf(text,"%u:%u%n",&maj,&min,&length)!=2 || length<0 || n!=(size_t)length+1 ||
-       text[length]!='\n' || !maj || mknod(node,S_IFBLK|0400,makedev(maj,min)))return -1;
+       text[length]!='\n' || !maj){e.reason=RECEIPT_FORMAT;e.error=EPROTO;goto finish;}
+    if(mknod(node,S_IFBLK|0400,makedev(maj,min))){e.reason=NODE_CREATE;e.error=errno;goto finish;}
 #else
+    (void)err;
     for(int i=0;i<100 && access(node,F_OK);i++)usleep(50000);
 #endif
-    f=open(node,O_RDONLY|O_EXCL|O_DIRECT|O_NOFOLLOW|O_CLOEXEC);
-    unsigned long long bytes=0;int ro=0,logical=0;
-    if(f<0 || ioctl(f,BLKROGET,&ro) || ro!=1 || ioctl(f,BLKSSZGET,&logical) || logical!=4096 ||
-       ioctl(f,BLKGETSIZE64,&bytes) || bytes!=205576470528ULL) return -1;
-    return f;
+    fd=open(node,O_RDONLY|O_EXCL|O_DIRECT|O_NOFOLLOW|O_CLOEXEC);
+    if(fd<0){e.reason=NODE_OPEN;e.error=errno;goto finish;}
+    unsigned long long bytes=0;int ro=0,logical=0;char sample[256];size_t size=0;
+    if(ioctl(fd,BLKROGET,&ro) || ioctl(fd,BLKSSZGET,&logical) || ioctl(fd,BLKGETSIZE64,&bytes)){
+        e.reason=NODE_IOCTL;e.error=errno;goto finish;
+    }
+    if(ro!=1 || logical!=4096 || bytes!=205576470528ULL){e.reason=NODE_GEOMETRY;e.error=ENODEV;goto finish;}
+    if(gate(sample,&size)){e.reason=WRITE_GATE;e.error=EPROTO;}
+finish:
+    if(report_prep(ctl,e) || e.error){if(fd>=0)close(fd);return -1;}
+    return fd;
 }
-
 static int gate(char *buf,size_t *size)
 {
 #ifdef BACKUP_VM
@@ -208,8 +266,9 @@ static int session(void)
     if(nextbyte(ctl[0],'A') || recv(ctl[0],timing,8,MSG_WAITALL)!=8)return 14;
     for(unsigned i=0;i<8;i++)rate=(rate<<8)|timing[i];
     if(!rate || rate>(1ULL<<32))return 14;
-    int fd=admit_media();char sample[256];size_t n=0;
-    if(fd<0 || gate(sample,&n))return 15;
+    if(report_prep(ctl[0],(struct prep_event){.stage=GO_RECEIVED}))return 14;
+    int fd=admit_media(ctl[0]);char sample[256];size_t n=0;
+    if(fd<0)return 15;
     int id=open("/identity/uuid",O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
     unsigned char uuid[16];
     if(id<0 || read(id,uuid,16)!=16 || close(id))return 16;

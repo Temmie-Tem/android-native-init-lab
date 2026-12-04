@@ -3200,3 +3200,9 @@ The single [RAM sample progress successor](S22PLUS_MAINLINE_RAM_BACKUP_V1.md#ram
 inherits those same routed-backup limits with its own AP, keys, healthy
 predecessor and separate attended one-operation grant. It permits bounded
 host-side sample and ACK metadata; previous APs and grants remain consumed.
+
+The [UFS preparation successor](S22PLUS_MAINLINE_RAM_BACKUP_V1.md#ufs-preparation-successor)
+admits only its named FYG8 AP and an independently reviewed, fresh attended
+grant after the healthy RAM-calibration closure. It adds bounded, signed
+progress on the existing peer, one read-only sysfs result snapshot and the
+single 315 s host preparation window within all existing recovery ceilings.

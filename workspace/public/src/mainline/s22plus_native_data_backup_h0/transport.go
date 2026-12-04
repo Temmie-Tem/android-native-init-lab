@@ -135,7 +135,9 @@ func run() error {
 		attest.Write(field)
 	}
 	routeSig, err := ecdsa.SignASN1(rand.Reader, pair.PrivateKey.(*ecdsa.PrivateKey), attest.Sum(nil))
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	if err = send(sc, []byte("S22BKMX1"), route, []byte{byte(len(routeSig))}, routeSig); err != nil {
 		return err
 	}
@@ -156,6 +158,33 @@ func run() error {
 	}
 	if err = sc.SetDeadline(time.Now().Add(12 * time.Minute)); err != nil {
 		return err
+	}
+	// Forward the four media-owner milestones before copying any payload.
+	for stage := uint32(1); stage <= 4; stage++ {
+		var row [32]byte
+		if _, err = io.ReadFull(ctl, row[:]); err != nil {
+			return err
+		}
+		if binary.LittleEndian.Uint32(row[:4]) != stage {
+			return fmt.Errorf("media milestone order")
+		}
+		message := sha256.New()
+		for _, field := range [][]byte{[]byte("S22-FYG8-UFS-PREP-v1"), binding[:], nonce, boot[:36], measured[:], row[:]} {
+			message.Write(field)
+		}
+		sig, signErr := ecdsa.SignASN1(rand.Reader, pair.PrivateKey.(*ecdsa.PrivateKey), message.Sum(nil))
+		if signErr != nil {
+			return signErr
+		}
+		if err = send(sc, []byte("S22BKUF1"), row[:], []byte{byte(len(sig))}, sig); err != nil {
+			return err
+		}
+		if err = send(ctl, []byte{'K'}); err != nil {
+			return err
+		}
+		if binary.LittleEndian.Uint32(row[16:20]) != 0 {
+			return fmt.Errorf("media preparation stopped")
+		}
 	}
 	h := sha256.New()
 	h.Write(binding[:])

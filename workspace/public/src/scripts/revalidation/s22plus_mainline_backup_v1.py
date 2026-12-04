@@ -11,28 +11,34 @@ from s22plus_native_records_v3 import Journal,clock,host_boot,pin,publish,read,r
 
 PASSIVE_OWNER='workspace/private/outputs/s22plus-backup-attended-h0-20261205-1'
 ROUTED_OWNER='workspace/private/outputs/s22plus-backup-route-attended-h0-20261205-1'
-OWNER='workspace/private/outputs/s22plus-backup-calibration-attended-h0-20261205-1'
+CALIBRATION_OWNER='workspace/private/outputs/s22plus-backup-calibration-attended-h0-20261205-1'
+OWNER='workspace/private/outputs/s22plus-backup-ufs-ready-attended-h0-20261205-1'
 SCHEMA='s22plus-mainline-mountless-backup-image-v1'
 POLICY='docs/operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md'
-REVIEW='workspace/public/src/device-action/bindings/s22plus_mainline_ram_backup_calibration_v3_review.json'
-SCOPE='S22PLUS_FYG8_RAM_SAMPLE_PROGRESS_V3'
+REVIEW='workspace/public/src/device-action/bindings/s22plus_mainline_ram_backup_ufs_ready_v4_review.json'
+SCOPE='S22PLUS_FYG8_UFS_PREPARATION_V4'
 STATUS='AUTHENTICATED_FYG8_BACKUP_RECEIPT'
 WIFI_CLOSED='62055523abb225dd17191cd358aa322083af0a082c2c9e1cf9cdf494aeab9aec'
 ROUTED_PREVIOUS='65b5b389bce83b8cb14910601b9af3d1ee15c76a7512e382ff32134b7c0933de'
-PREVIOUS='2f226879be393bf806f6a9e188d2acdc137f743a92910880ffdbfb3fc20d4e24'
+CALIBRATION_PREVIOUS='2f226879be393bf806f6a9e188d2acdc137f743a92910880ffdbfb3fc20d4e24'
+PREVIOUS='8ffb33f87ba2a381adc8da026e29816b0c350c38a5c9807e0f630f095e8b5da5'
 PASSIVE_AP='a96916796a42d8232245d3270c9fdb0a21b93a7c5bb96f0c20a4054d166df004'
 ROUTED_AP='f89bdd3cbb22e5787d6159c438af9b110f863adbb49941c13cf7b23514bb51e3'
-AP='51b02e431de3be9ee12f550b481912014c0a0333609131bed85739ccd9df422c'
+CALIBRATION_AP='51b02e431de3be9ee12f550b481912014c0a0333609131bed85739ccd9df422c'
+AP='052b40a61e85da1b1c78986267450fe0811d7c97ddb0dbc70fcafbd2c9012617'
 PASSIVE_DELIVERY='workspace/private/outputs/s22plus-usb-backup-image-h0-20261204-1/qualified/delivery.json'
 ROUTED_DELIVERY='workspace/private/outputs/s22plus-backup-route-h0-20261205-1/qualified/delivery.json'
-DELIVERY='workspace/private/outputs/s22plus-backup-calibration-h0-20261205-1/qualified/delivery.json'
+CALIBRATION_DELIVERY='workspace/private/outputs/s22plus-backup-calibration-h0-20261205-1/qualified/delivery.json'
+DELIVERY='workspace/private/outputs/s22plus-backup-ufs-ready-h0-20261205-1/qualified/delivery.json'
 PASSIVE_SEALED='dded72c2bbfd714f75ae34f1438af1a53495e22138d538448d1d06072ce9def8'
 ROUTED_SEALED='06161d3a361f025ec16aedacf7a84ce1064e8132bcf8ad357c51e32c752bdc75'
-SEALED='422cf510a83585b3c705b969d2d5a0546e347738969f0426764cdd27c51ab782'
+CALIBRATION_SEALED='422cf510a83585b3c705b969d2d5a0546e347738969f0426764cdd27c51ab782'
+SEALED='70cfd239e5108f0b8eaac6f3348dd90bff0e7a1ea82f1a61046797fca582a289'
 # Receipt-only routing remains available to previously consumed recovery owners.
 RELEASES = {
     PASSIVE_AP: (PASSIVE_OWNER, WIFI_CLOSED, PASSIVE_DELIVERY, PASSIVE_SEALED),
     ROUTED_AP: (ROUTED_OWNER, ROUTED_PREVIOUS, ROUTED_DELIVERY, ROUTED_SEALED),
+    CALIBRATION_AP: (CALIBRATION_OWNER, CALIBRATION_PREVIOUS, CALIBRATION_DELIVERY, CALIBRATION_SEALED),
     AP: (OWNER, PREVIOUS, DELIVERY, SEALED),
 }
 
@@ -99,7 +105,7 @@ def original_predecessor(root,base):
     from s22plus_mainline_goal_v1 import tip,checked_closure
     require(base==root/OWNER,'different calibration candidate owner')
     previous=read(base/'connector-preparation.json')['preceding_closed']
-    for folder,digest,ap in ((ROUTED_OWNER,PREVIOUS,ROUTED_AP),(PASSIVE_OWNER,ROUTED_PREVIOUS,PASSIVE_AP)):
+    for folder,digest,ap in ((CALIBRATION_OWNER,PREVIOUS,CALIBRATION_AP),(ROUTED_OWNER,CALIBRATION_PREVIOUS,ROUTED_AP),(PASSIVE_OWNER,ROUTED_PREVIOUS,PASSIVE_AP)):
         directory=root/folder/'task-1'
         require(previous==pin(directory/'closed.json') and previous['sha256']==digest,'backup predecessor changed')
         check_closed_backup(directory,read(verify(previous)),ap)
@@ -139,6 +145,13 @@ def calibration_recorder(folder, intent):
             require(read(verify(route))['intent']==intent,'calibration route belongs to another capture')
         sequence += 1
         publish(folder/f'calibration-{sequence:02d}.json', dict(intent=intent, route=route, **event))
+    return save
+
+
+def prep_recorder(folder):
+    def save(event):
+        record=dict(permit=pin(folder/'backup-permit.json'), received_ns=clock(), event=event)
+        publish(folder/('ufs-'+event['stage']+'.json'),record)
     return save
 
 
@@ -198,7 +211,7 @@ def observe(adapter,request,guard):
                 Journal(adapter.directory/'journal').append('backup-route-observed',receipt=record)
             try:
                 proof=receive_tls.receive(tls,folder/'backup.partial.ext4',cert.fingerprint(hashes.SHA256()),
-                          nonce=nonce,on_route=save_route,on_calibration=calibration_recorder(folder,intent),before_permit=permit,before_ack=lambda:endpoint('before-ack'))
+                          nonce=nonce,on_route=save_route,on_calibration=calibration_recorder(folder,intent),on_prep=prep_recorder(folder),before_permit=permit,before_ack=lambda:endpoint('before-ack'))
                 require(clock()<limit,'backup completion expired')
                 os.chmod(folder/'backup.partial.ext4',0o400)
                 complete=publish(folder/'backup-finished.json',dict(intent=intent,proof=proof,finished_ns=clock()))
@@ -245,6 +258,22 @@ def rederive(adapter,request):
         from mainline.s22plus_native_data_backup_h0.receive_tls import admit_route, verify_route_signature
         verify_route_signature(cert,evidence)
         admit_route(evidence)
+    if manifest['candidate_id']==AP:
+        from mainline.s22plus_native_data_backup_h0.receive_tls import PREP_STAGES, verify_prep
+        last_guest=0
+        last_host=p['when_ns']
+        for number,stage in enumerate(PREP_STAGES,1):
+            entry=read(folder/('ufs-'+stage+'.json'))
+            require(entry['permit']==permit and last_host<=entry['received_ns']<=fin['finished_ns'],
+                    'preparation owner or host timestamp differs')
+            e=entry['event']
+            decoded=verify_prep(cert,bytes.fromhex(i['nonce']),p['boot_id'].encode('ascii'),p['rate'].to_bytes(8,'big'),
+                                bytes.fromhex(e['raw']),bytes.fromhex(e['signature']),number,last_guest)
+            require(e==decoded and not e['errno'],'preparation milestone differs')
+            if stage=='module_result' and e['worker_rc'] is not None:
+                require((e['worker_rc'],e['worker_step'])==(0,12),'ready partition contradicts worker result')
+            last_guest=e['guest_boot_ms']
+            last_host=entry['received_ns']
     for phase in ('before-connect','after-connect','before-permit','before-ack'):
         require(access.endpoint(raw.load_handle(folder/('usb-'+phase+'.capture.json')),manifest)==read(verify(i['endpoint'])),
                 'retained backup endpoint differs')

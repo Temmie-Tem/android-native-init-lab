@@ -4,6 +4,8 @@ import os
 import re
 import secrets
 import struct
+import socket
+import threading
 import time
 import uuid
 from cryptography import x509
@@ -129,7 +131,89 @@ def measure(stream, conn, nonce, on_progress=None):
     return bytes(receipt[8:])
 
 
-def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, nonce=None, before_permit=None, before_ack=None, on_route=None, on_calibration=None):
+PREP_WAIT_SECONDS = 315
+PREP_STAGES = ('go_received', 'module_start', 'module_result', 'partition_result')
+PREP_REASONS = ('ok', 'module_open', 'finit_module', 'module_close',
+                'partition_receipt_timeout', 'partition_receipt_format', 'partition_node_create',
+                'partition_open', 'partition_ioctl', 'partition_geometry', 'write_gate')
+
+
+def verify_prep(cert, nonce, boot, measured, raw, signature, expected, previous_ms, *, model=False):
+    peer = cert.fingerprint(hashes.SHA256())
+    cert.public_key().verify(signature, b'S22-FYG8-UFS-PREP-v1'+peer+nonce+boot+measured+raw,
+                             ec.ECDSA(hashes.SHA256()))
+    stage, reason, ms, error, report_error, worker_rc, worker_step = struct.unpack('<IIQiiii', raw)
+    if stage != expected or stage not in range(1,5) or not previous_ms <= ms < 780000:
+        raise ValueError('unexpected preparation stage or guest clock')
+    if not 0 <= error <= 4095 or not 0 <= report_error <= 4095:
+        raise ValueError('invalid preparation errno')
+    allowed = {1: (0,), 2: (0,), 3: range(4), 4: (0,4,5,6,7,8,9,10)}
+    if reason not in allowed[stage] or bool(error) != bool(reason):
+        raise ValueError('inconsistent preparation result')
+    if not model and stage>=2 and ms<60000:
+        raise ValueError('physical module stage before floor')
+    if model and reason in (4,5,6):
+        raise ValueError('VM has no physical partition receipt')
+    if reason==4 and ms<300000:
+        raise ValueError('premature partition wait expiration')
+    if reason in (5,9,10) and error!={5:71,9:19,10:71}[reason]:
+        raise ValueError('partition rejection errno differs')
+    has_worker = stage==3 and not error and not model and not report_error
+    if has_worker:
+        if not -4095<=worker_rc<=0 or not 0<=worker_step<=12:
+            raise ValueError('invalid kernel worker snapshot')
+    elif worker_rc or worker_step or (report_error and (stage!=3 or error or model)):
+        raise ValueError('unexpected module worker fields')
+    return dict(stage=PREP_STAGES[stage-1], guest_boot_ms=ms, reason=PREP_REASONS[reason],
+                errno=error, report_errno=report_error, worker_rc=worker_rc if has_worker else None,
+                worker_step=worker_step if has_worker else None, raw=raw.hex(), signature=signature.hex())
+
+
+def receive_prep(stream, conn, cert, nonce, boot, measured, record, *, model=False):
+    # One absolute window for all four messages, nested inside the owner's
+    # existing N+805 s/grant deadline. Incoming bytes cannot restart it.
+    before=conn.gettimeout()
+    end=time.clock_gettime_ns(time.CLOCK_BOOTTIME)+PREP_WAIT_SECONDS*1_000_000_000
+    expired=threading.Event()
+    def expire():
+        expired.set()
+        try: conn.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+    timer=threading.Timer(PREP_WAIT_SECONDS,expire)
+    timer.daemon=True
+    timer.start()
+    last_ms=0
+    module=None
+    try:
+        for expected in range(1,5):
+            remaining=(end-time.clock_gettime_ns(time.CLOCK_BOOTTIME))/1e9
+            if remaining<=0: raise TimeoutError('UFS preparation deadline expired')
+            conn.settimeout(remaining)
+            if frame.exact(stream,8)!=b'S22BKUF1': raise ValueError('missing UFS preparation frame')
+            raw=frame.exact(stream,32)
+            size=frame.exact(stream,1)[0]
+            if not 8<=size<=72: raise ValueError('invalid UFS preparation signature size')
+            event=verify_prep(cert,nonce,boot,measured,raw,frame.exact(stream,size),expected,last_ms,model=model)
+            if time.clock_gettime_ns(time.CLOCK_BOOTTIME)>=end: raise TimeoutError('UFS preparation deadline expired')
+            record(event)
+            last_ms=event['guest_boot_ms']
+            if event['errno']:
+                raise ValueError('device preparation failed at '+event['reason']+' (errno '+str(event['errno'])+')')
+            if expected==3: module=event
+            if expected==4 and module['worker_rc'] is not None and (module['worker_rc'],module['worker_step'])!=(0,12):
+                raise ValueError('ready partition contradicts kernel worker result')
+        if time.clock_gettime_ns(time.CLOCK_BOOTTIME)>=end:
+            raise TimeoutError('UFS preparation deadline expired')
+    except (ValueError, OSError, EOFError) as error:
+        if expired.is_set() and not isinstance(error,TimeoutError):
+            raise TimeoutError('UFS preparation deadline expired') from error
+        raise
+    finally:
+        timer.cancel()
+        conn.settimeout(before)
+
+
+def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, nonce=None, before_permit=None, before_ack=None, on_route=None, on_calibration=None, on_prep=None):
     if conn.version() != 'TLSv1.3' or hashlib.sha256(conn.getpeercert(binary_form=True)).digest() != server_sha256:
         raise ValueError('server certificate differs')
     if not model and model_oracle is not None:
@@ -151,6 +235,9 @@ def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, non
         measured=measure(stream,conn,nonce,on_calibration)
         if before_permit:before_permit(boot.decode(),int.from_bytes(measured,'big'))
         conn.sendall(b'S22BKGO1'+nonce)
+        if on_prep is not None:
+            cert=x509.load_der_x509_certificate(conn.getpeercert(binary_form=True))
+            receive_prep(stream,conn,cert,nonce,boot,measured,on_prep,model=model)
         transcript = hashlib.sha256(server_sha256 + nonce + boot + measured)
         wire = Transcript(stream,transcript)
         target = Path(staging)
