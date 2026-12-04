@@ -227,9 +227,12 @@ backup from read-only installed Debian using the proven installed UFS stack.
 The [USB SSH file backup](docs/reports/S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md)
 transferred the model's files to the host, restored them to a fresh ext4 and
 booted installed Debian PID 1 from that disk. The 9,081 restored members and
-the independent re-export matched. The single physical candidate requires
-its own fresh attended approval. A restorable copy of the handset's own
-files and the later service-file write remain pending.
+the independent re-export matched. The attended handset run verified the
+signed USB route but ended before a read permit or SSH archive. The returned
+Download USB node already existed about 98 seconds before the host recorded
+its timeout. The original owner restored Android BOOT once and verified
+fresh rooted health. The candidate is consumed. A restorable handset copy
+and the later service-file write remain pending.
 
 ## Operator roadmap
 

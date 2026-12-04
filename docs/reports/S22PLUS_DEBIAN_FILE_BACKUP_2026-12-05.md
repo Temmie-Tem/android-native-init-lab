@@ -59,3 +59,29 @@ On the handset the original Android transfer and fresh rooted health close
 the attended run. Only a separately checked restore of the actual PC archive
 can establish a restorable handset copy. Full model and failure evidence is
 under `workspace/private/outputs/s22plus-debian-file-backup-h0-20261205/`.
+
+## Attended handset result
+
+One approved candidate transfer completed at session +17.334 s. The PC
+authenticated the handset and reverified its signed route record against
+the current certificate, nonce and operation. The record showed one
+successful USB route selection at guest boot +3.296 s. The host stopped
+125.811 s after journaling that signed record, with a socket read timeout.
+There is no published read permit, SSH result, file staging or signed
+completion. The receiver records no per-sample progress on this path.
+
+The retained USB inventory identifies the same new Download generation
+used to restore Android. Its stable usbfs node birth time was 27.338 s
+after the route journal file's modification time and 98.473 s before
+the stop journal file's modification time on the host wall clock. This
+dates host enumeration, not the guest reset instruction. The control
+peer's initial 25 s deadline covers TLS and both RAM calibration exchanges.
+Expiry in that interval is a candidate explanation; neither its error
+nor the last completed sample/ACK was captured on this handset.
+
+The original owner automatically transferred the original Android BOOT
+once, from session +175.820 s to +177.345 s. At +231.200 s, seven fresh
+health captures verified rooted Android on a changed boot. The task closed
+`ANDROID_CLOSED_HEALTHY / NO_PROOF`, SHA-256
+`77fdb8fe32dee9e63d1dcf0bc304678d83e65030b36508d344e6771d796b94ab`.
+The handset produced no archive for the PC restore check.
