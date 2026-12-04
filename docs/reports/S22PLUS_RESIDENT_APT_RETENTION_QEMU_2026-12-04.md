@@ -68,3 +68,18 @@ refers to the second trial, with no additional guest boot for that close.
 On December 5 a client pinned the Ed25519 public host key already present on the restored Debian disk before boot. On two distinct ARM64 boots, ordinary Debian SysVinit automatically started the installed sshd and lighttpd. The client authenticated as lab (UID 1000) and read both the current boot ID and the exact application bytes over SSH. The boot IDs matched the serial observations and differed across the reboot. Both HTTP requests returned 200 and the same saved bytes. On each boot the client rejected an incorrect server key and the server denied an unknown client key. The guest requested its own reboot and final shutdown on a timer. Read-only e2fsck passed and the source disk's logical digest stayed unchanged.
 
 The test used a private copy of the existing APT service disk, one VM-only client credential, the existing static virtio network, and two loopback forwards. Only the public host key was exported to pin the client. The first fixture mistakenly set FIFO inode types on its two replacement files and was stopped. The passing run used a fresh copy and verified regular-file types as well as permissions before boot. The [two-boot result](../../workspace/private/outputs/s22plus-resident-ssh-reboot-5CwtGSVP/verified.json) covers installed service startup and identity across a VM reboot. WLAN renewal, handset startup without the development PC and physical file retention remain open.
+
+
+## Installed Debian APT write workload
+
+On December 5 an ARM64 guest ran the package installation from its installed SysVinit boot on a disposable copy of the verified handset restore. APT used its ordinary on-disk locations for lists, caches, logs and the dpkg database. Its source was the isolated signed Debian mirror. The guest requested a clean reboot. On the next installed boot the mirror was offline and the packaged service returned the exact saved content over HTTP. The source disk remained unchanged and the working disk passed read-only e2fsck.
+
+| Interval between guest syncs | Completed block writes | Data written |
+| --- | ---: | ---: |
+| Signed package index update | 66 | 146.61 MiB |
+| Package plan, lighttpd install and dpkg audit | 431 | 48.36 MiB |
+| Service configuration and saved file | 15 | 0.12 MiB |
+
+The QEMU trace recorded 195.86 MiB submitted over both boots, including startup and shutdown. The disk allocated a net 138.98 MiB and 128 inodes relative to the source, including the VM boot fixtures. The resulting package list occupied 56,177,790 bytes. The two APT binary caches occupied a further 87,568,202 bytes. The offline checker first expected a compressed list filename. Inspection showed the installed configuration retained the uncompressed Packages file, and the checker read it from the completed disk. The [measurement](../../workspace/private/outputs/s22plus-resident-apt-io-bvP9Om5R/run-wla5r65v/measurement.json) includes the per-phase guest counters and whole-VM block trace totals.
+
+The existing M4 exception admits one designated service file and its ext4 metadata, with a 60-second maximum write window. Package management requires distinct permission for package metadata, service configuration, maintainer scripts and shutdown I/O on the selected native_data volume. This measurement can size the next experiment. Physical UFS timing, write amplification, and the upper bound for other packages remain unmeasured.
