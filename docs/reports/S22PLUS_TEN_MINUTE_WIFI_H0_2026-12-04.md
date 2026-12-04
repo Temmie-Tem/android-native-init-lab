@@ -172,3 +172,48 @@ at guest BOOTTIME 825.101 seconds. Its modeled Download arrival was 825.696 seco
 the original modeled N launch. The original generation and an arrival at the 930-second
 deadline were both rejected. The matching target adopted the new AP for one fresh attended
 operation. No handset run follows from VM qualification.
+
+## Handset result with the 45/50 CPU thresholds
+
+The signed service result rederived as PASS_INSTALLED_WIFI_TEN_MINUTES on the physical S22+.
+All eleven key-pinned Wi-Fi SSH sessions and all three USB-NCM controls authenticated to the
+same boot and installed Debian root. The station journal recorded one association and lease,
+remained continuous through the final pair and sealed without a disconnect. No lease renewal
+was recorded during this handset observation.
+
+| Measurement | Handset result |
+| --- | --- |
+| First WLAN close to final WLAN open | 600.012 s |
+| First WLAN close to final WLAN close | 602.508 s |
+| Initial and second reference sets, maximum across 17 CPU zones | 42.0 °C and 38.3 °C |
+| Hottest reading between the first and last WLAN closes | 41.7 °C |
+| Overall peak and final sample maximum | 42.0 °C and 39.6 °C |
+| Largest per-zone rise from its own second reference | 3.4 °C |
+| Sensor sampling | 620 complete sets, maximum gap 1.013 s |
+| Service cleanup and final storage gate | Clean, zero admitted writes |
+
+### Return and closure
+
+The host recorded its early-return intent, then rejected the comparison against the rederived
+evidence before sending the command. The signed outcome contained fourteen SSH slot rows and
+five station events. JSON encoded those rows as arrays, while the decoder reconstructed tuples.
+All field values and timing bounds matched. The connection receipt records no complete return
+command sent. The original A owner subsequently observed a different Download generation
+861.431 seconds after its native launch. Original A transfer completed at grant+893.284 s,
+with fresh rooted original Android health at grant+948.475 s. There was one candidate transfer,
+one original-A transfer and no replay. The triggering mechanism of the Download return remains
+unproved.
+
+The complete operation retains NO_PROOF and ANDROID_CLOSED_HEALTHY. The signed Wi-Fi result
+remains independently reproducible. Final host-side reporting encountered the same JSON
+array comparison. An independently reviewed H0-only reporter for this exact owner rendered
+only the fourteen slot and five event tuples as arrays. The reconstructed canonical terminal
+bytes matched the original SHA-256
+`27966342894160c4e8f2fe197797ef715d8be8587dfa9d502138acd5655cd1fc`.
+The raw capture index, timeline and closure are in
+`workspace/private/outputs/s22plus-wifi-45-50-h0-20261204-1/task-1/`.
+The closure SHA-256 is `39789684a6848b7d7263e4a6832ecf12e860faf07fa366db8f5c5893cfc646a7`.
+The reporter and signed service reconstruction are in
+`workspace/private/outputs/s22plus-wifi-45-50-physical-report-20261204/`.
+The goal reader holds at “previous journal is unresolved”. A future candidate needs a reviewed
+host fix and a host-side test spanning intent persistence and verification. This operation is consumed.

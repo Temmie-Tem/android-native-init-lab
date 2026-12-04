@@ -129,15 +129,19 @@ zones. The worker used 2.398 CPU seconds and exited before cooldown. The final g
 writes, and original Android returned with verified fresh rooted health. Seven enrolled topics are complete.
 [Handset measurements and recovery](docs/reports/S22PLUS_M3_SHORT_BASELINE_H0_2026-12-04.md#december-4-handset-result)
 
-The attended ten-minute Wi-Fi trial closed healthy with NO_PROOF. The first handset temperature
-set reached 39.0 °C against the 38.0 °C startup limit. The observer stopped before station admission
-and before any WLAN or USB SSH slot. The original boot returned with fresh rooted Android health
-178.38 seconds after grant. The one-operation parent is consumed. The goal reader now reopens that exact pre-station thermal stop under its original
-signed criteria and preserves seven completed goals. One new boot-only AP has qualified with
-45 °C entry and 50 °C running thresholds for the 17 CPU sensors. The V2 model completed eleven
-WLAN and three USB authenticated sessions over 600.021 seconds with a 4 °C rise, plus the
-original-owner control-loss comparison. The physical ten-minute milestone remains open.
-[Ten-minute VM comparison and physical scope](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md)
+The first ten-minute candidate stopped before enabling WLAN when the initial CPU readings reached
+39.0 °C against the 38.0 °C entry limit. The 45/50 °C successor then demonstrated ten minutes
+of installed-root Wi-Fi on the handset. Its signed service result covers eleven wireless
+and three independent USB SSH replies over 600.012 seconds, with zero admitted storage writes.
+The hottest CPU reading during the wireless measurement interval was 41.7 °C.
+
+The host stopped before sending early return because the in-memory SSH slot and station event
+rows differed in representation from their persisted JSON arrays. The original owner observed
+a new Download generation at N+861.431 s, restored original A once and verified fresh rooted
+Android at grant+948.475 s. The terminal retains NO_PROOF for the complete operation and the
+goal reader holds further device work. Both ten-minute grants are consumed. The next host-side
+unit is the JSON round trip for return intent and the recovered completion path.
+[Handset results and recovery](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#handset-result-with-the-4550-cpu-thresholds)
 
 ## Operator roadmap
 
@@ -256,7 +260,7 @@ partition identity. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHA
 
 ## Open questions carried forward
 
-- **Wi-Fi on installed Debian.** Association, gateway traffic and public HTTPS passed on the RAM station. The installed-root handset subsequently passed gateway traffic and authenticated wireless LAN SSH. One directed reconnection now has a three-session handset pass. Sustained operation remains open. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md), [archived investigation notes](docs/archive/roadmaps/S22PLUS_WIFI_RESEARCH_GOAL_NOTES_2026-12-02.md) and [detailed Wi-Fi experiments](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md).
+- **Wi-Fi on installed Debian.** Association, gateway traffic and public HTTPS passed on the RAM station. The installed-root handset subsequently passed gateway traffic and authenticated wireless LAN SSH. One directed reconnection has a three-session handset pass. A second handset observation verified ten minutes of continuous Wi-Fi with eleven wireless SSH replies. Longer operation remains open. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md), [archived investigation notes](docs/archive/roadmaps/S22PLUS_WIFI_RESEARCH_GOAL_NOTES_2026-12-02.md) and [detailed Wi-Fi experiments](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md).
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
   needs it, and which kernel component should own it, are unproved. Before
   the route write, the first USB response depended on a physical replug
