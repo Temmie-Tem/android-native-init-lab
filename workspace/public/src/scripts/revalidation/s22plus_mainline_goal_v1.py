@@ -17,6 +17,7 @@ SELECTOR = 'workspace/public/src/device-action/bindings/s22plus_approved_termina
 BASELINE = 'workspace/private/outputs/s22plus-ro-pid1-h0-20261202-1/task-1/closed.json'
 BASELINE_HASH = 'ff65aff61adda9aa100a78e6e6bfe4e5a1bc311e65a9208e60457be14c641406'
 SMP_CLOSED_SHA256 = '3426073d95f9df9a7fdacc32b68022ad12a3e1228704dc67ce784c831bc87381'
+M3_CLOSED_SHA256 = 'c4d8773c9cf4c59110a8b067012e281a9aab3afa3476607dda4abc01dd43f33b'
 CHAIN = 'workspace/private/runs/s22plus-mainline-server-goal-v1'
 NS = 1_000_000_000
 SECONDS = 1800
@@ -99,6 +100,7 @@ if (m3_adapter := reviewed(profile.ROOT, profile.M3_REVIEW, m3_owner)) is not No
 
 
 COMPLETED: dict[str, Adapter] = {
+    profile.M3_TOPIC: Adapter(m3_owner.POLICY, m3_owner.SOURCES, m3_owner.binding, m3_owner.validate, m3_owner.classify),
     profile.M2_TOPIC: Adapter(m2_owner.POLICY, m2_owner.SOURCES, m2_owner.binding, m2_owner.validate, m2_owner.classify),
     BASE_V1_TOPIC: Adapter(base_v1.POLICY, base_v1.SOURCES, base_v1.binding, base_v1.validate, base_v1.classify),
     SMP_TOPIC: Adapter(smp_v1.POLICY, smp_v1.SOURCES, smp_v1.binding, smp_v1.validate, smp_v1.classify),
@@ -293,6 +295,8 @@ def progress(root, previous):
         seen.add(previous['sha256'])
         task, op, terminal = checked_closure(root, previous)
         topic = topic_of(task['N'])
+        if topic == profile.M3_TOPIC and topic not in ADAPTERS:
+            require(previous['sha256'] == M3_CLOSED_SHA256, 'unknown completed M3 predecessor')
         if topic == SMP_TOPIC and topic not in ADAPTERS:
             require(previous['sha256'] == SMP_CLOSED_SHA256, 'unknown completed SMP predecessor')
         require(topic in ADAPTERS or topic in COMPLETED, 'previous topic lacks a reviewed decoder')

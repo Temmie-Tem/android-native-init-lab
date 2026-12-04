@@ -77,6 +77,7 @@ class GoalTests(unittest.TestCase):
                      schema=profile.BASE_V1_SCHEMA if topic == profile.BASE_V1_TOPIC else
                      profile.SMP_SCHEMA if topic == profile.SMP_TOPIC else
                      profile.M2_SCHEMA if topic == profile.M2_TOPIC else
+                     profile.M3_SCHEMA if topic == profile.M3_TOPIC else
                      f's22plus-mainline-goal-{topic}-v1' if topic else 'old')
         review = pin(self.root / profile.goal_review(topic)) if topic else None
         if topic == profile.SMP_TOPIC:
@@ -456,6 +457,18 @@ class GoalTests(unittest.TestCase):
         adapters = {topic: adapter for topic, adapter in goal.ADAPTERS.items() if topic != profile.SMP_TOPIC}
         with patch.object(goal, 'ADAPTERS', adapters):
             with self.assertRaisesRegex(SessionError, 'unknown completed SMP predecessor'):
+                goal.progress(self.root, closure)
+
+    def test_unenrolled_m3_only_rederives_its_closed_predecessor(self):
+        task = self.task(profile.M3_TOPIC)
+        grant = publish(Path(task['path']).parent/'grant.json', {'fixture': 'different owner'})
+        closure = self.close(task, grant, 'PASS_M3_SHORT_BASELINE')
+        adapters = {topic: adapter for topic, adapter in goal.ADAPTERS.items() if topic != profile.M3_TOPIC}
+        with patch.object(goal, 'ADAPTERS', adapters):
+            self.assertIs(goal.decoder(profile.M3_TOPIC), goal.COMPLETED[profile.M3_TOPIC])
+            with self.assertRaisesRegex(SessionError, 'no reviewed physical topic'):
+                goal.enrolled(profile.M3_TOPIC)
+            with self.assertRaisesRegex(SessionError, 'unknown completed M3 predecessor'):
                 goal.progress(self.root, closure)
 
     def test_smp_two_stops_remain_unresolved(self):
