@@ -224,6 +224,8 @@ The [integrated QEMU run](workspace/private/outputs/s22plus-local-lan-service-vm
 
 For the upcoming APT milestone, the [original SysV boot comparison](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#installation-alongside-the-existing-boot-services) now covers coexistence with the existing startup configuration. On a disposable restored root, the signed lighttpd install served the saved bytes over HTTP after an ordinary reboot with its package mirror offline. The inittab hash and all eight original runlevel 2 service targets survived. The lab-usb priority changed from S02 to S01 and lighttpd added S01. Include expected service-link priority updates in a future package-write scope. Physical APT remains open.
 
+The [ARM64 rescue trial](docs/reports/S22PLUS_RESIDENT_QEMU_QUALIFICATION_2026-12-03.md#recovery-of-the-installed-debian-init) recovered the packaged HTTP service and its existing data after loss of the Debian init executable bits on a disposable copy. An independent RAM boot repaired this one recognized fault and rebooted once. A second occurrence stopped on the recorded attempt. Handset rescue and recovery from an interrupted write remain open.
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:

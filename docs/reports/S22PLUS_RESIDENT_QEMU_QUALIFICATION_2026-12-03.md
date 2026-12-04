@@ -75,3 +75,12 @@ All six were fixed. The re-review returned PASS_GO with three NITs:
 
 - Apply findings 1 and 2 to the design document. That is a separate change.
 - Milestone 2, Debian-owned SSH and WLAN reconnection, needs its own attended child contract. This qualification grants none.
+
+
+## Recovery of the installed Debian init
+
+On December 5, the ARM64 guest booted a disposable copy of the previously verified APT disk with the execute bits removed from the installed SysVinit. The RAM init checked the virtual board, disk identity, exact packaged init bytes and ownership on a read-only mount. It observed EACCES, persisted one attempt, restored mode 0755, synced the inode, unmounted and rebooted. QEMU supplied the same kernel and RAM disk on reset. The host sent no repair or reboot command.
+
+Installed SysVinit then started packaged lighttpd as www-data. A loopback client received HTTP 200 and the exact content digest from the preceding APT experiment. The guest recorded the new request in a fresh access log and shut down normally. A read-only e2fsck passed. Reintroducing the fault on a separate copy with the attempt already recorded stopped before writable mount or reboot. That copy and the original input each retained their expected logical digest across their respective checks.
+
+The [result, serial transcripts and disposable fixture](../../workspace/private/outputs/s22plus-resident-rescue-vm-lpu4diWF/verified.json) cover one metadata fault with a functioning virtual kernel and RAM boot path. An interrupted repair, physical UFS, failure of the resident kernel and autonomous recovery on the S22+ still need separate evidence.
