@@ -210,7 +210,11 @@ The [RAM sample progress successor](docs/reports/S22PLUS_BACKUP_RAM_SAMPLE_PROGR
 qualifies host-side per-sample byte counts, local ACK send timings and rate
 frame progress. QEMU distinguished partial first and second samples from a
 partial rate response. The previous timeout has no retrospective byte count.
-Handset calibration and backup await the new one-operation grant.
+The [physical run](docs/reports/S22PLUS_BACKUP_RAM_SAMPLE_PROGRESS_2026-12-05.md#attended-handset-result)
+completed both samples and ACKs and returned 24,472,887 B/s. The host stopped
+125.094 s after the permit intent with no allocated staging blocks or signed
+backup completion. Original Android returned healthy. This AP and grant are
+consumed. The handset's media-admission stage and a restorable copy remain open.
 
 ## Operator roadmap
 
