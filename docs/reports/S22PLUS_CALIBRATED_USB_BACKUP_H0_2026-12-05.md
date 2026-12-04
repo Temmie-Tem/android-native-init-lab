@@ -36,3 +36,24 @@ physical cable needs to be reconnected for the host to see Download and
 transfer the original Android image.
 
 [Single-operation scope](../operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md)
+
+## First attended handset run
+
+The original owner closed with `ANDROID_CLOSED_HEALTHY / NO_PROOF`. Candidate
+BOOT transfer finished at session +17.05 s. All 116 successful host USB
+observations in the 120-second window reported ENOENT on the fixed target
+path and zero interfaces. The host never obtained a backup endpoint, opened
+a TLS connection, issued a read permit or created a staging file. This leaves
+the on-device cause, USB bandwidth and UFS performance undetermined.
+
+The original owner observed a later Download generation and transferred the
+exact original Android BOOT once, finishing at +169.23 s. The seven health
+captures proved rooted Android on a boot distinct from preflight at +224.61 s.
+Host evidence establishes the return and its owner. The guest's reset trigger
+was unobserved. Both BOOT transfers are consumed. The next host comparison is
+the early USB setup of a candidate with proven enumeration and this image's
+passive NCM path. Physical service writes still await a restorable handset copy.
+
+Private closure is in `s22plus-backup-attended-h0-20261205-1/task-1/closed.json`
+under the private outputs directory, SHA-256
+`65b5b389bce83b8cb14910601b9af3d1ee15c76a7512e382ff32134b7c0933de`.

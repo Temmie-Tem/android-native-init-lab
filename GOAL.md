@@ -189,8 +189,13 @@ copy. The FYG8 stock block-device claim alone does not exclude ordinary writers.
 The [calibrated FYG8 backup candidate](docs/reports/S22PLUS_CALIBRATED_USB_BACKUP_H0_2026-12-05.md)
 qualifies one read-only BOOT image and a separate attended owner. Full-size
 model restore and calibrated USB NCM model transfer and interruption passed.
-The exact handset capture, healthy return and boot of its recovered filesystem
-remain the prerequisites for the service-persistence experiment.
+The approved handset run closed `ANDROID_CLOSED_HEALTHY / NO_PROOF`.
+All 116 USB samples found the target path absent in the 120-second admission
+window. No calibration, capture permit or backup followed. A later Download
+generation admitted the sole original Android BOOT transfer, and all seven
+current rooted health captures passed on a changed Android boot. The candidate
+is consumed. The service-persistence experiment still awaits a verified handset
+backup. [Physical run](docs/reports/S22PLUS_CALIBRATED_USB_BACKUP_H0_2026-12-05.md#first-attended-handset-run)
 
 ## Operator roadmap
 
