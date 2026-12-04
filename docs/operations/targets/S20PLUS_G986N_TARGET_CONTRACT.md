@@ -6086,3 +6086,46 @@ prove a common boot. A complete scan with no eligible records gives
 no stage proof. A complete scan with valid records supports only
 their observed stages. Original recovery and final health are separately
 required for closure.
+
+## S20+ OPP handoff comparison with one phone-side replug
+
+Only boot AP `7437ccf1b5b645c398d32437ea7ffc883126ea49facd7ef6e10e4a839a2e19e1`
+and exact original Magisk boot AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`
+may each transfer once. The owner is
+`workspace/public/src/scripts/revalidation/s20plus_g986n_opp_handoff_replug_f1.py`.
+Before admitting preparation rederive both transfers, complete no-record
+first-return scan and healthy original closure of the cable-fixed comparison
+`run-1796370915517676280`. Revalidate current rooted identity, same physical
+topology, candidate freshness and original artifact. That previous owner
+and candidate remain consumed.
+
+Retain the early-handoff/OPP predecessor's observation and safety scope,
+including its 240 distinct Samsung RAM bytes, two early and at most 96 late
+publications, board and final kernel config, bounded baseline and first
+original return reads, and 180-second candidate window. Fresh build identity
+distinguishes this candidate from the cable-fixed one. Both APs retain only
+one regular boot member. Use the same exact evidence, cage and no-replay
+checks, physical return and one original boot transfer. Require independent
+review, mechanical activation and a fresh, finite, attended 900-second
+approval. No candidate host command or storage, PMIC, MAX77705 or UFS
+operation is admitted.
+
+Keep the cable connected for the first 30 seconds after verified candidate
+transfer. When its exact USB identity has not appeared, cue one phone-side
+disconnection for three seconds and reconnection while the PC end remains
+on the same port. The operator confirms completed action within the 55
+seconds after the cue. A missing confirmation does not count as completed.
+No repeated cue or cable cycle. An early exact-build USB
+descriptor is recorded as spontaneous and the replug cue is skipped.
+Use bounded passive Linux kernel journal evidence for the calibrated same
+port and exact build descriptor before the cue, between cue and recorded
+operator completion, and after completion. The cue, operator report and
+host enumeration are distinct timestamps. Keep a missing observation
+or incomplete cable action inconclusive. No host request to the candidate
+and no additional USB gate on recovery.
+
+After the ordinary 180-second window, identify the original same-port
+physical Download via its existing attended confirmation and restore
+original Magisk once. Verify rooted Android and read the agreed bounded
+first-return snapshots. Cable comparison evidence neither renews the
+physical arrival/transfer budget nor permits another storage operation.

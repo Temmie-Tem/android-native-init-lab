@@ -442,6 +442,20 @@ permission to perform host-only work.
    review, activation and fresh finite attended authorization. The past
    candidates, grants, recovery outcomes and journals remain consumed.
 
+   The S20+ OPP handoff one-replug comparison admits only boot AP
+   7437ccf1b5b645c398d32437ea7ffc883126ea49facd7ef6e10e4a839a2e19e1
+   and original Magisk boot AP 1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2
+   once each in the matching attended target clause. Require the closed
+   cable-attached OPP handoff predecessor and fresh exact recovery and
+   original root proof. Reuse the predecessor's functional DT and kernel
+   configuration, ordinary G4 driver power behavior and exact bounded
+   early and late RAM observations with fresh build identity. During the
+   180-second window admit at most one confirmed phone-side cable replug
+   on the same PC port, under the target clause. The host sends zero
+   candidate commands. No MAX77705 command, PMIC control, UFS or media
+   effect. Require separate exact review, activation and finite attended
+   approval. The predecessor and historical transfers remain consumed.
+
    The S20+ attended PM8150 key-configuration observation is separate. For
    SM-G986N/y2q/G986NKSS8IYC2 its single boot-only candidate is
    `70928e8797db0ac0f54196968f4125ec3927e8840e95568caa39dccb31a17641`;

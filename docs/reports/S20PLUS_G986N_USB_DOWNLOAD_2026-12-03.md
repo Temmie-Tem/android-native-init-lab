@@ -426,3 +426,15 @@ G4의 USB2 포트 기록은 180.16초 동안 0건이고 원복 로그도 `no_rec
 | 17:02:06 | 원복 부팅의 로그 판독과 `OPP_HANDOFF_NO_PROOF_ORIGINAL_RETURNED` 마감, 잠금 해제 |
 
 원복 Android와 같은 부팅에서 `/proc/last_kmsg` 2,097,136바이트를 읽었다. 커널 인계 직전 표식 0개, Linux 진입 표식 0개, 후기 OPP 창 및 체크포인트 0개로 스캔은 `no_record`였다. 이번 후보의 로더 인계, Linux 진입, CX 요청 반환, PID 1 및 USB 단계는 미확인이다. 초기 표식을 쓸 수 있는 조건이나 원복 과정에서 기록이 보존됐는지는 이 스캔만으로 판정할 수 없다. 후보에 보낸 호스트 명령과 UFS NOP는 0회다. 두 AP 전송은 각 1회 완료됐고 재전송은 허용되지 않는다.
+
+## 12월 4일 OPP 활성 상태에서 한 번 재연결할 비교
+
+12월 3일 G3에서는 작업자가 폰 쪽을 한 번 재연결한 뒤 USB가 열거됐고, PID 1의 빌드 일치 응답과 SE0의 전원 공급자 대기를 실측했다. `PM_OPP=y`인 G4 첫 실기의 재연결 완료는 확인되지 않았다. 12월 4일의 두 후속 실기는 모두 케이블을 연결한 채 관측했다. `PM_OPP=y` 상태에서 완료가 확인된 재연결이 USB를 복구하는지는 아직 실측하지 않았다. [G3 실측](#1057-kst-rpmhpd-공급자-등록-실패-실측)
+
+직전 통합 표식 후보와 바이트 단위로 동일한 보드 DT와 최종 커널 설정으로 새 boot AP `7437ccf1b5b645c398d32437ea7ffc883126ea49facd7ef6e10e4a839a2e19e1`을 빌드했다. 초기·후기 writer와 판독기를 그대로 쓴다. 새 빌드에서 세 가지 초기 인계 및 네 가지 후기 예약 RAM 시험을 ARM64 가상 환경에서 통과했다. 후기 시험은 별도 가상 부팅의 초기값으로 실제 초기 writer 출력물을 사용했다. [검증 코드](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-handoff/verify.py)
+
+후보 전송 확인부터 30초는 케이블을 그대로 둔다. 같은 포트에 정확한 후보 USB 식별자가 나타나면 자발적 열거로 기록한다. 열거가 없으면 안내 후 폰 쪽만 3초간 분리했다가 같은 PC 포트에 연결하고, 안내 후 55초 안에 완료를 확인한다. 호스트는 안내 전, 안내부터 완료 확인까지, 완료 확인 후의 USB 이벤트를 각각 센다. 재연결 완료가 없으면 그 조건의 결과는 미확인이다. 전체 후보 관측은 180초다. 이어 물리 Download, 원본 Magisk boot 1회 복원, 첫 복귀 Android의 루트와 예약 RAM 표식 판독으로 마감한다. [실기 범위](../operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-opp-handoff-comparison-with-one-phone-side-replug) · [호스트 판독](../../workspace/public/src/mainline/s20plus_y2q_h0/se0-opp-handoff/replug_window.py)
+
+독립 검토는 PASS_GO다. 검토 입력 SHA-256은 `e3f3b9c159884e77162ac67c1ef3fc4da5215d4fd349ceec35fa574869ebd35e`, 활성 실행기 SHA-256은 `0ebd9d38e9c642296b3ca29863bba236ff8f0a2a0c6cef0d229750257af6fe6b`다. 호스트 시험에서 이전 G3의 같은 포트 기록으로 대조 포트를 재현했고, 안내 전 열거, 다른 포트의 기록, 완료 확인 누락과 다른 실기의 완료 기록을 구별했다. 활성 상태와 부트 전용 AP를 다시 검증했다. 기기 명령과 후보·원본 전송은 각각 0회다. 이번 실기의 승인 발급은 현재 입회 확인 뒤에 진행한다. [실기 실행기](../../workspace/public/src/scripts/revalidation/s20plus_g986n_opp_handoff_replug_f1.py)
+
+확장 회귀 시험에서 이미 복구를 마친 G4 사건의 구형 승인 시험 3건은 계약 리비전 95의 해시를 요구하며 중단했다. 이번 작업 직전의 리비전 99도 그 고정값과 다름을 확인했다. 새 실기의 원복은 별도로 검증한 변경 없는 물리 Download 경로를 사용한다.

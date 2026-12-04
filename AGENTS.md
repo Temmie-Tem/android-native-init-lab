@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **99** (supersedes revision 98; 2026-12-04)
+Contract-Revision: **100** (supersedes revision 99; 2026-12-04)
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`116a36260e7fe6770811660fa5baff15bdea062269c753afc4ac59be5b19caea`.
+`2cfda97e8937ead7b53ccc9abeb321bb1eebb03cdacd672b7d6218867f4632e2`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -89,6 +89,8 @@ Read an exception's complete conditions before considering it applicable.
    reserved-RAM checkpoints under the incorporated details.
    Its separately bound S20+ early handoff successor uses disjoint slots
    in the same bounded Samsung RAM window under the incorporated details.
+   Its exact cable comparison permits one attended phone-side replug under
+   the incorporated details.
    The exact S20+ UFS local attribute trial permits only its fixed host
    power/clock setup and up to seven ordered local DME_GET commands with
    the qualified mailbox and completion handling after same-build attended
