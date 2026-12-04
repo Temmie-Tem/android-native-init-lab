@@ -10,7 +10,7 @@ The worker accumulated 2.378297 CPU seconds. Its CPU time rose from 0.212373 to 
 load challenge. The worker exited before cooldown, cleanup completed, and the modeled final storage gate recorded
 zero admitted writes. Reopening the original captures reproduced the live result and the early return digest.
 QEMU reported the reset after the authenticated return exchange. The QEMU NICs, storage and sensor values are modeled.
-Handset temperature, frequency trajectory and M3 recovery remain to be measured.
+The subsequent handset run is recorded below.
 
 | ARM64 comparison | Observed result |
 | --- | --- |
@@ -33,3 +33,31 @@ Full guest captures are under the M3 analysis worktree's `workspace/private/m2-o
 was prepared separately under `s22plus-m3-baseline-h0-20261204-1`.
 
 [Scope, stop conditions and recovery limits](../operations/S22PLUS_MAINLINE_M3_SHORT_BASELINE_V1.md)
+
+
+## December 4 handset result
+
+The S22+ completed `PASS_M3_SHORT_BASELINE` with WLAN disabled. Both pre-permit witnesses recorded eight
+online CPUs. All three authenticated USB sessions returned the installed-root identity on the same boot.
+The table gives the maximum across 17 named zones and the observed frequency ranges from the 12 one-second
+samples in each phase. SSH open and close times use guest BOOTTIME.
+
+| Phase | SSH window (s) | Peak (°C) | Policy 0 (MHz) | Policy 4 (MHz) | Policy 7 (MHz) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Idle | 72.674–75.103 | 39.0 | 307.2–1267.2 | 633.6–1651.2 | 806.4–2841.6 |
+| Load | 84.673–87.170 | 36.2 | 307.2–1171.2 | 633.6 | 806.4 |
+| Cooldown | 96.673–99.116 | 36.6 | 307.2–1363.2 | 633.6 | 806.4–2169.6 |
+
+The highest temperatures in the last two idle sets were 35.9°C and 35.5°C. Relative to its own final
+idle reading, the largest rise for any zone was 1.0°C during load and 1.1°C during cooldown.
+The longest interval between completed sensor sets was 1.005 s. Worker CPU time rose from 0.200585 to
+0.799929 s across the load SSH slot and totaled 2.398285 s. The owner reaped the worker at 95.663 s,
+before the cooldown slot. All service children exited. The signed final gate recorded zero admitted writes.
+
+The original owner completed the authenticated early return and transferred original A once, with one candidate
+transfer in total. The canonical timeline records original-A transfer completion at 159.579 s after grant and
+fresh rooted Android health at 213.846 s. The closed record is `ANDROID_CLOSED_HEALTHY`, SHA-256
+`c4d8773c9cf4c59110a8b067012e281a9aab3afa3476607dda4abc01dd43f33b`. Its signed captures, source snapshot
+and timeline are under `workspace/private/outputs/s22plus-m3-baseline-h0-20261204-1/task-1/`.
+The initial read-only readiness attempt captured the ADB daemon startup notice on stderr. The subsequent
+read-only attempt passed before any Android departure. The single attended operation is consumed.

@@ -123,11 +123,11 @@ across TAP and Slirp. With finish withheld, the timer reset once at guest
 uptime 555.101 s.
 [M2 VM results and proof limits](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_H0_2026-12-03.md)
 
-On December 4 the short service measurement became the next attended candidate. In an ARM64 VM, installed Debian
-served three USB-path SSH challenges across idle, a bounded load and cooldown, with 36 modeled sensor sets.
-The handset AP passed host qualification. Its objective is wired service and thermal observation within the existing
-555-second fallback window. Physical M3 evidence is pending.
-[M3 host qualification and negative controls](docs/reports/S22PLUS_M3_SHORT_BASELINE_H0_2026-12-04.md)
+The December 4 M3 handset run passed. With WLAN disabled, the installed Debian answered all three USB SSH
+challenges across idle, bounded load and cooldown. The 36 sets covered three cpufreq domains and 17 thermal
+zones. The worker used 2.398 CPU seconds and exited before cooldown. The final gate showed zero admitted
+writes, and original Android returned with verified fresh rooted health. Seven enrolled topics are complete.
+[Handset measurements and recovery](docs/reports/S22PLUS_M3_SHORT_BASELINE_H0_2026-12-04.md#december-4-handset-result)
 
 ## Operator roadmap
 
