@@ -129,6 +129,12 @@ zones. The worker used 2.398 CPU seconds and exited before cooldown. The final g
 writes, and original Android returned with verified fresh rooted health. Seven enrolled topics are complete.
 [Handset measurements and recovery](docs/reports/S22PLUS_M3_SHORT_BASELINE_H0_2026-12-04.md#december-4-handset-result)
 
+The selected next comparison measures Wi-Fi service for ten minutes from the first authenticated WLAN
+reply, with USB checked separately. Common revision 97 bounds that prospective child. In ARM64 QEMU,
+the installed Debian answered all eleven modeled LAN and three USB checkpoints. Handset association
+continuity, thermal observations, signed full-path qualification and new target enrollment remain open.
+[Ten-minute VM comparison and physical scope](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md)
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:
