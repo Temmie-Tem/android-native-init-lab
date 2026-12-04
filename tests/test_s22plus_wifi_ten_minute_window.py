@@ -33,3 +33,13 @@ class WifiWindowTests(WindowTests):
             with mock.patch.object(auto,'clock',return_value=limit):
                 with self.assertRaises(ValueError):
                     auto.admit_ticket(self.adapter,self.request,receipt,new)
+
+    def test_first_temperature_profile_is_historical_only(self):
+        first={'schema':owner.profile.LONG_SCHEMA,'profile':owner.profile.PROFILE,
+               'ap':{'sha256':owner.FIRST.ap},'qualification':{'sha256':owner.FIRST.descriptor}}
+        self.assertEqual(owner.candidate_for(first),owner.FIRST)
+        self.assertEqual(owner.exact_arrival_span(first),930_000_000_000)
+        with self.assertRaisesRegex(ValueError,'consumed ten-minute candidate'):
+            owner.validate(owner.profile.ROOT,{'N':first})
+        with self.assertRaises(ValueError):
+            owner.exact_arrival_span(dict(first,qualification={'sha256':owner.DESCRIPTOR_SHA}))

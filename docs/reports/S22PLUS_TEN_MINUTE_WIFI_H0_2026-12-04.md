@@ -132,3 +132,43 @@ admission, so the signed result has no service-cleanup receipt and the current n
 classifier cannot advance. This one-shot grant is consumed. The next host-side question is how
 to represent a thermal stop before any service starts while preserving the existing cleanup
 requirement for every run that admitted the service.
+
+## CPU-temperature successor
+
+The changed observation requires two complete pre-station samples at or below 45 °C on all
+17 CPU TSENS zones. During service, 50 °C on any of those zones stops new work. The signed
+one-second readings preserve each zone's change relative to its second reference, with no
+independent stop at a 3 °C increase. The profile keeps the original invalid-sensor, timing,
+link and peer stops, one workload-free ten-minute WLAN observation and single-owner recovery.
+
+The guest labels this candidate's signed final frame G0QLWZ02. The collector selects the
+expected frame from the pinned guest profile. The first run still decodes with its original
+key, frame format and thresholds. Reopening the original Android health, signed thermal stop,
+zero station events, zero SSH offers and zero-write gate permits this specific successor
+and retains the original Wi-Fi outcome as NO_PROOF.
+
+The unchanged SMP kernel, DTB, eight module files, RAM load order and confined service were
+checked against retained artifacts. The new boot-only AP is
+`f55cd57d705411d74110eef1f5fe6017cb07f26b8c72a641388b94cbb9903fe7`.
+Both packages matched byte for byte. Offline Odin, 20 ARM64 loader cases and the three
+exception-level cases passed. The H0 boot images and private raw records are kept under
+`workspace/private/outputs/s22plus-wifi-45-50-h0-20261204` and its isolated analysis worktree.
+
+In the ARM64 VM, a 45.001 °C first sample stopped admission before any SSH attempt.
+A 50.000 °C sample in service stopped further work after the first WLAN/USB pair.
+A missing sensor stopped admission. All three negative comparisons authenticated the original
+early return and recorded zero admitted writes. The first VM projection omitted the candidate's
+profile define and its V1 frame failed V2 authentication. The corrected projection carries the
+profile from the actual handset source. Only its paired V2 captures qualify this comparison.
+
+The V2 normal ARM64 case admitted two 45.000 °C reference samples. A modeled zone then reached
+49.000 °C. The final WLAN slot opened 600.021 seconds after the first WLAN close. All eleven
+modeled WLAN and three USB sessions authenticated, ten same-lease renewals were acknowledged,
+610 sample sets were recorded and the storage gate reported zero writes. The guest authenticated
+its early return at BOOTTIME 681.570 seconds.
+
+After the first authenticated WLAN slot, the control-loss VM observed the single fallback
+at guest BOOTTIME 825.101 seconds. Its modeled Download arrival was 825.696 seconds after
+the original modeled N launch. The original generation and an arrival at the 930-second
+deadline were both rejected. The matching target adopted the new AP for one fresh attended
+operation. No handset run follows from VM qualification.

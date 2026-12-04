@@ -132,9 +132,11 @@ writes, and original Android returned with verified fresh rooted health. Seven e
 The attended ten-minute Wi-Fi trial closed healthy with NO_PROOF. The first handset temperature
 set reached 39.0 °C against the 38.0 °C startup limit. The observer stopped before station admission
 and before any WLAN or USB SSH slot. The original boot returned with fresh rooted Android health
-178.38 seconds after grant. The one-operation parent is consumed. The goal reader holds further
-device work because the early thermal stop has no service-cleanup receipt. The ten-minute positive
-(600.022 seconds, eleven modeled WLAN and three USB replies) remains VM evidence.
+178.38 seconds after grant. The one-operation parent is consumed. The goal reader now reopens that exact pre-station thermal stop under its original
+signed criteria and preserves seven completed goals. One new boot-only AP has qualified with
+45 °C entry and 50 °C running thresholds for the 17 CPU sensors. The V2 model completed eleven
+WLAN and three USB authenticated sessions over 600.021 seconds with a 4 °C rise, plus the
+original-owner control-loss comparison. The physical ten-minute milestone remains open.
 [Ten-minute VM comparison and physical scope](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md)
 
 ## Operator roadmap

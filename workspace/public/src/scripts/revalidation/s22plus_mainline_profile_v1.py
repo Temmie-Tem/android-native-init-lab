@@ -178,7 +178,7 @@ M3_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_m3_sho
 LONG_TOPIC = 'installed-wifi-ten-minute-v1'
 LONG_SCHEMA = 's22plus-mainline-installed-wifi-ten-minute-v1'
 LONG_POLICY = 'docs/operations/S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md'
-LONG_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_ten_minute_v1_r2_review.json'
+LONG_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_ten_minute_warm_v1_review.json'
 GOAL_TOPICS = ('installed-pid1', *NETWORK_TOPICS, BASE_V1_TOPIC, SMP_TOPIC, M2_TOPIC, M3_TOPIC, LONG_TOPIC)
 
 

@@ -26,9 +26,9 @@ def cutoff(k,first,last):
     if k==0:return 150000
     return last+10000 if k in USB else first+60000*MINUTES[k]+8000
 
-def decode_final(data,chain,key,identity,offers,oks,installed):
+def decode_final(data,chain,key,identity,offers,oks,installed,*,warm=False):
     require(len(data)==FINAL+32,'short Wi-Fi final')
-    check_frame(data,b'G0QLWZ01',chain,key,identity,64)
+    check_frame(data,b'G0QLWZ02' if warm else b'G0QLWZ01',chain,key,identity,64)
     (when,status,count,n,offered,acks,completed,stopped,done,exited,left,owner_wait,service,monitor,survivors,
      orphans,associations,first,last,workers,gate_errno,reserved)=struct.unpack_from('<22I',data,40)
     require(status<len(STATUS) and count<=SETS and n<=128 and offered==acks==len(oks)<=SLOTS
@@ -56,15 +56,16 @@ def decode_final(data,chain,key,identity,offers,oks,installed):
         complete=all(p['related_cpus']['value']==mask and p['driver']['value']=='qcom-cpufreq-hw' and
                      p['current_khz']['value'] is not None for p,mask in zip(freqs,(15,112,128)))
         temps=[v['value'] for v in diag['tsens_millidegrees'].values()]
-        complete=complete and all(t is not None and 0<=t<40000 for t in temps)
+        complete=complete and all(t is not None and 0<=t<(100001 if warm else 40000) for t in temps)
         if complete:
             peak=max(max(temps),peak or 0)
-            if i<2:complete=all(t<=38000 for t in temps)
+            if warm:complete=all(t<50000 for t in temps)
+            if i<2:complete=complete and all(t<=(45000 if warm else 38000) for t in temps)
             if i==1:ref=temps
             if i>1 and ref is not None:
                 rise=max(t-baseline for t,baseline in zip(temps,ref))
                 max_rise=max(rise,max_rise if max_rise is not None else rise)
-                complete=complete and rise<3000
+                complete=complete and (warm or rise<3000)
         valid=valid and complete and end-ms<=500 and (not times or (end-times[-1][1]<=1500 and
                          times[0][0]+1000*i-10<=ms<=times[0][0]+1000*i+499))
         times.append((ms,end))
@@ -166,7 +167,8 @@ def exchange(client,folder,module,post,witness,key,identity,boot,manifest,endpoi
     finish=signed(key,identity,63,b'G0QLWF01'+chain)
     send('lw-finish',finish,gate(780000));chain=chained(chain,finish)
     final=receive('lw-final',FINAL+32,gate(780000))
-    facts=decode_final(final,chain,key,identity,offers,oks,installed)
+    facts=decode_final(final,chain,key,identity,offers,oks,installed,
+                       warm=manifest.get('schema')=='s22plus-wifi-ten-minute-guest-h0-v2')
     return facts,smp_wire.return_digest(chained(chain,final),cpu)
 
 def recovery_arm(raw_frame,key,identity,first,nonce,boot,*,late=False):

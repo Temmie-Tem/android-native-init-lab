@@ -512,7 +512,8 @@ def validate_access(plan,*,ssh=False):
 
 def adopted_child_reference(policy, image, details):
     if profile.wifi_ten(image) and policy == profile.LONG_POLICY:
-        return b'### S22+ attended ten-minute installed Wi-Fi service observation' in details
+        return (b'### S22+ attended ten-minute installed Wi-Fi service observation' in details and
+                b'### S22+ attended ten-minute Wi-Fi thermal successor' in details)
     if profile.m3_v1(image) and policy == profile.M3_POLICY:
         return b'### S22+ attended M3 short read-only service measurement' in details
     if profile.m2_v1(image) and policy == profile.M2_POLICY:
@@ -542,6 +543,9 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
         ordinary_cue=ordinary_cue),'mainline capability changed')
     require(task['runtime_scope']==task['N']['runtime_sources'],'mainline runtime scope differs')
     if not recovery:
+        if selected is profile and profile.wifi_ten(task['N']):
+            from s22plus_mainline_wifi_ten_v1 import AP_SHA
+            require(task['N']['ap']['sha256']==AP_SHA,'only current ten-minute AP is eligible')
         manifest=selected.image_binding(task['N'])
         if selected is profile:
             ssh=profile.codec.has_ssh(manifest);validate_access(task['mainline_access'],ssh=ssh)

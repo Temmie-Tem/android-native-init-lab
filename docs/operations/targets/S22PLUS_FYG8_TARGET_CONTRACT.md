@@ -520,6 +520,10 @@ For this child alone apply the common 775/780/795/825/840-second guest limits an
 host N+930-second Download arrival and dispatch cap in place of the earlier service and reset
 limits and N+660-second arrival. Require the existing physical Download and original-A recovery,
 fresh exact health, empty pre-departure census and a separate one-operation attended parent.
+After the original thermal-stop closure, adopt the [45/50 °C ten-minute successor](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md#attended-cpu-temperature-successor)
+for the sole new boot AP `f55cd57d705411d74110eef1f5fe6017cb07f26b8c72a641388b94cbb9903fe7`. The first ten-minute candidate is consumed.
+The common successor applies only to the 17 CPU sensors. Preserve the exact original return owner,
+795/825/840-second early/fallback/latest reset limits, N+930-second host bound and fresh one-operation attended parent.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

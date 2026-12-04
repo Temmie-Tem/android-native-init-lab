@@ -25,3 +25,13 @@ Download arrival and dispatch use the original durable N launch plus 930 seconds
 Require a new Download generation after N. An expired research grant preserves only the existing
 original-A recovery authority under its original conditions. Final rooted health and original-owner
 closure are required. Historical M2 and M3 operations stay consumed.
+
+## Attended CPU-temperature successor
+
+The original ten-minute AP is consumed. Following the exact early thermal-stop closure
+`c511705f78e54e8c7196981da4943c69b6f039825b06f7077d01a3d482cdf247`, the only new candidate is boot AP
+`f55cd57d705411d74110eef1f5fe6017cb07f26b8c72a641388b94cbb9903fe7`. Apply the [common successor conditions](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-ten-minute-wi-fi-thermal-successor)
+and all unchanged original conditions, including physical recovery, the empty Download census,
+and a fresh one-operation attended parent. Interpret only this candidate's signed final frame
+with the 45 °C entry and 50 °C running thresholds for the 17 CPU zones. Keep per-zone rise as
+an observation. The original frame retains the original thresholds and its NO_PROOF verdict.

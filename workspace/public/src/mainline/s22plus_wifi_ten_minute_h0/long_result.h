@@ -90,7 +90,13 @@ static int lw_final_exchange(struct lw_trial *t,int peer,unsigned exited,unsigne
     g_tag(tag,canary_key,canary_id,63,finish,40);
     if(memcmp(finish,"G0QLWF01",8)||!g_equal(finish+8,ml030_result_digest,32)||!g_equal(tag,finish+40,32))return EPROTO;
     m2_chain(finish,sizeof(finish));
-    uint8_t *f=lw_final;memcpy(f,"G0QLWZ01",8);memcpy(f+8,ml030_result_digest,32);
+    uint8_t *f=lw_final;
+#ifdef LW_CPU_45_50
+    memcpy(f,"G0QLWZ02",8);
+#else
+    memcpy(f,"G0QLWZ01",8);
+#endif
+    memcpy(f+8,ml030_result_digest,32);
     unsigned count=sampler.count;
     g_put32(f+40,now_ms());g_put32(f+44,sampler.fault);g_put32(f+48,count);g_put32(f+52,t->n_events);
     g_put32(f+56,t->offered);g_put32(f+60,t->acknowledged);g_put32(f+64,t->completed);g_put32(f+68,t->stopped);

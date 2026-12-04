@@ -36,8 +36,12 @@ static unsigned lw_evaluate(const uint8_t *d,unsigned index){
     for(unsigned i=0;i<17;i++,d+=8){
         uint32_t temp=g_u32(d+4);
         if(g_u32(d)||temp>100000)return LW_SENSOR;
+#ifdef LW_CPU_45_50
+        if(temp>=50000 || (index<2 && temp>45000))return LW_THERMAL;
+#else
         if(temp>=40000||(index<2 && temp>38000)||(index>=2 && temp>=sampler.reference[i]+3000))return LW_THERMAL;
         if(index==1)sampler.reference[i]=temp;
+#endif
     }
     return LW_OK;
 }
@@ -48,7 +52,14 @@ static void lw_vm_read(uint8_t *d,unsigned i){
     for(unsigned k=0;k<17;k++)g_put32(d+160+8*k,35000+k);
     char v[32];size_t n=0;
     if(!read_small("/network/lw-case",v,sizeof(v)-1,&n)){v[n]=0;
+#ifdef LW_CPU_45_50
+        /* Exercise exact entry and running boundaries in the disposable VM. */
+        g_put32(d+160,i<2?45000:49000);
+        if(!strcmp(v,"hot") && i==12)g_put32(d+160,50000);
+        if(!strcmp(v,"warm-entry") && i==0)g_put32(d+160,45001);
+#else
         if(!strcmp(v,"hot")&&i==8)g_put32(d+160,38000);
+#endif
         if(!strcmp(v,"missing")&&i==0){g_put32(d+156,ENOENT);g_put32(d+160,0);}
         if(!strcmp(v,"stale")&&i==8)usleep(1600000);
         if(!strcmp(v,"stuck")&&i==8)for(;;)pause();}

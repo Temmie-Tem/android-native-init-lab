@@ -3097,6 +3097,26 @@ fresh exact-target health, an empty pre-departure Download census and a new
 single-operation attended parent. Return to original Android. This clause
 does not extend the consumed M2/M3 scopes or admit resident promotion.
 
+### S22+ attended ten-minute Wi-Fi thermal successor
+
+Only after the exact first ten-minute closure
+`c511705f78e54e8c7196981da4943c69b6f039825b06f7077d01a3d482cdf247`
+is revalidated as the original healthy Android return following a thermal stop before WLAN service,
+the target may adopt one newly qualified boot-only AP and a new one-operation attended parent
+for the same ten-minute observation. Preserve the first AP and its consumed grant.
+For this successor alone, each of the 17 CPU TSENS zones must read at most 45 °C in both
+valid pre-station reference sets. A reading at or above 50 °C ends new work. Record each zone's
+rise relative to the second reference set in the signed samples; a 3 °C rise alone does not end
+this observation. These temperatures apply only to the named CPU zones. All other conditions
+of the preceding ten-minute section apply, including sensor validity, 1 Hz cadence, the
+1,500 ms gap stop, authenticated partial evidence, the final read-only storage gate, the
+original guest reset owner and host arrival deadline, verified rollback and fresh rooted health.
+The earlier result keeps its original thermal criteria. For that exact closed operation alone,
+a signed first reference set failing the original entry threshold before service admission,
+with zero offers, station events or acknowledgments, a clean storage gate, authenticated
+return, exactly one N and one original A and fresh rooted health, suffices to establish
+the predecessor. It grants no WLAN milestone or repeated operation.
+
 ## Conditional Autonomous F1
 
 This revision defines a delegation; it activates no target or session.

@@ -71,6 +71,9 @@ lifetime and the existing single-owner return and host observation deadlines
 only as expressly specified in the [common ten-minute Wi-Fi section](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-ten-minute-installed-wi-fi-service-observation).
 Require independent target adoption, a reviewed exact AP, healthy M3 closure,
 and a separate attended one-operation parent restricted to this child.
+The same milestone admits one changed 45/50 °C candidate after the exact pre-station thermal-stop
+closure, under the [common successor delegation](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-ten-minute-wi-fi-thermal-successor),
+separate target adoption, qualification and a fresh single-operation parent.
 All other parent and original-owner restrictions continue to apply.
 
 The parent binds the enrolled capability reviews, topic dependencies, shared

@@ -39,6 +39,10 @@ def render_observer(smp):
     s=rep(s,'#include "m2_result.h"','#include "long_proto.h"\n#include "m2_result.h"\n#include "long_result.h"\nstatic int lw_module_allowed(void){return lw_fresh() && now_ms()<145000;}')
     return rep(s,'error=installed_m2_result(client,post_witness);','error=lw_result(client,post_witness);')
 
+def render_warm_observer(smp):
+    return '#define LW_CPU_45_50 1\n'+render_observer(smp)
+
+
 def render_service():
     s=(M2/'service_supervisor.c').read_text()
     s=rep(s,'#include "m2_proto.h"','#include "long_proto.h"')

@@ -244,7 +244,7 @@ def observer_flags():
     return ['-DG0Q_INSTALLED_NETWORK', '-DG0Q_BASE_V1', '-I', str(NET), '-I', str(HERE), '-I', str(HANDOFF)]
 
 
-def prepare_handset(out, *, lan_peer, m3=False, wifi_ten=False):
+def prepare_handset(out, *, lan_peer, m3=False, wifi_ten=False, wifi_warm=False):
     """Non-activated handset M2 initramfs (phase 1 stops before boot-image/AP packaging)."""
     import secrets
     out = Path(out).resolve()
@@ -256,9 +256,11 @@ def prepare_handset(out, *, lan_peer, m3=False, wifi_ten=False):
     init = out/'init'
     (init/'tree').mkdir(parents=True)
     require(not (wifi_ten and m3),'select one service profile')
+    require(not wifi_warm or wifi_ten,"thermal successor requires ten-minute Wi-Fi")
     if wifi_ten:
         from mainline.s22plus_wifi_ten_minute_h0 import build as wifi_build
-        render, make_payload = wifi_build.render_observer, wifi_build.payload
+        render = wifi_build.render_warm_observer if wifi_warm else wifi_build.render_observer
+        make_payload = wifi_build.payload
     elif m3:
         from mainline.s22plus_m3_short_h0 import m3_build
         render, make_payload = m3_build.observer, m3_build.payload
@@ -274,7 +276,7 @@ def prepare_handset(out, *, lan_peer, m3=False, wifi_ten=False):
     label = b'S22PLUS-M3-SHORT-1' if m3 else b'S22PLUS-M2-HANDOFF-1'
     if wifi_ten:
         sources.extend(wifi_build.SOURCES)
-        label=b'S22PLUS-WLAN-TEN-1'
+        label=b'S22PLUS-WLAN-TEN-2' if wifi_warm else b'S22PLUS-WLAN-TEN-1'
     identity = hashlib.sha256(label + key + b''.join(bytes.fromhex(digest(p)) for p in sources) +
                               bytes.fromhex(SMP_OBSERVER_C)).digest()
     template = json.loads((smp['candidate']/'init/result.json').read_bytes())
@@ -320,7 +322,7 @@ def prepare_handset(out, *, lan_peer, m3=False, wifi_ten=False):
     if m3:
         manifest.update(schema='s22plus-m3-short-guest-h0-v1',status='H0_M3_PROSPECTIVE')
     if wifi_ten:
-        manifest.update(schema='s22plus-wifi-ten-minute-guest-h0-v1',status='H0_LONG_WIFI_PROSPECTIVE')
+        manifest.update(schema='s22plus-wifi-ten-minute-guest-h0-v2' if wifi_warm else 's22plus-wifi-ten-minute-guest-h0-v1',status='H0_LONG_WIFI_PROSPECTIVE')
     (init/'result.json').write_text(json.dumps(manifest, indent=2) + '\n')
     del tree
     return manifest
