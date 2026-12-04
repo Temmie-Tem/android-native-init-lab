@@ -1,0 +1,25 @@
+--- a/g0q_native_mount.h
++++ b/g0q_native_mount.h
+@@ -57,0 +58 @@
++#endif
+@@ -60,0 +62 @@
++#ifdef G0Q_NATIVE_WRITE
+@@ -71,0 +74 @@
++#endif
+@@ -107,3 +109,0 @@
+-#else
+-#define g0q_claim_put(f)	fput(f)
+-#endif
+@@ -133,0 +134,2 @@
++#include "m4_boot_media.h"
++
+@@ -196,3 +198 @@
+-	rc = work.sb_rc = read_digest(part, 0, G0Q_BLOCK, work.sb, until);
+-	if (!rc && memcmp(work.sb, g0q_super_pinned, SHA256_DIGEST_SIZE))
+-		rc = work.sb_rc = -ESTALE;
++	rc = work.sb_rc = m4_check_super(part, work.sb, until);
+--- a/g0q_handover.c
++++ b/g0q_handover.c
+@@ -424,0 +425,2 @@
++	if (m4_admit_media_phase())
++		return -EINVAL;

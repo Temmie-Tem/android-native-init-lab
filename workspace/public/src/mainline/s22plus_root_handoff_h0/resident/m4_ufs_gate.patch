@@ -1,0 +1,70 @@
+--- a/g0q_ufs_gate.h
++++ b/g0q_ufs_gate.h
+@@ -138,0 +139,2 @@
++#error "M4 must not include the ML069 marker writer"
++#endif
+@@ -140 +142 @@
+-#endif
++#include "m4_write_window.h"
+@@ -146,0 +149 @@
++	struct m4_write_window m4;
+@@ -181,0 +185,24 @@
++/* Module-internal hooks for the admitted M4 controller. No initializer opens
++ * the window, and no sysfs/module-load parameter exposes either operation. */
++int g0q_m4_open_once(u64 until_ns);
++int g0q_m4_open_once(u64 until_ns)
++{
++	unsigned long flags;
++	bool opened;
++
++	spin_lock_irqsave(&g0q_gate.lock, flags);
++	opened = m4_open_once(&g0q_gate.m4, ktime_get_boottime_ns(), until_ns);
++	spin_unlock_irqrestore(&g0q_gate.lock, flags);
++	return opened ? 0 : -EPERM;
++}
++
++void g0q_m4_close(void);
++void g0q_m4_close(void)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&g0q_gate.lock, flags);
++	m4_close_window(&g0q_gate.m4);
++	spin_unlock_irqrestore(&g0q_gate.lock, flags);
++}
++
+@@ -191,16 +218,7 @@
+-#ifdef G0Q_NATIVE_WRITE
+-	{
+-		u64 until = atomic64_read(&g0q_gate.write_until);
+-
+-		if (until && ktime_get_boottime_ns() < until &&
+-		    g0q_gate_native_write(cmd->cmnd, cmd->cmd_len, lun)) {
+-			atomic_inc(&g0q_gate.scsi_allowed);
+-			spin_lock_irqsave(&g0q_gate.lock, flags);
+-			g0q_gate.writes_allowed++;
+-			g0q_gate.blocks_written += g0q_gate_write_blocks(cmd->cmnd);
+-			spin_unlock_irqrestore(&g0q_gate.lock, flags);
+-			return true;
+-		}
+-	}
+-#endif
+-	spin_lock_irqsave(&g0q_gate.lock, flags);
++	spin_lock_irqsave(&g0q_gate.lock, flags);
++	if (m4_count_write(&g0q_gate.m4, ktime_get_boottime_ns(),
++			   cmd->cmnd, cmd->cmd_len, lun)) {
++		atomic_inc(&g0q_gate.scsi_allowed);
++		spin_unlock_irqrestore(&g0q_gate.lock, flags);
++		return true;
++	}
+@@ -282,8 +300,2 @@
+-	if (scsi_write_ok) {
+-#ifdef G0Q_NATIVE_WRITE
+-		*scsi_write_ok = g0q_gate.writes_allowed;
+-#else
+-		/* Only the optional native write branch can admit a write CDB. */
+-		*scsi_write_ok = 0;
+-#endif
+-	}
++	if (scsi_write_ok)
++		*scsi_write_ok = g0q_gate.m4.writes;
