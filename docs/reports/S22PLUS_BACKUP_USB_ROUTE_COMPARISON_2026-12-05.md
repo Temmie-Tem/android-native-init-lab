@@ -49,3 +49,36 @@ permission. The independently reviewed source tree is
 Private comparison, signed model receipts, build and loader receipts are
 under `workspace/private/outputs/s22plus-backup-route-h0-20261205-1/`.
 [Attended scope](../operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md#single-routed-successor)
+
+## Attended routed result
+
+The physical successor enumerated on the fixed NCM interface and completed
+mutual TLS. The host independently verified the session signature and the
+USB switch record, joined it to the capture intent and USB generation, and
+rechecked it after closure. Times below are relative to the switch observer.
+
+| Elapsed | Device observation |
+| --- | --- |
+| 0.235 s | UDC unattached |
+| 3.282 s | CONTROL1 read as OPEN (0x3f) |
+| 3.284 s | The sole COM_USB command was dispatched and later acknowledged |
+| 3.897 s | UDC default |
+| 4.100 s | UDC configured |
+| 4.306 s | CONTROL1 read back as 0x09 |
+
+The host saved the signed switch report, then its read timed out before
+receiving a usable bandwidth result. The before-permit endpoint capture,
+durable read permit, sparse staging file and signed backup completion are
+all absent. The current calibration stream does not retain interim byte
+counts or sample ACKs. It cannot establish which sample stalled or supply
+a throughput estimate. This run proves USB attachment and authenticated
+control; the calibrated native_data backup remains unproved.
+
+The same owner observed a new Download generation, transferred the original
+Android BOOT once (finished at session +177.253 s), and closed at +231.338 s
+with all seven rooted health captures verified on a changed Android boot.
+The closure is `ANDROID_CLOSED_HEALTHY / NO_PROOF` for backup, with one
+candidate and one original-Android transfer. The first passive run's switch
+state remains unknown. Private closure SHA-256 is
+`2f226879be393bf806f6a9e188d2acdc137f743a92910880ffdbfb3fc20d4e24`
+in `s22plus-backup-route-attended-h0-20261205-1/task-1/closed.json`.

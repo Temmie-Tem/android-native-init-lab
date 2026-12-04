@@ -201,8 +201,10 @@ The [wired SSH comparison and routed backup successor](docs/reports/S22PLUS_BACK
 reuse the successful NCM setup and gated MAX77705 route selection. The new
 candidate sends signed switch observations before calibration. Its positive
 USB-NCM model, interrupted capture, two-pass restore and independent review
-passed. Physical enumeration, switch evidence and backup remain pending a
-fresh single-operation attended approval.
+passed. The routed handset run subsequently proved NCM enumeration and the
+signed OPEN-to-USB switch transition. RAM calibration timed out before a UFS
+permit; no handset backup exists. The original Android BOOT and fresh health
+were verified. Both candidate grants are consumed. See the [physical result](docs/reports/S22PLUS_BACKUP_USB_ROUTE_COMPARISON_2026-12-05.md#attended-routed-result).
 
 ## Operator roadmap
 
