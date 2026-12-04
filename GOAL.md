@@ -28,7 +28,20 @@ continue to govern actual effects. This selection changes no active lane,
 permanent boundary, source review, grant or recovery owner. A90 and S20+
 identities, goals, artifacts and authority remain separate.
 
-## Where things stand (2026-12-03)
+## Current route to a usable server (December 5)
+
+The next milestone is a useful state change made by installed Debian and retained across a handset reboot (M4). A verified off-device copy is available. The immediate engineering problem is admitting the legitimate post-write ext4 state on the second boot while continuing to reject the wrong root, unexpected changes and a dirty journal. The handset still returns to Android after bounded trials.
+
+| Priority | Work and reason |
+| --- | --- |
+| Required for a useful server | Reuse installed SysVinit, UFS, USB maintenance SSH and WLAN service access. First retain one service file. Then admit ordinary package and service writes, install one useful network service with APT and show it starts with its saved settings after reboot. Prove normal startup and LAN access without the development PC. |
+| Required for stability | Keep the verified data copy, original BOOT, current health, bounded writes and recovery owner for physical trials. Use the real service to measure reconnects, power input, battery, charging temperature, sustained availability and storage growth. Before unattended use, demonstrate recovery from a failed normal boot or update independently of that root. |
+| Can follow the usable server | Revisit idle states, UFS power management and governor tuning if the measured power or thermal margin is insufficient. Kernel slimming, systemd migration, containers, display and camera have no consumer in this minimum service. Modem research stays closed. |
+| Stop as parallel development | Retire the mountless block-backup track from the active queue. New ACK collectors, duplicate Wi-Fi/USB comparisons and a general explanation of UFS or USB routing add no persistence evidence. Reopen a specific item if the selected path fails, cannot restore required data, or misses a measured operating requirement. |
+
+Keep qualification for the components a change can affect. Reuse the unchanged kernel, DTB, modules, installed init, SSH and original-owner return at their verified revisions and within the applicable contract. At each step retain the smallest test that distinguishes a real failure from success. An open mechanism question can remain in the backlog when the same hardware path already delivers the required result.
+
+### Handset evidence
 
 RAM Debian boots on the S22+. USB SSH, Wi-Fi gateway traffic and public HTTPS
 have passed on RAM-root profiles. The single-mount handset trial ran the
@@ -52,7 +65,7 @@ preserves the earlier storage milestones.
 | native_data filesystem | In-kernel ext4 read-only mount with six root files matching (2 of 2). A read-write mount replayed the journal, left the filesystem clean and wrote marker sequence 1, read back; every write landed inside native_data. | [ML067](docs/reports/S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md), [ML069](docs/reports/S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md) |
 
 ML056–ML069 are 14 consecutive UFS link completions, and ML059–ML069 are 11
-consecutive completed storage stages. Every mainline run closed
+consecutive completed storage stages. All runs in that series closed
 `ANDROID_CLOSED_HEALTHY`, and ML062–ML069 needed no physical action, replug
 or host recovery step.
 
@@ -62,12 +75,12 @@ or host recovery step.
   its read-only installed PID 1 and authenticated USB and LAN SSH;
 - staying up: every run must end before the BOOTTIME ceiling, and the timer
   forces Download;
-- frequency, thermal, battery and charge control. The write gate also keeps
+- sustained frequency and thermal behavior, battery and charge control. The write gate also keeps
   UFS clock gating and runtime power management off;
 - watchdog and stall recovery (the Gunyah watchdog ABI is studied in
   [H0](docs/reports/S22PLUS_MAINLINE_GUNYAH_WATCHDOG_ABI_H0_2026-11-05.md)
   only), and a full Debian shutdown;
-- a rescue path independent of Android, and sustained service across Wi-Fi reconnects.
+- a rescue path independent of Android, and long-duration application service across Wi-Fi reconnects.
 
 ## Milestone status
 
@@ -151,99 +164,29 @@ then sent the bound command and authenticated the same-boot acknowledgment. A ne
 generation accepted the original A once, and fresh rooted Android health passed. The
 ten-minute terminal is PASS_INSTALLED_WIFI_TEN_MINUTES. Resident operation remains open.
 
-### Remaining checks for a resident server (December 4)
+### Remaining checks for a resident server (December 5)
 
-The next proposed handset result is a Debian service reading back its own state
-after a clean reboot on mainline. The earlier [P462](docs/reports/S22PLUS_DEBIAN_PACKAGE_P462_RUN_2026-10-27.md)
-proved installation and retention of an embedded package with dpkg on the vendor kernel.
-[P463](docs/reports/S22PLUS_DEBIAN_APT_P463_RUN_2026-10-27.md) stopped in host network setup
-before it obtained package evidence. Its parser fix passed host tests. Mainline
-[ML069](docs/reports/S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md) proved a bounded
-kernel-stage ext4 write. These results supply comparison cases for the following proposals.
-
-| Order | Handset question | Evidence to collect |
+| Order | User-visible result | Evidence and dependencies |
 | --- | --- | --- |
-| 1 | Can installed Debian retain a service-owned file and stop cleanly? | Verify a restorable copy of the affected native_data first. Write one fresh value in the designated service directory, sync the file and parent, stop the service and release the root from RAM. On the next boot read the same digest from the same root, record a new boot ID, check ext4 before any new write, and show no intervening image transfer. |
-| 2 | Does the package lifecycle survive reboot? | Choose one initially absent, version-pinned arm64 package. Install and run it on boot A. On B verify its dpkg state, version and function before removing it. On C verify the executable is absent, the package is no longer installed, dpkg audit is clean and a separate service data file is intact. A package with a declared conffile can also demonstrate remove and purge semantics. |
-| 3 | Can APT acquire packages over the server's intended network? | Start with retained package bytes or a signed local test repository for step 2. Separately check address, route, DNS, clock, TLS, signed repository metadata and package verification. Install and run the specified version from the authenticated repository. |
-| 4 | Does a useful service return on its own? | Boot without the development host's permit. Verify persistent SSH host identity, automatic startup of one configured Debian service, an application response carrying the retained state, and recovery after client disconnect, service restart and WLAN lease renewal. |
-| 5 | Can the phone run continuously on its intended power supply? | Increase observed uptime in stages. Record idle/load temperatures, battery and charge behavior, network outages and reconnects, service availability, log growth and remaining storage. Compare uptime against the planned interval and record any restart. |
-| 6 | Can an operator recover from a failed boot or update? | Qualify a separately versioned rescue independent of the normal root, watchdog behavior, boot-loop containment, and rollback to a known-good kernel, DTB, modules and root data. Model interrupted writes and updates on disposable copies first. Test rescue on the handset before selecting a resident boot default or retiring Android. |
+| 1. M4 | Installed Debian retains its service file through a clean reboot. | Reuse the verified handset backup. Qualify one file in the existing service user's home, sync file and parent, release ext4 cleanly, then read the value from the same partition on a new read-only boot with no intervening image transfer. Bind the expected post-write state to this run. |
+| 2. Writable Debian and APT | A package obtained from a signed repository runs as a service after reboot with its saved configuration. | A separate scope must admit legitimate package database, service and log writes within native_data. Exercise address, DNS, time, repository verification, install and service startup in the same transaction. Use the retained local package only to diagnose a fetch failure. Install and removal retention already passed on a disposable ARM64 root. |
+| 3. Independent startup and access | Unplug the development PC. After a normal boot the server starts its service and accepts LAN SSH with its persistent host key. | Verify an application response uses the retained data and returns after WLAN lease renewal. Keep the existing USB maintenance path. A prospective scope must cover removal of any host permit needed by the trial. |
+| 4. Continuous service | The same service stays reachable on its intended power supply for the operating interval. | Extend the observed interval from minutes to hours and overnight as measured margins permit. Observe real charge and battery behavior, idle and serving temperatures, availability, restart cause and disk growth together. Prepare power and rescue work alongside persistence. A longer boot requires its own qualified time budget and recovery. |
+| 5. Reliable recovery | Recover service and data after a failed boot or update. | Model interruption on the disposable copy. Qualify a known-good rescue independent of the writable root, bounded reset/boot-loop behavior and a usable data restore path. Demonstrate physical recovery before changing the resident boot default or relying on unattended service. |
 
-The [resident design](docs/operations/S22PLUS_RESIDENT_BOOT_DESIGN_V1.md#7-milestones-25)
-places the narrow service write in M4. The original Android boot image restores the
-boot path. Restoring Debian files requires a separate data copy. Package tests and
-rescue qualification can be prepared in parallel on a disposable VM root. These are
-planning items and carry no physical grant.
+The [local APT lifecycle](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md) already passed install and removal retention across two VM reboots. [P462](docs/reports/S22PLUS_DEBIAN_PACKAGE_P462_RUN_2026-10-27.md) is vendor-kernel dpkg evidence. [ML069](docs/reports/S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md) proves a range-confined mainline kernel write. Neither establishes general APT or service persistence on the installed mainline handset.
 
-The [offline APT trial](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md)
-passed on arm64 with one local tree package, two real QEMU reboots, retained
-installation and retained removal. The operator selected a separate
-[read-only native_data backup proposal](docs/plans/S22PLUS_NATIVE_DATA_READONLY_BACKUP_PROPOSAL_2026-12-04.md)
-before M4. The block-copy model passed. The later file-export successor produced
-a verified handset copy. The M4 candidate and physical approval are pending.
+### Backup selection and closure
 
-The operator then selected a [dedicated read-only RAM backup boot design](docs/plans/S22PLUS_NATIVE_DATA_BACKUP_RAM_BOOT_DESIGN_2026-12-04.md).
-The ARM64 model streamed the 507,062 allocated blocks twice and booted the restored
-copy. The FYG8 stock block-device claim alone does not exclude ordinary writers.
-The [calibrated FYG8 backup candidate](docs/reports/S22PLUS_CALIBRATED_USB_BACKUP_H0_2026-12-05.md)
-qualifies one read-only BOOT image and a separate attended owner. Full-size
-model restore and calibrated USB NCM model transfer and interruption passed.
-The approved handset run closed `ANDROID_CLOSED_HEALTHY / NO_PROOF`.
-All 116 USB samples found the target path absent in the 120-second admission
-window. No calibration, capture permit or backup followed. A later Download
-generation admitted the sole original Android BOOT transfer, and all seven
-current rooted health captures passed on a changed Android boot. The candidate
-is consumed. The service-persistence experiment still awaits a verified handset
-backup. [Physical run](docs/reports/S22PLUS_CALIBRATED_USB_BACKUP_H0_2026-12-05.md#first-attended-handset-run)
+Across the four mountless-reader trials and two installed-root file-export trials, five ended without a backup and one captured it. Their six physical timelines total about 30 min 8 s, excluding development, review and VM time. The [block backup series](docs/reports/S22PLUS_CALIBRATED_USB_BACKUP_H0_2026-12-05.md) qualified a VM restore but did not return handset data. The [installed-root USB SSH file export](docs/reports/S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md#verified-handset-copy) returned a signed 206,018,560-byte archive. All 9,081 entries matched on a newly created ext4, its re-export matched byte for byte and the restored installed Debian booted as PID 1 in QEMU. After the operator confirmed Download, the original owner restored Android BOOT and verified fresh rooted health. That grant is consumed.
 
-The [wired SSH comparison and routed backup successor](docs/reports/S22PLUS_BACKUP_USB_ROUTE_COMPARISON_2026-12-05.md)
-reuse the successful NCM setup and gated MAX77705 route selection. The new
-candidate sends signed switch observations before calibration. Its positive
-USB-NCM model, interrupted capture, two-pass restore and independent review
-passed. The routed handset run subsequently proved NCM enumeration and the
-signed OPEN-to-USB switch transition. RAM calibration timed out before a UFS
-permit; no handset backup exists. The original Android BOOT and fresh health
-were verified. Both candidate grants are consumed. See the [physical result](docs/reports/S22PLUS_BACKUP_USB_ROUTE_COMPARISON_2026-12-05.md#attended-routed-result).
-
-The [RAM sample progress successor](docs/reports/S22PLUS_BACKUP_RAM_SAMPLE_PROGRESS_2026-12-05.md)
-qualifies host-side per-sample byte counts, local ACK send timings and rate
-frame progress. QEMU distinguished partial first and second samples from a
-partial rate response. The previous timeout has no retrospective byte count.
-The [physical run](docs/reports/S22PLUS_BACKUP_RAM_SAMPLE_PROGRESS_2026-12-05.md#attended-handset-result)
-completed both samples and ACKs and returned 24,472,887 B/s. The host stopped
-125.094 s after the permit intent with no allocated staging blocks or signed
-backup completion. Original Android returned healthy. This AP and grant are
-consumed. The handset's media-admission stage and a restorable copy remain open.
-
-The [attended UFS preparation run](docs/reports/S22PLUS_BACKUP_UFS_PREPARATION_2026-12-05.md#attended-handset-result)
-confirmed GO receipt at boot +8.001 s and UFS worker success at +60.164 s.
-The userspace partition receipt still returned ENODEV at +300.042 s, before
-the 315 s host window expired. No backup was captured. The original owner
-restored Android BOOT once and verified fresh rooted health. The precise
-receipt condition remains unobserved. The operator selected a file-level
-backup from read-only installed Debian using the proven installed UFS stack.
-
-The [USB SSH file backup](docs/reports/S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md)
-transferred the model's files to the host, restored them to a fresh ext4 and
-booted installed Debian PID 1 from that disk. The 9,081 restored members and
-the independent re-export matched. The attended handset run verified the
-signed USB route but ended before a read permit or SSH archive. The returned
-Download USB node already existed about 98 seconds before the host recorded
-its timeout. The original owner restored Android BOOT once and verified
-fresh rooted health. That first file-export candidate is consumed.
+Use this read-only, writer-excluded installed filesystem and its wired SSH archive as the recovery baseline for M4. Retain this known-good copy. Refresh the backup when material package or data changes need protection. Wi-Fi SSH is a possible alternative carrier if USB becomes unavailable, with WLAN credentials, DHCP and a separately qualified export path as dependencies. A small configuration-only archive cannot recreate this installed root. Reconsider a raw image if a future requirement needs filesystem-level state the file restore cannot reproduce. Restoration to handset media remains a separate effect.
 
 ### Next attended unit
 
-The [attended file export and PC restore](docs/reports/S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md#verified-handset-copy)
-completed under revision 108. All 9,081 entries matched on the newly created
-ext4, and installed Debian booted as PID 1 on that read-only disk. The original
-owner restored Android BOOT once after the observed Download screen and
-verified fresh rooted health. The task is consumed. The next unit is M4,
-one service-owned file written on boot A and consumed on read-only boot B.
-Use a disposable copy for host qualification. Package persistence,
-host-independent startup, sustained power/thermal/network operation and
-independent rescue remain on the resident roadmap.
+A new ARM64 QEMU test used a disposable copy of the ext4 restored from the real archive. A fixed helper running as UID 1000 inside installed Debian created one private file in its existing home on boot A and synced the file and parent. After a real guest reboot, boot B found the expected contents, owner and mode on the same read-only filesystem and recorded zero completed disk writes. The directory gained exactly one name. The source copy stayed intact and the working disk passed a read-only filesystem check. The VM bootstrap was RAM PID 1. Installed SysVinit starting the service on the handset is still the M4 test. Private evidence: `workspace/private/outputs/s22plus-m4-file-on-restored-copy-h0-20261205/result.json`.
+
+In that sample, 22 bytes in the first 4 KiB changed after the legitimate write. The previous first-block hash and directory listing therefore cannot describe boot B. Adapt the existing root admission and service fixture to authenticate the expected transition after clean unmount. Preserve partition identity and geometry, immutable boot inputs, exact parent/file change, clean ext4 and the original no-replay return. Reject a missing receipt, an unexpected file or dirty state before enabling further effects. A per-byte exception inferred from one VM sample is insufficient. Qualify the integrated installed-init pair and obtain independent review and the matching attended grant before the physical write. This roadmap grants no device action.
 
 ## Operator roadmap
 
@@ -270,10 +213,7 @@ The operator confirmed 5a followed by 5b on December 1. [The first 5a ARM64 VM a
   change and a recovery redesign, because recovery would then depend on
   physical Download.
 
-Candidate later steps, not yet selected: thermal, battery and charge policy;
-restoring UFS power management; a resident rescue path and versioned updates;
-Android retirement. CPU, idle, panic and watchdog work belongs to the kernel
-track below.
+The December 5 route above selects power, charge and resident rescue for server qualification. UFS power tuning is conditional on measured need. Android retirement follows demonstrated independent recovery.
 
 ### Kernel track (operator, 2026-12-02)
 
@@ -282,20 +222,17 @@ in [g0q.fragment](workspace/public/src/mainline/s22plus_canary_h0/g0q.fragment)
 is `maxcpus=1 clk_ignore_unused pd_ignore_unused panic=0 ignore_loglevel
 log_buf_len=4M cpuidle.off=1`. `maxcpus=1` was a first-build simplification
 (2026-10-27). `cpuidle.off=1` was an ML020 hypothesis for the USB failure
-that ML020 refuted, and it was never removed. Treat the kernel configuration as
-its own track, in this order. Each change is one variable with its reason and
-a verifying run, and the configuration is pinned in the repository.
+that ML020 refuted, and it was never removed. The items below record the earlier kernel work order. For bounded M4 retain the qualified SMP configuration. Select a tuning change only for an observed service, power or recovery need, and verify the affected behavior.
 
 1. **Normalize: remove the bring-up settings.** The uncapped handset boot passed with CPU 0–7
    online in both authenticated samples, three cpufreq domains and 17 TSENS
-   readings. The next setting is `cpuidle.off=1`. PSCI suspend and cluster
-   power-down under Gunyah are unproven, so this needs the watchdog from step
-   2. Then remove `clk_ignore_unused` and `pd_ignore_unused` one consumer at a
+   readings. If idle-power measurements justify revisiting `cpuidle.off=1`, PSCI suspend and cluster
+   power-down under Gunyah need qualified watchdog recovery first. Evaluate `clk_ignore_unused` and `pd_ignore_unused` one consumer at a
    time, because a missing DT dependency fails when its clock or domain is
    turned off.
 2. **Operability and safety:** a rebooting `panic=` value with a qualified
    watchdog; kernel, DTB and modules versioned together with modules installed
-   on the root; module signing. Steps 1 and 2 are prerequisites for 5c.
+   on the root; module signing. Before extending uptime, satisfy the applicable recovery, versioning, signing and thermal conditions for the selected candidate. Prioritize idle and clock changes by measured need.
 3. **Optimize, after measuring the real workload:** preemption model, cpufreq
    governor, I/O scheduler, `HZ`, `NR_CPUS=512` → 8, a release
    `LOCALVERSION` in place of `-g0q-ram-h0`.
@@ -368,8 +305,7 @@ partition identity. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHA
   the route write, the first USB response depended on a physical replug
   ([ML048](docs/reports/S22PLUS_MAINLINE_ML048_NO_REPLUG_RUN_2026-11-11.md)).
 - **Hands-off return.** Route-timer run 6 needed one host-side recovery step
-  for a usbfs census race at the Download transition. Later runs did not hit
-  it, but the race is not designed out.
+  for a usbfs census race at the Download transition. During the December 5 file export the return observer also stopped at USB re-enumeration. The operator confirmed Download and the original owner completed recovery. Resolve this dependency before relying on that path without attendance.
 - **UFS link.** CFG1 `QUNIPRO_SEL` bit 0 still reads clear although the link
   completes ([upstream-tolerance audit](docs/reports/S22PLUS_MAINLINE_UFS_UPSTREAM_TOLERANCE_AUDIT_H0_2026-11-19.md)).
 - **Mount residual.** ext4 resolves the device by name inside the kernel;
@@ -427,7 +363,7 @@ camera, telephony, sensors and system suspend are optional later work.
    way to test userspace without local filesystem writes.
 4. **Useful persistent runtime:** prove host PID1, one userspace owner,
    authenticated SSH/networking, ordinary package installation/configuration,
-   service lifecycle and the selected container workload. Show synchronized
+   and the lifecycle of one useful Debian-managed service. Show synchronized
    data/configuration retention across clean reboot in the same integrated
    system. Do not combine unrelated historical runs into a mainline PASS.
 5. **Resident recovery and updates:** boot without the development host;
