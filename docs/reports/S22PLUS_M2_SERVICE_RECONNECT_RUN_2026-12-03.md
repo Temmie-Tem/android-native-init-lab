@@ -93,3 +93,33 @@ The goal reader preserves the first M2 `NO_PROOF` and selects the same
 milestone for this successor. Terminal backend v101 is connected. The new
 task SHA-256 is
 `36805a237548b9d5937d94691986be825c9585fc963ef7ea131e1e1e2ebb6031`.
+
+### Attended result on December 4
+
+Android accepted the Download request. During the transition the runner
+could not read the target port's USB bus number. Both the candidate
+arrival census and the automatic recovery census had observed one live
+Download endpoint on a different port. The host subsequently showed two
+Download devices, one on the expected S22+ port. The journal and raw
+transfer directory contained no candidate transfer intent, launch or Odin
+transfer capture. The Debian candidate and the three SSH checks did not run.
+
+After the operator disconnected the other device, only the expected S22+
+remained. The stopped original owner verified its endpoint, transferred the
+original Android boot image once and verified all seven health captures on
+a new Android boot ID. The connector recorded `CLOSED_BY_ORIGINAL_OWNER`.
+The scientific result is `NO_PROOF` and the one-operation grant is consumed.
+The goal reader's successor check requires a completed candidate transfer.
+
+| Seconds after grant | Journal event |
+| ---: | --- |
+| 13.25 | Android departure confirmed |
+| 15.72 | Candidate endpoint identification stopped |
+| 16.27 | Automatic recovery observation stopped |
+| 188.59 | Original Android transfer complete |
+| 242.85 | Fresh rooted Android health verified |
+
+The task closure SHA-256 is
+`1dcee1d4b6071c5e107a7bd130d1f88744e314eaaf67630952211617dee347b3`.
+The raw index, canonical timeline and terminal are under
+`workspace/private/outputs/s22plus-m2-reconnect-h0-20261204-1/task-1/`.

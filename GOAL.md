@@ -114,9 +114,12 @@ The host recovered original Android and verified seven final health captures.
 The M2 stop leaves the five preceding milestones intact.
 [Handset result and recovery](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_RUN_2026-12-03.md)
 On December 4 the corrected station supervisor and host decoder passed
-the three-slot VM exchange and the extra-association stop. The corrected
-boot AP is enrolled for a single attended comparison from the recovered
-first trial. The goal reader again selects M2 after the five proved topics.
+the three-slot VM exchange and the extra-association stop. The attended
+successor stopped during Download endpoint identification, before any
+candidate transfer. After the operator disconnected the other Download
+device, the original owner transferred Android A once and verified fresh
+rooted health. The grant is consumed. All three corrected-handset SSH
+observations remain open.
 In QEMU the installed service supervisor completed both the
 same-address and changed-address DHCP comparisons, with all three SSH slots
 verified in each boot. All 15 defined cases have a passing VM comparison
