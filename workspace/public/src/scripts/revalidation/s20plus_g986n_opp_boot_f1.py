@@ -101,7 +101,7 @@ def preflight(run, name, expected_serial=None):
     stage.recovery_matches(health)
     stage.acquire(run, "baseline", health, serial)
     evidence = stage.derive(run, "baseline", health)
-    owner.engine.durable_json(run, stage.paths("baseline")[2], evidence)
+    owner.engine.durable_json(run / stage.paths("baseline")[2], evidence)
     require(evidence["state"] == "no_record", "current baseline did not prove checkpoint absence")
     return health, serial
 
