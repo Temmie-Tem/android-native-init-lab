@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 
+from s22plus_boot_only_f1_transport import ODIN_TIMEOUT_SECONDS
 from s22plus_native_records_v3 import clock, host_boot, publish, require
 import s22plus_mainline_access_v1 as access
 from . import m4_control
@@ -25,6 +26,8 @@ def check_budget(deadline, kind, now, boot_seen=None):
     cutoff = deadline - ANDROID_RESERVE - DOWNLOAD_OBSERVATION
     if kind in ('departure', 'reboot'):
         latest = now + USB_WINDOW + GUEST_FALLBACK
+        if kind == 'departure':
+            latest += int(ODIN_TIMEOUT_SECONDS * SECOND)
     elif kind in ('protected-media', 'one-write', 'read-only-mount', 'readback'):
         require(boot_seen is not None and boot_seen <= now, 'missing M4 boot observation')
         latest = max(now, boot_seen + GUEST_FALLBACK)

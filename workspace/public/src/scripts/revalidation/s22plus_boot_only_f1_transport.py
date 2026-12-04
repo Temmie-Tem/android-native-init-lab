@@ -230,6 +230,9 @@ def build_odin_boot_only_command(
     return [str(odin_path), "--reboot", "-a", str(ap_path), "-d", device]
 
 
+ODIN_TIMEOUT_SECONDS = 240.0
+
+
 def execute_odin_boot_only(
     odin_path: Path,
     ap_path: Path,
@@ -241,7 +244,7 @@ def execute_odin_boot_only(
     ap_sha256: str,
     label: str,
     require_deterministic_metadata: bool = True,
-    timeout: float = 240.0,
+    timeout: float = ODIN_TIMEOUT_SECONDS,
     maximum_output: int = 8 * 1024 * 1024,
     capture_dir: Path,
     capture_name: str,

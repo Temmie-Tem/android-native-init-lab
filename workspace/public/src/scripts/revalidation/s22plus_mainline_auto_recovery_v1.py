@@ -212,7 +212,7 @@ def attempt(session):
     if android:
         # _recover_android rederives the intended A. It cannot dispatch again.
         return session._recover_android(attended=True)
-    if profile.timed_return(request.get('N', {})) and not any(
+    if profile.timed_return(request.get('N', {})) and not profile.m4_image(request.get('N', {})) and not any(
             row['event']=='effect-intent' and row['data']['action']=='transfer' and row['data']['role']=='N'
             for row in session.rows()):
         return None
