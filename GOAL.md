@@ -176,6 +176,13 @@ boot path. Restoring Debian files requires a separate data copy. Package tests a
 rescue qualification can be prepared in parallel on a disposable VM root. These are
 planning items and carry no physical grant.
 
+The [offline APT trial](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md)
+passed on arm64 with one local tree package, two real QEMU reboots, retained
+installation and retained removal. The operator selected a separate
+[read-only native_data backup proposal](docs/plans/S22PLUS_NATIVE_DATA_READONLY_BACKUP_PROPOSAL_2026-12-04.md)
+before M4. The model backup and restored boot passed. The handset data copy,
+M4 candidate and physical approval are pending.
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:
