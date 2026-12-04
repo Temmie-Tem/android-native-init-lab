@@ -206,6 +206,12 @@ signed OPEN-to-USB switch transition. RAM calibration timed out before a UFS
 permit; no handset backup exists. The original Android BOOT and fresh health
 were verified. Both candidate grants are consumed. See the [physical result](docs/reports/S22PLUS_BACKUP_USB_ROUTE_COMPARISON_2026-12-05.md#attended-routed-result).
 
+The [RAM sample progress successor](docs/reports/S22PLUS_BACKUP_RAM_SAMPLE_PROGRESS_2026-12-05.md)
+qualifies host-side per-sample byte counts, local ACK send timings and rate
+frame progress. QEMU distinguished partial first and second samples from a
+partial rate response. The previous timeout has no retrospective byte count.
+Handset calibration and backup await the new one-operation grant.
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:

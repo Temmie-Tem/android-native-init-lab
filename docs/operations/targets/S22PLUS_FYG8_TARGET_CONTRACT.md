@@ -3626,3 +3626,7 @@ single-task approval and current readiness precede Android departure and candida
 The passive run is consumed and closed healthy. Only the independently
 reviewed routed successor in that policy may start a new task, with its own
 attended approval and the passive closure as its exact predecessor.
+
+The routed operation is consumed and closed healthy. The RAM sample progress
+successor in the same policy is the only eligible new backup task. It uses
+that routed closure and a fresh separate attended approval.

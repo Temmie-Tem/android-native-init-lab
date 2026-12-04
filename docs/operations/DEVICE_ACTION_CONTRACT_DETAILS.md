@@ -3195,3 +3195,8 @@ selection may precede USB peer authentication, solely within the named
 candidate, deadline and limits. This selects the USB data switch on the FYG8
 board. The passive grant is consumed. UFS write denial, one original owner,
 calibration, original Android return and a fresh attended grant remain required.
+
+The single [RAM sample progress successor](S22PLUS_MAINLINE_RAM_BACKUP_V1.md#ram-sample-progress-successor)
+inherits those same routed-backup limits with its own AP, keys, healthy
+predecessor and separate attended one-operation grant. It permits bounded
+host-side sample and ACK metadata; previous APs and grants remain consumed.

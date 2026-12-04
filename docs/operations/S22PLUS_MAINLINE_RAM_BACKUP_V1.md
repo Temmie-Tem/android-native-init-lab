@@ -90,3 +90,20 @@ UFS permit, including a payload with an expired start strobe. A verified
 report can survive an insufficient-rate result. Only the existing
 RAM bandwidth test and authenticated permit can admit UFS; the switch report
 does not authorize a read, prove enumeration by itself or publish a backup.
+
+## RAM sample progress successor
+
+The routed successor closed healthy after USB route confirmation and a
+pre-permit timeout. That operation and its passive predecessor are consumed.
+Only the fresh AP `51b02e431de3be9ee12f550b481912014c0a0333609131bed85739ccd9df422c` follows the exact routed closure
+`2f226879be393bf806f6a9e188d2acdc137f743a92910880ffdbfb3fc20d4e24`. All switch, USB/TLS, RAM
+sample, media, cutoff, return, attendance and original-owner limits above
+apply. Fresh scoped credentials bind this AP. The comparison changes host
+evidence only. Each of two 16 MiB samples has private records with its ordinal,
+application bytes received and host CLOCK_BOOTTIME nanoseconds. Record the
+first read, bounded 4 MiB checkpoints, ACK intent, send start and return, and
+a failure with exact application bytes when the receiver can record it. Track
+receipt of the final 16-byte rate frame separately. No sample content is
+logged. Interrupted ACK delivery is uncertain. A host progress record never
+authorizes media, extends a deadline, retries an ACK or establishes guest
+receipt. Original-A recovery remains independent of progress records.

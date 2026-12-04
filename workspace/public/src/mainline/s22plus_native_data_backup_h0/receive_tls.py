@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import struct
+import time
 import uuid
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
@@ -68,17 +69,67 @@ def admit_route(record):
     return out
 
 
-def measure(stream, conn, nonce):
-    for index in range(2):
-        digest=hashlib.sha256(nonce+bytes([index]))
-        for _ in range(256):
-            digest.update(frame.exact(stream,65536))
-        conn.sendall(b'S22BKCAL'+digest.digest())
-    if frame.exact(stream,8)!=b'S22BKRAT':
-        raise ValueError('calibration receipt differs')
-    return frame.exact(stream,8)
+SAMPLE_BYTES = 16 << 20
+CHECKPOINT_BYTES = 4 << 20
 
-def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, nonce=None, before_permit=None, before_ack=None, on_route=None):
+
+def measure(stream, conn, nonce, on_progress=None):
+    """Report bytes returned by TLS and local ACK timings on the host boot clock."""
+    clock = lambda: time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+    def record(event, **fields):
+        if on_progress is not None:
+            on_progress(dict(event=event, at_ns=clock(), sample=sample,
+                             received_bytes=received, **fields))
+
+    for sample in (1, 2):
+        received = 0
+        next_checkpoint = CHECKPOINT_BYTES
+        digest = hashlib.sha256(nonce + bytes([sample - 1]))
+        record('sample_start')
+        while received < SAMPLE_BYTES:
+            try:
+                # read1 exposes a partial TLS record before the next read can time out.
+                chunk = stream.read1(min(65536, SAMPLE_BYTES - received))
+                if not chunk:
+                    raise EOFError('EOF in calibration sample')
+            except (OSError, EOFError) as error:
+                record('sample_error', error=type(error).__name__)
+                raise
+            first = received == 0
+            received += len(chunk)
+            digest.update(chunk)
+            if first or received >= next_checkpoint:
+                record('sample_progress')
+                if received >= next_checkpoint:
+                    next_checkpoint += CHECKPOINT_BYTES
+        record('ack_intent')
+        ack = b'S22BKCAL' + digest.digest()
+        started = clock()
+        try:
+            conn.sendall(ack)
+        except OSError as error:
+            record('ack_error', ack_started_ns=started, error=type(error).__name__)
+            raise
+        record('ack_sent', ack_started_ns=started)
+
+    receipt = bytearray()
+    record('rate_wait')
+    try:
+        while len(receipt) < 16:
+            part = stream.read1(16-len(receipt))
+            if not part:
+                raise EOFError('EOF in calibration rate receipt')
+            receipt.extend(part)
+            if len(receipt)>=8 and receipt[:8]!=b'S22BKRAT':
+                raise ValueError('calibration receipt differs')
+    except (OSError, EOFError, ValueError) as error:
+        record('rate_error', rate_received_bytes=len(receipt), error=type(error).__name__)
+        raise
+    record('rate_received', rate_received_bytes=len(receipt))
+    return bytes(receipt[8:])
+
+
+def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, nonce=None, before_permit=None, before_ack=None, on_route=None, on_calibration=None):
     if conn.version() != 'TLSv1.3' or hashlib.sha256(conn.getpeercert(binary_form=True)).digest() != server_sha256:
         raise ValueError('server certificate differs')
     if not model and model_oracle is not None:
@@ -97,7 +148,7 @@ def receive(conn, staging, server_sha256, *, model=False, model_oracle=None, non
             route=receive_route(stream,cert,nonce,boot)
             on_route(route)
             admit_route(route)
-        measured=measure(stream,conn,nonce)
+        measured=measure(stream,conn,nonce,on_calibration)
         if before_permit:before_permit(boot.decode(),int.from_bytes(measured,'big'))
         conn.sendall(b'S22BKGO1'+nonce)
         transcript = hashlib.sha256(server_sha256 + nonce + boot + measured)

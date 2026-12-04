@@ -101,7 +101,7 @@ def checked_file(root, receipt, *, maximum=4 * 1024 * 1024):
 # Include goal and evidence modules loaded by the backend. Each UFS child
 # also checks its own candidate and capability closure before launch.
 BACKEND_RUNTIME_IMPORTS = (
-    'device-action/bindings/s22plus_mainline_ram_backup_route_v2_review.json',
+    'device-action/bindings/s22plus_mainline_ram_backup_calibration_v3_review.json',
     'device-action/bindings/s22plus_mainline_wifi_ten_minute_return_v1_review.json',
     'mainline/s22plus_wifi_ten_minute_h0/collector.py',
     'scripts/revalidation/s22plus_mainline_wifi_ten_v1.py',

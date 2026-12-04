@@ -38,10 +38,9 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
         previous_task['A']==task['A'],'mainline predecessor target/Android closure differs')
     import s22plus_mainline_series_v1 as series
     if mainline.profile.backup_image(task['N']):
-        from s22plus_mainline_backup_v1 import OWNER, PREVIOUS, PASSIVE_AP, PASSIVE_OWNER, WIFI_CLOSED
-        if task['N']['ap']['sha256']==PASSIVE_AP:
-            OWNER,PREVIOUS=PASSIVE_OWNER,WIFI_CLOSED
-        require(base==root/OWNER and previous_pin['sha256']==PREVIOUS and previous_task['lane']==task['lane'],
+        from s22plus_mainline_backup_v1 import release
+        owner,previous_sha,_,_=release(task['N']['ap']['sha256'])
+        require(base==root/owner and previous_pin['sha256']==previous_sha and previous_task['lane']==task['lane'],
                 'wrong backup owner or predecessor')
     if mainline.profile.ro_pid1(task['N']):
         require(base==mainline.profile.RO_PID1_OWNER and previous_pin['path']==str(mainline.profile.RO_PID1_PREDECESSOR)
