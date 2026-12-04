@@ -75,7 +75,7 @@ def late_window(adapter,request):
     base=access.window_for(adapter,request)
     grant=read(verify(request['grant']))
     return dict(initial=pin(adapter.folder(profile.SELECTION)/'window.json'),host_boot=base['host_boot'],
-                opened_ns=base['opened_ns'],deadline_ns=min(grant['deadline_ns'],base['opened_ns']+LATE_NS))
+                opened_ns=base['opened_ns'],deadline_ns=min(grant['deadline_ns'],base['opened_ns']+(795_000_000_000 if profile.wifi_ten(request['N']) else LATE_NS)))
 
 
 def capture_frame(client,folder,name,size,deadline):
@@ -119,7 +119,10 @@ def arm_receipt(adapter,request,base,*,late=False,nonce=None):
     window=late_window(adapter,request) if late else read(verify(base['window']))
     start=read(folder/'witness-intent.json')['requested_ns'] if late else read(verify(base['base']))['finished_ns']
     require(start<=done['finished_ns']<window['deadline_ns'],'recovery arm original window')
-    facts=wire.recovery_arm(bytes_for(folder,label,wire.HEADER.size+32),key,identity,n0,
+    decode_arm=wire.recovery_arm
+    if profile.wifi_ten(request['N']):
+        from mainline.s22plus_wifi_ten_minute_h0.collector import recovery_arm as decode_arm
+    facts=decode_arm(bytes_for(folder,label,wire.HEADER.size+32),key,identity,n0,
                             nonce if late else n0,boot,late=late)
     return dict(facts,complete=pin(folder/(label+'-complete.json')))
 
@@ -304,12 +307,15 @@ def rederive_link(adapter,request,*,include_lan_outcome=True):
             facts = intake.derive(data, after, witness, key, identity, binding)
             ctx = m2_context(adapter, request, intent, manifest)
             facts.pop('control_nonce', None)
-            service = 'm3' if profile.m3_v1(request['N']) else 'm2'
+            service = 'wifi_ten' if profile.wifi_ten(request['N']) else 'm3' if profile.m3_v1(request['N']) else 'm2'
             facts.update(status=service.upper()+'_HANDOFF_ONLY', normal_return=False, recovery_return=False)
             if include_lan_outcome:
                 require(access.endpoint(raw.load_handle(folder/f'usb-before-{service}-finish.capture.json'),manifest)
                         == read(verify(base['endpoint'])), 'M2 finish endpoint changed')
-                if service == 'm3':
+                if service == 'wifi_ten':
+                    from mainline.s22plus_wifi_ten_minute_h0 import collector
+                    evidence, nonce = collector.exchange(None,folder,*ctx)
+                elif service == 'm3':
                     from mainline.s22plus_m3_short_h0 import m3_host
                     evidence, nonce = m3_host.exchange(None,folder,*ctx)
                 else:
@@ -362,7 +368,8 @@ def return_limit(request, folder, link, deadline):
     if not profile.service_exchange(request['N']):
         return deadline
     dispatch = read(folder/'witness-intent.json')['requested_ns']
-    return min(deadline, dispatch + (465_000-link['witness']['uptime_ms'])*1_000_000)
+    limit_ms = 795_000 if profile.wifi_ten(request['N']) else 465_000
+    return min(deadline, dispatch + (limit_ms-link['witness']['uptime_ms'])*1_000_000)
 
 
 def return_intent(adapter,request):
@@ -489,7 +496,11 @@ def observe(adapter,request,guard,before_permit):
             from mainline.s22plus_service_reconnect_h0 import m2_host
             rederive_link(adapter,request,include_lan_outcome=False)
             ctx = m2_context(adapter,request,permit_intent(adapter,request),manifest)
-            if profile.m3_v1(request['N']):
+            if profile.wifi_ten(request['N']):
+                from mainline.s22plus_wifi_ten_minute_h0 import collector
+                collector.exchange(client,folder,*ctx,guard,
+                        before_finish=lambda: checked_endpoint('before-wifi_ten-finish',late['deadline_ns']))
+            elif profile.m3_v1(request['N']):
                 from mainline.s22plus_m3_short_h0 import m3_host
                 m3_host.exchange(client,folder,*ctx,guard,
                         before_finish=lambda: checked_endpoint('before-m3-finish',late['deadline_ns']))

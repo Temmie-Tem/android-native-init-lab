@@ -175,7 +175,11 @@ M3_TOPIC = 'installed-short-load-v1'
 M3_SCHEMA = 's22plus-mainline-installed-short-load-v1'
 M3_POLICY = 'docs/operations/S22PLUS_MAINLINE_M3_SHORT_BASELINE_V1.md'
 M3_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_m3_short_v1_review.json'
-GOAL_TOPICS = ('installed-pid1', *NETWORK_TOPICS, BASE_V1_TOPIC, SMP_TOPIC, M2_TOPIC, M3_TOPIC)
+LONG_TOPIC = 'installed-wifi-ten-minute-v1'
+LONG_SCHEMA = 's22plus-mainline-installed-wifi-ten-minute-v1'
+LONG_POLICY = 'docs/operations/S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md'
+LONG_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_wifi_ten_minute_v1_r2_review.json'
+GOAL_TOPICS = ('installed-pid1', *NETWORK_TOPICS, BASE_V1_TOPIC, SMP_TOPIC, M2_TOPIC, M3_TOPIC, LONG_TOPIC)
 
 
 def integrated_network(image):
@@ -198,8 +202,12 @@ def m3_v1(image):
     return image.get('schema') == M3_SCHEMA
 
 
+def wifi_ten(image):
+    return image.get('schema') == LONG_SCHEMA
+
+
 def service_exchange(image):
-    return m2_v1(image) or m3_v1(image)
+    return m2_v1(image) or m3_v1(image) or wifi_ten(image)
 
 
 def smp_witness(image):
@@ -216,6 +224,8 @@ def goal_topic(image):
         return 'installed-wifi'
     if base_v1(image):
         return BASE_V1_TOPIC
+    if wifi_ten(image):
+        return LONG_TOPIC
     if m3_v1(image):
         return M3_TOPIC
     if m2_v1(image):
@@ -223,7 +233,7 @@ def goal_topic(image):
     if smp_v1(image):
         return SMP_TOPIC
     for topic in GOAL_TOPICS:
-        if topic not in (BASE_V1_TOPIC, SMP_TOPIC, M2_TOPIC, M3_TOPIC) and image.get('schema') == f's22plus-mainline-goal-{topic}-v1':
+        if topic not in (BASE_V1_TOPIC, SMP_TOPIC, M2_TOPIC, M3_TOPIC, LONG_TOPIC) and image.get('schema') == f's22plus-mainline-goal-{topic}-v1':
             return topic
     return None
 
@@ -233,6 +243,8 @@ def goal_review(topic):
         raise ValueError('unknown mainline goal topic')
     if topic == BASE_V1_TOPIC:
         return BASE_V1_REVIEW
+    if topic == LONG_TOPIC:
+        return LONG_REVIEW
     if topic == M3_TOPIC:
         return M3_REVIEW
     if topic == M2_TOPIC:

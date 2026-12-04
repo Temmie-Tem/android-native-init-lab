@@ -57,3 +57,55 @@ closure cannot claim the historical M3 result. Raw VM records, comparison script
 and QMP events are private under `workspace/private/outputs/s22plus-long-wifi-h0-20261204-1/`.
 
 [Common ten-minute service scope](../operations/DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-ten-minute-installed-wi-fi-service-observation) · [M3 handset evidence](S22PLUS_M3_SHORT_BASELINE_H0_2026-12-04.md#december-4-handset-result)
+
+## Restricted installed service and physical candidate
+
+The retained SMP, M2 and M3 handset archives contained the same eight kernel modules, including
+the UFS module. None had an appended kernel-module signature. Common revision 98 adopted their
+original bytes and RAM load order for this trial. The installed service uses the M2 process
+and mount namespaces, read-only procfs and the existing capability masks.
+
+In the integrated two-interface VM, the confined BusyBox client obtained its first address but
+exited at the first renewal when its UDP port 68 bind returned EACCES. With a 30-minute lease,
+the control boot completed eleven modeled WLAN sessions and three USB sessions over 600.014 seconds.
+The candidate's single-purpose client uses the existing station capability for ordinary DHCP
+renewal to the original on-link server. The per-boot lease timer comes from the accepted lease.
+The station validates the prepared prefix before applying the address, and each SSH slot must
+finish before lease expiry. The independently built ARM64 client binaries matched byte for byte.
+
+The shorter-lease comparison captured ten unicast renewal requests and ten matching ACKs from
+the same DHCP server. Missing renewals, an unexpected subnet or prefix and expiry just after
+the station checkpoint stopped the experiment. The near-expiry comparison opened zero SSH slots.
+An absent sensor, a stalled sensor, thermal rise and a brief virtual link loss also produced
+signed partial results in their respective comparisons.
+
+The boot AP passed 20 actual ARM64 loader cases, QEMU exception-level entry checks, duplicate
+packaging and offline Odin validation. Its ramdisk has 91 members. The kernel, DTB and all eight
+module digests matched the reviewed inputs. The exact
+[ten-minute target policy](../operations/S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md)
+binds this candidate and the original return. The machine-prepared parent contains one operation.
+
+With the final lease-expiry checks, the integrated ARM64 model completed all eleven station-side and
+three USB SSH challenges. The final WLAN slot opened 600.022 seconds after the first WLAN slot closed.
+The signed report contains 611 modeled sensor sets, ten same-address renewals and zero admitted
+storage writes. The separate Ethernet capture contains ten unicast renewal requests and ten
+matching acknowledgments. The original guest returned early at 684.778 seconds BOOTTIME.
+The VM uses a wired station model and synthetic sensor readings. Handset radio continuity and
+temperature remain open.
+
+A final fault comparison disconnected the original control stream after the first authenticated
+station-side session. QEMU observed exactly one fallback reset at guest BOOTTIME 825.101 seconds.
+The host fixture recorded its modeled return 825.632 seconds after its original modeled launch,
+rejected the original Download generation, admitted a new modeled generation and rejected an
+arrival at the 930-second deadline. It performed zero handset transfers.
+
+The first preapproval preparation stopped on an absent colon in the child policy status before
+connected reads. The corrected r2 review and v105 backend use a fresh preparation.
+The final common revision 100 adds an S20+ clause. Its S22+ ten-minute delegation is byte-identical
+to the earlier reviewed clause. Physical results require a fresh attended operation and verified
+original Android return. Raw model evidence stays under the private ten-minute analysis worktree
+and the qualified-h0-20261204-2 delivery directory.
+
+The reviewed foreground readiness check completed on the S22+ and its raw health projection
+verified the rooted original Android boot. The readiness record reports zero device controls and
+zero partition transfers. The parent had no opened grant at preparation close.

@@ -244,7 +244,7 @@ def observer_flags():
     return ['-DG0Q_INSTALLED_NETWORK', '-DG0Q_BASE_V1', '-I', str(NET), '-I', str(HERE), '-I', str(HANDOFF)]
 
 
-def prepare_handset(out, *, lan_peer, m3=False):
+def prepare_handset(out, *, lan_peer, m3=False, wifi_ten=False):
     """Non-activated handset M2 initramfs (phase 1 stops before boot-image/AP packaging)."""
     import secrets
     out = Path(out).resolve()
@@ -255,7 +255,11 @@ def prepare_handset(out, *, lan_peer, m3=False):
     require(smp_source == (smp['candidate']/'init/observer.c').read_text(), 'SMP re-render differs from retained')
     init = out/'init'
     (init/'tree').mkdir(parents=True)
-    if m3:
+    require(not (wifi_ten and m3),'select one service profile')
+    if wifi_ten:
+        from mainline.s22plus_wifi_ten_minute_h0 import build as wifi_build
+        render, make_payload = wifi_build.render_observer, wifi_build.payload
+    elif m3:
         from mainline.s22plus_m3_short_h0 import m3_build
         render, make_payload = m3_build.observer, m3_build.payload
     else:
@@ -268,6 +272,9 @@ def prepare_handset(out, *, lan_peer, m3=False):
     if m3:
         sources.extend(m3_build.SOURCES)
     label = b'S22PLUS-M3-SHORT-1' if m3 else b'S22PLUS-M2-HANDOFF-1'
+    if wifi_ten:
+        sources.extend(wifi_build.SOURCES)
+        label=b'S22PLUS-WLAN-TEN-1'
     identity = hashlib.sha256(label + key + b''.join(bytes.fromhex(digest(p)) for p in sources) +
                               bytes.fromhex(SMP_OBSERVER_C)).digest()
     template = json.loads((smp['candidate']/'init/result.json').read_bytes())
@@ -278,7 +285,7 @@ def prepare_handset(out, *, lan_peer, m3=False):
     (init/'seal.h').write_text(runtime.seal_text(identity, key, net, smp['module']))
     (init/'key.bin').write_bytes(key)
     cmd = runtime.compile_command(init, vm=False, **report_modes.modes(22))
-    cmd[1:1] = observer_flags() + (['-I',str(m3_build.HERE)] if m3 else [])
+    cmd[1:1] = observer_flags() + (['-I',str(wifi_build.HERE)] if wifi_ten else ['-I',str(m3_build.HERE)] if m3 else [])
     subprocess.run(cmd, check=True)
     exe = init/'observer'
     require('ARM aarch64' in subprocess.check_output(['file', exe], text=True), 'observer format')
@@ -312,6 +319,8 @@ def prepare_handset(out, *, lan_peer, m3=False):
                     net_members={n: pin(init/'tree'/n) for n in assets})
     if m3:
         manifest.update(schema='s22plus-m3-short-guest-h0-v1',status='H0_M3_PROSPECTIVE')
+    if wifi_ten:
+        manifest.update(schema='s22plus-wifi-ten-minute-guest-h0-v1',status='H0_LONG_WIFI_PROSPECTIVE')
     (init/'result.json').write_text(json.dumps(manifest, indent=2) + '\n')
     del tree
     return manifest

@@ -1,0 +1,253 @@
+--- a/networking/udhcp/dhcpc.c
++++ b/networking/udhcp/dhcpc.c
+@@ -556,8 +556,46 @@
+ }
+ 
+ /* Call a script with env vars */
++/* The sealed supervisor supplies a CLOCK_BOOTTIME freshness timer and
++ * the station stop pipe. Both are closed across hook execution. */
++#include <sys/timerfd.h>
++static int freshness_fd = 3, stop_fd = 4;
++static int lease_fd = -1;
++static uint64_t requested_at_ms, expires_ms;
++static uint64_t lease_clock(void)
++{
++    struct timespec ts;
++    if (clock_gettime(CLOCK_BOOTTIME, &ts)) bb_simple_error_msg_and_die("lease clock unavailable");
++    return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++static void accept_duration(uint32_t seconds)
++{
++    struct itimerspec timer = {0};
++    uint64_t now = lease_clock();
++    if (!requested_at_ms || seconds < 30 || seconds > INT_MAX ||
++        (expires_ms && now >= expires_ms))
++        bb_simple_error_msg_and_die("invalid or expired lease");
++    expires_ms = requested_at_ms + (uint64_t)seconds * 1000;
++    if (now >= expires_ms) bb_simple_error_msg_and_die("lease expired");
++    timer.it_value.tv_sec = expires_ms / 1000;
++    timer.it_value.tv_nsec = (expires_ms % 1000) * 1000000;
++    if (timerfd_settime(lease_fd, TFD_TIMER_ABSTIME, &timer, NULL))
++        bb_simple_error_msg_and_die("cannot arm lease expiry");
++    requested_at_ms = 0;
++}
++static void require_active_station(void)
++{
++    struct itimerspec state;
++    struct pollfd fds[] = {{freshness_fd, POLLIN, 0}, {stop_fd, POLLIN, 0}};
++    if ((expires_ms && lease_clock() >= expires_ms) || timerfd_gettime(freshness_fd, &state) != 0
++        || (!state.it_value.tv_sec && !state.it_value.tv_nsec)
++        || poll(fds, 2, 0) != 0)
++        bb_simple_error_msg_and_die("station stopped");
++}
++
+ static void d4_run_script(struct dhcp_packet *packet, const char *name)
+ {
++    require_active_station();
+ 	char *argv[3];
+ 
+ 	fill_envp(packet);
+@@ -690,20 +728,29 @@
+ 
+ static int raw_bcast_from_client_data_ifindex(struct dhcp_packet *packet, uint32_t src_nip)
+ {
++    require_active_station();
+ 	return udhcp_send_raw_packet(packet,
+ 		/*src*/ src_nip, CLIENT_PORT,
+ 		/*dst*/ INADDR_BROADCAST, SERVER_PORT, MAC_BCAST_ADDR,
+ 		client_data.ifindex);
+ }
+ 
++/* One directly connected lease in the S22+ continuity fixture. Use the
++ * same packet socket implementation as initial DHCP, with the original
++ * DHCP server's link address for the normal T1 unicast. */
++static struct {
++    uint32_t source, server, client;
++    uint8_t source_hw[6], server_hw[6];
++} fixed_peer;
++
+ static int bcast_or_ucast(struct dhcp_packet *packet, uint32_t ciaddr, uint32_t server)
+ {
+-	if (server)
+-		return udhcp_send_kernel_packet(packet,
+-			ciaddr, CLIENT_PORT,
+-			server, SERVER_PORT,
+-			client_data.interface);
+-	return raw_bcast_from_client_data_ifindex(packet, ciaddr);
++    require_active_station();
++    if (!server || server != fixed_peer.server || !ciaddr ||
++        ciaddr != fixed_peer.client || packet->ciaddr != ciaddr)
++        bb_simple_error_msg_and_die("unexpected renewal peer or lease");
++    return udhcp_send_raw_packet(packet, ciaddr, CLIENT_PORT,
++        server, SERVER_PORT, fixed_peer.server_hw, client_data.ifindex);
+ }
+ 
+ /* Broadcast a DHCP discover packet to the network, with an optionally requested IP */
+@@ -755,6 +802,7 @@
+ 	/* Fill in: op, htype, hlen, cookie, chaddr fields,
+ 	 * xid field, message type option:
+ 	 */
++	if (!requested_at_ms) requested_at_ms = lease_clock();
+ 	init_packet(&packet, DHCPREQUEST);
+ 
+ 	udhcp_add_simple_option(&packet, DHCP_REQUESTED_IP, requested);
+@@ -799,6 +847,7 @@
+ 	/* Fill in: op, htype, hlen, cookie, chaddr fields,
+ 	 * xid field, message type option:
+ 	 */
++	if (!requested_at_ms) requested_at_ms = lease_clock();
+ 	init_packet(&packet, DHCPREQUEST);
+ 
+ 	packet.ciaddr = ciaddr;
+@@ -884,6 +933,9 @@
+ 	iov.iov_base = &packet;
+ 	iov.iov_len = sizeof(packet);
+ 	memset(&msg, 0, sizeof(msg));
++    struct sockaddr_ll sender;
++    msg.msg_name = &sender;
++    msg.msg_namelen = sizeof(sender);
+ 	msg.msg_iov = &iov;
+ 	msg.msg_iovlen = 1;
+ 	msg.msg_control = cmsgbuf;
+@@ -900,6 +952,11 @@
+ 		break;
+ 	}
+ 
++    if (msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC) || msg.msg_namelen < offsetof(struct sockaddr_ll, sll_addr) + 6
++        || sender.sll_family != AF_PACKET || sender.sll_ifindex != client_data.ifindex
++        || sender.sll_halen != 6 || sender.sll_addr[0] & 1
++        || memcmp(sender.sll_addr, "\0\0\0\0\0\0", 6) == 0)
++        return -2;
+ 	if (bytes < (int) (sizeof(packet.ip) + sizeof(packet.udp))) {
+ 		log1s("packet is too short, ignoring");
+ 		return -2;
+@@ -918,6 +975,7 @@
+ 	if (packet.ip.protocol != IPPROTO_UDP
+ 	 || packet.ip.version != IPVERSION
+ 	 || packet.ip.ihl != (sizeof(packet.ip) >> 2)
++    || packet.udp.source != htons(SERVER_PORT)
+ 	 || packet.udp.dest != htons(CLIENT_PORT)
+ 	/* || bytes > (int) sizeof(packet) - can't happen */
+ 	 || ntohs(packet.udp.len) != (uint16_t)(bytes - sizeof(packet.ip))
+@@ -927,6 +985,8 @@
+ 	}
+ 
+ 	/* verify IP checksum */
++    fixed_peer.source = packet.ip.saddr;
++    memcpy(fixed_peer.source_hw, sender.sll_addr, 6);
+ 	check = packet.ip.check;
+ 	packet.ip.check = 0;
+ 	if (check != inet_cksum(&packet.ip, sizeof(packet.ip))) {
+@@ -1198,6 +1258,18 @@
+ int udhcpc_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
+ int udhcpc_main(int argc UNUSED_PARAM, char **argv)
+ {
++    static const char *const args[]={"-f","-i","wlan0","-s","/run/net/m2-lease","-t","4","-T","2","-A","2"};
++    unsigned arg;
++    require_active_station();
++    freshness_fd = fcntl(3, F_DUPFD_CLOEXEC, 10);
++    stop_fd = fcntl(4, F_DUPFD_CLOEXEC, 10);
++    lease_fd = fcntl(5, F_DUPFD_CLOEXEC, 10);
++    if (freshness_fd < 0 || stop_fd < 0 || lease_fd < 0) return 1;
++    close(3);
++    close(4);
++    close(5);
++    if (argc != 1+(int)ARRAY_SIZE(args)) return 1;
++    for (arg=0;arg<ARRAY_SIZE(args);arg++) if (strcmp(argv[arg+1],args[arg])) return 1;
+ 	uint8_t *message;
+ 	const char *str_V, *str_F, *str_r;
+ 	IF_FEATURE_UDHCPC_ARPING(const char *str_a = "2000";)
+@@ -1432,6 +1504,7 @@
+ 
+ 			switch (client_data.state) {
+ 			case INIT_SELECTING:
++                if (fixed_peer.client) bb_simple_error_msg_and_die("original lease ended");
+ 				if (!discover_retries || packet_num < discover_retries) {
+ 					if (packet_num == 0) {
+ 						change_listen_mode(LISTEN_RAW);
+@@ -1488,8 +1561,9 @@
+ 				client_data.state = RENEWING;
+ 				client_data.first_secs = 0; /* make secs field count from 0 */
+ 			got_SIGUSR1:
++                if (!requested_at_ms) client_data.xid++;
+ 				log1s("entering renew state");
+-				change_listen_mode(LISTEN_KERNEL);
++				change_listen_mode(LISTEN_RAW);
+ 				/* fall right through */
+ 			case RENEW_REQUESTED: /* in manual (SIGUSR1) renew */
+ 			case RENEWING:
+@@ -1521,6 +1595,7 @@
+ 					goto BOUND_for_half_lease;
+ 				}
+ 				/* Enter rebinding state */
++                bb_simple_error_msg_and_die("original lease renewal timed out");
+ 				client_data.state = REBINDING;
+ 				log1s("entering rebinding state");
+ 				/* Switch to bcast receive */
+@@ -1650,6 +1725,7 @@
+ 
+ 		switch (client_data.state) {
+ 		case INIT_SELECTING:
++                if (fixed_peer.client) bb_simple_error_msg_and_die("original lease ended");
+ 			/* Must be a DHCPOFFER */
+ 			if (*message == DHCPOFFER) {
+ 				struct in_addr temp_addr;
+@@ -1707,34 +1783,36 @@
+ 				char server_str[sizeof("255.255.255.255")];
+ 				uint8_t *temp;
+ 
++                uint32_t ack_server, mask;
++                uint8_t *sid = udhcp_get_option32(&packet, DHCP_SERVER_ID);
++                uint8_t *netmask = udhcp_get_option32(&packet, DHCP_SUBNET);
++                if (!sid || !netmask)
++                    bb_simple_error_msg_and_die("missing lease identity");
++                move_from_unaligned32(ack_server, sid);
++                move_from_unaligned32(mask, netmask);
++                if (!server_id || ack_server != server_id || fixed_peer.source != server_id
++                    || packet.yiaddr != requested_ip || !requested_ip || !mask
++                    || ((server_id ^ requested_ip) & mask) || packet.gateway_nip)
++                    bb_simple_error_msg_and_die("lease or on-link server changed");
++                if (client_data.state == REQUESTING && !fixed_peer.client) {
++                    fixed_peer.server = server_id;
++                    fixed_peer.client = requested_ip;
++                    memcpy(fixed_peer.server_hw, fixed_peer.source_hw, 6);
++                } else if (fixed_peer.client != requested_ip || fixed_peer.server != server_id
++                           || memcmp(fixed_peer.server_hw, fixed_peer.source_hw, 6))
++                    bb_simple_error_msg_and_die("renewal peer changed");
+ 				change_listen_mode(LISTEN_NONE);
+ 
+ 				temp_addr.s_addr = server_id;
+ 				strcpy(server_str, inet_ntoa(temp_addr));
+ 				temp_addr.s_addr = packet.yiaddr;
+ 
+-				lease_remaining = 60 * 60;
+-				temp = udhcp_get_option32(&packet, DHCP_LEASE_TIME);
+-				if (temp) {
+-					uint32_t lease;
+-					/* it IS unaligned sometimes, don't "optimize" */
+-					move_from_unaligned32(lease, temp);
+-					lease_remaining = ntohl(lease);
+-				}
+-				/* Log message _before_ we sanitize lease */
+-				bb_info_msg("lease of %s obtained from %s, lease time %u%s",
+-					inet_ntoa(temp_addr), server_str, (unsigned)lease_remaining,
+-					temp ? "" : " (default)"
+-				);
+-				/* paranoia: must not be too small and not prone to overflows */
+-				/* NB: 60s leases _are_ used in real world
+-				 * (temporary IPs while ISP modem initializes)
+-				 * do not break this case by bumping it up.
+-				 */
+-				if (lease_remaining < 0) /* signed overflow? */
+-					lease_remaining = INT_MAX;
+-				if (lease_remaining < 30)
+-					lease_remaining = 30;
++                temp = udhcp_get_option32(&packet, DHCP_LEASE_TIME);
++                if (!temp) bb_simple_error_msg_and_die("missing lease duration");
++                uint32_t seconds;
++                move_from_unaligned32(seconds, temp);
++                accept_duration(ntohl(seconds));
++                lease_remaining = (int)((expires_ms - lease_clock()) / 1000);
+ 				requested_ip = packet.yiaddr;
+ #if ENABLE_FEATURE_UDHCPC_ARPING
+ 				if (opt & OPT_a) {

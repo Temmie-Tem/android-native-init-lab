@@ -514,6 +514,12 @@ For the exact healthy M2 PASS successor, adopt the [short USB service measuremen
 only for boot AP `acb934594e868318e42e44cbf443e00b69c27ceec88524fcd8387fe58d4807ef`
 under the common M3 delegation, its separately returned single-operation attended parent
 and original Download and Android recovery. Apply the empty pre-departure Download census.
+For the healthy M3 PASS successor, adopt the [ten-minute installed Wi-Fi observation](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md)
+for the sole boot AP `496e23234e788cd7a3efae76e176ce4cf422933c90afb6aaaf659a685bd11dc9`.
+For this child alone apply the common 775/780/795/825/840-second guest limits and the original
+host N+930-second Download arrival and dispatch cap in place of the earlier service and reset
+limits and N+660-second arrival. Require the existing physical Download and original-A recovery,
+fresh exact health, empty pre-departure census and a separate one-operation attended parent.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

@@ -72,7 +72,12 @@ def window(adapter,request,*,epoch=None):
                 type(launch['boottime_ns']) is int and
                 0<launch['boottime_ns']<=row['boottime_ns'] and launch['ticket'] and launch['revalidation'],
                 'automatic recovery original native launch differs')
-        opened=launch['boottime_ns'];end=opened+ARRIVAL_NS;basis=receipt;phase='N_INTENDED'
+        opened=launch['boottime_ns']
+        span=ARRIVAL_NS
+        if profile.wifi_ten(request['N']):
+            from s22plus_mainline_wifi_ten_v1 import exact_arrival_span
+            span=exact_arrival_span(request['N'])
+        end=opened+span;basis=receipt;phase='N_INTENDED'
     else:
         # A failed original Android->Download can require recovery before N.
         # Reuse that command's existing arrival bound, never open a new one.
@@ -118,6 +123,17 @@ def after_original_generation(original,ticket):
     # Full identity also includes permissions/ownership. A changed hash alone
     # is not a USB replacement: require a strictly later measured node birth.
     return ticket_generation(ticket)['birth_time_ns']>original['birth_time_ns']
+
+
+def wifi_normal_deadline(adapter, request, control_deadline, *, ticket=None, epoch=None):
+    """Bind a normal A to both its authenticated control and original native launch."""
+    require(profile.wifi_ten(request['N']),'unexpected normal Wi-Fi return')
+    bound=window(adapter,request,epoch=epoch)
+    require(bound['phase']=='N_INTENDED','normal return requires original native launch')
+    if ticket is not None:
+        original=ticket_generation(read(verify(bound['basis']))['ticket'])
+        require(after_original_generation(original,ticket),'old Download generation on normal A')
+    return min(control_deadline,bound['deadline_ns'])
 
 
 def admit_ticket(adapter,request,receipt,ticket):

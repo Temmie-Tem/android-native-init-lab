@@ -52,7 +52,12 @@ def return_request(adapter,request):
 
 
 def arrival_deadline(adapter,step,request):
-    if step.name=='install-android':return return_request(adapter,request)['deadline_ns']
+    if step.name=='install-android':
+        requested=return_request(adapter,request)['deadline_ns']
+        if profile.wifi_ten(request['N']):
+            from s22plus_mainline_auto_recovery_v1 import wifi_normal_deadline
+            return wifi_normal_deadline(adapter,request,requested)
+        return requested
     require(step.name=='install-native-first','unselected mainline normal transfer')
     rows=[r['data'] for r in Journal(adapter.directory/'journal').rows() if r['event']=='effect-intent']
     require(len(rows)==1 and rows[0]['step']=='android-download' and rows[0]['action']=='download',
@@ -146,8 +151,13 @@ def terminal(adapter,request,*,recovered):
             ready=download.return_request(adapter,request)
             returned=adapter.recover_transfer_result(Step('install-android','transfer','A'),request)
             launch=read(verify(returned['launch']))
-            require(launch['arrival_deadline_ns']==ready['deadline_ns'] and
-                    ready['requested_ns']<launch['boottime_ns']<ready['deadline_ns'] and
+            end=ready['deadline_ns']
+            if profile.wifi_ten(request['N']):
+                from s22plus_mainline_auto_recovery_v1 import wifi_normal_deadline
+                epoch=read(verify(request['grant']))['host_boot']
+                end=wifi_normal_deadline(adapter,request,end,ticket=launch['ticket'],epoch=epoch)
+            require(launch['arrival_deadline_ns']==end and
+                    ready['requested_ns']<launch['boottime_ns']<end and
                     launch['ticket'] and launch['revalidation'] and returned['completed'] is True,
                     'normal Download/A does not join its original control intent')
             cycle=value['proof'].get('runtime_schema')==profile.codec.CYCLE_SCHEMA
@@ -253,7 +263,7 @@ def link_fact(adapter,request,result):
                           installed_pid1=installed,ufs_link_completed=link['result']['storage']=='UFS_LINK_COMPLETED',
                           ufs_evidence=link)
             if profile.service_exchange(request['N']):
-                proof=link['result']['m3' if profile.m3_v1(request['N']) else 'm2']
+                proof=link['result']['wifi_ten' if profile.wifi_ten(request['N']) else 'm3' if profile.m3_v1(request['N']) else 'm2']
                 if (proof['verdict'] == 'SAFETY_FAILURE_ADMITTED_WRITES' or
                         result.get('automatic_download_return_proved') and result.get('original_a_return_proved')):
                     result.update(status=proof['verdict'])

@@ -110,6 +110,8 @@ def selection(image):
 
 
 def policy_for(image):
+    if profile.wifi_ten(image):
+        return profile.LONG_POLICY
     if profile.m3_v1(image):
         return profile.M3_POLICY
     if profile.m2_v1(image):

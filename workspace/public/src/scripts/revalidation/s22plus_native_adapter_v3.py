@@ -39,7 +39,13 @@ TRANSFER_SOURCE=pin(Path(__file__).resolve())
 
 
 def before_window_transfer(image,grant,now):
-    if image['profile'] in ('mainline-ram-v1','loader-android-v1'):return
+    if image['profile']=='mainline-ram-v1':
+        from s22plus_mainline_profile_v1 import wifi_ten
+        if wifi_ten(image):
+            from s22plus_mainline_wifi_ten_v1 import require_return_reserve
+            require_return_reserve(image,grant,now)
+        return
+    if image['profile']=='loader-android-v1':return
     if image['profile']==autoboot.PROFILE:
         from s22plus_debian_file_profile_v1 import before_transfer
         from s22plus_debian_reboot_access_v1 import selected as reboot_selected
@@ -533,6 +539,8 @@ class Adapter:
         mark('initial-guard')
         guard()
         mark('arrival-binding')
+        from s22plus_mainline_profile_v1 import wifi_ten
+        normal_wifi=(step.name=='install-android' and request.get('operation')=='mainline-ram' and wifi_ten(request['N']))
         if recovery_window is not None:
             from s22plus_mainline_auto_recovery_v1 import deadline as recovery_deadline, admit_ticket
             require(step.name=='recover-android' and step.role=='A','automatic transfer scope differs')
@@ -593,6 +601,12 @@ class Adapter:
             ticket=found.ticket
             identity=target.download_identity(ticket.device)
             if recovery_window is not None:admit_ticket(self,request,recovery_window,ticket)
+            def bind_normal_wifi_ticket():
+                if normal_wifi:
+                    from s22plus_mainline_auto_recovery_v1 import wifi_normal_deadline
+                    require(wifi_normal_deadline(self,request,arrival_deadline,ticket=ticket)==arrival_deadline,
+                            'normal Wi-Fi return changed before dispatch')
+            bind_normal_wifi_ticket()
             def launch():
                 mark('prelaunch-guard')
                 guard()
@@ -629,6 +643,7 @@ class Adapter:
                 mark('dispatch-guard')
                 guard()
                 transport.revalidate_pinned_path(android)
+                bind_normal_wifi_ticket()
                 require(clock()<arrival_deadline,'original Download deadline expired during intent publication')
                 if step.role=='N':before_window_transfer(request['N'],read(verify(request['grant'])),clock())
                 mark('odin-dispatch')
