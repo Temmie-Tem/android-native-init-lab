@@ -37,8 +37,9 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
         terminal['research_closed'] is True and previous_task['target']==task['target'] and
         previous_task['A']==task['A'],'mainline predecessor target/Android closure differs')
     if mainline.profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import OWNER, PREVIOUS
-        require(base == root/OWNER and previous_pin['sha256'] == PREVIOUS and previous_task['lane'] == task['lane'],
+        from s22plus_mainline_m4_v1 import release
+        version = release(task['N'])
+        require(base == root/version.owner and previous_pin['sha256'] == version.previous and previous_task['lane'] == task['lane'],
                 'wrong M4 owner or predecessor')
     import s22plus_mainline_series_v1 as series
     if mainline.profile.backup_image(task['N']):

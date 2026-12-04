@@ -44,6 +44,9 @@
 
 /* Created in the RAM-only /control directory before USB or storage. */
 #define RETURN_SOCKET "/control/return"
+#ifdef M4_READBACK_ONLY
+#include "m4_readback_binding.h"
+#endif
 #define M4_FALLBACK_MS 550000ULL
 #define M4_LAST_RESET_MS 555000ULL
 
@@ -95,7 +98,9 @@ static void return_owner(int ready_fd)
         struct ucred who;memcpy(&who,CMSG_DATA(c),sizeof(who));
         if (who.pid!=1 || who.uid!=0) continue;
         if (!phase && (command=='A' || command=='B')) { phase=command;continue; }
+#ifndef M4_READBACK_ONLY
         normal=(phase=='A' && command=='N');
+#endif
         break;
     }
     close(fd);close(timer);
@@ -128,11 +133,17 @@ int m4_start_return_owner(void)
 
 int m4_request_end(const char *control_dir, char action)
 {
+#ifdef M4_READBACK_ONLY
+    if (action!='D') return EPERM;
+#endif
     if (action!='D' && action!='N') return EINVAL;
     return return_message(control_dir,action);
 }
 
-static int open_bound, permit_used, seal_used;
+static int open_bound, seal_used;
+#ifndef M4_READBACK_ONLY
+static int permit_used;
+#endif
 static dev_t bound_dev;
 
 static void hex32(const uint8_t bytes[32], char out[65])
@@ -201,8 +212,13 @@ int m4_load_partition(char phase, const uint8_t expected[32], int *result)
     if (!expected || !result || getpid()!=1 || open_bound || (phase!='A' && phase!='B')) return EINVAL;
     *result=-1;
     hex32(expected,hash);
+#ifdef M4_READBACK_ONLY
+    if (phase!='B' || memcmp(expected,m4_readback_fields+33,32)) return EPERM;
+    snprintf(arg,sizeof(arg),"m4_phase=B:%s",hash);
+#else
     if (phase=='A') strcpy(arg,"m4_phase=A");
     else snprintf(arg,sizeof(arg),"m4_phase=B:%s",hash);
+#endif
     struct timespec floor={.tv_sec=60};
     do { e=clock_nanosleep(CLOCK_BOOTTIME,TIMER_ABSTIME,&floor,NULL); } while(e==EINTR);
     if (e || now_ms()>=495000) return ETIMEDOUT;
@@ -229,6 +245,10 @@ int m4_load_partition(char phase, const uint8_t expected[32], int *result)
 
 int m4_begin_window(int fd, uint64_t until)
 {
+#ifdef M4_READBACK_ONLY
+    (void)fd; (void)until;
+    return EPERM;
+#else
     char text[48];
     struct stat st;
     int ro;
@@ -243,6 +263,7 @@ int m4_begin_window(int fd, uint64_t until)
     if (e) return e;
     if (ioctl(fd,BLKROGET,&ro) || ro || now_ms()>=until) return ESTALE;
     return 0;
+#endif
 }
 
 /* Parse the kernel's canonical, bounded text, rejecting overlong integers
@@ -340,6 +361,9 @@ static int canonical_boot(const uint8_t boot[36])
 static int selection(const uint8_t frame[275], const uint8_t boot[36], struct m4_handset_session *s)
 {
     const uint8_t *fields=frame+108, *value=fields+65;
+#ifdef M4_READBACK_ONLY
+    if (memcmp(fields,m4_readback_fields,sizeof(m4_readback_fields))) return ESTALE;
+#endif
     if (memcmp(frame,"M4MEDIA1",8) || memcmp(frame+72,boot,36) || !canonical_boot(boot) ||
         (fields[0]!='A' && fields[0]!='B') || !lower_hex(value,32) || value[32]!='-' ||
         !canonical_boot(value+33) || value[69]!='-' || !lower_hex(value+70,32)) return EPROTO;

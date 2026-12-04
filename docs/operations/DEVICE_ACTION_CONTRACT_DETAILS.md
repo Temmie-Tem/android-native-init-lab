@@ -3350,3 +3350,35 @@ success and changed-path refusal/timeout/recovery controls, qualification and
 registration of the exact successor. The VM's virtio write controls alone
 cannot qualify the physical UFS gate. This scope permits no permanent Debian
 boot default, other partition transfer, unattended operation or general RW.
+
+### S22+ cold readback of the M4 service file
+
+The consumed two-boot M4 trial closed healthy with a signed first-boot
+release and no authenticated second-boot readback. For one separately
+qualified FYG8 cold-boot candidate, allow the installed read-only service
+to verify its existing file on native_data. Bind the exact M4 closure
+`e3ec226f5ef90b76f3a0a786911bf56641d301dbc22d4afc5287e7850f8ca84c`,
+original task, signed release, full post-release superblock digest, partition
+identity, expected file and restored PC backup before departure. Enroll a
+fresh candidate, distinct USB/TLS credentials, new task and one attended
+1800-second grant. Keep one candidate BOOT transfer, original Android BOOT,
+exact target, usable Download and fresh health under the original owner.
+
+The RAM supervisor accepts only the fixed readback selection before module
+load. Bind the prior signed identity, block and complete expected value in
+the candidate, require a distinct guest boot ID and consume the kernel
+write gate closed. Keep the M4 partition geometry, clean ext4, ro,noload
+mount, immutable installed tree plus the one service file, confined service,
+exclusive clean release, zero admitted writes and unchanged first block.
+Only the new authenticated owner may request this single read and Download
+return. Keep the per-boot 555-second fallback, real Odin and transition
+budgets, 680-second original Android reserve, append-only intents and
+existing original-owner recovery. Retain physical provenance separately from
+the new cold boot. A valid read proves persistence across the intervening
+Android return. The historical warm second boot remains unresolved.
+
+This scope expires on consumption or expiry. It grants no data write,
+normal reboot, warm-boot replay, archive restore or extra partition access.
+Independent review of changed reachable machinery and qualification of the
+exact candidate, VM positive and refusal evidence and registration precede
+the attended physical grant.

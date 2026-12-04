@@ -3645,3 +3645,8 @@ The calibrated file backup is consumed. Its verified PC restore and healthy
 original Android closure may serve the single M4 service-file successor
 under the [incorporated common scope](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-m4-one-service-file-across-two-boots).
 That successor requires separate activation and a fresh exact attended grant.
+
+The M4 two-boot operation is consumed. Its authenticated first-boot release
+and healthy original Android closure may be used by the [cold readback
+successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-cold-readback-of-the-m4-service-file)
+after separate activation and an exact attended grant.

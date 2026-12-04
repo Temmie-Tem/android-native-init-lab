@@ -1,5 +1,6 @@
 """Exact attended FYG8 service-file owner and evidence. No standalone device commands."""
 from pathlib import Path
+from typing import NamedTuple
 
 from s22plus_native_records_v3 import Journal, host_boot, pin, publish, read, require, verify
 
@@ -15,6 +16,8 @@ STATUS = 'AUTHENTICATED_SERVICE_FILE_RETAINED'
 BASE = 'workspace/public/src/'
 CANDIDATE_SOURCES = tuple(BASE + p for p in (
     'mainline/s22plus_root_handoff_h0/m4_collect.py',
+    'mainline/s22plus_root_handoff_h0/m4_readback.py',
+    'mainline/s22plus_root_handoff_h0/resident/build_m4_handset_io.py',
     'mainline/s22plus_root_handoff_h0/m4_control.py',
     'mainline/s22plus_native_data_backup_h0/receive_tls.py',
     'mainline/s22plus_native_data_backup_h0/model_receive.py',
@@ -39,22 +42,56 @@ SOURCES = CANDIDATE_SOURCES + tuple(BASE + 'scripts/revalidation/' + p + '.py' f
 ))
 
 
+class Release(NamedTuple):
+    schema: str
+    ap: str
+    seal: str
+    delivery: str
+    owner: str
+    previous: str
+    previous_owner: str
+    scope: str
+    review: str
+    status: str
+
+
+WARM = Release(SCHEMA, AP, SEALED, DELIVERY, OWNER, PREVIOUS,
+               'workspace/private/outputs/s22plus-file-calibration-attended-h0-20261205-1', SCOPE, REVIEW, STATUS)
+COLD = Release('s22plus-mainline-m4-cold-readback-image-v1',
+               'a324295f4be1cbbeeea17ee4801589c937dce7f91e98f7ec55b17d06bec20cb0',
+               '484a276a6df19cae19dd48a7d56bf79bf09296b9ef7873bb9501ebe4927284bf',
+               'workspace/private/outputs/s22plus-m4-readback-h0-4UkHSrXm/qualified-delivery.json',
+               'workspace/private/outputs/s22plus-m4-cold-readback-attended-h0-20261205-1',
+               'e3ec226f5ef90b76f3a0a786911bf56641d301dbc22d4afc5287e7850f8ca84c', OWNER,
+               'S22PLUS_FYG8_M4_COLD_READBACK_ONLY',
+               'workspace/public/src/device-action/bindings/s22plus_mainline_m4_cold_readback_v1_review.json',
+               'AUTHENTICATED_COLD_SERVICE_FILE_READBACK')
+
+
+def release(image):
+    for version in (WARM, COLD):
+        if image.get('schema') == version.schema:
+            return version
+    raise ValueError('unknown M4 image schema')
+
+
 def require_recovery_image(image):
-    require(image['schema'] == SCHEMA and image['ap']['sha256'] == AP and
-            image['qualification']['sha256'] == SEALED, 'M4 recovery identity differs')
+    version = release(image)
+    require(image['ap']['sha256'] == version.ap and image['qualification']['sha256'] == version.seal,
+            'M4 recovery identity differs')
 
 
-def delivery(root):
-    receipt = pin(root / DELIVERY)
-    require(receipt['sha256'] == SEALED, 'M4 qualification changed')
+def delivery(root, version=WARM):
+    receipt = pin(root / version.delivery)
+    require(receipt['sha256'] == version.seal, 'M4 qualification changed')
     return receipt, read(verify(receipt))
 
 
-def image_for(root):
-    receipt, value = delivery(root)
-    require(value['ap']['sha256'] == AP, 'M4 AP differs')
-    return dict(schema=SCHEMA, profile='mainline-ram-v1', namespace='ml001', version='mainline-ram-1',
-                run_id_hex=AP[:32], ap=value['ap'], member=value['member'], qualification=receipt,
+def image_for(root, version=WARM):
+    receipt, value = delivery(root, version)
+    require(value['ap']['sha256'] == version.ap, 'M4 AP differs')
+    return dict(schema=version.schema, profile='mainline-ram-v1', namespace='ml001', version='mainline-ram-1',
+                run_id_hex=version.ap[:32], ap=value['ap'], member=value['member'], qualification=receipt,
                 runtime_sources=value['runtime_sources'])
 
 
@@ -67,7 +104,7 @@ def backup_ready(value):
         pass
     restored = read(verify(value['restore']))
     require(restored['status'] == 'RESTORABLE_FILE_COPY_VERIFIED' and
-            restored['source_sha256'] == archive['sha256'] and restored['closure'] == value['predecessor'],
+            restored['source_sha256'] == archive['sha256'] and restored['closure'] == value.get('archive_closure', value['predecessor']),
             'M4 restored root qualification differs')
     verify(restored['boot']['fsck'])
     verify(restored['boot']['boot_log'])
@@ -77,8 +114,9 @@ def binding(root, image, *, artifact_bytes=False):
     from s22plus_mainline_backup_v1 import tls_context
     from s22plus_mainline_smp_v1 import member_receipt
     from s22plus_wifi_odin_preflight_v1 import verify_evidence
-    _, value = delivery(root)
-    require(image == image_for(root), 'unqualified M4 image')
+    version = release(image)
+    _, value = delivery(root, version)
+    require(image == image_for(root, version), 'unqualified M4 image')
     if artifact_bytes:
         for receipt in value['runtime_sources'].values():
             verify(receipt, maximum=128 << 20)
@@ -88,14 +126,18 @@ def binding(root, image, *, artifact_bytes=False):
         for result in value['qemu']:
             verify(result)
         backup_ready(value)
-    return dict(candidate_id=AP, network=value['network'], port=value['port'])
+        if version == COLD:
+            from mainline.s22plus_root_handoff_h0 import m4_readback
+            expected = m4_readback.predecessor(root)
+            require(value['media'] == dict(fs_uuid=expected.fs_uuid.hex(), initial=expected.block.hex(),
+                                           identity=expected.identity.hex()), 'M4 cold media differs')
+    return dict(candidate_id=version.ap, network=value['network'], port=value['port'])
 
 
-def verify_predecessor(root, base, previous):
-    from s22plus_mainline_backup_v1 import OWNER as previous_owner
+def verify_predecessor(root, base, previous, version=WARM):
     from s22plus_native_target_io_v3 import health_projection
-    require(base == root/OWNER and previous == pin(root/previous_owner/'task-1/closed.json') and
-            previous['sha256'] == PREVIOUS, 'wrong M4 predecessor or owner')
+    require(base == root/version.owner and previous == pin(root/version.previous_owner/'task-1/closed.json') and
+            previous['sha256'] == version.previous, 'wrong M4 predecessor or owner')
     closed = read(verify(previous))
     terminal = read(verify(closed['current_android_terminal']))
     task = read(verify(closed['task']))
@@ -119,7 +161,8 @@ def observe(adapter, request, guard):
     from mainline.s22plus_root_handoff_h0 import m4_collect
     from s22plus_native_session_v3 import Step
     manifest = binding(adapter.root, request['N'])
-    _, value = delivery(adapter.root)
+    version = release(request['N'])
+    _, value = delivery(adapter.root, version)
     adapter.recover_transfer_result(Step('install-native-first', 'transfer', 'N'), request)
     grant = read(verify(request['grant']))
     require(host_boot() == grant['host_boot'], 'different M4 grant epoch')
@@ -141,10 +184,16 @@ def rederive(adapter, request):
     from cryptography.exceptions import InvalidSignature
     from mainline.s22plus_root_handoff_h0 import m4_control
     root = adapter.folder(profile.SELECTION)
-    _, value = delivery(adapter.root)
+    version = release(request['N'])
+    _, value = delivery(adapter.root, version)
     cert = x509.load_pem_x509_certificate(verify(value['credentials']['server.crt']).read_bytes())
     try:
-        proof = m4_control.retained_result(root/'m4', cert, **owner_binding(request, value))
+        binding = owner_binding(request, value)
+        if version == COLD:
+            from mainline.s22plus_root_handoff_h0 import m4_readback
+            proof = m4_readback.result(root/'m4', cert, binding['task'], m4_readback.predecessor(adapter.root))
+        else:
+            proof = m4_control.retained_result(root/'m4', cert, **binding)
     except InvalidSignature as error:
         raise ValueError('M4 retained device signature differs') from error
     intent = pin(root/'m4-collection.json')

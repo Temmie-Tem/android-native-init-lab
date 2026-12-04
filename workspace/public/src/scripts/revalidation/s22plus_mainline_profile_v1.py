@@ -275,7 +275,7 @@ def backup_image(image):
 
 
 def m4_image(image):
-    return image.get('schema') == 's22plus-mainline-m4-service-file-image-v1'
+    return image.get('schema') in ('s22plus-mainline-m4-service-file-image-v1', 's22plus-mainline-m4-cold-readback-image-v1')
 
 
 def timed_return(image):

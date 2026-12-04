@@ -106,6 +106,7 @@ BACKEND_RUNTIME_IMPORTS = (
     'device-action/bindings/s22plus_mainline_ram_backup_file_export_v2_review.json',
     'device-action/bindings/s22plus_mainline_ram_backup_file_calibration_v1_review.json',
     'device-action/bindings/s22plus_mainline_m4_service_v1_review.json',
+    'device-action/bindings/s22plus_mainline_m4_cold_readback_v1_review.json',
     'device-action/bindings/s22plus_mainline_wifi_ten_minute_return_v1_review.json',
     'mainline/s22plus_wifi_ten_minute_h0/collector.py',
     'scripts/revalidation/s22plus_mainline_wifi_ten_v1.py',

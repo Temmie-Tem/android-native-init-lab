@@ -117,12 +117,17 @@ def prior_boot(folder, cert, task, identity, initial, fs_uuid):
 
 def exchange(conn, cert, folder, task, identity, initial, fs_uuid, phase, admit_effect):
     """No connect, retries, module loading or direct device commands. Folder is the existing owner's private journal."""
+    previous = prior_boot(folder, cert, task, identity, initial, fs_uuid) if phase == b'B' else None
+    return _exchange(conn, cert, folder, task, identity, initial, fs_uuid, phase, admit_effect, previous)
+
+
+def _exchange(conn, cert, folder, task, identity, initial, fs_uuid, phase, admit_effect, previous):
+    require((phase == b'B') == (previous is not None), 'wrong M4 proof for this phase')
     require(phase in (b'A', b'B') and all(len(x) == 32 and x != bytes(32) for x in (task, identity, initial))
             and len(fs_uuid) == 16, 'invalid M4 binding')
     peer = cert.fingerprint(hashes.SHA256())
     require(isinstance(conn, ssl.SSLSocket) and conn.version() == 'TLSv1.3' and not conn.session_reused and
             sha(conn.getpeercert(binary_form=True)) == peer, 'wrong TLS session or device certificate')
-    previous = prior_boot(folder, cert, task, identity, initial, fs_uuid) if phase == b'B' else None
     nonce = secrets.token_bytes(32)
     prefix = 'm4-'+phase.decode().lower()
     with conn.makefile('rb') as stream:

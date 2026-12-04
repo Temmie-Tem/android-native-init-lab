@@ -456,8 +456,9 @@ def capability(root,*,recovery=False,selected=profile,image=None,ordinary_cue=Fa
         review,scope=profile.goal_review(topic),'S22PLUS_MAINLINE_GOAL_'+topic.upper().replace('-','_')
         if profile.integrated_network(image): scope='S22PLUS_INSTALLED_WIFI_AND_LAN_SSH'
     elif image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import REVIEW, SCOPE
-        review, scope = REVIEW, SCOPE
+        from s22plus_mainline_m4_v1 import release
+        version = release(image)
+        review, scope = version.review, version.scope
     elif image is not None and profile.backup_image(image):
         from s22plus_mainline_backup_v1 import REVIEW, SCOPE
         review, scope = REVIEW, SCOPE
@@ -606,6 +607,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
+            from s22plus_mainline_m4_v1 import COLD, release
+            if release(task['N']) == COLD:
+                require(b'### S22+ cold readback of the M4 service file' in details and
+                        b'#s22-cold-readback-of-the-m4-service-file' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'cold M4 readback scope not adopted')
             require(b'### S22+ M4 one service file across two boots' in details and
                     b'#s22-m4-one-service-file-across-two-boots' in read_bytes(root/tasks.TARGET_CONTRACT),
                     'M4 service-file scope not adopted')
@@ -769,11 +775,13 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import OWNER, delivery, verify_predecessor
-        require(task_path == root/OWNER/'task-1/task.json' and operator_statement == returned_approval and
+        from s22plus_mainline_m4_v1 import COLD, delivery, release, verify_predecessor
+        version = release(task['N'])
+        require(version == COLD, 'original M4 write owner is consumed')
+        require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
-        _, value = delivery(root)
-        verify_predecessor(root, task_path.parent.parent, value['predecessor'])
+        _, value = delivery(root, version)
+        verify_predecessor(root, task_path.parent.parent, value['predecessor'], version)
     if profile.backup_image(task['N']):
         from s22plus_mainline_backup_v1 import AP, original_predecessor, check_storage, OWNER
         require(task['N']['ap']['sha256']==AP,'only the fresh route AP is eligible')

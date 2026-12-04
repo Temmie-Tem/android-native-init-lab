@@ -29,8 +29,8 @@ def validate_result(adapter,step,value,request):
     if profile.wifi_board(request['N']):
         expected=profile.STATION_STATUS if profile.station_board(request['N']) else profile.WIFI_STATUS
     if profile.m4_image(request['N']):
-        from s22plus_mainline_m4_v1 import STATUS
-        expected=STATUS
+        from s22plus_mainline_m4_v1 import release
+        expected=release(request['N']).status
     if profile.backup_image(request['N']):
         from s22plus_mainline_backup_v1 import STATUS
         expected=STATUS
@@ -79,7 +79,9 @@ def terminal(adapter,request,*,recovered):
         result['service_file_state'] = 'UNVERIFIED'
         try:
             observation = access.rederive(adapter, request)
-            result.update(status=observation['proof']['status'], service_file_state='RETAINED_ACROSS_REBOOT',
+            from s22plus_mainline_m4_v1 import COLD, release
+            state = 'READ_BACK_ON_LATER_COLD_BOOT' if release(request['N']) == COLD else 'RETAINED_ACROSS_REBOOT'
+            result.update(status=observation['proof']['status'], service_file_state=state,
                           mainline_pid1=True, authenticated_usb=True, observation=observation)
         except (ImportError, SyntaxError, ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
             result['evidence_error'] = str(error)[:256]

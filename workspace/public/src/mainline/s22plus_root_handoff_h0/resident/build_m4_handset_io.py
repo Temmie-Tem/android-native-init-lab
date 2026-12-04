@@ -18,7 +18,7 @@ def checked_text(path, expected):
     return data.decode()
 
 
-def prepare(out, server_cert):
+def prepare(out, server_cert, *, readback=None):
     """The OTG serial identifies this candidate; client/host enrollment validates its TLS pair."""
     out = out.resolve()
     if not out.is_relative_to(OUTPUTS.resolve()):
@@ -35,14 +35,20 @@ def prepare(out, server_cert):
     (out/'board.inc').write_text(board)
     (out/'m4_donor_peer.inc').write_text(peer[peer.index('static int accept_peer('):peer.index('static int gate(')])
     (out/'m4_partition.inc').write_text(media[:media.index('static int physical_mount_root(')])
+    flags = []
+    if readback is not None:
+        (out/'m4_readback_binding.h').write_text(readback.header())
+        flags.append('-DM4_READBACK_ONLY')
     obj = out/'m4_handset_io.o'
     subprocess.run(['aarch64-linux-gnu-gcc','-std=gnu11','-O2','-Wall','-Werror','-Wno-unused-function',
-                    '-Wno-unused-const-variable','-I',out,'-c',HERE/'m4_handset_io.c','-o',obj],check=True)
+                    '-Wno-unused-const-variable',*flags,'-I',out,'-c',HERE/'m4_handset_io.c','-o',obj],check=True)
     info = subprocess.check_output(['file',obj],text=True).strip()
     if 'ARM aarch64' not in info or 'relocatable' not in info:
         raise ValueError('ARM64 object required')
     inputs = [server_cert,HERE/'m4_handset_io.c',HERE/'m4_handset_io.h',out/'board.inc',out/'m4_donor_peer.inc',
               out/'m4_partition.inc',obj]
+    if readback is not None:
+        inputs.append(out/'m4_readback_binding.h')
     result = dict(status='BUILT_H0_M4_HANDSET_ADAPTER', file=info,
                   hashes={f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in inputs})
     (out/'result.json').write_text(json.dumps(result,indent=2)+'\n')

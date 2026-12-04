@@ -52,7 +52,7 @@ def wait_endpoint(folder, manifest, deadline, guard, previous=None):
     raise ValueError('new M4 NCM generation not observed')
 
 
-def exchange_boot(folder, journal, phase, previous, manifest, plan, ctx, cert, binding, grant, guard, deadline):
+def exchange_boot(folder, journal, phase, previous, manifest, plan, ctx, cert, binding, grant, guard, deadline, *, readback=None):
     """Called once for each permitted boot with a separate private capture directory.
 
     The owner must clean the exact recorded NM profile after A and on every
@@ -99,8 +99,13 @@ def exchange_boot(folder, journal, phase, previous, manifest, plan, ctx, cert, b
             timer.daemon = True
             timer.start()
             try:
-                result = m4_control.exchange(tls, cert, journal, binding['task'], binding['identity'],
-                                             binding['initial'], binding['fs_uuid'], phase, effect)
+                if readback is not None:
+                    from . import m4_readback
+                    require(phase == b'B' and previous is None, 'cold readback admits one boot')
+                    result = m4_readback.exchange(tls, cert, journal, binding['task'], readback, effect)
+                else:
+                    result = m4_control.exchange(tls, cert, journal, binding['task'], binding['identity'],
+                                                 binding['initial'], binding['fs_uuid'], phase, effect)
             finally:
                 timer.cancel()
     return found, result
@@ -140,16 +145,23 @@ def collect(adapter, request, manifest, delivery, binding, grant, guard, deadlin
     root = adapter.folder(access.profile.SELECTION)
     journal = root/'m4'
     journal.mkdir(mode=0o700)  # A restarted collector cannot re-enter this owner.
+    from s22plus_mainline_m4_v1 import COLD, release
+    readback = None
+    if release(request['N']) == COLD:
+        from . import m4_readback
+        readback = m4_readback.predecessor(adapter.root)
     previous = None
-    for phase in (b'A', b'B'):
+    for phase in ((b'B',) if readback is not None else (b'A', b'B')):
         folder = root/('network-'+phase.decode())
         folder.mkdir(mode=0o700)
         try:
             previous, _ = exchange_boot(folder, journal, phase, previous, manifest, plan, ctx, cert,
-                                        binding, grant, guard, deadline)
+                                        binding, grant, guard, deadline, readback=readback)
         finally:
             result = access.cleanup(_PhaseNetwork(adapter, folder), request)
         if phase == b'A':
             require(result['status'] in ('REMOVED', 'ALREADY_ABSENT'), 'first boot network profile not released')
+    if readback is not None:
+        return m4_readback.result(journal, cert, binding['task'], readback)
     return m4_control.retained_result(journal, cert, binding['task'], binding['identity'],
                                       binding['initial'], binding['fs_uuid'])
