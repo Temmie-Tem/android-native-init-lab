@@ -234,6 +234,19 @@ its timeout. The original owner restored Android BOOT once and verified
 fresh rooted health. The candidate is consumed. A restorable handset copy
 and the later service-file write remain pending.
 
+### Next attended unit
+
+In consultation with Claude Opus 5.5, the selected next unit is the
+[USB file-backup calibration follow-up](docs/reports/S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md#calibration-follow-up).
+The signed physical route was negotiated at 480 Mb/s. The original receiver
+passed in QEMU, and a delayed ACK reproduced an early return before the
+read permit. Revision 108 adds bounded host evidence and a calibration-only
+cutoff for one fresh candidate. The physical cause and the handset archive
+remain open. After an authenticated capture, verify the PC copy in QEMU,
+then run the two-boot service-file check. Package persistence, host-independent
+service startup, sustained power/thermal/network operation and independent
+rescue remain on the resident roadmap.
+
 ## Operator roadmap
 
 The operator's 2026-11-27 roadmap, steps 1 to 4, is done:

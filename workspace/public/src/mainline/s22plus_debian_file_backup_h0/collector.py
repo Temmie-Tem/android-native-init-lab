@@ -54,9 +54,10 @@ def exchange(adapter,folder,tls,cert,v,manifest,intent,nonce,endpoint,limit,save
         count,digest=ssh(folder,read(verify(intent))['endpoint'],manifest,v,nonce,endpoint,limit)
         publish(folder/'ssh-result.json',dict(intent=intent,size=count,digest=digest))
         return count,digest
+    from s22plus_mainline_backup_v1 import calibration_recorder
     with tls:
         proof=control.capture(tls,cert.fingerprint(control.hashes.SHA256()),nonce,save_route,permit,
-            collect,lambda:endpoint('before-ack'))
+            collect,lambda:endpoint('before-ack'),on_calibration=calibration_recorder(folder,intent),owner_deadline_ns=limit)
     require(clock()<limit,'late file backup')
     output=folder/'archive.partial'
     require(output.stat().st_size==proof['size'],'SSH staging length')

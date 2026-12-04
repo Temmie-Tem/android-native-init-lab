@@ -85,3 +85,45 @@ health captures verified rooted Android on a changed boot. The task closed
 `ANDROID_CLOSED_HEALTHY / NO_PROOF`, SHA-256
 `77fdb8fe32dee9e63d1dcf0bc304678d83e65030b36508d344e6771d796b94ab`.
 The handset produced no archive for the PC restore check.
+
+## Calibration follow-up
+
+The PC's retained endpoint snapshots reported 480 Mb/s immediately after
+connection and at the signed route observation, both for the failed file
+export and the earlier successful RAM calibration. These are USB link
+speeds. The earlier measured application rates were 24.47 and 25.51 MB/s.
+The failed file export supplied no application-rate record. The next
+experiment proposed in consultation with Claude Opus 5.5 keeps the device's
+25 s initial deadline and separates encrypted sample progress, host ACK
+transmission, rate receipt and the subsequent signed 60 s witness.
+
+Three offline runs used the exact ARM64 peer embedded in the consumed image,
+the deployed receiver with its calibration callback unset, and an I/O wrapper
+in the QEMU harness. No disk was attached or read permit sent.
+
+| ACK conditions | Observed outcome |
+| --- | --- |
+| Normal | Two 16 MiB samples acknowledged. The complete rate frame arrived 4.653 s after the first recorded sample read. The signed witness reported boot +60.003 s. |
+| First ACK delayed 3 s | Complete rate frame at +8.215 s, signed witness at boot +60.003 s. |
+| Second ACK held 27 s | Both samples arrived. The guest logged a control read timeout and requested return at boot +27.504 s. The host failed to read the rate frame. A locally completed ACK send did not establish guest receipt. |
+
+This reproduces a possible early return. It does not identify which ACK, if
+any, stalled on the handset. The fresh receiver records bounded byte counts
+and host ACK times on the existing stream. Its 30 s deadline runs from the
+authenticated route through the rate frame only. A silent socket with 2,048
+bytes and no EOF stopped after 30.001 s and retained the partial byte count.
+A successful rate restores the separate witness phase. The guest timer,
+storage reader and Android return budgets are unchanged.
+
+Two package builds produced BOOT AP
+`f39116be9499a3b821b0dc3acdbc602c9f424f92f07813c62fbc4e8b8d1fd1ff`.
+The handset runtime source differed only in the configured USB serial
+between the generated board headers. The control peer, SSH relay, archiver
+capsule and UFS module were retained. The new SSH and TLS keys were
+separately bound, the packaged initramfs reopened and the isolated loader
+and Odin checks passed. The full model export contained 171,601,920 bytes
+and matched all 9,081 members of the model previously restored and booted.
+The final receiver persisted both ACK completions, the rate and the wait for
+the signed witness. The model requested its single return at boot +115.506 s.
+Private evidence is under
+`workspace/private/outputs/s22plus-file-calibration-h0-20261205-1/`.

@@ -3255,3 +3255,20 @@ a physical candidate. Reopen and restore the copy only to a disposable fresh
 host ext4 in an isolated VM, verify filesystem metadata and content, check
 e2fsck and boot restored installed Debian PID 1 read-only before claiming
 recoverability. This single permission expires at consumption or grant expiry.
+
+
+For one fresh file-export successor after the healthy consumed closure
+77fdb8fe32dee9e63d1dcf0bc304678d83e65030b36508d344e6771d796b94ab, retain the
+entire preceding file-level scope, original owner and all return limits. The
+previous AP remains consumed. Bind fresh task-specific keys, USB identity
+and a separately qualified BOOT AP. Keep the guest control protocol, 25 s
+initial deadline, signed 60 s witness, storage reader, SSH command and
+write-denying UFS stack unchanged. On the host record bounded per-sample
+byte counts, ACK send start/completion, rate receipt and signed witness stage
+on the same connection. Record no sample plaintext. Limit calibration to
+30 s after the authenticated route, subject to the earlier owner deadline.
+This host limit stops capture and does not shorten the subsequent signed
+witness window. Partial data, timeout or missing witness may not admit UFS
+or another attempt. After independent qualification the fresh AP requires
+one separate exact 1800 s attended approval. This specialization expires on
+consumption or expiry. All earlier operations remain consumed.

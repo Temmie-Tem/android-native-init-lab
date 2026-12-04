@@ -1,5 +1,8 @@
 """Offline/control-machine verification for the candidate file stream."""
 import hashlib
+import socket
+import threading
+import time
 import uuid
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
@@ -20,7 +23,32 @@ def signed(stream, cert, nonce, boot, rate, label, length):
     cert.public_key().verify(sig,b'S22-FILE-CONTROL-v1'+label+identity+nonce+boot+rate+body,ec.ECDSA(hashes.SHA256()))
     return body,sig
 
-def capture(control, expected, nonce, route_record, permit, collect_ssh, before_ack):
+CALIBRATION_SECONDS = 30
+
+def measure_calibration(stream, control, nonce, record, deadline_ns):
+    """Stop a silent USB stream at the absolute post-route cutoff, including partial records."""
+    def remaining():
+        return (deadline_ns-time.clock_gettime_ns(time.CLOCK_BOOTTIME))/1e9
+    def expire():
+        try: control.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+    budget=remaining()
+    if budget<=0: raise TimeoutError('file calibration deadline')
+    timer=threading.Timer(budget,expire)
+    timer.daemon=True
+    timer.start()
+    try:
+        try: rate=base.measure(stream,control,nonce,record)
+        except (EOFError,OSError,ValueError) as e:
+            if remaining()<=0: raise TimeoutError('file calibration deadline') from e
+            raise
+    finally:
+        timer.cancel()
+        timer.join()
+    if remaining()<=0: raise TimeoutError('file calibration deadline')
+    return rate
+
+def capture(control, expected, nonce, route_record, permit, collect_ssh, before_ack, *, on_calibration, owner_deadline_ns):
     read=base.frame.exact
     check(len(nonce)==32 and nonce!=bytes(32),'fresh nonce')
     cert=x509.load_der_x509_certificate(control.getpeercert(binary_form=True))
@@ -31,12 +59,16 @@ def capture(control, expected, nonce, route_record, permit, collect_ssh, before_
         boot=read(stream,36)
         check(str(uuid.UUID(boot.decode())).encode()==boot,'boot identity')
         route=base.receive_route(stream,cert,nonce,boot)
+        route_time=time.clock_gettime_ns(time.CLOCK_BOOTTIME)
         route_record(route)
         base.admit_route(route)
-        rate=base.measure(stream,control,nonce,None)
+        rate=measure_calibration(stream,control,nonce,on_calibration,
+                                 min(owner_deadline_ns,route_time+CALIBRATION_SECONDS*1_000_000_000))
+        check(0<int.from_bytes(rate,"big")<=1<<32,"unusable measured rate")
+        on_calibration(dict(event='witness_wait',at_ns=time.clock_gettime_ns(time.CLOCK_BOOTTIME),
+                            calibrated_Bps=int.from_bytes(rate,'big')))
         stamp,wsig=signed(stream,cert,nonce,boot,rate,b'S22FWIT1',8)
         check(60000<=int.from_bytes(stamp,'big')<240000,'witness window')
-        check(0<int.from_bytes(rate,"big")<=1<<32,"unusable measured rate")
         permit(boot,rate,stamp,wsig)
         control.sendall(b'S22FGO01'+nonce)
         _,ready=signed(stream,cert,nonce,boot,rate,b'S22FRDY1',0)

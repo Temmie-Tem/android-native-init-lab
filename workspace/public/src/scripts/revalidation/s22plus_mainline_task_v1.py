@@ -593,8 +593,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.backup_image(task['N']):
-            from s22plus_mainline_backup_v1 import POLICY
+            from s22plus_mainline_backup_v1 import AP, POLICY
             if task['N']['schema']=='s22plus-mainline-file-backup-image-v1':
+                if task['N']['ap']['sha256']==AP:
+                    require(b'For one fresh file-export successor after the healthy consumed closure' in details and
+                            b'calibration-instrumented successor' in read_bytes(root/tasks.TARGET_CONTRACT),'calibration successor not adopted')
                 require(b'### S22+ one installed Debian file backup over USB' in details and
                         b'#s22-one-installed-debian-file-backup-over-usb' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'file-level export not adopted')

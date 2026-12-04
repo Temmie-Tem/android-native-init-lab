@@ -13,39 +13,45 @@ PASSIVE_OWNER='workspace/private/outputs/s22plus-backup-attended-h0-20261205-1'
 ROUTED_OWNER='workspace/private/outputs/s22plus-backup-route-attended-h0-20261205-1'
 CALIBRATION_OWNER='workspace/private/outputs/s22plus-backup-calibration-attended-h0-20261205-1'
 UFS_OWNER='workspace/private/outputs/s22plus-backup-ufs-ready-attended-h0-20261205-1'
-OWNER='workspace/private/outputs/s22plus-file-backup-attended-h0-20261205-1'
+FILE_OWNER='workspace/private/outputs/s22plus-file-backup-attended-h0-20261205-1'
+OWNER='workspace/private/outputs/s22plus-file-calibration-attended-h0-20261205-1'
 LEGACY_SCHEMA='s22plus-mainline-mountless-backup-image-v1'
 SCHEMA='s22plus-mainline-file-backup-image-v1'
 POLICY='docs/operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md'
-REVIEW='workspace/public/src/device-action/bindings/s22plus_mainline_ram_backup_file_export_v2_review.json'
-SCOPE='S22PLUS_FYG8_USB_FILE_EXPORT_V1'
+REVIEW='workspace/public/src/device-action/bindings/s22plus_mainline_ram_backup_file_calibration_v1_review.json'
+SCOPE='S22PLUS_FYG8_USB_FILE_CALIBRATION_V1'
 STATUS='AUTHENTICATED_FYG8_BACKUP_RECEIPT'
 WIFI_CLOSED='62055523abb225dd17191cd358aa322083af0a082c2c9e1cf9cdf494aeab9aec'
 ROUTED_PREVIOUS='65b5b389bce83b8cb14910601b9af3d1ee15c76a7512e382ff32134b7c0933de'
 CALIBRATION_PREVIOUS='2f226879be393bf806f6a9e188d2acdc137f743a92910880ffdbfb3fc20d4e24'
 UFS_PREVIOUS='8ffb33f87ba2a381adc8da026e29816b0c350c38a5c9807e0f630f095e8b5da5'
-PREVIOUS='ab56d55412accbd3d4a72722f4f3f324d2d9f6ac53a5204b92caa9541d071c70'
+FILE_PREVIOUS='ab56d55412accbd3d4a72722f4f3f324d2d9f6ac53a5204b92caa9541d071c70'
+PREVIOUS='77fdb8fe32dee9e63d1dcf0bc304678d83e65030b36508d344e6771d796b94ab'
 PASSIVE_AP='a96916796a42d8232245d3270c9fdb0a21b93a7c5bb96f0c20a4054d166df004'
 ROUTED_AP='f89bdd3cbb22e5787d6159c438af9b110f863adbb49941c13cf7b23514bb51e3'
 CALIBRATION_AP='51b02e431de3be9ee12f550b481912014c0a0333609131bed85739ccd9df422c'
 UFS_AP='052b40a61e85da1b1c78986267450fe0811d7c97ddb0dbc70fcafbd2c9012617'
-AP='abfe22cd191001f7e8ac49297ff154a34522357e78dec411868e93d3103b37d6'
+FILE_AP='abfe22cd191001f7e8ac49297ff154a34522357e78dec411868e93d3103b37d6'
+AP='f39116be9499a3b821b0dc3acdbc602c9f424f92f07813c62fbc4e8b8d1fd1ff'
 PASSIVE_DELIVERY='workspace/private/outputs/s22plus-usb-backup-image-h0-20261204-1/qualified/delivery.json'
 ROUTED_DELIVERY='workspace/private/outputs/s22plus-backup-route-h0-20261205-1/qualified/delivery.json'
 CALIBRATION_DELIVERY='workspace/private/outputs/s22plus-backup-calibration-h0-20261205-1/qualified/delivery.json'
 UFS_DELIVERY='workspace/private/outputs/s22plus-backup-ufs-ready-h0-20261205-1/qualified/delivery.json'
-DELIVERY='workspace/private/outputs/s22plus-debian-file-backup-h0-20261205/control/final/delivery.json'
+FILE_DELIVERY='workspace/private/outputs/s22plus-debian-file-backup-h0-20261205/control/final/delivery.json'
+DELIVERY='workspace/private/outputs/s22plus-file-calibration-h0-20261205-1/control/final/delivery.json'
 PASSIVE_SEALED='dded72c2bbfd714f75ae34f1438af1a53495e22138d538448d1d06072ce9def8'
 ROUTED_SEALED='06161d3a361f025ec16aedacf7a84ce1064e8132bcf8ad357c51e32c752bdc75'
 CALIBRATION_SEALED='422cf510a83585b3c705b969d2d5a0546e347738969f0426764cdd27c51ab782'
 UFS_SEALED='70cfd239e5108f0b8eaac6f3348dd90bff0e7a1ea82f1a61046797fca582a289'
-SEALED='2883a21a3be624b7d7d7e813fe8407de235656b31edee3c82147874859ab9c90'
+FILE_SEALED='2883a21a3be624b7d7d7e813fe8407de235656b31edee3c82147874859ab9c90'
+SEALED='2837d6c2b54ccf5940c33beb7e85e9c776416063f8496804a6551c107f761743'
 # Receipt-only routing remains available to previously consumed recovery owners.
 RELEASES = {
     PASSIVE_AP: (PASSIVE_OWNER, WIFI_CLOSED, PASSIVE_DELIVERY, PASSIVE_SEALED),
     ROUTED_AP: (ROUTED_OWNER, ROUTED_PREVIOUS, ROUTED_DELIVERY, ROUTED_SEALED),
     CALIBRATION_AP: (CALIBRATION_OWNER, CALIBRATION_PREVIOUS, CALIBRATION_DELIVERY, CALIBRATION_SEALED),
     UFS_AP: (UFS_OWNER,UFS_PREVIOUS,UFS_DELIVERY,UFS_SEALED),
+    FILE_AP: (FILE_OWNER,FILE_PREVIOUS,FILE_DELIVERY,FILE_SEALED),
     AP: (OWNER, PREVIOUS, DELIVERY, SEALED),
 }
 
@@ -82,7 +88,7 @@ def delivery(root, *, candidate=AP, passive=False):
 
 def image_for(root, *, candidate=AP, passive=False):
     ref,v=delivery(root,candidate=candidate,passive=passive)
-    return dict(schema=SCHEMA if v['ap']['sha256']==AP else LEGACY_SCHEMA,profile='mainline-ram-v1',namespace='ml001',version='mainline-ram-1',
+    return dict(schema=SCHEMA if v['ap']['sha256'] in (FILE_AP,AP) else LEGACY_SCHEMA,profile='mainline-ram-v1',namespace='ml001',version='mainline-ram-1',
                 run_id_hex=v['ap']['sha256'][:32],ap=v['ap'],member=v['member'],qualification=ref,runtime_sources=v['runtime_sources'])
 
 def binding(root,image,*,artifact_bytes=False):
@@ -94,7 +100,7 @@ def binding(root,image,*,artifact_bytes=False):
         from s22plus_wifi_odin_preflight_v1 import verify_evidence
         for p in v['runtime_sources'].values():verify(p,maximum=128<<20)
         tls_context(v)
-        if candidate==AP:
+        if candidate in (FILE_AP,AP):
             require(set(v['ssh'])=={'pc','known'},'file-export SSH key set')
             for key in v['ssh'].values():verify(key)
         require(v['member']==member_receipt(v['ap']),'backup boot archive member changed')
@@ -122,8 +128,12 @@ def original_predecessor(root,base):
     previous=read(base/'connector-preparation.json')['preceding_closed']
     from s22plus_native_adapter_v3 import Adapter
     from s22plus_native_session_v3 import Step
+    file_dir=root/FILE_OWNER/'task-1'
+    require(previous==pin(file_dir/'closed.json') and previous['sha256']==PREVIOUS,'file calibration predecessor differs')
+    check_closed_backup(file_dir,read(verify(previous)),FILE_AP)
+    previous=read(file_dir.parent/'connector-preparation.json')['preceding_closed']
     previous_dir=root/UFS_OWNER/'task-1';closed=read(verify(previous))
-    require(previous==pin(previous_dir/'closed.json') and previous['sha256']==PREVIOUS,'exact file-export predecessor')
+    require(previous==pin(previous_dir/'closed.json') and previous['sha256']==FILE_PREVIOUS,'exact file-export predecessor')
     op=previous_dir/'operation-0001';request=read(op/'operation.json');terminal=read(verify(closed['current_android_terminal']))
     require(terminal['recovered'] and terminal['terminal_step']=='recovery-health'
             and terminal['terminal_result']==pin(op/'recovery-health.json'),'different original owner recovery')
@@ -254,7 +264,7 @@ def rederive(adapter,request):
             i['host_boot']==window['host_boot']==grant['host_boot'] and i['endpoint']==pin(folder/'endpoint.json') and
             i['deadline_ns']==min(grant['deadline_ns'],start+805_000_000_000) and start<=p['when_ns']<fin['finished_ns']<i['deadline_ns']
             and p['intent']==fin['intent']==intent and i['nonce']==v['nonce'] and p['boot_id']==v['boot_id']
-            and p['rate']==(int(v['rate'],16) if manifest['candidate_id']==AP else v['calibrated_Bps']),'backup owner or timing differs')
+            and p['rate']==(int(v['rate'],16) if manifest['candidate_id'] in (FILE_AP,AP) else v['calibrated_Bps']),'backup owner or timing differs')
     journal=Journal(adapter.directory/'journal').rows()
     require([x['data'] for x in journal if x['event'] in ('backup-capture-intent','backup-permit-intent')]==
             [dict(intent=intent),dict(permit=permit)],'backup intents changed')
@@ -262,7 +272,7 @@ def rederive(adapter,request):
             'backup receipt differs from original completion')
     _,meta=delivery(adapter.root,candidate=manifest['candidate_id'])
     cert=x509.load_pem_x509_certificate(verify(meta['credentials']['server.crt']).read_bytes())
-    if manifest['candidate_id']!=AP:
+    if manifest['candidate_id'] not in (FILE_AP,AP):
         require(cert.fingerprint(hashes.SHA256()).hex()==v['server_sha256'],'backup peer identity differs')
     if manifest['candidate_id']!=PASSIVE_AP:
         route_pin=pin(folder/'backup-route.json')
@@ -275,7 +285,7 @@ def rederive(adapter,request):
         from mainline.s22plus_native_data_backup_h0.receive_tls import admit_route, verify_route_signature
         verify_route_signature(cert,evidence)
         admit_route(evidence)
-    if manifest['candidate_id']==AP:
+    if manifest['candidate_id'] in (FILE_AP,AP):
         from mainline.s22plus_debian_file_backup_h0.control import verify_final
         verify_final(cert,bytes.fromhex(i['nonce']),p['boot_id'],p['rate'],p['witness'],v)
         require(v['witness_signature']==p['witness_signature'],'permit signature mismatch')
