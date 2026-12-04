@@ -123,3 +123,15 @@ The task closure SHA-256 is
 `1dcee1d4b6071c5e107a7bd130d1f88744e314eaaf67630952211617dee347b3`.
 The raw index, canonical timeline and terminal are under
 `workspace/private/outputs/s22plus-m2-reconnect-h0-20261204-1/task-1/`.
+
+### New owner preparation
+
+The global registry confirmed that the qualified corrected AP had no candidate
+claim. The new owner reuses its exact bytes and checks the preceding zero
+candidate transfers and one original-A transfer against the retained journal,
+raw captures and final health. The goal reader preserves five proved topics.
+The new pre-departure check runs the pinned Odin executable with its list
+option and records both output streams before the Android command. The real
+binary passed in an isolated empty USB view. Host tests covered successful
+empty output, a listed endpoint, and an enumeration failure. The last two
+stopped before departure intent. The independently reviewed backend is v102.

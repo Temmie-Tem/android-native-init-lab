@@ -118,3 +118,31 @@ the original owner's existing return. A further candidate requires separate
 adoption. This exception to predecessor selection expires with the sole
 fresh reservation from the first trial's closure. Recheck it on any
 evidence, authority, candidate or recovery change.
+
+## One first candidate transfer after the December 4 pre-transfer stop
+
+The corrected AP remained unclaimed and untransferred when the earlier
+Android departure encountered an unrelated Download endpoint. Its original
+owner recovered the exact Android A and verified fresh rooted health.
+Admit only the recovered closure
+`1dcee1d4b6071c5e107a7bd130d1f88744e314eaaf67630952211617dee347b3`
+for one new M2-only, attended reservation. Verify that owner's original
+journal, no candidate launch or transfer intent, exact A transfer and
+changed-boot health from its captures. Keep its NO_PROOF. Require the same
+qualified corrected AP, original target and lane, the candidate registry
+check, a fresh task and separately returned one-operation parent. Neither
+prior grant, departure nor recovery can be replayed.
+
+To prevent the observed unrelated Download endpoint from consuming another
+departure, the new owner runs the pinned Odin executable once with `-l`
+immediately before recording Android departure intent. Preserve bounded
+stdout and stderr. Require success and empty output on both streams.
+An error, timeout, diagnostic or listed endpoint stops the departure.
+The usual exact endpoint identification and revalidation remain mandatory
+after departure and before transfer or recovery. This check covers only
+the new M2 departure. Its review trigger is any change to endpoint
+identification or the observed failure class. Its scope expires with the
+one-operation owner. Retire it for future profiles when their existing
+pre-departure observer is independently shown to reject this incident
+before the reboot. The scientific milestone still requires the complete
+three-slot evidence and original-owner return.

@@ -202,10 +202,11 @@ def checked_closure(root, receipt):
             closed['current_android_terminal'] == pin(op/'terminal.json'), 'closure/task/owner mismatch')
     terminal = read(op/'terminal.json')
     operation = read(op/'operation.json')
+    before_transfer = receipt['sha256'] == m2_owner.PRETRANSFER_CLOSED
     require(operation['task'] == task_pin and operation['grant'] == closed['grant'] == terminal['grant']
             and operation['N'] == task['N'] and operation['A'] == task['A']
             and closed['terminal_state'] == terminal['terminal_state'] == 'ANDROID_CLOSED_HEALTHY'
-            and terminal['research_closed'] is True and closed['original_N_transfers_total'] == 1
+            and terminal['research_closed'] is True and closed['original_N_transfers_total'] == (0 if before_transfer else 1)
             and closed['original_A_transfers_total'] == 1 and closed['scientific_status'] == terminal['mainline']['status']
             and terminal['mainline']['original_a_return_proved'] is True, 'previous child or original A unproved')
     require((op/'journal').is_dir(), 'previous journal missing')
@@ -220,7 +221,10 @@ def checked_closure(root, receipt):
     from device_action_raw_capture_v1 import RawCaptureError
     from s22plus_native_target_io_v3 import health_projection
     try:
-        if receipt['sha256'] == m2_owner.FIRST_CLOSED:
+        if before_transfer:
+            require(check_recovery, 'missing pre-transfer stop')
+            attribution = m2_owner.check_pretransfer_recovery(root, op, operation, terminal, closed, rows)
+        elif receipt['sha256'] == m2_owner.FIRST_CLOSED:
             require(check_recovery, 'missing historical M2 stop')
             attribution = m2_owner.check_first_recovery(root, op, operation, terminal, closed, rows)
         elif check_recovery:
@@ -294,7 +298,11 @@ def progress(root, previous):
         link = read(child/'connector-preparation.json')
         require(link['task'] == op['task'] and link['preceding_closed'] == claim['previous'],
                 'predecessor differs from the execution owner')
-        if previous['sha256'] == m2_owner.FIRST_CLOSED:
+        if previous['sha256'] == m2_owner.PRETRANSFER_CLOSED:
+            require(topic == profile.M2_TOPIC and claim['previous']['sha256'] == m2_owner.FIRST_CLOSED,
+                    'different M2 pre-transfer predecessor')
+            verdict = 'recovered-no-proof'
+        elif previous['sha256'] == m2_owner.FIRST_CLOSED:
             require(topic == profile.M2_TOPIC and claim['previous']['sha256'] == SMP_CLOSED_SHA256,
                     'first M2 incident has a different predecessor')
             verdict = 'recovered-no-proof'
@@ -353,7 +361,7 @@ def prepare(root, directory, previous, topics, attempts, seconds):
             'positive finite count and full recovery window required')
     m2_parent_scope(topics,attempts)
     if profile.M2_TOPIC in topics:
-        require(previous['sha256'] == m2_owner.FIRST_CLOSED, 'corrected M2 requires recovered first trial')
+        require(previous['sha256'] == m2_owner.PRETRANSFER_CLOSED, 'fresh M2 requires recovered pre-transfer stop')
     task, _, _ = checked_closure(root,previous)
     now = clock()
     parent = dict(schema=SCHEMA, topics=list(topics), boundary=boundary(root,topics), target=task['target'],
@@ -380,7 +388,7 @@ def authorized(root, receipt):
             and not (directory/'withdrawn.json').exists(),'goal exhausted, expired or withdrawn')
     m2_parent_scope(ts,parent['attempts'])
     if profile.M2_TOPIC in ts:
-        require(parent['first']['sha256'] == m2_owner.FIRST_CLOSED, 'wrong corrected M2 parent predecessor')
+        require(parent['first']['sha256'] == m2_owner.PRETRANSFER_CLOSED, 'wrong fresh M2 parent predecessor')
     approval=read(directory/'operator-approval.json')
     statement=expected_approval(parent,receipt)
     require(approval==dict(goal=receipt,actual_user_text=statement,attended=True),'actual attended parent approval required')

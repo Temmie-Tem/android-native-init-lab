@@ -432,6 +432,11 @@ class Adapter:
             if candidate_proof is not None:detail['candidate_proof']=candidate_proof
             return detail
         def dispatch():
+            if request.get('operation') == 'mainline-ram' and step.name == 'android-download':
+                from s22plus_mainline_profile_v1 import m2_v1
+                if m2_v1(request['N']):
+                    from s22plus_mainline_m2_v1 import check_empty_download
+                    check_empty_download(self.configuration(request)['odin'], folder)
             before_dispatch(intent_detail)
             require(deadline is not None and clock()<deadline,
                 'USB departure deadline expired before Android command dispatch')

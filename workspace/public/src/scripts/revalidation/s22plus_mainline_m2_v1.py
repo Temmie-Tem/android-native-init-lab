@@ -12,6 +12,7 @@ DELIVERY = Path('workspace/private/outputs/s22plus-m2-corrected-20261204')
 DELIVERY_SHA = '21ccfb8ea809136831e7a87f5de25fe3ca1c4448ab98f6b9487c5c2609805520'
 AP_SHA = 'cc9d9fa5982fab284ddc35f188266c0c92a2fd9dbda6ca16b041bfb0b9b73e18'
 FIRST_CLOSED = '7e7218edff23e90e68243dd2ec87e0b59fe37fcb663aaac28a64a12c66619a45'
+PRETRANSFER_CLOSED = '1dcee1d4b6071c5e107a7bd130d1f88744e314eaaf67630952211617dee347b3'
 MAIN = 'workspace/public/src/mainline/s22plus_service_reconnect_h0/'
 SOURCES = tuple(sorted({*smp.SOURCES, POLICY,
     'workspace/public/src/scripts/revalidation/s22plus_mainline_m2_v1.py',
@@ -164,3 +165,54 @@ def check_first_recovery(root, op, operation, terminal, closed, rows):
     require(automatic_a(adapter, observed) and terminal['terminal_step'] == 'recovery-health'
             and terminal['terminal_result'] == pin(op/'recovery-health.json'), 'different M2 recovery owner')
     return 'automatic-owner'
+
+
+def check_empty_download(odin, folder):
+    """One fixed, raw-first list before the original Android departure intent."""
+    import device_action_raw_capture_v1 as raw
+    import s22plus_boot_only_f1_transport as transport
+
+    with transport.pin_regular_file(Path(odin['path']), label='M2 pre-departure Odin',
+                                    expected_size=odin['size'], expected_sha256=odin['sha256']) as exe:
+        captured = raw.acquire_command([str(exe.path), '-l'], folder, 'predeparture-odin',
+            timeout=5, stdout_maximum=8192, stderr_maximum=4096,
+            executable='/proc/self/fd/'+str(exe.descriptor), pass_fds=(exe.descriptor,),
+            before_spawn=lambda: transport.revalidate_pinned_path(exe))
+        raw.require_success(captured)
+        require(raw.read_stdout(captured, maximum=8192) == b'', 'Download census was not empty before M2 departure')
+
+
+def check_pretransfer_recovery(root, op, operation, terminal, closed, rows):
+    """Validate the exact no-transfer stop as history, including its original A."""
+    import device_action_raw_capture_v1 as raw
+    from s22plus_native_adapter_v3 import Adapter
+    from s22plus_native_records_v3 import canonical, digest
+    from s22plus_native_session_v3 import Step
+
+    expected = root/'workspace/private/outputs/s22plus-m2-reconnect-h0-20261204-1/task-1'
+    require(op == expected/'operation-0001' and pin(expected/'closed.json')['sha256'] == PRETRANSFER_CLOSED
+            and closed['recovered'] is terminal['recovered'] is True and closed['scientific_status'] == 'NO_PROOF'
+            and operation['N']['ap']['sha256'] == AP_SHA and terminal['terminal_step'] == 'recovery-health'
+            and terminal['terminal_result'] == pin(op/'recovery-health.json'), 'different pre-transfer M2 incident')
+    receipts = [pin(p) for p in sorted((op/'journal').glob('*.json'))]
+    require(digest(canonical(receipts)) == '0b6d4aedf45d41227eacbc6ecff4fbd5cabe1a057dc7261e89757f1a79f2274e'
+            and len(rows) == len(receipts), 'different pre-transfer journal')
+    effects = [(v['data']['step'],v['data']['action'],v['data']['role']) for v in rows if v['event']=='effect-intent']
+    require(effects == [('android-download','download','A'),('recover-android','transfer','A')]
+            and not (op/'claim-N.json').exists() and not (op/'install-native-first.json').exists()
+            and not (op/'io-mainline-evidence').exists(), 'candidate activity after pre-transfer stop')
+    attempt = op/'io-install-native-first'
+    require(not list(attempt.rglob('launch.json')) and not list(attempt.rglob('odin.capture.json')),
+            'candidate launch evidence after pre-transfer stop')
+    items = read(verify(closed['raw_captures']))['captures']
+    paths = sorted(expected.rglob('*.capture.json'))
+    require([item['receipt'] for item in items] == [pin(p) for p in paths], 'different raw capture set')
+    for path in paths:
+        h = raw.load_handle(path)
+        raw.read_stdout(h, maximum=max(1,h.stdout['size']))
+        raw.read_stderr(h, maximum=max(1,h.stderr['size']))
+    a = Adapter(root, op)
+    result = a.recover_transfer_result(Step('recover-android','transfer','A'), operation)
+    require(result == read(op/'recover-android.json') and 'recovery_window' not in read(verify(result['launch'])),
+            'different original Android recovery transfer')
+    return 'attended-recover'

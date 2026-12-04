@@ -120,6 +120,9 @@ candidate transfer. After the operator disconnected the other Download
 device, the original owner transferred Android A once and verified fresh
 rooted health. The grant is consumed. All three corrected-handset SSH
 observations remain open.
+The corrected AP was never claimed for transfer. The reviewed successor
+permits its first transfer under a fresh attended owner after that exact
+pre-transfer stop. It checks for an empty Download census before departure.
 In QEMU the installed service supervisor completed both the
 same-address and changed-address DHCP comparisons, with all three SSH slots
 verified in each boot. All 15 defined cases have a passing VM comparison

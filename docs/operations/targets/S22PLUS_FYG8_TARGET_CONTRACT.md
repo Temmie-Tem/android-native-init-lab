@@ -506,6 +506,10 @@ For one changed comparison of that same M2 topic, adopt the corrected AP
 only after the exact recovered first-trial closure and under the conditions
 in the linked child policy. This admits a separately approved prospective
 trial. The first scientific result remains NO_PROOF.
+After the separately verified December 4 pre-transfer stop, adopt one fresh
+attended owner for the first transfer of that exact corrected AP, under the
+child policy's pre-transfer successor conditions and empty Download census.
+The earlier departure, grants and Android recovery remain consumed.
 Research and host qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant

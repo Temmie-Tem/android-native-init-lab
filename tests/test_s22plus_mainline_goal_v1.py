@@ -502,10 +502,10 @@ class GoalTests(unittest.TestCase):
             with self.assertRaises(SessionError):
                 goal.m2_parent_scope(topics,attempts)
         destination = self.outputs/'s22plus-server-goal-20261202-2'
-        with self.assertRaisesRegex(SessionError, 'requires recovered first trial'):
+        with self.assertRaisesRegex(SessionError, 'requires recovered pre-transfer stop'):
             goal.prepare(self.root, destination, previous, [profile.M2_TOPIC], 1, 10000)
-        with patch.object(goal.m2_owner, 'FIRST_CLOSED', previous['sha256']):
-            with self.assertRaisesRegex(SessionError, 'missing historical M2 stop'):
+        with patch.object(goal.m2_owner, 'PRETRANSFER_CLOSED', previous['sha256']):
+            with self.assertRaisesRegex(SessionError, 'previous child or original A unproved'):
                 goal.prepare(self.root, destination, previous, [profile.M2_TOPIC], 1, 10000)
         self.assertFalse(destination.exists())
 
@@ -622,6 +622,36 @@ class GoalTests(unittest.TestCase):
                          f"APPROVE S22PLUS MAINLINE GOAL V1 {prepared['goal']['sha256']} 1operations 3600s attended")
         self.assertFalse(prepared['grants_device_authority'])
         self.assertFalse((destination / 'operator-approval.json').exists())
+
+
+class PredepartureDownloadTests(unittest.TestCase):
+    def test_census_runs_before_departure_intent_and_retains_raw_result(self):
+        from device_action_raw_capture_v1 import RawCaptureError
+        from s22plus_native_session_v3 import Step
+        for case, command, error in [('empty', 'exit 0', RuntimeError),
+                                     ('occupied', 'echo /dev/bus/usb/999/999', SessionError),
+                                     ('failed', 'exit 1', RawCaptureError)]:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp).resolve()
+                adapter = Mock()
+                adapter.folder.return_value = folder
+                executable = folder/'fixture-odin'
+                executable.write_text('#!/bin/sh\n[ "$1" = -l ] || exit 2\n'+command+'\n')
+                executable.chmod(0o700)
+                adapter.configuration.return_value = {'odin': records.pin(executable)}
+                def issue(*, before_dispatch):
+                    before_dispatch()
+                adapter.android.return_value.download.side_effect = issue
+                goal_step = Step('android-download', 'download', 'A')
+                intent = Mock(side_effect=RuntimeError('intent boundary'))
+                with self.assertRaises(error) as failure:
+                    Adapter.android_download(adapter, goal_step,
+                        {'operation':'mainline-ram','N':{'schema':profile.M2_SCHEMA}},
+                        guard=Mock(), before_dispatch=intent)
+                is_empty = case == 'empty'
+                self.assertEqual(intent.called, is_empty)
+                self.assertEqual(str(failure.exception) == 'intent boundary', is_empty)
+                self.assertTrue((folder/'predeparture-odin.capture.json').is_file())
 
 
 class BaseV1ProgressionTests(unittest.TestCase):
