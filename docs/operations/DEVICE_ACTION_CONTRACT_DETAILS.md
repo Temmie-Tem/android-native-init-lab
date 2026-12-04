@@ -893,7 +893,9 @@ permission to perform host-only work.
    PID1 or whole-kernel failure is not claimed recovered merely by this design.
    The original host owner may observe exact Download independently of link,
    ACK or arm proof within one fixed N-intent-launch-plus-660-second window,
-   retaining the original host epoch. With an intended N it must observe a
+   retaining the original host epoch. Only the separately qualified and adopted
+   ten-minute Wi-Fi child in the section below may use its exact successor
+   deadlines for research, reset and post-N host arrival. With an intended N it must observe a
    different USB generation from that N's Download launch. Pre-N recovery uses
    only the original Android Download arrival window. It then invokes the
    existing original-A transfer/health machinery once, with the same fixed
@@ -2964,6 +2966,107 @@ health. Missing or ambiguous evidence withholds the milestone. Further
 effects require exact target adoption, an independently reviewed executable
 and decoder, fresh health, verified Download and rollback, and a new
 single-operation attended grant. This scope authorizes no longer trial.
+
+### S22+ attended ten-minute installed Wi-Fi service observation
+
+After the healthy M3 PASS closure
+`c4d8773c9cf4c59110a8b067012e281a9aab3afa3476607dda4abc01dd43f33b`
+is rederived from the original owner's evidence, the S22+ target may adopt
+one newly qualified boot-only AP for one attended operation under a separate
+parent containing only the installed-wifi-ten-minute-v1 topic. The sole
+question is whether the same installed Debian root responds over its lab WLAN
+for at least 600 seconds after the first fresh authenticated WLAN reply,
+with USB-NCM observed separately. No added computational workload.
+Retain the qualified SMP kernel, command line, DTB, signed modules and
+their fixed RAM-side load order, both pre-permit eight-CPU witnesses,
+single read-only installed root with journal replay disabled, final storage
+gate, M2 private service namespaces, read-only procfs and supervisor
+confinement. Keep the existing fixed network, account, host-key pinning,
+direct-route and forced-command restrictions. No power, watchdog, firmware,
+charging, storage or RF configuration changes beyond M2's ordinary station
+startup. No new partition access, credential persistence or arbitrary shell.
+
+After same-boot authentication of the original control peer and installed PID 1
+admission, start the existing M2 USB and station services once. Permit one
+station association with the same isolated lab network, one bounded DHCP
+client on the station with ordinary same-lease renewals, and its existing
+fixed gateway check. No deliberate disconnect or requested reassociation,
+scanning tool, public Internet traffic, or alternative transport for a failed
+slot. Retain the M2 stop on an additional association or any lost monitor.
+Arm continuous station event observation before WLAN enable. The continuity
+interval starts with the first valid association and lease and ends only
+after sealing both final required receipts. During that interval, loss of
+carrier, disconnect, loss of valid address or route, ambiguous event history
+or changed lease address ends this comparison. Initial setup before the
+first association and the intentional shutdown after the sealed endpoint
+have distinct signed phases. Teardown still requires proof of cleanup. An ordinary
+same-address renewal is allowed and must be recorded when observed. End new
+work on monitor overflow, peer loss, a missed slot or deadline. Record a
+bounded local sequence of station/link/address events within the original
+RAM budget. A successful poll alone does not establish continuous association.
+
+Require all eleven one-shot WLAN SSH challenges and all three one-shot USB
+challenges for a positive. Define T as the guest BOOTTIME of the first WLAN
+slot's close after the authenticated command, established independently of
+host wall time. Complete that slot by guest BOOTTIME 150 s. For k from 1
+through 10, open the WLAN slot in [T+60k, T+60k+2] seconds and finish by
+T+60k+8. On the same boot open one USB slot after each WLAN slot 0, 5 and
+10, finishing within ten seconds of that WLAN slot's close. Seal the
+per-link peer, interface, authenticated boot/root identity, unique challenge,
+original-stream disposition and guest open/close times. On a failure retain
+only the completed or partial attempts. No retry, connection sharing or
+route substitution. The initial USB control stream stays unique. Measure the
+three M3 cpufreq domains and 17 named TSENS zones at 1 Hz starting before
+WLAN enable; at most 775 complete sets. Before enabling WLAN, require two
+fresh valid reference sets with all temperatures at most 38 °C; the second
+is the per-zone reference. Retain M3 invalid-sensor, monitor-loss, gap over
+1,500 ms, 40 °C absolute and 3 °C per-zone increase stop conditions throughout
+service. Stop new SSH and station work on the first stop condition, preserve
+signed partial evidence, bounded teardown and return. Positive requires
+complete measurement through the final challenge and clean teardown. On
+loss of the control stream keep whatever original evidence exists and use the
+single original return owner. Never replace missing station events with a host checkpoint. Missing evidence withholds PASS.
+
+All time caps are absolute guest BOOTTIME from boot. Stop service work by
+775 s, finish signed cleanup and final gate exchange by 780 s, and dispatch
+and accept the original authenticated early return strictly before 795 s.
+Retain the independent single RAM reset owner forked before 120 s. Without
+a valid early return it may attempt Download once at 825 s; never invoke
+reset at or after 840 s. This exact successor alone may substitute those
+deadlines for the earlier service/final/return limits and 540/555/570 bounds
+in the named guest and host paths. Through the new service/final window
+retain only the already admitted M2 read-only installed-root service reads,
+M3 observation set and the single final read-only gate snapshot. No new UFS
+driver command, module permit, media inspection, partition or write scope. Only this successor may observe exact
+Download arrival until the original durable N launch host BOOTTIME +930 s
+in the original host epoch. Check that fixed cap again at A dispatch. With
+an N intent require a different Download generation from the N launch.
+Before N use only the original Android Download arrival window. This replaces +660 s
+for this owner only; never restart that window on reconnect or recovery.
+The finite original-A recovery survives later research-grant expiry without
+renewing or extending research. Existing A intent permits only original raw
+completion reconstruction and health. Preserve the physical cue interlock.
+Before the departure ensure the full 1,800-second reservation and before
+the N effect ensure +930 s plus the existing separately bounded original-A
+transfer and final health windows fit its deadline. If time or automatic
+arrival is insufficient, preserve the journal and use only the existing
+attended original-A recovery conditions.
+Keep the original host-to-guest witness clock mapping, finite 1,800-second
+full reservation, one candidate and at most one original-A transfer, no
+replay, and the original bounded recovery path and final rooted Android
+health. Missing authentication, a disconnected host, or missed report must
+not renew the return budget. A nonzero admitted-write count remains a
+safety failure and stops normal control.
+
+Require a matching express exception in the target's older reset/arrival
+limits before activation. The earlier 540/555/570/660 limits remain binding
+for all other owners. Before a physical grant, require independent review and exact target
+adoption of the guest, host deadline mapping, decoder and actual AP,
+meaningful full-path VM positives and negatives including loss of the
+original control stream through the prospective host observation window, verified physical Download recovery and rollback,
+fresh exact-target health, an empty pre-departure Download census and a new
+single-operation attended parent. Return to original Android. This clause
+does not extend the consumed M2/M3 scopes or admit resident promotion.
 
 ## Conditional Autonomous F1
 

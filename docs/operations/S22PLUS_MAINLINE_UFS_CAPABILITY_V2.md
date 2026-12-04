@@ -692,6 +692,13 @@ Any complete valid authenticated V6/V7/V8/V9/V10/V11/V12 result may select retur
 guard failures; successful return never upgrades the experiment result.
 Malformed/partial/lost results send no new control and leave the timer armed.
 
+Only the separately adopted, enrolled and attended `installed-wifi-ten-minute-v1`
+successor may use the [common ten-minute Wi-Fi section](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-ten-minute-installed-wi-fi-service-observation)
+for its absolute guest final, early return, fallback and last reset times and its host
+arrival observation deadline. The approval and original-A owner are unique to its
+one prospective operation. The 555/570 guest and 660 host limits below continue to
+apply to all prior owners.
+
 The fallback triggers at guest absolute BOOTTIME **555 seconds**, giving a
 15-second quiet interval after the unchanged 540-second experiment ceiling.
 The child refuses a syscall at or after **570 seconds**. These are recovery
