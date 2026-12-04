@@ -138,11 +138,15 @@ def observe(adapter, request, guard):
 def rederive(adapter, request):
     import s22plus_mainline_profile_v1 as profile
     from cryptography import x509
+    from cryptography.exceptions import InvalidSignature
     from mainline.s22plus_root_handoff_h0 import m4_control
     root = adapter.folder(profile.SELECTION)
     _, value = delivery(adapter.root)
     cert = x509.load_pem_x509_certificate(verify(value['credentials']['server.crt']).read_bytes())
-    proof = m4_control.retained_result(root/'m4', cert, **owner_binding(request, value))
+    try:
+        proof = m4_control.retained_result(root/'m4', cert, **owner_binding(request, value))
+    except InvalidSignature as error:
+        raise ValueError('M4 retained device signature differs') from error
     intent = pin(root/'m4-collection.json')
     receipt = pin(root/'m4-result.json')
     rows = Journal(adapter.directory/'journal').rows()
