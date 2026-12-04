@@ -3206,3 +3206,52 @@ admits only its named FYG8 AP and an independently reviewed, fresh attended
 grant after the healthy RAM-calibration closure. It adds bounded, signed
 progress on the existing peer, one read-only sysfs result snapshot and the
 single 315 s host preparation window within all existing recovery ceilings.
+
+### S22+ one installed Debian file backup over USB
+
+For one prospective, separately qualified SM-S906N/g0q/FYG8 BOOT AP only,
+after original owner closure ab56d55412accbd3d4a72722f4f3f324d2d9f6ac53a5204b92caa9541d071c70,
+boundaries 2 and 3 allow one file-level export of native_data. Before activation,
+bind the independent review, AP, original Android BOOT, host receiver, reader,
+keys, exact task and closed predecessor in the single-operation runner. Require
+fresh attended 1800 s consent, target/port checks, current rooted Android health
+and usable Download recovery. No previous AP, grant or changed implementation
+inherits this permission.
+
+Use only the reviewed installed-root identification, write-denying UFS stack
+and one read-only noload ext4 mount. The installed SysVinit must be PID 1 on
+the verified root. A fixed local reader may traverse a read-only,
+non-recursive view of that same native_data mount before RAM overlays, once,
+without crossing mounts, following symlinks or opening special file contents.
+Preserve file data, numeric owners, modes, times, links, ACLs and xattrs.
+Only the fixed local privileged reader may read protected files. The handset
+SSH account is unprivileged. Its sole forced command can only deliver that
+reader's stream over direct USB NCM to the authenticated PC. Pin both keys and physical route. No WLAN, shell,
+forwarding, caller-supplied path, raw block export, handset restore or write.
+No new permission to load code from the archive on the host.
+
+Before UFS, retain one distinct mutually authenticated pinned USB control
+connection, with its fixed same-boot witness at or after boot +60 s, two RAM
+rate samples, current peer/boot/challenge binding and explicit host read permit.
+For this candidate only, incorporate the fixed FYG8 MAX77705 observation,
+single conditional pre-authentication CONTROL1_W(COM_USB), original closed
+predicates, 32-command and +120 s caps, no retry and no replug, and the signed
+832-byte route record rules from the One routed successor in
+[S22+ calibrated backup](S22PLUS_MAINLINE_RAM_BACKUP_V1.md#single-routed-successor).
+Verify the route record before the permit. UFS load, root admission and
+installed PID 1 follow that permit. Then one additional pinned SSH session
+may carry the file archive. Bind final byte count, digest, producer success,
+completed SSH exit and final write-gate evidence to that same control session
+and owner. A failed stage stops the export and invokes the original return.
+Bound the plaintext archive to 8 GiB and one export connection. Bind its byte count,
+digest, read result, same boot and final zero-write gate to the host's fresh
+challenge before accepting a complete copy. Incomplete output remains
+private. Retain the single original Download owner, early return after
+capture or failure, 780 s service stop, 805 s host stop from candidate
+launch, 825 s fallback, 840 s last reset and 930 s return observation plus
+680 s reserved for original BOOT and fresh rooted health. Never replay an
+uncertain transfer. Test disconnection and timeout in the VM before enabling
+a physical candidate. Reopen and restore the copy only to a disposable fresh
+host ext4 in an isolated VM, verify filesystem metadata and content, check
+e2fsck and boot restored installed Debian PID 1 read-only before claiming
+recoverability. This single permission expires at consumption or grant expiry.

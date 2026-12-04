@@ -3634,3 +3634,7 @@ that routed closure and a fresh separate attended approval.
 The RAM sample progress run is consumed and closed healthy. Only the exact
 UFS preparation successor in the incorporated backup policy is eligible for
 a new task, under its fresh one-operation attended approval.
+
+## Prospective installed-root file backup
+
+Only the separately reviewed and exact-bound candidate in the [installed Debian file backup clause](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-one-installed-debian-file-backup-over-usb) is eligible after the named healthy closure, within its one-operation attended limits. No physical candidate is currently activated by this clause.
