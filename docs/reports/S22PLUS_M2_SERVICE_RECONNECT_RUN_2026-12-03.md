@@ -135,3 +135,30 @@ option and records both output streams before the Android command. The real
 binary passed in an isolated empty USB view. Host tests covered successful
 empty output, a listed endpoint, and an enumeration failure. The last two
 stopped before departure intent. The independently reviewed backend is v102.
+
+### December 4 handset pass
+
+The new owner verified an empty Download census, transferred the corrected
+AP once and observed the three authenticated SSH sessions on the same
+installed Debian boot. The guest witness times below are milliseconds
+after boot, independent of elapsed host time from grant.
+
+| Session | Open (ms) | Close (ms) | Result |
+| --- | ---: | ---: | --- |
+| LAN on first DHCP lease | 82,031 | 84,413 | Authenticated |
+| USB during verified WLAN outage | 85,021 | 87,275 | Authenticated |
+| LAN after reassociation and second DHCP lease | 91,727 | 94,087 | Authenticated |
+
+The final signed record at 94,846 ms reported exactly two associations,
+successful cleanup with zero surviving service processes, and zero
+completed SCSI writes. The host verified the original-stream early-return
+exchange. It finished transferring original Android A at 156.462 s after
+grant and verified changed-boot rooted health from seven raw captures at
+210.597 s. Both the candidate and original A were transferred once.
+
+The original owner closed healthy with `PASS_INSTALLED_SERVICE_RECONNECT_V1`.
+The goal reader rederived the pass and includes M2 among its six completed
+topics. The closure SHA-256 is
+`14673e298362e8b8b2380298d5cf90352ca82b0463fd7bec4d5b218ca0a42e43`.
+The raw index, timeline, source snapshot and terminal are under
+`workspace/private/outputs/s22plus-m2-reconnect-h0-20261204-2/task-1/`.

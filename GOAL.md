@@ -78,11 +78,11 @@ The milestones are defined in [Milestones toward the final server](#milestones-t
 | 1 | Mainline boot and access | **Done on the RAM root.** Boot, USB and recovery are claimed separately (ML021–ML028); the route write removed the replug. |
 | 2 | Power and recoverability | **Open.** Verified early Download after report receipt and the 555 s fallback support bounded trials. The SMP handset reported three cpufreq domains and 17 temperature readings. Watchdog recovery, sustained thermal behavior and charge control remain open. |
 | 3 | Protected Debian integration | **Storage half done.** Read-only UFS, journal replay and writes confined to native_data are proven (ML066–ML069). The single-mount successor proved installed Debian PID 1 on the handset. Step 5b also proved same-boot authenticated wireless LAN access to the installed root. |
-| 4 | Useful persistent runtime | Installed PID 1 and authenticated USB and LAN SSH passed on the read-only handset root. Debian-managed service restart, WLAN reconnection and durable configuration remain open. |
+| 4 | Useful persistent runtime | Installed PID 1 and authenticated USB and LAN SSH passed on the read-only handset root. A handset trial passed USB SSH during a verified WLAN outage and LAN SSH after a second DHCP lease. Debian-managed service restart and durable configuration remain open. |
 | 5 | Resident recovery and updates | Open. |
 | 6 | Android retirement | Open. |
 
-### Current resident boot work (December 3)
+### Current resident boot work (December 4)
 
 All 13 retained ARM64 QEMU cases passed, including the signed controls.
 Installed SysVinit took over the read-only root without the experiment
@@ -106,28 +106,21 @@ independently failed only USB SSH or only the second LAN SSH. Revision 94
 adopted one directed reconnect for M2 and requires a stop on an additional
 autonomous association or unreliable monitoring. Fresh QEMU boots preserved
 the first LAN and USB receipts and withheld the last LAN slot on either
-stop. The [M2 child](docs/operations/S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md)
-has an enrolled physical adapter. Its first handset grant was consumed.
-Installed PID 1 and both eight-CPU witnesses passed. The station worker
-exited before the first SSH slot. All three SSH observations remain open.
-The host recovered original Android and verified seven final health captures.
-The M2 stop leaves the five preceding milestones intact.
-[Handset result and recovery](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_RUN_2026-12-03.md)
-On December 4 the corrected station supervisor and host decoder passed
-the three-slot VM exchange and the extra-association stop. The attended
-successor stopped during Download endpoint identification, before any
-candidate transfer. After the operator disconnected the other Download
-device, the original owner transferred Android A once and verified fresh
-rooted health. The grant is consumed. All three corrected-handset SSH
-observations remain open.
-The corrected AP was never claimed for transfer. The reviewed successor
-permits its first transfer under a fresh attended owner after that exact
-pre-transfer stop. It checks for an empty Download census before departure.
+stop. The first handset run stopped before SSH when the station worker exited.
+The next stopped during Download endpoint identification before candidate
+transfer. Both closed healthy on original Android. On December 4 the
+corrected AP ran under a fresh owner after an empty pre-departure Download
+census. The installed supervisor served three authenticated sessions in
+order: LAN on the first lease, USB during the verified WLAN outage, and LAN
+after the second lease. The final signed sample showed two associations,
+complete cleanup and zero completed storage writes. Original Android
+returned healthy. The goal reader records six completed topics.
+[Handset result and recovery](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_RUN_2026-12-03.md#december-4-handset-pass)
 In QEMU the installed service supervisor completed both the
 same-address and changed-address DHCP comparisons, with all three SSH slots
 verified in each boot. All 15 defined cases have a passing VM comparison
 across TAP and Slirp. With finish withheld, the timer reset once at guest
-uptime 555.101 s. Handset WLAN reconnection remains open.
+uptime 555.101 s.
 [M2 VM results and proof limits](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_H0_2026-12-03.md)
 
 ## Operator roadmap
@@ -247,7 +240,7 @@ partition identity. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHA
 
 ## Open questions carried forward
 
-- **Wi-Fi on installed Debian.** Association, gateway traffic and public HTTPS passed on the RAM station. The installed-root handset subsequently passed gateway traffic and authenticated wireless LAN SSH. Sustained operation and reconnection remain open. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md), [archived investigation notes](docs/archive/roadmaps/S22PLUS_WIFI_RESEARCH_GOAL_NOTES_2026-12-02.md) and [detailed Wi-Fi experiments](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md).
+- **Wi-Fi on installed Debian.** Association, gateway traffic and public HTTPS passed on the RAM station. The installed-root handset subsequently passed gateway traffic and authenticated wireless LAN SSH. One directed reconnection now has a three-session handset pass. Sustained operation remains open. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md), [archived investigation notes](docs/archive/roadmaps/S22PLUS_WIFI_RESEARCH_GOAL_NOTES_2026-12-02.md) and [detailed Wi-Fi experiments](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md).
 - **USB routing.** One `COM_USB` write is sufficient, but why the gadget
   needs it, and which kernel component should own it, are unproved. Before
   the route write, the first USB response depended on a physical replug
