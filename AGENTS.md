@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **97** (supersedes revision 96; 2026-12-04)
+Contract-Revision: **98** (supersedes revision 97; 2026-12-04)
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -31,7 +31,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`33e811acc81f35ac1ecf9732c9b1d39ba7b949533e209f7f32438306461748bf`.
+`c37e374d76fc0e18f9a3bd4b29ec58e15bf913542e75de5e94e432dada064ff7`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device

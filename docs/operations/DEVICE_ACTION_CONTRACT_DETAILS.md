@@ -2977,7 +2977,7 @@ parent containing only the installed-wifi-ten-minute-v1 topic. The sole
 question is whether the same installed Debian root responds over its lab WLAN
 for at least 600 seconds after the first fresh authenticated WLAN reply,
 with USB-NCM observed separately. No added computational workload.
-Retain the qualified SMP kernel, command line, DTB, signed modules and
+Retain the qualified SMP kernel, command line, DTB, byte-identical SHA-256-pinned modules from the qualified handset image and
 their fixed RAM-side load order, both pre-permit eight-CPU witnesses,
 single read-only installed root with journal replay disabled, final storage
 gate, M2 private service namespaces, read-only procfs and supervisor
