@@ -51,7 +51,7 @@ def preflight_socket(plan):
 def _packet(sock, folder, name, guard, end):
     guard()
     sock.settimeout(max(0.001, (end - clock()) / SECOND))
-    data, sender = sock.recvfrom(169)  # exact accepted lengths: 84 for notice, 168 for release
+    data, sender = sock.recvfrom(169)  # exact accepted lengths: 92 for notice, 168 for release
     stamp = clock()
     require(stamp < end, 'LAN packet arrived after deadline')
     return publish(folder/name, dict(data=data.hex(), source=sender[0], port=sender[1], at_ns=stamp))
@@ -90,7 +90,7 @@ def collect(adapter, request, value, folder, guard):
         raw.require_success(capture)
         service_readback.verify_reply(raw.read_stdout(capture,maximum=2048), challenge=facts['challenge'],
             earlier_boot=prior.old_boot.decode(), expected_sha256=m4_readback.wire.sha(prior.value).hex(),
-            device=value['device'], init_inode=value['init_inode'], plan=plan, notice=notice, source_port=details['local'][1])
+            init_inode=value['init_inode'], plan=plan, notice=notice, source_port=details['local'][1])
         publish(folder/'lan-ssh-complete.json',dict(capture=pin(capture.receipt_path), finished_ns=clock()))
         _packet(udp, folder, 'release.json', live, end)
     return rederive(adapter,request,value,folder)
@@ -125,7 +125,7 @@ def rederive(adapter, request, value, folder):
     raw.require_success(capture)
     proof = service_readback.verify_reply(raw.read_stdout(capture,maximum=2048), challenge=facts['challenge'],
                 earlier_boot=prior.old_boot.decode(), expected_sha256=m4_readback.wire.sha(prior.value).hex(),
-                device=value['device'], init_inode=value['init_inode'], plan=plan, notice=notice, source_port=source_port)
+                init_inode=value['init_inode'], plan=plan, notice=notice, source_port=source_port)
     after = read(folder/'release.json')
     require(record['opened_ns'] <= packet['at_ns'] <= connected['at_ns'] <= complete['finished_ns'] <= after['at_ns'] < end,
             'out-of-order or expired LAN records')

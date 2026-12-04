@@ -9,7 +9,7 @@ import uuid
 from . import lan
 
 
-def verify_reply(body, *, challenge, earlier_boot, expected_sha256, device, init_inode, notice, plan,
+def verify_reply(body, *, challenge, earlier_boot, expected_sha256, init_inode, notice, plan,
                  source_port=None):
     """The caller pins the new host key, approved client, private interface and destination."""
     if not all(re.fullmatch('[0-9a-f]{64}', value) for value in (challenge, expected_sha256)):
@@ -22,7 +22,7 @@ def verify_reply(body, *, challenge, earlier_boot, expected_sha256, device, init
     boot = lines[2].decode('ascii')
     if str(uuid.UUID(boot)) != boot or boot == str(uuid.UUID(earlier_boot)) or boot != notice['boot']:
         raise ValueError('readback requires a different canonical boot ID')
-    facts = dict(challenge=challenge, boot=boot, device=device, inode=2, exe=init_inode, station=notice['station'])
+    facts = dict(challenge=challenge, boot=boot, device=notice['device'], inode=2, exe=init_inode, station=notice['station'])
     lan.verify_reply(facts, plan, b'\n'.join(lines[:6]) + b'\n', source_port=source_port)
     return dict(boot=boot, file_sha256=expected_sha256)
 
@@ -45,16 +45,19 @@ def _authenticated_notice(packet, source, tag_name, payload_size, *, key, host_c
     return dict(boot=boot, station=str(station)), body[52:]
 
 def verify_lease_notice(packet, source, *, key, host_cidr, earlier_boot):
-    notice, _ = _authenticated_notice(packet, source, b'S22LAN01', 0, key=key, host_cidr=host_cidr,
+    notice, payload = _authenticated_notice(packet, source, b'S22LAN01', 8, key=key, host_cidr=host_cidr,
                                       earlier_boot=earlier_boot)
-    return notice
+    device, = struct.unpack('>Q', payload)
+    if not 0 < device <= 0xffffffff:
+        raise ValueError('invalid admitted block device')
+    return dict(notice, device=device)
 
 
 def verify_release(packet, source, *, key, host_cidr, earlier_boot, notice, service, post_block_sha256):
     end, payload = _authenticated_notice(packet, source, b'S22END01', 84, key=key, host_cidr=host_cidr,
                                          earlier_boot=earlier_boot)
     digest, block, writes, blocks, uptime_ms = struct.unpack('>32s32sIQQ', payload)
-    if (end != notice or end['boot'] != service['boot'] or digest.hex() != service['file_sha256'] or
+    if (end != dict(boot=notice['boot'], station=notice['station']) or end['boot'] != service['boot'] or digest.hex() != service['file_sha256'] or
             block.hex() != post_block_sha256 or writes or blocks or not 60_000 <= uptime_ms < 555_000):
         raise ValueError('inconsistent read-only service release')
     return dict(boot=end['boot'], digest=digest.hex(), post_block_sha256=block.hex(),

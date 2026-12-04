@@ -84,7 +84,12 @@ func announce() error {
 		if err != nil || len(release) != 84 {
 			return errors.New("service release record")
 		}
-	} else if len(os.Args) != 1 {
+	} else if len(os.Args) == 1 {
+		release, err = os.ReadFile("/run/admitted-device")
+		if err != nil || len(release) != 8 {
+			return errors.New("protected partition identity")
+		}
+	} else {
 		return errors.New("notice arguments")
 	}
 	body := bytes.Join([][]byte{[]byte(tag), boot[:36], src, dst, release}, nil)

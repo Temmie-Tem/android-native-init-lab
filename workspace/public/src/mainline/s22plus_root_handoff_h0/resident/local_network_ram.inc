@@ -1,6 +1,12 @@
 /* The supplicant lives entirely on RAM across ext4 release. Its socket is shared with the station check. */
 static void network_ram(void)
 {
+    struct stat part, root;
+    require(!lstat("/handoff-part",&part) && S_ISBLK(part.st_mode) &&
+            !stat("/newroot",&root) && root.st_ino==2 && part.st_rdev==root.st_dev,
+            "mounted root matches the admitted block device");
+    uint64_t disk=htobe64((uint64_t)part.st_rdev);
+    create("/newroot/run/admitted-device",&disk,sizeof(disk),0400);
     dir("/newroot/run/wpa_supplicant");
     dir("/newroot/run/wpa-root");
     dir("/newroot/run/wpa-root/run");

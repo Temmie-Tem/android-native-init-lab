@@ -82,9 +82,9 @@ COLD = Release('s22plus-mainline-m4-cold-readback-image-v1',
 
 
 LOCAL = Release('s22plus-mainline-local-lan-service-image-v1',
-                'cffa91a9693f59ad14b023f6ce124ca295e0011e9bcea2233899f271e95cb677',
-                '9c1906480faf0ba39d8b1b67da824cb53433927e0ac7ffbe3c6296622275feec',
-                'workspace/private/outputs/s22plus-local-lan-service-vm-WwHO0PiL/qualified-delivery.json',
+                '7aea4695df286f4390170b28fc31808bba159a8fe047c2c06f3cf554bcce9b5f',
+                '3ec9cdef5ab540e19e42148fc91b4787f1d107ccbd9f464a655d87cde62840eb',
+                'workspace/private/outputs/s22plus-local-lan-service-vm-WwHO0PiL/verified-delivery.json',
                 'workspace/private/outputs/s22plus-local-lan-service-attended-h0-20261205-1',
                 'e30a61e55a3539b194383d9c321749b90c6703c02427028fd0fdf15986075e29', COLD.owner,
                 'S22PLUS_FYG8_LOCAL_LAN_SERVICE_READBACK',
