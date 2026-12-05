@@ -3660,3 +3660,5 @@ The [shared supplicant reply directory successor](../DEVICE_ACTION_CONTRACT_DETA
 may qualify once after that local LAN owner closed healthy. Its separate exact
 attended grant retains the same read-only service, one LAN exchange and
 original-owner return.
+
+The shared-supplicant LAN readback is consumed and closed healthy. One distinct lighttpd candidate may qualify under the [installed lighttpd scope](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-installed-lighttpd-from-official-debian-https). Activation requires its separately reviewed carrier and owner and fresh exact attended approval.
