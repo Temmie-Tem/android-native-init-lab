@@ -28,11 +28,11 @@ continue to govern actual effects. This selection changes no active lane,
 permanent boundary, source review, grant or recovery owner. A90 and S20+
 identities, goals, artifacts and authority remain separate.
 
-## Current route to a usable server (December 5)
+## Current route to a usable server (December 6)
 
-The [closed handset readback](workspace/private/outputs/s22plus-lan-reply-attended-h0-20261205-1/task-1/closed.json) establishes that installed Debian retained its service file on native_data across separate physical boots and read it before network startup. The PC verified the file over Wi-Fi SSH, then received a separate authenticated clean-release record. The next milestone is signed APT installation of lighttpd on writable native_data, followed by its normal startup and an HTTP response with the saved data after a reboot of the same image. Reuse the verified off-device copy and the ARM64 package trial. A package-write scope and its own attended owner are still required. The handset is back in healthy Android.
+Installed Debian retained its service file on native_data across separate physical boots and read it before network startup. The PC verified the file over Wi-Fi SSH and received the authenticated clean-release record. The next milestone is to fetch lighttpd directly from official Debian HTTPS over WLAN, install it on native_data, then serve the saved file after a normal reboot of the same image. The ARM64 two-boot trial already covers signed acquisition, package installation, SysV startup and the exact HTTP response. Reuse that evidence and the verified off-device data copy. [Handset file readback](workspace/private/outputs/s22plus-lan-reply-attended-h0-20261205-1/task-1/closed.json) · [Two-boot APT result](workspace/private/outputs/s22plus-apt-handset-h0-flip0CGm/board-vm-s0xcpp1x/result.json)
 
-The operator selected direct HTTPS acquisition from the official Debian archive over the handset WLAN. An [ARM64 two-boot trial](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#direct-official-https-and-read-only-service-boot) now covers that source, the one-package install, ordinary reboot of the same image, packaged SysV service startup and HTTP retrieval of the saved value. The [qualified two-boot owner](workspace/private/outputs/s22plus-apt-handset-h0-flip0CGm/board-vm-s0xcpp1x/result.json) rederived the authenticated package installation and HTTP response from retained packets. The [handset trial](workspace/private/outputs/s22plus-official-apt-attended-h0-20261205-1/task-1/closed.json) closed healthy on December 6 with no authenticated first-boot reply or package write permit. The original Android BOOT was restored once. The [RAM-root loader comparison](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#first-official-https-handset-trial-december-6) identifies the next change. Include the existing ELF loader at the path used by the station helpers, then qualify the corrected archive for a fresh attended trial.
+The first handset APT owner received no initial datagram and issued no package write permit. It restored original Android and verified health on December 6. An isolated comparison reproduced the failure in the transferred image. The station starts from the early RAM root, where its helpers cannot find their ELF interpreter. The corrected package preserves all 71 original archive members. With its one interpreter link, the virtual station obtained DHCP and completed the authenticated HELLO/JOIN exchange. Carry this packaging change alone into the next handset candidate, with fresh operation bindings and attended approval. Use the host's existing timestamps to distinguish first WLAN contact, safe write admission and the HTTP result after reboot. Keep the guest recovery timer and storage bounds. The measured host wait after Download enumeration is a separate efficiency item. [Handset closure](workspace/private/outputs/s22plus-official-apt-attended-h0-20261205-1/task-1/closed.json) · [Archive comparison, timing and Opus review](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#why-the-apt-host-saw-no-first-packet)
 
 | Priority | Work and reason |
 | --- | --- |
@@ -78,9 +78,9 @@ consecutive completed storage stages. All runs in that series closed
 or host recovery step.
 
 **Not yet on mainline:**
-- package installation, persistent service configuration and reboot retention
-  on the installed mainline root. The December 3 base-v1 handset run verified
-  its read-only installed PID 1 and authenticated USB and LAN SSH;
+- installing a package on the mainline handset and having its enabled service
+  deliver saved content after reboot. File retention, installed PID 1 and
+  authenticated SSH already have handset evidence;
 - staying up: every run must end before the BOOTTIME ceiling, and the timer
   forces Download;
 - sustained frequency and thermal behavior, battery and charge control. The write gate also keeps
@@ -99,7 +99,7 @@ The milestones are defined in [Milestones toward the final server](#milestones-t
 | 1 | Mainline boot and access | **Done on the RAM root.** Boot, USB and recovery are claimed separately (ML021–ML028); the route write removed the replug. |
 | 2 | Power and recoverability | **Open.** Verified early Download after report receipt and the 555 s fallback support bounded trials. The SMP handset reported three cpufreq domains and 17 temperature readings. Watchdog recovery, sustained thermal behavior and charge control remain open. |
 | 3 | Protected Debian integration | **Storage half done.** Read-only UFS, journal replay and writes confined to native_data are proven (ML066–ML069). The single-mount successor proved installed Debian PID 1 on the handset. Step 5b also proved same-boot authenticated wireless LAN access to the installed root. |
-| 4 | Useful persistent runtime | Installed PID 1 and authenticated USB and LAN SSH passed on the read-only handset root. A handset trial passed USB SSH during a verified WLAN outage and LAN SSH after a second DHCP lease. Debian-managed service restart and durable configuration remain open. |
+| 4 | Useful persistent runtime | Installed PID 1, USB SSH through a WLAN outage, LAN SSH after a second DHCP lease and an exact service file surviving a later physical boot all passed. Package-managed service startup and HTTP after a handset reboot remain open. |
 | 5 | Resident recovery and updates | Open. |
 | 6 | Android retirement | Open. |
 
