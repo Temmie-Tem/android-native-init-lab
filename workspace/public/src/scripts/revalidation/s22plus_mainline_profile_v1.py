@@ -274,8 +274,13 @@ def backup_image(image):
     return image.get('schema') in ('s22plus-mainline-mountless-backup-image-v1','s22plus-mainline-file-backup-image-v1')
 
 
+def lan_service_image(image):
+    from s22plus_mainline_m4_v1 import LAN_RELEASES
+    return any(image.get('schema') == version.schema for version in LAN_RELEASES)
+
+
 def m4_image(image):
-    return image.get('schema') in ('s22plus-mainline-m4-service-file-image-v1', 's22plus-mainline-m4-cold-readback-image-v1', 's22plus-mainline-local-lan-service-image-v1')
+    return image.get('schema') in ('s22plus-mainline-m4-service-file-image-v1', 's22plus-mainline-m4-cold-readback-image-v1') or lan_service_image(image)
 
 
 def timed_return(image):

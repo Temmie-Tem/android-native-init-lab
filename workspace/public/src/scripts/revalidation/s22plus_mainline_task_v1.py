@@ -607,8 +607,12 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import COLD, LOCAL, release
-            if release(task['N']) == LOCAL:
+            from s22plus_mainline_m4_v1 import COLD, LAN_RELEASES, REPLY, release
+            if release(task['N']) == REPLY:
+                require(b'### S22+ local LAN readback with a shared supplicant reply directory' in details and
+                        b'#s22-local-lan-readback-with-a-shared-supplicant-reply-directory' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'shared reply directory successor scope not adopted')
+            if release(task['N']) in LAN_RELEASES:
                 require(b'### S22+ local service and direct LAN readback' in details and
                         b'#s22-local-service-and-direct-lan-readback' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'local LAN service scope not adopted')
@@ -686,7 +690,7 @@ def host_ready(task,folder):
     if selected_profile(task['N']) is not profile:return None
     plan=task['mainline_access'];manifest=profile.image_binding(task['N'])
     validate_access(plan,ssh=profile.codec.has_ssh(manifest))
-    if task['N']['schema'] == 's22plus-mainline-local-lan-service-image-v1':
+    if profile.lan_service_image(task['N']):
         from mainline.s22plus_installed_network_h0.local_readback_owner import preflight_socket
         lan = manifest['lan_plan']
         handle = access.host_command(plan, 'ip', ['-j','-4','addr','show','dev',lan['interface']], folder, 'lan-address')
@@ -791,9 +795,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import LOCAL, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import REPLY, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == LOCAL, 'earlier M4 owners are consumed')
+        require(version == REPLY, 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)

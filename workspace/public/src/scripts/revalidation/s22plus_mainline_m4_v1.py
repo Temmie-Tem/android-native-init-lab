@@ -92,8 +92,20 @@ LOCAL = Release('s22plus-mainline-local-lan-service-image-v1',
                 'AUTHENTICATED_INSTALLED_LOCAL_SERVICE_LAN_READBACK')
 
 
+REPLY = Release('s22plus-mainline-local-lan-reply-image-v1',
+                'b767db082399f596fbbd1d56dda29e0d47ad34be279a9071b5c4036549974b33',
+                'b53bbe6db9abaf48606547e8366387f2e98fe0daca5440f9e2ed71b95b5695ae',
+                'workspace/private/outputs/s22plus-lan-reply-vm-tSmt9TAj/verified-delivery.json',
+                'workspace/private/outputs/s22plus-lan-reply-attended-h0-20261205-1',
+                'c9a8c1586d4e930fb507d85932ed70ec8e4a42dab24068fc21ddd980d8065f95', LOCAL.owner,
+                'S22PLUS_FYG8_LOCAL_LAN_REPLY_READBACK',
+                'workspace/public/src/device-action/bindings/s22plus_mainline_local_lan_reply_v1_review.json',
+                LOCAL.status)
+LAN_RELEASES = (LOCAL, REPLY)
+
+
 def release(image):
-    for version in (WARM, COLD, LOCAL):
+    for version in (WARM, COLD, *LAN_RELEASES):
         if image.get('schema') == version.schema:
             return version
     raise ValueError('unknown M4 image schema')
@@ -146,7 +158,7 @@ def binding(root, image, *, artifact_bytes=False):
             verify(receipt, maximum=128 << 20)
         require(member_receipt(value['ap']) == value['member'], 'M4 BOOT member changed')
         verify_evidence(root, value['ap'], read(verify(value['odin'])))
-        if version == LOCAL:
+        if version in LAN_RELEASES:
             for field in ('client','known','notice_key','ip_tool','ssh_tool','python_tool','origin_evidence'):
                 verify(value[field], maximum=32 << 20)
             for path in value['handset_sources']:
@@ -156,12 +168,12 @@ def binding(root, image, *, artifact_bytes=False):
         for result in value['qemu']:
             verify(result)
         backup_ready(value)
-        if version in (COLD, LOCAL):
+        if version in (COLD, *LAN_RELEASES):
             from mainline.s22plus_root_handoff_h0 import m4_readback
             expected = m4_readback.predecessor(root)
             require(value['media'] == dict(fs_uuid=expected.fs_uuid.hex(), initial=expected.block.hex(),
                                            identity=expected.identity.hex()), 'M4 cold media differs')
-    if version == LOCAL:
+    if version in LAN_RELEASES:
         return dict(candidate_id=version.ap, lan_plan=value['lan_plan'])
     return dict(candidate_id=version.ap, network=value['network'], port=value['port'])
 
@@ -203,7 +215,7 @@ def observe(adapter, request, guard):
     intent = publish(root/'m4-collection.json', dict(operation=operation, grant=request['grant'], task=request['task']))
     journal = Journal(adapter.directory/'journal')
     journal.append('m4-collection-intent', intent=intent)
-    if version == LOCAL:
+    if version in LAN_RELEASES:
         from mainline.s22plus_installed_network_h0 import local_readback_owner
         result = local_readback_owner.collect(adapter,request,value,root,guard)
     else:
@@ -224,7 +236,7 @@ def rederive(adapter, request):
     _, value = delivery(adapter.root, version)
     try:
         binding = owner_binding(request, value)
-        if version == LOCAL:
+        if version in LAN_RELEASES:
             from mainline.s22plus_installed_network_h0 import local_readback_owner
             proof = local_readback_owner.rederive(adapter,request,value,root)
         else:

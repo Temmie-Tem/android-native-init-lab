@@ -3655,3 +3655,8 @@ The cold M4 readback is consumed and closed healthy before media admission.
 The [local service and direct LAN readback](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-local-service-and-direct-lan-readback)
 may qualify the single successor with local read-only startup and authenticated
 LAN reporting under a new exact attended grant.
+
+The [shared supplicant reply directory successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-local-lan-readback-with-a-shared-supplicant-reply-directory)
+may qualify once after that local LAN owner closed healthy. Its separate exact
+attended grant retains the same read-only service, one LAN exchange and
+original-owner return.

@@ -3435,3 +3435,18 @@ remains effective through failure. This trial confers no standing permission
 to leave Debian as the default OS. Require independent review and exact
 qualification of the reachable image, runner, positive and negative paths
 before activation. The scope expires on consumption or expiry.
+
+### S22+ local LAN readback with a shared supplicant reply directory
+
+The preceding local LAN trial is consumed and closed ANDROID_CLOSED_HEALTHY.
+For one separately reviewed SM-S906N/g0q/FYG8 successor only, bind closure
+`c9a8c1586d4e930fb507d85932ed70ec8e4a42dab24068fc21ddd980d8065f95`, a fresh
+BOOT candidate and fresh candidate credentials. Apply all conditions of
+the preceding local service and direct LAN readback, with that closure as
+the immediate predecessor. The sole station behavior change selects the
+already shared /run/wpa_supplicant directory for the external status client's
+reply socket. Require an isolated ARM64 cross-root interface status response
+between the successful local file read and the DHCP/SSH proof. This exception
+ends on its single consumption or expiry. It requires its own finite attended
+approval. The read-only native_data gate, zero-write release, deadlines and
+original Android recovery remain mandatory. No persistent progress writes.
