@@ -44,7 +44,10 @@ def before_window_transfer(image,grant,now):
         if m4_image(image):
             from s22plus_mainline_m4_v1 import require_recovery_image
             from mainline.s22plus_root_handoff_h0.m4_collect import check_budget
+            from s22plus_mainline_m4_v1 import APT, release, check_apt_start_clock
             require_recovery_image(image)
+            if release(image) == APT:
+                check_apt_start_clock()
             check_budget(grant['deadline_ns'], 'departure', now)
         if backup_image(image):
             from s22plus_mainline_backup_v1 import exact_span

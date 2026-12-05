@@ -101,14 +101,37 @@ REPLY = Release('s22plus-mainline-local-lan-reply-image-v1',
                 'S22PLUS_FYG8_LOCAL_LAN_REPLY_READBACK',
                 'workspace/public/src/device-action/bindings/s22plus_mainline_local_lan_reply_v1_review.json',
                 LOCAL.status)
+APT = Release('s22plus-mainline-official-apt-image-v1',
+              '8c0993feb74d4ab56073621a9d8d8b2d02cbe789683b3033db8b909bde80a4a9',
+              '8bde54cc6dd10812d0e77ebf42c900d1257d64db75a45e86a360ae2a43d4310e',
+              'workspace/private/outputs/s22plus-apt-handset-h0-flip0CGm/delivery.json',
+              'workspace/private/outputs/s22plus-official-apt-attended-h0-20261205-1',
+              '67b9b926e1f9e404ae1862dd1f4b11b9059a089da6bb8d7325a2114eefd5747a', REPLY.owner,
+              'S22PLUS_FYG8_INSTALLED_OFFICIAL_APT_SERVICE',
+              'workspace/public/src/device-action/bindings/s22plus_mainline_official_apt_v1_review.json',
+              'AUTHENTICATED_REBOOTED_INSTALLED_APT_HTTP')
+APT_SOURCES = tuple(BASE+'mainline/s22plus_root_handoff_h0/'+name+'.py' for name in
+                    ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner'))
 LAN_RELEASES = (LOCAL, REPLY)
 
 
 def release(image):
-    for version in (WARM, COLD, *LAN_RELEASES):
+    for version in (WARM, COLD, *LAN_RELEASES, APT):
         if image.get('schema') == version.schema:
             return version
     raise ValueError('unknown M4 image schema')
+
+
+APT_CLOCK_BOUNDS = (1795252544, 1796630983)
+
+def check_apt_start_clock(now=None):
+    from time import time
+    from s22plus_boot_only_f1_transport import ODIN_TIMEOUT_SECONDS
+    from mainline.s22plus_root_handoff_h0.m4_collect import USB_WINDOW, GUEST_FALLBACK, SECOND
+    current=time() if now is None else now
+    start, end=APT_CLOCK_BOUNDS
+    reserve=30+ODIN_TIMEOUT_SECONDS+(USB_WINDOW+GUEST_FALLBACK)/SECOND
+    require(start <= current and current+reserve < end, 'APT candidate TLS clock window has expired or is not yet valid')
 
 
 def require_recovery_image(image):
@@ -158,7 +181,13 @@ def binding(root, image, *, artifact_bytes=False):
             verify(receipt, maximum=128 << 20)
         require(member_receipt(value['ap']) == value['member'], 'M4 BOOT member changed')
         verify_evidence(root, value['ap'], read(verify(value['odin'])))
-        if version in LAN_RELEASES:
+        if version == APT:
+            from mainline.s22plus_root_handoff_h0.apt_release_owner import artifacts
+            require(tuple(value['clock_bounds']) == APT_CLOCK_BOUNDS, 'APT image clock bounds differ')
+            artifacts(value)
+            for item in value['handset_sources']:
+                verify(item, maximum=128 << 20)
+        elif version in LAN_RELEASES:
             for field in ('client','known','notice_key','ip_tool','ssh_tool','python_tool','origin_evidence'):
                 verify(value[field], maximum=32 << 20)
             for path in value['handset_sources']:
@@ -168,12 +197,12 @@ def binding(root, image, *, artifact_bytes=False):
         for result in value['qemu']:
             verify(result)
         backup_ready(value)
-        if version in (COLD, *LAN_RELEASES):
+        if version in (COLD, *LAN_RELEASES, APT):
             from mainline.s22plus_root_handoff_h0 import m4_readback
             expected = m4_readback.predecessor(root)
             require(value['media'] == dict(fs_uuid=expected.fs_uuid.hex(), initial=expected.block.hex(),
                                            identity=expected.identity.hex()), 'M4 cold media differs')
-    if version in LAN_RELEASES:
+    if version in (*LAN_RELEASES, APT):
         return dict(candidate_id=version.ap, lan_plan=value['lan_plan'])
     return dict(candidate_id=version.ap, network=value['network'], port=value['port'])
 
@@ -215,7 +244,10 @@ def observe(adapter, request, guard):
     intent = publish(root/'m4-collection.json', dict(operation=operation, grant=request['grant'], task=request['task']))
     journal = Journal(adapter.directory/'journal')
     journal.append('m4-collection-intent', intent=intent)
-    if version in LAN_RELEASES:
+    if version == APT:
+        from mainline.s22plus_root_handoff_h0 import apt_release_owner
+        result = apt_release_owner.collect(adapter, request, value, root, guard)
+    elif version in LAN_RELEASES:
         from mainline.s22plus_installed_network_h0 import local_readback_owner
         result = local_readback_owner.collect(adapter,request,value,root,guard)
     else:
@@ -236,7 +268,10 @@ def rederive(adapter, request):
     _, value = delivery(adapter.root, version)
     try:
         binding = owner_binding(request, value)
-        if version in LAN_RELEASES:
+        if version == APT:
+            from mainline.s22plus_root_handoff_h0 import apt_release_owner
+            proof = apt_release_owner.rederive(adapter, request, value, root)
+        elif version in LAN_RELEASES:
             from mainline.s22plus_installed_network_h0 import local_readback_owner
             proof = local_readback_owner.rederive(adapter,request,value,root)
         else:

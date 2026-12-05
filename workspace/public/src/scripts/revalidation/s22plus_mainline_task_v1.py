@@ -338,7 +338,9 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import SOURCES
+        from s22plus_mainline_m4_v1 import APT, APT_SOURCES, SOURCES, release
+        if release(image) == APT:
+            paths.extend(APT_SOURCES)
         require(selected is profile and not ordinary_cue, 'M4 requires its exact no-cue profile')
         paths = [p for p in paths if p not in V2_RETIRED]
         paths.extend(SOURCES)
@@ -607,7 +609,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import COLD, LAN_RELEASES, REPLY, release
+            from s22plus_mainline_m4_v1 import APT, COLD, LAN_RELEASES, REPLY, release
+            if release(task['N']) == APT:
+                require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
+                        b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'official Debian APT trial scope is not adopted')
             if release(task['N']) == REPLY:
                 require(b'### S22+ local LAN readback with a shared supplicant reply directory' in details and
                         b'#s22-local-lan-readback-with-a-shared-supplicant-reply-directory' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -700,7 +706,15 @@ def host_ready(task,folder):
         ips = [str(ipaddress.IPv4Interface(f"{a['local']}/{a['prefixlen']}")) for row in rows
                if row['ifindex'] == lan['ifindex'] for a in row['addr_info'] if a['family'] == 'inet']
         require(ips.count(lan['host']) == 1,'reviewed host LAN address missing or ambiguous')
-        preflight_socket(lan)
+        from s22plus_mainline_m4_v1 import APT, release
+        if release(task['N']) == APT:
+            from mainline.s22plus_root_handoff_h0.apt_release_owner import checked_socket
+            from s22plus_mainline_m4_v1 import check_apt_start_clock
+            check_apt_start_clock()
+            with checked_socket(lan):
+                pass
+        else:
+            preflight_socket(lan)
         return pin(handle.receipt_path)
     value=access.host_command(plan,'nmcli',['--terse','general','permissions'],folder,'permissions')
     access.require_host(value)
@@ -795,9 +809,11 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import REPLY, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import APT, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == REPLY, 'earlier M4 owners are consumed')
+        require(version == APT, 'earlier M4 owners are consumed')
+        from s22plus_mainline_m4_v1 import check_apt_start_clock
+        check_apt_start_clock()
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)

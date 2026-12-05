@@ -1,0 +1,113 @@
+"""Installed APT observation on the exact operator LAN and the original attended grant."""
+import hashlib,ipaddress,json,socket,time
+from pathlib import Path
+from s22plus_native_records_v3 import clock,host_boot,publish,read,pin,verify,require
+from s22plus_native_session_v3 import Step
+from mainline.s22plus_root_handoff_h0.m4_collect import check_budget,ANDROID_RESERVE,DOWNLOAD_OBSERVATION
+from . import apt_wire as wire,apt_exchange as term,apt_tree
+from .apt_http import verify_response
+
+NS=10**9
+def checked_socket(plan):
+    require(socket.if_nametoindex(plan['interface'])==plan['ifindex'],'APT WLAN peer link changed')
+    sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,plan['interface'].encode()+bytes(1))
+        sock.setsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE,1)
+        sock.bind((str(ipaddress.IPv4Interface(plan['host']).ip),48472))
+        return sock
+    except BaseException:
+        sock.close()
+        raise
+
+def binding(adapter,request,value):
+    grant=read(verify(request['grant']))
+    launch=adapter.recover_transfer_result(Step('install-native-first','transfer','N'),request)['launch']
+    launchtime=read(verify(launch))['boottime_ns']
+    require(grant['task']==request['task'] and read(verify(request['task']))['N']==request['N'],'APT owner task differs')
+    cap=grant['deadline_ns']-ANDROID_RESERVE-DOWNLOAD_OBSERVATION
+    return grant,dict(operation=pin(adapter.directory/'operation.json'),task=request['task'],grant=request['grant'],launch=launch,
+                      host_boot=grant['host_boot'],from_ns=launchtime,end_ns=cap)
+
+def artifacts(value):
+    base=read(verify(value['baseline'],maximum=8<<20));rules=read(verify(value['rules'],maximum=2<<20))
+    config=verify(value['web_config']).read_bytes()
+    peer=verify(value['control_key']).read_bytes()
+    require(len(peer)==32 and value['control_port']==48472,'invalid APT credential or fixed endpoint')
+    return (peer,dict(identity=bytes.fromhex(value['media']['identity']),m4_digest=bytes.fromhex(value['m4_digest']),
+                initial=bytes.fromhex(value['media']['initial']),initial_tree=apt_tree.tree_hash(base),deb=bytes.fromhex(value['package_sha256'])),
+            lambda body:apt_tree.post_tree(base,rules,body,config))
+def collect(adapter,request,value,folder,guard):
+    grant,bound=binding(adapter,request,value)
+    plan=dict(value['lan_plan'],init_inode=value['init_inode']);key,fields,post=artifacts(value)
+    out=folder/'apt';out.mkdir(mode=0o700)
+    def live():
+        guard()
+        require(host_boot()==bound['host_boot'] and bound['from_ns']<=clock()<bound['end_ns'] and
+                socket.if_nametoindex(plan['interface'])==plan['ifindex'],'APT owner expired or link changed')
+    def reserve(extra):
+        live()
+        check_budget(grant['deadline_ns'],'reboot',clock()+extra*NS)
+    live();publish(out/'start.json',dict(bound,started_ns=clock()))
+    with checked_socket(plan) as sock:
+        result=term.transact(sock,out,plan,key,bytes.fromhex(request['task']['sha256']),**fields,
+            guard=live,boottime_end=bound['end_ns']/NS,can_reboot=reserve,record=lambda name,v:publish(out/(name+'.json'),v),
+            expected_after=post)
+    require(result==rederive(adapter,request,value,folder),'live and retained APT evidence differ')
+    return result
+
+def verify_recorded(out,plan,key,task,fields,post,start,grant_end):
+    seen=set();last=start['started_ns']/NS
+    ip=ipaddress.IPv4Interface(plan['host'])
+    block=fields['initial'];tree=fields['initial_tree'];token=None;boot_a=None;http=None
+    def read_request(stage,verb):
+        nonlocal last
+        row=read(out/(stage+'-received.json'))
+        raw=bytes.fromhex(row['raw']);v,boot,nonce,who,data=wire.request(key,raw)
+        station=ipaddress.IPv4Address(row['source'])
+        require(v==verb and nonce not in seen and who==(bytes(32) if verb==wire.HELLO else task) and
+                station in ip.network and station not in (ip.ip,ip.network.network_address,ip.network.broadcast_address) and
+                0<row['port']<65536 and last<=row['at']<start['end_ns']/NS,'invalid APT request sequence')
+        seen.add(nonce);last=row['at'];return row,raw,boot,data
+    def answer(stage,request,raw):
+        nonlocal last
+        record=read(out/(stage+'-send-intent.json'));answer=bytes.fromhex(record['response'])
+        require(record['sha256']==hashlib.sha256(raw).hexdigest() and record['peer']==request['source'] and
+                record['port']==request['port'] and last<=record['at']<start['end_ns']/NS and len(answer)>=72 and
+                wire.reply(key,raw,answer[40:-32])==answer,'invalid APT reply intent')
+        last=record['at'];return answer[40:-32]
+    for phase in (b'A',b'B'):
+        pre=phase.decode().lower()+'-';row,raw,boot,hello=read_request(pre+'hello',wire.HELLO)
+        ms,=wire.HELLO_BODY.unpack(hello);require(0<ms<420000,'late APT boot')
+        ph,epoch,bound_task,new_token,join_block,join_tree=wire.JOIN.unpack(answer(pre+'hello',row,raw))
+        require((ph,bound_task,join_block,join_tree)==(phase,task,block,tree) and epoch>0,'wrong join binding')
+        if phase==b'A':boot_a=boot;token=new_token;body=wire.content(token);app=hashlib.sha256(body).digest();after=post(body)
+        else:require(boot!=boot_a and token==new_token,'replayed boot or content')
+        station=row['source']
+        def current(name,verb):
+            record,packet,live,payload=read_request(pre+name,verb)
+            require(live==boot and record['source']==station,'wrong boot or station')
+            return record,packet,payload
+        row,raw,data=current('admit',wire.ADMIT)
+        limit=wire.admissible(data,phase,fields['identity'],block,fields['m4_digest'],tree,fields['deb'])
+        ready=wire.ADMISSION.unpack(data)[1]
+        require(answer(pre+'admit',row,raw)==wire.PERMIT.pack(phase,limit),'write deadline or phase differs')
+        if phase==b'A':check_budget(grant_end,'reboot',round(last*NS)+180*NS)
+        else:
+            row,raw,data=current('http',wire.HTTP);webms,observed,actual,uid,gid,ino=wire.WEB.unpack(data)
+            require(ready<=webms<510000 and (observed,actual,uid,gid,ino)==(tree,app,33,33,plan['init_inode']),'HTTP runtime identity')
+            require(read(out/'http-get-intent.json')==dict(boot=boot.hex(),lease=station,sha256=app.hex()),'HTTP intent differs')
+            capture=read(out/'http-response.json')
+            require(capture.get('complete') is True,'incomplete HTTP reply')
+            http=verify_response(bytes.fromhex(capture['raw']),body)
+            require(answer(pre+'http',row,raw)==b'S','HTTP confirmation')
+        row,raw,data=current('release',wire.RELEASE)
+        block,tree=wire.released(data,phase,fields['identity'],block,app,tree,ready,limit)
+        require(tree==after and answer(pre+'release',row,raw)==(b'N' if phase==b'A' else b'D'),'invalid release')
+        if phase==b'A':check_budget(grant_end,'reboot',round(last*NS))
+    return dict(status='AUTHENTICATED_REBOOTED_INSTALLED_APT_HTTP',http=http,write_boot=boot_a.hex(),read_boot=boot.hex(),post_tree=tree.hex(),post_block=block.hex())
+def rederive(adapter,request,value,folder):
+    grant,bound=binding(adapter,request,value);out=folder/'apt';start=read(out/'start.json')
+    require(start==dict(bound,started_ns=start['started_ns']) and bound['from_ns']<=start['started_ns']<bound['end_ns'],'foreign APT observation')
+    key,fields,post=artifacts(value)
+    return verify_recorded(out,dict(value['lan_plan'],init_inode=value['init_inode']),key,bytes.fromhex(request['task']['sha256']),fields,post,start,grant['deadline_ns'])
