@@ -32,6 +32,8 @@ identities, goals, artifacts and authority remain separate.
 
 The [closed handset readback](workspace/private/outputs/s22plus-lan-reply-attended-h0-20261205-1/task-1/closed.json) establishes that installed Debian retained its service file on native_data across separate physical boots and read it before network startup. The PC verified the file over Wi-Fi SSH, then received a separate authenticated clean-release record. The next milestone is signed APT installation of lighttpd on writable native_data, followed by its normal startup and an HTTP response with the saved data after a reboot of the same image. Reuse the verified off-device copy and the ARM64 package trial. A package-write scope and its own attended owner are still required. The handset is back in healthy Android.
 
+The operator selected direct HTTPS acquisition from the official Debian archive over the handset WLAN. An [ARM64 two-boot trial](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#direct-official-https-and-read-only-service-boot) now covers that source, the one-package install, ordinary reboot of the same image, packaged SysV service startup and HTTP retrieval of the saved value. The physical candidate must bind the A write permit, B read-only release and original Android return to the same owner. The previous file-readback operation is consumed.
+
 | Priority | Work and reason |
 | --- | --- |
 | Required for a useful server | Reuse installed SysVinit, UFS, USB maintenance SSH and WLAN service access. The service file survived a later handset boot. Next admit bounded package and service writes, install one useful network service with APT and show it starts with its saved settings after reboot. Prove normal startup and LAN access without the development PC. |
