@@ -1,0 +1,26 @@
+/dts-v1/;
+/plugin/;
+
+/* Apply to the FYG8 server base, before its existing UFS overlay. */
+&pm8350_gpios {
+	battery_therm_pin: battery-therm-state {
+		pins = "gpio3";
+		function = "normal";
+		bias-high-impedance;
+	};
+};
+
+&{/soc@0/spmi@c400000/pmic@0/adc@3100} {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&battery_therm_pin>;
+
+	channel@14b {
+		reg = <0x14b>;
+		label = "wpc_thm";
+		qcom,pre-scaling = <1 1>;
+		qcom,hw-settle-time = <200>;
+		qcom,ratiometric;
+	};
+};

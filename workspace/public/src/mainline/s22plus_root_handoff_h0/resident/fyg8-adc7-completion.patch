@@ -1,0 +1,26 @@
+--- a/drivers/iio/adc/qcom-spmi-adc5.c
++++ b/drivers/iio/adc/qcom-spmi-adc5.c
+@@ -368,7 +368,10 @@
+ 	}
+ 
+ 	/* No support for polling mode at present */
+-	wait_for_completion_timeout(&adc->complete, ADC7_CONV_TIMEOUT);
++	if (!wait_for_completion_timeout(&adc->complete, ADC7_CONV_TIMEOUT)) {
++		ret = -ETIMEDOUT;
++		goto unlock;
++	}
+ 
+ 	ret = adc5_read(adc, ADC5_USR_STATUS1, &status, 1);
+ 	if (ret)
+@@ -376,6 +379,11 @@
+ 
+ 	if (status & ADC5_USR_STATUS1_CONV_FAULT) {
+ 		dev_err(adc->dev, "Unexpected conversion fault\n");
++		ret = -EIO;
++		goto unlock;
++	}
++
++	if ((status & ADC5_USR_STATUS1_REQ_STS_EOC_MASK) != ADC5_USR_STATUS1_EOC) {
+ 		ret = -EIO;
+ 		goto unlock;
+ 	}
