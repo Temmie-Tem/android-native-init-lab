@@ -19,3 +19,13 @@
 PC의 격리된 빌드 디렉터리에서 현재 서버 설정을 복사해 ARM64 olddefconfig를 실행했다. DRM/MSM을 모듈로, MDSS·DPU·DSI·7nm PHY를 포함하고 fbdev 에뮬레이션을 제외하는 설정이 성립한다. 이 단계는 Kconfig 의존성 검사다. 드라이버 링크와 실기 바인딩은 남아 있다. [실험용 설정](../../workspace/private/outputs/s22plus-server-display-off-h0-20261207/offline-mainline.config)
 
 다음 후보의 범위는 부팅 뒤 한 번만 패널을 넘겨받아 발광을 끄고 절전으로 보내는 것이다. 우선 g0q 출력 엔드포인트와 패널 전원 공급자를 연결하고, 부트로더의 점등 상태에서 시작할 때 종료 경로가 실제로 실행되는지 확인한다. 이후 짧은 별도 참관 시험에서 화면이 꺼지는 순간, 같은 부팅의 HTTP·SSH 응답, 배터리 표본과 원본 Android 복귀를 함께 기록한다. 전력 절감량은 같은 USB·부하에서의 측정 결과로 판단한다. 온도·전류 표본만으로 OLED의 전력이나 수명 개선분을 산출할 수 없다.
+
+## 재사용한 실기 증거와 이번 관측의 범위
+
+[P352](S22PLUS_FYG8_P352_INITIAL_PLANE_INVESTIGATION_H0_2026-09-07.md)는 벤더 커널의 부트로더 화면 평면을 분석했다. [P355](S22PLUS_FYG8_P355_HARDWARE_SOLID_FILL_PREPARATION_2026-09-07.md)는 실물에서 단색 표시를, [P361](S22PLUS_FYG8_P361_REPEATED_FRAME_PREPARATION_2026-09-07.md)은 두 화면의 교대와 마지막 화면 유지를 확인했다. 패널 소등과 메인라인 DSI 무리셋 인수는 여전히 별도의 실기 항목이다.
+
+순정 FYG8의 11개 오버레이, 143개 모드에서 같은 종료 명령을 추출했다. 기존 서버 커널로 부팅한 ARM64 QEMU에서 인수 거절, 명령별 실패, 전송 길이 오류와 성공 경로를 실행했다. 설치된 Debian을 사용하는 별도 두 VM에서 전후 65바이트 HTTP 응답과 고정 키 SSH를 대조했다. DSI 전송은 모형이었다. 일반 MDSS 및 DSI 드라이버의 초기화에는 리셋이 있어서 현 후보에 적용하지 않았다. [명령별 결과](../../workspace/private/outputs/s22plus-oled-handoff-h0-20261207-1/wire-result.json)
+
+별도 단기 후보는 첫 HTTP·SSH 및 유효한 배터리 관측이 승인된 뒤 임시 MMCX/LOW_SVS 전원 참조를 얻는다. 원본 DISPCC 미바인딩, 정확한 레지스터 영역 독점 확보, GCC 드라이버 바인딩을 확인한 뒤 여섯 상태 값을 RAM에 한 번 저장한다. 이 표본에는 관측 시의 전원 참조가 반영된다. 동일 커널의 SM8450 DISPCC 드라이버는 이 전원 조건에서 컨트롤러 자체 뱅크에 접근한다. GCC는 DISP AHB와 XO를 유지한다. 초안에 있던 ICC 요청은 제거했다. 해당 경로의 반환값만으로 하위 RPMh 투표의 성공을 판정할 수 없고, 이 뱅크에는 별도 요청이 필요하지 않다. 원본 DT의 892개 노드와 속성은 모두 일치했다. [오버레이 대조](../../workspace/private/outputs/s22plus-oled-supply-h0-20261207-r2/dt-check.json) · [판독 및 정리 경로 검증](../../workspace/private/outputs/s22plus-oled-supply-h0-20261207-r2/observer-check.json)
+
+이 표본은 같은 부팅에서 MDSS 전원과 DSI0 클록 분기 상태를 좁히는 데 사용한다. DSI 본체와 PHY의 상태, 명령 전송 소유권, 패널 발광 여부는 별도 증거가 필요하다. 실물 소등 시험에는 리셋 없는 전송 경로와 같은 부팅의 육안·서비스 증거가 필요하다.

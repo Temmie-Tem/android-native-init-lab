@@ -74,7 +74,7 @@ def thirty_minute_trend(samples):
     return service_temperature_trend(samples, 30)
 
 
-def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,block,app,expected,identity,*,ten_minutes=False,minutes=None):
+def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,block,app,expected,identity,*,ten_minutes=False,minutes=None,supply=False):
     calibration=verify(value['power_calibration'])
     table=dict(tuple(map(int,line.split())) for line in calibration.read_bytes().splitlines())
     require(len(table)==13769,'wrong FYG8 calibration')
@@ -82,8 +82,11 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
     if minutes is None:
         minutes = 10 if ten_minutes else 3
     require(minutes in (3,10,30,60) and (not ten_minutes or minutes==10), 'invalid service interval')
-    last_slot=minutes
-    interval=minutes*60
+    if supply:
+        from . import panel_supply
+        require(minutes==3, 'wrong supply observer budget')
+    last_slot=1 if supply else minutes
+    interval=last_slot*60
     stamp_limit,release_limit={3:(490000,540000),10:(760000,805000),30:(1960000,2005000),60:(3760000,3805000)}[minutes]
     for slot in range(last_slot+1):
         name='service-'+str(slot)
@@ -108,8 +111,15 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
         capture=read(path/'http-response.json')
         require(capture['complete'],'partial HTTP reply')
         http=verify_response(bytes.fromhex(capture['raw']),expected)
+        def battery(line):
+            if not supply:
+                return decode(line,slot,stamp,table)
+            sample,separator,raw=line.partition(b'\n')
+            require(bool(separator),'missing supply reader suffix')
+            power=decode(sample+separator,slot,stamp,table)
+            return dict(power,display_supply=panel_supply.decode(raw,slot))
         host_key,finished,power=ssh_read(path,plan,value['installed_ssh'],station,nonce,boot,expected,until,guard,
-                                         power_decoder=lambda line:decode(line,slot,stamp,table))
+                                         power_decoder=battery)
         require(row['at']<=finished<until,'SSH sample outside active exchange')
         stop=power['status']!='OBSERVED'
         reply(name,row,pkt,b'D' if stop else b'S')
@@ -125,5 +135,8 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
     if measured:
         require(samples[-1]['host_ns']-samples[0]['host_ns']>=interval*1_000_000_000 and
                 samples[-1]['guest_ms']-samples[0]['guest_ms']>=interval*1000,'full interval not observed')
-    return dict(status=f'PC_USB_SERVICE_POWER_{interval}S' if measured else 'NO_PROOF',service_boot=boot.hex(),
+    status=f'PC_USB_SERVICE_POWER_{interval}S' if measured else 'NO_PROOF'
+    if supply:
+        status=panel_supply.STATUS if measured and samples[-1]['power']['display_supply']['status']=='OBSERVED' else 'NO_PROOF'
+    return dict(status=status,service_boot=boot.hex(),
                 samples=samples,http=http,post_tree=tree.hex(),post_block=block.hex(),write_commands=0,write_blocks=0)

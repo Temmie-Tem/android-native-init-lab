@@ -3698,3 +3698,5 @@ The [thirty-minute installed service and battery observation on PC USB](../DEVIC
 The [one-hour installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-hour-installed-service-and-battery-observation-on-pc-usb) requires its own exact candidate and finite attended grant.
 
 The [short attended safety-sample loss rehearsal](../DEVICE_ACTION_CONTRACT_DETAILS.md#short-attended-safety-sample-loss-rehearsal) requires its own exact candidate, review and finite attended grant. It does not activate unattended F1.
+
+The [short attended DISPCC supply observation](../DEVICE_ACTION_CONTRACT_DETAILS.md#short-attended-dispcc-supply-observation) requires its own exact image, independent review and single attended grant. It carries no panel control.

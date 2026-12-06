@@ -1,0 +1,16 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			g0q-oled-supply-observer {
+				compatible = "samsung,g0q-fyg8-dispcc-snapshot";
+				samsung,observed-dispcc = <&dispcc>;
+				power-domains = <&rpmhpd 6>;
+				required-opps = <&rpmhpd_opp_low_svs>;
+			};
+		};
+	};
+};

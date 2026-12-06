@@ -231,7 +231,14 @@ PC_WATCH = Release('s22plus-mainline-pc-watch-rehearsal-v1', 'c8c477e45b9f24d953
                    'S22PLUS_FYG8_SHORT_SENSOR_LOSS_REHEARSAL',
                    'workspace/public/src/device-action/bindings/s22plus_mainline_pc_watch_v1_review.json',
                    'AUTHENTICATED_REHEARSAL_PARK_MARKER')
-PC_MINUTES = {PC_POWER:3, PC_TEN:10, PC_THIRTY:30, PC_HOUR:60, PC_WATCH:3}
+PC_SUPPLY = Release('s22plus-mainline-dispcc-supply-v1', '43c051228a7357fad9a7fe8898255cd8785353541ef8fcdb6e71e551ed215606', '27b997d14a528cd881c856d54446a639437aae1c7c1f0bf06f2197da6b294418',
+                    'workspace/private/outputs/s22plus-oled-supply-h0-20261207-r2/delivery.json',
+                    'workspace/private/outputs/s22plus-oled-supply-attended-h0-20261207-1',
+                    '1553f60b2c4493b168e697bdc677baa56679a61a9e30de716a8f10170a9627dc', PC_WATCH.owner,
+                    'S22PLUS_FYG8_SHORT_DISPCC_SUPPLY_SNAPSHOT',
+                    'workspace/public/src/device-action/bindings/s22plus_mainline_dispcc_supply_v1_review.json',
+                    'AUTHENTICATED_G0Q_DISPCC_SAMPLE')
+PC_MINUTES = {PC_POWER:3, PC_TEN:10, PC_THIRTY:30, PC_HOUR:60, PC_WATCH:3, PC_SUPPLY:3}
 PC_PARENT = {PC_TEN:PC_POWER, PC_THIRTY:PC_TEN, PC_HOUR:PC_THIRTY}
 VERDICT_SERVICES = (TREE_VERDICT, DEPEND_SERVICE, PAIR_SERVICE)
 STAGED_SERVICES = (SERVICE_STAGES, *VERDICT_SERVICES)
@@ -441,6 +448,21 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    if version == PC_SUPPLY:
+        from mainline.s22plus_root_handoff_h0 import local_service_reboot
+        from s22plus_native_adapter_v3 import Adapter
+        prior = delivery(root,PC_WATCH)[1]
+        verify_predecessor(root,root/PC_WATCH.owner,prior['predecessor'],PC_WATCH)
+        op = verify(closed['operation']).parent
+        proof = local_service_reboot.observe(Adapter(root,op),read(op/'operation.json'),prior,
+                    op/'io-mainline-evidence',pc_power=True,power_minutes=3,day=True,watch_rehearsal=True)
+        value = delivery(root,version)[1]
+        require(task['N']==image_for(root,PC_WATCH) and closed['scientific_status']==proof['status']==PC_WATCH.status
+                and read(verify(terminal['mainline']['observation']['receipt']))['proof']==proof
+                and proof['clean_release_observed'] is False and terminal['mainline']['original_a_return_proved']
+                and all(prior[k]==value[k] for k in ('installed_ssh','media','baseline','rules','cold_service_input',
+                         'web_config','inspection','init_inode','restore','archive','power_calibration')),
+                'incorrect recovery rehearsal or protected inputs')
     if version == PC_WATCH:
         prior = delivery(root,PC_HOUR)[1]
         verify_predecessor(root,root/PC_HOUR.owner,prior['predecessor'],PC_HOUR)
@@ -644,7 +666,7 @@ def observe(adapter, request, guard):
     if version in (LOCAL_REBOOT, *PC_MINUTES):
         from mainline.s22plus_root_handoff_h0 import local_service_reboot
         result = local_service_reboot.observe(adapter,request,value,root,guard,pc_power=version in PC_MINUTES,
-                                                 power_minutes=PC_MINUTES.get(version),day=version==PC_WATCH,watch_rehearsal=version==PC_WATCH)
+                                                 power_minutes=PC_MINUTES.get(version),day=version==PC_WATCH,watch_rehearsal=version==PC_WATCH,supply=version==PC_SUPPLY)
     elif version == APT_STAGES:
         from mainline.s22plus_root_handoff_h0 import apt_stages
         result = apt_stages.observe(adapter, request, value, root, guard)
@@ -677,7 +699,7 @@ def rederive(adapter, request):
         if version in (LOCAL_REBOOT, *PC_MINUTES):
             from mainline.s22plus_root_handoff_h0 import local_service_reboot
             proof = local_service_reboot.observe(adapter,request,value,root,pc_power=version in PC_MINUTES,
-                                                 power_minutes=PC_MINUTES.get(version),day=version==PC_WATCH,watch_rehearsal=version==PC_WATCH)
+                                                 power_minutes=PC_MINUTES.get(version),day=version==PC_WATCH,watch_rehearsal=version==PC_WATCH,supply=version==PC_SUPPLY)
         elif version == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             proof = apt_stages.observe(adapter, request, value, root)

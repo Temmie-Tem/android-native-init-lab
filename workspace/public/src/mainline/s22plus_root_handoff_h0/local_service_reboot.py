@@ -67,7 +67,7 @@ def ssh_read(folder, plan, keys, station, nonce, boot, body, until, live, *, pow
     return keys['host_pub_sha256'],completion['finished_ns']
 
 
-def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes=False,power_minutes=None, day=False,watch_rehearsal=False):
+def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes=False,power_minutes=None, day=False,watch_rehearsal=False,supply=False):
     grant,bound=owner.binding(adapter,request,value)
     out=folder/'local-service';plan=value['lan_plan'];net=ipaddress.IPv4Interface(plan['host'])
     key,fields,post=owner.artifacts(value)
@@ -92,7 +92,7 @@ def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes
                 nonlocal last
                 f=path/(event+'-received.json')
                 receive_until=bound['end_ns']
-                if day:
+                if day or supply:
                     allowance=180 if event=='hello' else (55 if event=='release' else 75)
                     receive_until=min(receive_until,last+allowance*10**9)
                 if guard:
@@ -136,7 +136,7 @@ def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes
                     return collect(path,receive,reply,live if guard else None,bound['end_ns'],plan,value,
                                    boot,station,tree,block,app,expected,fields['identity'],key,task,rehearsal=watch_rehearsal)
                 return pc_service_hold.collect(path,receive,reply,live if guard else None,bound['end_ns'],
-                                               plan,value,boot,station,ms,tree,block,app,expected,fields['identity'],ten_minutes=ten_minutes,minutes=power_minutes)
+                                               plan,value,boot,station,ms,tree,block,app,expected,fields['identity'],ten_minutes=ten_minutes,minutes=power_minutes,supply=supply)
             intent=dict(boot=boot.hex(),lease=station,sha256=app.hex())
             if guard:
                 live();publish(path/'http-get-intent.json',intent)
