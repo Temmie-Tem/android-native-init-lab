@@ -377,3 +377,25 @@ With the S22+ on the same PC USB port throughout, the LAN host received HTTP 200
 | 182 | 28.3 | 4.3380 | +322.7 | 100 |
 
 All four instantaneous readings showed net current into the battery. Reported SOC stayed at its 100% cap. USB input power was unmeasured. The signed release recorded zero UFS write requests and blocks. One candidate transfer and one original Android BOOT return completed, followed by all seven rooted Android health checks. [Closed trial](../../workspace/private/outputs/s22plus-pc-power-attended-h0-20261206-1/task-1/closed.json) · [Service and battery samples](../../workspace/private/outputs/s22plus-pc-power-attended-h0-20261206-1/task-1/operation-0001/io-mainline-evidence/m4-result.json)
+
+## Physical ten-minute service and battery trial on PC USB
+
+With the PC USB port and cable unchanged, all eleven LAN probes returned HTTP 200 and the same 65-byte file with the expected SHA-256. Each probe established a fresh SSH connection using the installed host key and verified UID 1000 on the same Debian boot. The first and last probes spanned 602.018 seconds on the host and 602.002 seconds on the phone.
+
+| Guest elapsed (s) | Battery (°C) | Cell (V) | Net battery current (mA) | Gauge SOC (%) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0 | 24.4 | 4.3369 | +277.3 | 100.0 |
+| 60.0 | 25.1 | 4.3369 | +259.4 | 100.0 |
+| 120.0 | 25.7 | 4.3372 | +266.4 | 100.0 |
+| 180.0 | 26.3 | 4.3362 | +207.8 | 100.0 |
+| 240.0 | 26.8 | 4.3366 | +259.4 | 100.0 |
+| 300.0 | 27.2 | 4.3366 | +269.5 | 100.0 |
+| 360.0 | 27.6 | 4.3389 | +249.2 | 100.0 |
+| 420.0 | 28.0 | 4.3372 | +221.1 | 100.0 |
+| 480.0 | 28.4 | 4.3373 | +152.3 | 100.0 |
+| 540.0 | 28.7 | 4.3381 | +190.6 | 100.0 |
+| 602.0 | 29.0 | 4.3366 | +193.0 | 100.0 |
+
+The last four temperatures were 28.0, 28.4, 28.7, 29.0 °C over 182.0 seconds, with a net change of +1.0 °C. Net battery current was positive at 11 checks, zero at 0 and negative at 0. Current readings are instantaneous and refer to the battery. These measurements leave USB input power, continuous availability between checks and behavior beyond ten minutes open.
+
+The authenticated read-only release recorded zero UFS write requests and blocks. One candidate BOOT transfer and one original Android BOOT return completed. All seven rooted Android health checks passed. [Closed trial](../../workspace/private/outputs/s22plus-pc-ten-attended-h0-20261207-1/task-1/closed.json) · [Service and battery samples](../../workspace/private/outputs/s22plus-pc-ten-attended-h0-20261207-1/task-1/operation-0001/io-mainline-evidence/m4-result.json)
