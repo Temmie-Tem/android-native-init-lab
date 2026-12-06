@@ -1,0 +1,36 @@
+--- a/protocol.inc
++++ b/protocol.inc
+@@ -1,3 +1,10 @@
++static void progress(struct apt_peer *p,uint8_t ordinal){
++    uint8_t msg[41],ack=0;
++    uint64_t now=uptime_ms();
++    if(now>=555000 || (ordinal>=2 && now<60000))fail("stage time");
++    msg[0]=ordinal;apt_w64(msg+1,now);memcpy(msg+9,p->token,32);
++    if(apt_call(p,5,msg,sizeof(msg),&ack,1,6)||ack!=ordinal)fail("stage acknowledgement");
++}
+ static void hello(struct apt_peer *p){
+     unsigned char b[48],q[8],answer[137];read_exact_file("/proc/sys/kernel/random/boot_id",b,37);
+     if(b[36]!='\n')fail("bad live boot");
+@@ -11,6 +18,7 @@
+     memcpy(p->task,answer+9,32);memcpy(p->token,answer+41,32);
+     memcpy(p->initial,answer+73,32);memcpy(p->tree,answer+105,32);
+     uint8_t empty[32]={0};if(!memcmp(p->task,empty,32))fail("empty task");
++    progress(p,1);
+     if(apt_confirm_phase(p->phase))fail("return guardian phase");
+ }
+ static uint64_t permit(struct apt_peer *p,const uint8_t tree[32]){
+--- a/main.inc
++++ b/main.inc
+@@ -95,7 +95,11 @@
+     struct read_boot s={0};hello(&s.peer);fixture_state(&s.peer,s.body);
+     int disk=-1;
+     if(apt_bind_media('B',apt_identity,s.peer.initial,&disk))fail("read-only UFS admission");
+-    mount_media(disk,0);verified_tree("post",s.tree);
++    progress(&s.peer,2);
++    mount_media(disk,0);progress(&s.peer,3);
++    verified_tree("post",s.tree);
++    if(memcmp(s.peer.tree,s.tree,32))fail("installed tree differs");
++    progress(&s.peer,4);
+     (void)permit(&s.peer,s.tree);must(close(disk),"close read-only descriptor");
+     must(unlink("/handoff-part"),"release device alias");
+     start_service_boot(&s);fail("SysV handoff");

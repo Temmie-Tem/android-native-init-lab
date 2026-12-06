@@ -3674,3 +3674,5 @@ The staged installation closed healthy before write admission. One separately re
 The stage-eight installation owner closed healthy after accepting the write permit. The [mountless Android inspection](../DEVICE_ACTION_CONTRACT_DETAILS.md#mountless-android-inspection-after-the-apt-write-permit) may run once through the reviewed standalone `s22plus_apt_cold_inspection_v1.py` owner with a separately returned exact attended statement. It requires a same-boot rooted health bracket and neither boots Debian nor opens a disk writer.
 
 Following the consumed APT installation and successful stock inspection, one separately reviewed [read-only installed lighttpd service boot](../DEVICE_ACTION_CONTRACT_DETAILS.md#read-only-installed-lighttpd-service-boot) may qualify with its own exact BOOT, fresh attended approval and original-A return.
+
+The [four read-only progress reports on the installed service boot](../DEVICE_ACTION_CONTRACT_DETAILS.md#four-read-only-progress-reports-on-the-installed-service-boot) apply only to its fresh attended successor following healthy closure of the first cold service trial.

@@ -63,11 +63,13 @@ def collect(adapter,request,value,folder,guard,*,staged=False,stage8_terminal=Fa
     with checked_socket(plan) as sock:
         result=term.transact(sock,out,plan,key,bytes.fromhex(request['task']['sha256']),**fields,
             guard=live,boottime_end=bound['end_ns']/NS,can_reboot=reserve,record=lambda name,v:publish(out/(name+'.json'),v),
-            expected_after=post, staged=staged, stage8_terminal=stage8_terminal,cold=cold)
+            expected_after=post, staged=staged, stage8_terminal=stage8_terminal,cold=cold,
+            cold_progress=value.get("cold_service_progress") is True)
     require(result==rederive(adapter,request,value,folder,staged=staged,stage8_terminal=stage8_terminal,cold=cold),'live and retained APT evidence differ')
     return result
 
-def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None,stage8_terminal=False,cold=None):
+def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None,stage8_terminal=False,cold=None,cold_progress=False):
+    require(not cold_progress or (cold is not None and staged), "cold stages require a read-only boot")
     if milestones is None:milestones=[]
     seen=set();last=start['started_ns']/NS
     ip=ipaddress.IPv4Interface(plan['host'])
@@ -108,9 +110,10 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
             milestones.append(name)
             require(answer(pre+name,row,raw)==bytes([ordinal]),'wrong stage acknowledgement')
             return stamp
-        if staged and phase==b'A':
+        if staged and (phase==b'A' or cold_progress):
             from .apt_stages import STAGES
-            for ordinal,name in enumerate(STAGES[:9],1):
+            count = 4 if phase==b'B' else 9
+            for ordinal,name in enumerate(STAGES[:count],1):
                 ms=progress(name,ordinal,ms,555000)
         row,raw,data=current('admit',wire.ADMIT)
         limit=wire.admissible(data,phase,fields['identity'],block,fields['m4_digest'],tree,fields['deb'])
@@ -137,7 +140,7 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
         milestones.append('installed-state-sealed' if phase==b'A' else 'read-only-service-released')
         require(answer(pre+'release',row,raw)==(b'N' if phase==b'A' else b'D'),'invalid release')
         if phase==b'A':check_budget(grant_end,'reboot',round(last*NS))
-    return wire.service_result(http,boot_a,boot,tree,block,cold)
+    return wire.service_result(http,boot_a,boot,tree,block,cold,cold_progress)
 def rederive(adapter,request,value,folder,*,staged=False,prefix=False,stage8_terminal=False,failure=None,cold=None):
     grant,bound=binding(adapter,request,value);out=folder/'apt';start=read(out/'start.json')
     require(start==dict(bound,started_ns=start['started_ns']) and bound['from_ns']<=start['started_ns']<bound['end_ns'],'foreign APT observation')
@@ -146,11 +149,11 @@ def rederive(adapter,request,value,folder,*,staged=False,prefix=False,stage8_ter
     if prefix:
         milestones=[]
         try:
-            verify_recorded(*args,staged=True,milestones=milestones,stage8_terminal=stage8_terminal,cold=cold)
+            verify_recorded(*args,cold_progress=value.get("cold_service_progress") is True,staged=True,milestones=milestones,stage8_terminal=stage8_terminal,cold=cold)
         except wire.Stage8Failure as stopped:
             if failure is not None:
                 failure.update(stopped.report)
         except (ValueError,OSError,KeyError,TypeError,struct.error):
             pass
         return milestones
-    return verify_recorded(*args,staged=staged,stage8_terminal=stage8_terminal,cold=cold)
+    return verify_recorded(*args,cold_progress=value.get("cold_service_progress") is True,staged=staged,stage8_terminal=stage8_terminal,cold=cold)

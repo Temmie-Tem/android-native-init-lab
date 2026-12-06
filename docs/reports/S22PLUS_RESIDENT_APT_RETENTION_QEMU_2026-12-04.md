@@ -251,3 +251,18 @@ This directly establishes the persisted package, startup registration, configura
 The fresh FYG8 boot sent an authenticated phase-B HELLO 36.9 s after candidate transfer launch, at 10.4 s of Linux uptime. The host recorded its signed JOIN reply intent 9.4 ms later. Its task, token, first-block digest and expected tree matched the installed reference. The next expected report, ADMIT, follows JOIN receipt, read-only UFS admission, the ext4 mount and the installed-tree comparison. No ADMIT reached the collector. It issued no service permission or LAN HTTP GET. This leaves service startup, HTTP content and final storage counters unverified. The earlier physical inspection remains evidence for the persisted installation and file. [Protocol evidence](../../workspace/private/outputs/s22plus-cold-service-attended-h0-20261206-1/task-1/operation-0001/io-mainline-evidence/apt)
 
 The host kernel logged Download re-enumeration on the bound port at candidate launch +580.3 s. After the collection deadline the existing recovery owner identified Download, transferred the original Android BOOT once and verified all seven rooted health captures. The operation closed at grant +1075.75 s with one candidate transfer, one original transfer and scientific status NO_PROOF. For a successor, reuse the existing authenticated progress reports at JOIN acceptance, UFS admission, read-only mount and tree verification before changing lighttpd or its installation. [Terminal closure](../../workspace/private/outputs/s22plus-cold-service-attended-h0-20261206-1/task-1/closed.json) · [Canonical timeline](../../workspace/private/outputs/s22plus-cold-service-attended-h0-20261206-1/task-1/timeline.json)
+
+## Read-only cold service progress qualification
+
+The successor uses the original authenticated progress exchange for four checks before service admission. The first report follows validation of the phase-B JOIN fields. The remaining reports follow read-only UFS binding, a checked ext4 ro,noload mount, and comparison of the installed tree with its expected digest. Each message carries the current task, boot, challenge, ordinal, file token and guest time. The decoder can recover a contiguous authenticated prefix after interruption. A reply intent records a host action. Only a subsequent guest message shows that the guest advanced beyond the acknowledgement.
+
+| ARM64 VM case | Last authenticated report | Service result |
+| --- | --- | --- |
+| Normal installed root | Tree verified | SysVinit started lighttpd. One HTTP 200 returned the expected 65 bytes. The final release recorded zero write commands and blocks. |
+| Wrong first-block digest in JOIN | None | Admission stopped before the first report. |
+| UFS binding failure | JOIN accepted | No permission or GET. |
+| Mount failure | UFS bound | No permission or GET. |
+| Wrong installed file | Mounted read-only | No permission or GET. |
+| First ACK dropped after recording the reply intent | JOIN accepted | The guest timed out waiting for the ACK. No permission or GET. |
+
+Only the early init changed within the ramdisk. The kernel, DTB, modules, installed-file reference, fixed LAN GET and original Android recovery are inherited from the previous cold boot. The private qualification retains both the old and new VM results and the refreshed host LAN interface binding. This qualification covers the VM and the packaged candidate. The physical outcome requires the separately attended owner. [Candidate qualification](../../workspace/private/outputs/s22plus-cold-stages-h0-20261206/qualified-delivery.json)

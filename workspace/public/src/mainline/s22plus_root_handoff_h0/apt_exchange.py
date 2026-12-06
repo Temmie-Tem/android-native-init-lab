@@ -2,7 +2,8 @@
 import hashlib,hmac,ipaddress,os,socket,time
 from . import apt_wire as wire
 from .apt_http import get_once,verify_response
-def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,deb,guard,boottime_end,can_reboot,record,expected_after,*,staged=False,stage8_terminal=False,cold=None):
+def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,deb,guard,boottime_end,can_reboot,record,expected_after,*,staged=False,stage8_terminal=False,cold=None,cold_progress=False):
+    wire.need(not cold_progress or (cold is not None and staged), "cold stages require a read-only boot")
     # record(name, value) is an exclusive durable publish; no prior state is reset here.
     token=os.urandom(32) if cold is None else cold[0];expected=wire.content(token);app=hashlib.sha256(expected).digest()
     target_tree=expected_after(expected)
@@ -45,9 +46,10 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
             stamp=wire.install_progress(body,ordinal,token,earliest,before,stage8_terminal=stage8_terminal)
             send(prefix+name,pkt,addr,bytes([ordinal]))
             return stamp
-        if staged and phase==b'A':
+        if staged and (phase==b'A' or cold_progress):
             from .apt_stages import STAGES
-            for ordinal,name in enumerate(STAGES[:9],1):
+            count = 4 if phase==b'B' else 9
+            for ordinal,name in enumerate(STAGES[:count],1):
                 ms=progress(name,ordinal,ms,555000)
         raw,addr,body=current('admit',wire.ADMIT)
         limit=wire.admissible(body,phase,identity,post_block,m4_digest,post_tree,deb)
@@ -73,4 +75,4 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
             wire.need(tree==target_tree,'installed tree differs from approved package delta')
             can_reboot(0);post_block,post_tree=block,tree
         send(prefix+'release',raw,addr,b'N' if phase==b'A' else b'D',(lambda:can_reboot(0)) if phase==b'A' else None)
-    return wire.service_result(http,boot_a,boot,post_tree,post_block,cold)
+    return wire.service_result(http,boot_a,boot,post_tree,post_block,cold,cold_progress)

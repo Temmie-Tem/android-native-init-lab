@@ -156,7 +156,16 @@ SERVICE_BOOT = Release('s22plus-mainline-cold-lighttpd-v1',
                        'S22PLUS_FYG8_COLD_LIGHTTPD_HTTP',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_cold_lighttpd_v1_review.json',
                        'AUTHENTICATED_COLD_READONLY_SYSV_HTTP')
-HTTP_RELEASES = (*APT_RELEASES, SERVICE_BOOT)
+SERVICE_STAGES = Release('s22plus-mainline-cold-lighttpd-stages-v1',
+                         '11ab58498078bedcf9c72b41aff3c24aa724e0a73bd2c500bf43631bc0ac0031', 'e020c7c90f274c6e080dd47c6c34138066225bff14c2b47be4b5d5be19da1d3b',
+                         'workspace/private/outputs/s22plus-cold-stages-h0-20261206/qualified-delivery.json',
+                         'workspace/private/outputs/s22plus-cold-stages-attended-h0-20261206-1',
+                         'c0c422d485a913b53d460e551acc5558486756c491021329560f2fef41e2a648', SERVICE_BOOT.owner,
+                         'S22PLUS_FYG8_COLD_LIGHTTPD_PROGRESS',
+                         'workspace/public/src/device-action/bindings/s22plus_mainline_cold_stages_v1_review.json',
+                         SERVICE_BOOT.status)
+COLD_SERVICES = (SERVICE_BOOT, SERVICE_STAGES)
+HTTP_RELEASES = (*APT_RELEASES, *COLD_SERVICES)
 APT_SOURCES = tuple(BASE+'mainline/s22plus_root_handoff_h0/'+name+'.py' for name in
                     ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner'))
 LAN_RELEASES = (LOCAL, REPLY)
@@ -235,9 +244,11 @@ def binding(root, image, *, artifact_bytes=False):
         verify_evidence(root, value['ap'], read(verify(value['odin'])))
         if version in HTTP_RELEASES:
             from mainline.s22plus_root_handoff_h0.apt_release_owner import artifacts
-            if version == SERVICE_BOOT:
+            if version in COLD_SERVICES:
                 from mainline.s22plus_root_handoff_h0.apt_release_owner import cold_binding
                 cold_binding(value)
+                require((value.get('cold_service_progress') is True)==(version==SERVICE_STAGES),
+                        'cold service progress scope differs')
             else:
                 require(tuple(value['clock_bounds']) == APT_WINDOWS[version], 'APT image clock bounds differ')
             artifacts(value)
@@ -275,6 +286,26 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    if version == SERVICE_STAGES:
+        from mainline.s22plus_root_handoff_h0 import apt_release_owner
+        from s22plus_native_adapter_v3 import Adapter
+        original = delivery(root,SERVICE_BOOT)[1]
+        verify_predecessor(root, root/SERVICE_BOOT.owner, original['predecessor'], SERVICE_BOOT)
+        value = delivery(root,version)[1]
+        require(task['N']==image_for(root,SERVICE_BOOT) and closed['scientific_status']=='NO_PROOF' and
+                value['inspection']==original['inspection'] and value['cold_service_input']==original['cold_service_input'],
+                'wrong preceding cold boot or installed content')
+        op = verify(closed['operation']).parent
+        folder = op/'io-mainline-evidence'
+        require({f.name for f in (folder/'apt').iterdir()} ==
+                {'start.json','b-hello-received.json','b-hello-send-intent.json'}, 'prior cold admission differs')
+        try:
+            apt_release_owner.rederive(Adapter(root,op),read(op/'operation.json'),original,folder,
+                                       staged=True,cold=apt_release_owner.cold_binding(original))
+        except FileNotFoundError as error:
+            require(error.filename==str(folder/'apt/b-admit-received.json'), 'missing previous cold JOIN evidence')
+        else:
+            raise ValueError('preceding cold boot progressed beyond JOIN')
     if version == SERVICE_BOOT:
         from mainline.s22plus_root_handoff_h0 import apt_release_owner, apt_wire, apt_stages
         from s22plus_native_adapter_v3 import Adapter
@@ -396,8 +427,8 @@ def observe(adapter, request, guard):
         result = apt_stages.observe(adapter, request, value, root, guard)
     elif version in HTTP_RELEASES:
         from mainline.s22plus_root_handoff_h0 import apt_release_owner
-        result = apt_release_owner.collect(adapter, request, value, root, guard, staged=version in (*STAGED_INSTALLS, SERVICE_BOOT),
-                                          cold=apt_release_owner.cold_binding(value) if version==SERVICE_BOOT else None,
+        result = apt_release_owner.collect(adapter, request, value, root, guard, staged=version in (*STAGED_INSTALLS, *COLD_SERVICES),
+                                          cold=apt_release_owner.cold_binding(value) if version in COLD_SERVICES else None,
                                           stage8_terminal=version == APT_STAGE8)
     elif version in LAN_RELEASES:
         from mainline.s22plus_installed_network_h0 import local_readback_owner
@@ -425,8 +456,8 @@ def rederive(adapter, request):
             proof = apt_stages.observe(adapter, request, value, root)
         elif version in HTTP_RELEASES:
             from mainline.s22plus_root_handoff_h0 import apt_release_owner
-            proof = apt_release_owner.rederive(adapter, request, value, root, staged=version in (*STAGED_INSTALLS, SERVICE_BOOT),
-                                          cold=apt_release_owner.cold_binding(value) if version==SERVICE_BOOT else None,
+            proof = apt_release_owner.rederive(adapter, request, value, root, staged=version in (*STAGED_INSTALLS, *COLD_SERVICES),
+                                          cold=apt_release_owner.cold_binding(value) if version in COLD_SERVICES else None,
                                           stage8_terminal=version == APT_STAGE8)
         elif version in LAN_RELEASES:
             from mainline.s22plus_installed_network_h0 import local_readback_owner

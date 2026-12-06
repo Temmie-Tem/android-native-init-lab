@@ -77,7 +77,7 @@ def terminal(adapter,request,*,recovered):
                 native_admitted=False,replay_authorized=False)
     if profile.m4_image(request.get('N', {})):
         result['service_file_state'] = 'UNVERIFIED'
-        from s22plus_mainline_m4_v1 import SERVICE_BOOT, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
+        from s22plus_mainline_m4_v1 import SERVICE_STAGES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
         if release(request['N']) == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             try:
@@ -97,11 +97,13 @@ def terminal(adapter,request,*,recovered):
             observation = access.rederive(adapter, request)
             from s22plus_mainline_m4_v1 import APT_RELEASES, COLD, LAN_RELEASES, release
             version = release(request['N'])
-            if version == SERVICE_BOOT:
+            if version in COLD_SERVICES:
                 proof=observation['proof']
                 result.update(status=proof['status'],service_file_state='VERIFIED_ON_COLD_SERVICE_BOOT',
                               mainline_pid1=True,installed_lan_http=True,http_status=proof['http']['http_status'],
                               write_commands=proof['write_commands'],write_blocks=proof['write_blocks'],observation=observation)
+                if version == SERVICE_STAGES:
+                    result['verified_stages']=proof['verified_stages']
                 return link_fact(adapter,request,result)
             if version in APT_RELEASES:
                 result.update(status=observation['proof']['status'],service_file_state='VERIFIED_ON_BOTH_BOOTS',
@@ -116,7 +118,7 @@ def terminal(adapter,request,*,recovered):
         except (ImportError, SyntaxError, ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
             result['evidence_error'] = str(error)[:256]
             version=release(request['N'])
-            if version in (*STAGED_INSTALLS, SERVICE_BOOT):
+            if version in (*STAGED_INSTALLS, *COLD_SERVICES):
                 from mainline.s22plus_root_handoff_h0 import apt_release_owner
                 try:
                     _, value = delivery(adapter.root, version)
@@ -124,7 +126,7 @@ def terminal(adapter,request,*,recovered):
                     result['verified_stages'] = apt_release_owner.rederive(adapter,request,value,
                         adapter.folder(profile.SELECTION),staged=True,prefix=True,
                         stage8_terminal=version==APT_STAGE8,failure=failure,
-                        cold=apt_release_owner.cold_binding(value) if version==SERVICE_BOOT else None)
+                        cold=apt_release_owner.cold_binding(value) if version in COLD_SERVICES else None)
                     if failure:
                         result['stage8_failure']=failure
                 except (ValueError,OSError,KeyError,TypeError):

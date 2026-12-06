@@ -84,9 +84,13 @@ def install_progress(body, ordinal, token, earliest, before, *, stage8_terminal=
         raise Stage8Failure(stamp,PACKAGE_OPERATIONS[operation-1],'exit' if kind==2 else 'signal',value)
     return stamp
 
-def service_result(http,boot_a,boot,tree,block,cold):
+def service_result(http,boot_a,boot,tree,block,cold,cold_progress=False):
     if cold is not None:
-        return dict(status='AUTHENTICATED_COLD_READONLY_SYSV_HTTP',http=http,service_boot=boot.hex(),
+        result = dict(status='AUTHENTICATED_COLD_READONLY_SYSV_HTTP',http=http,service_boot=boot.hex(),
                     post_tree=tree.hex(),post_block=block.hex(),write_commands=0,write_blocks=0)
+        if cold_progress:
+            from .apt_stages import STAGES
+            result['verified_stages']=list(STAGES[:4])
+        return result
     return dict(status='AUTHENTICATED_REBOOTED_INSTALLED_APT_HTTP',http=http,write_boot=boot_a.hex(),
                 read_boot=boot.hex(),post_tree=tree.hex(),post_block=block.hex())

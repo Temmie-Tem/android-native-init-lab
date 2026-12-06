@@ -115,6 +115,7 @@ BACKEND_RUNTIME_IMPORTS = (
     'device-action/bindings/s22plus_mainline_staged_apt_install_v1_review.json',
     'device-action/bindings/s22plus_mainline_apt_stage8_result_v1_review.json',
     'device-action/bindings/s22plus_mainline_cold_lighttpd_v1_review.json',
+    'device-action/bindings/s22plus_mainline_cold_stages_v1_review.json',
     'device-action/bindings/s22plus_apt_cold_inspection_v1_review.json',
     'scripts/revalidation/s22plus_apt_cold_inspection_v1.py',
     'device-action/bindings/s22plus_mainline_wifi_ten_minute_return_v1_review.json',
