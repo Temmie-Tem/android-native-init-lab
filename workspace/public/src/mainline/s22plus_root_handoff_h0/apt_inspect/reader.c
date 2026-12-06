@@ -52,8 +52,13 @@ static errcode_t rd64(io_channel c,unsigned long long b,int count,void *p){
 static errcode_t rd(io_channel c,unsigned long b,int n,void *p){return rd64(c,b,n,p);}
 static struct struct_io_manager manager={.magic=EXT2_ET_MAGIC_IO_MANAGER,.name="readonly",
     .open=opened,.close=closed,.set_blksize=bsize,.read_blk=rd,.read_blk64=rd64};
+#ifdef DEPEND_BOOT_ONLY
+#define DEPEND_LIMIT 1536U
+struct result {char state[24],super[65];unsigned size;unsigned char bytes[DEPEND_LIMIT];};
+#else
 struct file_info {char kind[16],hash[65];uint64_t size;};
 struct result {char state[24],status[96],version[96],arch[32],link[24],super[65];unsigned updates;struct file_info config,body;};
+#endif
 static ext2_ino_t lookup(ext2_filsys fs,const char *path,struct ext2_inode *inode){
     char copy[128],*save=NULL;need(strlen(path)<sizeof(copy),"path");strcpy(copy,path);
     ext2_ino_t cur=EXT2_ROOT_INO;
@@ -70,6 +75,19 @@ static char *contents(ext2_filsys fs,ext2_ino_t ino,unsigned n){
     need(data && !ext2fs_file_open(fs,ino,0,&f),"regular file open");
     need(!ext2fs_file_read(f,data,n,&got)&&got==n&&!ext2fs_file_close(f),"regular file read");return data;
 }
+#ifdef DEPEND_BOOT_ONLY
+static void read_dependency(ext2_filsys fs,struct result *r){
+    struct ext2_inode inode;
+    ext2_ino_t ino=lookup(fs,"etc/init.d/.depend.boot",&inode);
+    need(ino && LINUX_S_ISREG(inode.i_mode) && inode.i_links_count==1,"dependency file identity");
+    uint64_t size=EXT2_I_SIZE(&inode);
+    need(size>0 && size<=DEPEND_LIMIT,"dependency file size");
+    char *data=contents(fs,ino,(unsigned)size);
+    r->size=(unsigned)size;
+    memcpy(r->bytes,data,r->size);
+    free(data);
+}
+#else
 static void file_info(ext2_filsys fs,const char *path,struct file_info *result){
     struct ext2_inode inode;ext2_ino_t i=lookup(fs,path,&inode);
     if(!i){strcpy(result->kind,"absent");return;}
@@ -118,6 +136,7 @@ static int update_entry(ext2_ino_t dir,int entry,struct ext2_dir_entry *de,int o
     }
     return 0;
 }
+#endif
 static uint32_t le32(const unsigned char *p){return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static void sample(const char *uuid,int fixture,struct result *r){
     unsigned char pg[4096],last[4096];char u[33];used=0;
@@ -131,13 +150,18 @@ static void sample(const char *uuid,int fixture,struct result *r){
     if((inc&4)||s[58]!=1||s[59]||le32(s+232)||fs->super->s_feature_ro_compat&EXT4_FEATURE_RO_COMPAT_ORPHAN_PRESENT)
         strcpy(r->state,"needs-recovery");
     else{
-        strcpy(r->state,"clean");package(fs,r);struct ext2_inode inode;
+        strcpy(r->state,"clean");
+#ifdef DEPEND_BOOT_ONLY
+        read_dependency(fs,r);
+#else
+        package(fs,r);struct ext2_inode inode;
         ext2_ino_t upd=lookup(fs,"var/lib/dpkg/updates",&inode);
         need(upd&&LINUX_S_ISDIR(inode.i_mode)&&!ext2fs_dir_iterate2(fs,upd,0,NULL,update_entry,&r->updates),"dpkg updates");
         ext2_ino_t i=lookup(fs,"etc/rc2.d/S01lighttpd",&inode);
         const char expected[]="../init.d/lighttpd";
         strcpy(r->link,!i?"absent":(LINUX_S_ISLNK(inode.i_mode)&&ext2fs_is_fast_symlink(&inode)&&EXT2_I_SIZE(&inode)==sizeof(expected)-1&&!memcmp(inode.i_block,expected,sizeof(expected)-1)?"match":"different"));
         file_info(fs,"etc/lighttpd/lighttpd.conf",&r->config);file_info(fs,"var/www/s22-apt-server/retained.txt",&r->body);
+#endif
     }
     ext2fs_free(fs);
     need(!bounded(0,sizeof(last),last)&&!memcmp(pg,last,sizeof(pg)),"filesystem changed");
@@ -160,8 +184,15 @@ int main(int argc,char **argv){
     need(!memcmp(&a,&b,sizeof(a)),"observations differ");need(!close(disk),"release");
     printf("STATE=%s\nSUPER=%s\n",a.state,a.super);
     if(!strcmp(a.state,"clean")){
+#ifdef DEPEND_BOOT_ONLY
+        char hash[65];sha(a.bytes,a.size,hash);
+        printf("FILE=%u %s\nHEX=",a.size,hash);
+        for(unsigned j=0;j<a.size;j++)printf("%02x",a.bytes[j]);
+        putchar('\n');
+#else
         printf("STATUS=%s\nVERSION=%s\nARCH=%s\nUPDATES=%u\nLINK=%s\n",a.status,a.version,a.arch,a.updates,a.link);
         printf("CONFIG=%s %llu %s\nBODY=%s %llu %s\n",a.config.kind,(unsigned long long)a.config.size,a.config.hash,a.body.kind,(unsigned long long)a.body.size,a.body.hash);
+#endif
     }
     return puts("READ_COMPLETE")<0;
 }

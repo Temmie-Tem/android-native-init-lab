@@ -65,7 +65,10 @@ def approval(task_pin):
     return f'APPROVE S22PLUS APT READBACK V1 {task_pin["sha256"]} 300s 1operation attended'
 
 def prepare(root):
-    t=declaration(root);folder=root/OWNER;folder.mkdir(mode=0o700,exist_ok=True)
+    return prepare_inspection(root/OWNER,declaration(root),approval)
+
+def prepare_inspection(folder,t,approval):
+    folder.mkdir(mode=0o700,exist_ok=True)
     require(not (folder/'run').exists(),'inspection already consumed')
     path=folder/'task.json'
     if not path.exists():publish(path,t)
@@ -76,7 +79,9 @@ def prepare(root):
     return p
 
 def ready(root):
-    t=declaration(root);folder=root/OWNER
+    return ready_inspection(root,root/OWNER,declaration(root))
+
+def ready_inspection(root,folder,t):
     require(read(folder/'task.json')==t and not (folder/'run').exists(),'task changed or consumed')
     prev=read(verify(t['previous_task']))
     with registry.target_session_lease(root):
@@ -123,7 +128,7 @@ def decode(text,reference):
 
 def android_script(root,t,properties):
     inner=(root/SOURCE/'inner.sh').read_text()
-    media=read(root/DONOR/'delivery.json')['media']
+    fs_uuid=t['fs_uuid'] if 'fs_uuid' in t else read(root/DONOR/'delivery.json')['media']['fs_uuid']
     require(re.fullmatch('[0-9a-f-]{36}',properties['boot_id']) and properties['device']=='g0q' and
             properties['bootloader']=='S906NKSS7FYG8','unbound Android boot')
     before=('set -eu; B=/system/bin/toybox; '
@@ -135,13 +140,18 @@ def android_script(root,t,properties):
     cmd=['/system/bin/toybox','timeout','-k','2','65','/system/bin/toybox','unshare','-m',
          '/system/bin/sh','-c',inner,'inspect']
     return 'su -c '+shlex.quote(before+'exec '+shlex.join(cmd)+' "$ns" '+
-                                shlex.join([str(t['reader']['size']),t['reader']['sha256'],media['fs_uuid']]))
+                                shlex.join([str(t['reader']['size']),t['reader']['sha256'],fs_uuid]))
 
 def run(root,returned):
-    base=root/OWNER;tp=pin(base/'task.json');t=declaration(root);proposal=read(base/'proposal.json')
+    def inspect(text,t,out):
+        return decode(text,read(verify(t['reference']))['expected_handset'])
+    return run_inspection(root,root/OWNER,returned,declaration(root),approval,inspect)
+
+def run_inspection(root,base,returned,t,approval,inspect):
+    tp=pin(base/'task.json');proposal=read(base/'proposal.json')
     require(read(verify(tp))==t and proposal==dict(task=tp,approval=approval(tp),grants_device_authority=False)
             and returned==proposal['approval'],'exact returned attended approval required')
-    old=read(verify(t['previous_task']));ref=read(verify(t['reference']))['expected_handset']
+    old=read(verify(t['previous_task']))
     with registry.target_session_lease(root):
         registry.require_no_f1_owner(root)
         out=base/'run';out.mkdir(mode=0o700)
@@ -173,7 +183,7 @@ def run(root,returned):
                     str(adb.path),old['target']['serial'],script,str(image)],out/'read','inspection',timeout=80,
                     stdout_maximum=4096,stderr_maximum=4096,before_spawn=guard,boottime_deadline_ns=end)
                 require(not raw.read_stderr(handle,maximum=4096),'inspection emitted diagnostics')
-                facts=decode(raw.decode_success_stdout(handle,maximum=4096),ref)
+                facts=inspect(raw.decode_success_stdout(handle,maximum=4096),t,out)
         except Exception as exc:error=type(exc).__name__+': '+str(exc)[:200]
         after=android('after');after.health();guard();final=read(out/'after/health.json')
         require(final['rooted_android_health'] and final['boot_id_sha256']==before['boot_id_sha256'] and
