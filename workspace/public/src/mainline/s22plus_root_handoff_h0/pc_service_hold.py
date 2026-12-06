@@ -1,4 +1,4 @@
-"""Four same-boot, on-link service probes coupled to fresh FYG8 battery samples."""
+"""Same-boot, on-link service probes with fresh FYG8 battery samples."""
 import re
 import time
 from s22plus_native_records_v3 import clock, publish, read, require, verify
@@ -6,8 +6,8 @@ from . import apt_wire as wire
 from .apt_http import get_once, verify_response
 from .local_service_reboot import ssh_read
 
-UNAVAILABLE = re.compile(rb'POWER-ERROR ([0-9]|10) ([0-6]) (-[1-9][0-9]{0,3})\n')
-SAMPLE = re.compile(rb'POWER ([0-9]|10) ([0-9]{1,6}) ([0-9]{1,6}) (-?[0-9]{1,7}) (-?[0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,5})\n')
+UNAVAILABLE = re.compile(rb'POWER-ERROR ([0-9]|[12][0-9]|30) ([0-6]) (-[1-9][0-9]{0,3})\n')
+SAMPLE = re.compile(rb'POWER ([0-9]|[12][0-9]|30) ([0-9]{1,6}|[1-9][0-9]{6}) ([0-9]{1,6}|[1-9][0-9]{6}) (-?[0-9]{1,7}) (-?[0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,5})\n')
 
 
 def decode(line, slot, stamp, table):
@@ -46,18 +46,41 @@ def ten_minute_trend(samples):
                 discharging_samples=sum(i<0 for i in currents))
 
 
-def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,block,app,expected,identity,*,ten_minutes=False):
+def thirty_minute_trend(samples):
+    """Summarize the observed tail; thermal classification is independent of service success."""
+    require(len(samples)==31 and [s['slot'] for s in samples]==list(range(31)) and
+            all(s['power']['status']=='OBSERVED' for s in samples), 'incomplete thirty-minute battery series')
+    temps=[s['power']['battery_deci_c'] for s in samples]
+    currents=[s['power']['current_ua'] for s in samples]
+    stable=None
+    for slot in range(21):
+        tail=temps[slot:]
+        if (samples[-1]['guest_ms']-samples[slot]['guest_ms']>=600000 and
+                max(tail)-min(tail)<=5 and abs(sum(tail[-3:])-sum(tail[:3]))<=6):
+            stable=dict(from_slot=slot, to_slot=30, min_deci_c=min(tail), max_deci_c=max(tail))
+            break
+    return dict(plateau=stable, last_ten_minute_samples_deci_c=temps[-11:],
+                late_delta_deci_c=temps[-1]-temps[-11], late_span_ms=samples[-1]['guest_ms']-samples[-11]['guest_ms'],
+                charging_samples=sum(v>0 for v in currents), zero_current_samples=currents.count(0),
+                discharging_samples=sum(v<0 for v in currents))
+
+
+def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,block,app,expected,identity,*,ten_minutes=False,minutes=None):
     calibration=verify(value['power_calibration'])
     table=dict(tuple(map(int,line.split())) for line in calibration.read_bytes().splitlines())
     require(len(table)==13769,'wrong FYG8 calibration')
     samples=[]
-    last_slot = 10 if ten_minutes else 3
-    interval = 600 if ten_minutes else 180
+    if minutes is None:
+        minutes = 10 if ten_minutes else 3
+    require(minutes in (3,10,30) and (not ten_minutes or minutes==10), 'invalid service interval')
+    last_slot=minutes
+    interval=minutes*60
+    stamp_limit,release_limit={3:(490000,540000),10:(760000,805000),30:(1960000,2005000)}[minutes]
     for slot in range(last_slot+1):
         name='service-'+str(slot)
         row,pkt,who,nonce,data=receive(name,wire.HTTP)
         stamp,root_hash,content,uid,gid,inode=wire.WEB.unpack(data)
-        require(who==boot and row['station']==station and ms<=stamp<(760000 if ten_minutes else 490000) and
+        require(who==boot and row['station']==station and ms<=stamp<stamp_limit and
                 (root_hash,content,uid,gid,inode)==(tree,app,33,33,value['init_inode']),'wrong service identity')
         if samples:
             require(55000<=stamp-samples[-1]['guest_ms']<=65000,'service slot cadence changed')
@@ -87,11 +110,11 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
         if stop:break
     row,pkt,who,nonce,data=receive('release',wire.RELEASE)
     require(who==boot and row['station']==station,'foreign release')
-    wire.released(data,b'B',identity,block,app,tree,stamp,0,before_ms=805000 if ten_minutes else 540000)
+    wire.released(data,b'B',identity,block,app,tree,stamp,0,before_ms=release_limit)
     reply('release',row,pkt,b'D')
     measured=len(samples)==last_slot+1 and all(s['power']['status']=='OBSERVED' for s in samples)
     if measured:
         require(samples[-1]['host_ns']-samples[0]['host_ns']>=interval*1_000_000_000 and
                 samples[-1]['guest_ms']-samples[0]['guest_ms']>=interval*1000,'full interval not observed')
-    return dict(status=('PC_USB_SERVICE_POWER_600S' if ten_minutes else 'PC_USB_SERVICE_POWER_180S') if measured else 'NO_PROOF',service_boot=boot.hex(),
+    return dict(status=f'PC_USB_SERVICE_POWER_{interval}S' if measured else 'NO_PROOF',service_boot=boot.hex(),
                 samples=samples,http=http,post_tree=tree.hex(),post_block=block.hex(),write_commands=0,write_blocks=0)

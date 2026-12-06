@@ -1,0 +1,18 @@
+--- a/network/lease
++++ b/network/lease
+@@ -4,11 +4,14 @@
+ [ "${interface-}" = wlan0 ] || exit 1
+ case "$1" in
+     deconfig) exit 0 ;;
+-    bound|renew) ;;
++    bound) ;;
+     *) exit 1 ;;
+ esac
+ # Install only the private connected lease. The gateway proof has no default route.
+ case "${ip-}:${subnet-}:${router-}" in *[!0-9.\ :]*) exit 1 ;; esac
++# The one-shot DHCP client exits after this lease. Keep the fixed peer valid through Download.
++case "${lease-}" in ''|0*|*[!0-9]*) exit 1 ;; esac
++[ "${#lease}" -le 10 ] && [ "$lease" -le 4294967295 ] && [ "$lease" -ge 2025 ] || exit 1
+ set -- ${router-}
+ [ "$#" = 1 ] || exit 1
+ /run/net/check_lease "$ip" "$subnet" "$1" || exit 1

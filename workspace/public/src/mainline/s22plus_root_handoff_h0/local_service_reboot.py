@@ -46,7 +46,7 @@ def ssh_read(folder, plan, keys, station, nonce, boot, body, until, live, *, pow
     return keys['host_pub_sha256'],completion['finished_ns']
 
 
-def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes=False):
+def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes=False,power_minutes=None):
     grant,bound=owner.binding(adapter,request,value)
     out=folder/'local-service';plan=value['lan_plan'];net=ipaddress.IPv4Interface(plan['host'])
     key,fields,post=owner.artifacts(value)
@@ -104,7 +104,7 @@ def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes
                 from . import pc_service_hold
                 reply('hello',r,pkt,wire.JOIN.pack(b'B',0,task,token,block,tree))
                 return pc_service_hold.collect(path,receive,reply,live if guard else None,bound['end_ns'],
-                                               plan,value,boot,station,ms,tree,block,app,expected,fields['identity'],ten_minutes=ten_minutes)
+                                               plan,value,boot,station,ms,tree,block,app,expected,fields['identity'],ten_minutes=ten_minutes,minutes=power_minutes)
             intent=dict(boot=boot.hex(),lease=station,sha256=app.hex())
             if guard:
                 live();publish(path/'http-get-intent.json',intent)

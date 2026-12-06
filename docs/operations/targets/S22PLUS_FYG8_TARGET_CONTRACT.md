@@ -3692,3 +3692,5 @@ The [local installed service startup across one ordinary reboot](../DEVICE_ACTIO
 The [PC USB three-minute installed service and battery observation](../DEVICE_ACTION_CONTRACT_DETAILS.md#pc-usb-three-minute-installed-service-and-battery-observation) applies only to its exact single-boot successor and fresh attended grant.
 
 The [ten-minute installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#ten-minute-installed-service-and-battery-observation-on-pc-usb) uses one separately enrolled candidate and one fresh attended grant.
+
+The [thirty-minute installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#thirty-minute-installed-service-and-battery-observation-on-pc-usb) uses one separately enrolled successor with its own finite attended grant.

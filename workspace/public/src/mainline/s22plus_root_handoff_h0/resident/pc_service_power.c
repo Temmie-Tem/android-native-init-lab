@@ -12,7 +12,10 @@
 #include "telemetry_core.h"
 #include "pc_power_overlay.h"
 
-#ifdef PC_POWER_TEN_MINUTES
+#if defined(PC_POWER_THIRTY_MINUTES)
+#define SAMPLE_COUNT 31
+#define LAST_SAMPLE_MS 1950000
+#elif defined(PC_POWER_TEN_MINUTES)
 #define SAMPLE_COUNT 11
 #define LAST_SAMPLE_MS 750000
 #else

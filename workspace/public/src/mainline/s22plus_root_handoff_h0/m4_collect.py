@@ -21,9 +21,10 @@ USB_WINDOW = 120 * SECOND
 DOWNLOAD_OBSERVATION = 105 * SECOND
 
 
-def check_budget(deadline, kind, now, boot_seen=None, *, ten_minutes=False):
+def check_budget(deadline, kind, now, boot_seen=None, *, ten_minutes=False, thirty_minutes=False):
     """A proved current boot retains its original fallback; a reboot starts a new budget."""
-    fallback = 825 * SECOND if ten_minutes else GUEST_FALLBACK
+    require(not (ten_minutes and thirty_minutes), 'ambiguous guest budget')
+    fallback = 2025 * SECOND if thirty_minutes else (825 * SECOND if ten_minutes else GUEST_FALLBACK)
     cutoff = deadline - ANDROID_RESERVE - DOWNLOAD_OBSERVATION
     if kind in ('departure', 'reboot'):
         latest = now + USB_WINDOW + fallback

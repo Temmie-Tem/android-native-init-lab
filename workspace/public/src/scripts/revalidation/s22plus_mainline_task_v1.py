@@ -247,7 +247,9 @@ def ufs_route(image):
 
 def task_seconds(image, selected):
     if profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import PC_TEN
+        from s22plus_mainline_m4_v1 import PC_TEN, PC_THIRTY
+        if image.get('schema')==PC_THIRTY.schema:
+            return 3300
         if image.get('schema')==PC_TEN.schema:
             return 2100
     return selected.SECONDS
@@ -346,18 +348,21 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
-        if release(image) == PC_TEN:
+        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
+        if release(image) == PC_THIRTY:
+            folder='workspace/public/src/mainline/s22plus_root_handoff_h0/resident/'
+            paths.extend(folder+name for name in ('pc-power-thirty-seal.patch','pc-power-thirty-dhcp-duration.patch'))
+        if release(image) in (PC_TEN,PC_THIRTY):
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/pc-power-ten-seal.patch')
-        if release(image) in (PC_POWER,PC_TEN):
+        if release(image) in (PC_POWER,PC_TEN,PC_THIRTY):
             folder = 'workspace/public/src/mainline/s22plus_root_handoff_h0/'
             paths.extend(folder+n for n in ('pc_service_hold.py','resident/pc_service_sample.inc',
                          'resident/pc_service_power.c','resident/pc-power-channel.dts','resident/fyg8-adc7-completion.patch'))
             paths.append('workspace/public/src/kernel-modules/s22plus_max77705_telemetry_v3/telemetry_core.h')
-        if release(image) in (LOCAL_REBOOT, PC_POWER, PC_TEN):
+        if release(image) in (LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY):
             paths.extend([APT_STAGE_SOURCE,'workspace/public/src/mainline/s22plus_root_handoff_h0/local_service_reboot.py',
                           'workspace/public/src/mainline/s22plus_root_handoff_h0/resident/ssh_session_audit.c'])
-        if release(image) in (DEPEND_SERVICE,PAIR_SERVICE,LOCAL_REBOOT,PC_POWER,PC_TEN):
+        if release(image) in (DEPEND_SERVICE,PAIR_SERVICE,LOCAL_REBOOT,PC_POWER,PC_TEN,PC_THIRTY):
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/apt_inspect/dependencies.py')
         if release(image) in VERDICT_SERVICES:
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/cold_tree_verdict.patch')
@@ -639,11 +644,15 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
+            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
             if release(task['N']) in APT_RELEASES:
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
+            if release(task['N']) == PC_THIRTY:
+                require(b'### Thirty-minute installed service and battery observation on PC USB' in details and
+                        b'#thirty-minute-installed-service-and-battery-observation-on-pc-usb' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'thirty-minute PC USB scope not adopted')
             if release(task['N']) == PC_TEN:
                 require(b'### Ten-minute installed service and battery observation on PC USB' in details and
                         b'#ten-minute-installed-service-and-battery-observation-on-pc-usb' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -888,9 +897,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import PC_TEN, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import PC_THIRTY, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == PC_TEN, 'earlier M4 owners are consumed')
+        require(version == PC_THIRTY, 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)

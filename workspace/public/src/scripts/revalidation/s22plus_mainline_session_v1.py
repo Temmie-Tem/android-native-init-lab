@@ -77,7 +77,7 @@ def terminal(adapter,request,*,recovered):
                 native_admitted=False,replay_authorized=False)
     if profile.m4_image(request.get('N', {})):
         result['service_file_state'] = 'UNVERIFIED'
-        from s22plus_mainline_m4_v1 import PC_TEN, PC_POWER, LOCAL_REBOOT, VERDICT_SERVICES, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
+        from s22plus_mainline_m4_v1 import PC_THIRTY, PC_TEN, PC_POWER, LOCAL_REBOOT, VERDICT_SERVICES, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
         if release(request['N']) == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             try:
@@ -102,6 +102,12 @@ def terminal(adapter,request,*,recovered):
                 result.update(status=proof['status'],service_file_state='VERIFIED_ON_COLD_SERVICE_BOOT',
                               mainline_pid1=True,installed_lan_http=True,http_status=proof['http']['http_status'],
                               write_commands=proof['write_commands'],write_blocks=proof['write_blocks'],observation=observation)
+                if version == PC_THIRTY:
+                    result.update(installed_ssh=True, observed_service_samples=proof['samples'],
+                                  thirty_minutes_observed=proof['status']==PC_THIRTY.status)
+                    if result['thirty_minutes_observed']:
+                        from mainline.s22plus_root_handoff_h0.pc_service_hold import thirty_minute_trend
+                        result['battery_trend']=thirty_minute_trend(proof['samples'])
                 if version == PC_TEN:
                     result.update(installed_ssh=True, observed_service_samples=proof['samples'],
                                   ten_minutes_observed=proof['status']==PC_TEN.status)
