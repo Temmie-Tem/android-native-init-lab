@@ -1,0 +1,186 @@
+--- a/phase_peer.h
++++ b/phase_peer.h
+@@ -36,7 +36,7 @@
+     if(ack_timeout)*ack_timeout=0;
+     int one_way=(reply==NULL);
+     uint8_t frame[1024]={0},answer[1025],ctx[32],mac[32];struct sockaddr_in dest={.sin_family=AF_INET,.sin_port=htons(APT_CONTROL_PORT)};
+-    if(n>900 || expected>900 || (one_way ? (verb!=5 || n!=44 || data[0]!=8 || expected || seconds) : (!seconds || seconds>75)) || inet_pton(AF_INET,APT_HOST_IP,&dest.sin_addr)!=1)return EINVAL;
++    if(n>900 || expected>900 || (one_way ? (verb!=5 || n!=46 || data[0]!=4 || expected || seconds) : (!seconds || seconds>75)) || inet_pton(AF_INET,APT_HOST_IP,&dest.sin_addr)!=1)return EINVAL;
+     int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC|(one_way?SOCK_NONBLOCK:0),0);if(fd<0)return errno;
+     int err=0,one=1;struct timeval wait={.tv_sec=seconds};
+     if(setsockopt(fd,SOL_SOCKET,SO_BINDTODEVICE,APT_NET_IF,sizeof(APT_NET_IF)) || setsockopt(fd,SOL_SOCKET,SO_DONTROUTE,&one,sizeof(one)) ||
+--- a/core.inc
++++ b/core.inc
+@@ -88,25 +88,49 @@
+     static const char hex[]="0123456789abcdef";for(int i=0;i<32;i++){out[2*i]=hex[b[i]>>4];out[2*i+1]=hex[b[i]&15];}
+     out[64]='\n';out[65]=0;
+ }
+-static void waited(pid_t pid,const char *name);
+-static void verified_tree(const char *phase,uint8_t digest[32]){
++/* One private, authenticated failure in the normal fourth-stage slot. */
++static _Noreturn void tree_stop(struct apt_peer *peer, unsigned op, unsigned kind,
++                                unsigned value, unsigned index){
++    uint64_t ms=uptime_ms();
++    if(peer->phase=='B' && ms>=60000 && ms<555000){
++        uint8_t msg[46]={4};
++        apt_w64(msg+1,ms);memcpy(msg+9,peer->token,32);
++        msg[41]=op;msg[42]=kind;msg[43]=value;msg[44]=index>>8;msg[45]=index;
++        (void)apt_call_observed(peer,5,msg,sizeof(msg),NULL,0,0,NULL);
++    }
++    fail("read-only tree stop");
++}
++static void tree_wait(struct apt_peer *peer,pid_t pid,unsigned op){
++    int status;pid_t child;
++    do { child=waitpid(pid,&status,0); } while(child<0 && errno==EINTR);
++    if(child!=pid)fail("tree wait");
++    if(WIFEXITED(status)){
++        unsigned value=WEXITSTATUS(status);
++        if(!value)return;
++        if(op==3 && value==65){
++            uint8_t detail[3];
++            read_exact_file("/tree-difference",detail,sizeof(detail));
++            tree_stop(peer,3,4,detail[0],((unsigned)detail[1]<<8)|detail[2]);
++        }
++        tree_stop(peer,op,2,value,0);
++    }
++    if(WIFSIGNALED(status))tree_stop(peer,op,3,WTERMSIG(status),0);
++    fail("unexpected tree child state");
++}
++static void verified_tree(struct apt_peer *peer,const char *phase,uint8_t digest[32]){
+     pid_t p=fork();must(p,"scan fork");
+     if(!p){
+         int f=open("/manifest",O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0600);must(f,"manifest");must(dup2(f,1),"scan output");must(close_range(3,UINT_MAX,0),"scan descriptors");
+         execl("/tree","tree","/newroot",NULL);_exit(126);}
+-    waited(p,"scan");
++    tree_wait(peer,p,2);
+     p=fork();must(p,"compare fork");
+     if(!p){must(close_range(3,UINT_MAX,0),"comparison descriptors");execl("/verify","verify",phase,"/manifest","/fixture/trial/body","/fixture/trial/lighttpd.conf","/digest",NULL);_exit(126);}
+-    waited(p,"compare");unsigned char raw[65];read_exact_file("/digest",raw,sizeof(raw));if(raw[64]!='\n')fail("tree digest");
++    tree_wait(peer,p,3);unsigned char raw[65];read_exact_file("/digest",raw,sizeof(raw));if(raw[64]!='\n')fail("tree digest");
+     for(int i=0;i<32;i++)digest[i]=hex_digit(raw[2*i])*16+hex_digit(raw[2*i+1]);
+     must(unlink("/digest"),"release digest");must(unlink("/manifest"),"release scan");
+ }
+ #include <sched.h>
+ #include <linux/fs.h>
+-static void waited(pid_t pid,const char *name){
+-    int st;must(waitpid(pid,&st,0),name);
+-    if(!WIFEXITED(st)||WEXITSTATUS(st)){dprintf(1,"child status %s %x\n",name,st);fail(name);}
+-}
+ static void pseudo(void){
+     must(mount("/fixture","/newroot/run",NULL,MS_BIND|MS_REC,NULL),"RAM state");
+     must(mount("tmpfs","/newroot/dev","tmpfs",MS_NOSUID|MS_NOEXEC,"size=64k"),"safe dev");
+--- a/protocol.inc
++++ b/protocol.inc
+@@ -3,7 +3,11 @@
+     uint64_t now=uptime_ms();
+     if(now>=555000 || (ordinal>=2 && now<60000))fail("stage time");
+     msg[0]=ordinal;apt_w64(msg+1,now);memcpy(msg+9,p->token,32);
+-    if(apt_call(p,5,msg,sizeof(msg),&ack,1,6)||ack!=ordinal)fail("stage acknowledgement");
++    int timed_out=0;
++    if(apt_call_observed(p,5,msg,sizeof(msg),&ack,1,6,&timed_out)||ack!=ordinal){
++        if(ordinal==3 && timed_out)tree_stop(p,1,1,0,0);
++        fail("stage acknowledgement");
++    }
+ }
+ static void hello(struct apt_peer *p){
+     unsigned char b[48],q[8],answer[137];read_exact_file("/proc/sys/kernel/random/boot_id",b,37);
+--- a/main.inc
++++ b/main.inc
+@@ -97,8 +97,8 @@
+     if(apt_bind_media('B',apt_identity,s.peer.initial,&disk))fail("read-only UFS admission");
+     progress(&s.peer,2);
+     mount_media(disk,0);progress(&s.peer,3);
+-    verified_tree("post",s.tree);
+-    if(memcmp(s.peer.tree,s.tree,32))fail("installed tree differs");
++    verified_tree(&s.peer,"post",s.tree);
++    if(memcmp(s.peer.tree,s.tree,32))tree_stop(&s.peer,4,4,0,0);
+     progress(&s.peer,4);
+     (void)permit(&s.peer,s.tree);must(close(disk),"close read-only descriptor");
+     must(unlink("/handoff-part"),"release device alias");
+--- a/tree-verify.go
++++ b/tree-verify.go
+@@ -33,6 +33,24 @@
+ 	fail(e)
+ 	defer f.Close()
+ 	fail(json.NewDecoder(f).Decode(v))
++}
++
++// index is one-based in the sorted reference. Zero denotes an unlisted object.
++func difference(keys []string, path string, reason byte) {
++	index := sort.SearchStrings(keys, path)
++	ordinal := 0
++	if index < len(keys) && keys[index] == path {
++		ordinal = index + 1
++	}
++	if ordinal > 65535 {
++		panic("diagnostic index overflow")
++	}
++	f, err := os.OpenFile("/tree-difference", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0400)
++	fail(err)
++	_, err = f.Write([]byte{reason, byte(ordinal >> 8), byte(ordinal)})
++	fail(err)
++	fail(f.Close())
++	os.Exit(65)
+ }
+ func main() {
+ 	if len(os.Args) != 6 {
+@@ -84,22 +102,56 @@
+ 	defer f.Close()
+ 	scan := bufio.NewScanner(f)
+ 	keys := make([]string, 0, len(want))
++	ordered := make([]string, 0, len(want))
++	for path := range want {
++		ordered = append(ordered, path)
++	}
++	sort.Strings(ordered)
+ 	seen := map[string]bool{}
+ 	for scan.Scan() {
+ 		var actual Row
+ 		fail(json.Unmarshal(scan.Bytes(), &actual))
+ 		expected, ok := want[actual.Path]
+ 		if seen[actual.Path] || !ok || actual != expected {
+-			panic("unexpected persistent object: " + actual.Path)
++			var mask byte
++			switch {
++			case !ok:
++				mask = 129
++			case seen[actual.Path]:
++				mask = 130
++			default:
++				if actual.Mode != expected.Mode {
++					mask |= 1
++				}
++				if actual.UID != expected.UID || actual.GID != expected.GID {
++					mask |= 2
++				}
++				if actual.Links != expected.Links {
++					mask |= 4
++				}
++				if actual.Bytes != expected.Bytes {
++					mask |= 8
++				}
++				if actual.Content != expected.Content {
++					mask |= 16
++				}
++				if actual.Target != expected.Target {
++					mask |= 32
++				}
++				if actual.Attrs != expected.Attrs {
++					mask |= 64
++				}
++			}
++			difference(ordered, actual.Path, mask)
+ 		}
+ 		seen[actual.Path] = true
+ 		keys = append(keys, actual.Path)
+ 	}
+ 	fail(scan.Err())
+ 	if len(keys) != len(want) {
+-		for path := range want {
++		for _, path := range ordered {
+ 			if !seen[path] {
+-				panic("missing persistent object: " + path)
++				difference(ordered, path, 128)
+ 			}
+ 		}
+ 	}

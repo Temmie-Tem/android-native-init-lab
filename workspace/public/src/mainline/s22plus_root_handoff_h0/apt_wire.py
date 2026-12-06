@@ -14,6 +14,37 @@ class Stage8Failure(ValueError):
         super().__init__(f'pre-write stage 8: {operation} {kind}' +
                          (f' {value}' if kind!='timeout' else ''))
 
+TREE_DETAIL=struct.Struct('>BBBH')
+TREE_FIELDS=('mode','owner-or-group','links','size','content','symlink-target','attributes')
+
+class TreeFailure(ValueError):
+    def __init__(self,report):
+        self.report=report
+        super().__init__('cold stage 4: '+report['operation']+' '+report['outcome'])
+
+def tree_failure(detail,stamp,paths):
+    op,kind,value,index=TREE_DETAIL.unpack(detail)
+    need(0<=index<=len(paths),'unknown reference row')
+    report=dict(guest_ms=stamp)
+    if (op,kind,value,index)==(1,1,0,0):
+        report.update(operation='mount-ack',outcome='timeout')
+    elif op in (2,3) and index==0 and ((kind==2 and 1<=value<=255 and (op,value)!=(3,65)) or
+                                         (kind==3 and 1<=value<=64)):
+        report.update(operation='scanner' if op==2 else 'comparator',
+                      outcome='exit' if kind==2 else 'signal',value=value)
+    elif op==3 and kind==4:
+        need((value==129 and index==0) or (index>0 and (1<=value<=128 or value==130)),
+             'invalid object diagnostic')
+        reason={128:'missing',129:'unexpected',130:'duplicate'}.get(value,'fields')
+        report.update(operation='comparator',outcome=reason,exit_code=65,reference_index=index)
+        if index:report['reference_path']=paths[index-1]
+        if reason=='fields':report['fields']=[name for i,name in enumerate(TREE_FIELDS) if value & (1<<i)]
+    elif (op,kind,value,index)==(4,4,0,0):
+        report.update(operation='final-digest',outcome='mismatch')
+    else:
+        raise ValueError('invalid tree failure disposition')
+    raise TreeFailure(report)
+
 REQ=b'S22APTQ1';RSP=b'S22APTP1'
 HEADER=struct.Struct('>8sB16s32s32sH') # verb, boot, client challenge, task, payload size
 HELLO_BODY=struct.Struct('>Q')
@@ -26,22 +57,23 @@ LIMIT=1024
 ALL_ZERO=bytes(32)
 def need(ok,why):
     if not ok:raise ValueError(why)
-def packet(key,verb,boot,challenge,task,body,*,stage8_terminal=False):
+def packet(key,verb,boot,challenge,task,body,*,stage8_terminal=False,tree_terminal=False):
     need(isinstance(key,bytes) and len(key)==32 and len(boot)==16 and boot!=bytes(16) and len(challenge)==len(task)==32 and challenge!=ALL_ZERO,'bad identity')
     formats={HELLO:HELLO_BODY, ADMIT:ADMISSION, HTTP:WEB, RELEASE:CLOSED, PROGRESS:PROGRESS_BODY}
     need(verb in formats,'bad verb')
     expected=formats[verb].size
     extra=stage8_terminal and verb==PROGRESS and body[:1]==bytes([8]) and len(body)==expected+FAILURE_DETAIL.size
-    need(len(body)==expected or extra,'bad message length')
+    tree_extra=tree_terminal and verb==PROGRESS and body[:1]==bytes([4]) and len(body)==expected+TREE_DETAIL.size
+    need(len(body)==expected or extra or tree_extra,'bad message length')
     need((verb==HELLO)==(task==ALL_ZERO),'unexpected task')
     head=HEADER.pack(REQ,verb,boot,challenge,task,len(body))+body
     return head+hmac.digest(key,head,'sha256')
-def request(key,data,*,stage8_terminal=False):
+def request(key,data,*,stage8_terminal=False,tree_terminal=False):
     need(HEADER.size+32<=len(data)<=LIMIT,'bad frame')
     magic,verb,boot,nonce,task,n=HEADER.unpack_from(data)
     need(magic==REQ and len(data)==HEADER.size+n+32,'bad frame header')
     body=data[HEADER.size:-32]
-    need(hmac.compare_digest(packet(key,verb,boot,nonce,task,body,stage8_terminal=stage8_terminal),data),'bad authentication')
+    need(hmac.compare_digest(packet(key,verb,boot,nonce,task,body,stage8_terminal=stage8_terminal,tree_terminal=tree_terminal),data),'bad authentication')
     return verb,boot,nonce,task,body
 def reply(key,raw,body):
     head=RSP+hashlib.sha256(raw).digest()+body
@@ -67,13 +99,16 @@ def released(msg,phase,identity,block,app_digest,tree,ready_ms,until_ms,*,before
         need(phase==b'B' and until_ms==0 and writes==blocks==0 and actual==block and post==tree,'readback modified media')
     return actual,post
 
-def install_progress(body, ordinal, token, earliest, before, *, stage8_terminal=False):
+def install_progress(body, ordinal, token, earliest, before, *, stage8_terminal=False,tree_paths=None):
     terminal = len(body) == PROGRESS_BODY.size + FAILURE_DETAIL.size
-    need(len(body)==PROGRESS_BODY.size or (terminal and stage8_terminal and ordinal==8),
+    boundary=tree_paths is not None and ordinal==4 and len(body)==PROGRESS_BODY.size+TREE_DETAIL.size
+    need(len(body)==PROGRESS_BODY.size or boundary or (terminal and stage8_terminal and ordinal==8),
          'unexpected progress length')
     reported, stamp, challenge = PROGRESS_BODY.unpack_from(body)
     need(reported == ordinal and challenge == token and earliest <= stamp < before and
          (ordinal == 1 or stamp >= 60000), 'invalid installation stage, challenge or time')
+    if boundary:
+        tree_failure(body[PROGRESS_BODY.size:],stamp,tree_paths)
     if terminal:
         operation,kind,value=FAILURE_DETAIL.unpack_from(body,PROGRESS_BODY.size)
         if kind==1:

@@ -338,8 +338,10 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, SERVICE_STAGES, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
-        if release(image) == SERVICE_STAGES:
+        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, TREE_VERDICT, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
+        if release(image) == TREE_VERDICT:
+            paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/cold_tree_verdict.patch')
+        if release(image) in STAGED_SERVICES:
             paths.extend([APT_STAGE_SOURCE, 'workspace/public/src/mainline/s22plus_root_handoff_h0/resident/cold_service_progress.patch'])
         if release(image) in COLD_SERVICES:
             paths.append('workspace/public/src/scripts/revalidation/s22plus_apt_cold_inspection_v1.py')
@@ -617,12 +619,16 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import COLD_SERVICES, SERVICE_STAGES, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
+            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, TREE_VERDICT, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
             if release(task['N']) in APT_RELEASES:
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
-            if release(task['N']) == SERVICE_STAGES:
+            if release(task['N']) == TREE_VERDICT:
+                require(b'### Terminal tree-verification result on the read-only service boot' in details and
+                        b'#terminal-tree-verification-result-on-the-read-only-service-boot' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'cold service terminal result scope not adopted')
+            if release(task['N']) in STAGED_SERVICES:
                 require(b'### Four read-only progress reports on the installed service boot' in details and
                         b'#four-read-only-progress-reports-on-the-installed-service-boot' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'cold service progress scope not adopted')
@@ -842,9 +848,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import SERVICE_STAGES, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import TREE_VERDICT, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == SERVICE_STAGES, 'earlier M4 owners are consumed')
+        require(version == TREE_VERDICT, 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)

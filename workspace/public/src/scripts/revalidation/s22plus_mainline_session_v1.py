@@ -77,7 +77,7 @@ def terminal(adapter,request,*,recovered):
                 native_admitted=False,replay_authorized=False)
     if profile.m4_image(request.get('N', {})):
         result['service_file_state'] = 'UNVERIFIED'
-        from s22plus_mainline_m4_v1 import SERVICE_STAGES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
+        from s22plus_mainline_m4_v1 import TREE_VERDICT, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
         if release(request['N']) == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             try:
@@ -102,7 +102,7 @@ def terminal(adapter,request,*,recovered):
                 result.update(status=proof['status'],service_file_state='VERIFIED_ON_COLD_SERVICE_BOOT',
                               mainline_pid1=True,installed_lan_http=True,http_status=proof['http']['http_status'],
                               write_commands=proof['write_commands'],write_blocks=proof['write_blocks'],observation=observation)
-                if version == SERVICE_STAGES:
+                if version in STAGED_SERVICES:
                     result['verified_stages']=proof['verified_stages']
                 return link_fact(adapter,request,result)
             if version in APT_RELEASES:
@@ -128,7 +128,7 @@ def terminal(adapter,request,*,recovered):
                         stage8_terminal=version==APT_STAGE8,failure=failure,
                         cold=apt_release_owner.cold_binding(value) if version in COLD_SERVICES else None)
                     if failure:
-                        result['stage8_failure']=failure
+                        result['tree_failure' if version==TREE_VERDICT else 'stage8_failure']=failure
                 except (ValueError,OSError,KeyError,TypeError):
                     result['verified_stages'] = []
         return link_fact(adapter, request, result)

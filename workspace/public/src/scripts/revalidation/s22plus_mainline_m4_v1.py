@@ -164,7 +164,16 @@ SERVICE_STAGES = Release('s22plus-mainline-cold-lighttpd-stages-v1',
                          'S22PLUS_FYG8_COLD_LIGHTTPD_PROGRESS',
                          'workspace/public/src/device-action/bindings/s22plus_mainline_cold_stages_v1_review.json',
                          SERVICE_BOOT.status)
-COLD_SERVICES = (SERVICE_BOOT, SERVICE_STAGES)
+TREE_VERDICT = Release('s22plus-mainline-cold-tree-verdict-v1',
+                       '0253f5ebc7ba353e36d14d6db22497de68fdafd5428649a2cbfee18fb9ae6cf8', '25ec2b799784aa1d387d333200f206b64b2abad2cb1303bd67b2c9ce3bafe4f0',
+                       'workspace/private/outputs/s22plus-cold-verdict-h0-20261206/qualified-delivery.json',
+                       'workspace/private/outputs/s22plus-cold-verdict-attended-h0-20261206-1',
+                       '4225ede8522b9d43985ce0fcf8b070529a328f0da5bd7907209c1b64fe4d2e2f', SERVICE_STAGES.owner,
+                       'S22PLUS_FYG8_COLD_TREE_VERDICT',
+                       'workspace/public/src/device-action/bindings/s22plus_mainline_cold_verdict_v1_review.json',
+                       SERVICE_STAGES.status)
+STAGED_SERVICES = (SERVICE_STAGES,TREE_VERDICT)
+COLD_SERVICES = (SERVICE_BOOT, *STAGED_SERVICES)
 HTTP_RELEASES = (*APT_RELEASES, *COLD_SERVICES)
 APT_SOURCES = tuple(BASE+'mainline/s22plus_root_handoff_h0/'+name+'.py' for name in
                     ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner'))
@@ -247,7 +256,8 @@ def binding(root, image, *, artifact_bytes=False):
             if version in COLD_SERVICES:
                 from mainline.s22plus_root_handoff_h0.apt_release_owner import cold_binding
                 cold_binding(value)
-                require((value.get('cold_service_progress') is True)==(version==SERVICE_STAGES),
+                require((value.get('cold_service_progress') is True)==(version in STAGED_SERVICES) and
+                        (value.get('cold_tree_verdict') is True)==(version==TREE_VERDICT),
                         'cold service progress scope differs')
             else:
                 require(tuple(value['clock_bounds']) == APT_WINDOWS[version], 'APT image clock bounds differ')
@@ -286,26 +296,31 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
-    if version == SERVICE_STAGES:
-        from mainline.s22plus_root_handoff_h0 import apt_release_owner
+    if version in STAGED_SERVICES:
+        from mainline.s22plus_root_handoff_h0 import apt_release_owner, apt_stages
         from s22plus_native_adapter_v3 import Adapter
-        original = delivery(root,SERVICE_BOOT)[1]
-        verify_predecessor(root, root/SERVICE_BOOT.owner, original['predecessor'], SERVICE_BOOT)
+        prior = SERVICE_STAGES if version==TREE_VERDICT else SERVICE_BOOT
+        original = delivery(root,prior)[1]
+        verify_predecessor(root,root/prior.owner,original['predecessor'],prior)
         value = delivery(root,version)[1]
-        require(task['N']==image_for(root,SERVICE_BOOT) and closed['scientific_status']=='NO_PROOF' and
+        require(task['N']==image_for(root,prior) and closed['scientific_status']=='NO_PROOF' and
                 value['inspection']==original['inspection'] and value['cold_service_input']==original['cold_service_input'],
                 'wrong preceding cold boot or installed content')
         op = verify(closed['operation']).parent
         folder = op/'io-mainline-evidence'
-        require({f.name for f in (folder/'apt').iterdir()} ==
-                {'start.json','b-hello-received.json','b-hello-send-intent.json'}, 'prior cold admission differs')
+        stages=apt_stages.STAGES[:3] if version==TREE_VERDICT else ()
+        expected={'start.json'}
+        for name in ('hello',*stages):
+            expected.update((f'b-{name}-received.json',f'b-{name}-send-intent.json'))
+        require({f.name for f in (folder/'apt').iterdir()}==expected,'prior cold admission differs')
         try:
             apt_release_owner.rederive(Adapter(root,op),read(op/'operation.json'),original,folder,
                                        staged=True,cold=apt_release_owner.cold_binding(original))
         except FileNotFoundError as error:
-            require(error.filename==str(folder/'apt/b-admit-received.json'), 'missing previous cold JOIN evidence')
+            missing='b-tree-verified-received.json' if version==TREE_VERDICT else 'b-admit-received.json'
+            require(error.filename==str(folder/'apt'/missing),'missing previous authenticated cold prefix')
         else:
-            raise ValueError('preceding cold boot progressed beyond JOIN')
+            raise ValueError('preceding cold boot progressed beyond expected prefix')
     if version == SERVICE_BOOT:
         from mainline.s22plus_root_handoff_h0 import apt_release_owner, apt_wire, apt_stages
         from s22plus_native_adapter_v3 import Adapter

@@ -3676,3 +3676,5 @@ The stage-eight installation owner closed healthy after accepting the write perm
 Following the consumed APT installation and successful stock inspection, one separately reviewed [read-only installed lighttpd service boot](../DEVICE_ACTION_CONTRACT_DETAILS.md#read-only-installed-lighttpd-service-boot) may qualify with its own exact BOOT, fresh attended approval and original-A return.
 
 The [four read-only progress reports on the installed service boot](../DEVICE_ACTION_CONTRACT_DETAILS.md#four-read-only-progress-reports-on-the-installed-service-boot) apply only to its fresh attended successor following healthy closure of the first cold service trial.
+
+The [terminal tree-verification result on the read-only service boot](../DEVICE_ACTION_CONTRACT_DETAILS.md#terminal-tree-verification-result-on-the-read-only-service-boot) applies to its exact successor and separate one-operation attended grant.

@@ -48,6 +48,14 @@ def cold_binding(value):
             artifacts(value)[2](wire.content(token)).hex()==ref['tree'],'wrong prior boot or installed tree')
     return token,block,boot
 
+def tree_paths(value):
+    if value.get('cold_tree_verdict') is not True:return None
+    base=read(verify(value['baseline'],maximum=8<<20))
+    rules=read(verify(value['rules'],maximum=2<<20))
+    paths=sorted(p for p in base.keys()|rules.keys() if p not in rules or rules[p]['expected'] is not None)
+    require(0<len(paths)<=65535,'invalid installed reference row count')
+    return paths
+
 def collect(adapter,request,value,folder,guard,*,staged=False,stage8_terminal=False,cold=None):
     grant,bound=binding(adapter,request,value)
     plan=dict(value['lan_plan'],init_inode=value['init_inode']);key,fields,post=artifacts(value)
@@ -64,11 +72,12 @@ def collect(adapter,request,value,folder,guard,*,staged=False,stage8_terminal=Fa
         result=term.transact(sock,out,plan,key,bytes.fromhex(request['task']['sha256']),**fields,
             guard=live,boottime_end=bound['end_ns']/NS,can_reboot=reserve,record=lambda name,v:publish(out/(name+'.json'),v),
             expected_after=post, staged=staged, stage8_terminal=stage8_terminal,cold=cold,
-            cold_progress=value.get("cold_service_progress") is True)
+            cold_progress=value.get("cold_service_progress") is True,tree_paths=tree_paths(value))
     require(result==rederive(adapter,request,value,folder,staged=staged,stage8_terminal=stage8_terminal,cold=cold),'live and retained APT evidence differ')
     return result
 
-def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None,stage8_terminal=False,cold=None,cold_progress=False):
+def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None,stage8_terminal=False,cold=None,cold_progress=False,tree_paths=None):
+    require(tree_paths is None or cold_progress,"cold stages required")
     require(not cold_progress or (cold is not None and staged), "cold stages require a read-only boot")
     if milestones is None:milestones=[]
     seen=set();last=start['started_ns']/NS
@@ -77,7 +86,8 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
     def read_request(stage,verb):
         nonlocal last
         row=read(out/(stage+'-received.json'))
-        raw=bytes.fromhex(row['raw']);v,boot,nonce,who,data=wire.request(key,raw,stage8_terminal=stage8_terminal and stage=='a-package-downloaded')
+        raw=bytes.fromhex(row['raw']);v,boot,nonce,who,data=wire.request(key,raw,stage8_terminal=stage8_terminal and stage=='a-package-downloaded',
+            tree_terminal=tree_paths is not None and stage=='b-tree-verified')
         station=ipaddress.IPv4Address(row['source'])
         require(v==verb and nonce not in seen and who==(bytes(32) if verb==wire.HELLO else task) and
                 station in ip.network and station not in (ip.ip,ip.network.network_address,ip.network.broadcast_address) and
@@ -106,7 +116,7 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
             return record,packet,payload
         def progress(name,ordinal,earliest,before):
             row,raw,data=current(name,wire.PROGRESS)
-            stamp=wire.install_progress(data,ordinal,token,earliest,before,stage8_terminal=stage8_terminal)
+            stamp=wire.install_progress(data,ordinal,token,earliest,before,stage8_terminal=stage8_terminal,tree_paths=tree_paths)
             milestones.append(name)
             require(answer(pre+name,row,raw)==bytes([ordinal]),'wrong stage acknowledgement')
             return stamp
@@ -149,11 +159,11 @@ def rederive(adapter,request,value,folder,*,staged=False,prefix=False,stage8_ter
     if prefix:
         milestones=[]
         try:
-            verify_recorded(*args,cold_progress=value.get("cold_service_progress") is True,staged=True,milestones=milestones,stage8_terminal=stage8_terminal,cold=cold)
-        except wire.Stage8Failure as stopped:
+            verify_recorded(*args,tree_paths=tree_paths(value),cold_progress=value.get("cold_service_progress") is True,staged=True,milestones=milestones,stage8_terminal=stage8_terminal,cold=cold)
+        except (wire.Stage8Failure,wire.TreeFailure) as stopped:
             if failure is not None:
                 failure.update(stopped.report)
         except (ValueError,OSError,KeyError,TypeError,struct.error):
             pass
         return milestones
-    return verify_recorded(*args,cold_progress=value.get("cold_service_progress") is True,staged=staged,stage8_terminal=stage8_terminal,cold=cold)
+    return verify_recorded(*args,tree_paths=tree_paths(value),cold_progress=value.get("cold_service_progress") is True,staged=staged,stage8_terminal=stage8_terminal,cold=cold)
