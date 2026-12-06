@@ -52,28 +52,33 @@ JOIN=struct.Struct('>cQ32s32s32s32s') # phase, epoch seconds, task, app token, e
 ADMISSION=struct.Struct('>cQ32s32s32s32s32sI') # phase, time, identity, first block, M4 digest, tree, deb, flags
 PERMIT=struct.Struct('>cQ') # phase, absolute write deadline (zero on B)
 WEB=struct.Struct('>Q32s32sIIQ') # uptime, tree, app digest, effective uid/gid, root init inode
+DAY_LINE_BYTES=128
 CLOSED=struct.Struct('>cQ32s32s32s32sIQQ') # phase, release stamp, identity, block, tree, app hash, flags, writes, blocks
 LIMIT=1024
 ALL_ZERO=bytes(32)
 def need(ok,why):
     if not ok:raise ValueError(why)
-def packet(key,verb,boot,challenge,task,body,*,stage8_terminal=False,tree_terminal=False):
+def packet(key,verb,boot,challenge,task,body,*,stage8_terminal=False,tree_terminal=False,day_power=False,watch_rehearsal=False):
     need(isinstance(key,bytes) and len(key)==32 and len(boot)==16 and boot!=bytes(16) and len(challenge)==len(task)==32 and challenge!=ALL_ZERO,'bad identity')
     formats={HELLO:HELLO_BODY, ADMIT:ADMISSION, HTTP:WEB, RELEASE:CLOSED, PROGRESS:PROGRESS_BODY}
     need(verb in formats,'bad verb')
     expected=formats[verb].size
+    if day_power and verb==HTTP:
+        expected+=DAY_LINE_BYTES
+    if watch_rehearsal and day_power and verb==HTTP and len(body)==expected+8 and body.endswith(b'PARKRO01'):
+        expected+=8
     extra=stage8_terminal and verb==PROGRESS and body[:1]==bytes([8]) and len(body)==expected+FAILURE_DETAIL.size
     tree_extra=tree_terminal and verb==PROGRESS and body[:1]==bytes([4]) and len(body)==expected+TREE_DETAIL.size
     need(len(body)==expected or extra or tree_extra,'bad message length')
     need((verb==HELLO)==(task==ALL_ZERO),'unexpected task')
     head=HEADER.pack(REQ,verb,boot,challenge,task,len(body))+body
     return head+hmac.digest(key,head,'sha256')
-def request(key,data,*,stage8_terminal=False,tree_terminal=False):
+def request(key,data,*,stage8_terminal=False,tree_terminal=False,day_power=False,watch_rehearsal=False):
     need(HEADER.size+32<=len(data)<=LIMIT,'bad frame')
     magic,verb,boot,nonce,task,n=HEADER.unpack_from(data)
     need(magic==REQ and len(data)==HEADER.size+n+32,'bad frame header')
     body=data[HEADER.size:-32]
-    need(hmac.compare_digest(packet(key,verb,boot,nonce,task,body,stage8_terminal=stage8_terminal,tree_terminal=tree_terminal),data),'bad authentication')
+    need(hmac.compare_digest(packet(key,verb,boot,nonce,task,body,stage8_terminal=stage8_terminal,tree_terminal=tree_terminal,day_power=day_power,watch_rehearsal=watch_rehearsal),data),'bad authentication')
     return verb,boot,nonce,task,body
 def reply(key,raw,body):
     head=RSP+hashlib.sha256(raw).digest()+body

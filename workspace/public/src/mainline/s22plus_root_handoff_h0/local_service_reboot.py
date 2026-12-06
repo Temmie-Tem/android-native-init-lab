@@ -1,4 +1,5 @@
 """Two locally admitted read-only service boots, one observed normal restart."""
+import errno
 import hashlib
 import ipaddress
 import socket
@@ -15,20 +16,40 @@ from .apt_http import get_once, verify_response
 from .m4_collect import check_budget
 
 
-def ssh_read(folder, plan, keys, station, nonce, boot, body, until, live, *, power_decoder=None):
+def ssh_read(folder, plan, keys, station, nonce, boot, body, until, live, *, power_decoder=None, record_transport_failure=False):
     session = dict(station=station,challenge=nonce.hex())
     options = dict(plan,client=str(verify(keys['client'])),known=str(verify(keys['known'])))
     argv = lan.command(session, options)[:-2] + ['-o','HostKeyAlgorithms=ssh-ed25519','lab@'+station,'read-service']
     if live:
         live()
         publish(folder/'ssh-intent.json',dict(argv=argv,boot=boot.hex()))
-        tcp, details = installed.bound_tcp(session,plan,until)
-        with tcp:
-            publish(folder/'ssh-connected.json',details)
-            capture,passed = installed.ssh_over_socket(tcp,nonce.hex(),argv,folder,until,live,bounded_proxy=True)
-        require(passed,'descriptor handoff failed')
-        publish(folder/'ssh-complete.json',dict(capture=pin(capture.receipt_path),finished_ns=clock()))
+        try:
+            tcp, details = installed.bound_tcp(session,plan,until)
+        except OSError as error:
+            if not record_transport_failure or (not isinstance(error,TimeoutError) and
+                    error.errno not in (errno.ECONNREFUSED,errno.ECONNRESET,errno.ETIMEDOUT)):
+                raise
+            live()
+            failed = dict(station=station,ifindex=plan['ifindex'],boot=boot.hex(),nonce=nonce.hex(),
+                          errno=errno.ETIMEDOUT if isinstance(error,TimeoutError) else error.errno,at=clock())
+            publish(folder/'ssh-connect-failure.json',failed)
+            tcp = None
+        if tcp is not None:
+            with tcp:
+                publish(folder/'ssh-connected.json',details)
+                capture,passed = installed.ssh_over_socket(tcp,nonce.hex(),argv,folder,until,live,bounded_proxy=True)
+            require(passed,'descriptor handoff failed')
+            publish(folder/'ssh-complete.json',dict(capture=pin(capture.receipt_path),finished_ns=clock()))
     require(read(folder/'ssh-intent.json')==dict(argv=argv,boot=boot.hex()),'wrong SSH intent')
+    failure=folder/'ssh-connect-failure.json'
+    if record_transport_failure and failure.exists():
+        event=read(failure)
+        at=event['at'];code=event['errno']
+        require(event==dict(station=station,ifindex=plan['ifindex'],boot=boot.hex(),nonce=nonce.hex(),errno=code,at=at)
+                and type(at) is int and at<until and code in (errno.ECONNREFUSED,errno.ECONNRESET,errno.ETIMEDOUT)
+                and not any((folder/q).exists() for q in ('ssh-connected.json','ssh-complete.json','lan-ssh.capture.json')),
+                'inconsistent SSH connect failure')
+        return None,at,None
     details=read(folder/'ssh-connected.json')
     require(details['peer']==[station,2222] and details['local'][0]==str(ipaddress.IPv4Interface(plan['host']).ip)
             and details['dont_route'] and details['interface']==plan['interface'] and details['ifindex']==plan['ifindex'],'wrong SSH route')
@@ -46,7 +67,7 @@ def ssh_read(folder, plan, keys, station, nonce, boot, body, until, live, *, pow
     return keys['host_pub_sha256'],completion['finished_ns']
 
 
-def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes=False,power_minutes=None):
+def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes=False,power_minutes=None, day=False,watch_rehearsal=False):
     grant,bound=owner.binding(adapter,request,value)
     out=folder/'local-service';plan=value['lan_plan'];net=ipaddress.IPv4Interface(plan['host'])
     key,fields,post=owner.artifacts(value)
@@ -70,13 +91,20 @@ def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes
             def receive(event,verb):
                 nonlocal last
                 f=path/(event+'-received.json')
+                receive_until=bound['end_ns']
+                if day:
+                    allowance=180 if event=='hello' else (55 if event=='release' else 75)
+                    receive_until=min(receive_until,last+allowance*10**9)
                 if guard:
-                    live();sock.settimeout((bound['end_ns']-clock())/1e9)
+                    live()
+                    remaining=(receive_until-clock())/1e9
+                    require(remaining>0,'observation due time expired')
+                    sock.settimeout(remaining)
                     packet,addr=sock.recvfrom(wire.LIMIT+1)
                     publish(f,dict(packet=packet.hex(),station=addr[0],port=addr[1],at=clock()))
-                r=read(f);packet=bytes.fromhex(r['packet']);v,b,c,t,data=wire.request(key,packet)
+                r=read(f);packet=bytes.fromhex(r['packet']);v,b,c,t,data=wire.request(key,packet,day_power=day,watch_rehearsal=watch_rehearsal)
                 ip=ipaddress.IPv4Address(r['station'])
-                require(last<=r['at']<bound['end_ns'] and v==verb and c not in seen and
+                require(last<=r['at']<receive_until and v==verb and c not in seen and
                         t==(wire.ALL_ZERO if verb==wire.HELLO else task) and ip in net.network and
                         ip not in (net.ip,net.network.network_address,net.network.broadcast_address) and
                         0<r['port']<65536,'wrong service observation')
@@ -103,6 +131,10 @@ def observe(adapter,request,value,folder,guard=None,*,pc_power=False,ten_minutes
             if pc_power:
                 from . import pc_service_hold
                 reply('hello',r,pkt,wire.JOIN.pack(b'B',0,task,token,block,tree))
+                if day:
+                    from .pc_day_observation import collect
+                    return collect(path,receive,reply,live if guard else None,bound['end_ns'],plan,value,
+                                   boot,station,tree,block,app,expected,fields['identity'],key,task,rehearsal=watch_rehearsal)
                 return pc_service_hold.collect(path,receive,reply,live if guard else None,bound['end_ns'],
                                                plan,value,boot,station,ms,tree,block,app,expected,fields['identity'],ten_minutes=ten_minutes,minutes=power_minutes)
             intent=dict(boot=boot.hex(),lease=station,sha256=app.hex())

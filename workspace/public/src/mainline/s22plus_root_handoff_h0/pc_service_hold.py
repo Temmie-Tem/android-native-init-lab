@@ -21,6 +21,11 @@ def decode(line, slot, stamp, table):
     ordinal,begun,end,processed,deci,soc,voltage,current=map(int,result.groups())
     require(ordinal==slot and 60000<=begun<=end<=stamp and end-begun<=3000 and stamp-end<=3000 and
             table.get(processed)==deci and max(soc,voltage,current)<=65535,'wrong power sample identity or time')
+    return battery_values(begun,end,processed,deci,soc,voltage,current)
+
+
+def battery_values(begun,end,processed,deci,soc,voltage,current):
+    """Convert an already-validated FYG8 ADC and gauge sample."""
     uv=voltage*625//8
     require(2000000<=uv<=5000000,'out-of-range gauge voltage')
     signed=current if current<32768 else current-65536

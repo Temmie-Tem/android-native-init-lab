@@ -3696,3 +3696,5 @@ The [ten-minute installed service and battery observation on PC USB](../DEVICE_A
 The [thirty-minute installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#thirty-minute-installed-service-and-battery-observation-on-pc-usb) uses one separately enrolled successor with its own finite attended grant.
 
 The [one-hour installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-hour-installed-service-and-battery-observation-on-pc-usb) requires its own exact candidate and finite attended grant.
+
+The [short attended safety-sample loss rehearsal](../DEVICE_ACTION_CONTRACT_DETAILS.md#short-attended-safety-sample-loss-rehearsal) requires its own exact candidate, review and finite attended grant. It does not activate unattended F1.

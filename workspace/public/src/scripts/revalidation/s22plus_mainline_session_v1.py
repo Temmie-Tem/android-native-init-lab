@@ -77,7 +77,7 @@ def terminal(adapter,request,*,recovered):
                 native_admitted=False,replay_authorized=False)
     if profile.m4_image(request.get('N', {})):
         result['service_file_state'] = 'UNVERIFIED'
-        from s22plus_mainline_m4_v1 import PC_HOUR, PC_THIRTY, PC_TEN, PC_POWER, LOCAL_REBOOT, VERDICT_SERVICES, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
+        from s22plus_mainline_m4_v1 import PC_WATCH, PC_HOUR, PC_THIRTY, PC_TEN, PC_POWER, LOCAL_REBOOT, VERDICT_SERVICES, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
         if release(request['N']) == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             try:
@@ -97,7 +97,12 @@ def terminal(adapter,request,*,recovered):
             observation = access.rederive(adapter, request)
             from s22plus_mainline_m4_v1 import APT_RELEASES, COLD, LAN_RELEASES, release
             version = release(request['N'])
-            if version in COLD_SERVICES:
+            if version == PC_WATCH:
+                proof=observation['proof']
+                result.update(status=proof['status'],observation=observation,
+                              rehearsal_park_observed=proof['status']==PC_WATCH.status,
+                              clean_release_observed=proof['clean_release_observed'])
+            elif version in COLD_SERVICES:
                 proof=observation['proof']
                 result.update(status=proof['status'],service_file_state='VERIFIED_ON_COLD_SERVICE_BOOT',
                               mainline_pid1=True,installed_lan_http=True,http_status=proof['http']['http_status'],
