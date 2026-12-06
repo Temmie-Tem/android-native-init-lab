@@ -275,8 +275,8 @@ def backup_image(image):
 
 
 def lan_service_image(image):
-    from s22plus_mainline_m4_v1 import APT, LAN_RELEASES
-    return any(image.get('schema') == version.schema for version in (*LAN_RELEASES, APT))
+    from s22plus_mainline_m4_v1 import APT_RELEASES, LAN_RELEASES
+    return any(image.get('schema') == version.schema for version in (*LAN_RELEASES, *APT_RELEASES))
 
 
 def m4_image(image):

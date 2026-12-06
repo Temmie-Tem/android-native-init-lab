@@ -79,9 +79,9 @@ def terminal(adapter,request,*,recovered):
         result['service_file_state'] = 'UNVERIFIED'
         try:
             observation = access.rederive(adapter, request)
-            from s22plus_mainline_m4_v1 import APT, COLD, LAN_RELEASES, release
+            from s22plus_mainline_m4_v1 import APT_RELEASES, COLD, LAN_RELEASES, release
             version = release(request['N'])
-            if version == APT:
+            if version in APT_RELEASES:
                 result.update(status=observation['proof']['status'],service_file_state='VERIFIED_ON_BOTH_BOOTS',
                               mainline_pid1=True,authenticated_usb=False,installed_apt=True,installed_lan_http=True,
                               http_status=observation['proof']['http']['http_status'],observation=observation)
