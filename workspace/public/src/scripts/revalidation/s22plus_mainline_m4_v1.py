@@ -196,9 +196,16 @@ LOCAL_REBOOT = Release('s22plus-mainline-local-reboot-v1',
                        'S22PLUS_FYG8_LOCAL_REBOOT_HTTP_SSH',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_local_reboot_v1_review.json',
                        'AUTHENTICATED_LOCAL_REBOOT_SYSV_HTTP_SSH')
+PC_POWER = Release('s22plus-mainline-pc-power-v1', 'c794b414600a9e2e59a877e47a1b83a64ecf1aa7e757372c76926ba869c10170', 'd452b2fe925a69b9ab4a1db2afac8af00f062fba930c8012b753b78c95b44faf',
+                   'workspace/private/outputs/s22plus-pc-power-h0-20261206/qualified-delivery.json',
+                   'workspace/private/outputs/s22plus-pc-power-attended-h0-20261206-1',
+                   '25bbe58c573a3b53b11c9c157aee0765b490856bb8d84539251e2eb733a599a7', LOCAL_REBOOT.owner,
+                   'S22PLUS_FYG8_PC_USB_SERVICE_POWER',
+                   'workspace/public/src/device-action/bindings/s22plus_mainline_pc_power_v1_review.json',
+                   'PC_USB_SERVICE_POWER_180S')
 VERDICT_SERVICES = (TREE_VERDICT, DEPEND_SERVICE, PAIR_SERVICE)
 STAGED_SERVICES = (SERVICE_STAGES, *VERDICT_SERVICES)
-COLD_SERVICES = (SERVICE_BOOT, *STAGED_SERVICES, LOCAL_REBOOT)
+COLD_SERVICES = (SERVICE_BOOT, *STAGED_SERVICES, LOCAL_REBOOT, PC_POWER)
 HTTP_RELEASES = (*APT_RELEASES, *COLD_SERVICES)
 APT_SOURCES = tuple(BASE+'mainline/s22plus_root_handoff_h0/'+name+'.py' for name in
                     ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner'))
@@ -271,7 +278,9 @@ def binding(root, image, *, artifact_bytes=False):
     version = release(image)
     _, value = delivery(root, version)
     require(image == image_for(root, version), 'unqualified M4 image')
-    if version == LOCAL_REBOOT:
+    if version == PC_POWER:
+        verify(value['power_calibration'])
+    if version in (LOCAL_REBOOT, PC_POWER):
         keys = value['installed_ssh']
         for key,path in [('ssh_tool','/usr/bin/ssh'),('python_tool','/usr/bin/python3')]:
             require(verify(keys[key],maximum=32<<20)==Path(path).resolve(strict=True),'installed SSH observer tool changed')
@@ -402,6 +411,22 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    if version == PC_POWER:
+        from mainline.s22plus_root_handoff_h0 import local_service_reboot
+        from s22plus_native_adapter_v3 import Adapter
+        prior = delivery(root, LOCAL_REBOOT)[1]
+        verify_predecessor(root, root/LOCAL_REBOOT.owner, prior['predecessor'], LOCAL_REBOOT)
+        op = verify(closed['operation']).parent
+        proof = local_service_reboot.observe(Adapter(root,op), read(op/'operation.json'), prior, op/'io-mainline-evidence')
+        value = delivery(root,version)[1]
+        require(task['N']==image_for(root,LOCAL_REBOOT) and proof==read(verify(terminal['mainline']['observation']['receipt']))['proof']
+                and closed['scientific_status']==proof['status']==LOCAL_REBOOT.status and len(proof['boots'])==2
+                and proof['boots'][0]['boot']!=proof['boots'][1]['boot'] and proof['write_blocks']==proof['write_commands']==0
+                and all(x['ssh_uid']==1000 and x['ssh_host_pub_sha256']==prior['installed_ssh']['host_pub_sha256'] and
+                        x['http']['http_status']==200 and x['http']['body_bytes']==65 for x in proof['boots']),
+                'wrong previous physical service boot')
+        require(all(prior[k]==value[k] for k in ('installed_ssh','media','baseline','rules','cold_service_input',
+                    'web_config','inspection','init_inode','restore','archive')), 'service or rollback inputs changed')
     if version == LOCAL_REBOOT:
         from mainline.s22plus_root_handoff_h0 import apt_release_owner
         from s22plus_native_adapter_v3 import Adapter
@@ -562,9 +587,9 @@ def observe(adapter, request, guard):
     intent = publish(root/'m4-collection.json', dict(operation=operation, grant=request['grant'], task=request['task']))
     journal = Journal(adapter.directory/'journal')
     journal.append('m4-collection-intent', intent=intent)
-    if version == LOCAL_REBOOT:
+    if version in (LOCAL_REBOOT, PC_POWER):
         from mainline.s22plus_root_handoff_h0 import local_service_reboot
-        result = local_service_reboot.observe(adapter,request,value,root,guard)
+        result = local_service_reboot.observe(adapter,request,value,root,guard,pc_power=version==PC_POWER)
     elif version == APT_STAGES:
         from mainline.s22plus_root_handoff_h0 import apt_stages
         result = apt_stages.observe(adapter, request, value, root, guard)
@@ -594,9 +619,9 @@ def rederive(adapter, request):
     _, value = delivery(adapter.root, version)
     try:
         binding = owner_binding(request, value)
-        if version == LOCAL_REBOOT:
+        if version in (LOCAL_REBOOT, PC_POWER):
             from mainline.s22plus_root_handoff_h0 import local_service_reboot
-            proof = local_service_reboot.observe(adapter,request,value,root)
+            proof = local_service_reboot.observe(adapter,request,value,root,pc_power=version==PC_POWER)
         elif version == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             proof = apt_stages.observe(adapter, request, value, root)

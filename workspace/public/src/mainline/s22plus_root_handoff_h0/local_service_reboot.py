@@ -15,7 +15,7 @@ from .apt_http import get_once, verify_response
 from .m4_collect import check_budget
 
 
-def ssh_read(folder, plan, keys, station, nonce, boot, body, until, live):
+def ssh_read(folder, plan, keys, station, nonce, boot, body, until, live, *, power_decoder=None):
     session = dict(station=station,challenge=nonce.hex())
     options = dict(plan,client=str(verify(keys['client'])),known=str(verify(keys['known'])))
     argv = lan.command(session, options)[:-2] + ['-o','HostKeyAlgorithms=ssh-ed25519','lab@'+station,'read-service']
@@ -37,11 +37,16 @@ def ssh_read(folder, plan, keys, station, nonce, boot, body, until, live):
     require(verify(receipt).parent==folder,'foreign SSH capture')
     capture=raw.load_handle(verify(receipt))
     raw.require_success(capture)
-    require(raw.read_stdout(capture,maximum=2048)==b'1000\n1000\n'+str(uuid.UUID(bytes=boot)).encode()+b'\n'+body,'wrong installed SSH identity or content')
+    prefix=b'1000\n1000\n'+str(uuid.UUID(bytes=boot)).encode()+b'\n'+body
+    output=raw.read_stdout(capture,maximum=2048)
+    if power_decoder is not None:
+        require(output.startswith(prefix),'wrong installed SSH identity or content')
+        return keys['host_pub_sha256'],completion['finished_ns'],power_decoder(output[len(prefix):])
+    require(output==prefix,'wrong installed SSH identity or content')
     return keys['host_pub_sha256'],completion['finished_ns']
 
 
-def observe(adapter,request,value,folder,guard=None):
+def observe(adapter,request,value,folder,guard=None,*,pc_power=False):
     grant,bound=owner.binding(adapter,request,value)
     out=folder/'local-service';plan=value['lan_plan'];net=ipaddress.IPv4Interface(plan['host'])
     key,fields,post=owner.artifacts(value)
@@ -95,6 +100,11 @@ def observe(adapter,request,value,folder,guard=None):
             r,pkt,boot,nonce,data=receive('hello',wire.HELLO);ms,=wire.HELLO_BODY.unpack(data)
             require(60000<=ms<420000 and boot not in [prior,*boots],'unexpected boot identity or uptime')
             boots.append(boot);station=r['station']
+            if pc_power:
+                from . import pc_service_hold
+                reply('hello',r,pkt,wire.JOIN.pack(b'B',0,task,token,block,tree))
+                return pc_service_hold.collect(path,receive,reply,live if guard else None,bound['end_ns'],
+                                               plan,value,boot,station,ms,tree,block,app,expected,fields['identity'])
             intent=dict(boot=boot.hex(),lease=station,sha256=app.hex())
             if guard:
                 live();publish(path/'http-get-intent.json',intent)

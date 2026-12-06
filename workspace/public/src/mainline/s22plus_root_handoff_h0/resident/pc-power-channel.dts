@@ -1,0 +1,21 @@
+/dts-v1/;
+/plugin/;
+
+/* The module verifies the inherited physical PM8350 GPIO3 state. No mux change. */
+&{/soc@0/spmi@c400000/pmic@0/adc@3100} {
+    #address-cells = <1>;
+    #size-cells = <0>;
+    channel@14b {
+        reg = <0x14b>;
+        label = "wpc_thm";
+        qcom,pre-scaling = <1 1>;
+        qcom,hw-settle-time = <200>;
+        qcom,ratiometric;
+    };
+};
+&{/} {
+    s22-service-power-reader {
+        io-channels = <&pmk8350_vadc 0x14b>;
+        io-channel-names = "battery";
+    };
+};
