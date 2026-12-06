@@ -1,0 +1,28 @@
+--- a/m4_window_controller.h
++++ b/m4_window_controller.h
+@@ -97,6 +97,7 @@
+ 	struct file *claim;
+ 	u8 *page;
+ 	u64 stamp, now;
++	const u64 seal_deadline = (m4_phase == M4_READBACK ? 805ULL : 555ULL) * NSEC_PER_SEC;
+ 	int rc;
+ 
+ 	if (m4_sealed || (m4_phase == M4_FIRST && !m4_requested))
+@@ -119,7 +120,7 @@
+ 	if (IS_ERR(claim))
+ 		return PTR_ERR(claim);
+ 	rc = -ETIME;
+-	if (stamp >= 555ULL * NSEC_PER_SEC ||
++	if (stamp >= seal_deadline ||
+ 	    (m4_phase == M4_FIRST && stamp >= m4_until_ns))
+ 		goto out;
+ 	rc = -EROFS;
+@@ -129,7 +130,7 @@
+ 	rc = -ENOMEM;
+ 	if (!page)
+ 		goto out;
+-	rc = g0q_read_page(claim, 0, page, 555ULL * NSEC_PER_SEC);
++	rc = g0q_read_page(claim, 0, page, seal_deadline);
+ 	if (!rc && (!g0q_super_ok(page, true) || get_unaligned_le16(page + 1024 + 0x3a) != 1))
+ 		rc = -EUCLEAN;
+ 	if (!rc) {

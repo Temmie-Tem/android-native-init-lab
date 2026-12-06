@@ -122,6 +122,7 @@ BACKEND_RUNTIME_IMPORTS = (
     'mainline/s22plus_root_handoff_h0/local_service_reboot.py',
     'mainline/s22plus_root_handoff_h0/pc_service_hold.py',
     'device-action/bindings/s22plus_mainline_pc_power_v1_review.json',
+    'device-action/bindings/s22plus_mainline_pc_ten_v1_review.json',
     'device-action/bindings/s22plus_mainline_pair_service_v1_review.json',
     'device-action/bindings/s22plus_apt_cold_inspection_v1_review.json',
     'scripts/revalidation/s22plus_apt_cold_inspection_v1.py',

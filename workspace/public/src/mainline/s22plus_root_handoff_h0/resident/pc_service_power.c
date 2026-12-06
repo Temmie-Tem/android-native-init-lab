@@ -12,6 +12,14 @@
 #include "telemetry_core.h"
 #include "pc_power_overlay.h"
 
+#ifdef PC_POWER_TEN_MINUTES
+#define SAMPLE_COUNT 11
+#define LAST_SAMPLE_MS 750000
+#else
+#define SAMPLE_COUNT 4
+#define LAST_SAMPLE_MS 480000
+#endif
+
 #define GPIO_NODE "/soc@0/spmi@c400000/pmic@1/gpio@8800"
 #define ADC_NODE "/soc@0/spmi@c400000/pmic@0/adc@3100"
 #define I2C_NODE "/soc@0/geniqup@9c0000/i2c@994000"
@@ -126,7 +134,7 @@ static int sample_get(char *buf,const struct kernel_param *unused)
     if (!uid_eq(current_euid(),GLOBAL_ROOT_UID)) return -EPERM;
     mutex_lock(&sample_lock);
     now=boot_ms();
-    if (stopped || samples>=4 || now<60000 || now>480000 ||
+    if (stopped || samples>=SAMPLE_COUNT || now<60000 || now>LAST_SAMPLE_MS ||
         (samples && (now<previous_ms+55000 || now>previous_ms+65000))) {
         rc=-ETIME;goto fail;
     }

@@ -3690,3 +3690,5 @@ The [cold service boot with the observed start and stop dependency files](../DEV
 The [local installed service startup across one ordinary reboot](../DEVICE_ACTION_CONTRACT_DETAILS.md#local-installed-service-startup-across-one-ordinary-reboot) applies only to the exact read-only two-boot successor under separate attended approval.
 
 The [PC USB three-minute installed service and battery observation](../DEVICE_ACTION_CONTRACT_DETAILS.md#pc-usb-three-minute-installed-service-and-battery-observation) applies only to its exact single-boot successor and fresh attended grant.
+
+The [ten-minute installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#ten-minute-installed-service-and-battery-observation-on-pc-usb) uses one separately enrolled candidate and one fresh attended grant.

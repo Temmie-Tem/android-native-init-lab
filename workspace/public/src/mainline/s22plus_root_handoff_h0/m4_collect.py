@@ -21,16 +21,17 @@ USB_WINDOW = 120 * SECOND
 DOWNLOAD_OBSERVATION = 105 * SECOND
 
 
-def check_budget(deadline, kind, now, boot_seen=None):
+def check_budget(deadline, kind, now, boot_seen=None, *, ten_minutes=False):
     """A proved current boot retains its original fallback; a reboot starts a new budget."""
+    fallback = 825 * SECOND if ten_minutes else GUEST_FALLBACK
     cutoff = deadline - ANDROID_RESERVE - DOWNLOAD_OBSERVATION
     if kind in ('departure', 'reboot'):
-        latest = now + USB_WINDOW + GUEST_FALLBACK
+        latest = now + USB_WINDOW + fallback
         if kind == 'departure':
             latest += int(ODIN_TIMEOUT_SECONDS * SECOND)
     elif kind in ('protected-media', 'one-write', 'read-only-mount', 'readback'):
         require(boot_seen is not None and boot_seen <= now, 'missing M4 boot observation')
-        latest = max(now, boot_seen + GUEST_FALLBACK)
+        latest = max(now, boot_seen + fallback)
     else:
         require(kind == 'return', 'unrecognized M4 effect')
         latest = now

@@ -21,7 +21,7 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
     require(declaration['task']==task_pin and declaration['review']==task['review'] and
         task['schema']==selected.TASK_SCHEMA and task['N']['profile']==selected.PROFILE and
         task['N']['namespace']==selected.NAMESPACE and task['N']['version']==selected.VERSION and
-        task['operations']==[selected.OPERATION] and task['seconds']==selected.SECONDS and
+        task['operations']==[selected.OPERATION] and task['seconds']==mainline.task_seconds(task['N'],selected) and
         task['operation_budget']==1 and task['recovery_mode']=='attended' and task['E'] is None,
         'mainline connector scope differs')
     proposal_pin=pin(directory/'proposal.json');proposal=read(verify(proposal_pin))

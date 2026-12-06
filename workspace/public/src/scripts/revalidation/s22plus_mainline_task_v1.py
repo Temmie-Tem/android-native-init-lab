@@ -245,6 +245,14 @@ def ufs_route(image):
             read(verify(image['capability']))['scope'] == ROUTE_CAPABILITY_SCOPE)
 
 
+def task_seconds(image, selected):
+    if profile.m4_image(image):
+        from s22plus_mainline_m4_v1 import PC_TEN
+        if image.get('schema')==PC_TEN.schema:
+            return 2100
+    return selected.SECONDS
+
+
 def selected_profile(image):
     if image.get('profile')==profile.PROFILE:return profile
     if image.get('profile')=='loader-android-v1':
@@ -338,16 +346,18 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
-        if release(image) == PC_POWER:
+        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
+        if release(image) == PC_TEN:
+            paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/pc-power-ten-seal.patch')
+        if release(image) in (PC_POWER,PC_TEN):
             folder = 'workspace/public/src/mainline/s22plus_root_handoff_h0/'
             paths.extend(folder+n for n in ('pc_service_hold.py','resident/pc_service_sample.inc',
                          'resident/pc_service_power.c','resident/pc-power-channel.dts','resident/fyg8-adc7-completion.patch'))
             paths.append('workspace/public/src/kernel-modules/s22plus_max77705_telemetry_v3/telemetry_core.h')
-        if release(image) in (LOCAL_REBOOT, PC_POWER):
+        if release(image) in (LOCAL_REBOOT, PC_POWER, PC_TEN):
             paths.extend([APT_STAGE_SOURCE,'workspace/public/src/mainline/s22plus_root_handoff_h0/local_service_reboot.py',
                           'workspace/public/src/mainline/s22plus_root_handoff_h0/resident/ssh_session_audit.c'])
-        if release(image) in (DEPEND_SERVICE,PAIR_SERVICE,LOCAL_REBOOT,PC_POWER):
+        if release(image) in (DEPEND_SERVICE,PAIR_SERVICE,LOCAL_REBOOT,PC_POWER,PC_TEN):
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/apt_inspect/dependencies.py')
         if release(image) in VERDICT_SERVICES:
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/cold_tree_verdict.patch')
@@ -578,7 +588,7 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
         'operations','seconds','operation_budget','recovery_mode','reentry','hud','usb_reconnect',
         'admission','prior_terminal','runtime_scope'}|({'mainline_access'} if selected is profile else set())
     require(set(task)==keys and task['schema']==selected.TASK_SCHEMA and
-        task['operations']==[selected.OPERATION] and type(task['seconds']) is int and task['seconds']==selected.SECONDS and
+        task['operations']==[selected.OPERATION] and type(task['seconds']) is int and task['seconds']==task_seconds(task['N'],selected) and
         type(task['operation_budget']) is int and task['operation_budget']==1 and task['recovery_mode']=='attended' and
         all(task[k] is False for k in ('reentry','hud','usb_reconnect')) and
         all(task[k] is None for k in ('E','admission','prior_terminal')) and task['N']['profile']==selected.PROFILE,
@@ -629,11 +639,15 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
+            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
             if release(task['N']) in APT_RELEASES:
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
+            if release(task['N']) == PC_TEN:
+                require(b'### Ten-minute installed service and battery observation on PC USB' in details and
+                        b'#ten-minute-installed-service-and-battery-observation-on-pc-usb' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'ten-minute PC USB scope not adopted')
             if release(task['N']) == PC_POWER:
                 require(b'### PC USB three-minute installed service and battery observation' in details and
                         b'#pc-usb-three-minute-installed-service-and-battery-observation' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -874,9 +888,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import PC_POWER, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import PC_TEN, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == PC_POWER, 'earlier M4 owners are consumed')
+        require(version == PC_TEN, 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)
@@ -948,7 +962,7 @@ def prepare(root,output,image,retained_task):
     task=dict(selected,schema=selected_profile_value.TASK_SCHEMA,N=image,E=None,A=tasks.android_artifact(root),
         adb=pin(Path('/usr/bin/adb').resolve(strict=True),maximum=32*1024*1024),
         odin=read(root/tasks.PROFILE)['transport']['odin'],review=capability(root,selected=selected_profile_value,image=image,ordinary_cue=ordinary_cue),
-        operations=[selected_profile_value.OPERATION],seconds=selected_profile_value.SECONDS,
+        operations=[selected_profile_value.OPERATION],seconds=task_seconds(image,selected_profile_value),
         operation_budget=1,recovery_mode='attended',reentry=False,hud=False,
         usb_reconnect=False,admission=None,prior_terminal=None,runtime_scope=image['runtime_sources'])
     if selected_profile_value is profile:
