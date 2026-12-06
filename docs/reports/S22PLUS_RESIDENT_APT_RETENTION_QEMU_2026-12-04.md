@@ -405,3 +405,45 @@ The authenticated read-only release recorded zero UFS write requests and blocks.
 On the same ARM64 installed Debian model, one boot completed 31 HTTP and authenticated SSH probes over 1801.548 host seconds and 1801.999 guest seconds. The guest sealed the original block with zero writes. The simulated telemetry exercised a discharge sample, a flat late interval and timestamps beyond 1,000,000 ms. Separate missing-sensor and 42°C controls each ended after one probe. The fixed DHCP callback, run with the actual ARM64 DHCP client against an isolated server, accepted a 2025-second lease and rejected a 2024-second lease before configuring the address. The packaged kernel, base DTB, gauge identities, ADC provider, installed Debian data, SSH keys and original Android recovery remain those of the ten-minute trial. [Model measurements](../../workspace/private/outputs/s22plus-pc-thirty-h0-20261207/board-vm-wor8zpd5/result.json) · [Lease controls](../../workspace/private/outputs/s22plus-pc-thirty-h0-20261207/lease-checks.json)
 
 For the physical observation, record all 31 temperatures and count positive, zero and negative instantaneous battery currents. Look for the earliest sampled interval that lasts at least ten minutes through the end, spans at most 0.5°C peak to peak and differs by at most 0.2°C between its first and last three-sample means. Report the observed range and start time if present, or the continuing temperature change if absent. This descriptive criterion can be evaluated after the service proof and does not change the 0°C and 42°C stop thresholds. Physical steady-state behavior is still open.
+
+## Physical thirty-minute service and battery trial on PC USB
+
+The S22+ stayed connected to the same PC USB port. On one installed Debian boot, all 31 Wi-Fi LAN HTTP probes returned 200 and the expected 65-byte file. Each probe authenticated a fresh SSH connection using the installed host key and verified the lab user's UID. The samples spanned 1801.995 seconds on the host and 1802.002 seconds on the phone.
+
+The battery temperature changed from 27.9 to 33.8°C. Over the last 10.03 minutes it changed by +0.9°C. No interval through the end met the prespecified temperature stability criterion. The criterion used a final interval of at least ten minutes, a peak-to-peak range of at most 0.5°C and a difference of at most 0.2°C between the first and last three-sample means. Net current into the battery was positive at 31 samples, zero at 0 and negative at 0. These are instantaneous measurements at the service probes. USB input power and behavior beyond this interval remain unmeasured. [Temperature and current chart](../../workspace/private/outputs/s22plus-pc-thirty-attended-h0-20261207-1/report/battery-trend.png)
+
+| Guest elapsed (s) | Battery (°C) | Cell (V) | Net battery current (mA) | Gauge SOC (%) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0 | 27.9 | 4.3377 | +343.0 | 99.5 |
+| 60.0 | 28.5 | 4.3372 | +322.7 | 100.0 |
+| 120.0 | 28.9 | 4.3384 | +328.1 | 100.0 |
+| 180.0 | 29.3 | 4.3370 | +325.0 | 100.0 |
+| 240.0 | 29.6 | 4.3380 | +310.2 | 100.0 |
+| 300.0 | 30.0 | 4.3380 | +271.9 | 100.0 |
+| 360.0 | 30.3 | 4.3383 | +292.2 | 100.0 |
+| 420.0 | 30.5 | 4.3369 | +241.4 | 100.0 |
+| 480.0 | 30.8 | 4.3392 | +238.3 | 100.0 |
+| 540.0 | 31.1 | 4.3377 | +282.0 | 100.0 |
+| 600.0 | 31.3 | 4.3394 | +215.6 | 100.0 |
+| 660.0 | 31.5 | 4.3378 | +274.2 | 100.0 |
+| 720.0 | 31.7 | 4.3372 | +208.6 | 100.0 |
+| 780.0 | 31.9 | 4.3383 | +233.6 | 100.0 |
+| 840.0 | 32.0 | 4.3380 | +183.6 | 100.0 |
+| 900.0 | 32.2 | 4.3383 | +193.8 | 100.0 |
+| 960.0 | 32.4 | 4.3392 | +180.5 | 100.0 |
+| 1020.0 | 32.5 | 4.3370 | +243.8 | 100.0 |
+| 1080.0 | 32.6 | 4.3388 | +190.6 | 100.0 |
+| 1140.0 | 32.7 | 4.3373 | +142.2 | 100.0 |
+| 1200.0 | 32.9 | 4.3369 | +155.5 | 100.0 |
+| 1260.0 | 33.0 | 4.3378 | +185.9 | 100.0 |
+| 1320.0 | 33.1 | 4.3383 | +152.3 | 100.0 |
+| 1380.0 | 33.2 | 4.3378 | +180.5 | 100.0 |
+| 1440.0 | 33.3 | 4.3391 | +132.0 | 100.0 |
+| 1500.0 | 33.4 | 4.3381 | +147.7 | 100.0 |
+| 1560.0 | 33.5 | 4.3380 | +137.5 | 100.0 |
+| 1620.0 | 33.6 | 4.3370 | +152.3 | 100.0 |
+| 1680.0 | 33.6 | 4.3392 | +103.9 | 100.0 |
+| 1740.0 | 33.7 | 4.3383 | +109.4 | 100.0 |
+| 1802.0 | 33.8 | 4.3392 | +86.7 | 100.0 |
+
+The clean release proved zero UFS write commands and blocks. One candidate transfer and one original Android BOOT return completed, followed by seven successful rooted Android health checks. [Closed trial](../../workspace/private/outputs/s22plus-pc-thirty-attended-h0-20261207-1/task-1/closed.json) · [Service and battery samples](../../workspace/private/outputs/s22plus-pc-thirty-attended-h0-20261207-1/task-1/operation-0001/io-mainline-evidence/m4-result.json)
