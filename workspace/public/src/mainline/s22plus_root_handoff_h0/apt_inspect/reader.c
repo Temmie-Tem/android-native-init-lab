@@ -52,9 +52,18 @@ static errcode_t rd64(io_channel c,unsigned long long b,int count,void *p){
 static errcode_t rd(io_channel c,unsigned long b,int n,void *p){return rd64(c,b,n,p);}
 static struct struct_io_manager manager={.magic=EXT2_ET_MAGIC_IO_MANAGER,.name="readonly",
     .open=opened,.close=closed,.set_blksize=bsize,.read_blk=rd,.read_blk64=rd64};
-#ifdef DEPEND_BOOT_ONLY
+#if defined(DEPEND_BOOT_ONLY) || defined(DEPEND_PAIR_ONLY)
+#ifdef DEPEND_PAIR_ONLY
+#define DEPEND_LIMIT 896U
+static const char *const dep_paths[]={"etc/init.d/.depend.start","etc/init.d/.depend.stop"};
+#else
 #define DEPEND_LIMIT 1536U
-struct result {char state[24],super[65];unsigned size;unsigned char bytes[DEPEND_LIMIT];};
+static const char *const dep_paths[]={"etc/init.d/.depend.boot"};
+#endif
+enum dep_state { DEP_REGULAR, DEP_ABSENT, DEP_UNSAFE, DEP_OVERSIZE };
+struct dep_file {enum dep_state state;unsigned size;unsigned char bytes[DEPEND_LIMIT];};
+#define DEP_COUNT (sizeof(dep_paths)/sizeof(dep_paths[0]))
+struct result {char state[24],super[65];struct dep_file files[DEP_COUNT];};
 #else
 struct file_info {char kind[16],hash[65];uint64_t size;};
 struct result {char state[24],status[96],version[96],arch[32],link[24],super[65];unsigned updates;struct file_info config,body;};
@@ -75,17 +84,36 @@ static char *contents(ext2_filsys fs,ext2_ino_t ino,unsigned n){
     need(data && !ext2fs_file_open(fs,ino,0,&f),"regular file open");
     need(!ext2fs_file_read(f,data,n,&got)&&got==n&&!ext2fs_file_close(f),"regular file read");return data;
 }
-#ifdef DEPEND_BOOT_ONLY
-static void read_dependency(ext2_filsys fs,struct result *r){
+#if defined(DEPEND_BOOT_ONLY) || defined(DEPEND_PAIR_ONLY)
+static void read_dependency(ext2_filsys fs,const char *path,struct dep_file *f){
     struct ext2_inode inode;
-    ext2_ino_t ino=lookup(fs,"etc/init.d/.depend.boot",&inode);
+    ext2_ino_t ino=lookup(fs,path,&inode);
+#ifdef DEPEND_PAIR_ONLY
+    if(!ino){f->state=DEP_ABSENT;return;}
+    if(!LINUX_S_ISREG(inode.i_mode)||inode.i_links_count!=1){f->state=DEP_UNSAFE;return;}
+    if(EXT2_I_SIZE(&inode)>DEPEND_LIMIT){f->state=DEP_OVERSIZE;return;}
+#else
     need(ino && LINUX_S_ISREG(inode.i_mode) && inode.i_links_count==1,"dependency file identity");
-    uint64_t size=EXT2_I_SIZE(&inode);
-    need(size>0 && size<=DEPEND_LIMIT,"dependency file size");
-    char *data=contents(fs,ino,(unsigned)size);
-    r->size=(unsigned)size;
-    memcpy(r->bytes,data,r->size);
-    free(data);
+    need(EXT2_I_SIZE(&inode)>0 && EXT2_I_SIZE(&inode)<=DEPEND_LIMIT,"dependency file size");
+#endif
+    f->size=(unsigned)EXT2_I_SIZE(&inode);
+    if(f->size){
+        char *data=contents(fs,ino,f->size);
+        memcpy(f->bytes,data,f->size);
+        free(data);
+    }
+}
+
+static void print_dependency(const char *label,const struct dep_file *f){
+    if(f->state!=DEP_REGULAR){
+        const char *states[]={"regular","absent","unsafe","oversize"};
+        printf("%s=%s\n",label,states[f->state]);
+        return;
+    }
+    char hash[65];sha(f->bytes,f->size,hash);
+    printf("%s=%u %s\nHEX=",label,f->size,hash);
+    for(unsigned j=0;j<f->size;j++)printf("%02x",f->bytes[j]);
+    putchar('\n');
 }
 #else
 static void file_info(ext2_filsys fs,const char *path,struct file_info *result){
@@ -151,8 +179,8 @@ static void sample(const char *uuid,int fixture,struct result *r){
         strcpy(r->state,"needs-recovery");
     else{
         strcpy(r->state,"clean");
-#ifdef DEPEND_BOOT_ONLY
-        read_dependency(fs,r);
+#if defined(DEPEND_BOOT_ONLY) || defined(DEPEND_PAIR_ONLY)
+        for(unsigned i=0;i<DEP_COUNT;i++)read_dependency(fs,dep_paths[i],&r->files[i]);
 #else
         package(fs,r);struct ext2_inode inode;
         ext2_ino_t upd=lookup(fs,"var/lib/dpkg/updates",&inode);
@@ -184,11 +212,11 @@ int main(int argc,char **argv){
     need(!memcmp(&a,&b,sizeof(a)),"observations differ");need(!close(disk),"release");
     printf("STATE=%s\nSUPER=%s\n",a.state,a.super);
     if(!strcmp(a.state,"clean")){
-#ifdef DEPEND_BOOT_ONLY
-        char hash[65];sha(a.bytes,a.size,hash);
-        printf("FILE=%u %s\nHEX=",a.size,hash);
-        for(unsigned j=0;j<a.size;j++)printf("%02x",a.bytes[j]);
-        putchar('\n');
+#ifdef DEPEND_PAIR_ONLY
+        print_dependency("START",&a.files[0]);
+        print_dependency("STOP",&a.files[1]);
+#elif defined(DEPEND_BOOT_ONLY)
+        print_dependency("FILE",&a.files[0]);
 #else
         printf("STATUS=%s\nVERSION=%s\nARCH=%s\nUPDATES=%u\nLINK=%s\n",a.status,a.version,a.arch,a.updates,a.link);
         printf("CONFIG=%s %llu %s\nBODY=%s %llu %s\n",a.config.kind,(unsigned long long)a.config.size,a.config.hash,a.body.kind,(unsigned long long)a.body.size,a.body.hash);
