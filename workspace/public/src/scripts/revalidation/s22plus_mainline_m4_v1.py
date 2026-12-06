@@ -180,7 +180,15 @@ DEPEND_SERVICE = Release('s22plus-mainline-depend-service-v1',
                          'S22PLUS_FYG8_OBSERVED_DEPEND_SERVICE',
                          'workspace/public/src/device-action/bindings/s22plus_mainline_depend_service_v1_review.json',
                          TREE_VERDICT.status)
-VERDICT_SERVICES = (TREE_VERDICT, DEPEND_SERVICE)
+PAIR_SERVICE = Release('s22plus-mainline-pair-service-v1',
+                       'f5d8c9455b82d1e1efd746175d75b3e90f79875f95943493b7fd79ed6752426d', 'b1ccc0532281876bd1fcd9fa4f8cc657af8afcc6f9a4ecbee36ea46be6fbb6dd',
+                       'workspace/private/outputs/s22plus-pair-service-h0-20261206/qualified-delivery.json',
+                       'workspace/private/outputs/s22plus-pair-service-attended-h0-20261206-1',
+                       'fb9b8590a5704460f652c81d6103e3141cecf3e2af8582a8a43b1b8263c95520', DEPEND_SERVICE.owner,
+                       'S22PLUS_FYG8_OBSERVED_PAIR_SERVICE',
+                       'workspace/public/src/device-action/bindings/s22plus_mainline_pair_service_v1_review.json',
+                       DEPEND_SERVICE.status)
+VERDICT_SERVICES = (TREE_VERDICT, DEPEND_SERVICE, PAIR_SERVICE)
 STAGED_SERVICES = (SERVICE_STAGES, *VERDICT_SERVICES)
 COLD_SERVICES = (SERVICE_BOOT, *STAGED_SERVICES)
 HTTP_RELEASES = (*APT_RELEASES, *COLD_SERVICES)
@@ -293,30 +301,34 @@ def binding(root, image, *, artifact_bytes=False):
     return dict(candidate_id=version.ap, network=value['network'], port=value['port'])
 
 
-def verify_depend_predecessor(root, previous, closed, terminal, task):
+def verify_depend_predecessor(root, previous, closed, terminal, task, version):
     from mainline.s22plus_root_handoff_h0 import apt_release_owner
     from mainline.s22plus_root_handoff_h0.apt_inspect import dependencies
     from s22plus_native_adapter_v3 import Adapter
     from s22plus_native_target_io_v3 import health_projection
     import device_action_raw_capture_v1 as raw
 
-    _, original = delivery(root,TREE_VERDICT)
-    verify_predecessor(root,root/TREE_VERDICT.owner,original['predecessor'],TREE_VERDICT)
-    require(task['N']==image_for(root,TREE_VERDICT) and closed['scientific_status']=='NO_PROOF',
+    paired = version == PAIR_SERVICE
+    prior = DEPEND_SERVICE if paired else TREE_VERDICT
+    _, original = delivery(root,prior)
+    verify_predecessor(root,root/prior.owner,original['predecessor'],prior)
+    require(task['N']==image_for(root,prior) and closed['scientific_status']=='NO_PROOF',
             'wrong dependency comparison predecessor')
     op = verify(closed['operation']).parent
     evidence = op/'io-mainline-evidence'
     failure = {}
     stages = apt_release_owner.rederive(Adapter(root,op),read(op/'operation.json'),original,evidence,
                                         staged=True,cold=apt_release_owner.cold_binding(original),prefix=True,failure=failure)
-    name = 'etc/init.d/.depend.boot'
+    name = 'etc/init.d/.depend.start' if paired else 'etc/init.d/.depend.boot'
     require(stages==['join-accepted','ufs-bound','mounted-ro'] and failure==terminal['mainline']['tree_failure'] and
-            failure['operation']=='comparator' and failure['outcome']=='fields' and failure['reference_index']==114 and
+            failure['operation']=='comparator' and failure['outcome']=='fields' and failure['reference_index']==(115 if paired else 114) and
             failure['reference_path']==name and failure['fields']==['content'] and failure['exit_code']==65,
             'previous signed dependency mismatch differs')
-    _, value = delivery(root,DEPEND_SERVICE)
+    _, value = delivery(root,version)
     receipt = value['dependency_readback']
-    require(receipt['sha256']=='5bf024d130e428774a281d21218b9b7f757568fbc86ac235f198df3d521f25af',
+    expected_readback = ('5f23229e76d84a9463562cea1244e5448d725970c2d9859720d6bf1701d736ea' if paired else
+                         '5bf024d130e428774a281d21218b9b7f757568fbc86ac235f198df3d521f25af')
+    require(receipt['sha256']==expected_readback,
             'wrong mountless result')
     result = read(verify(receipt))
     inspection_task = read(verify(result['task']))
@@ -330,15 +342,31 @@ def verify_depend_predecessor(root, previous, closed, terminal, task):
     require(before['boot_id_sha256']==after['boot_id_sha256'] and before['partition_sha256']==after['partition_sha256'],
             'Android changed during readback')
     handle = raw.load_handle(verify(result['raw']))
-    report,data = dependencies.decode(raw.decode_success_stdout(handle,maximum=4096),verify(inspection_task['reference']).read_bytes())
-    saved = result['inspection']['retrieved_file']
-    require(data==verify(saved).read_bytes() and result['inspection']==dict(report,retrieved_file=saved) and
-            report['bytes']==781 and report['sha256']=='b75dde7544dfdd0ad68cace053575ac65564c3beffff9a3271c04e48603a7c14' and
-            report['comparison']['classification']=='ordering-changed-same-graph', 'recovered boot dependency differs')
+    text = raw.decode_success_stdout(handle,maximum=4096)
     expected_rules = read(verify(original['rules']))
-    row = expected_rules[name]['expected']
-    require(row['Bytes']==781 and row['Content']==report['reference_sha256'], 'original dependency row differs')
-    row['Content'] = report['sha256']
+    if paired:
+        refs = {k:verify(v).read_bytes() for k,v in inspection_task['references'].items()}
+        report,copies = dependencies.decode_pair(text,refs)
+        require(set(copies)=={'start','stop'}, 'incomplete dependency pair')
+        for suffix,data in copies.items():
+            path = verify(receipt).parent/'files'/('depend.'+suffix)
+            fact = report['files'][suffix]
+            require(verify(dict(path=str(path),size=fact['bytes'],sha256=fact['sha256'])).read_bytes()==data and
+                    fact['comparison']['classification']=='ordering-changed-same-graph', 'unexpected dependency pair bytes')
+            fact['saved_path'] = str(path)
+            row = expected_rules['etc/init.d/.depend.'+suffix]['expected']
+            require(row['Content']==fact['reference_sha256'] and row['Bytes']==fact['bytes'], 'dependency reference differs')
+            row['Content'] = fact['sha256']
+        require(report==result['inspection'], 'dependency pair observation differs')
+    else:
+        report,data = dependencies.decode(text,verify(inspection_task['reference']).read_bytes())
+        saved = result['inspection']['retrieved_file']
+        require(data==verify(saved).read_bytes() and result['inspection']==dict(report,retrieved_file=saved) and
+                report['bytes']==781 and report['sha256']=='b75dde7544dfdd0ad68cace053575ac65564c3beffff9a3271c04e48603a7c14' and
+                report['comparison']['classification']=='ordering-changed-same-graph', 'recovered boot dependency differs')
+        row = expected_rules[name]['expected']
+        require(row['Bytes']==781 and row['Content']==report['reference_sha256'], 'original dependency row differs')
+        row['Content'] = report['sha256']
     old_input = read(verify(original['cold_service_input']))
     new_input = read(verify(value['cold_service_input']))
     require(read(verify(value['rules']))==expected_rules and value['baseline']==original['baseline'] and
@@ -360,8 +388,8 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
-    if version == DEPEND_SERVICE:
-        verify_depend_predecessor(root,previous,closed,terminal,task)
+    if version in (DEPEND_SERVICE,PAIR_SERVICE):
+        verify_depend_predecessor(root,previous,closed,terminal,task,version)
     if version in (SERVICE_STAGES,TREE_VERDICT):
         from mainline.s22plus_root_handoff_h0 import apt_release_owner, apt_stages
         from s22plus_native_adapter_v3 import Adapter
