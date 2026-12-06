@@ -3668,3 +3668,5 @@ The consumed first official HTTPS APT trial closed healthy before package write 
 The first RAM-interpreter APT successor closed healthy before write admission. One separately reviewed [read-only APT progress diagnosis](../DEVICE_ACTION_CONTRACT_DETAILS.md#read-only-apt-progress-diagnosis) may qualify with its own exact candidate, original recovery owner and fresh attended grant.
 
 The read-only APT stage diagnostic closed healthy after the zero-write release. One [staged official APT installation](../DEVICE_ACTION_CONTRACT_DETAILS.md#staged-official-apt-installation) may qualify with a separately reviewed BOOT, owner and fresh exact attended grant.
+
+The staged installation closed healthy before write admission. One separately reviewed [eighth-stage APT failure successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#terminal-failure-in-the-eighth-apt-stage) may qualify with its own BOOT, owner and fresh exact attended approval.

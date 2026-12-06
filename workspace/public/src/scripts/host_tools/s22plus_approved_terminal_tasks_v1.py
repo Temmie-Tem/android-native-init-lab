@@ -113,6 +113,7 @@ BACKEND_RUNTIME_IMPORTS = (
     'device-action/bindings/s22plus_mainline_apt_ram_link_v1_review.json',
     'device-action/bindings/s22plus_mainline_apt_stages_v1_review.json',
     'device-action/bindings/s22plus_mainline_staged_apt_install_v1_review.json',
+    'device-action/bindings/s22plus_mainline_apt_stage8_result_v1_review.json',
     'device-action/bindings/s22plus_mainline_wifi_ten_minute_return_v1_review.json',
     'mainline/s22plus_wifi_ten_minute_h0/collector.py',
     'scripts/revalidation/s22plus_mainline_wifi_ten_v1.py',

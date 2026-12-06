@@ -1,0 +1,175 @@
+--- a/phase_peer.h
++++ b/phase_peer.h
+@@ -33,16 +33,20 @@
+     s22plus_max77705_runtime_sha256_update(&h,inner,32);s22plus_max77705_runtime_sha256_final(&h,out);
+ }
+-static int apt_call(struct apt_peer *p,uint8_t verb,const uint8_t *data,size_t n,uint8_t *reply,size_t expected,unsigned seconds){
++static int apt_call_observed(struct apt_peer *p,uint8_t verb,const uint8_t *data,size_t n,uint8_t *reply,size_t expected,unsigned seconds,int *ack_timeout){
++    if(ack_timeout)*ack_timeout=0;
++    int one_way=(reply==NULL);
+     uint8_t frame[1024]={0},answer[1025],ctx[32],mac[32];struct sockaddr_in dest={.sin_family=AF_INET,.sin_port=htons(APT_CONTROL_PORT)};
+-    if(n>900 || expected>900 || !seconds || seconds>75 || inet_pton(AF_INET,APT_HOST_IP,&dest.sin_addr)!=1)return EINVAL;
+-    int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);if(fd<0)return errno;
++    if(n>900 || expected>900 || (one_way ? (verb!=5 || n!=44 || data[0]!=8 || expected || seconds) : (!seconds || seconds>75)) || inet_pton(AF_INET,APT_HOST_IP,&dest.sin_addr)!=1)return EINVAL;
++    int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC|(one_way?SOCK_NONBLOCK:0),0);if(fd<0)return errno;
+     int err=0,one=1;struct timeval wait={.tv_sec=seconds};
+     if(setsockopt(fd,SOL_SOCKET,SO_BINDTODEVICE,APT_NET_IF,sizeof(APT_NET_IF)) || setsockopt(fd,SOL_SOCKET,SO_DONTROUTE,&one,sizeof(one)) ||
+-       setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&wait,sizeof(wait)) || connect(fd,(struct sockaddr *)&dest,sizeof(dest))){err=errno;goto done;}
++       (!one_way && setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&wait,sizeof(wait))) || connect(fd,(struct sockaddr *)&dest,sizeof(dest))){err=errno;goto done;}
+     memcpy(frame,"S22APTQ1",8);frame[8]=verb;memcpy(frame+9,p->boot,16);
+-    if(getrandom(frame+25,32,0)!=32){err=EIO;goto done;}
++    if(getrandom(frame+25,32,one_way?GRND_NONBLOCK:0)!=32){err=EIO;goto done;}
+     memcpy(frame+57,p->task,32);frame[89]=n>>8;frame[90]=n&255;memcpy(frame+91,data,n);apt_mac(frame,91+n,frame+91+n);
+     if(send(fd,frame,123+n,MSG_NOSIGNAL)!=(ssize_t)(123+n)){err=EIO;goto done;}
++    if(one_way)goto done;
+     ssize_t received=recv(fd,answer,sizeof(answer),0);
++    if(received<0 && ack_timeout && (errno==EAGAIN || errno==EWOULDBLOCK))*ack_timeout=1;
+     if(received!=(ssize_t)(72+expected)){err=received<0?errno:EPROTO;goto done;}
+     apt_sha(frame,123+n,ctx);apt_mac(answer,40+expected,mac);unsigned int diff=0;
+@@ -52,2 +56,6 @@
+ done:close(fd);return err;
+ }
++
++static int apt_call(struct apt_peer *p,uint8_t verb,const uint8_t *data,size_t n,uint8_t *reply,size_t expected,unsigned seconds){
++    return apt_call_observed(p,verb,data,n,reply,expected,seconds,NULL);
++}
+--- a/worker.inc
++++ b/worker.inc
+@@ -30,11 +30,44 @@
+     _exit(126);
+ }
+-static void acquire_part(const char *script,int offline,int seal){
+-    pid_t parent=fork();must(parent,"worker");if(parent){waited(parent,"read-only worker");return;}
++#include <sys/mman.h>
++struct package_child_status { int status; int observed; };
++
++static int wait_child_status(pid_t child){
++    int status;
++    pid_t done;
++    do { done=waitpid(child,&status,0); } while(done<0 && errno==EINTR);
++    must(done,"wait for acquisition child");
++    return status;
++}
++
++static void acquire_part(const char *script,int offline,int seal,int *package_status){
++    volatile struct package_child_status *nested=NULL;
++    if(package_status){
++        nested=mmap(NULL,sizeof(*nested),PROT_READ|PROT_WRITE,MAP_SHARED|MAP_ANONYMOUS,-1,0);
++        if(nested==MAP_FAILED)fail("package wait status mapping");
++    }
++    pid_t parent=fork();must(parent,"worker");if(parent){
++        if(!package_status){waited(parent,"read-only worker");return;}
++        int outer=wait_child_status(parent);
++        int status=outer;
++        if(WIFEXITED(outer) && nested->observed){
++            status=nested->status;
++            if((!WIFEXITED(status) && !WIFSIGNALED(status)) ||
++               WEXITSTATUS(outer)!=(WIFEXITED(status)?WEXITSTATUS(status):125))fail("inconsistent worker status");
++        }else if(WIFEXITED(outer) && WEXITSTATUS(outer)==0)fail("missing worker status");
++        must(munmap((void *)nested,sizeof(*nested)),"release worker status");
++        *package_status=status;
++        return;
++    }
+     worker_process=1;
+     must(unshare(CLONE_NEWNS|CLONE_NEWPID|(offline?CLONE_NEWNET:0)),"namespace");
+     must(mount(NULL,"/",NULL,MS_PRIVATE|MS_REC,NULL),"private view");
+     int life=syscall(SYS_pidfd_open,getpid(),0);must(life,"worker parent handle");
+-    pid_t p=fork();must(p,"ns init");if(p){int st;must(waitpid(p,&st,0),"ns wait");_exit(WIFEXITED(st)?WEXITSTATUS(st):125);}
++    pid_t p=fork();must(p,"ns init");if(p){
++        int st=wait_child_status(p);
++        if(nested){nested->status=st;nested->observed=1;}
++        _exit(WIFEXITED(st)?WEXITSTATUS(st):125);
++    }
++    if(nested)must(munmap((void *)nested,sizeof(*nested)),"drop status mapping");
+     must(prctl(PR_SET_PDEATHSIG,SIGKILL),"terminate namespace on parent death");
+     struct pollfd life_poll={.fd=life,.events=POLLIN};if(poll(&life_poll,1,0)!=0)_exit(124);close(life);
+--- a/protocol.inc
++++ b/protocol.inc
+@@ -1,2 +1,23 @@
++/* Terminal form shares progress slot eight. No reply or control is possible. */
++static void report_stage8(struct apt_peer *p,uint8_t operation,uint8_t kind,uint8_t value){
++    uint64_t ms=uptime_ms();
++    if(p->phase!='A' || ms<60000 || ms>=555000)return;
++    uint8_t msg[44];
++    msg[0]=8;apt_w64(msg+1,ms);memcpy(msg+9,p->token,32);
++    msg[41]=operation;msg[42]=kind;msg[43]=value;
++    (void)apt_call_observed(p,5,msg,sizeof(msg),NULL,0,0,NULL);
++}
++
++/* One ASCII operation byte, written by the fixed _apt script on the bounded tmpfs.
++ * No file data participates in successful acquisition or write admission. */
++static uint8_t package_operation(void){
++    int fd=open("/fixture/cache/.package-operation",O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
++    if(fd<0)return 1;
++    struct stat st;char code[2];
++    int ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_uid==42 &&
++           st.st_size==1 && read(fd,code,sizeof(code))==1 && code[0]>='2' && code[0]<='9';
++    close(fd);
++    return ok?(uint8_t)(code[0]-'0'):1;
++}
+ static void progress(struct apt_peer *p,uint8_t ordinal){
+     uint8_t msg[41],ack=0;
+@@ -4,5 +25,9 @@
+     if(now>=555000 || (ordinal>=2 && now<60000))fail("stage time");
+     msg[0]=ordinal;apt_w64(msg+1,now);memcpy(msg+9,p->token,32);
+-    if(apt_call(p,5,msg,sizeof(msg),&ack,1,6)||ack!=ordinal)fail("stage acknowledgement");
++    int timeout=0;
++    if(apt_call_observed(p,5,msg,sizeof(msg),&ack,1,6,&timeout) || ack!=ordinal){
++        if(ordinal==7 && timeout)report_stage8(p,0,1,0);
++        fail("stage acknowledgement");
++    }
+ }
+ static void hello(struct apt_peer *p){
+--- a/main.inc
++++ b/main.inc
+@@ -94,8 +94,16 @@
+     must(mount("tmpfs","/fixture/cache","tmpfs",MS_NODEV|MS_NOSUID|MS_NOEXEC,"size=192m,nr_inodes=256,uid=42,gid=65534,mode=0700"),"bounded acquisition cache");
+     progress(peer,5);
+-    acquire_part("/run/trial/fetch-release",0,0);progress(peer,6);
+-    acquire_part("/run/trial/check-release",1,0);progress(peer,7);
+-    acquire_part("/run/trial/fetch-package",0,0);progress(peer,8);
+-    child("/run/net/board-routes","close");acquire_part("/run/trial/seal",1,1);progress(peer,9);
++    acquire_part("/run/trial/fetch-release",0,0,NULL);progress(peer,6);
++    acquire_part("/run/trial/check-release",1,0,NULL);progress(peer,7);
++    int status;
++    acquire_part("/run/trial/fetch-package",0,0,&status);
++    if(status!=0){
++        uint8_t op=package_operation();
++        if(WIFEXITED(status))report_stage8(peer,op,2,(uint8_t)WEXITSTATUS(status));
++        else if(WIFSIGNALED(status))report_stage8(peer,op,3,(uint8_t)WTERMSIG(status));
++        fail("package worker stopped");
++    }
++    progress(peer,8);
++    child("/run/net/board-routes","close");acquire_part("/run/trial/seal",1,1,NULL);progress(peer,9);
+ }
+ static void board_start(void){
+--- a/fetch-package
++++ b/fetch-package
+@@ -3,4 +3,5 @@
+ set -eu
+ export PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/nonexistent LC_ALL=C DEBIAN_FRONTEND=noninteractive
++printf 2 >/run/cache/.package-operation
+ test "$(id -u)" = "$(id -u _apt)"
+ test "$(id -u)" != 0
+@@ -17,14 +18,21 @@
+ release=${prefix}_InRelease
+ packages=${prefix}_main_binary-arm64_Packages
++printf 3 >/run/cache/.package-operation
+ $helper download-file "$base/dists/trixie/main/binary-arm64/Packages.xz" /run/cache/Packages.xz SHA256:5b9a010e6730e4019e90fcb81c92ad59f061955890d691b7d111637d3f8d3dab
++printf 4 >/run/cache/.package-operation
+ test "$(wc -c </run/cache/Packages.xz)" = 9614816
++printf 5 >/run/cache/.package-operation
+ $helper cat-file /run/cache/Packages.xz >"$packages"
++printf 6 >/run/cache/.package-operation
+ echo "0acef0390edcc88ec243516960a8530d5938a1fe63ce9859653ff8b68b55ec0b  $packages" | sha256sum -c -
+ test "$(wc -c <"$packages")" = 56177790
++printf 7 >/run/cache/.package-operation
+ apt-get -s --no-install-recommends install lighttpd=1.4.79-2 >/run/cache/plan
+ test "$(grep -c '^Inst ' /run/cache/plan)" = 1
+ grep -q '^Inst lighttpd (1.4.79-2 ' /run/cache/plan
+ if grep -Eq '^(Remv|Purg) ' /run/cache/plan; then exit 1; fi
++printf 8 >/run/cache/.package-operation
+ apt-get -y --download-only --no-install-recommends install lighttpd=1.4.79-2
++printf 9 >/run/cache/.package-operation
+ echo '52b3dd58f9bf55154d00d8f54a914bdcb88113ba62323f2ed325f5ae20000379  /run/cache/archives/lighttpd_1.4.79-2_arm64.deb' | sha256sum -c -
+ test "$(dpkg-deb -f /run/cache/archives/lighttpd_1.4.79-2_arm64.deb Package)" = lighttpd

@@ -2,6 +2,18 @@
 import hashlib,hmac,struct,uuid
 HELLO,ADMIT,HTTP,RELEASE,PROGRESS=1,2,3,4,5
 PROGRESS_BODY=struct.Struct('>BQ32s')
+FAILURE_DETAIL=struct.Struct('>BBB')
+PACKAGE_OPERATIONS=('worker-setup-or-unknown', 'preflight', 'index-download', 'index-size',
+                    'index-unpack', 'index-hash-and-size', 'apt-plan', 'deb-download', 'deb-verification')
+
+class Stage8Failure(ValueError):
+    def __init__(self, stamp, operation, kind, value):
+        self.report = dict(guest_ms=stamp, operation=operation, outcome=kind,
+                           exit_code=value if kind=='exit' else None,
+                           signal=value if kind=='signal' else None)
+        super().__init__(f'pre-write stage 8: {operation} {kind}' +
+                         (f' {value}' if kind!='timeout' else ''))
+
 REQ=b'S22APTQ1';RSP=b'S22APTP1'
 HEADER=struct.Struct('>8sB16s32s32sH') # verb, boot, client challenge, task, payload size
 HELLO_BODY=struct.Struct('>Q')
@@ -14,18 +26,22 @@ LIMIT=1024
 ALL_ZERO=bytes(32)
 def need(ok,why):
     if not ok:raise ValueError(why)
-def packet(key,verb,boot,challenge,task,body):
+def packet(key,verb,boot,challenge,task,body,*,stage8_terminal=False):
     need(isinstance(key,bytes) and len(key)==32 and len(boot)==16 and boot!=bytes(16) and len(challenge)==len(task)==32 and challenge!=ALL_ZERO,'bad identity')
-    need(verb in (HELLO,ADMIT,HTTP,RELEASE,PROGRESS) and len(body)=={HELLO:HELLO_BODY,ADMIT:ADMISSION,HTTP:WEB,RELEASE:CLOSED,PROGRESS:PROGRESS_BODY}[verb].size,'bad message length')
+    formats={HELLO:HELLO_BODY, ADMIT:ADMISSION, HTTP:WEB, RELEASE:CLOSED, PROGRESS:PROGRESS_BODY}
+    need(verb in formats,'bad verb')
+    expected=formats[verb].size
+    extra=stage8_terminal and verb==PROGRESS and body[:1]==bytes([8]) and len(body)==expected+FAILURE_DETAIL.size
+    need(len(body)==expected or extra,'bad message length')
     need((verb==HELLO)==(task==ALL_ZERO),'unexpected task')
     head=HEADER.pack(REQ,verb,boot,challenge,task,len(body))+body
     return head+hmac.digest(key,head,'sha256')
-def request(key,data):
+def request(key,data,*,stage8_terminal=False):
     need(HEADER.size+32<=len(data)<=LIMIT,'bad frame')
     magic,verb,boot,nonce,task,n=HEADER.unpack_from(data)
     need(magic==REQ and len(data)==HEADER.size+n+32,'bad frame header')
     body=data[HEADER.size:-32]
-    need(hmac.compare_digest(packet(key,verb,boot,nonce,task,body),data),'bad authentication')
+    need(hmac.compare_digest(packet(key,verb,boot,nonce,task,body,stage8_terminal=stage8_terminal),data),'bad authentication')
     return verb,boot,nonce,task,body
 def reply(key,raw,body):
     head=RSP+hashlib.sha256(raw).digest()+body
@@ -51,8 +67,19 @@ def released(msg,phase,identity,block,app_digest,tree,ready_ms,until_ms,*,before
         need(phase==b'B' and until_ms==0 and writes==blocks==0 and actual==block and post==tree,'readback modified media')
     return actual,post
 
-def install_progress(body, ordinal, token, earliest, before):
-    reported, stamp, challenge = PROGRESS_BODY.unpack(body)
+def install_progress(body, ordinal, token, earliest, before, *, stage8_terminal=False):
+    terminal = len(body) == PROGRESS_BODY.size + FAILURE_DETAIL.size
+    need(len(body)==PROGRESS_BODY.size or (terminal and stage8_terminal and ordinal==8),
+         'unexpected progress length')
+    reported, stamp, challenge = PROGRESS_BODY.unpack_from(body)
     need(reported == ordinal and challenge == token and earliest <= stamp < before and
          (ordinal == 1 or stamp >= 60000), 'invalid installation stage, challenge or time')
+    if terminal:
+        operation,kind,value=FAILURE_DETAIL.unpack_from(body,PROGRESS_BODY.size)
+        if kind==1:
+            need((operation,value)==(0,0),'invalid ACK timeout')
+            raise Stage8Failure(stamp,'ack-7','timeout',None)
+        need(1<=operation<=len(PACKAGE_OPERATIONS),'invalid worker operation')
+        need((kind==2 and 1<=value<=255) or (kind==3 and 1<=value<=64),'invalid worker wait status')
+        raise Stage8Failure(stamp,PACKAGE_OPERATIONS[operation-1],'exit' if kind==2 else 'signal',value)
     return stamp

@@ -37,7 +37,7 @@ def artifacts(value):
     return (peer,dict(identity=bytes.fromhex(value['media']['identity']),m4_digest=bytes.fromhex(value['m4_digest']),
                 initial=bytes.fromhex(value['media']['initial']),initial_tree=apt_tree.tree_hash(base),deb=bytes.fromhex(value['package_sha256'])),
             lambda body:apt_tree.post_tree(base,rules,body,config))
-def collect(adapter,request,value,folder,guard,*,staged=False):
+def collect(adapter,request,value,folder,guard,*,staged=False,stage8_terminal=False):
     grant,bound=binding(adapter,request,value)
     plan=dict(value['lan_plan'],init_inode=value['init_inode']);key,fields,post=artifacts(value)
     out=folder/'apt';out.mkdir(mode=0o700)
@@ -52,11 +52,11 @@ def collect(adapter,request,value,folder,guard,*,staged=False):
     with checked_socket(plan) as sock:
         result=term.transact(sock,out,plan,key,bytes.fromhex(request['task']['sha256']),**fields,
             guard=live,boottime_end=bound['end_ns']/NS,can_reboot=reserve,record=lambda name,v:publish(out/(name+'.json'),v),
-            expected_after=post, staged=staged)
-    require(result==rederive(adapter,request,value,folder,staged=staged),'live and retained APT evidence differ')
+            expected_after=post, staged=staged, stage8_terminal=stage8_terminal)
+    require(result==rederive(adapter,request,value,folder,staged=staged,stage8_terminal=stage8_terminal),'live and retained APT evidence differ')
     return result
 
-def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None):
+def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None,stage8_terminal=False):
     if milestones is None:milestones=[]
     seen=set();last=start['started_ns']/NS
     ip=ipaddress.IPv4Interface(plan['host'])
@@ -64,7 +64,7 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
     def read_request(stage,verb):
         nonlocal last
         row=read(out/(stage+'-received.json'))
-        raw=bytes.fromhex(row['raw']);v,boot,nonce,who,data=wire.request(key,raw)
+        raw=bytes.fromhex(row['raw']);v,boot,nonce,who,data=wire.request(key,raw,stage8_terminal=stage8_terminal and stage=='a-package-downloaded')
         station=ipaddress.IPv4Address(row['source'])
         require(v==verb and nonce not in seen and who==(bytes(32) if verb==wire.HELLO else task) and
                 station in ip.network and station not in (ip.ip,ip.network.network_address,ip.network.broadcast_address) and
@@ -91,7 +91,7 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
             return record,packet,payload
         def progress(name,ordinal,earliest,before):
             row,raw,data=current(name,wire.PROGRESS)
-            stamp=wire.install_progress(data,ordinal,token,earliest,before)
+            stamp=wire.install_progress(data,ordinal,token,earliest,before,stage8_terminal=stage8_terminal)
             milestones.append(name)
             require(answer(pre+name,row,raw)==bytes([ordinal]),'wrong stage acknowledgement')
             return stamp
@@ -125,7 +125,7 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
         require(answer(pre+'release',row,raw)==(b'N' if phase==b'A' else b'D'),'invalid release')
         if phase==b'A':check_budget(grant_end,'reboot',round(last*NS))
     return dict(status='AUTHENTICATED_REBOOTED_INSTALLED_APT_HTTP',http=http,write_boot=boot_a.hex(),read_boot=boot.hex(),post_tree=tree.hex(),post_block=block.hex())
-def rederive(adapter,request,value,folder,*,staged=False,prefix=False):
+def rederive(adapter,request,value,folder,*,staged=False,prefix=False,stage8_terminal=False,failure=None):
     grant,bound=binding(adapter,request,value);out=folder/'apt';start=read(out/'start.json')
     require(start==dict(bound,started_ns=start['started_ns']) and bound['from_ns']<=start['started_ns']<bound['end_ns'],'foreign APT observation')
     key,fields,post=artifacts(value)
@@ -133,8 +133,11 @@ def rederive(adapter,request,value,folder,*,staged=False,prefix=False):
     if prefix:
         milestones=[]
         try:
-            verify_recorded(*args,staged=True,milestones=milestones)
+            verify_recorded(*args,staged=True,milestones=milestones,stage8_terminal=stage8_terminal)
+        except wire.Stage8Failure as stopped:
+            if failure is not None:
+                failure.update(stopped.report)
         except (ValueError,OSError,KeyError,TypeError,struct.error):
             pass
         return milestones
-    return verify_recorded(*args,staged=staged)
+    return verify_recorded(*args,staged=staged,stage8_terminal=stage8_terminal)

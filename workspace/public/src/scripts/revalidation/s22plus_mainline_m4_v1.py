@@ -138,7 +138,16 @@ APT_INSTALL = Release('s22plus-mainline-staged-apt-install-v1',
                       'S22PLUS_FYG8_STAGED_APT_INSTALL',
                       'workspace/public/src/device-action/bindings/s22plus_mainline_staged_apt_install_v1_review.json',
                       APT.status)
-APT_RELEASES = (APT, APT_RAM, APT_STAGES, APT_INSTALL)
+APT_STAGE8 = Release('s22plus-mainline-apt-stage8-result-v1',
+                     'ea578259d57d6ee4f44bf08865ebf261ed0c54699929ee5b8d05a59687c14434', '5b1768b4d214567c1a053df00ad8fd17653ed18cd73c0c41dcf70828df38ef44',
+                     'workspace/private/outputs/s22plus-apt-stage8-result-F3Cc7EFV/delivery.json',
+                     'workspace/private/outputs/s22plus-apt-stage8-result-attended-h0-20261206-1',
+                     '6dd3791cbf5414f8f86e11d3bf7bf2e7842e646ae1ba0e6af3395cf2b0f5bb05', APT_INSTALL.owner,
+                     'S22PLUS_FYG8_APT_STAGE8_RESULT',
+                     'workspace/public/src/device-action/bindings/s22plus_mainline_apt_stage8_result_v1_review.json',
+                     APT.status)
+STAGED_INSTALLS = (APT_INSTALL, APT_STAGE8)
+APT_RELEASES = (APT, APT_RAM, APT_STAGES, *STAGED_INSTALLS)
 APT_SOURCES = tuple(BASE+'mainline/s22plus_root_handoff_h0/'+name+'.py' for name in
                     ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner'))
 LAN_RELEASES = (LOCAL, REPLY)
@@ -154,7 +163,8 @@ def release(image):
 APT_CLOCK_BOUNDS = (1795252544, 1796630983)
 
 APT_WINDOWS = {APT: APT_CLOCK_BOUNDS, APT_RAM: (1795252544, 1796659695),
-               APT_STAGES: (1795252544, 1796696514), APT_INSTALL: (1795252544, 1796699009)}
+               APT_STAGES: (1795252544, 1796696514), APT_INSTALL: (1795252544, 1796699009),
+               APT_STAGE8: (1795252544, 1796702440)}
 
 
 def check_apt_start_clock(now=None, *, version=APT):
@@ -252,6 +262,29 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    if version == APT_STAGE8:
+        from mainline.s22plus_root_handoff_h0 import apt_release_owner, apt_stages
+        from s22plus_native_adapter_v3 import Adapter
+        _, prior_value=delivery(root, APT_INSTALL)
+        verify_predecessor(root,root/APT_INSTALL.owner,prior_value['predecessor'],APT_INSTALL)
+        operation=verify(closed['operation']).parent
+        evidence=operation/'io-mainline-evidence'
+        folder=evidence/'apt'
+        require(task['N']==image_for(root,APT_INSTALL) and closed['scientific_status']=='NO_PROOF',
+                'wrong staged installation predecessor')
+        expected={'start.json'}
+        for stage in ('hello',*apt_stages.STAGES[:7]):
+            expected.update((f'a-{stage}-received.json',f'a-{stage}-send-intent.json'))
+        require({p.name for p in folder.iterdir()}==expected,'previous installation has other evidence')
+        # Verify every request and reply intent. Only the missing next raw record is expected.
+        try:
+            apt_release_owner.rederive(Adapter(root,operation),read(operation/'operation.json'),
+                                       prior_value,evidence,staged=True)
+        except FileNotFoundError as error:
+            require(error.filename==str(folder/'a-package-downloaded-received.json'),
+                    'staged predecessor evidence is incomplete')
+        else:
+            raise ValueError('staged predecessor advanced beyond the seventh receipt')
     if version == APT_INSTALL:
         from mainline.s22plus_root_handoff_h0 import apt_stages
         from s22plus_native_adapter_v3 import Adapter
@@ -311,7 +344,8 @@ def observe(adapter, request, guard):
         result = apt_stages.observe(adapter, request, value, root, guard)
     elif version in APT_RELEASES:
         from mainline.s22plus_root_handoff_h0 import apt_release_owner
-        result = apt_release_owner.collect(adapter, request, value, root, guard, staged=version == APT_INSTALL)
+        result = apt_release_owner.collect(adapter, request, value, root, guard, staged=version in STAGED_INSTALLS,
+                                          stage8_terminal=version == APT_STAGE8)
     elif version in LAN_RELEASES:
         from mainline.s22plus_installed_network_h0 import local_readback_owner
         result = local_readback_owner.collect(adapter,request,value,root,guard)
@@ -338,7 +372,8 @@ def rederive(adapter, request):
             proof = apt_stages.observe(adapter, request, value, root)
         elif version in APT_RELEASES:
             from mainline.s22plus_root_handoff_h0 import apt_release_owner
-            proof = apt_release_owner.rederive(adapter, request, value, root, staged=version == APT_INSTALL)
+            proof = apt_release_owner.rederive(adapter, request, value, root, staged=version in STAGED_INSTALLS,
+                                          stage8_terminal=version == APT_STAGE8)
         elif version in LAN_RELEASES:
             from mainline.s22plus_installed_network_h0 import local_readback_owner
             proof = local_readback_owner.rederive(adapter,request,value,root)

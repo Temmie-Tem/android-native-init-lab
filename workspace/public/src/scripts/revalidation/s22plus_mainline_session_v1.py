@@ -77,7 +77,7 @@ def terminal(adapter,request,*,recovered):
                 native_admitted=False,replay_authorized=False)
     if profile.m4_image(request.get('N', {})):
         result['service_file_state'] = 'UNVERIFIED'
-        from s22plus_mainline_m4_v1 import APT_INSTALL, APT_STAGES, release, delivery
+        from s22plus_mainline_m4_v1 import APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
         if release(request['N']) == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             try:
@@ -109,12 +109,17 @@ def terminal(adapter,request,*,recovered):
                 result.update(installed_lan_ssh=True, local_service_before_network=True)
         except (ImportError, SyntaxError, ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
             result['evidence_error'] = str(error)[:256]
-            if release(request['N']) == APT_INSTALL:
+            version=release(request['N'])
+            if version in STAGED_INSTALLS:
                 from mainline.s22plus_root_handoff_h0 import apt_release_owner
                 try:
-                    _, value = delivery(adapter.root, APT_INSTALL)
+                    _, value = delivery(adapter.root, version)
+                    failure={}
                     result['verified_stages'] = apt_release_owner.rederive(adapter,request,value,
-                        adapter.folder(profile.SELECTION),staged=True,prefix=True)
+                        adapter.folder(profile.SELECTION),staged=True,prefix=True,
+                        stage8_terminal=version==APT_STAGE8,failure=failure)
+                    if failure:
+                        result['stage8_failure']=failure
                 except (ValueError,OSError,KeyError,TypeError):
                     result['verified_stages'] = []
         return link_fact(adapter, request, result)

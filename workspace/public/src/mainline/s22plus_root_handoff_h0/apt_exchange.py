@@ -2,7 +2,7 @@
 import hashlib,hmac,ipaddress,os,socket,time
 from . import apt_wire as wire
 from .apt_http import get_once,verify_response
-def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,deb,guard,boottime_end,can_reboot,record,expected_after,*,staged=False):
+def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,deb,guard,boottime_end,can_reboot,record,expected_after,*,staged=False,stage8_terminal=False):
     # record(name, value) is an exclusive durable publish; no prior state is reset here.
     token=os.urandom(32);expected=wire.content(token);app=hashlib.sha256(expected).digest()
     target_tree=expected_after(expected)
@@ -15,7 +15,7 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
         now=time.clock_gettime(time.CLOCK_BOOTTIME)
         wire.need(now<boottime_end,'late packet')
         record(stage+'-received',dict(raw=raw.hex(),at=now,source=sender[0],port=sender[1]))
-        v,boot,ch,t,body=wire.request(key,raw)
+        v,boot,ch,t,body=wire.request(key,raw,stage8_terminal=stage8_terminal and stage=='a-package-downloaded')
         ip=ipaddress.IPv4Address(sender[0]);host=ipaddress.IPv4Interface(plan['host'])
         wire.need(v==verb and ch not in seen_challenges and ip in host.network and ip not in (host.ip,host.network.network_address,host.network.broadcast_address),'wrong event, address or challenge')
         wire.need(t==(wire.ALL_ZERO if verb==wire.HELLO else task),'wrong task')
@@ -40,7 +40,7 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
             wire.need(who==boot and addr[0]==station,'foreign boot or lease');return raw,addr,payload
         def progress(name,ordinal,earliest,before):
             pkt,addr,body=current(name,wire.PROGRESS)
-            stamp=wire.install_progress(body,ordinal,token,earliest,before)
+            stamp=wire.install_progress(body,ordinal,token,earliest,before,stage8_terminal=stage8_terminal)
             send(prefix+name,pkt,addr,bytes([ordinal]))
             return stamp
         if staged and phase==b'A':
