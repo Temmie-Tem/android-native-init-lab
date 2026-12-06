@@ -3670,3 +3670,5 @@ The first RAM-interpreter APT successor closed healthy before write admission. O
 The read-only APT stage diagnostic closed healthy after the zero-write release. One [staged official APT installation](../DEVICE_ACTION_CONTRACT_DETAILS.md#staged-official-apt-installation) may qualify with a separately reviewed BOOT, owner and fresh exact attended grant.
 
 The staged installation closed healthy before write admission. One separately reviewed [eighth-stage APT failure successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#terminal-failure-in-the-eighth-apt-stage) may qualify with its own BOOT, owner and fresh exact attended approval.
+
+The stage-eight installation owner closed healthy after accepting the write permit. The [mountless Android inspection](../DEVICE_ACTION_CONTRACT_DETAILS.md#mountless-android-inspection-after-the-apt-write-permit) may run once through the reviewed standalone `s22plus_apt_cold_inspection_v1.py` owner with a separately returned exact attended statement. It requires a same-boot rooted health bracket and neither boots Debian nor opens a disk writer.
