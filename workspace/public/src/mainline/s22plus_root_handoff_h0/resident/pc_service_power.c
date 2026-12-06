@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* One FYG8 boot. Four protected samples. No gauge/charger setter or bus scan. */
+/* One FYG8 boot. Fixed sample budget. No gauge/charger setter or bus scan. */
 #include <linux/i2c.h>
 #include <linux/iio/consumer.h>
 #include <linux/ktime.h>
@@ -12,7 +12,10 @@
 #include "telemetry_core.h"
 #include "pc_power_overlay.h"
 
-#if defined(PC_POWER_THIRTY_MINUTES)
+#if defined(PC_POWER_HOUR)
+#define SAMPLE_COUNT 61
+#define LAST_SAMPLE_MS 3750000
+#elif defined(PC_POWER_THIRTY_MINUTES)
 #define SAMPLE_COUNT 31
 #define LAST_SAMPLE_MS 1950000
 #elif defined(PC_POWER_TEN_MINUTES)

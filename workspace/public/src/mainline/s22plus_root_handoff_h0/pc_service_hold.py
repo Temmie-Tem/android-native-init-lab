@@ -6,8 +6,8 @@ from . import apt_wire as wire
 from .apt_http import get_once, verify_response
 from .local_service_reboot import ssh_read
 
-UNAVAILABLE = re.compile(rb'POWER-ERROR ([0-9]|[12][0-9]|30) ([0-6]) (-[1-9][0-9]{0,3})\n')
-SAMPLE = re.compile(rb'POWER ([0-9]|[12][0-9]|30) ([0-9]{1,6}|[1-9][0-9]{6}) ([0-9]{1,6}|[1-9][0-9]{6}) (-?[0-9]{1,7}) (-?[0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,5})\n')
+UNAVAILABLE = re.compile(rb'POWER-ERROR ([0-9]|[1-5][0-9]|60) ([0-6]) (-[1-9][0-9]{0,3})\n')
+SAMPLE = re.compile(rb'POWER ([0-9]|[1-5][0-9]|60) ([0-9]{1,6}|[1-9][0-9]{6}) ([0-9]{1,6}|[1-9][0-9]{6}) (-?[0-9]{1,7}) (-?[0-9]{1,4}) ([0-9]{1,5}) ([0-9]{1,5}) ([0-9]{1,5})\n')
 
 
 def decode(line, slot, stamp, table):
@@ -46,23 +46,27 @@ def ten_minute_trend(samples):
                 discharging_samples=sum(i<0 for i in currents))
 
 
-def thirty_minute_trend(samples):
+def service_temperature_trend(samples, minutes):
     """Summarize the observed tail; thermal classification is independent of service success."""
-    require(len(samples)==31 and [s['slot'] for s in samples]==list(range(31)) and
-            all(s['power']['status']=='OBSERVED' for s in samples), 'incomplete thirty-minute battery series')
+    require(minutes in (30,60) and len(samples)==minutes+1 and [s['slot'] for s in samples]==list(range(minutes+1)) and
+            all(s['power']['status']=='OBSERVED' for s in samples), 'incomplete battery series')
     temps=[s['power']['battery_deci_c'] for s in samples]
     currents=[s['power']['current_ua'] for s in samples]
     stable=None
-    for slot in range(21):
+    for slot in range(minutes-9):
         tail=temps[slot:]
         if (samples[-1]['guest_ms']-samples[slot]['guest_ms']>=600000 and
                 max(tail)-min(tail)<=5 and abs(sum(tail[-3:])-sum(tail[:3]))<=6):
-            stable=dict(from_slot=slot, to_slot=30, min_deci_c=min(tail), max_deci_c=max(tail))
+            stable=dict(from_slot=slot, to_slot=minutes, min_deci_c=min(tail), max_deci_c=max(tail))
             break
     return dict(plateau=stable, last_ten_minute_samples_deci_c=temps[-11:],
                 late_delta_deci_c=temps[-1]-temps[-11], late_span_ms=samples[-1]['guest_ms']-samples[-11]['guest_ms'],
                 charging_samples=sum(v>0 for v in currents), zero_current_samples=currents.count(0),
                 discharging_samples=sum(v<0 for v in currents))
+
+
+def thirty_minute_trend(samples):
+    return service_temperature_trend(samples, 30)
 
 
 def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,block,app,expected,identity,*,ten_minutes=False,minutes=None):
@@ -72,10 +76,10 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
     samples=[]
     if minutes is None:
         minutes = 10 if ten_minutes else 3
-    require(minutes in (3,10,30) and (not ten_minutes or minutes==10), 'invalid service interval')
+    require(minutes in (3,10,30,60) and (not ten_minutes or minutes==10), 'invalid service interval')
     last_slot=minutes
     interval=minutes*60
-    stamp_limit,release_limit={3:(490000,540000),10:(760000,805000),30:(1960000,2005000)}[minutes]
+    stamp_limit,release_limit={3:(490000,540000),10:(760000,805000),30:(1960000,2005000),60:(3760000,3805000)}[minutes]
     for slot in range(last_slot+1):
         name='service-'+str(slot)
         row,pkt,who,nonce,data=receive(name,wire.HTTP)

@@ -3694,3 +3694,5 @@ The [PC USB three-minute installed service and battery observation](../DEVICE_AC
 The [ten-minute installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#ten-minute-installed-service-and-battery-observation-on-pc-usb) uses one separately enrolled candidate and one fresh attended grant.
 
 The [thirty-minute installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#thirty-minute-installed-service-and-battery-observation-on-pc-usb) uses one separately enrolled successor with its own finite attended grant.
+
+The [one-hour installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-hour-installed-service-and-battery-observation-on-pc-usb) requires its own exact candidate and finite attended grant.

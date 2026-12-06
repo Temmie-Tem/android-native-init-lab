@@ -1,0 +1,11 @@
+--- a/m4_window_controller.h
++++ b/m4_window_controller.h
+@@ -97,7 +97,7 @@
+ 	struct file *claim;
+ 	u8 *page;
+ 	u64 stamp, now;
+-	const u64 seal_deadline = (m4_phase == M4_READBACK ? 2005ULL : 555ULL) * NSEC_PER_SEC;
++	const u64 seal_deadline = (m4_phase == M4_READBACK ? 3805ULL : 555ULL) * NSEC_PER_SEC;
+ 	int rc;
+ 
+ 	if (m4_sealed || (m4_phase == M4_FIRST && !m4_requested))
