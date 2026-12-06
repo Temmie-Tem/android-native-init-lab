@@ -77,6 +77,22 @@ def terminal(adapter,request,*,recovered):
                 native_admitted=False,replay_authorized=False)
     if profile.m4_image(request.get('N', {})):
         result['service_file_state'] = 'UNVERIFIED'
+        from s22plus_mainline_m4_v1 import APT_STAGES, release, delivery
+        if release(request['N']) == APT_STAGES:
+            from mainline.s22plus_root_handoff_h0 import apt_stages
+            try:
+                observation = access.rederive(adapter, request)
+                result.update(status=observation['proof']['status'], observation=observation,
+                              verified_stages=observation['proof']['stages'])
+            except (ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
+                result['evidence_error'] = str(error)[:256]
+                try:
+                    _, value = delivery(adapter.root, APT_STAGES)
+                    result['verified_stages'] = apt_stages.observe(adapter, request, value,
+                        adapter.folder(profile.SELECTION), prefix=True)
+                except (ValueError, OSError, KeyError, TypeError, RawCaptureError):
+                    result['verified_stages'] = []
+            return link_fact(adapter,request,result)
         try:
             observation = access.rederive(adapter, request)
             from s22plus_mainline_m4_v1 import APT_RELEASES, COLD, LAN_RELEASES, release

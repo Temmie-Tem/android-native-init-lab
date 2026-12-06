@@ -119,7 +119,17 @@ APT_RAM = Release('s22plus-mainline-official-apt-ram-link-image-v1',
                   'S22PLUS_FYG8_OFFICIAL_APT_RAM_INTERPRETER',
                   'workspace/public/src/device-action/bindings/s22plus_mainline_apt_ram_link_v1_review.json',
                   APT.status)
-APT_RELEASES = (APT, APT_RAM)
+APT_STAGES = Release('s22plus-mainline-readonly-apt-stages-v1',
+                     'a5ac80733b11ec9baddea5ef2ea07eba5f98161028d3835fd6ab550715fefa03',
+                     '4cd289974f746f972ddb361b6c52c3e5f72f59b6437493ac0b599e7bebfc64a7',
+                     'workspace/private/outputs/s22plus-apt-stages-kstwfCz4/delivery.json',
+                     'workspace/private/outputs/s22plus-apt-stages-attended-h0-20261206-1',
+                     'eedfb2daf0fa870a5edfeb53f59ea9b9ddbf4cc8d21307b43bee20afe480be86', APT_RAM.owner,
+                     'S22PLUS_FYG8_READONLY_APT_STAGES',
+                     'workspace/public/src/device-action/bindings/s22plus_mainline_apt_stages_v1_review.json',
+                     'AUTHENTICATED_READONLY_APT_STAGES')
+APT_STAGE_SOURCE = BASE+'mainline/s22plus_root_handoff_h0/apt_stages.py'
+APT_RELEASES = (APT, APT_RAM, APT_STAGES)
 APT_SOURCES = tuple(BASE+'mainline/s22plus_root_handoff_h0/'+name+'.py' for name in
                     ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner'))
 LAN_RELEASES = (LOCAL, REPLY)
@@ -134,7 +144,8 @@ def release(image):
 
 APT_CLOCK_BOUNDS = (1795252544, 1796630983)
 
-APT_WINDOWS = {APT: APT_CLOCK_BOUNDS, APT_RAM: (1795252544, 1796659695)}
+APT_WINDOWS = {APT: APT_CLOCK_BOUNDS, APT_RAM: (1795252544, 1796659695),
+               APT_STAGES: (1795252544, 1796696514)}
 
 
 def check_apt_start_clock(now=None, *, version=APT):
@@ -232,6 +243,12 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    if version == APT_STAGES:
+        verify_predecessor(root, root/APT_RAM.owner, delivery(root, APT_RAM)[1]['predecessor'], APT_RAM)
+        prior = verify(closed['operation']).parent/'io-mainline-evidence'/'apt'
+        require(task['N'] == image_for(root, APT_RAM) and closed['scientific_status'] == 'NO_PROOF' and
+                {p.name for p in prior.iterdir()} == {'start.json','a-hello-received.json','a-hello-send-intent.json'},
+                'prior RAM APT owner did not close before write admission')
     if version == APT_RAM:
         original = pin(root/REPLY.owner/'task-1/closed.json')
         verify_predecessor(root, root/APT.owner, original, APT)
@@ -269,7 +286,10 @@ def observe(adapter, request, guard):
     intent = publish(root/'m4-collection.json', dict(operation=operation, grant=request['grant'], task=request['task']))
     journal = Journal(adapter.directory/'journal')
     journal.append('m4-collection-intent', intent=intent)
-    if version in APT_RELEASES:
+    if version == APT_STAGES:
+        from mainline.s22plus_root_handoff_h0 import apt_stages
+        result = apt_stages.observe(adapter, request, value, root, guard)
+    elif version in APT_RELEASES:
         from mainline.s22plus_root_handoff_h0 import apt_release_owner
         result = apt_release_owner.collect(adapter, request, value, root, guard)
     elif version in LAN_RELEASES:
@@ -293,7 +313,10 @@ def rederive(adapter, request):
     _, value = delivery(adapter.root, version)
     try:
         binding = owner_binding(request, value)
-        if version in APT_RELEASES:
+        if version == APT_STAGES:
+            from mainline.s22plus_root_handoff_h0 import apt_stages
+            proof = apt_stages.observe(adapter, request, value, root)
+        elif version in APT_RELEASES:
             from mainline.s22plus_root_handoff_h0 import apt_release_owner
             proof = apt_release_owner.rederive(adapter, request, value, root)
         elif version in LAN_RELEASES:
