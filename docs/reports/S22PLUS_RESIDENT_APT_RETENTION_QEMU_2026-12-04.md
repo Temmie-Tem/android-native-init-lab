@@ -455,3 +455,38 @@ The preceding physical thirty-minute trial supplied the service, storage, sensor
 An accelerated ARM64 model booted the installed services and completed 61 fresh HTTP and pinned SSH exchanges. Test-only clocks advanced both sides between observations. The VM run took 110.75 wall seconds including startup; it measures protocol behavior and leaves hour-long radio, thermal and charging behavior to the phone. Replaying the measurements with the host's elapsed time restored to actual wall time was rejected. The final slot, clean B release, zero storage writes, thermal stop, missing sensor, original-A reserve and DHCP duration boundary were checked. The packaged handset coordinator uses the actual boottime clock. [Physical baseline](#physical-thirty-minute-service-and-battery-trial-on-pc-usb) · [Accelerated model](../../workspace/private/outputs/s22plus-pc-hour-h0-20261207/board-vm-c08olb17/result.json) · [Lease boundaries](../../workspace/private/outputs/s22plus-pc-hour-h0-20261207/lease-checks.json)
 
 Use the same temperature criterion as the physical thirty-minute experiment. Find the earliest interval lasting at least ten minutes through the end with a maximum range of 0.5°C and an absolute difference of at most 0.2°C between the first and last three-sample means. Count charging, zero and discharging current across all 61 samples. The 0°C and 42°C stop thresholds remain in force.
+
+## Physical one-hour service and battery trial on PC USB
+
+The one-hour trial closed with NO_PROOF. On a single identified Debian boot, the first 24 probes (0 through 23 minutes) verified HTTP 200 and the expected 65-byte hash, pinned SSH host identity, UID and loginuid 1000, and fresh battery telemetry. These complete probes spanned 1380.004 host seconds and 1380.002 guest seconds. At 24 minutes a 25th authenticated service message and HTTP 200 with the expected bytes arrived. The host established the TCP connection for SSH and completed descriptor handoff. The SSH process produced no stdout or stderr in 12.082 seconds and the host timeout terminated it (rc -15). The preceding SSH captures took 219–239 ms. The last service message received no acknowledgment. The retained bytes leave the SSH substage and cause unresolved.
+
+Temperature rose from 31.0 to 34.0°C through minute 23. Net battery current was positive at 24 samples, zero at 0 and negative at 0 (+35.9 to +218.8 mA). The 60-minute stability criterion could not be evaluated. During the trial the operator observed a static boot screen. Panel state was not independently traced, and brightness, panel power and ambient temperature were unmeasured. The effect of the visible screen on the thermal trend remains unresolved. A matched panel-off run would distinguish that operating condition. [Observed temperature and current](../../workspace/private/outputs/s22plus-pc-hour-attended-h0-20261207-1/report/battery-trend.png)
+
+| Guest elapsed (s) | Battery (°C) | Cell (V) | Net battery current (mA) | Gauge SOC (%) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0 | 31.0 | 4.3394 | +160.2 | 100.0 |
+| 60.0 | 31.4 | 4.3378 | +182.8 | 100.0 |
+| 120.0 | 31.7 | 4.3377 | +154.7 | 100.0 |
+| 180.0 | 32.0 | 4.3378 | +218.8 | 100.0 |
+| 240.0 | 32.2 | 4.3377 | +200.8 | 100.0 |
+| 300.0 | 32.4 | 4.3384 | +129.7 | 100.0 |
+| 360.0 | 32.6 | 4.3384 | +119.5 | 100.0 |
+| 420.0 | 32.7 | 4.3384 | +155.5 | 100.0 |
+| 480.0 | 32.8 | 4.3383 | +134.4 | 100.0 |
+| 540.0 | 33.0 | 4.3394 | +71.1 | 100.0 |
+| 600.0 | 33.1 | 4.3380 | +58.6 | 100.0 |
+| 660.0 | 33.2 | 4.3398 | +78.9 | 100.0 |
+| 720.0 | 33.3 | 4.3384 | +109.4 | 100.0 |
+| 780.0 | 33.4 | 4.3373 | +76.6 | 100.0 |
+| 840.0 | 33.5 | 4.3388 | +121.9 | 100.0 |
+| 900.0 | 33.5 | 4.3388 | +119.5 | 100.0 |
+| 960.0 | 33.6 | 4.3381 | +121.9 | 100.0 |
+| 1020.0 | 33.7 | 4.3380 | +66.4 | 100.0 |
+| 1080.0 | 33.7 | 4.3388 | +35.9 | 100.0 |
+| 1140.0 | 33.8 | 4.3372 | +114.1 | 100.0 |
+| 1200.0 | 33.8 | 4.3388 | +93.8 | 100.0 |
+| 1260.0 | 33.9 | 4.3395 | +66.4 | 100.0 |
+| 1320.0 | 33.9 | 4.3384 | +76.6 | 100.0 |
+| 1380.0 | 34.0 | 4.3388 | +50.8 | 100.0 |
+
+B-only read-only admission was in force. The host received no signed clean release or final write counters and cannot report a measured zero-write result. The candidate and original Android BOOT transferred once each. Final health rederived from seven successful rooted Android checks. [Closed trial](../../workspace/private/outputs/s22plus-pc-hour-attended-h0-20261207-1/task-1/closed.json) · [Failed SSH capture](../../workspace/private/outputs/s22plus-pc-hour-attended-h0-20261207-1/task-1/operation-0001/io-mainline-evidence/local-service/first/sample-24/lan-ssh.capture.json)
