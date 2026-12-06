@@ -42,9 +42,9 @@ def admissible(msg,phase,identity,block,prior_m4,expected_tree,package):
         return min(clock+180000,495000)
     need(phase==b'B' and deb==package and tree==expected_tree and flags==15 and 60000<=clock<465000,'read-only package or time')
     return 0
-def released(msg,phase,identity,block,app_digest,tree,ready_ms,until_ms):
+def released(msg,phase,identity,block,app_digest,tree,ready_ms,until_ms,*,before_ms=550000):
     ph,stamp,id_,actual,post,digest,flags,writes,blocks=CLOSED.unpack(msg)
-    need((ph,id_,digest,flags)==(phase,identity,app_digest,63) and ready_ms<=stamp<550000 and post!=ALL_ZERO and actual!=ALL_ZERO,'bad clean release')
+    need((ph,id_,digest,flags)==(phase,identity,app_digest,63) and ready_ms<=stamp<before_ms and post!=ALL_ZERO and actual!=ALL_ZERO,'bad clean release')
     if phase==b'A':
         need(stamp<until_ms<=495000 and 0<writes<=16384 and writes<=blocks<=131072 and actual!=block,'write budget or wrong boundary')
     else:

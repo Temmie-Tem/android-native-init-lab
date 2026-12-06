@@ -102,15 +102,16 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
         row,raw,data=current('admit',wire.ADMIT)
         limit=wire.admissible(data,phase,fields['identity'],block,fields['m4_digest'],tree,fields['deb'])
         ready=wire.ADMISSION.unpack(data)[1]
+        if staged:require(ms<=ready,'admission predates prior guest stage')
         require(answer(pre+'admit',row,raw)==wire.PERMIT.pack(phase,limit),'write deadline or phase differs')
         if phase==b'A':
             check_budget(grant_end,'reboot',round(last*NS)+180*NS)
             if staged:
-                require(ms<=ready,'admission predates acquisition')
                 ready=progress('write-permit-accepted',10,ready,limit)
         else:
             row,raw,data=current('http',wire.HTTP);webms,observed,actual,uid,gid,ino=wire.WEB.unpack(data)
             require(ready<=webms<510000 and (observed,actual,uid,gid,ino)==(tree,app,33,33,plan['init_inode']),'HTTP runtime identity')
+            if staged:ready=webms
             require(read(out/'http-get-intent.json')==dict(boot=boot.hex(),lease=station,sha256=app.hex()),'HTTP intent differs')
             capture=read(out/'http-response.json')
             require(capture.get('complete') is True,'incomplete HTTP reply')
@@ -118,7 +119,7 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
             milestones.append('rebooted-service-http-verified')
             require(answer(pre+'http',row,raw)==b'S','HTTP confirmation')
         row,raw,data=current('release',wire.RELEASE)
-        block,tree=wire.released(data,phase,fields['identity'],block,app,tree,ready,limit)
+        block,tree=wire.released(data,phase,fields['identity'],block,app,tree,ready,limit,before_ms=540000 if staged else 550000)
         require(tree==after,'invalid released tree')
         milestones.append('installed-state-sealed' if phase==b'A' else 'read-only-service-released')
         require(answer(pre+'release',row,raw)==(b'N' if phase==b'A' else b'D'),'invalid release')

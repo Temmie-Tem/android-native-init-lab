@@ -51,7 +51,7 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
         limit=wire.admissible(body,phase,identity,post_block,m4_digest,post_tree,deb)
         ready_ms=wire.ADMISSION.unpack(body)[1]
         # This durable intent is the only permit; loss of the reply cannot reissue it.
-        if staged and phase==b'A':wire.need(ms<=ready_ms,'admission predates acquisition')
+        if staged:wire.need(ms<=ready_ms,'admission predates prior guest stage')
         if phase==b'A':can_reboot(180)
         send(prefix+'admit',raw,addr,wire.PERMIT.pack(phase,limit),(lambda:can_reboot(180)) if phase==b'A' else None)
         if staged and phase==b'A':
@@ -60,12 +60,13 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
             raw,addr,body=current('http',wire.HTTP)
             ms,tree,actual,uid,gid,ino=wire.WEB.unpack(body)
             wire.need(ready_ms<=ms<510000 and tree==post_tree and actual==app and uid==gid==33 and ino==plan['init_inode'],'application identity')
+            if staged:ready_ms=ms
             record('http-get-intent',dict(boot=boot.hex(),lease=station,sha256=app.hex()))
             response=get_once(plan,station,expected,min(boottime_end,time.clock_gettime(time.CLOCK_BOOTTIME)+12),guard,lambda v:record('http-response',v))
             http=verify_response(response,expected)
             send(prefix+'http',raw,addr,b'S')
         raw,addr,body=current('release',wire.RELEASE)
-        block,tree=wire.released(body,phase,identity,post_block,app,post_tree,ready_ms,limit)
+        block,tree=wire.released(body,phase,identity,post_block,app,post_tree,ready_ms,limit,before_ms=540000 if staged else 550000)
         if phase==b'A':
             wire.need(tree==target_tree,'installed tree differs from approved package delta')
             can_reboot(0);post_block,post_tree=block,tree
