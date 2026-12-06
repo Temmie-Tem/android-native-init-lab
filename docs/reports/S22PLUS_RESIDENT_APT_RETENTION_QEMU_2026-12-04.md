@@ -364,3 +364,16 @@ SSH completed at grant +105.19 s and +193.61 s. After the first clean release th
 The first endurance model kept the previously verified Debian disk read-only and both installed services running on the same ARM64 boot. At guest time offsets 0, 60, 120 and 180 seconds, the client opened fresh HTTP and pinned SSH connections. All four HTTP responses returned status 200 and the original 65-byte file. Each SSH response matched the same boot ID, content, UID and kernel login UID 1000. The guest uptime reports spanned 180.000 s; first to last client SSH completion spanned 179.885 s. The service stopped and sealed its disk with zero write commands and blocks. The client selected the model's final return path. The four observations establish sampled availability on a virtual LAN. Wireless reassociation, input power, battery trend and physical temperature remain unmeasured in this model. [Four raw observation pairs and timing](../../workspace/private/outputs/s22plus-service-power-h0-6ggC63/service-qualified.json)
 
 For a handset pilot use the selected operating supply and a demonstrated USB Download path. Keep the initial three-minute service window within the existing recovery timing; the new service samples and power observations still need an enrolled candidate and a fresh attended approval. [Battery observation preflight](S22PLUS_M3_SHORT_BASELINE_H0_2026-12-04.md#battery-observation-preflight-for-the-installed-service-december-6)
+
+## Physical three-minute service and battery trial on PC USB
+
+With the S22+ on the same PC USB port throughout, the LAN host received HTTP 200 and the expected 65-byte file and authenticated as the installed lab user with the pinned SSH host key at all four checks. The first and last checks spanned 181.979 seconds on the host and 182.000 seconds on the guest, all on one boot. Service availability between probes and steady-state temperature beyond this interval remain unmeasured.
+
+| Guest elapsed (s) | Battery (°C) | Cell (V) | Net battery current (mA) | Gauge SOC (%) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 26.9 | 4.3370 | +371.9 | 100 |
+| 60 | 27.5 | 4.3377 | +362.5 | 100 |
+| 120 | 27.9 | 4.3377 | +365.6 | 100 |
+| 182 | 28.3 | 4.3380 | +322.7 | 100 |
+
+All four instantaneous readings showed net current into the battery. Reported SOC stayed at its 100% cap. USB input power was unmeasured. The signed release recorded zero UFS write requests and blocks. One candidate transfer and one original Android BOOT return completed, followed by all seven rooted Android health checks. [Closed trial](../../workspace/private/outputs/s22plus-pc-power-attended-h0-20261206-1/task-1/closed.json) · [Service and battery samples](../../workspace/private/outputs/s22plus-pc-power-attended-h0-20261206-1/task-1/operation-0001/io-mainline-evidence/m4-result.json)
