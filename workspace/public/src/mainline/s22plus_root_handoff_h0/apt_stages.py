@@ -64,7 +64,8 @@ def exchange(out, plan, key, task, fields, bounds, start, *, transport=None, gua
             magic, verb, who_boot, nonce, who_task, size = wire.HEADER.unpack_from(packet)
             stage, ms, challenge = BODY.unpack(packet[wire.HEADER.size:-32])
             require((magic, verb, who_boot, who_task, size) == (wire.REQ, 5, boot, task, BODY.size) and
-                    peer[0] == address and stage == ordinal and guest_ms <= ms < 540000 and challenge == token,
+                    peer[0] == address and stage == ordinal and guest_ms <= ms < 555000 and
+                    (ordinal == 1 or ms >= 60000) and challenge == token,
                     'wrong stage, boot, task, lease, time or JOIN challenge')
             guest_ms = ms
             payload = bytes([ordinal])
