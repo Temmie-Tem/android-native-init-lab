@@ -1,5 +1,5 @@
 """Installed APT observation on the exact operator LAN and the original attended grant."""
-import hashlib,ipaddress,json,socket,time
+import hashlib,ipaddress,json,socket,struct,time
 from pathlib import Path
 from s22plus_native_records_v3 import clock,host_boot,publish,read,pin,verify,require
 from s22plus_native_session_v3 import Step
@@ -37,7 +37,7 @@ def artifacts(value):
     return (peer,dict(identity=bytes.fromhex(value['media']['identity']),m4_digest=bytes.fromhex(value['m4_digest']),
                 initial=bytes.fromhex(value['media']['initial']),initial_tree=apt_tree.tree_hash(base),deb=bytes.fromhex(value['package_sha256'])),
             lambda body:apt_tree.post_tree(base,rules,body,config))
-def collect(adapter,request,value,folder,guard):
+def collect(adapter,request,value,folder,guard,*,staged=False):
     grant,bound=binding(adapter,request,value)
     plan=dict(value['lan_plan'],init_inode=value['init_inode']);key,fields,post=artifacts(value)
     out=folder/'apt';out.mkdir(mode=0o700)
@@ -52,11 +52,12 @@ def collect(adapter,request,value,folder,guard):
     with checked_socket(plan) as sock:
         result=term.transact(sock,out,plan,key,bytes.fromhex(request['task']['sha256']),**fields,
             guard=live,boottime_end=bound['end_ns']/NS,can_reboot=reserve,record=lambda name,v:publish(out/(name+'.json'),v),
-            expected_after=post)
-    require(result==rederive(adapter,request,value,folder),'live and retained APT evidence differ')
+            expected_after=post, staged=staged)
+    require(result==rederive(adapter,request,value,folder,staged=staged),'live and retained APT evidence differ')
     return result
 
-def verify_recorded(out,plan,key,task,fields,post,start,grant_end):
+def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None):
+    if milestones is None:milestones=[]
     seen=set();last=start['started_ns']/NS
     ip=ipaddress.IPv4Interface(plan['host'])
     block=fields['initial'];tree=fields['initial_tree'];token=None;boot_a=None;http=None
@@ -88,11 +89,25 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end):
             record,packet,live,payload=read_request(pre+name,verb)
             require(live==boot and record['source']==station,'wrong boot or station')
             return record,packet,payload
+        def progress(name,ordinal,earliest,before):
+            row,raw,data=current(name,wire.PROGRESS)
+            stamp=wire.install_progress(data,ordinal,token,earliest,before)
+            milestones.append(name)
+            require(answer(pre+name,row,raw)==bytes([ordinal]),'wrong stage acknowledgement')
+            return stamp
+        if staged and phase==b'A':
+            from .apt_stages import STAGES
+            for ordinal,name in enumerate(STAGES[:9],1):
+                ms=progress(name,ordinal,ms,555000)
         row,raw,data=current('admit',wire.ADMIT)
         limit=wire.admissible(data,phase,fields['identity'],block,fields['m4_digest'],tree,fields['deb'])
         ready=wire.ADMISSION.unpack(data)[1]
         require(answer(pre+'admit',row,raw)==wire.PERMIT.pack(phase,limit),'write deadline or phase differs')
-        if phase==b'A':check_budget(grant_end,'reboot',round(last*NS)+180*NS)
+        if phase==b'A':
+            check_budget(grant_end,'reboot',round(last*NS)+180*NS)
+            if staged:
+                require(ms<=ready,'admission predates acquisition')
+                ready=progress('write-permit-accepted',10,ready,limit)
         else:
             row,raw,data=current('http',wire.HTTP);webms,observed,actual,uid,gid,ino=wire.WEB.unpack(data)
             require(ready<=webms<510000 and (observed,actual,uid,gid,ino)==(tree,app,33,33,plan['init_inode']),'HTTP runtime identity')
@@ -100,14 +115,25 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end):
             capture=read(out/'http-response.json')
             require(capture.get('complete') is True,'incomplete HTTP reply')
             http=verify_response(bytes.fromhex(capture['raw']),body)
+            milestones.append('rebooted-service-http-verified')
             require(answer(pre+'http',row,raw)==b'S','HTTP confirmation')
         row,raw,data=current('release',wire.RELEASE)
         block,tree=wire.released(data,phase,fields['identity'],block,app,tree,ready,limit)
-        require(tree==after and answer(pre+'release',row,raw)==(b'N' if phase==b'A' else b'D'),'invalid release')
+        require(tree==after,'invalid released tree')
+        milestones.append('installed-state-sealed' if phase==b'A' else 'read-only-service-released')
+        require(answer(pre+'release',row,raw)==(b'N' if phase==b'A' else b'D'),'invalid release')
         if phase==b'A':check_budget(grant_end,'reboot',round(last*NS))
     return dict(status='AUTHENTICATED_REBOOTED_INSTALLED_APT_HTTP',http=http,write_boot=boot_a.hex(),read_boot=boot.hex(),post_tree=tree.hex(),post_block=block.hex())
-def rederive(adapter,request,value,folder):
+def rederive(adapter,request,value,folder,*,staged=False,prefix=False):
     grant,bound=binding(adapter,request,value);out=folder/'apt';start=read(out/'start.json')
     require(start==dict(bound,started_ns=start['started_ns']) and bound['from_ns']<=start['started_ns']<bound['end_ns'],'foreign APT observation')
     key,fields,post=artifacts(value)
-    return verify_recorded(out,dict(value['lan_plan'],init_inode=value['init_inode']),key,bytes.fromhex(request['task']['sha256']),fields,post,start,grant['deadline_ns'])
+    args=(out,dict(value['lan_plan'],init_inode=value['init_inode']),key,bytes.fromhex(request['task']['sha256']),fields,post,start,grant['deadline_ns'])
+    if prefix:
+        milestones=[]
+        try:
+            verify_recorded(*args,staged=True,milestones=milestones)
+        except (ValueError,OSError,KeyError,TypeError,struct.error):
+            pass
+        return milestones
+    return verify_recorded(*args,staged=staged)

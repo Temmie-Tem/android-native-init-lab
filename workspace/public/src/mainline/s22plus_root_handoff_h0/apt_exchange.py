@@ -2,7 +2,7 @@
 import hashlib,hmac,ipaddress,os,socket,time
 from . import apt_wire as wire
 from .apt_http import get_once,verify_response
-def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,deb,guard,boottime_end,can_reboot,record,expected_after):
+def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,deb,guard,boottime_end,can_reboot,record,expected_after,*,staged=False):
     # record(name, value) is an exclusive durable publish; no prior state is reset here.
     token=os.urandom(32);expected=wire.content(token);app=hashlib.sha256(expected).digest()
     target_tree=expected_after(expected)
@@ -38,12 +38,24 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
         def current(stage,verb):
             raw,addr,who,payload=get(prefix+stage,verb)
             wire.need(who==boot and addr[0]==station,'foreign boot or lease');return raw,addr,payload
+        def progress(name,ordinal,earliest,before):
+            pkt,addr,body=current(name,wire.PROGRESS)
+            stamp=wire.install_progress(body,ordinal,token,earliest,before)
+            send(prefix+name,pkt,addr,bytes([ordinal]))
+            return stamp
+        if staged and phase==b'A':
+            from .apt_stages import STAGES
+            for ordinal,name in enumerate(STAGES[:9],1):
+                ms=progress(name,ordinal,ms,555000)
         raw,addr,body=current('admit',wire.ADMIT)
         limit=wire.admissible(body,phase,identity,post_block,m4_digest,post_tree,deb)
         ready_ms=wire.ADMISSION.unpack(body)[1]
         # This durable intent is the only permit; loss of the reply cannot reissue it.
+        if staged and phase==b'A':wire.need(ms<=ready_ms,'admission predates acquisition')
         if phase==b'A':can_reboot(180)
         send(prefix+'admit',raw,addr,wire.PERMIT.pack(phase,limit),(lambda:can_reboot(180)) if phase==b'A' else None)
+        if staged and phase==b'A':
+            ready_ms=progress('write-permit-accepted',10,ready_ms,limit)
         if phase==b'B':
             raw,addr,body=current('http',wire.HTTP)
             ms,tree,actual,uid,gid,ino=wire.WEB.unpack(body)

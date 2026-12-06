@@ -338,8 +338,8 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import APT_RELEASES, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGES, SOURCES, release
-        if release(image) == APT_STAGES:
+        from s22plus_mainline_m4_v1 import APT_RELEASES, APT_SOURCES, APT_STAGE_SOURCE, APT_INSTALL, APT_STAGES, SOURCES, release
+        if release(image) in (APT_STAGES, APT_INSTALL):
             paths.append(APT_STAGE_SOURCE)
         if release(image) in APT_RELEASES:
             paths.extend(APT_SOURCES)
@@ -611,11 +611,15 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import APT_RAM, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
+            from s22plus_mainline_m4_v1 import APT_RAM, APT_INSTALL, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
             if release(task['N']) in APT_RELEASES:
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
+            if release(task['N']) == APT_INSTALL:
+                require(b'### Staged official APT installation' in details and
+                        b'#staged-official-apt-installation' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'staged APT installation scope not adopted')
             if release(task['N']) == APT_STAGES:
                 require(b'### Read-only APT progress diagnosis' in details and
                         b'#read-only-apt-progress-diagnosis' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -819,9 +823,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import APT_STAGES, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import APT_INSTALL, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == APT_STAGES, 'earlier M4 owners are consumed')
+        require(version == APT_INSTALL, 'earlier M4 owners are consumed')
         from s22plus_mainline_m4_v1 import check_apt_start_clock
         check_apt_start_clock(version=release(task['N']))
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and

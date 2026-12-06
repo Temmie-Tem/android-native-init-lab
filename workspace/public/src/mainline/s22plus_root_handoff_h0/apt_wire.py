@@ -1,6 +1,7 @@
 """Closed APT trial message set. Integer times are guest BOOTTIME milliseconds."""
 import hashlib,hmac,struct,uuid
-HELLO,ADMIT,HTTP,RELEASE=1,2,3,4
+HELLO,ADMIT,HTTP,RELEASE,PROGRESS=1,2,3,4,5
+PROGRESS_BODY=struct.Struct('>BQ32s')
 REQ=b'S22APTQ1';RSP=b'S22APTP1'
 HEADER=struct.Struct('>8sB16s32s32sH') # verb, boot, client challenge, task, payload size
 HELLO_BODY=struct.Struct('>Q')
@@ -15,7 +16,7 @@ def need(ok,why):
     if not ok:raise ValueError(why)
 def packet(key,verb,boot,challenge,task,body):
     need(isinstance(key,bytes) and len(key)==32 and len(boot)==16 and boot!=bytes(16) and len(challenge)==len(task)==32 and challenge!=ALL_ZERO,'bad identity')
-    need(verb in (HELLO,ADMIT,HTTP,RELEASE) and len(body)=={HELLO:HELLO_BODY,ADMIT:ADMISSION,HTTP:WEB,RELEASE:CLOSED}[verb].size,'bad message length')
+    need(verb in (HELLO,ADMIT,HTTP,RELEASE,PROGRESS) and len(body)=={HELLO:HELLO_BODY,ADMIT:ADMISSION,HTTP:WEB,RELEASE:CLOSED,PROGRESS:PROGRESS_BODY}[verb].size,'bad message length')
     need((verb==HELLO)==(task==ALL_ZERO),'unexpected task')
     head=HEADER.pack(REQ,verb,boot,challenge,task,len(body))+body
     return head+hmac.digest(key,head,'sha256')
@@ -49,3 +50,9 @@ def released(msg,phase,identity,block,app_digest,tree,ready_ms,until_ms):
     else:
         need(phase==b'B' and until_ms==0 and writes==blocks==0 and actual==block and post==tree,'readback modified media')
     return actual,post
+
+def install_progress(body, ordinal, token, earliest, before):
+    reported, stamp, challenge = PROGRESS_BODY.unpack(body)
+    need(reported == ordinal and challenge == token and earliest <= stamp < before and
+         (ordinal == 1 or stamp >= 60000), 'invalid installation stage, challenge or time')
+    return stamp
