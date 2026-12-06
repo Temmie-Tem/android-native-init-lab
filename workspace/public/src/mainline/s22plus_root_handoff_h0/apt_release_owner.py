@@ -37,7 +37,18 @@ def artifacts(value):
     return (peer,dict(identity=bytes.fromhex(value['media']['identity']),m4_digest=bytes.fromhex(value['m4_digest']),
                 initial=bytes.fromhex(value['media']['initial']),initial_tree=apt_tree.tree_hash(base),deb=bytes.fromhex(value['package_sha256'])),
             lambda body:apt_tree.post_tree(base,rules,body,config))
-def collect(adapter,request,value,folder,guard,*,staged=False,stage8_terminal=False):
+def cold_binding(value):
+    ref=read(verify(value['cold_service_input']))
+    token=bytes.fromhex(ref['token'])
+    block=bytes.fromhex(ref['block'])
+    require(len(token)==len(block)==32 and block!=wire.ALL_ZERO and
+            hashlib.sha256(wire.content(token)).hexdigest()==ref['sha256'],'wrong installed file reference')
+    boot=bytes.fromhex(ref['previous_boot'])
+    require(len(boot)==16 and boot!=bytes(16) and
+            artifacts(value)[2](wire.content(token)).hex()==ref['tree'],'wrong prior boot or installed tree')
+    return token,block,boot
+
+def collect(adapter,request,value,folder,guard,*,staged=False,stage8_terminal=False,cold=None):
     grant,bound=binding(adapter,request,value)
     plan=dict(value['lan_plan'],init_inode=value['init_inode']);key,fields,post=artifacts(value)
     out=folder/'apt';out.mkdir(mode=0o700)
@@ -52,11 +63,11 @@ def collect(adapter,request,value,folder,guard,*,staged=False,stage8_terminal=Fa
     with checked_socket(plan) as sock:
         result=term.transact(sock,out,plan,key,bytes.fromhex(request['task']['sha256']),**fields,
             guard=live,boottime_end=bound['end_ns']/NS,can_reboot=reserve,record=lambda name,v:publish(out/(name+'.json'),v),
-            expected_after=post, staged=staged, stage8_terminal=stage8_terminal)
-    require(result==rederive(adapter,request,value,folder,staged=staged,stage8_terminal=stage8_terminal),'live and retained APT evidence differ')
+            expected_after=post, staged=staged, stage8_terminal=stage8_terminal,cold=cold)
+    require(result==rederive(adapter,request,value,folder,staged=staged,stage8_terminal=stage8_terminal,cold=cold),'live and retained APT evidence differ')
     return result
 
-def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None,stage8_terminal=False):
+def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False,milestones=None,stage8_terminal=False,cold=None):
     if milestones is None:milestones=[]
     seen=set();last=start['started_ns']/NS
     ip=ipaddress.IPv4Interface(plan['host'])
@@ -77,7 +88,9 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
                 record['port']==request['port'] and last<=record['at']<start['end_ns']/NS and len(answer)>=72 and
                 wire.reply(key,raw,answer[40:-32])==answer,'invalid APT reply intent')
         last=record['at'];return answer[40:-32]
-    for phase in (b'A',b'B'):
+    if cold is not None:
+        token,block,boot_a=cold;body=wire.content(token);app=hashlib.sha256(body).digest();tree=after=post(body)
+    for phase in ((b'A',b'B') if cold is None else (b'B',)):
         pre=phase.decode().lower()+'-';row,raw,boot,hello=read_request(pre+'hello',wire.HELLO)
         ms,=wire.HELLO_BODY.unpack(hello);require(0<ms<420000,'late APT boot')
         ph,epoch,bound_task,new_token,join_block,join_tree=wire.JOIN.unpack(answer(pre+'hello',row,raw))
@@ -124,8 +137,8 @@ def verify_recorded(out,plan,key,task,fields,post,start,grant_end,*,staged=False
         milestones.append('installed-state-sealed' if phase==b'A' else 'read-only-service-released')
         require(answer(pre+'release',row,raw)==(b'N' if phase==b'A' else b'D'),'invalid release')
         if phase==b'A':check_budget(grant_end,'reboot',round(last*NS))
-    return dict(status='AUTHENTICATED_REBOOTED_INSTALLED_APT_HTTP',http=http,write_boot=boot_a.hex(),read_boot=boot.hex(),post_tree=tree.hex(),post_block=block.hex())
-def rederive(adapter,request,value,folder,*,staged=False,prefix=False,stage8_terminal=False,failure=None):
+    return wire.service_result(http,boot_a,boot,tree,block,cold)
+def rederive(adapter,request,value,folder,*,staged=False,prefix=False,stage8_terminal=False,failure=None,cold=None):
     grant,bound=binding(adapter,request,value);out=folder/'apt';start=read(out/'start.json')
     require(start==dict(bound,started_ns=start['started_ns']) and bound['from_ns']<=start['started_ns']<bound['end_ns'],'foreign APT observation')
     key,fields,post=artifacts(value)
@@ -133,11 +146,11 @@ def rederive(adapter,request,value,folder,*,staged=False,prefix=False,stage8_ter
     if prefix:
         milestones=[]
         try:
-            verify_recorded(*args,staged=True,milestones=milestones,stage8_terminal=stage8_terminal)
+            verify_recorded(*args,staged=True,milestones=milestones,stage8_terminal=stage8_terminal,cold=cold)
         except wire.Stage8Failure as stopped:
             if failure is not None:
                 failure.update(stopped.report)
         except (ValueError,OSError,KeyError,TypeError,struct.error):
             pass
         return milestones
-    return verify_recorded(*args,staged=staged,stage8_terminal=stage8_terminal)
+    return verify_recorded(*args,staged=staged,stage8_terminal=stage8_terminal,cold=cold)

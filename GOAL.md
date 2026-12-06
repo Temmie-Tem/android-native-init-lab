@@ -36,7 +36,7 @@ The read-only diagnostic completed all ten authenticated stages on the physical 
 
 **Current handset result.** Direct official Debian HTTPS acquisition and write-permit acceptance passed on the installation boot. Its signed release and second-boot HTTP proof remained missing. A separately attended, mountless Android inspection then found a clean native_data with lighttpd 1.4.79-2 arm64 installed, zero pending dpkg updates, the exact SysV startup link, matching configuration and matching transaction-specific 65-byte file. Both Android health brackets passed. [Physical cold readback](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#physical-cold-readback-of-the-installed-service) · [Result](workspace/private/outputs/s22plus-apt-cold-inspection-attended-20261206-1/run/result.json)
 
-**Next experiment.** Qualify a read-only service boot from this observed installed state. Confirm that installed SysVinit starts the registered lighttpd and that a LAN client receives HTTP 200 with the exact saved 65 bytes. Reuse the prior transaction reference and the verified data copy. The inspection approval is consumed.
+**Next experiment.** Boot the installed Debian read-only once and measure automatic SysV lighttpd startup and one LAN HTTP GET. ARM64 QEMU reused the installed filesystem and confirmed HTTP 200, 65 bytes matching the physical file, and zero storage writes. Wrong-content and wrong-first-block cases stopped before HTTP. The physical service boot requires its own attended grant. [Cold service qualification](workspace/private/outputs/s22plus-cold-service-7jcVseYz/qualified-delivery.json)
 
 | Priority | Work and reason |
 | --- | --- |

@@ -338,12 +338,14 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import APT_RELEASES, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
+        from s22plus_mainline_m4_v1 import HTTP_RELEASES, SERVICE_BOOT, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
+        if release(image) == SERVICE_BOOT:
+            paths.append('workspace/public/src/scripts/revalidation/s22plus_apt_cold_inspection_v1.py')
         if release(image) == APT_STAGE8:
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/apt_stage8_guest.patch')
         if release(image) in (APT_STAGES, *STAGED_INSTALLS):
             paths.append(APT_STAGE_SOURCE)
-        if release(image) in APT_RELEASES:
+        if release(image) in HTTP_RELEASES:
             paths.extend(APT_SOURCES)
         require(selected is profile and not ordinary_cue, 'M4 requires its exact no-cue profile')
         paths = [p for p in paths if p not in V2_RETIRED]
@@ -613,11 +615,15 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
+            from s22plus_mainline_m4_v1 import SERVICE_BOOT, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
             if release(task['N']) in APT_RELEASES:
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
+            if release(task['N']) == SERVICE_BOOT:
+                require(b'### Read-only installed lighttpd service boot' in details and
+                        b'#read-only-installed-lighttpd-service-boot' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'cold installed lighttpd scope not adopted')
             if release(task['N']) == APT_STAGE8:
                 require(b'### Terminal failure in the eighth APT stage' in details and
                         b'#terminal-failure-in-the-eighth-apt-stage' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -726,11 +732,12 @@ def host_ready(task,folder):
         ips = [str(ipaddress.IPv4Interface(f"{a['local']}/{a['prefixlen']}")) for row in rows
                if row['ifindex'] == lan['ifindex'] for a in row['addr_info'] if a['family'] == 'inet']
         require(ips.count(lan['host']) == 1,'reviewed host LAN address missing or ambiguous')
-        from s22plus_mainline_m4_v1 import APT_RELEASES, release
-        if release(task['N']) in APT_RELEASES:
+        from s22plus_mainline_m4_v1 import APT_RELEASES, HTTP_RELEASES, release
+        if release(task['N']) in HTTP_RELEASES:
             from mainline.s22plus_root_handoff_h0.apt_release_owner import checked_socket
             from s22plus_mainline_m4_v1 import check_apt_start_clock
-            check_apt_start_clock(version=release(task['N']))
+            if release(task['N']) in APT_RELEASES:
+                check_apt_start_clock(version=release(task['N']))
             with checked_socket(lan):
                 pass
         else:
@@ -829,11 +836,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import APT_STAGE8, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import SERVICE_BOOT, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == APT_STAGE8, 'earlier M4 owners are consumed')
-        from s22plus_mainline_m4_v1 import check_apt_start_clock
-        check_apt_start_clock(version=release(task['N']))
+        require(version == SERVICE_BOOT, 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)

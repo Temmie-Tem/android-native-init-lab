@@ -2,9 +2,9 @@
 import hashlib,hmac,ipaddress,os,socket,time
 from . import apt_wire as wire
 from .apt_http import get_once,verify_response
-def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,deb,guard,boottime_end,can_reboot,record,expected_after,*,staged=False,stage8_terminal=False):
+def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,deb,guard,boottime_end,can_reboot,record,expected_after,*,staged=False,stage8_terminal=False,cold=None):
     # record(name, value) is an exclusive durable publish; no prior state is reset here.
-    token=os.urandom(32);expected=wire.content(token);app=hashlib.sha256(expected).digest()
+    token=os.urandom(32) if cold is None else cold[0];expected=wire.content(token);app=hashlib.sha256(expected).digest()
     target_tree=expected_after(expected)
     seen_challenges=set();boot_a=b'';post_block=initial;post_tree=initial_tree
     def get(stage,verb):
@@ -27,7 +27,9 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
         if check_at_send is not None:check_at_send()
         wire.need(time.clock_gettime(time.CLOCK_BOOTTIME)<boottime_end,'expired send')
         wire.need(sock.sendto(answer,sender)==len(answer),'short datagram')
-    for phase in [b'A',b'B']:
+    if cold is not None:
+        post_block,post_tree,boot_a=cold[1],target_tree,cold[2]
+    for phase in ((b'A',b'B') if cold is None else (b'B',)):
         prefix=phase.decode().lower()+'-'
         raw,sender,boot,body=get(prefix+'hello',wire.HELLO)
         ms,=wire.HELLO_BODY.unpack(body);wire.need(0<ms<420000,'late arrival')
@@ -71,4 +73,4 @@ def transact(sock,folder,plan,key,task,identity,m4_digest,initial,initial_tree,d
             wire.need(tree==target_tree,'installed tree differs from approved package delta')
             can_reboot(0);post_block,post_tree=block,tree
         send(prefix+'release',raw,addr,b'N' if phase==b'A' else b'D',(lambda:can_reboot(0)) if phase==b'A' else None)
-    return dict(status='AUTHENTICATED_REBOOTED_INSTALLED_APT_HTTP',http=http,write_boot=boot_a.hex(),read_boot=boot.hex(),post_tree=post_tree.hex(),post_block=post_block.hex())
+    return wire.service_result(http,boot_a,boot,post_tree,post_block,cold)

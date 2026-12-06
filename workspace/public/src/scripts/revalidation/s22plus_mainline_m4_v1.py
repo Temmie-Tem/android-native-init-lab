@@ -148,13 +148,22 @@ APT_STAGE8 = Release('s22plus-mainline-apt-stage8-result-v1',
                      APT.status)
 STAGED_INSTALLS = (APT_INSTALL, APT_STAGE8)
 APT_RELEASES = (APT, APT_RAM, APT_STAGES, *STAGED_INSTALLS)
+SERVICE_BOOT = Release('s22plus-mainline-cold-lighttpd-v1',
+                       '5e673941c50e2faae2c1bc628e82dfc14da7e9fe78d8618504288f0b575641e4', '638b3f25b1339492825799809d4cdd38bc1ab71bd4380c3df577c50d4124666d',
+                       'workspace/private/outputs/s22plus-cold-service-7jcVseYz/qualified-delivery.json',
+                       'workspace/private/outputs/s22plus-cold-service-attended-h0-20261206-1',
+                       'ae6db41f32f29689ce8be6d76774e29fe29406558df772d6e3334fb6ec47dc74', APT_STAGE8.owner,
+                       'S22PLUS_FYG8_COLD_LIGHTTPD_HTTP',
+                       'workspace/public/src/device-action/bindings/s22plus_mainline_cold_lighttpd_v1_review.json',
+                       'AUTHENTICATED_COLD_READONLY_SYSV_HTTP')
+HTTP_RELEASES = (*APT_RELEASES, SERVICE_BOOT)
 APT_SOURCES = tuple(BASE+'mainline/s22plus_root_handoff_h0/'+name+'.py' for name in
                     ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner'))
 LAN_RELEASES = (LOCAL, REPLY)
 
 
 def release(image):
-    for version in (WARM, COLD, *LAN_RELEASES, *APT_RELEASES):
+    for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES):
         if image.get('schema') == version.schema:
             return version
     raise ValueError('unknown M4 image schema')
@@ -224,9 +233,13 @@ def binding(root, image, *, artifact_bytes=False):
             verify(receipt, maximum=128 << 20)
         require(member_receipt(value['ap']) == value['member'], 'M4 BOOT member changed')
         verify_evidence(root, value['ap'], read(verify(value['odin'])))
-        if version in APT_RELEASES:
+        if version in HTTP_RELEASES:
             from mainline.s22plus_root_handoff_h0.apt_release_owner import artifacts
-            require(tuple(value['clock_bounds']) == APT_WINDOWS[version], 'APT image clock bounds differ')
+            if version == SERVICE_BOOT:
+                from mainline.s22plus_root_handoff_h0.apt_release_owner import cold_binding
+                cold_binding(value)
+            else:
+                require(tuple(value['clock_bounds']) == APT_WINDOWS[version], 'APT image clock bounds differ')
             artifacts(value)
             for item in value['handset_sources']:
                 verify(item, maximum=128 << 20)
@@ -240,12 +253,12 @@ def binding(root, image, *, artifact_bytes=False):
         for result in value['qemu']:
             verify(result)
         backup_ready(value)
-        if version in (COLD, *LAN_RELEASES, *APT_RELEASES):
+        if version in (COLD, *LAN_RELEASES, *HTTP_RELEASES):
             from mainline.s22plus_root_handoff_h0 import m4_readback
             expected = m4_readback.predecessor(root)
             require(value['media'] == dict(fs_uuid=expected.fs_uuid.hex(), initial=expected.block.hex(),
                                            identity=expected.identity.hex()), 'M4 cold media differs')
-    if version in (*LAN_RELEASES, *APT_RELEASES):
+    if version in (*LAN_RELEASES, *HTTP_RELEASES):
         return dict(candidate_id=version.ap, lan_plan=value['lan_plan'])
     return dict(candidate_id=version.ap, network=value['network'], port=value['port'])
 
@@ -262,6 +275,45 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    if version == SERVICE_BOOT:
+        from mainline.s22plus_root_handoff_h0 import apt_release_owner, apt_wire, apt_stages
+        from s22plus_native_adapter_v3 import Adapter
+        from s22plus_apt_cold_inspection_v1 import decode
+        import device_action_raw_capture_v1 as raw
+        _, value = delivery(root, version)
+        inspection = read(verify(value['inspection']))
+        check = read(verify(inspection['task']))
+        require(value['inspection']['sha256']=='29a53b2e04dcd08caf1d22ff1917b6e94b59ee482ace061879b7e98376d97783' and
+                check['previous_task']==closed['task'] and check['preceding_closed']==previous and
+                task['N']==image_for(root,APT_STAGE8) and not inspection['error'] and
+                inspection['boot_transfers']==inspection['native_data_write_operations']==0, 'wrong installed-state inspection')
+        ref = read(verify(check['reference']))
+        handle = raw.load_handle(verify(inspection['raw']))
+        facts = decode(raw.decode_success_stdout(handle,maximum=4096),ref['expected_handset'])
+        require(facts==inspection['inspection'] and facts['classification']=='matches-installed-reference' and
+                ref['target_task']==closed['task'], 'installed reference differs')
+        before,after = (read(verify(inspection[name])) for name in ('before','after'))
+        for health in (before,after):
+            require(health==health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
+                    'inspection Android health differs')
+        require(before['boot_id_sha256']==after['boot_id_sha256'] and before['partition_sha256']==after['partition_sha256'],
+                'inspection changed original Android')
+        folder = verify(closed['operation']).parent/'io-mainline-evidence/apt'
+        original = delivery(root,APT_STAGE8)[1]
+        op = verify(closed['operation']).parent
+        stages = apt_release_owner.rederive(Adapter(root,op),read(op/'operation.json'),original,folder.parent,
+                                            staged=True,prefix=True,stage8_terminal=True)
+        require(stages==[*apt_stages.STAGES[:9],'write-permit-accepted'], 'earlier installation receipts differ')
+        key,_,post = apt_release_owner.artifacts(original)
+        packet = bytes.fromhex(read(folder/'a-hello-received.json')['raw'])
+        reply = bytes.fromhex(read(folder/'a-hello-send-intent.json')['response'])
+        token,block,boot = apt_release_owner.cold_binding(value)
+        body = apt_wire.content(token)
+        import hashlib
+        require(apt_wire.request(key,packet)[1]==boot and apt_wire.reply(key,packet,reply[40:-32])==reply and
+                apt_wire.JOIN.unpack(reply[40:-32])[2:4]==(bytes.fromhex(closed['task']['sha256']),token) and
+                block.hex()==facts['superblock_sha256'] and hashlib.sha256(body).hexdigest()==facts['saved_file']['sha256'] and
+                post(body).hex()==ref['expected_handset']['permitted_post_tree_sha256'], 'physical installation binding differs')
     if version == APT_STAGE8:
         from mainline.s22plus_root_handoff_h0 import apt_release_owner, apt_stages
         from s22plus_native_adapter_v3 import Adapter
@@ -342,9 +394,10 @@ def observe(adapter, request, guard):
     if version == APT_STAGES:
         from mainline.s22plus_root_handoff_h0 import apt_stages
         result = apt_stages.observe(adapter, request, value, root, guard)
-    elif version in APT_RELEASES:
+    elif version in HTTP_RELEASES:
         from mainline.s22plus_root_handoff_h0 import apt_release_owner
-        result = apt_release_owner.collect(adapter, request, value, root, guard, staged=version in STAGED_INSTALLS,
+        result = apt_release_owner.collect(adapter, request, value, root, guard, staged=version in (*STAGED_INSTALLS, SERVICE_BOOT),
+                                          cold=apt_release_owner.cold_binding(value) if version==SERVICE_BOOT else None,
                                           stage8_terminal=version == APT_STAGE8)
     elif version in LAN_RELEASES:
         from mainline.s22plus_installed_network_h0 import local_readback_owner
@@ -370,9 +423,10 @@ def rederive(adapter, request):
         if version == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             proof = apt_stages.observe(adapter, request, value, root)
-        elif version in APT_RELEASES:
+        elif version in HTTP_RELEASES:
             from mainline.s22plus_root_handoff_h0 import apt_release_owner
-            proof = apt_release_owner.rederive(adapter, request, value, root, staged=version in STAGED_INSTALLS,
+            proof = apt_release_owner.rederive(adapter, request, value, root, staged=version in (*STAGED_INSTALLS, SERVICE_BOOT),
+                                          cold=apt_release_owner.cold_binding(value) if version==SERVICE_BOOT else None,
                                           stage8_terminal=version == APT_STAGE8)
         elif version in LAN_RELEASES:
             from mainline.s22plus_installed_network_h0 import local_readback_owner
