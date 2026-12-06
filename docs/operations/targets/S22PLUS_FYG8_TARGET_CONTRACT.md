@@ -3664,3 +3664,5 @@ original-owner return.
 The shared-supplicant LAN readback is consumed and closed healthy. One distinct lighttpd candidate may qualify under the [installed lighttpd scope](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-installed-lighttpd-from-official-debian-https). Activation requires its separately reviewed carrier and owner and fresh exact attended approval.
 
 The consumed first official HTTPS APT trial closed healthy before package write admission. One fresh BOOT with the early RAM interpreter link may qualify under the [RAM station interpreter successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#ram-station-interpreter-successor). Require its separately reviewed owner and fresh exact attended approval.
+
+The first RAM-interpreter APT successor closed healthy before write admission. One separately reviewed [read-only APT progress diagnosis](../DEVICE_ACTION_CONTRACT_DETAILS.md#read-only-apt-progress-diagnosis) may qualify with its own exact candidate, original recovery owner and fresh attended grant.
