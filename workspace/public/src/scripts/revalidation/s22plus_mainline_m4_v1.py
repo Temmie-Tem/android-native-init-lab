@@ -188,9 +188,17 @@ PAIR_SERVICE = Release('s22plus-mainline-pair-service-v1',
                        'S22PLUS_FYG8_OBSERVED_PAIR_SERVICE',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_pair_service_v1_review.json',
                        DEPEND_SERVICE.status)
+LOCAL_REBOOT = Release('s22plus-mainline-local-reboot-v1',
+                       'afcd1fc8a3e437dc37d7aeb96953e7ac7def5e4a72f481d9b1da677eb18ee9a8', '25de5dcfd1cfe0fc078cc62ad3001bae8294621dd38f5f4b6e3c8b31b6e51b1c',
+                       'workspace/private/outputs/s22plus-local-reboot-h0-20261206/qualified-delivery.json',
+                       'workspace/private/outputs/s22plus-local-reboot-attended-h0-20261206-1',
+                       '9ecf0c9dde946a4d575538c98c481f9a756a98e7501e1f16ec5a582d9ca830d9', PAIR_SERVICE.owner,
+                       'S22PLUS_FYG8_LOCAL_REBOOT_HTTP_SSH',
+                       'workspace/public/src/device-action/bindings/s22plus_mainline_local_reboot_v1_review.json',
+                       'AUTHENTICATED_LOCAL_REBOOT_SYSV_HTTP_SSH')
 VERDICT_SERVICES = (TREE_VERDICT, DEPEND_SERVICE, PAIR_SERVICE)
 STAGED_SERVICES = (SERVICE_STAGES, *VERDICT_SERVICES)
-COLD_SERVICES = (SERVICE_BOOT, *STAGED_SERVICES)
+COLD_SERVICES = (SERVICE_BOOT, *STAGED_SERVICES, LOCAL_REBOOT)
 HTTP_RELEASES = (*APT_RELEASES, *COLD_SERVICES)
 APT_SOURCES = tuple(BASE+'mainline/s22plus_root_handoff_h0/'+name+'.py' for name in
                     ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner'))
@@ -263,6 +271,12 @@ def binding(root, image, *, artifact_bytes=False):
     version = release(image)
     _, value = delivery(root, version)
     require(image == image_for(root, version), 'unqualified M4 image')
+    if version == LOCAL_REBOOT:
+        keys = value['installed_ssh']
+        for key,path in [('ssh_tool','/usr/bin/ssh'),('python_tool','/usr/bin/python3')]:
+            require(verify(keys[key],maximum=32<<20)==Path(path).resolve(strict=True),'installed SSH observer tool changed')
+        verify(keys['client'])
+        verify(keys['known'])
     if artifact_bytes:
         for receipt in value['runtime_sources'].values():
             verify(receipt, maximum=128 << 20)
@@ -388,6 +402,23 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    if version == LOCAL_REBOOT:
+        from mainline.s22plus_root_handoff_h0 import apt_release_owner
+        from s22plus_native_adapter_v3 import Adapter
+        prior = delivery(root,PAIR_SERVICE)[1]
+        verify_predecessor(root,root/PAIR_SERVICE.owner,prior['predecessor'],PAIR_SERVICE)
+        op = verify(closed['operation']).parent
+        proof = apt_release_owner.rederive(Adapter(root,op),read(op/'operation.json'),prior,op/'io-mainline-evidence',
+                                           staged=True,cold=apt_release_owner.cold_binding(prior))
+        observed = read(verify(terminal['mainline']['observation']['receipt']))['proof']
+        value = delivery(root,version)[1]
+        require(task['N']==image_for(root,PAIR_SERVICE) and closed['scientific_status']==proof['status']==PAIR_SERVICE.status
+                and proof==observed and proof['write_blocks']==proof['write_commands']==0 and proof['http']['body_bytes']==65,
+                'wrong preceding physical service evidence')
+        require(all(prior[k]==value[k] for k in ('media','baseline','rules','cold_service_input','web_config','inspection',
+                    'init_inode','restore','archive')) and value['installed_ssh']['host_pub_sha256']==
+                read(verify(value['baseline'],maximum=8<<20))['etc/ssh/ssh_host_ed25519_key.pub']['Content'],
+                'local service storage or host identity differs')
     if version in (DEPEND_SERVICE,PAIR_SERVICE):
         verify_depend_predecessor(root,previous,closed,terminal,task,version)
     if version in (SERVICE_STAGES,TREE_VERDICT):
@@ -531,7 +562,10 @@ def observe(adapter, request, guard):
     intent = publish(root/'m4-collection.json', dict(operation=operation, grant=request['grant'], task=request['task']))
     journal = Journal(adapter.directory/'journal')
     journal.append('m4-collection-intent', intent=intent)
-    if version == APT_STAGES:
+    if version == LOCAL_REBOOT:
+        from mainline.s22plus_root_handoff_h0 import local_service_reboot
+        result = local_service_reboot.observe(adapter,request,value,root,guard)
+    elif version == APT_STAGES:
         from mainline.s22plus_root_handoff_h0 import apt_stages
         result = apt_stages.observe(adapter, request, value, root, guard)
     elif version in HTTP_RELEASES:
@@ -560,7 +594,10 @@ def rederive(adapter, request):
     _, value = delivery(adapter.root, version)
     try:
         binding = owner_binding(request, value)
-        if version == APT_STAGES:
+        if version == LOCAL_REBOOT:
+            from mainline.s22plus_root_handoff_h0 import local_service_reboot
+            proof = local_service_reboot.observe(adapter,request,value,root)
+        elif version == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             proof = apt_stages.observe(adapter, request, value, root)
         elif version in HTTP_RELEASES:

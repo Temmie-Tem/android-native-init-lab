@@ -77,7 +77,7 @@ def terminal(adapter,request,*,recovered):
                 native_admitted=False,replay_authorized=False)
     if profile.m4_image(request.get('N', {})):
         result['service_file_state'] = 'UNVERIFIED'
-        from s22plus_mainline_m4_v1 import VERDICT_SERVICES, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
+        from s22plus_mainline_m4_v1 import LOCAL_REBOOT, VERDICT_SERVICES, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
         if release(request['N']) == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             try:
@@ -102,6 +102,9 @@ def terminal(adapter,request,*,recovered):
                 result.update(status=proof['status'],service_file_state='VERIFIED_ON_COLD_SERVICE_BOOT',
                               mainline_pid1=True,installed_lan_http=True,http_status=proof['http']['http_status'],
                               write_commands=proof['write_commands'],write_blocks=proof['write_blocks'],observation=observation)
+                if version == LOCAL_REBOOT:
+                    result.update(service_file_state='VERIFIED_ON_BOTH_LOCAL_BOOTS',installed_ssh=True,
+                                  observed_service_boots=proof['boots'])
                 if version in STAGED_SERVICES:
                     result['verified_stages']=proof['verified_stages']
                 return link_fact(adapter,request,result)

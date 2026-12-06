@@ -338,8 +338,11 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
-        if release(image) in (DEPEND_SERVICE,PAIR_SERVICE):
+        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
+        if release(image) == LOCAL_REBOOT:
+            paths.extend([APT_STAGE_SOURCE,'workspace/public/src/mainline/s22plus_root_handoff_h0/local_service_reboot.py',
+                          'workspace/public/src/mainline/s22plus_root_handoff_h0/resident/ssh_session_audit.c'])
+        if release(image) in (DEPEND_SERVICE,PAIR_SERVICE,LOCAL_REBOOT):
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/apt_inspect/dependencies.py')
         if release(image) in VERDICT_SERVICES:
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/cold_tree_verdict.patch')
@@ -621,11 +624,15 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
+            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
             if release(task['N']) in APT_RELEASES:
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
+            if release(task['N']) == LOCAL_REBOOT:
+                require(b'### Local installed service startup across one ordinary reboot' in details and
+                        b'#local-installed-service-startup-across-one-ordinary-reboot' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'local two-boot scope not adopted')
             if release(task['N']) == PAIR_SERVICE:
                 require(b'### Cold service boot with the observed start and stop dependency files' in details and
                         b'#cold-service-boot-with-the-observed-start-and-stop-dependency-files' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -858,9 +865,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import PAIR_SERVICE, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import LOCAL_REBOOT, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == PAIR_SERVICE, 'earlier M4 owners are consumed')
+        require(version == LOCAL_REBOOT, 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)

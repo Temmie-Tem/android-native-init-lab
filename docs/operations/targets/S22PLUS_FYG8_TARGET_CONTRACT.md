@@ -3686,3 +3686,5 @@ The [cold service boot with the observed dependency file](../DEVICE_ACTION_CONTR
 The [mountless paired start and stop dependency readback](../DEVICE_ACTION_CONTRACT_DETAILS.md#mountless-paired-start-and-stop-dependency-readback) uses standalone owner `s22plus_depend_pair_inspection_v1.py` and its own exact one-operation attended approval.
 
 The [cold service boot with the observed start and stop dependency files](../DEVICE_ACTION_CONTRACT_DETAILS.md#cold-service-boot-with-the-observed-start-and-stop-dependency-files) applies only to the exact successor under its own attended grant.
+
+The [local installed service startup across one ordinary reboot](../DEVICE_ACTION_CONTRACT_DETAILS.md#local-installed-service-startup-across-one-ordinary-reboot) applies only to the exact read-only two-boot successor under separate attended approval.
