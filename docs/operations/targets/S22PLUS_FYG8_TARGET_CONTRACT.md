@@ -3666,3 +3666,5 @@ The shared-supplicant LAN readback is consumed and closed healthy. One distinct 
 The consumed first official HTTPS APT trial closed healthy before package write admission. One fresh BOOT with the early RAM interpreter link may qualify under the [RAM station interpreter successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#ram-station-interpreter-successor). Require its separately reviewed owner and fresh exact attended approval.
 
 The first RAM-interpreter APT successor closed healthy before write admission. One separately reviewed [read-only APT progress diagnosis](../DEVICE_ACTION_CONTRACT_DETAILS.md#read-only-apt-progress-diagnosis) may qualify with its own exact candidate, original recovery owner and fresh attended grant.
+
+The read-only APT stage diagnostic closed healthy after the zero-write release. One [staged official APT installation](../DEVICE_ACTION_CONTRACT_DETAILS.md#staged-official-apt-installation) may qualify with a separately reviewed BOOT, owner and fresh exact attended grant.
