@@ -3680,3 +3680,5 @@ The [four read-only progress reports on the installed service boot](../DEVICE_AC
 The [terminal tree-verification result on the read-only service boot](../DEVICE_ACTION_CONTRACT_DETAILS.md#terminal-tree-verification-result-on-the-read-only-service-boot) applies to its exact successor and separate one-operation attended grant.
 
 The [mountless retrieval of the installed boot dependency file](../DEVICE_ACTION_CONTRACT_DETAILS.md#mountless-retrieval-of-the-installed-boot-dependency-file) binds its own standalone `s22plus_depend_boot_inspection_v1.py` owner and separate one-operation attended statement.
+
+The [cold service boot with the observed dependency file](../DEVICE_ACTION_CONTRACT_DETAILS.md#cold-service-boot-with-the-observed-dependency-file) applies only to its exact successor under a fresh attended grant.
