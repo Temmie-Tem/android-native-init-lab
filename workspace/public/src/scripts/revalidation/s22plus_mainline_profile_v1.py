@@ -279,8 +279,14 @@ def lan_service_image(image):
     return any(image.get('schema') == version.schema for version in (*LAN_RELEASES, *HTTP_RELEASES))
 
 
+def watchdog_image(image):
+    from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES
+    return any(image.get('schema') == version.schema for version in WATCHDOG_RELEASES)
+
+
 def m4_image(image):
-    return image.get('schema') in ('s22plus-mainline-m4-service-file-image-v1', 's22plus-mainline-m4-cold-readback-image-v1') or lan_service_image(image)
+    return (image.get('schema') in ('s22plus-mainline-m4-service-file-image-v1', 's22plus-mainline-m4-cold-readback-image-v1')
+            or lan_service_image(image) or watchdog_image(image))
 
 
 def timed_return(image):

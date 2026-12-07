@@ -131,7 +131,8 @@ class _PhaseNetwork:
 
 def cleanup_network(adapter, request, root):
     results = {}
-    for phase in ('B', 'A'):
+    # W: the watchdog owner's single NCM phase (mainline/s22plus_wdt_h0/watchdog_owner.py).
+    for phase in ('B', 'A', 'W'):
         folder = root/('network-'+phase)
         if folder.is_dir():
             results[phase] = access.cleanup(_PhaseNetwork(adapter, folder), request)

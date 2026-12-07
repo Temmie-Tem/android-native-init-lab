@@ -261,6 +261,42 @@ PC_PANEL_OFF_DRAIN = Release('s22plus-mainline-dsi0-panel-off-drain-v1',
 PANEL_OFF_RELEASES = (PC_PANEL_OFF, PC_PANEL_OFF_DRAIN)
 # Each panel-off release decodes its evidence with the decoder it ran with: r2 PANELOFF2 is retained as panel_off_v1.
 PANEL_OFF_DECODER = {PC_PANEL_OFF: 'v1', PC_PANEL_OFF_DRAIN: True}
+# S22+ watchdog auto-recovery qualification (contract rev135 draft, Edit 1). These boards are not
+# installed-service boards: no UFS/B phase, SSH, HTTP or calibration. Their own original owner
+# (mainline/s22plus_wdt_h0/watchdog_owner.py) answers the Wi-Fi switch permission and the USB/TLS
+# experiment permit, both consumed on disk before sending; the M4 runner keeps the candidate transfer,
+# guardian Download return, automatic original-A transfer and rooted health. W3 follows the closed W12.
+WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
+                       '61a59453cb0bad3b0a07171a032b364e3f5aa809b08203565647810bf0a774e6',
+                       '1e0b43969e2412c9f0bd24d19f177675b009631a37356a2ca39b991c7d2df36c',
+                       'workspace/private/outputs/s22plus-wdt-h0-20261208/release-seal/W12/delivery.json',
+                       'workspace/private/outputs/s22plus-wdt-attended-h0-20261208-1',
+                       'b12000d756cbdf4c9f83d3adf3ad04c906d9a6dd160b84aaa902877f8d20c609', PC_PANEL_OFF_DRAIN.owner,
+                       'S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM',
+                       'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w12_v1_review.json',
+                       'AUTHENTICATED_W12_ARM_PING_DISARM')
+# W3's predecessor is the W12 run, which has not run: its closure digest and re-sealed delivery are
+# pinned after W12 closes. Until then open_grant refuses W3.
+WATCHDOG_W3 = Release('s22plus-mainline-watchdog-w3-v1',
+                      '27baee3eddd1ed0767476672b8a3bac335a5030fa956b6c6b98458a0a15264c3',
+                      '1703c2b685cde631d79637f1340048e1aa359065fffc7143c3bbda2c9563a84b',
+                      'workspace/private/outputs/s22plus-wdt-h0-20261208/release-seal/W3/delivery.json',
+                      'workspace/private/outputs/s22plus-wdt-attended-h0-20261208-2',
+                      None, WATCHDOG_W12.owner,
+                      'S22PLUS_FYG8_WATCHDOG_W3_IRQOFF_STALL',
+                      'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w3_v1_review.json',
+                      'AUTHENTICATED_W3_STALL_ENTERED')
+WATCHDOG_RELEASES = (WATCHDOG_W12, WATCHDOG_W3)
+# Their guardian is the backup timer owner (Download at guest 825 s), the ten-minute guest budget:
+# the departure check needs a 2100 s grant to keep the 680 s original-A reserve.
+WATCHDOG_MINUTES = {WATCHDOG_W12: 10, WATCHDOG_W3: 10}
+WATCHDOG_SECONDS = 2100
+WATCHDOG_SOURCES = tuple(BASE+'mainline/s22plus_wdt_h0/'+name for name in (
+    'watchdog_owner.py', 'g0q_gunyah_wdt_reg.c', 'handset/board.inc', 'handset/station.inc', 'handset/phase_peer.h'))
+WATCHDOG_VARIANT_SOURCES = {
+    WATCHDOG_W12: tuple(BASE+'mainline/s22plus_wdt_h0/handset/'+n for n in ('w12_init.c', 'w12_transport.go')),
+    WATCHDOG_W3: tuple(BASE+'mainline/s22plus_wdt_h0/'+n for n in ('g0q_wdt_stall.c', 'handset/w3_init.c', 'handset/w3_transport.go')),
+}
 PC_MINUTES = {PC_POWER:3, PC_TEN:10, PC_THIRTY:30, PC_HOUR:60, PC_WATCH:3, PC_SUPPLY:3, PC_PANEL_OFF:3, PC_PANEL_OFF_DRAIN:3}
 PC_PARENT = {PC_TEN:PC_POWER, PC_THIRTY:PC_TEN, PC_HOUR:PC_THIRTY}
 VERDICT_SERVICES = (TREE_VERDICT, DEPEND_SERVICE, PAIR_SERVICE)
@@ -273,7 +309,7 @@ LAN_RELEASES = (LOCAL, REPLY)
 
 
 def release(image):
-    for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES):
+    for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES, *WATCHDOG_RELEASES):
         if image.get('schema') == version.schema:
             return version
     raise ValueError('unknown M4 image schema')
@@ -338,6 +374,20 @@ def binding(root, image, *, artifact_bytes=False):
     version = release(image)
     _, value = delivery(root, version)
     require(image == image_for(root, version), 'unqualified M4 image')
+    if version in WATCHDOG_RELEASES:
+        from mainline.s22plus_wdt_h0 import watchdog_owner
+        require(watchdog_owner.variant_of(value) == ('W12' if version == WATCHDOG_W12 else 'W3'), 'watchdog variant differs')
+        if artifact_bytes:
+            for receipt in value['runtime_sources'].values():
+                verify(receipt, maximum=128 << 20)
+            require(member_receipt(value['ap']) == value['member'], 'M4 BOOT member changed')
+            verify_evidence(root, value['ap'], read(verify(value['odin'])))
+            tls_context(value)
+            watchdog_owner.keys(value)
+            for result in value['qemu']:
+                verify(result)
+            verify(value['qualification'])
+        return dict(candidate_id=version.ap, network=value['network'], port=value['port'])
     if version in PC_MINUTES:
         verify(value['power_calibration'])
     if version in (LOCAL_REBOOT, *PC_MINUTES):
@@ -486,6 +536,17 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and all(prior[k] == value[k] for k in ('installed_ssh', 'media', 'baseline', 'rules', 'cold_service_input',
                          'web_config', 'inspection', 'init_inode', 'restore', 'archive', 'archive_closure', 'power_calibration')),
                 'incorrect display supply predecessor or protected inputs')
+    if version == WATCHDOG_W12:
+        # The closed DSI0 drain run: same station tree and LAN plan, healthy automatic original-A return.
+        require(task['N'] == image_for(root, PC_PANEL_OFF_DRAIN) and closed['scientific_status'] == PC_PANEL_OFF_DRAIN.status
+                and terminal['mainline']['original_a_return_proved'] is True
+                and terminal['mainline'].get('automatic_original_a_dispatched') is True
+                and delivery(root, version)[1]['lan_plan'] == delivery(root, PC_PANEL_OFF_DRAIN)[1]['lan_plan'],
+                'incorrect watchdog W12 predecessor or LAN plan')
+    if version == WATCHDOG_W3:
+        require(task['N'] == image_for(root, WATCHDOG_W12) and closed['scientific_status'] == WATCHDOG_W12.status
+                and terminal['mainline']['original_a_return_proved'] is True,
+                'W3 requires the closed, healthy W12 run')
     if version == PC_PANEL_OFF_DRAIN:
         from mainline.s22plus_root_handoff_h0 import local_service_reboot
         from s22plus_native_adapter_v3 import Adapter
@@ -733,6 +794,9 @@ def observe(adapter, request, guard):
     elif version in LAN_RELEASES:
         from mainline.s22plus_installed_network_h0 import local_readback_owner
         result = local_readback_owner.collect(adapter,request,value,root,guard)
+    elif version in WATCHDOG_RELEASES:
+        from mainline.s22plus_wdt_h0 import watchdog_owner
+        result = watchdog_owner.collect(adapter, request, value, root, guard)
     else:
         result = m4_collect.collect(adapter, request, manifest, value, owner_binding(request, value), grant, guard,
                                     grant['deadline_ns'] - m4_collect.ANDROID_RESERVE - m4_collect.DOWNLOAD_OBSERVATION)
@@ -750,8 +814,11 @@ def rederive(adapter, request):
     version = release(request['N'])
     _, value = delivery(adapter.root, version)
     try:
-        binding = owner_binding(request, value)
-        if version in (LOCAL_REBOOT, *PC_MINUTES):
+        binding = None if version in WATCHDOG_RELEASES else owner_binding(request, value)
+        if version in WATCHDOG_RELEASES:
+            from mainline.s22plus_wdt_h0 import watchdog_owner
+            proof = watchdog_owner.proof(adapter, request, value, root)
+        elif version in (LOCAL_REBOOT, *PC_MINUTES):
             from mainline.s22plus_root_handoff_h0 import local_service_reboot
             proof = local_service_reboot.observe(adapter,request,value,root,pc_power=version in PC_MINUTES,
                                                  power_minutes=PC_MINUTES.get(version),day=version==PC_WATCH,watch_rehearsal=version==PC_WATCH,
