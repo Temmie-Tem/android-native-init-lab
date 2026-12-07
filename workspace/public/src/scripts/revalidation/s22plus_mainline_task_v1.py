@@ -247,7 +247,9 @@ def ufs_route(image):
 
 def task_seconds(image, selected):
     if profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import PC_TEN, PC_THIRTY, PC_HOUR
+        from s22plus_mainline_m4_v1 import PC_TEN, PC_THIRTY, PC_HOUR, WATCHDOG_RELEASES, WATCHDOG_SECONDS
+        if any(image.get('schema')==version.schema for version in WATCHDOG_RELEASES):
+            return WATCHDOG_SECONDS
         if image.get('schema')==PC_HOUR.schema:
             return 5100
         if image.get('schema')==PC_THIRTY.schema:
@@ -357,6 +359,9 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
                          ('panel_off.py', 'resident/g0q_dsi0_panel_off.c', 'resident/g0q_dsi0_panel_off.h',
                           'resident/g0q_dsi0_panel_off.dts', 'resident/g0q_dsi0_panel_off_handset.inc',
                           'resident/g0q_oled_handoff.h', 'panel_supply.py', 'pc_day_observation.py'))
+        from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_SOURCES, WATCHDOG_VARIANT_SOURCES
+        if release(image) in WATCHDOG_RELEASES:
+            paths.extend((*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[release(image)]))
         if release(image) == PC_PANEL_OFF_DRAIN:
             # The predecessor check re-decodes the closed r2 run with its own retained decoder.
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/panel_off_v1.py')
@@ -670,6 +675,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
+            from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES
+            if release(task['N']) in WATCHDOG_RELEASES:
+                require(b'### S22+ watchdog auto-recovery qualification' in details and
+                        b'#s22-watchdog-auto-recovery-qualification' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'S22+ watchdog auto-recovery qualification not adopted')
             if release(task['N']) in (PC_PANEL_OFF, PC_PANEL_OFF_DRAIN):
                 require(b'### Short attended DSI0 panel-off trial' in details and
                         b'#short-attended-dsi0-panel-off-trial' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -934,9 +944,10 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import PC_PANEL_OFF_DRAIN, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import WATCHDOG_W12, WATCHDOG_W3, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == PC_PANEL_OFF_DRAIN, 'earlier M4 owners are consumed')
+        require(version != WATCHDOG_W3, 'W3 waits for the closed W12 run and its pinned closure')
+        require(version == WATCHDOG_W12, 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)

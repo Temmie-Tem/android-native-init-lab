@@ -1,0 +1,421 @@
+"""Original host owner of one S22+ watchdog qualification run (W12 or W3). H0 code, no standalone entry.
+
+The enclosing M4 runner owns the task, grant, candidate transfer, Download observation, original-A
+transfer and health. This owner only answers the candidate's own requests inside that grant:
+
+1. Wi-Fi switch permission (UDP 48479 on the bound LAN): the first authenticated request of the
+   image's binding is consumed on disk (switch-consumed.json, exclusive) BEFORE 'R' is sent. Every
+   later boot, an expired window, a stop or a host restart gets 'D' (recorded); silence is also closed.
+   'R' admits the boot's one MAX77705 USB route write and its USB/NCM gadget.
+2. USB/TLS experiment permit (NCM, TCP 47649): the authenticated boot must be the switch-permitted
+   boot; the permit is consumed on disk (consumed.json, exclusive) BEFORE W12ALLOW is sent. Only that
+   boot may open the watchdog.
+3. Progress: one host acknowledgement per guest ping step (W12: 14 steps; W3: 3 steps). A stop or the
+   end of the window turns the next acknowledgement into STOP; the guest then magic-closes.
+4. W12 ends with W12DONE1 (guest verified magic close, disabled STATUS, 33 s unpetted, disabled again).
+   W3 ends with the fault-entry marker (stall-marker.json published BEFORE W3STACK1 is sent); the owner
+   then keeps refusing the Wi-Fi permission and records the re-entry boot's refusal.
+
+Every record is published exclusively in the operation's private folder and re-derived by proof().
+"""
+import hashlib
+import ipaddress
+import socket
+import threading
+import time
+import uuid
+
+from s22plus_native_records_v3 import clock, host_boot, pin, publish, read, require, verify
+
+WIFI_PORT = 48479
+PORT = 47649
+PURPOSE = hashlib.sha256(b'W12/USB-route/1').digest()
+STEPS = {'W12': 14, 'W3': 3}
+STATUS = {'W12': 'AUTHENTICATED_W12_ARM_PING_DISARM', 'W3': 'AUTHENTICATED_W3_STALL_ENTERED'}
+SECOND = 1_000_000_000
+# Guest asks for the switch permission before its own boot time 110 s; the host window covers the
+# candidate transfer and boot as well. A later request is refused.
+PERMIT_WINDOW = 330 * SECOND
+USB_WINDOW = 120 * SECOND
+REENTRY_WINDOW = 240 * SECOND
+FOLDER = 'watchdog'
+NETWORK = 'network-W'
+
+
+def _lock(folder):
+    import contextlib
+    import fcntl
+
+    @contextlib.contextmanager
+    def held():
+        with (folder/'permit.lock').open('ab') as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
+    return held()
+
+
+def variant_of(value):
+    require(value.get('schema') == 's22plus-mainline-watchdog-delivery-v1' and value['variant'] in STEPS and
+            value['steps'] == STEPS[value['variant']] and value['port'] == PORT and value['control_port'] == WIFI_PORT,
+            'watchdog delivery differs')
+    return value['variant']
+
+
+def keys(value):
+    key = verify(value['wifi_key']).read_bytes()
+    task = verify(value['binding']).read_bytes()
+    require(len(key) == len(task) == 32 and key != bytes(32) and task != bytes(32), 'watchdog image keys differ')
+    return key, task
+
+
+def open_owner(folder, *, request, value, cert, grant, bound):
+    """Exclusive owner record for this operation. A restarted collector cannot reopen it."""
+    from cryptography.hazmat.primitives import hashes
+    plan = value['lan_plan']
+    _, task = keys(value)
+    end = bound['end_ns']
+    meta = dict(variant=variant_of(value), task=task.hex(), image=value['runtime_sources']['initramfs']['sha256'],
+                kernel=value['runtime_sources']['kernel']['sha256'], runner_task=request['task'], grant=request['grant'],
+                operation=bound['operation'], host_boot=grant['host_boot'], from_ns=bound['from_ns'],
+                last_permit_ns=min(end, bound['from_ns'] + PERMIT_WINDOW), end_ns=end,
+                server_sha256=cert.fingerprint(hashes.SHA256()).hex(),
+                wifi=dict(local=str(ipaddress.IPv4Interface(plan['host']).ip), network=str(ipaddress.IPv4Interface(plan['host']).network),
+                          interface=plan['interface'], ifindex=plan['ifindex'], port=WIFI_PORT))
+    publish(folder/'owner.json', meta)
+    return meta
+
+
+def stop(folder, reason):
+    with _lock(folder):
+        if not (folder/'stop.json').exists():
+            publish(folder/'stop.json', dict(reason=reason, at=clock()))
+
+
+def _station_ok(meta, station):
+    net = ipaddress.IPv4Network(meta['wifi']['network'])
+    ip = ipaddress.IPv4Address(station)
+    return ip in net and ip not in (ipaddress.IPv4Address(meta['wifi']['local']), net.network_address, net.broadcast_address)
+
+
+def switch_request(folder, meta, key, packet, station, port, sock):
+    """One Wi-Fi switch request. Returns 'grant', 'deny' or None (not an authenticated request)."""
+    from mainline.s22plus_root_handoff_h0 import apt_wire as wire
+    try:
+        verb, boot, nonce, task, body = wire.request(key, packet)
+    except ValueError:
+        return None
+    if (verb != wire.PROGRESS or task.hex() != meta['task'] or not _station_ok(meta, station) or
+            not 0 < port < 65536 or (folder/('switch-'+nonce.hex()+'-received.json')).exists()):
+        return None
+    stage, ms, purpose = wire.PROGRESS_BODY.unpack(body)
+    if stage != 1 or purpose != PURPOSE:
+        return None
+    received = publish(folder/('switch-'+nonce.hex()+'-received.json'),
+                       dict(packet=packet.hex(), station=station, port=port, at=clock()))
+    boot_id = str(uuid.UUID(bytes=boot))
+
+    def valid():
+        return (not (folder/'stop.json').exists() and host_boot() == meta['host_boot'] and
+                clock() < meta['last_permit_ns'] and 0 < ms < 110000)
+    with _lock(folder):
+        grant = False
+        if valid():
+            try:
+                publish(folder/'switch-consumed.json', dict(received=received, boot=boot_id, nonce=nonce.hex(),
+                                                            task=meta['task'], image=meta['image'], at=clock()))
+                grant = True
+            except FileExistsError:
+                pass
+        grant = grant and valid()
+        if not grant:
+            publish(folder/('switch-'+nonce.hex()+'-denied.json'), dict(received=received, boot=boot_id, at=clock()))
+        sock.sendto(wire.reply(key, packet, b'R' if grant else b'D'), (station, port))
+    return 'grant' if grant else 'deny'
+
+
+def _exact(stream, n):
+    data = bytearray()
+    while len(data) < n:
+        part = stream.recv(n - len(data))
+        if not part:
+            raise EOFError('watchdog session closed')
+        data.extend(part)
+    return bytes(data)
+
+
+def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind, value: None):
+    """One mutual-TLS experiment permit for the switch-permitted boot."""
+    import secrets
+    from cryptography.hazmat.primitives import hashes
+    from mainline.s22plus_native_data_backup_h0.receive_tls import verify_route_signature, admit_route
+    peer = cert.fingerprint(hashes.SHA256())
+    require(tls.version() == 'TLSv1.3' and not tls.session_reused and
+            hashlib.sha256(tls.getpeercert(binary_form=True)).digest() == peer and peer.hex() == meta['server_sha256'],
+            'wrong watchdog TLS session')
+    nonce = secrets.token_bytes(32)
+    tls.sendall(b'W12REQ01'+nonce)
+    msg = _exact(tls, 8+32+32+32+36+832)
+    size = _exact(tls, 1)
+    sig = _exact(tls, size[0])
+    hello = msg+size+sig
+    task = bytes.fromhex(meta['task'])
+    boot = msg[104:140].decode('ascii')
+    require(msg[:72] == b'W12HEL01'+task+nonce and any(msg[72:104]) and boot == str(uuid.UUID(boot)),
+            'watchdog authentication context')
+    route = dict(raw=msg[140:].hex(), signature=sig.hex(), boot_id=boot, nonce=nonce.hex(), peer=peer.hex())
+    verify_route_signature(cert, route)
+    switch = read(folder/'switch-consumed.json')
+    if switch['boot'] != boot or switch['task'] != meta['task'] or switch['image'] != meta['image']:
+        stop(folder, 'USB identity differs from the one-time Wi-Fi permission')
+        raise ValueError('foreign USB boot')
+    hello_pin = publish(folder/('hello-'+nonce.hex()+'.json'), dict(hello=hello.hex(), at=clock()))
+    if not virtual:
+        try:
+            admit_route(route)
+        except ValueError:
+            stop(folder, 'USB route outcome uncertain')
+            raise
+    ctx = hashlib.sha256(hello).digest()
+
+    def valid(deadline):
+        return not (folder/'stop.json').exists() and meta['host_boot'] == host_boot() and clock() < deadline
+    with _lock(folder):
+        claimed = False
+        if valid(meta['last_permit_ns'] + USB_WINDOW):
+            try:
+                publish(folder/'consumed.json', dict(boot=boot, context=ctx.hex(), route=route, task=meta['task'],
+                                                     image=meta['image'], hello=hello_pin, at=clock()))
+                claimed = True
+            except FileExistsError:
+                pass
+        if not claimed:
+            tls.sendall(b'W12DENY1'+ctx)
+            return 'denied'
+        if on_event('after-consume', boot) == 'drop':
+            return 'lost'
+        if not valid(meta['end_ns']):
+            return 'stopped'
+        tls.sendall(b'W12ALLOW'+ctx)
+    steps = STEPS[meta['variant']]
+    for i in range(steps):
+        require(_exact(tls, 41) == b'W12STEP1'+ctx+bytes([i]), 'wrong progress step')
+        on_event('step', i)
+        with _lock(folder):
+            go = valid(meta['end_ns'])
+            publish(folder/f'step-{i:02d}.json', dict(step=i, at=clock(), decision='CONT' if go else 'STOP'))
+            tls.sendall((b'W12CONT1' if go else b'W12STOP1')+ctx+bytes([i]))
+        if not go:
+            return 'stopped'
+    if meta['variant'] == 'W12':
+        tls.settimeout(45)
+        require(_exact(tls, 40) == b'W12DONE1'+ctx, 'no verified disarm')
+        publish(folder/'done.json', dict(at=clock()))
+        return 'completed'
+    require(_exact(tls, 40) == b'W3STALL1'+ctx, 'no fault-entry marker')
+    on_event('before-marker', boot)
+    with _lock(folder):
+        if not valid(meta['end_ns']):
+            return 'stopped-before-stall'
+        publish(folder/'stall-marker.json', dict(boot=boot, last_step=steps-1, at=clock()))
+        tls.sendall(b'W3STACK1'+ctx)
+    return 'stalled'
+
+
+class _Listener:
+    def __init__(self, folder, meta, key, sock):
+        self.folder, self.meta, self.key, self.sock = folder, meta, key, sock
+        self.finished = threading.Event()
+        self.errors = []
+        self.thread = threading.Thread(target=self.run, daemon=True)
+
+    def run(self):
+        from mainline.s22plus_root_handoff_h0 import apt_wire as wire
+        self.sock.settimeout(0.5)
+        while not self.finished.is_set():
+            try:
+                packet, (station, port) = self.sock.recvfrom(wire.LIMIT+1)
+            except socket.timeout:
+                continue
+            except OSError as error:
+                self.errors.append(repr(error))
+                return
+            try:
+                switch_request(self.folder, self.meta, self.key, packet, station, port, self.sock)
+            except Exception as error:  # recorded; the guest stays closed without a reply
+                self.errors.append(repr(error))
+                return
+
+
+def _wifi_socket(meta):
+    wifi = meta['wifi']
+    require(socket.if_nametoindex(wifi['interface']) == wifi['ifindex'], 'watchdog Wi-Fi peer link changed')
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, wifi['interface'].encode()+b'\0')
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_DONTROUTE, 1)
+        sock.bind((wifi['local'], WIFI_PORT))
+        return sock
+    except BaseException:
+        sock.close()
+        raise
+
+
+def collect(adapter, request, value, root, guard):
+    """Live owner for the original grant. Returns proof() of its own records."""
+    import s22plus_mainline_access_v1 as access
+    from s22plus_mainline_backup_v1 import tls_context
+    from mainline.s22plus_root_handoff_h0 import apt_release_owner, m4_collect
+    variant = variant_of(value)
+    grant, bound = apt_release_owner.binding(adapter, request, value)
+    ctx, cert = tls_context(value)
+    key, _ = keys(value)
+    plan = adapter.configuration(request)['mainline_access']
+    manifest = dict(candidate_id=value['ap']['sha256'], network=value['network'], port=PORT)
+    folder = root/FOLDER
+    guard()
+    folder.mkdir(mode=0o700)
+    meta = open_owner(folder, request=request, value=value, cert=cert, grant=grant, bound=bound)
+
+    def live(deadline=meta['end_ns']):
+        guard()
+        require(host_boot() == meta['host_boot'] and clock() < deadline, 'watchdog observation expired')
+
+    sock = _wifi_socket(meta)
+    listener = _Listener(folder, meta, key, sock)
+    listener.thread.start()
+    network = root/NETWORK
+    outcome = None
+    try:
+        # The USB gadget exists only after the switch permission of this owner.
+        while not (folder/'switch-consumed.json').exists():
+            live(meta['last_permit_ns'])
+            require(not listener.errors, 'watchdog Wi-Fi listener failed')
+            time.sleep(0.2)
+        arrival = min(meta['end_ns'], clock() + USB_WINDOW)
+        network.mkdir(mode=0o700)
+        try:
+            found = m4_collect.wait_endpoint(network, manifest, arrival, lambda: live(arrival))
+            found = access.configure(plan, manifest, found, network, lambda: live(arrival), deadline_ns=arrival)
+
+            def check(label):
+                live()
+                require(access.endpoint(access.capture_endpoint(network, 'usb-'+label), manifest) == found,
+                        'watchdog NCM binding changed')
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
+                tcp.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, found['interface'].encode()+b'\0')
+                tcp.bind((manifest['network']['host_ip'], 0))
+                check('before-connect')
+                tcp.settimeout(5)
+                tcp.connect((manifest['network']['device_ip'], PORT))
+                with ctx.wrap_socket(tcp) as tls:
+                    check('after-connect')
+                    tls.settimeout(25)
+                    def expire():
+                        try:
+                            tls.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                    timer = threading.Timer(max(0, (meta['end_ns']-clock())/SECOND), expire)
+                    timer.daemon = True
+                    timer.start()
+                    try:
+                        outcome = tls_exchange(tls, folder, meta, cert)
+                    finally:
+                        timer.cancel()
+        finally:
+            access.cleanup(m4_collect._PhaseNetwork(adapter, network), request)
+        publish(folder/'exchange.json', dict(outcome=outcome, at=clock()))
+        if outcome == 'stalled':
+            # The bite resets the handset; its re-entry boot must find the permission consumed.
+            until = min(meta['end_ns'], read(folder/'stall-marker.json')['at'] + REENTRY_WINDOW)
+            first = read(folder/'switch-consumed.json')['boot']
+            while clock() < until and not listener.errors:
+                guard()
+                if any(read(p)['boot'] != first for p in folder.glob('switch-*-denied.json')):
+                    break
+                time.sleep(0.5)
+    finally:
+        listener.finished.set()
+        listener.thread.join(2)
+        sock.close()
+        if listener.errors:
+            publish(folder/'listener-errors.json', dict(errors=listener.errors[:8], at=clock()))
+    return proof(adapter, request, value, root)
+
+
+def _route_writes(route):
+    from mainline.s22plus_canary_h0 import max77705_route_record as mx
+    return mx.decode(bytes.fromhex(route['raw']), before_client=True)['route_writes']
+
+
+def proof(adapter, request, value, root):
+    """Re-derive the run from the owner's records only (no live state)."""
+    from cryptography import x509
+    from mainline.s22plus_root_handoff_h0 import apt_wire as wire
+    from mainline.s22plus_native_data_backup_h0.receive_tls import verify_route_signature, admit_route
+    variant = variant_of(value)
+    key, task = keys(value)
+    cert = x509.load_pem_x509_certificate(verify(value['credentials']['server.crt']).read_bytes())
+    folder = root/FOLDER
+    meta = read(folder/'owner.json')
+    grant = read(verify(request['grant']))
+    require(meta['variant'] == variant and meta['task'] == task.hex() and meta['runner_task'] == request['task'] and
+            meta['grant'] == request['grant'] and meta['host_boot'] == grant['host_boot'] and
+            meta['image'] == value['runtime_sources']['initramfs']['sha256'] and
+            meta['end_ns'] <= grant['deadline_ns'], 'watchdog owner belongs to another run')
+    received = {}
+    for path in sorted(folder.glob('switch-*-received.json')):
+        record = read(path)
+        verb, boot, nonce, t, body = wire.request(key, bytes.fromhex(record['packet']))
+        stage, ms, purpose = wire.PROGRESS_BODY.unpack(body)
+        require(path.name == 'switch-'+nonce.hex()+'-received.json' and verb == wire.PROGRESS and t == task and
+                stage == 1 and purpose == PURPOSE and _station_ok(meta, record['station']) and
+                meta['from_ns'] <= record['at'] < meta['end_ns'], 'foreign switch request')
+        received[nonce.hex()] = dict(boot=str(uuid.UUID(bytes=boot)), at=record['at'], receipt=pin(path), guest_ms=ms)
+    consumed = read(folder/'switch-consumed.json')
+    first = received[consumed['nonce']]
+    require(consumed['received'] == first['receipt'] and consumed['boot'] == first['boot'] and
+            consumed['task'] == meta['task'] and consumed['image'] == meta['image'] and
+            first['at'] <= consumed['at'] < meta['last_permit_ns'] and 0 < first['guest_ms'] < 110000,
+            'switch permission was not consumed before its reply')
+    denials = []
+    for path in sorted(folder.glob('switch-*-denied.json')):
+        record = read(path)
+        nonce = path.name[len('switch-'):-len('-denied.json')]
+        require(nonce in received and nonce != consumed['nonce'] and record['received'] == received[nonce]['receipt'] and
+                record['boot'] == received[nonce]['boot'], 'switch refusal differs')
+        denials.append(dict(boot=record['boot'], at=record['at']))
+    require(set(received) == {consumed['nonce']} | {p.name[len('switch-'):-len('-denied.json')]
+                                                     for p in folder.glob('switch-*-denied.json')},
+            'switch request without a decision')
+    permit = read(folder/'consumed.json')
+    require(verify(permit['hello']).parent == folder, 'foreign hello record')
+    hello = bytes.fromhex(read(verify(permit['hello']))['hello'])
+    route = permit['route']
+    verify_route_signature(cert, route)
+    admit_route(route)
+    require(permit['boot'] == consumed['boot'] == route['boot_id'] and permit['context'] == hashlib.sha256(hello).hexdigest()
+            and hello[:40] == b'W12HEL01'+task and hello[104:140].decode('ascii') == permit['boot'] and
+            permit['task'] == meta['task'] and permit['image'] == meta['image'] and consumed['at'] <= permit['at'] < meta['end_ns'],
+            'experiment permit differs from the switch-permitted boot')
+    steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
+    last = permit['at']
+    for i, step in enumerate(steps):
+        require(step['step'] == i and step['decision'] == 'CONT' and last <= step['at'] < meta['end_ns'],
+                'progress acknowledgement differs')
+        last = step['at']
+    facts = dict(status=STATUS[variant], variant=variant, permitted_boot=permit['boot'], switch_grants=1,
+                 experiment_permits=1, progress_acknowledgements=[s['at'] for s in steps],
+                 denials=denials, route_writes=_route_writes(route))
+    if variant == 'W12':
+        done = read(folder/'done.json')
+        require(last <= done['at'] < meta['end_ns'], 'disarm completion outside the run')
+        facts['disarm_verified_at'] = done['at']
+        return facts
+    marker = read(folder/'stall-marker.json')
+    require(marker['boot'] == permit['boot'] and marker['last_step'] == STEPS[variant]-1 and
+            last <= marker['at'] < meta['end_ns'], 'fault-entry marker differs')
+    reentry = [d for d in denials if d['boot'] != permit['boot'] and d['at'] > marker['at']]
+    facts.update(stall_marker_at=marker['at'], reentry_refused=bool(reentry),
+                 reentry_boots=sorted({d['boot'] for d in reentry}))
+    return facts

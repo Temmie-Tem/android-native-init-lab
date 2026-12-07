@@ -93,6 +93,20 @@ def terminal(adapter,request,*,recovered):
                 except (ValueError, OSError, KeyError, TypeError, RawCaptureError):
                     result['verified_stages'] = []
             return link_fact(adapter,request,result)
+        from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES
+        if release(request['N']) in WATCHDOG_RELEASES:
+            # No service file: the watchdog owner's own facts. Recovery facts come from link_fact.
+            result.pop('service_file_state')
+            try:
+                observation = access.rederive(adapter, request)
+                proof = observation['proof']
+                result.update(status=proof['status'], mainline_pid1=True, authenticated_usb=True, observation=observation,
+                              watchdog_variant=proof['variant'], watchdog_permitted_boot=proof['permitted_boot'],
+                              watchdog_permits_consumed=proof['experiment_permits'],
+                              watchdog_reentry_refused=proof.get('reentry_refused'))
+            except (ImportError, SyntaxError, ValueError, OSError, KeyError, TypeError, RawCaptureError) as error:
+                result['evidence_error'] = str(error)[:256]
+            return link_fact(adapter, request, result)
         try:
             observation = access.rederive(adapter, request)
             from s22plus_mainline_m4_v1 import APT_RELEASES, COLD, LAN_RELEASES, release
