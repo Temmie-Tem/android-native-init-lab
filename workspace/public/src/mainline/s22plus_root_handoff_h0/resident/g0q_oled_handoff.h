@@ -17,14 +17,48 @@ struct g0q_oled_cmd {
 	u8 post_wait_ms;
 };
 
+/* Read under the same lease that will be used for the transfer. */
+struct g0q_dsi0_state {
+	u32 ctl_intf_active[6];
+	u32 intf1_autorefresh;
+	u32 dsi_ctrl;
+	u32 dsi_status;
+	u32 lane_status;
+};
+
+static bool g0q_dsi0_matches(const struct g0q_dsi0_state *state)
+{
+	unsigned int routes = 0, i;
+
+	/* On SM8450 INTF1 drives DSI0. Reject a split or competing route. */
+	for (i = 0; i < ARRAY_SIZE(state->ctl_intf_active); i++) {
+		if (!state->ctl_intf_active[i])
+			continue;
+		if (state->ctl_intf_active[i] != BIT(1))
+			return false;
+		routes++;
+	}
+
+	return routes == 1 && !(state->intf1_autorefresh & BIT(31)) &&
+		/* Controller and command engine on, video off, four lanes and clock. */
+		(state->dsi_ctrl & (GENMASK(8, 4) | GENMASK(2, 0))) ==
+			(GENMASK(8, 4) | BIT(2) | BIT(0)) &&
+		/* No engine busy or interleave contention. All lanes out of ULPS. */
+		!(state->dsi_status & (BIT(31) | GENMASK(4, 0))) &&
+		state->lane_status != ~0U &&
+		(state->lane_status & GENMASK(12, 8)) == GENMASK(12, 8);
+}
+
 /*
- * claim_existing() is the platform boundary. It may succeed only for the
- * live, quiescent FYG8 command link after the lit and service witnesses; it
- * must hold exclusive ownership through release(). Failure leaves no lease.
- * The leased MSM host must be single-link with a valid command DMA mapping.
+ * Only a platform provider that holds the live resources, excludes competing
+ * issuers and supplies a reset-free command/error path may grant the lease.
+ * Register values are necessary observations and cannot grant ownership.
+ * Failure leaves no lease. Keep a valid single-link command mapping through
+ * release(). An omitted observation is initialized to an invalid value.
  */
 struct g0q_panel_link {
-	int (*claim_existing)(void *ctx, struct mipi_dsi_device **leased_dsi);
+	int (*claim_existing)(void *ctx, struct mipi_dsi_device **leased_dsi,
+			      struct g0q_dsi0_state *state);
 	void (*release)(void *ctx);
 	void *ctx;
 };
@@ -45,6 +79,7 @@ static int g0q_oled_off_once(struct g0q_panel_attempt *attempt,
 		{ 0x29, 3, { 0x9f, 0x5a, 0x5a }, 120 },
 	};
 	struct mipi_dsi_device *dsi = NULL;
+	struct g0q_dsi0_state state;
 	unsigned int i;
 	int ret;
 
@@ -52,9 +87,14 @@ static int g0q_oled_off_once(struct g0q_panel_attempt *attempt,
 		return -EINVAL;
 	if (atomic_cmpxchg(&attempt->consumed, 0, 1))
 		return -EALREADY;
-	ret = link->claim_existing(link->ctx, &dsi);
+	memset(&state, 0xff, sizeof(state));
+	ret = link->claim_existing(link->ctx, &dsi, &state);
 	if (ret)
 		return ret;
+	if (!g0q_dsi0_matches(&state)) {
+		ret = -EBUSY;
+		goto out;
+	}
 	if (!dsi || !dsi->attached || !dsi->host || !dsi->host->ops ||
 	    !dsi->host->ops->transfer || dsi->channel || dsi->lanes != 4 ||
 	    dsi->mode_flags & (MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_LPM)) {

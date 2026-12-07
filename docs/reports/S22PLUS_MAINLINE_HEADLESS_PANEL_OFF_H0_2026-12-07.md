@@ -42,3 +42,13 @@ PC의 격리된 빌드 디렉터리에서 현재 서버 설정을 복사해 ARM6
 서명된 해제 응답과 UFS 쓰기 명령·블록 0을 대조했다. 실행기가 Download 진입을 관측하고 원본 BOOT를 복원했다. 원본 Android의 최종 상태 검사 7개를 통과했다. [실기 관측 기록](../../workspace/private/outputs/s22plus-oled-supply-attended-h0-20261207-1/task-1/operation-0001/mainline-evidence.json) · [작업 종료 기록](../../workspace/private/outputs/s22plus-oled-supply-attended-h0-20261207-1/task-1/closed.json)
 
 이 결과로 전원·클록 상태 관측을 완료했다. 다음 대상은 이미 동작 중인 DSI0에서 기존 전송자를 식별하고 리셋 없이 명령을 보낼 수 있는지 확인하는 것이다. 클록 활성만으로 호스트·PHY의 명령 준비 상태나 패널 발광을 판정할 수 없다. 인수 조건을 입증하지 못하면 소등을 생략하고 복귀한다.
+
+## DSI0 무리셋 인수 판정
+
+실기 종료 기록과 후보 Image·DTB를 다시 대조했다. MDSS 전원과 다섯 클록의 측정은 유효하다. 이 이미지에는 DRM이 꺼져 있고 DSI0 출력 엔드포인트 연결이 없다. 부트 화면용 메모리는 예약돼 있다. 예약 정보에는 실시간 CTL 라우팅, 자동 새로고침 상태나 전송 소유자가 들어 있지 않다.
+
+FYG8 벤더 커널은 활성 CTL이 선택한 INTF를 읽어 SDE 자원을 확보한 뒤 연속 부트 화면에 한해 DSI 호스트 재설정을 생략한다. 자동 새로고침이 이미 활성화된 장치에서는 별도의 중지·배출 절차가 있다. 이 실험에서는 그 절차를 호출하지 않는다. 벤더 전송 FIFO도 설정 변경과 트리거 쓰기를 수행한다. 메인라인의 일반 MDSS 바인딩은 코어 리셋을 호출하며, DSI 전원 켜기 경로도 리셋 뒤에야 전송을 허용한다. 오류 처리도 검증했다. 보존된 소스의 전송 함수와 오류 작업을 ARM64에서 실행했을 때 전원 준비 전 전송은 거절됐고, 모의 MDP FIFO 언더런에서는 리셋 함수가 한 번 호출됐다. [소스 기반 검증](../../workspace/private/outputs/s22plus-dsi0-existing-owner-h0-20261207/result.json) · [공개 Qualcomm 연속 부트 화면 구현](https://android.googlesource.com/kernel/msm-extra/display-drivers/%2B/e7ab2aa8bd2f6f27b311ccada3722d20dee4bcef/msm/dsi/dsi_display.c)
+
+소등 후보의 명령 전송 코드에 같은 소유 구간에서 얻은 상태 판정을 연결했다. SM8450의 여섯 CTL 중 하나가 INTF1/DSI0만 선택해야 하며, 자동 새로고침·엔진 사용 중·레인 저전력 상태·불완전 판독은 소등을 생략한다. ARM64 커널 시험에서 14개 거절 조건 모두 전송 0회, 해제 1회였다. 별도 Debian QEMU 두 부팅에서는 허용된 모형이 패킷 4개를 전송했고 자동 새로고침 모형은 0개였다. 각 부팅에서 65바이트 HTTP 200 및 기존 호스트 키 SSH를 네 차례 확인했고 보호된 디스크의 쓰기는 0이었다. [구현과 QEMU 결과 대조](../../workspace/private/outputs/s22plus-dsi0-existing-owner-h0-20261207/qualification.json)
+
+실기 승인은 보류한다. 이 판정 코드는 레지스터를 읽거나 소유권을 부여하지 않는다. 다음 구현 단위는 FYG8 메인라인에서 초기 실행 중인 디스플레이의 전원과 명령 경로를 유지하면서 해당 레지스터를 읽고, 경쟁 전송자를 배제한 채 오류 시에도 리셋을 실행하지 않는 DSI0 인수 드라이버다. 현 서버 커널에서 이 경로가 없으므로, 매번 소등을 생략할 것이 정해진 후보는 실기에 올리지 않았다.
