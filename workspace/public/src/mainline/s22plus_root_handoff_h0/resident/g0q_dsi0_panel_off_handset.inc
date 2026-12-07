@@ -10,7 +10,7 @@ static void stage_panel_off(void)
 /* One synchronous attempt after the first accepted HTTP, SSH and battery sample. */
 static void record_panel_off_once(void)
 {
-	char line[1024];
+	char line[1536];
 	int fd, size, err;
 	ssize_t n;
 	char tail;

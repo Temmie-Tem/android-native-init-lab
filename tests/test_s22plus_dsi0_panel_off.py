@@ -17,31 +17,76 @@ RESIDENT = SRC / 'mainline/s22plus_root_handoff_h0/resident'
 X = 'xxxxxxxx'
 
 
-N_ADMISSION = len(panel_off.ADMISSION)  # 62
-N_WORDS = len(panel_off.WORDS)  # 89
+N_ADMISSION = len(panel_off.ADMISSION)  # 64: gate, record-only, pre-drain read set, second INTF1 sample
+N_WORDS = len(panel_off.WORDS)  # 144
 IDX = {k: i for i, k in enumerate(panel_off.WORDS)}
+F_DRAINED, F_AR_OFF = panel_off.F_DRAINED, panel_off.F_AR_INHERITED_OFF
+F_TE, F_AR = panel_off.F_TE_WRITTEN, panel_off.F_AR_WRITTEN
+DONE_FLAGS = 0x0001ff9f | F_DRAINED | F_AR_OFF  # inherited autorefresh off: no INTF1 write
+TE0, AR0 = 0x001807d0, 0x80000002  # TE connected (BIT 20); the live autorefresh word
 
 
-def words(read=N_ADMISSION, flags=0x0001ff9f, final=True, extra=()):
-    """All admission words read (or the first `read`), optional final words, the flags word."""
+def h(v):
+    return f'{v:08x}'
+
+
+# A post-drain read set that satisfies the post-drain predicates: one INTF1 route on CTL0,
+# CTL0 scheduler idle (BIT(0) SET), timing engine off, write pointer parked at vdisplay,
+# DSI idle, all lane FIFOs empty.
+POST_IDLE = dict(post_ctl0_intf_active=2, post_ctl1_intf_active=0, post_ctl2_intf_active=0,
+                 post_ctl3_intf_active=0, post_ctl4_intf_active=0, post_ctl5_intf_active=0,
+                 post_ctl0_status=1, post_intf1_status=0, post_intf1_tear_line=2340, post_dsi_status=0,
+                 post_dsi_fifo_status=0x11111310, post_dsi_int_ctrl=0x02000000)
+
+
+def drain_words(mode):
+    if mode == 'off':  # nothing to drain, both words inherited and unchanged
+        return dict(drain_te_saved=TE0, drain_autorefresh_saved=2, post_intf1_te_vsync_config=TE0,
+                    post_intf1_autorefresh=2, window_polls=25)
+    return dict(drain_te_saved=TE0, drain_autorefresh_saved=AR0, drain_te_readback=TE0 & ~(1 << 20),
+                drain_autorefresh_readback=2, drain_polls=4, drain_elapsed_us=8500, drain_last_tear_line=2340,
+                drain_last_frame_count=0x141c, window_polls=25,
+                post_intf1_te_vsync_config=TE0 & ~(1 << 20), post_intf1_autorefresh=2)
+
+
+def words(read=N_ADMISSION, flags=DONE_FLAGS, final=True, post=True, drain='off', extra=()):
+    """All pre-drain admission words read (or the first `read`), optionally a consistent drain
+    and post-drain read set, the final words, the flags word."""
     w = ['00000001'] * read + [X] * (N_WORDS - read)
+    if post:
+        for k in panel_off.POST:
+            w[IDX[k]] = '00000001'
+        for k, v in POST_IDLE.items():
+            w[IDX[k]] = h(v)
+    if drain:
+        for k, v in drain_words(drain).items():
+            w[IDX[k]] = h(v)
     if final:
         for k in panel_off.FINAL:
             w[IDX[k]] = '00000001'
-        w[IDX['final_int_ctrl']] = w[IDX['dsi_int_ctrl']] = '02000000'
+        w[IDX['final_int_ctrl']] = '02000000'
     for k, v in extra:
         w[IDX[k]] = v
     w[IDX['flags']] = f'{flags:08x}'
     return w
 
 
-def frame(outcome='DONE', stage=12, rc=0, started=4, completed=4, w=None):
+def frame(outcome='DONE', stage=14, rc=0, started=4, completed=4, w=None):
     w = words() if w is None else w
-    return ('PANELOFF2 %s %d %d %d %d %s\n' % (outcome, stage, rc, started, completed, ' '.join(w))).encode()
+    return ('PANELOFF3 %s %d %d %d %d %s\n' % (outcome, stage, rc, started, completed, ' '.join(w))).encode()
 
 
 def refused(read=N_ADMISSION, flags=0x12):
-    return words(read, flags, final=False)
+    return words(read, flags, final=False, post=False, drain=None)
+
+
+def drain_abort(code=3, flags=0x1 | 0x2 | 0x10 | F_TE | F_AR, extra=()):
+    """ABORT_DRAIN after both INTF1 writes: pre-drain set, saved words, first failure."""
+    w = words(flags=flags, final=False, post=False, drain=None,
+              extra=(('drain_te_saved', h(TE0)), ('drain_autorefresh_saved', h(AR0)),
+                     ('drain_failure', h(code << 16 | IDX['intf1_tear_line'])), ('drain_failure_value', h(1170)),
+                     *extra))
+    return w
 
 
 class DecodeTest(unittest.TestCase):
@@ -59,22 +104,93 @@ class DecodeTest(unittest.TestCase):
             panel_off.decode(b'LOAD-ERROR 0\n', 1)
 
     def test_line_fits_the_handset_buffer_and_ssh_bound(self):
-        longest = frame('SKIP_DRIVER_BOUND', 12, -4095, 4, 4, refused())
-        self.assertLess(len(longest), 1023)  # g0q_dsi0_panel_off_handset.inc char line[1024]
+        # PANELOFF3 grew from 89 to 144 words (842 -> 1337 bytes); the handset buffer was raised
+        # from 1024 to 1536 and the installed SSH reader caps stdout at 2048 bytes.
+        longest = frame('SKIP_DRIVER_BOUND', 14, -4095, 4, 4, refused())
+        self.assertEqual(len(longest), panel_off.LINE_MAX)
+        self.assertLess(len(longest), panel_off.HANDSET_BUFFER)
+        inc = (RESIDENT / 'g0q_dsi0_panel_off_handset.inc').read_text()
+        self.assertIn('char line[%d];' % panel_off.HANDSET_BUFFER, inc)
+        prefix = len(b'1000\n1000\n') + 37 + 65 + len(b'POWER 1 123000 124000 28115 401 200 51200 100\n')
+        self.assertLess(prefix + panel_off.HANDSET_BUFFER, 2048)  # local_service_reboot read_stdout maximum
 
     def test_completed_sequence(self):
         got = panel_off.decode(frame(), 1)
         self.assertEqual((got['status'], got['packets_completed']), ('OFF_SEQUENCE_COMPLETED', 4))
-        self.assertEqual(len(got['words']), 89)
-        self.assertEqual(got['words']['flags'], 0x1ff9f)
+        self.assertEqual(len(got['words']), 144)
+        self.assertEqual(got['words']['flags'], DONE_FLAGS)
+
+    def test_completed_after_drain_writes(self):
+        flags = 0x0001ff9f | F_DRAINED | F_TE | F_AR
+        got = panel_off.decode(frame(w=words(flags=flags, drain='written')), 1)
+        self.assertEqual(got['status'], 'OFF_SEQUENCE_COMPLETED')
+        self.assertEqual(got['words']['post_intf1_autorefresh'], 2)
+        # TE already disconnected: only the autorefresh word is written.
+        te_off = (('drain_te_saved', h(TE0 & ~(1 << 20))),)
+        self.assertEqual(panel_off.decode(frame(w=words(flags=flags & ~F_TE, drain='written', extra=te_off)), 1)['outcome'],
+                         'DONE')
+        for bad in (words(flags=flags & ~F_TE, drain='written'),  # TE bit set but no TE write recorded
+                    words(flags=flags, drain='written', extra=(('drain_autorefresh_readback', h(AR0)),)),
+                    words(flags=flags, drain='written', extra=(('post_intf1_autorefresh', h(AR0)),)),
+                    words(flags=flags, drain='written', extra=(('drain_last_tear_line', h(1170)),)),
+                    words(flags=flags | F_AR_OFF, drain='written'),
+                    words(flags=flags, drain='written', extra=(('drain_failure', h(3 << 16)),))):
+            with self.assertRaises(ValueError):
+                panel_off.decode(frame(w=bad), 1)
 
     def test_completed_needs_restore_four_packets_full_reads_and_restored_enables(self):
         bad_restore = words(extra=(('final_int_ctrl', '00000000'),))
-        for bad in (frame(w=words(flags=0x1ff97)), frame(completed=3), frame(stage=11), frame(rc=-5),
+        for bad in (frame(w=words(flags=DONE_FLAGS & ~8)), frame(completed=3), frame(stage=13), frame(rc=-5),
+                    frame(w=words(flags=DONE_FLAGS & ~F_DRAINED)),
                     frame(w=words(extra=(('dsi_clk_ctrl', X),))), frame(w=words(extra=(('intf1_tear_line_2', X),))),
-                    frame(w=words(extra=(('fifo_status_cleared', X),))), frame(w=bad_restore)):
+                    frame(w=words(extra=(('post_dsi_lane_status', X),))),
+                    frame(w=words(extra=(('fifo_status_cleared', X),))), frame(w=bad_restore),
+                    frame(w=words(extra=(('post_intf1_tear_line', h(1170)),))),  # pointer inside a frame
+                    frame(w=words(extra=(('post_dsi_status', h(5)),))),  # DSI engine busy
+                    frame(w=words(extra=(('post_dsi_fifo_status', h(0x1310)),))),  # HS FIFOs not empty
+                    frame(w=words(extra=(('post_intf1_te_vsync_config', h(0)),)))):  # inherited word changed
             with self.assertRaises(ValueError, msg=bad):
                 panel_off.decode(bad, 1)
+
+    def test_ctl_status_bit0_set_is_idle(self):
+        """r3 polarity: routed CTL_STATUS BIT(0) SET = scheduler idle (FYG8 sde_encoder_phys_cmd.c
+        784-792, 834-841); CLEAR = busy. r2 gated the opposite and would have skipped every live run."""
+        self.assertEqual(panel_off.CTL_STATUS_IDLE, 1)
+        self.assertEqual(panel_off.decode(frame(w=words(extra=(('post_ctl0_status', '00000001'),))), 1)['outcome'], 'DONE')
+        with self.assertRaises(ValueError):
+            panel_off.decode(frame(w=words(extra=(('post_ctl0_status', '00000000'),))), 1)
+        # Only the routed CTL counts: unrouted CTLs may read anything.
+        self.assertEqual(panel_off.decode(frame(w=words(extra=(('post_ctl3_status', '00000000'),))), 1)['outcome'], 'DONE')
+        header = (RESIDENT / 'g0q_dsi0_panel_off.h').read_text()
+        self.assertIn('#define G0Q_CTL_IDLE BIT(0)', header)
+        self.assertIn('784-792', header)
+        self.assertIn('return s[W_CTLS0 + g0q_routed_ctl(&s[W_CTL0])] & G0Q_CTL_IDLE;', header)
+        self.assertIn('if (!(v & G0Q_CTL_IDLE))', header)
+
+    def test_drain_abort(self):
+        got = panel_off.decode(frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort()), 1)
+        self.assertEqual((got['status'], got['packets_started']), ('ABORTED', 0))
+        self.assertEqual(got['drain_failure']['code'], 'TIMEOUT')
+        self.assertEqual(panel_off.decode(frame('ABORT_DRAIN', 10, -16, 0, 0, drain_abort(9)), 1)['drain_failure']['code'],
+                         'POST')
+        # TE readback refused before the autorefresh write.
+        self.assertEqual(panel_off.decode(frame('ABORT_DRAIN', 9, -16, 0, 0, drain_abort(1, 0x13 | F_TE)), 1)['outcome'],
+                         'ABORT_DRAIN')
+        for bad in (frame('ABORT_DRAIN', 9, -110, 1, 0, drain_abort()),  # a packet started
+                    frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(flags=0x13)),  # no INTF1 write recorded
+                    frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(flags=0x1b | F_TE | F_AR)),  # restored
+                    frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(1)),  # TE refusal yet autorefresh written
+                    frame('ABORT_DRAIN', 11, -110, 0, 0, drain_abort()),  # admitted stage
+                    frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(13)),  # unknown failure code
+                    frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(extra=(('drain_autorefresh_saved', h(2)),))),
+                    frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(extra=(('dsi_ctrl', X),)))):
+            with self.assertRaises(ValueError, msg=bad):
+                panel_off.decode(bad, 1)
+
+    def test_r2_format_is_rejected(self):
+        line = ('PANELOFF2 SKIP_AUTOREFRESH 8 -16 0 0 ' + ' '.join(['00000001'] * 89) + '\n').encode()
+        with self.assertRaises(ValueError):
+            panel_off.decode(line, 1)
 
     def test_post_gate_refusals_record_the_full_read_set(self):
         for outcome in ('SKIP_VERSION', 'SKIP_ROUTE', 'SKIP_AUTOREFRESH', 'SKIP_SCANOUT', 'SKIP_DSI_CLOCK'):
@@ -97,6 +213,14 @@ class DecodeTest(unittest.TestCase):
             panel_off.decode(frame('SKIP_REGION', 5, -16, 0, 0, refused(1, 0x4)), 1)
         with self.assertRaises(ValueError):  # a DPU word under a first-gate SKIP_CLOCK
             panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, refused(len(panel_off.GATE) + 10, 0x34)), 1)
+        # r3: the VSYNC branch is gated, so a first-gate refusal may record it.
+        vsync = refused(len(panel_off.GATE), 0x34)
+        vsync[IDX['cc_vsync']] = '80000000'
+        self.assertEqual(panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, vsync), 1)['outcome'], 'SKIP_CLOCK')
+        # Clocks lost in the stability window of an inherited-off run: full pre-drain set, gate failure code.
+        window = words(flags=0x34 | F_AR_OFF, final=False, post=False, drain=None,
+                       extra=(('drain_failure', h(4 << 16)), ('drain_failure_value', h(0))))
+        self.assertEqual(panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, window), 1)['outcome'], 'SKIP_CLOCK')
         # Clocks lost during the stability pause: first read set, no second INTF sample.
         paused = refused(N_ADMISSION - 2, 0x74)
         self.assertEqual(panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, paused), 1)['outcome'], 'SKIP_CLOCK')
@@ -104,22 +228,26 @@ class DecodeTest(unittest.TestCase):
             panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, refused(N_ADMISSION - 2, 0x34)), 1)
 
     def test_abort_records_prefix_and_never_restores(self):
-        w = words(flags=0x3315, final=False)
-        got = panel_off.decode(frame('ABORT_ERROR', 10, -5, 2, 1, w), 1)
+        d = F_DRAINED | F_AR_OFF
+        w = words(flags=0x3315 | d, final=False)
+        got = panel_off.decode(frame('ABORT_ERROR', 12, -5, 2, 1, w), 1)
         self.assertEqual((got['status'], got['packets_started'], got['packets_completed']), ('ABORTED', 2, 1))
-        self.assertEqual(panel_off.decode(frame('ABORT_FINAL', 11, -5, 4, 4, words(flags=0xff11, final=False)), 1)['status'],
+        self.assertEqual(panel_off.decode(frame('ABORT_FINAL', 13, -5, 4, 4, words(flags=0xff11 | d, final=False)), 1)['status'],
                          'ABORTED')
         # A restore that was written but did not read back is still an abort.
-        self.assertEqual(panel_off.decode(frame('ABORT_FINAL', 11, -5, 4, 4, words(flags=0xff19)), 1)['status'], 'ABORTED')
-        for bad in (frame('ABORT_ERROR', 10, -5, 2, 2, w), frame('ABORT_TIMEOUT', 10, -110, 0, 0, w),
-                    frame('ABORT_ERROR', 10, -5, 2, 1, words(flags=0x331d, final=False)),
-                    frame('ABORT_STATE', 10, -16, 2, 1, words(N_ADMISSION - 1, 0x3315, False))):
+        self.assertEqual(panel_off.decode(frame('ABORT_FINAL', 13, -5, 4, 4, words(flags=0xff19 | d)), 1)['status'], 'ABORTED')
+        for bad in (frame('ABORT_ERROR', 12, -5, 2, 2, w), frame('ABORT_TIMEOUT', 12, -110, 0, 0, w),
+                    frame('ABORT_ERROR', 12, -5, 2, 1, words(flags=0x331d | d, final=False)),
+                    frame('ABORT_ERROR', 12, -5, 2, 1, words(flags=0x3315, final=False)),  # never drained
+                    frame('ABORT_ERROR', 12, -5, 2, 1, words(flags=0x3315 | d, final=False, post=False)),
+                    frame('ABORT_STATE', 12, -16, 2, 1, words(N_ADMISSION - 1, 0x3315 | d, False))):
             with self.assertRaises(ValueError):
                 panel_off.decode(bad, 1)
 
     def test_malformed(self):
         for bad in (frame()[:-1], frame().replace(b'DONE', b'MAYBE'), frame() + b'x',
-                    frame().replace(b'PANELOFF2', b'PANELOFF1'), frame().replace(b' 00000001', b' 0000000G', 1)):
+                    frame().replace(b'PANELOFF3', b'PANELOFF2'), frame().replace(b' 00000001', b' 0000000G', 1),
+                    frame(stage=15)):
             with self.assertRaises(ValueError):
                 panel_off.decode(bad, 1)
 
@@ -128,8 +256,14 @@ class DecodeTest(unittest.TestCase):
         body = header[header.index('enum g0q_word {'):header.index('G0Q_WORDS\n};')]
         self.assertIn('W_ICC_RC, W_FLAGS,', body)
         self.assertIn('W_FRAME2, W_TEAR2,', body)
+        self.assertIn('W_TE, W_AUTOREFRESH, W_INTF_STATUS, W_FRAME, W_TEAR,', body)
+        self.assertIn('W_DMA_LEN, W_STREAM_TOTAL, W_ACK,', body)
+        self.assertIn('W_DRAIN_LINE, W_DRAIN_FRAME, W_WINDOW_POLLS, W_DRAIN_FAIL, W_DRAIN_FAIL_VAL,', body)
+        self.assertIn('W_POST, W_POST_LAST = W_POST + W_PLL_STATUS - W_HW_VERSION,', body)
         self.assertIn('#define G0Q_ADMISSION_WORDS (W_TEAR2 + 1)', header)
-        self.assertEqual(len(panel_off.WORDS), 89)
+        self.assertIn('"PANELOFF3 %s %u %d %u %u"', header)
+        self.assertEqual(len(panel_off.WORDS), 144)
+        self.assertEqual(len(panel_off.SNAPSHOT), 42)
         for name in panel_off.SKIPS + panel_off.ABORTS:
             self.assertIn('"%s"' % name, header)
         names = header[header.index('g0q_outcome_name[G0Q_OUTCOMES] = {'):]
@@ -218,7 +352,7 @@ class CoordinatorSourceTest(unittest.TestCase):
         inc = (RESIDENT / 'g0q_dsi0_panel_off_handset.inc').read_text()
         self.assertIn('/sys/module/g0q_dsi0_panel_off/parameters/result', inc)
         self.assertEqual(inc.count('SYS_finit_module'), 1)
-        self.assertIn('char line[1024]', inc)
+        self.assertIn('char line[1536]', inc)
 
     def test_module_never_writes_reset_phy_or_clock_registers(self):
         core = (RESIDENT / 'g0q_dsi0_panel_off.h').read_text()
@@ -228,7 +362,20 @@ class CoordinatorSourceTest(unittest.TestCase):
         for name in ('DSI_INT_CTRL', 'DSI_TPG_CTRL', 'DSI_TPG_DMA_INIT', 'DSI_DMA_CTRL', 'DSI_DMA_LEN',
                      'DSI_SW_TRIGGER', 'DSI_TPG_FIFO_RESET', 'DSI_FIFO_STATUS'):
             self.assertIn(name, writable)
-        self.assertEqual(writable.count('case '), 8)
+        # r3: exactly two INTF1 words added, each only as the saved word with one bit cleared.
+        self.assertEqual(writable.count('case '), 10)
+        self.assertIn('case G0Q_INTF1_TE_VSYNC:', writable)
+        self.assertIn('v == (ctx->saved_te & ~G0Q_TE_EXTERNAL)', writable)
+        self.assertIn('case G0Q_INTF1_AUTOREFRESH:', writable)
+        self.assertIn('v == (ctx->saved_ar & ~G0Q_AR_ENABLE)', writable)
+        self.assertIn('#define G0Q_INTF1_TE_VSYNC (G0Q_INTF1 + 0x288u)', core)
+        self.assertIn('#define G0Q_INTF1_AUTOREFRESH (G0Q_INTF1 + 0x2b4u)', core)
+        self.assertIn('#define G0Q_TE_EXTERNAL BIT(20)', core)
+        self.assertIn('#define G0Q_AR_ENABLE BIT(31)', core)
+        # Never restored or re-enabled; no debug-bus sequence 2, no tear write-count write.
+        self.assertNotIn('| G0Q_AR_ENABLE', core)
+        self.assertNotIn('| G0Q_TE_EXTERNAL', core)
+        self.assertEqual(core.count('g0q_wr(ctx, G0Q_INTF1_'), 2)
         self.assertIn('return v == G0Q_FIFO_OVERFLOW;', writable)
         self.assertIn('(BIT(10) | BIT(18) | BIT(22) | BIT(26) | BIT(30)) /* 0x44440400 */', core)
         self.assertIn('#define G0Q_DMA_CTRL_CLEAR (BIT(31) | BIT(30) | BIT(29) | BIT(26) | BIT(24))', core)

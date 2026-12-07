@@ -1,14 +1,20 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * One reset-free FYG8 g0q DSI0 FIFO shutdown behind the one-shot sequencer.
+ * One reset-free FYG8 g0q DSI0 FIFO shutdown behind the one-shot sequencer,
+ * preceded (r3) by the FYG8 vendor sequence-1 drain of an inherited INTF1
+ * autorefresh (sde_encoder_phys_cmd.c 1849-1885): disconnect external TE,
+ * clear the autorefresh enable, wait out the in-flight frame.
  *
  * Register map, admission predicates and packet words follow the reviewed
- * design (astra-final sections 1-3): DSI0 offsets are vendor physical offsets
- * from 0x0ae94000, DPU CTL/INTF addresses are absolute. The only writes ever
- * issued target the DSI0 controller registers listed in g0q_off_writable().
- * No MDSS, DPU, INTF, CTL, PHY, PLL or DISPCC register is ever written, the
- * controller soft reset (DSI0+0x118) is never touched, and no clock rate,
- * PLL, trigger selection or autorefresh state is changed.
+ * designs (astra-final sections 1-3, astra-drain-final A-E): DSI0 offsets are
+ * vendor physical offsets from 0x0ae94000, DPU CTL/INTF addresses are absolute.
+ * The only writes ever issued are listed in g0q_off_writable(): the DSI0 FIFO
+ * sender registers, and at most once each the two INTF1 words
+ * TEAR_SYNC_CONFIG_VSYNC and TEAR_AUTOREFRESH_CONFIG with exactly one bit
+ * (20, resp. 31) cleared from the word read immediately before. No MDSS, CTL,
+ * other INTF, PHY, PLL or DISPCC register is ever written, the controller soft
+ * reset (DSI0+0x118) is never touched, no clock rate, PLL or trigger selection
+ * is changed, and the two INTF1 words are never restored or re-enabled.
  *
  * Environment (OF ownership, power/interconnect lease, mapping) and raw
  * register access are supplied by the caller so the same sequencing code runs
@@ -46,12 +52,35 @@
 /* DPU CTL/INTF (mainline dpu_hw_ctl.c 35, vendor sde_hw_ctl.c 27; dpu_hw_intf.c 49-93). */
 #define G0Q_CTL(n) (0x0ae16000u + 0x1000u * (n))
 #define G0Q_CTL_INTF_ACTIVE(n) (G0Q_CTL(n) + 0x0f4u)
-#define G0Q_CTL_STATUS(n) (G0Q_CTL(n) + 0x064u) /* BIT(0): scheduler busy */
+/*
+ * CTL_STATUS BIT(0) set = scheduler idle (frame done), clear = busy. FYG8
+ * _sde_encoder_phys_cmd_is_scheduler_idle() (sde_encoder_phys_cmd.c 767-808,
+ * the test at 784-792) treats BIT(0) set with a pending kickoff as a missed
+ * pp-done and completes the frame; _wait_for_idle() returns without waiting
+ * when it holds (834-841), and the 1761 test only routes to that check. r2
+ * read BIT(0) as busy and skipped on 1; the live r2 sample read 1 on all six
+ * CTLs, five of them unrouted. r3: the routed CTL must read BIT(0) == 1.
+ */
+#define G0Q_CTL_STATUS(n) (G0Q_CTL(n) + 0x064u)
+#define G0Q_CTL_IDLE BIT(0)
 #define G0Q_INTF1 0x0ae36000u
 #define G0Q_INTF1_FRAME_COUNT (G0Q_INTF1 + 0x0acu)
 #define G0Q_INTF1_STATUS (G0Q_INTF1 + 0x26cu) /* BIT(0): timing engine on */
+#define G0Q_INTF1_TE_VSYNC (G0Q_INTF1 + 0x288u) /* INTF_TEAR_SYNC_CONFIG_VSYNC */
 #define G0Q_INTF1_TEAR_LINE (G0Q_INTF1 + 0x2b0u) /* write-pointer line count */
-#define G0Q_INTF1_AUTOREFRESH (G0Q_INTF1 + 0x2b4u)
+#define G0Q_INTF1_AUTOREFRESH (G0Q_INTF1 + 0x2b4u) /* INTF_TEAR_AUTOREFRESH_CONFIG */
+/* connect_external_te(false) clears BIT(20) only (sde_hw_intf.c 746-765);
+ * autorefresh disable clears BIT(31) only, [15:0] is the frame count (658-692). */
+#define G0Q_TE_EXTERNAL BIT(20)
+#define G0Q_AR_ENABLE BIT(31)
+#define G0Q_AR_KNOWN (G0Q_AR_ENABLE | GENMASK(15, 0))
+/* Stock FHD panel height (g0q_kor_singlex_w00_r12.dts 9194-9198). A frame is
+ * in flight while 0 < (TEAR_LINE & 0xffff) < vdisplay (sde_encoder_phys_cmd.c
+ * 760-764, sde_hw_intf.c 786-790). */
+#define G0Q_VDISPLAY 2340u
+#define G0Q_LINE_MASK 0xffffu
+#define G0Q_DRAIN_POLL_US 2000	/* vendor and mainline poll spacing */
+#define G0Q_DRAIN_BUDGET_MS 200	/* vendor default kickoff timeout */
 #define G0Q_PHY_CMN_PLL_CNTRL (G0Q_PHY + 0x3cu)
 #define G0Q_PLL_STATUS_ONE (G0Q_PLL + 0x1b0u)
 
@@ -63,6 +92,9 @@
 #define DSI_FIFO_STATUS G0Q_D(0x00c)
 #define DSI_DMA_CTRL G0Q_D(0x03c)
 #define DSI_DMA_LEN G0Q_D(0x04c)
+/* COMMAND_MODE_MDP_STREAM0_TOTAL: [31:16] programmed height (dsi_ctrl_hw_cmn.c
+ * 645-650). Recorded only: the vendor may program an ROI height there. */
+#define DSI_STREAM0_TOTAL G0Q_D(0x05c)
 #define DSI_ACK_ERR G0Q_D(0x068)
 #define DSI_TRIG_CTRL G0Q_D(0x084)
 #define DSI_SW_TRIGGER G0Q_D(0x090)
@@ -131,6 +163,7 @@
 #define G0Q_CC_BYTE0_INTF 0x802cu
 #define G0Q_CC_PCLK0 0x8004u
 #define G0Q_CC_ESC0 0x8038u
+#define G0Q_CC_VSYNC 0x8024u
 #define G0Q_GDSC_PWR_ON BIT(31)
 #define G0Q_BCR_ASSERTED BIT(0)
 #define G0Q_CBCR_OFF BIT(31)
@@ -146,19 +179,27 @@ enum g0q_word {
 	/* DISPCC record-only branch/RCG words. */
 	W_MDP_LUT, W_VSYNC, W_MDP_RCG_CMD, W_MDP_RCG_CFG, W_BYTE0_RCG_CMD,
 	W_BYTE0_RCG_CFG, W_PCLK0_RCG_CMD, W_PCLK0_RCG_CFG,
-	/* DSI0 version, then DPU */
+	/* Pre-drain read set: DSI0 version, then DPU */
 	W_HW_VERSION,
 	W_CTL0, W_CTL1, W_CTL2, W_CTL3, W_CTL4, W_CTL5,
 	W_CTLS0, W_CTLS1, W_CTLS2, W_CTLS3, W_CTLS4, W_CTLS5,
-	W_AUTOREFRESH, W_INTF_STATUS, W_FRAME, W_TEAR,
+	W_TE, W_AUTOREFRESH, W_INTF_STATUS, W_FRAME, W_TEAR,
 	/* DSI0 */
-	W_CTRL, W_STATUS, W_FIFO, W_DMA_CTRL, W_DMA_LEN, W_ACK, W_TRIG,
+	W_CTRL, W_STATUS, W_FIFO, W_DMA_CTRL, W_DMA_LEN, W_STREAM_TOTAL, W_ACK, W_TRIG,
 	W_LANE, W_DLN0, W_TIMEOUT, W_SCHED, W_SCHED2, W_ERRMASK, W_INT, W_CLK_CTRL,
 	W_CLK, W_TPG, W_TPG_FIFO, W_CPHY, W_SPLIT, W_VERSION,
 	/* PHY/PLL */
 	W_PLL_CNTRL, W_PLL_STATUS,
-	/* Second INTF1 sample, G0Q_STABLE_MS later. */
+	/* Second pre-drain INTF1 sample, G0Q_STABLE_MS later (recorded only). */
 	W_FRAME2, W_TEAR2,
+	/* Drain: the two INTF1 words read right before the writes, their
+	 * readbacks, line-poll count, elapsed us, last write-pointer and frame
+	 * count, stability-window poll count, first failure and its raw value. */
+	W_TE_SAVED, W_AR_SAVED, W_TE_RB, W_AR_RB, W_DRAIN_POLLS, W_DRAIN_US,
+	W_DRAIN_LINE, W_DRAIN_FRAME, W_WINDOW_POLLS, W_DRAIN_FAIL, W_DRAIN_FAIL_VAL,
+	/* Post-drain read set (same order as W_HW_VERSION..W_PLL_STATUS), taken
+	 * at the end of the stability window; the rechecks compare against it. */
+	W_POST, W_POST_LAST = W_POST + W_PLL_STATUS - W_HW_VERSION,
 	/* Before packet 1: TPG FIFO status after its local clear, FIFO_STATUS
 	 * after the sticky overflow W1C. */
 	W_TPG_FIFO_CLEARED, W_FIFO_CLEARED,
@@ -173,6 +214,14 @@ enum g0q_word {
 };
 #define G0Q_GATE_WORDS (W_GCC_AXI_FW + 1)
 #define G0Q_ADMISSION_WORDS (W_TEAR2 + 1)
+#define G0Q_POST(w) (W_POST + (w) - W_HW_VERSION)
+
+/* W_DRAIN_FAIL = code << 16 | word index (or, for G0Q_DF_POST, the skip). */
+enum g0q_drain_failure {
+	G0Q_DF_TE_READBACK = 1, G0Q_DF_AR_READBACK, G0Q_DF_TIMEOUT, G0Q_DF_GATE,
+	G0Q_DF_COUNTER, G0Q_DF_READBACK, G0Q_DF_ROUTE, G0Q_DF_IDLE, G0Q_DF_POST,
+	G0Q_DF_DRIFT, G0Q_DF_READ, G0Q_DF_AR_CONFIG,
+};
 
 enum g0q_outcome {
 	G0Q_PENDING, G0Q_DONE,
@@ -183,7 +232,7 @@ enum g0q_outcome {
 	G0Q_SKIP_ULPS, G0Q_SKIP_PLL, G0Q_SKIP_ERROR, G0Q_SKIP_FIFO, G0Q_SKIP_TRIGGER,
 	G0Q_SKIP_LINK,
 	G0Q_ABORT_CLOCK, G0Q_ABORT_STATE, G0Q_ABORT_ERROR, G0Q_ABORT_TIMEOUT,
-	G0Q_ABORT_ACK, G0Q_ABORT_FINAL, G0Q_FAIL_WHITELIST, G0Q_OUTCOMES
+	G0Q_ABORT_ACK, G0Q_ABORT_FINAL, G0Q_ABORT_DRAIN, G0Q_FAIL_WHITELIST, G0Q_OUTCOMES
 };
 
 static const char *const g0q_outcome_name[G0Q_OUTCOMES] = {
@@ -195,13 +244,13 @@ static const char *const g0q_outcome_name[G0Q_OUTCOMES] = {
 	"SKIP_ULPS", "SKIP_PLL", "SKIP_ERROR", "SKIP_FIFO", "SKIP_TRIGGER",
 	"SKIP_LINK",
 	"ABORT_CLOCK", "ABORT_STATE", "ABORT_ERROR", "ABORT_TIMEOUT",
-	"ABORT_ACK", "ABORT_FINAL", "FAIL_WHITELIST",
+	"ABORT_ACK", "ABORT_FINAL", "ABORT_DRAIN", "FAIL_WHITELIST",
 };
 
 enum g0q_stage {
 	G0Q_ST_LOADED = 1, G0Q_ST_OVERLAY, G0Q_ST_PROBE, G0Q_ST_OWNERS, G0Q_ST_REGIONS,
-	G0Q_ST_LEASE, G0Q_ST_MAPPED, G0Q_ST_GATED, G0Q_ST_ADMITTED, G0Q_ST_SENDING,
-	G0Q_ST_SENT, G0Q_ST_RESTORED,
+	G0Q_ST_LEASE, G0Q_ST_MAPPED, G0Q_ST_GATED, G0Q_ST_DRAINING, G0Q_ST_DRAINED,
+	G0Q_ST_ADMITTED, G0Q_ST_SENDING, G0Q_ST_SENT, G0Q_ST_RESTORED,
 };
 
 /* FLAGS word. */
@@ -216,6 +265,11 @@ enum g0q_stage {
 #define G0Q_F_TRIGGERED(n) BIT(8 + (n))
 #define G0Q_F_FIFO_CLEANED(n) BIT(12 + (n))
 #define G0Q_F_FINAL_OVERFLOW_CLEARED BIT(16)
+#define G0Q_F_TE_WRITTEN BIT(17)	/* INTF1 external TE disconnected */
+#define G0Q_F_AR_WRITTEN BIT(18)	/* INTF1 autorefresh enable cleared */
+#define G0Q_F_AR_INHERITED_OFF BIT(19)	/* nothing to drain: no INTF write */
+#define G0Q_F_DRAINED BIT(20)		/* post-drain admission passed */
+#define G0Q_F_INTF_WRITE (G0Q_F_TE_WRITTEN | G0Q_F_AR_WRITTEN)
 
 struct g0q_off_ctx;
 
@@ -251,6 +305,10 @@ struct g0q_off_ctx {
 	int outcome, rc;
 	unsigned int stage, sent, hw_done;
 	u32 saved_dma_ctrl, saved_dma_len, saved_int_en, admitted_latches;
+	/* INTF1 words read right before the drain writes, and the values the
+	 * two registers must hold from then on (written or inherited). */
+	u32 saved_te, saved_ar, expect_te, expect_ar;
+	bool drain_armed;	/* the two INTF1 writes are admissible */
 	u32 words[G0Q_WORDS];
 	u32 scratch[G0Q_WORDS];
 	DECLARE_BITMAP(valid, G0Q_WORDS);
@@ -287,10 +345,20 @@ static u32 g0q_rd(struct g0q_off_ctx *ctx, u32 pa, int w)
 	return v;
 }
 
-/* The only DSI0 writes, each restricted to the values this sender issues. */
-static bool g0q_off_writable(u32 pa, u32 v)
+/*
+ * The only writes, each restricted to the values this sender issues. The two
+ * INTF1 words: once each, only while the drain is armed, only when the saved
+ * word has the bit set, and only as the saved word with that one bit cleared.
+ */
+static bool g0q_off_writable(const struct g0q_off_ctx *ctx, u32 pa, u32 v)
 {
 	switch (pa) {
+	case G0Q_INTF1_TE_VSYNC:
+		return ctx->drain_armed && !(ctx->words[W_FLAGS] & G0Q_F_TE_WRITTEN) &&
+		       (ctx->saved_te & G0Q_TE_EXTERNAL) && v == (ctx->saved_te & ~G0Q_TE_EXTERNAL);
+	case G0Q_INTF1_AUTOREFRESH:
+		return ctx->drain_armed && !(ctx->words[W_FLAGS] & G0Q_F_AR_WRITTEN) &&
+		       (ctx->saved_ar & G0Q_AR_ENABLE) && v == (ctx->saved_ar & ~G0Q_AR_ENABLE);
 	case DSI_INT_CTRL:	/* enables, and W1C of DMA_DONE only */
 		return !(v & G0Q_INT_STATUS & ~G0Q_DMA_DONE);
 	case DSI_TPG_CTRL:
@@ -309,10 +377,14 @@ static bool g0q_off_writable(u32 pa, u32 v)
 
 static void g0q_wr(struct g0q_off_ctx *ctx, u32 pa, u32 v)
 {
-	if (WARN_ON(!g0q_off_writable(pa, v) || ctx->stopped))
+	if (WARN_ON(!g0q_off_writable(ctx, pa, v) || ctx->stopped))
 		return;
 	ctx->words[W_FLAGS] |= G0Q_F_ANY_WRITE;
 	ctx->io->wr(ctx, pa, v);
+	if (pa == G0Q_INTF1_TE_VSYNC)
+		ctx->words[W_FLAGS] |= G0Q_F_TE_WRITTEN;
+	if (pa == G0Q_INTF1_AUTOREFRESH)
+		ctx->words[W_FLAGS] |= G0Q_F_AR_WRITTEN;
 }
 
 static int g0q_end(struct g0q_off_ctx *ctx, int outcome, int rc)
@@ -368,17 +440,25 @@ static bool g0q_gcc_branch_on(u32 v)
 }
 
 /*
- * Safe-access gate, run before every group of display MMIO. GCC words come
- * from the GCC driver's regmap and clk framework (no display MMIO); DISPCC is
- * read next. Any failure stops all further MMIO. VSYNC (0x8024) is recorded
- * only: no source ties AHB register reads of INTF tear/line counters to it.
+ * Safe-access gate, run before every group of display MMIO and on every drain
+ * and stability-window poll. GCC words come from the GCC driver's regmap and
+ * clk framework (no display MMIO); DISPCC is read next. Any failure stops all
+ * further MMIO. r3: the VSYNC branch (0x8024, dispcc-sm8450.c 829-833) is
+ * required as well, (CBCR & 0x80000001) == 1, because the drain relies on the
+ * INTF tear/VSYNC state machine.
  */
 static int g0q_gate(struct g0q_off_ctx *ctx, bool record)
 {
-	static const u32 req[] = { G0Q_CC_AHB, G0Q_CC_MDP, G0Q_CC_BYTE0,
-				   G0Q_CC_BYTE0_INTF, G0Q_CC_PCLK0, G0Q_CC_ESC0 };
-	static const u32 rec[] = { 0x801c, 0x8024, 0x80ec, 0x80f0, 0x8134, 0x8138,
-				   0x80bc, 0x80c0 };
+	static const struct { u16 off; u8 w; } req[] = {
+		{ G0Q_CC_AHB, W_AHB }, { G0Q_CC_MDP, W_MDP }, { G0Q_CC_BYTE0, W_BYTE0 },
+		{ G0Q_CC_BYTE0_INTF, W_BYTE0_INTF }, { G0Q_CC_PCLK0, W_PCLK0 },
+		{ G0Q_CC_ESC0, W_ESC0 }, { G0Q_CC_VSYNC, W_VSYNC },
+	};
+	static const struct { u16 off; u8 w; } rec[] = {
+		{ 0x801c, W_MDP_LUT }, { 0x80ec, W_MDP_RCG_CMD }, { 0x80f0, W_MDP_RCG_CFG },
+		{ 0x8134, W_BYTE0_RCG_CMD }, { 0x8138, W_BYTE0_RCG_CFG },
+		{ 0x80bc, W_PCLK0_RCG_CMD }, { 0x80c0, W_PCLK0_RCG_CFG },
+	};
 	u32 ahb = ~0U, axi = ~0U, bcr = ~0U, v;
 	bool axi_fw = false;
 	unsigned int i;
@@ -400,13 +480,13 @@ static int g0q_gate(struct g0q_off_ctx *ctx, bool record)
 	if (v & G0Q_BCR_ASSERTED)
 		goto off;
 	for (i = 0; i < ARRAY_SIZE(req); i++) {
-		v = g0q_rd(ctx, G0Q_DISPCC + req[i], record ? W_AHB + i : -1);
+		v = g0q_rd(ctx, G0Q_DISPCC + req[i].off, record ? req[i].w : -1);
 		if (!g0q_branch_on(v))
 			goto off;
 	}
 	if (record)
 		for (i = 0; i < ARRAY_SIZE(rec); i++)
-			g0q_rd(ctx, G0Q_DISPCC + rec[i], W_MDP_LUT + i);
+			g0q_rd(ctx, G0Q_DISPCC + rec[i].off, rec[i].w);
 	return 0;
 off:
 	ctx->stopped = true;
@@ -425,10 +505,12 @@ static void g0q_snapshot(struct g0q_off_ctx *ctx, u32 *s)
 		{ G0Q_CTL_STATUS(0), W_CTLS0 }, { G0Q_CTL_STATUS(1), W_CTLS1 },
 		{ G0Q_CTL_STATUS(2), W_CTLS2 }, { G0Q_CTL_STATUS(3), W_CTLS3 },
 		{ G0Q_CTL_STATUS(4), W_CTLS4 }, { G0Q_CTL_STATUS(5), W_CTLS5 },
+		{ G0Q_INTF1_TE_VSYNC, W_TE },
 		{ G0Q_INTF1_AUTOREFRESH, W_AUTOREFRESH }, { G0Q_INTF1_STATUS, W_INTF_STATUS },
 		{ G0Q_INTF1_FRAME_COUNT, W_FRAME }, { G0Q_INTF1_TEAR_LINE, W_TEAR },
 		{ DSI_CTRL, W_CTRL }, { DSI_STATUS, W_STATUS }, { DSI_FIFO_STATUS, W_FIFO },
-		{ DSI_DMA_CTRL, W_DMA_CTRL }, { DSI_DMA_LEN, W_DMA_LEN }, { DSI_ACK_ERR, W_ACK },
+		{ DSI_DMA_CTRL, W_DMA_CTRL }, { DSI_DMA_LEN, W_DMA_LEN },
+		{ DSI_STREAM0_TOTAL, W_STREAM_TOTAL }, { DSI_ACK_ERR, W_ACK },
 		{ DSI_TRIG_CTRL, W_TRIG }, { DSI_LANE_STATUS, W_LANE },
 		{ DSI_DLN0_PHY_ERR, W_DLN0 }, { DSI_TIMEOUT, W_TIMEOUT },
 		{ DSI_DMA_SCHED, W_SCHED }, { DSI_DMA_SCHED2, W_SCHED2 },
@@ -493,23 +575,44 @@ static int g0q_sample_errors(struct g0q_off_ctx *ctx, u32 intr, u32 fifo, u32 st
 	return g0q_errors(intr, fifo, status, ack, dln0, tmo, clk, false) ? -EIO : 0;
 }
 
+/* Write pointer outside a frame: 0 or >= vdisplay. */
+static bool g0q_line_idle(u32 tear)
+{
+	u32 line = tear & G0Q_LINE_MASK;
+
+	return !line || line >= G0Q_VDISPLAY;
+}
+
+/* The routed CTL scheduler reads idle: BIT(0) set (see G0Q_CTL_STATUS). */
+static bool g0q_ctl_idle(const u32 *s)
+{
+	return s[W_CTLS0 + g0q_routed_ctl(&s[W_CTL0])] & G0Q_CTL_IDLE;
+}
+
 /*
  * Admission predicate over one full read set s[]. Raw INT_CTRL status latches
  * other than the aggregate error (stale CMD/stream frame-done, DESKEW, DMA_DONE
  * from the bootloader splash) do not refuse: DMA_DONE is W1C-cleared before
  * arming and the rest must stay unchanged. BLOCK_DMA_WITHIN_FRAME and any MDP
  * trigger selection are accepted; scanout activity is refused instead.
+ *
+ * Pre-drain (post == false): ownership, version, route, video timing engine,
+ * DSI clock/mode/lane/PLL, hard errors, TPG and trigger, exactly as r2. An
+ * enabled autorefresh is not a refusal any more; a word with bits outside
+ * enable and frame count is. Checks that depend on the last inherited frame
+ * (autorefresh off, routed CTL idle, write pointer outside a frame, DSI busy,
+ * lane FIFOs empty) are deferred to the post-drain read set (post == true).
  */
-static int g0q_judge(const u32 *s, bool stale_overflow_ok)
+static int g0q_judge(const u32 *s, bool stale_overflow_ok, bool post)
 {
 	unsigned int i;
 	u32 trig = s[W_TRIG];
 	static const u8 all[] = {
 		W_HW_VERSION, W_CTL0, W_CTL1, W_CTL2, W_CTL3, W_CTL4, W_CTL5, W_CTLS0, W_CTLS1,
-		W_CTLS2, W_CTLS3, W_CTLS4, W_CTLS5, W_AUTOREFRESH, W_INTF_STATUS, W_FRAME,
-		W_TEAR, W_CTRL, W_STATUS, W_FIFO, W_DMA_CTRL, W_DMA_LEN, W_ACK, W_TRIG, W_LANE,
-		W_DLN0, W_TIMEOUT, W_SCHED, W_SCHED2, W_ERRMASK, W_INT, W_CLK_CTRL, W_CLK, W_TPG,
-		W_TPG_FIFO, W_CPHY, W_SPLIT, W_VERSION, W_PLL_CNTRL, W_PLL_STATUS,
+		W_CTLS2, W_CTLS3, W_CTLS4, W_CTLS5, W_TE, W_AUTOREFRESH, W_INTF_STATUS, W_FRAME,
+		W_TEAR, W_CTRL, W_STATUS, W_FIFO, W_DMA_CTRL, W_DMA_LEN, W_STREAM_TOTAL, W_ACK,
+		W_TRIG, W_LANE, W_DLN0, W_TIMEOUT, W_SCHED, W_SCHED2, W_ERRMASK, W_INT, W_CLK_CTRL,
+		W_CLK, W_TPG, W_TPG_FIFO, W_CPHY, W_SPLIT, W_VERSION, W_PLL_CNTRL, W_PLL_STATUS,
 	};
 
 	for (i = 0; i < ARRAY_SIZE(all); i++)
@@ -519,26 +622,29 @@ static int g0q_judge(const u32 *s, bool stale_overflow_ok)
 		return G0Q_SKIP_VERSION;
 	if (g0q_route(&s[W_CTL0]))
 		return G0Q_SKIP_ROUTE;
-	if (s[W_AUTOREFRESH] & BIT(31))
+	if ((s[W_AUTOREFRESH] & ~G0Q_AR_KNOWN) || (post && (s[W_AUTOREFRESH] & G0Q_AR_ENABLE)))
 		return G0Q_SKIP_AUTOREFRESH;
-	/* Video timing engine on (dpu_hw_intf.c 333), routed CTL scheduler busy
-	 * (sde_encoder_phys_cmd.c 1761). */
-	if ((s[W_INTF_STATUS] & BIT(0)) || (s[W_CTLS0 + g0q_routed_ctl(&s[W_CTL0])] & BIT(0)))
+	/* Video timing engine on (dpu_hw_intf.c 333). Post-drain also: routed
+	 * CTL scheduler idle, write pointer outside a frame. */
+	if ((s[W_INTF_STATUS] & BIT(0)) ||
+	    (post && (!g0q_ctl_idle(s) || !g0q_line_idle(s[W_TEAR]))))
 		return G0Q_SKIP_SCANOUT;
 	if ((s[W_CLK_CTRL] & G0Q_DSI_CLKS_ON) != G0Q_DSI_CLKS_ON)
 		return G0Q_SKIP_DSI_CLOCK;
 	if ((s[W_CTRL] & 0x1f7) != 0x1f5)	/* CMD_MODE_EN, 4 lanes + clock, no video */
 		return G0Q_SKIP_MODE;
-	if (s[W_STATUS] & GENMASK(4, 0))
+	/* Engine busy [4:0]; contention BIT(31) is a hard error below. */
+	if (post && (s[W_STATUS] & GENMASK(4, 0)))
 		return G0Q_SKIP_BUSY;
 	if ((s[W_LANE] & GENMASK(12, 8)) != GENMASK(12, 8))
 		return G0Q_SKIP_ULPS;
 	if (!(s[W_PLL_CNTRL] & BIT(0)) || !(s[W_PLL_STATUS] & BIT(0)))
 		return G0Q_SKIP_PLL;
+	/* DLN0_PHY_ERR gates bits 0/4/8/12/16 only; others are kept raw. */
 	if (g0q_errors(s[W_INT], s[W_FIFO], s[W_STATUS], s[W_ACK], s[W_DLN0], s[W_TIMEOUT],
 		       s[W_CLK], stale_overflow_ok))
 		return G0Q_SKIP_ERROR;
-	if ((s[W_FIFO] & G0Q_LANE_FIFOS_EMPTY) != G0Q_LANE_FIFOS_EMPTY || s[W_TPG])
+	if (s[W_TPG] || (post && (s[W_FIFO] & G0Q_LANE_FIFOS_EMPTY) != G0Q_LANE_FIFOS_EMPTY))
 		return G0Q_SKIP_FIFO;
 	if ((trig & ~G0Q_TRIG_KNOWN) || (trig & GENMASK(2, 0)) != G0Q_TRIG_SW ||
 	    (trig & GENMASK(9, 8)) || (s[W_SCHED] & BIT(28)) || (s[W_SPLIT] & BIT(0)) ||
@@ -547,7 +653,188 @@ static int g0q_judge(const u32 *s, bool stale_overflow_ok)
 	return 0;
 }
 
-/* claim_existing(): gate, full read set, stability sample, admit. No write. */
+/* Configuration words that must not change from the pre-drain read set to the
+ * post-drain one, nor from the post-drain one to each packet recheck. */
+static const u8 g0q_same[] = {
+	W_HW_VERSION, W_CTL0, W_CTL1, W_CTL2, W_CTL3, W_CTL4, W_CTL5, W_INTF_STATUS,
+	W_CTRL, W_STREAM_TOTAL, W_TRIG, W_SCHED, W_SCHED2, W_ERRMASK, W_CLK_CTRL, W_CPHY,
+	W_SPLIT, W_VERSION, W_PLL_CNTRL,
+};
+
+/*
+ * Record the first drain/settle failure. Returns the outcome a run that has
+ * not written any INTF1 word reports; after an INTF1 write the claim turns
+ * every failure into ABORT_DRAIN instead.
+ */
+static int g0q_drain_fail(struct g0q_off_ctx *ctx, unsigned int code, unsigned int w, u32 v,
+			  int skip)
+{
+	if (!test_bit(W_DRAIN_FAIL, ctx->valid)) {
+		g0q_set(ctx, W_DRAIN_FAIL, code << 16 | w);
+		g0q_set(ctx, W_DRAIN_FAIL_VAL, v);
+	}
+	return skip;
+}
+
+static void g0q_sleep_poll(void)
+{
+	usleep_range(G0Q_DRAIN_POLL_US, G0Q_DRAIN_POLL_US + 500);
+}
+
+/*
+ * FYG8 autorefresh disable sequence 1 (sde_encoder_phys_cmd.c 1849-1885,
+ * 1961-1984) without the TE reconnect, the debug-bus sequence 2 or any reset:
+ * save both INTF1 words, clear external TE BIT(20) if set, clear autorefresh
+ * BIT(31), read each back, then poll the write pointer every 2 ms (sleepable)
+ * until it leaves the frame, at most 200 ms. The gate, VSYNC included, runs
+ * before every poll. Nothing is written when autorefresh is already off.
+ */
+static int g0q_drain(struct g0q_off_ctx *ctx)
+{
+	unsigned int polls = 0;
+	u32 te, ar, v, tear;
+	ktime_t start;
+
+	te = g0q_rd(ctx, G0Q_INTF1_TE_VSYNC, W_TE_SAVED);
+	ar = g0q_rd(ctx, G0Q_INTF1_AUTOREFRESH, W_AR_SAVED);
+	if (te == ~0U || ar == ~0U)
+		return g0q_drain_fail(ctx, G0Q_DF_READ, te == ~0U ? W_TE : W_AUTOREFRESH, ~0U,
+				      G0Q_SKIP_READ);
+	if (ar & ~G0Q_AR_KNOWN)
+		return g0q_drain_fail(ctx, G0Q_DF_AR_CONFIG, W_AUTOREFRESH, ar, G0Q_SKIP_AUTOREFRESH);
+	ctx->expect_te = te;
+	ctx->expect_ar = ar;
+	if (!(ar & G0Q_AR_ENABLE)) {
+		ctx->words[W_FLAGS] |= G0Q_F_AR_INHERITED_OFF;
+		return 0;
+	}
+
+	ctx->stage = G0Q_ST_DRAINING;
+	ctx->saved_te = te;
+	ctx->saved_ar = ar;
+	ctx->drain_armed = true;
+	if (te & G0Q_TE_EXTERNAL) {
+		ctx->expect_te = te & ~G0Q_TE_EXTERNAL;
+		g0q_wr(ctx, G0Q_INTF1_TE_VSYNC, ctx->expect_te);
+		wmb();
+	}
+	v = g0q_rd(ctx, G0Q_INTF1_TE_VSYNC, W_TE_RB);
+	if (v != ctx->expect_te) {
+		ctx->drain_armed = false;
+		return g0q_drain_fail(ctx, G0Q_DF_TE_READBACK, W_TE, v, G0Q_SKIP_SCANOUT);
+	}
+	ctx->expect_ar = ar & ~G0Q_AR_ENABLE;
+	g0q_wr(ctx, G0Q_INTF1_AUTOREFRESH, ctx->expect_ar);
+	wmb();
+	ctx->drain_armed = false;	/* no further INTF1 write is admissible */
+	v = g0q_rd(ctx, G0Q_INTF1_AUTOREFRESH, W_AR_RB);
+	if (v != ctx->expect_ar)
+		return g0q_drain_fail(ctx, G0Q_DF_AR_READBACK, W_AUTOREFRESH, v, G0Q_SKIP_SCANOUT);
+
+	start = ktime_get();
+	for (;;) {
+		s64 us;
+
+		g0q_sleep_poll();
+		g0q_set(ctx, W_DRAIN_POLLS, ++polls);
+		if (g0q_gate(ctx, false))	/* MMIO now ceased */
+			return g0q_drain_fail(ctx, G0Q_DF_GATE, 0, 0, G0Q_SKIP_CLOCK);
+		g0q_rd(ctx, G0Q_INTF1_FRAME_COUNT, W_DRAIN_FRAME);
+		tear = g0q_rd(ctx, G0Q_INTF1_TEAR_LINE, W_DRAIN_LINE);
+		us = ktime_us_delta(ktime_get(), start);
+		g0q_set(ctx, W_DRAIN_US, (u32)us);
+		if (tear != ~0U && g0q_line_idle(tear))
+			break;
+		if (us > G0Q_DRAIN_BUDGET_MS * 1000)
+			return g0q_drain_fail(ctx, G0Q_DF_TIMEOUT, W_TEAR, tear, G0Q_SKIP_SCANOUT);
+	}
+	ctx->stage = G0Q_ST_DRAINED;
+	return 0;
+}
+
+/*
+ * Post-drain admission. For G0Q_STABLE_MS, polled every 2 ms behind the gate:
+ * both INTF1 words still hold the written (or inherited) values, the single
+ * route is unchanged, the routed CTL scheduler is idle, the timing engine is
+ * off, DSI STATUS & 0x8000001f is clear, and FRAME_COUNT and the write
+ * pointer are constant with the pointer outside a frame. Then the full
+ * post-drain read set: the same words again, configuration equal to the
+ * pre-drain set, and the post-drain predicates of g0q_judge().
+ */
+static int g0q_settle(struct g0q_off_ctx *ctx)
+{
+	u32 *s = ctx->scratch, frame, tear, v;
+	unsigned int polls = 0, i, routed = g0q_routed_ctl(&ctx->words[W_CTL0]);
+	ktime_t start;
+	int skip;
+
+	frame = g0q_rd(ctx, G0Q_INTF1_FRAME_COUNT, -1);
+	tear = g0q_rd(ctx, G0Q_INTF1_TEAR_LINE, -1);
+	start = ktime_get();
+	for (;;) {
+		g0q_sleep_poll();
+		g0q_set(ctx, W_WINDOW_POLLS, ++polls);
+		if (g0q_gate(ctx, false))
+			return g0q_drain_fail(ctx, G0Q_DF_GATE, 0, 0, G0Q_SKIP_CLOCK);
+		v = g0q_rd(ctx, G0Q_INTF1_TE_VSYNC, -1);
+		if (v != ctx->expect_te)
+			return g0q_drain_fail(ctx, G0Q_DF_READBACK, W_TE, v, G0Q_SKIP_SCANOUT);
+		v = g0q_rd(ctx, G0Q_INTF1_AUTOREFRESH, -1);
+		if (v != ctx->expect_ar)
+			return g0q_drain_fail(ctx, G0Q_DF_READBACK, W_AUTOREFRESH, v, G0Q_SKIP_SCANOUT);
+		for (i = 0; i < 6; i++) {
+			v = g0q_rd(ctx, G0Q_CTL_INTF_ACTIVE(i), -1);
+			if (v != ctx->words[W_CTL0 + i])
+				return g0q_drain_fail(ctx, G0Q_DF_ROUTE, W_CTL0 + i, v, G0Q_SKIP_ROUTE);
+		}
+		v = g0q_rd(ctx, G0Q_CTL_STATUS(routed), -1);
+		if (!(v & G0Q_CTL_IDLE))
+			return g0q_drain_fail(ctx, G0Q_DF_IDLE, W_CTLS0 + routed, v, G0Q_SKIP_SCANOUT);
+		v = g0q_rd(ctx, G0Q_INTF1_STATUS, -1);
+		if (v & BIT(0))
+			return g0q_drain_fail(ctx, G0Q_DF_IDLE, W_INTF_STATUS, v, G0Q_SKIP_SCANOUT);
+		v = g0q_rd(ctx, DSI_STATUS, -1);
+		if (v & (BIT(31) | GENMASK(4, 0)))
+			return g0q_drain_fail(ctx, G0Q_DF_IDLE, W_STATUS, v, G0Q_SKIP_BUSY);
+		v = g0q_rd(ctx, G0Q_INTF1_FRAME_COUNT, -1);
+		if (v != frame)
+			return g0q_drain_fail(ctx, G0Q_DF_COUNTER, W_FRAME, v, G0Q_SKIP_SCANOUT);
+		v = g0q_rd(ctx, G0Q_INTF1_TEAR_LINE, -1);
+		if (v != tear)
+			return g0q_drain_fail(ctx, G0Q_DF_COUNTER, W_TEAR, v, G0Q_SKIP_SCANOUT);
+		if (!g0q_line_idle(v))
+			return g0q_drain_fail(ctx, G0Q_DF_IDLE, W_TEAR, v, G0Q_SKIP_SCANOUT);
+		if (ktime_ms_delta(ktime_get(), start) >= G0Q_STABLE_MS)
+			break;
+	}
+
+	g0q_snapshot(ctx, s);
+	for (i = W_HW_VERSION; i <= W_PLL_STATUS; i++)
+		g0q_set(ctx, G0Q_POST(i), s[i]);
+	if (s[W_FRAME] != frame)
+		return g0q_drain_fail(ctx, G0Q_DF_COUNTER, W_FRAME, s[W_FRAME], G0Q_SKIP_SCANOUT);
+	if (s[W_TEAR] != tear)
+		return g0q_drain_fail(ctx, G0Q_DF_COUNTER, W_TEAR, s[W_TEAR], G0Q_SKIP_SCANOUT);
+	if (s[W_TE] != ctx->expect_te)
+		return g0q_drain_fail(ctx, G0Q_DF_READBACK, W_TE, s[W_TE], G0Q_SKIP_SCANOUT);
+	if (s[W_AUTOREFRESH] != ctx->expect_ar)
+		return g0q_drain_fail(ctx, G0Q_DF_READBACK, W_AUTOREFRESH, s[W_AUTOREFRESH],
+				      G0Q_SKIP_SCANOUT);
+	for (i = 0; i < ARRAY_SIZE(g0q_same); i++)
+		if (s[g0q_same[i]] != ctx->words[g0q_same[i]])
+			return g0q_drain_fail(ctx, G0Q_DF_DRIFT, g0q_same[i], s[g0q_same[i]],
+					      G0Q_SKIP_SCANOUT);
+	skip = g0q_judge(s, true, true);
+	if (skip)
+		return g0q_drain_fail(ctx, G0Q_DF_POST, skip, 0, skip);
+	return 0;
+}
+
+/*
+ * claim_existing(): gate, pre-drain read set and second INTF1 sample,
+ * pre-drain admission, drain, post-drain admission. The only writes are the
+ * two INTF1 words of the drain.
+ */
 static int g0q_claim(void *opaque, struct mipi_dsi_device **dsi, struct g0q_dsi0_state *state)
 {
 	struct g0q_off_ctx *ctx = opaque;
@@ -572,29 +859,45 @@ static int g0q_claim(void *opaque, struct mipi_dsi_device **dsi, struct g0q_dsi0
 	g0q_rd(ctx, G0Q_INTF1_FRAME_COUNT, W_FRAME2);
 	g0q_rd(ctx, G0Q_INTF1_TEAR_LINE, W_TEAR2);
 
-	for (i = 0; i < 6; i++)
-		state->ctl_intf_active[i] = s[W_CTL0 + i];
-	state->intf1_autorefresh = s[W_AUTOREFRESH];
-	state->dsi_ctrl = s[W_CTRL];
-	state->dsi_status = s[W_STATUS];
-	state->lane_status = s[W_LANE];
-
-	skip = g0q_judge(s, true);
+	skip = g0q_judge(s, true, false);
 	if (!skip && (ctx->words[W_FRAME2] == ~0U || ctx->words[W_TEAR2] == ~0U))
 		skip = G0Q_SKIP_READ;
-	if (!skip && (ctx->words[W_FRAME2] != s[W_FRAME] || ctx->words[W_TEAR2] != s[W_TEAR]))
-		skip = G0Q_SKIP_SCANOUT;
+	if (!skip)
+		skip = g0q_drain(ctx);
+	if (!skip)
+		skip = g0q_settle(ctx);
 	if (skip)
 		goto reject;
 
-	ctx->saved_dma_ctrl = s[W_DMA_CTRL];
-	ctx->saved_dma_len = s[W_DMA_LEN];
-	ctx->saved_int_en = s[W_INT] & G0Q_INT_ENABLE;
-	ctx->admitted_latches = s[W_INT] & G0Q_INT_STATUS & ~G0Q_DMA_DONE;
+	for (i = 0; i < 6; i++)
+		state->ctl_intf_active[i] = ctx->words[G0Q_POST(W_CTL0 + i)];
+	state->intf1_autorefresh = ctx->words[G0Q_POST(W_AUTOREFRESH)];
+	state->dsi_ctrl = ctx->words[G0Q_POST(W_CTRL)];
+	state->dsi_status = ctx->words[G0Q_POST(W_STATUS)];
+	state->lane_status = ctx->words[G0Q_POST(W_LANE)];
+
+	/* Inherited interrupt-latch baseline and restore values: post-drain. */
+	ctx->saved_dma_ctrl = ctx->words[G0Q_POST(W_DMA_CTRL)];
+	ctx->saved_dma_len = ctx->words[G0Q_POST(W_DMA_LEN)];
+	ctx->saved_int_en = ctx->words[G0Q_POST(W_INT)] & G0Q_INT_ENABLE;
+	ctx->admitted_latches = ctx->words[G0Q_POST(W_INT)] & G0Q_INT_STATUS & ~G0Q_DMA_DONE;
+	ctx->words[W_FLAGS] |= G0Q_F_DRAINED;
 	ctx->stage = G0Q_ST_ADMITTED;
 	*dsi = &ctx->dsi;
 	return 0;
 reject:
+	if (ctx->words[W_FLAGS] & G0Q_F_INTF_WRITE) {
+		/*
+		 * Changed-state abort after an INTF1 write: zero panel packets,
+		 * no restore of the saved autorefresh/TE words (re-enabling could
+		 * start another fetch in an uncertain state), address custody
+		 * kept, first failure and last samples preserved.
+		 */
+		unsigned int code = ctx->words[W_DRAIN_FAIL] >> 16;
+
+		return g0q_end(ctx, G0Q_ABORT_DRAIN, code == G0Q_DF_TIMEOUT ? -ETIMEDOUT :
+			       code == G0Q_DF_GATE ? -EIO : -EBUSY);
+	}
 	/* No write has happened: drop the address custody, keep the power lease. */
 	g0q_release_regions(ctx);
 	return g0q_end(ctx, skip, -EBUSY);
@@ -609,18 +912,13 @@ static int g0q_recheck_fail(struct g0q_off_ctx *ctx, unsigned int n, unsigned in
 }
 
 /*
- * Recheck before each packet: gate and the full admission read set again.
- * Configuration and scanout words must equal the admitted ones (the INTF1
- * frame and write-pointer counters against the admitted second sample);
- * status words must pass the admission predicates. Reads only.
+ * Recheck before each packet: gate and the full read set again.
+ * Configuration words, both INTF1 drain words and the INTF1 frame and
+ * write-pointer counters must equal the post-drain read set; status words
+ * must pass the post-drain predicates. Reads only.
  */
 static int g0q_recheck(struct g0q_off_ctx *ctx, unsigned int n)
 {
-	static const u8 same[] = {
-		W_HW_VERSION, W_CTL0, W_CTL1, W_CTL2, W_CTL3, W_CTL4, W_CTL5, W_AUTOREFRESH,
-		W_INTF_STATUS, W_CTRL, W_TRIG, W_SCHED, W_SCHED2, W_ERRMASK, W_CLK_CTRL,
-		W_CPHY, W_SPLIT, W_VERSION, W_PLL_CNTRL,
-	};
 	u32 *s = ctx->scratch;
 	unsigned int i;
 	int skip;
@@ -630,14 +928,17 @@ static int g0q_recheck(struct g0q_off_ctx *ctx, unsigned int n)
 	g0q_snapshot(ctx, s);
 	g0q_set(ctx, W_PKT + 3 * n, s[W_INT]);
 	g0q_set(ctx, W_PKT + 3 * n + 1, s[W_FIFO]);
-	for (i = 0; i < ARRAY_SIZE(same); i++)
-		if (s[same[i]] != ctx->words[same[i]])
-			return g0q_recheck_fail(ctx, n, same[i], s[same[i]], G0Q_ABORT_STATE, -EBUSY);
-	if (s[W_FRAME] != ctx->words[W_FRAME2])
-		return g0q_recheck_fail(ctx, n, W_FRAME, s[W_FRAME], G0Q_ABORT_STATE, -EBUSY);
-	if (s[W_TEAR] != ctx->words[W_TEAR2])
-		return g0q_recheck_fail(ctx, n, W_TEAR, s[W_TEAR], G0Q_ABORT_STATE, -EBUSY);
-	skip = g0q_judge(s, n == 0);
+	for (i = 0; i < ARRAY_SIZE(g0q_same); i++)
+		if (s[g0q_same[i]] != ctx->words[G0Q_POST(g0q_same[i])])
+			return g0q_recheck_fail(ctx, n, g0q_same[i], s[g0q_same[i]], G0Q_ABORT_STATE, -EBUSY);
+	for (i = 0; i < 4; i++) {
+		static const u8 drained[] = { W_TE, W_AUTOREFRESH, W_FRAME, W_TEAR };
+		unsigned int w = drained[i];
+
+		if (s[w] != ctx->words[G0Q_POST(w)])
+			return g0q_recheck_fail(ctx, n, w, s[w], G0Q_ABORT_STATE, -EBUSY);
+	}
+	skip = g0q_judge(s, n == 0, true);
 	if (skip == G0Q_SKIP_ERROR)
 		return g0q_recheck_fail(ctx, n, W_INT, s[W_INT], G0Q_ABORT_ERROR, -EIO);
 	if (skip)
@@ -857,7 +1158,7 @@ static int g0q_off_format(const struct g0q_off_ctx *ctx, char *buf)
 {
 	int n, i;
 
-	n = sysfs_emit(buf, "PANELOFF2 %s %u %d %u %u",
+	n = sysfs_emit(buf, "PANELOFF3 %s %u %d %u %u",
 		       g0q_outcome_name[ctx->outcome < G0Q_OUTCOMES ? ctx->outcome : 0],
 		       ctx->stage, ctx->rc, ctx->attempt.packets_started,
 		       ctx->attempt.packets_completed);

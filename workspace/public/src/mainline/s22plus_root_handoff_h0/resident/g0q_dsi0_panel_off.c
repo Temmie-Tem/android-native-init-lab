@@ -294,7 +294,7 @@ static int off_map(struct g0q_off_ctx *c)
 {
 	static const u32 used[][2] = {
 		{ 0x0ae16000, 0x6000 },	/* CTL0..5 STATUS, INTF_ACTIVE */
-		{ 0x0ae36000, 0x1000 },	/* INTF1 frame/status/tear/autorefresh */
+		{ 0x0ae36000, 0x1000 },	/* INTF1 frame/status/TE/tear/autorefresh */
 		{ G0Q_DSI0, 0x400 },
 		{ G0Q_PHY, 0x40 },	/* CMN PLL_CNTRL */
 		{ G0Q_PLL, 0x1b4 },	/* COMMON_STATUS_ONE */
