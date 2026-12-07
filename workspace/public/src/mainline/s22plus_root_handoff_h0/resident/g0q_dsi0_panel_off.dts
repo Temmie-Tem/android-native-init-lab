@@ -1,0 +1,20 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			g0q-dsi0-panel-off {
+				compatible = "samsung,g0q-fyg8-dsi0-panel-off";
+				samsung,observed-dispcc = <&dispcc>;
+				/* RPMHPD_MMCX at NOM: covers every DPU and DSI0 OPP. */
+				power-domains = <&rpmhpd 6>;
+				required-opps = <&rpmhpd_opp_nom>;
+				/* MDSS cpu-cfg: MASTER_APPSS_PROC -> SLAVE_DISPLAY_CFG, always tag. */
+				interconnects = <&gem_noc 2 3 &config_noc 14 3>;
+				interconnect-names = "cpu-cfg";
+			};
+		};
+	};
+};

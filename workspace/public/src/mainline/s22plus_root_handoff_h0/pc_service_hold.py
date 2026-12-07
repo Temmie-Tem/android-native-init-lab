@@ -74,7 +74,7 @@ def thirty_minute_trend(samples):
     return service_temperature_trend(samples, 30)
 
 
-def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,block,app,expected,identity,*,ten_minutes=False,minutes=None,supply=False):
+def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,block,app,expected,identity,*,ten_minutes=False,minutes=None,supply=False,panel_off=False):
     calibration=verify(value['power_calibration'])
     table=dict(tuple(map(int,line.split())) for line in calibration.read_bytes().splitlines())
     require(len(table)==13769,'wrong FYG8 calibration')
@@ -82,10 +82,14 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
     if minutes is None:
         minutes = 10 if ten_minutes else 3
     require(minutes in (3,10,30,60) and (not ten_minutes or minutes==10), 'invalid service interval')
+    require(not (supply and panel_off), 'one display observer per boot')
     if supply:
         from . import panel_supply
         require(minutes==3, 'wrong supply observer budget')
-    last_slot=1 if supply else minutes
+    if panel_off:
+        from . import panel_off as display_off
+        require(minutes==3, 'wrong panel-off budget')
+    last_slot=1 if supply or panel_off else minutes
     interval=last_slot*60
     stamp_limit,release_limit={3:(490000,540000),10:(760000,805000),30:(1960000,2005000),60:(3760000,3805000)}[minutes]
     for slot in range(last_slot+1):
@@ -112,6 +116,11 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
         require(capture['complete'],'partial HTTP reply')
         http=verify_response(bytes.fromhex(capture['raw']),expected)
         def battery(line):
+            if panel_off:
+                sample,separator,raw=line.partition(b'\n')
+                require(bool(separator),'missing panel-off reader suffix')
+                power=decode(sample+separator,slot,stamp,table)
+                return dict(power,**{display_off.FIELD:display_off.decode(raw,slot)})
             if not supply:
                 return decode(line,slot,stamp,table)
             sample,separator,raw=line.partition(b'\n')
@@ -138,5 +147,8 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
     status=f'PC_USB_SERVICE_POWER_{interval}S' if measured else 'NO_PROOF'
     if supply:
         status=panel_supply.STATUS if measured and samples[-1]['power']['display_supply']['status']=='OBSERVED' else 'NO_PROOF'
+    if panel_off:
+        status=(display_off.STATUS if measured and
+                samples[-1]['power'][display_off.FIELD]['status']=='OFF_SEQUENCE_COMPLETED' else 'NO_PROOF')
     return dict(status=status,service_boot=boot.hex(),
                 samples=samples,http=http,post_tree=tree.hex(),post_block=block.hex(),write_commands=0,write_blocks=0)
