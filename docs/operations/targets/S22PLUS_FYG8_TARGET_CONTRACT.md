@@ -3700,3 +3700,5 @@ The [one-hour installed service and battery observation on PC USB](../DEVICE_ACT
 The [short attended safety-sample loss rehearsal](../DEVICE_ACTION_CONTRACT_DETAILS.md#short-attended-safety-sample-loss-rehearsal) requires its own exact candidate, review and finite attended grant. It does not activate unattended F1.
 
 The [short attended DISPCC supply observation](../DEVICE_ACTION_CONTRACT_DETAILS.md#short-attended-dispcc-supply-observation) requires its own exact image, independent review and single attended grant. It carries no panel control.
+
+The [short attended DSI0 panel-off trial](../DEVICE_ACTION_CONTRACT_DETAILS.md#short-attended-dsi0-panel-off-trial) requires its own exact image, independent review and single attended grant. It activates no overnight or unattended authority.
