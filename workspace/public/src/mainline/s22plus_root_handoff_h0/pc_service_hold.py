@@ -87,7 +87,12 @@ def collect(folder,receive,reply,guard,until,plan,value,boot,station,ms,tree,blo
         from . import panel_supply
         require(minutes==3, 'wrong supply observer budget')
     if panel_off:
-        from . import panel_off as display_off
+        # True: the current PANELOFF3 decoder; 'v1': the retained r2 PANELOFF2 decoder for the closed PC_PANEL_OFF run.
+        require(panel_off in (True,'v1'), 'unknown panel-off decoder')
+        if panel_off == 'v1':
+            from . import panel_off_v1 as display_off
+        else:
+            from . import panel_off as display_off
         require(minutes==3, 'wrong panel-off budget')
     last_slot=1 if supply or panel_off else minutes
     interval=last_slot*60

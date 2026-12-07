@@ -406,6 +406,17 @@ class CollectTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_collect([b'PENDING\n', frame()], supply=True, panel_off=True)
 
+    def test_unknown_decoder_selector_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, 'unknown panel-off decoder'):
+            self.run_collect([b'PENDING\n', frame()], panel_off='v2')
+
+    def test_retained_r2_decoder_reads_only_the_r2_format(self):
+        from mainline.s22plus_root_handoff_h0 import panel_off_v1
+        self.assertEqual(panel_off_v1.STATUS, panel_off.STATUS)
+        self.assertEqual(panel_off_v1.FIELD, panel_off.FIELD)
+        with self.assertRaises(ValueError):
+            panel_off_v1.decode(frame(), 1)
+
 
 class CoordinatorSourceTest(unittest.TestCase):
     def test_one_attempt_after_first_accepted_sample(self):
@@ -471,6 +482,28 @@ class ReleaseRegistrationTest(unittest.TestCase):
         self.assertEqual(release.previous_owner, m4.PC_SUPPLY.owner)
         self.assertIn(str(Path(release.review).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
 
+    def test_drain_registered_as_successor_of_the_closed_r2_run(self):
+        release = m4.release(dict(self.image, schema='s22plus-mainline-dsi0-panel-off-drain-v1'))
+        self.assertIs(release, m4.PC_PANEL_OFF_DRAIN)
+        self.assertIsNot(release, m4.PC_PANEL_OFF)
+        self.assertIn(release, m4.COLD_SERVICES)
+        self.assertEqual(m4.PC_MINUTES[release], 3)
+        self.assertEqual(release.status, panel_off.STATUS)
+        self.assertEqual(release.previous_owner, m4.PC_PANEL_OFF.owner)
+        self.assertEqual(release.previous, '56945fc84380198513ea48038e143c373899abf9b055a4dc6be8539c04ae8437')
+        self.assertEqual(release.scope, 'S22PLUS_FYG8_SHORT_DSI0_PANEL_OFF_DRAIN')
+        self.assertNotEqual(release.owner, m4.PC_PANEL_OFF.owner)
+        self.assertEqual(m4.PANEL_OFF_DECODER, {m4.PC_PANEL_OFF: 'v1', m4.PC_PANEL_OFF_DRAIN: True})
+        self.assertIn(str(Path(release.review).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
+        self.assertIn('mainline/s22plus_root_handoff_h0/panel_off_v1.py', backend.BACKEND_RUNTIME_IMPORTS)
+
+    def test_drain_source_paths_add_the_retained_r2_decoder(self):
+        drain = task.source_paths(self.root, image=dict(self.image, schema=m4.PC_PANEL_OFF_DRAIN.schema))
+        historical = task.source_paths(self.root, image=self.image)
+        self.assertIn(RESIDENT.parent / 'panel_off_v1.py', drain)
+        self.assertNotIn(RESIDENT.parent / 'panel_off_v1.py', historical)
+        self.assertEqual(set(drain) - set(historical), {RESIDENT.parent / 'panel_off_v1.py'})
+
     def test_source_paths_include_panel_off_and_shared_observers(self):
         paths = task.source_paths(self.root, image=self.image)
         for name in ('g0q_dsi0_panel_off.c', 'g0q_dsi0_panel_off.h', 'g0q_dsi0_panel_off.dts',
@@ -499,7 +532,9 @@ class ReleaseRegistrationTest(unittest.TestCase):
                      operation_budget=1, recovery_mode='attended', reentry=False, hud=False, usb_reconnect=False,
                      admission=None, prior_terminal=None, runtime_scope={}, mainline_access={})
         installation = dict(uid=task.os.getuid(), topology=lane.CANDIDATE_TOPOLOGY.removeprefix('usb:'))
-        for has_heading, has_anchor in ((False, True), (True, False), (True, True)):
+        for schema, has_heading, has_anchor in ((s, h, a) for s in (self.image['schema'], m4.PC_PANEL_OFF_DRAIN.schema)
+                                                for h, a in ((False, True), (True, False), (True, True))):
+            value['N'] = dict(self.image, schema=schema)
             details = (b'### Read-only installed lighttpd service boot\n'
                        b'### S22+ M4 one service file across two boots\n')
             target = Path(profile.POLICY).name.encode() + (
@@ -511,7 +546,7 @@ class ReleaseRegistrationTest(unittest.TestCase):
             docs = {self.root / task.tasks.DETAILS: details, self.root / task.tasks.TARGET_CONTRACT: target,
                     self.root / 'AGENTS.md': task.digest(details).encode(),
                     self.root / profile.POLICY: b'Status: **REVIEW_GATED_CAPABILITY**'}
-            with self.subTest(heading=has_heading, anchor=has_anchor), ExitStack() as stack:
+            with self.subTest(schema=schema, heading=has_heading, anchor=has_anchor), ExitStack() as stack:
                 for obj, name, result in ((task, 'capability', {}), (task, 'validate_access', None),
                                          (task, 'verify', self.root / 'installation'), (lane, 'validate_binding', None),
                                          (profile, 'image_binding', {}), (profile.codec, 'has_ssh', False)):
@@ -526,12 +561,14 @@ class ReleaseRegistrationTest(unittest.TestCase):
                         task.validate_task(self.root, value, live=True, require_android=False)
 
     def test_terminal_exposes_status_and_service_samples(self):
-        for status in (panel_off.STATUS, 'NO_PROOF'):
+        for schema, status in ((s, t) for s in (self.image['schema'], m4.PC_PANEL_OFF_DRAIN.schema)
+                               for t in (panel_off.STATUS, 'NO_PROOF')):
             samples = [{'power': {'display_off': {'status': 'PENDING'}}}]
             proof = dict(status=status, samples=samples, http={'http_status': 200}, write_commands=0, write_blocks=0)
-            with self.subTest(status=status), mock.patch.object(session.access, 'rederive', return_value={'proof': proof}), \
+            with self.subTest(schema=schema, status=status), \
+                    mock.patch.object(session.access, 'rederive', return_value={'proof': proof}), \
                     mock.patch.object(session, 'link_fact', side_effect=lambda adapter, request, result: result):
-                result = session.terminal(None, {'N': self.image}, recovered=True)
+                result = session.terminal(None, {'N': dict(self.image, schema=schema)}, recovered=True)
             self.assertEqual(result['panel_off_status'], status)
             self.assertEqual(result['observed_service_samples'], samples)
 

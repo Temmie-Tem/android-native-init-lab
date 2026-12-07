@@ -247,7 +247,21 @@ PC_PANEL_OFF = Release('s22plus-mainline-dsi0-panel-off-v1',
                        'S22PLUS_FYG8_SHORT_DSI0_PANEL_OFF',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_dsi0_panel_off_v1_review.json',
                        'AUTHENTICATED_G0Q_DSI0_OFF_SEQUENCE')
-PC_MINUTES = {PC_POWER:3, PC_TEN:10, PC_THIRTY:30, PC_HOUR:60, PC_WATCH:3, PC_SUPPLY:3, PC_PANEL_OFF:3}
+# PC_PANEL_OFF is a closed run (NO_PROOF, autorefresh skip); it stays registered for historical verification.
+# Its successor drains the inherited INTF1 autorefresh first and reports PANELOFF3.
+PC_PANEL_OFF_DRAIN = Release('s22plus-mainline-dsi0-panel-off-drain-v1',
+                             '85ff338275012bf9d904cc2d86ee81611310169bc9fbf548a100f87961f7affb',
+                             'b206bb2a0acaa54aedb9338a38e29152d9fa3a300e14558afc160ff87fc4ee96',
+                             'workspace/private/outputs/s22plus-oled-off-h0-20261207/r4/delivery.json',
+                             'workspace/private/outputs/s22plus-oled-off-attended-h0-20261208-2',
+                             '56945fc84380198513ea48038e143c373899abf9b055a4dc6be8539c04ae8437', PC_PANEL_OFF.owner,
+                             'S22PLUS_FYG8_SHORT_DSI0_PANEL_OFF_DRAIN',
+                             'workspace/public/src/device-action/bindings/s22plus_mainline_dsi0_panel_off_drain_v1_review.json',
+                             'AUTHENTICATED_G0Q_DSI0_OFF_SEQUENCE')
+PANEL_OFF_RELEASES = (PC_PANEL_OFF, PC_PANEL_OFF_DRAIN)
+# Each panel-off release decodes its evidence with the decoder it ran with: r2 PANELOFF2 is retained as panel_off_v1.
+PANEL_OFF_DECODER = {PC_PANEL_OFF: 'v1', PC_PANEL_OFF_DRAIN: True}
+PC_MINUTES = {PC_POWER:3, PC_TEN:10, PC_THIRTY:30, PC_HOUR:60, PC_WATCH:3, PC_SUPPLY:3, PC_PANEL_OFF:3, PC_PANEL_OFF_DRAIN:3}
 PC_PARENT = {PC_TEN:PC_POWER, PC_THIRTY:PC_TEN, PC_HOUR:PC_THIRTY}
 VERDICT_SERVICES = (TREE_VERDICT, DEPEND_SERVICE, PAIR_SERVICE)
 STAGED_SERVICES = (SERVICE_STAGES, *VERDICT_SERVICES)
@@ -472,6 +486,22 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and all(prior[k] == value[k] for k in ('installed_ssh', 'media', 'baseline', 'rules', 'cold_service_input',
                          'web_config', 'inspection', 'init_inode', 'restore', 'archive', 'archive_closure', 'power_calibration')),
                 'incorrect display supply predecessor or protected inputs')
+    if version == PC_PANEL_OFF_DRAIN:
+        from mainline.s22plus_root_handoff_h0 import local_service_reboot
+        from s22plus_native_adapter_v3 import Adapter
+        _, prior = delivery(root, PC_PANEL_OFF)
+        verify_predecessor(root, root/PC_PANEL_OFF.owner, prior['predecessor'], PC_PANEL_OFF)
+        op = verify(closed['operation']).parent
+        proof = local_service_reboot.observe(Adapter(root, op), read(op/'operation.json'), prior,
+                    op/'io-mainline-evidence', pc_power=True, power_minutes=PC_MINUTES[PC_PANEL_OFF],
+                    panel_off=PANEL_OFF_DECODER[PC_PANEL_OFF])
+        _, value = delivery(root, version)
+        require(task['N'] == image_for(root, PC_PANEL_OFF) and closed['scientific_status'] == proof['status']
+                and read(verify(terminal['mainline']['observation']['receipt']))['proof'] == proof
+                and terminal['mainline']['original_a_return_proved'] is True
+                and all(prior[k] == value[k] for k in ('installed_ssh', 'media', 'baseline', 'rules', 'cold_service_input',
+                         'web_config', 'inspection', 'init_inode', 'restore', 'archive', 'archive_closure', 'power_calibration')),
+                'incorrect DSI0 panel-off predecessor or protected inputs')
     if version == PC_SUPPLY:
         from mainline.s22plus_root_handoff_h0 import local_service_reboot
         from s22plus_native_adapter_v3 import Adapter
@@ -691,7 +721,7 @@ def observe(adapter, request, guard):
         from mainline.s22plus_root_handoff_h0 import local_service_reboot
         result = local_service_reboot.observe(adapter,request,value,root,guard,pc_power=version in PC_MINUTES,
                                                  power_minutes=PC_MINUTES.get(version),day=version==PC_WATCH,watch_rehearsal=version==PC_WATCH,
-                                                 supply=version==PC_SUPPLY,panel_off=version==PC_PANEL_OFF)
+                                                 supply=version==PC_SUPPLY,panel_off=PANEL_OFF_DECODER.get(version,False))
     elif version == APT_STAGES:
         from mainline.s22plus_root_handoff_h0 import apt_stages
         result = apt_stages.observe(adapter, request, value, root, guard)
@@ -725,7 +755,7 @@ def rederive(adapter, request):
             from mainline.s22plus_root_handoff_h0 import local_service_reboot
             proof = local_service_reboot.observe(adapter,request,value,root,pc_power=version in PC_MINUTES,
                                                  power_minutes=PC_MINUTES.get(version),day=version==PC_WATCH,watch_rehearsal=version==PC_WATCH,
-                                                 supply=version==PC_SUPPLY,panel_off=version==PC_PANEL_OFF)
+                                                 supply=version==PC_SUPPLY,panel_off=PANEL_OFF_DECODER.get(version,False))
         elif version == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             proof = apt_stages.observe(adapter, request, value, root)

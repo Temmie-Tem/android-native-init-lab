@@ -128,6 +128,8 @@ BACKEND_RUNTIME_IMPORTS = (
     'device-action/bindings/s22plus_mainline_pc_watch_v1_review.json',
     'device-action/bindings/s22plus_mainline_dispcc_supply_v1_review.json',
     'device-action/bindings/s22plus_mainline_dsi0_panel_off_v1_review.json',
+    'device-action/bindings/s22plus_mainline_dsi0_panel_off_drain_v1_review.json',
+    'mainline/s22plus_root_handoff_h0/panel_off_v1.py',
     'device-action/bindings/s22plus_mainline_pair_service_v1_review.json',
     'device-action/bindings/s22plus_apt_cold_inspection_v1_review.json',
     'scripts/revalidation/s22plus_apt_cold_inspection_v1.py',

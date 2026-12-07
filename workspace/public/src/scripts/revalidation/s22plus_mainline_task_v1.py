@@ -350,13 +350,16 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
         paths += [POLICY, adapter.policy_path, *adapter.sources,
                   'workspace/public/src/scripts/revalidation/s22plus_mainline_goal_v1.py']
     if image is not None and profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY, PC_HOUR, PC_WATCH, PC_SUPPLY, PC_PANEL_OFF, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
-        if release(image) == PC_PANEL_OFF:
+        from s22plus_mainline_m4_v1 import HTTP_RELEASES, COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY, PC_HOUR, PC_WATCH, PC_SUPPLY, PC_PANEL_OFF, PC_PANEL_OFF_DRAIN, APT_SOURCES, APT_STAGE_SOURCE, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, SOURCES, release
+        if release(image) in (PC_PANEL_OFF, PC_PANEL_OFF_DRAIN):
             folder = 'workspace/public/src/mainline/s22plus_root_handoff_h0/'
             paths.extend(folder+n for n in
                          ('panel_off.py', 'resident/g0q_dsi0_panel_off.c', 'resident/g0q_dsi0_panel_off.h',
                           'resident/g0q_dsi0_panel_off.dts', 'resident/g0q_dsi0_panel_off_handset.inc',
                           'resident/g0q_oled_handoff.h', 'panel_supply.py', 'pc_day_observation.py'))
+        if release(image) == PC_PANEL_OFF_DRAIN:
+            # The predecessor check re-decodes the closed r2 run with its own retained decoder.
+            paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/panel_off_v1.py')
         if release(image) == PC_SUPPLY:
             paths.extend('workspace/public/src/mainline/s22plus_root_handoff_h0/'+n for n in
                          ('panel_supply.py','resident/g0q_oled_supply_probe.c','resident/g0q_oled_supply_probe.dts',
@@ -372,15 +375,15 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
             paths.extend(folder+name for name in ('pc-power-thirty-seal.patch','pc-power-thirty-dhcp-duration.patch'))
         if release(image) in (PC_TEN,PC_THIRTY,PC_HOUR):
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/pc-power-ten-seal.patch')
-        if release(image) in (PC_POWER,PC_TEN,PC_THIRTY,PC_HOUR,PC_WATCH,PC_SUPPLY,PC_PANEL_OFF):
+        if release(image) in (PC_POWER,PC_TEN,PC_THIRTY,PC_HOUR,PC_WATCH,PC_SUPPLY,PC_PANEL_OFF,PC_PANEL_OFF_DRAIN):
             folder = 'workspace/public/src/mainline/s22plus_root_handoff_h0/'
             paths.extend(folder+n for n in ('pc_service_hold.py','resident/pc_service_sample.inc',
                          'resident/pc_service_power.c','resident/pc-power-channel.dts','resident/fyg8-adc7-completion.patch'))
             paths.append('workspace/public/src/kernel-modules/s22plus_max77705_telemetry_v3/telemetry_core.h')
-        if release(image) in (LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY, PC_HOUR,PC_WATCH,PC_SUPPLY,PC_PANEL_OFF):
+        if release(image) in (LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY, PC_HOUR,PC_WATCH,PC_SUPPLY,PC_PANEL_OFF,PC_PANEL_OFF_DRAIN):
             paths.extend([APT_STAGE_SOURCE,'workspace/public/src/mainline/s22plus_root_handoff_h0/local_service_reboot.py',
                           'workspace/public/src/mainline/s22plus_root_handoff_h0/resident/ssh_session_audit.c'])
-        if release(image) in (DEPEND_SERVICE,PAIR_SERVICE,LOCAL_REBOOT,PC_POWER,PC_TEN,PC_THIRTY,PC_HOUR,PC_WATCH,PC_SUPPLY,PC_PANEL_OFF):
+        if release(image) in (DEPEND_SERVICE,PAIR_SERVICE,LOCAL_REBOOT,PC_POWER,PC_TEN,PC_THIRTY,PC_HOUR,PC_WATCH,PC_SUPPLY,PC_PANEL_OFF,PC_PANEL_OFF_DRAIN):
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/apt_inspect/dependencies.py')
         if release(image) in VERDICT_SERVICES:
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/resident/cold_tree_verdict.patch')
@@ -662,12 +665,12 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         and b'Status: **REVIEW_GATED_CAPABILITY**' in read_bytes(root/policy),
                         'goal parent or child lacks target/common adoption')
         if not recovery and profile.m4_image(task['N']):
-            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY, PC_HOUR, PC_WATCH, PC_SUPPLY, PC_PANEL_OFF, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
+            from s22plus_mainline_m4_v1 import COLD_SERVICES, STAGED_SERVICES, VERDICT_SERVICES, DEPEND_SERVICE, PAIR_SERVICE, LOCAL_REBOOT, PC_POWER, PC_TEN, PC_THIRTY, PC_HOUR, PC_WATCH, PC_SUPPLY, PC_PANEL_OFF, PC_PANEL_OFF_DRAIN, APT_RAM, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, APT_RELEASES, COLD, LAN_RELEASES, REPLY, release
             if release(task['N']) in APT_RELEASES:
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
-            if release(task['N']) == PC_PANEL_OFF:
+            if release(task['N']) in (PC_PANEL_OFF, PC_PANEL_OFF_DRAIN):
                 require(b'### Short attended DSI0 panel-off trial' in details and
                         b'#short-attended-dsi0-panel-off-trial' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'short attended DSI0 panel-off scope not adopted')
@@ -931,9 +934,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import PC_PANEL_OFF, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import PC_PANEL_OFF_DRAIN, delivery, release, verify_predecessor
         version = release(task['N'])
-        require(version == PC_PANEL_OFF, 'earlier M4 owners are consumed')
+        require(version == PC_PANEL_OFF_DRAIN, 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)
