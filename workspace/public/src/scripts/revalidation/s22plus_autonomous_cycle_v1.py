@@ -1,0 +1,1073 @@
+#!/usr/bin/env python3
+"""Driver-neutral `cycle` CLI for the S22+ autonomous research session V1 (H0 tooling).
+
+Follows docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md (the runbook). Claude Code and
+Codex call the same commands; all state lives under one private state root:
+
+  grant.json        the operator's exact session grant line, bound to the runbook sha
+  lease.json        the single device lease (owner, heartbeat, open_effect)
+  lease.lock        flock admission for every lease mutation (as AdmissionLock does)
+  cycle-log.jsonl   append-only step log, fsync per line
+
+This module grants no device authority. Every device-touching step (readiness D0,
+dispatch start, recovery) goes through DeviceAdapter, which is NOT_WIRED: it refuses
+before any effect. H0 steps (task prepare/close, qualification subprocesses,
+denylist static check) run here. See NOT_WIRED_CHANGES for the runner hooks missing.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tarfile
+import time
+import types
+import uuid
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[4]
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import s22plus_native_records_v3 as records  # noqa: E402
+
+RUNBOOK = 'docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md'
+STATE = 'workspace/private/outputs/s22plus-autonomous-session-v1'
+ALLOWLIST = 'workspace/public/src/scripts/revalidation/s22plus_autonomous_module_allowlist_v1.json'
+TASK_TOOL = 'workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py'
+MANIFEST = 'cycle-candidate.json'
+
+GRANT_SCHEMA = 's22plus-autonomous-session-grant-v1'
+LEASE_SCHEMA = 's22plus-autonomous-session-lease-v1'
+LOG_SCHEMA = 's22plus-autonomous-cycle-log-v1'
+QUALIFY_SCHEMA = 's22plus-autonomous-cycle-qualify-v1'
+DENY_SCHEMA = 's22plus-autonomous-denycheck-v1'
+CANDIDATE_SCHEMA = 's22plus-cycle-candidate-v1'
+SESSION_APPROVAL_SCHEMA = 's22plus-autonomous-session-approval-v1'
+
+GRANT_LINE = re.compile(r'APPROVE S22PLUS AUTONOMOUS SESSION V1 ([0-9a-f]{64}) ([1-9][0-9]?)d ([1-9][0-9]?)/day')
+MAX_DAYS = 30
+MAX_RUNS = 24
+STALE_SECONDS = 15 * 60
+DRIVERS = ('claude', 'codex')
+SESSION_ID = re.compile(r'[A-Za-z0-9._:-]{1,128}')
+DEBUG_LEVEL_LOW = '0x4f4c'
+# PROVISIONAL: the FYG8 normal charging range is not yet pinned in the contract.
+BATTERY_TEMP_C = (0.0, 45.0)
+TAP = Path('/sys/class/net/aptlan0')
+STEP_CLASSES = ('h0', 'vm', 'odin', 'seal')
+DEVICE_TOOLS = frozenset({'adb', 'fastboot', 'odin4', 'odin', 'heimdall'})
+BOOT_MEMBERS = frozenset({'boot.img', 'boot.img.lz4'})
+# Byte patterns naming a block device or partition. Read and write are not told apart.
+BLOCK_REFERENCE = re.compile(
+    rb'(/dev/block/[A-Za-z0-9_./-]*|by-name/[A-Za-z0-9_.-]+|mmcblk[0-9a-z]*|/dev/sd[a-z][0-9]*|'
+    rb'/dev/sg[0-9]+|/dev/bsg[A-Za-z0-9_./:-]*|rpmb[A-Za-z0-9_]*|/dev/mtd[0-9a-z]*|/sys/block/[A-Za-z0-9_./-]*)')
+MODINFO_NAME = re.compile(rb'\x00name=([A-Za-z0-9_-]{1,64})\x00')
+MODINFO_WINDOW = 8192
+
+# Denylist classes of target contract "Autonomous S22+ research session V1".
+DENYLIST_CLASSES = (
+    ('payload_only_boot', 'MECHANICAL', 'any partition payload other than BOOT'),
+    ('block_references', 'MECHANICAL_PARTIAL',
+     'UFS write outside the reviewed protected B-only admission; RPMB, EFS, persist, modem, '
+     'bootloader, partition tables (string scan of init and initramfs; read/write not distinguished)'),
+    ('module_allowlist', 'MECHANICAL', 'loaded module set within the allowlist file'),
+    ('secure_world_memory', 'NEEDS_REVIEW', 'fuse/QFPROM, secure-world, hypervisor or modem memory writes'),
+    ('pmic_power', 'NEEDS_REVIEW',
+     'PMIC OTP, charger, battery/thermal-protection changes, rails outside the FYG8 DT ranges'),
+    ('panel', 'NEEDS_REVIEW', 'panel MTP/OTP programming; DCS sequences absent from stock FYG8 tables'),
+    ('clocks', 'NEEDS_REVIEW', 'clock or PLL rates outside the FYG8 DT tables'),
+    ('static_image', 'NEEDS_REVIEW', 'sustained full-brightness static image over 10 minutes'),
+    ('android_config', 'NEEDS_REVIEW', 'Android-side configuration changes'),
+    ('watchdog_permit', 'NEEDS_REVIEW', 'watchdog-armed kernel, early one-shot permit, guardian, return route'),
+)
+
+NOT_WIRED_CHANGES = (
+    'host_tools/s22plus_mainline_terminal_v1.bundle(approval=True): accept <base>/session-approval.json '
+    '(schema %s) in place of operator-approval.json, validated by '
+    's22plus_autonomous_cycle_v1.validate_session_approval' % SESSION_APPROVAL_SCHEMA,
+    'host_tools/s22plus_approved_terminal_tasks_v1.Controller.start: callable in-process by the cycle with the '
+    'session-approval pin recorded as intent.approval; no change to its dispatch-uniqueness checks',
+    'revalidation/s22plus_mainline_task_v1.open_grant: a session mode (returned_approval == operator_statement == '
+    'grant line, recovery_mode automatic) bound to the session grant pin instead of tasks.approval_text',
+    'revalidation/s22plus_mainline_m4_v1: data-driven Release registered from a sealed candidate delivery '
+    '(today each release is a hardcoded constant and open_grant admits only PC_PANEL_OFF_DRAIN)',
+    'revalidation/s22plus_native_target_io_v3 health: record ro.boot.debug_level and battery temperature '
+    '(properties.debug_level, properties.battery_temp_decic) in every original-A health read',
+)
+
+
+class CycleError(ValueError):
+    """Generic failure."""
+
+
+class Refused(CycleError):
+    """A gate refused the request; no effect was started."""
+
+
+class Stop(CycleError):
+    """A runbook stop condition: notify the operator."""
+
+
+class NotWired(Refused):
+    """A device-touching step has no wired backend."""
+
+
+def refuse(condition, message):
+    if not condition:
+        raise Refused(message() if callable(message) else message)
+
+
+def local_midnight(now):
+    lt = time.localtime(now)
+    return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
+
+
+def iso(now):
+    return time.strftime('%Y-%m-%dT%H:%M:%S%z', time.localtime(now))
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def atomic_replace(path, value):
+    """Durable replace: O_EXCL staging, fsync, rename, directory fsync."""
+    path = Path(path)
+    data = records.canonical(value)
+    staging = path.parent / ('.replace-' + uuid.uuid4().hex + '.tmp')
+    fd = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        try:
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        os.replace(staging, path)
+        records.sync_dir(path.parent)
+    finally:
+        if staging.exists():
+            staging.unlink()
+
+
+def read_json(path):
+    return json.loads(Path(path).read_bytes())
+
+
+def parse_grant_line(line):
+    """The operator's exact line; returns (sha256, days, runs) or raises Refused."""
+    refuse(type(line) is str, 'grant line must be text')
+    if line.endswith('\n'):
+        line = line[:-1]
+    match = GRANT_LINE.fullmatch(line)
+    refuse(match is not None, 'grant line does not match the exact session grant form')
+    sha, days, runs = match.group(1), int(match.group(2)), int(match.group(3))
+    refuse(1 <= days <= MAX_DAYS, 'grant days outside 1..%d' % MAX_DAYS)
+    refuse(1 <= runs <= MAX_RUNS, 'grant runs/day outside 1..%d' % MAX_RUNS)
+    return sha, days, runs
+
+
+class Cycle:
+    def __init__(self, root=ROOT, *, state=None, runbook=None, adapter=None, h0=None, tap=TAP,
+                 allowlist=None, clock=time.time):
+        self.root = Path(root).resolve(strict=True)
+        self.state = Path(state) if state is not None else self.root / STATE
+        self.runbook = Path(runbook) if runbook is not None else self.root / RUNBOOK
+        self.outputs = self.root / 'workspace/private/outputs'
+        self.adapter = adapter if adapter is not None else DeviceAdapter(self.root)
+        self.h0 = h0 if h0 is not None else H0Backend(self.root)
+        self.tap = Path(tap)
+        self.allowlist = Path(allowlist) if allowlist is not None else self.root / ALLOWLIST
+        self.clock = clock
+
+    # ---- state root -------------------------------------------------------
+    def ensure_state(self):
+        if not self.state.exists():
+            self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+            records.sync_dir(self.state.parent)
+        info = self.state.lstat()
+        refuse(stat.S_ISDIR(info.st_mode) and not self.state.is_symlink(), 'state root is not a directory')
+        return self.state
+
+    @contextlib.contextmanager
+    def locked(self, timeout=10.0):
+        """Exclusive admission for lease/grant mutation; never waits on a device."""
+        self.ensure_state()
+        path = self.state / 'lease.lock'
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            records.sync_dir(self.state)
+        except FileExistsError:
+            fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            info = os.fstat(fd)
+            refuse(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'lease lock identity differs')
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    refuse(time.monotonic() < deadline, 'lease lock busy')
+                    time.sleep(0.01)
+            try:
+                refuse(os.stat(path).st_ino == info.st_ino, 'lease lock replaced')
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+    # ---- cycle log --------------------------------------------------------
+    def log(self, step, result, *, driver=None, run_id=None, detail=None):
+        self.ensure_state()
+        now = self.clock()
+        row = dict(schema=LOG_SCHEMA, time=iso(now), unix=now, driver=driver, run_id=run_id,
+                   step=step, result=result, detail=detail)
+        line = json.dumps(row, sort_keys=True, separators=(',', ':'), allow_nan=False).encode() + b'\n'
+        path = self.state / 'cycle-log.jsonl'
+        created = not path.exists()
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                size = os.fstat(fd).st_size
+                if size:
+                    # A torn final line (crash mid-write) is isolated, never extended.
+                    with open(path, 'rb') as stream:
+                        stream.seek(size - 1)
+                        if stream.read(1) != b'\n':
+                            line = b'\n' + line
+                view = memoryview(line)
+                while view:
+                    view = view[os.write(fd, view):]
+                os.fsync(fd)
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+        if created:
+            records.sync_dir(self.state)
+        return row
+
+    def log_rows(self):
+        path = self.state / 'cycle-log.jsonl'
+        rows, torn = [], 0
+        if not path.exists():
+            return rows, torn
+        for raw in path.read_bytes().split(b'\n'):
+            if not raw:
+                continue
+            try:
+                row = json.loads(raw)
+                if type(row) is not dict or row.get('schema') != LOG_SCHEMA:
+                    raise ValueError
+                rows.append(row)
+            except ValueError:
+                torn += 1
+        return rows, torn
+
+    # ---- grant ------------------------------------------------------------
+    def runbook_sha(self):
+        return sha256_file(self.runbook) if self.runbook.is_file() else None
+
+    def record_grant(self, line, *, driver=None):
+        sha, days, runs = parse_grant_line(line)
+        current = self.runbook_sha()
+        refuse(current is not None, 'runbook is absent: %s' % self.runbook)
+        refuse(sha == current, 'grant runbook sha differs from the current runbook')
+        now = self.clock()
+        with self.locked():
+            path = self.state / 'grant.json'
+            if path.exists():
+                existing = self.grant_state(now)
+                refuse(not existing['valid'], 'an active grant already exists')
+                history = self.state / 'grants'
+                history.mkdir(mode=0o700, exist_ok=True)
+                old = read_json(path)
+                os.rename(path, history / ('grant-%d-%s.json' % (int(old.get('start_unix', 0)), uuid.uuid4().hex[:8])))
+                records.sync_dir(history)
+                records.sync_dir(self.state)
+            value = dict(schema=GRANT_SCHEMA, line=line[:-1] if line.endswith('\n') else line,
+                         runbook=dict(path=str(self.runbook), sha256=sha), days=days, runs_per_day=runs,
+                         start_unix=now, start=iso(now), expires_unix=now + days * 86400,
+                         expires=iso(now + days * 86400), host_boot=records.host_boot())
+            records.publish(path, value)
+        self.log('grant-record', 'RECORDED', driver=driver, detail=dict(days=days, runs_per_day=runs, runbook_sha256=sha))
+        return value
+
+    def grant_state(self, now=None):
+        now = self.clock() if now is None else now
+        path = self.state / 'grant.json'
+        if not path.exists():
+            return dict(valid=False, reason='NO_GRANT', grant=None)
+        try:
+            grant = read_json(path)
+            sha, days, runs = parse_grant_line(grant['line'])
+            ok = (grant['schema'] == GRANT_SCHEMA and grant['runbook']['sha256'] == sha and
+                  grant['days'] == days and grant['runs_per_day'] == runs and
+                  abs(grant['expires_unix'] - grant['start_unix'] - days * 86400) < 1e-6)
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            return dict(valid=False, reason='GRANT_RECORD_INVALID', grant=None)
+        if now < grant['start_unix']:
+            return dict(valid=False, reason='CLOCK_BEFORE_GRANT', grant=grant)
+        if now >= grant['expires_unix']:
+            return dict(valid=False, reason='GRANT_EXPIRED', grant=grant)
+        if self.runbook_sha() != grant['runbook']['sha256']:
+            return dict(valid=False, reason='RUNBOOK_SHA_MISMATCH', grant=grant)
+        return dict(valid=True, reason='VALID', grant=grant)
+
+    # ---- lease ------------------------------------------------------------
+    def read_lease(self):
+        path = self.state / 'lease.json'
+        if not path.exists():
+            return None
+        value = read_json(path)
+        refuse(type(value) is dict and value.get('schema') == LEASE_SCHEMA and
+               set(value) == {'schema', 'owner', 'taken_unix', 'heartbeat_unix', 'open_effect', 'generation',
+                              'previous_owner'}, 'lease record differs')
+        return value
+
+    @staticmethod
+    def owner(driver, session, pid=None):
+        refuse(driver in DRIVERS, 'driver must be one of %s' % (DRIVERS,))
+        refuse(type(session) is str and SESSION_ID.fullmatch(session), 'invalid session id')
+        pid = os.getppid() if pid is None else int(pid)
+        return dict(driver=driver, session=session, host_pid=pid, host_boot=records.host_boot())
+
+    @staticmethod
+    def same(owner, driver, session):
+        return owner is not None and owner['driver'] == driver and owner['session'] == session
+
+    def lease_view(self, lease, now):
+        if lease is None or lease['owner'] is None:
+            return 'FREE'
+        return 'STALE' if now - lease['heartbeat_unix'] > STALE_SECONDS else 'HELD'
+
+    def take(self, driver, session, *, pid=None):
+        me = self.owner(driver, session, pid)
+        now = self.clock()
+        with self.locked():
+            lease = self.read_lease()
+            view = self.lease_view(lease, now)
+            if view == 'HELD' and self.same(lease['owner'], driver, session):
+                lease['heartbeat_unix'] = now
+                lease['owner']['host_pid'] = me['host_pid']
+                atomic_replace(self.state / 'lease.json', lease)
+                result = 'RENEWED'
+            else:
+                refuse(view != 'HELD', lambda: 'lease held by %s/%s with a live heartbeat' % (
+                    lease['owner']['driver'], lease['owner']['session']))
+                if view == 'STALE':
+                    refuse(lease['open_effect'] is None,
+                           lambda: 'stale lease has an open effect (%s); run `cycle recover`, never a new run'
+                           % lease['open_effect'].get('run_id'))
+                effect = lease['open_effect'] if lease else None
+                refuse(effect is None, 'released lease still names an open effect; run `cycle recover`')
+                lease = dict(schema=LEASE_SCHEMA, owner=me, taken_unix=now, heartbeat_unix=now, open_effect=None,
+                             generation=(lease['generation'] + 1) if lease else 1,
+                             previous_owner=lease['owner'] if lease else None)
+                atomic_replace(self.state / 'lease.json', lease)
+                result = 'TAKEN_STALE' if view == 'STALE' else 'TAKEN'
+        self.log('lease-take', result, driver=driver, detail=dict(session=session, generation=lease['generation']))
+        return lease
+
+    def require_holder(self, driver, session, lease=None, now=None):
+        now = self.clock() if now is None else now
+        lease = self.read_lease() if lease is None else lease
+        refuse(lease is not None and self.same(lease['owner'], driver, session), 'lease not held by this driver session')
+        refuse(now - lease['heartbeat_unix'] <= STALE_SECONDS, 'own lease is stale; `cycle lease take` again')
+        return lease
+
+    def heartbeat(self, driver, session):
+        now = self.clock()
+        with self.locked():
+            lease = self.read_lease()
+            refuse(lease is not None and self.same(lease['owner'], driver, session),
+                   'lease lost: held by another driver or released')
+            lease['heartbeat_unix'] = now
+            atomic_replace(self.state / 'lease.json', lease)
+        return lease
+
+    def release(self, driver, session):
+        with self.locked():
+            lease = self.read_lease()
+            refuse(lease is not None and self.same(lease['owner'], driver, session), 'lease not held by this driver session')
+            refuse(lease['open_effect'] is None, 'cannot release with an open effect; close or recover it first')
+            lease['previous_owner'] = lease['owner']
+            lease['owner'] = None
+            atomic_replace(self.state / 'lease.json', lease)
+        self.log('lease-release', 'RELEASED', driver=driver, detail=dict(session=session))
+        return lease
+
+    def set_effect(self, driver, session, effect):
+        with self.locked():
+            lease = self.require_holder(driver, session)
+            refuse((lease['open_effect'] is None) != (effect is None), 'open effect transition differs')
+            lease['open_effect'] = effect
+            lease['heartbeat_unix'] = self.clock()
+            atomic_replace(self.state / 'lease.json', lease)
+        return lease
+
+    # ---- outputs scans ----------------------------------------------------
+    def dispatch_intents(self):
+        rows = []
+        for intent in sorted(self.outputs.glob('*/terminal-tool-dispatch-v1/intent.json')):
+            try:
+                value = read_json(intent)
+                task = Path(value['task']['path'])
+            except (ValueError, KeyError, TypeError, OSError):
+                rows.append(dict(intent=str(intent), task=None, closed=None, mtime=intent.lstat().st_mtime))
+                continue
+            closed = task.parent / 'closed.json'
+            rows.append(dict(intent=str(intent), task=str(task), closed=str(closed) if closed.exists() else None,
+                             mtime=intent.lstat().st_mtime))
+        return rows
+
+    def transfers_today(self, now=None):
+        """Candidate BOOT transfers since local midnight (dispatch time; unclosed counts as one)."""
+        now = self.clock() if now is None else now
+        midnight = local_midnight(now)
+        counted = {}
+        for row in self.dispatch_intents():
+            if row['mtime'] < midnight:
+                continue
+            count = 1
+            if row['closed']:
+                try:
+                    count = int(read_json(row['closed'])['original_N_transfers_total'])
+                except (ValueError, KeyError, TypeError):
+                    count = 1
+            counted[row['task'] or row['intent']] = count
+        rows, _ = self.log_rows()
+        for row in rows:
+            if row['step'] == 'dispatch' and row['result'] == 'STARTED' and row['unix'] >= midnight:
+                key = (row.get('detail') or {}).get('task') or row['run_id']
+                counted.setdefault(key, 1)
+        return sum(counted.values()), sorted(counted)
+
+    def last_closed(self):
+        best = None
+        for path in self.outputs.glob('*/task-*/closed.json'):
+            mtime = path.lstat().st_mtime
+            if best is None or mtime > best[0]:
+                best = (mtime, path)
+        if best is None:
+            return None
+        try:
+            value = read_json(best[1])
+        except ValueError:
+            return dict(path=str(best[1]), readable=False)
+        return dict(path=str(best[1]), mtime=best[0], terminal_state=value.get('terminal_state'),
+                    scientific_status=value.get('scientific_status'), recovered=value.get('recovered'))
+
+    def last_health(self):
+        """Newest original-A health record (readiness or terminal) under outputs."""
+        best = None
+        for pattern in ('*/task-*/ready-*/health.json', '*/task-*/operation-*/**/health.json'):
+            for path in self.outputs.glob(pattern):
+                mtime = path.lstat().st_mtime
+                if best is None or mtime > best[0]:
+                    best = (mtime, path)
+        return None if best is None else best[1]
+
+    @staticmethod
+    def precondition(health_path):
+        """ro.boot.debug_level LOW and battery temperature recorded in the health read."""
+        if health_path is None:
+            return dict(ok=False, reason='NO_HEALTH_READ', health=None)
+        try:
+            properties = read_json(health_path).get('properties') or {}
+        except (ValueError, OSError):
+            return dict(ok=False, reason='HEALTH_UNREADABLE', health=str(health_path))
+        level = properties.get('debug_level')
+        if level is None:
+            return dict(ok=False, reason='DEBUG_LEVEL_NOT_RECORDED', health=str(health_path))
+        if str(level).strip().lower() != DEBUG_LEVEL_LOW:
+            return dict(ok=False, reason='DEBUG_LEVEL_NOT_LOW', debug_level=level, health=str(health_path))
+        temp = properties.get('battery_temp_decic')
+        if temp is None:
+            return dict(ok=False, reason='BATTERY_TEMP_NOT_RECORDED', health=str(health_path))
+        try:
+            celsius = int(temp) / 10
+        except (TypeError, ValueError):
+            return dict(ok=False, reason='BATTERY_TEMP_INVALID', health=str(health_path))
+        if not BATTERY_TEMP_C[0] <= celsius <= BATTERY_TEMP_C[1]:
+            return dict(ok=False, reason='BATTERY_TEMP_OUT_OF_RANGE', battery_temp_c=celsius, health=str(health_path))
+        return dict(ok=True, reason='OK', debug_level=level, battery_temp_c=celsius, health=str(health_path))
+
+    # ---- status -----------------------------------------------------------
+    def status(self):
+        now = self.clock()
+        lease = self.read_lease() if (self.state / 'lease.json').exists() else None
+        grant = self.grant_state(now)
+        today, today_keys = self.transfers_today(now)
+        runs = grant['grant']['runs_per_day'] if grant['valid'] else 0
+        unclosed = [row for row in self.dispatch_intents() if row['closed'] is None]
+        health = self.last_health()
+        _, torn = self.log_rows()
+        value = dict(
+            schema='s22plus-autonomous-cycle-status-v1', time=iso(now),
+            lease=dict(state=self.lease_view(lease, now), owner=lease['owner'] if lease else None,
+                       heartbeat_age_s=(now - lease['heartbeat_unix']) if lease and lease['owner'] else None,
+                       generation=lease['generation'] if lease else 0),
+            open_effect=lease['open_effect'] if lease else None,
+            unclosed_dispatches=[row['intent'] for row in unclosed],
+            last_closed=self.last_closed(),
+            transfers_today=today, transfers_today_keys=today_keys,
+            grant=dict(valid=grant['valid'], reason=grant['reason'],
+                       expires=grant['grant']['expires'] if grant['grant'] else None,
+                       runs_per_day=grant['grant']['runs_per_day'] if grant['grant'] else None),
+            remaining_runs_today=max(0, runs - today),
+            precondition=self.precondition(health),
+            adapter_wired=self.adapter.wired, log_torn_lines=torn)
+        lc = value['last_closed']
+        value['human'] = 'lease=%s%s effect=%s grant=%s today=%d/%s remaining=%d last_closed=%s precondition=%s%s' % (
+            value['lease']['state'],
+            ('(%s/%s)' % (lease['owner']['driver'], lease['owner']['session'])) if lease and lease['owner'] else '',
+            (value['open_effect'] or {}).get('run_id', 'none'),
+            ('valid until ' + value['grant']['expires']) if grant['valid'] else grant['reason'],
+            today, grant['grant']['runs_per_day'] if grant['grant'] else '-', value['remaining_runs_today'],
+            ('%s:%s' % (Path(lc['path']).parents[1].name, lc.get('terminal_state'))) if lc else 'none',
+            value['precondition']['reason'], ' UNCLOSED_DISPATCH' if unclosed else '')
+        return value
+
+    # ---- candidate manifest, denycheck, qualify ---------------------------
+    def manifest(self, candidate):
+        candidate = Path(candidate).resolve(strict=True)
+        path = candidate / MANIFEST
+        refuse(path.is_file(), 'candidate manifest %s is absent' % MANIFEST)
+        value = read_json(path)
+        refuse(type(value) is dict and value.get('schema') == CANDIDATE_SCHEMA, 'candidate manifest schema differs')
+        for key in ('candidate_id', 'ap', 'ap_sha256', 'init', 'initramfs', 'steps'):
+            refuse(key in value, 'candidate manifest lacks %s' % key)
+
+        def resolve(item):
+            item = Path(item)
+            return item if item.is_absolute() else candidate / item
+        value['_dir'] = candidate
+        value['_path'] = path
+        value['_sha256'] = sha256_file(path)
+        for key in ('ap', 'init', 'initramfs', 'odin_result', 'seal_result'):
+            if value.get(key):
+                value['_' + key] = resolve(value[key])
+        return value
+
+    def allowlist_names(self):
+        value = read_json(self.allowlist)
+        refuse(value.get('schema') == 's22plus-autonomous-module-allowlist-v1' and
+               type(value.get('modules')) is dict, 'module allowlist differs')
+        return set(value['modules'])
+
+    def denycheck(self, candidate):
+        manifest = self.manifest(candidate)
+        classes = []
+        ap = manifest['_ap']
+        # payload_only_boot
+        findings = []
+        try:
+            ap_sha = sha256_file(ap)
+            if ap_sha != manifest['ap_sha256']:
+                findings.append('AP sha256 differs from manifest')
+            with tarfile.open(ap) as archive:
+                members = archive.getmembers()
+            names = [m.name for m in members]
+            if len(members) != 1 or not members[0].isreg() or names[0] not in BOOT_MEMBERS:
+                findings.append('AP members %s are not exactly one BOOT member' % names)
+        except (OSError, tarfile.TarError) as error:
+            findings.append('AP unreadable: %s' % error)
+        classes.append(self._class('payload_only_boot', findings))
+        # files: init + initramfs members
+        files, errors = self._candidate_files(manifest)
+        # block_references
+        admission = manifest.get('ufs_admission') or {}
+        reviewed = manifest.get('reviewed_files') or {}
+        findings = list(errors)
+        exempt = []
+        for name, data in files:
+            hits = sorted({hit.decode('latin-1') for hit in BLOCK_REFERENCE.findall(data)})
+            if not hits:
+                continue
+            digest = hashlib.sha256(data).hexdigest()
+            if admission.get('sha256') == digest:
+                exempt.append(dict(file=name, reason='reviewed UFS admission', hits=hits))
+            elif type(reviewed.get(name)) is dict and reviewed[name].get('sha256') == digest:
+                exempt.append(dict(file=name, reason=reviewed[name].get('reason', 'reviewed'), hits=hits))
+            else:
+                findings.append(dict(file=name, sha256=digest, hits=hits))
+        classes.append(self._class('block_references', findings, exempt=exempt))
+        # module_allowlist
+        findings = list(errors)
+        found = {}
+        try:
+            allowed = self.allowlist_names()
+        except (OSError, ValueError, Refused) as error:
+            allowed = set()
+            findings.append('allowlist unreadable: %s' % error)
+        for name, data in files:
+            names, unresolved = modinfo_names(data)
+            for module in names:
+                found.setdefault(module, []).append(name)
+            if unresolved:
+                findings.append(dict(file=name, unresolved_modinfo=unresolved))
+        for module in sorted(set(found) - allowed):
+            findings.append(dict(module=module, files=found[module], reason='not in allowlist'))
+        if admission.get('module') and admission['module'] not in found:
+            findings.append(dict(module=admission['module'], reason='declared UFS admission module not found'))
+        classes.append(self._class('module_allowlist', findings, modules=sorted(found)))
+        for name, mode, text in DENYLIST_CLASSES[3:]:
+            classes.append(dict(name=name, mode=mode, text=text, result='NEEDS_REVIEW', findings=[]))
+        mechanical_fail = [c['name'] for c in classes if c['result'] == 'FAIL']
+        return dict(schema=DENY_SCHEMA, candidate=manifest['candidate_id'], manifest_sha256=manifest['_sha256'],
+                    ap_sha256=manifest['ap_sha256'], status='FAIL' if mechanical_fail else 'PASS_MECHANICAL',
+                    failed=mechanical_fail, classes=classes,
+                    mechanical=[c['name'] for c in classes if c['mode'].startswith('MECHANICAL')],
+                    needs_review=[c['name'] for c in classes if c['mode'] != 'MECHANICAL'])
+
+    @staticmethod
+    def _class(name, findings, **extra):
+        mode, text = next((m, t) for n, m, t in DENYLIST_CLASSES if n == name)
+        return dict(name=name, mode=mode, text=text, result='FAIL' if findings else 'PASS', findings=findings, **extra)
+
+    @staticmethod
+    def _candidate_files(manifest):
+        files, errors = [], []
+        try:
+            files.append(('init', Path(manifest['_init']).read_bytes()))
+        except OSError as error:
+            errors.append('init unreadable: %s' % error)
+        try:
+            files.extend(cpio_members(Path(manifest['_initramfs']).read_bytes()))
+        except (OSError, ValueError) as error:
+            errors.append('initramfs unreadable: %s' % error)
+        return files, errors
+
+    def qualify(self, candidate, *, driver=None):
+        manifest = self.manifest(candidate)
+        steps = manifest['steps']
+        refuse(type(steps) is list and steps, 'manifest steps must be a non-empty list')
+        for step in steps:
+            refuse(type(step) is dict and step.get('class') in STEP_CLASSES and type(step.get('argv')) is list and
+                   step['argv'] and all(type(a) is str for a in step['argv']) and
+                   SESSION_ID.fullmatch(step.get('name', '')), 'malformed qualify step %r' % (step,))
+            check_step_argv(step)
+        for wanted in ('h0', 'vm', 'odin', 'seal'):
+            refuse(any(s['class'] == wanted for s in steps), 'manifest lacks a %s step' % wanted)
+        folder = manifest['_dir'] / 'cycle-qualify'
+        folder.mkdir(mode=0o700, exist_ok=True)
+        ordinal = len(list(folder.glob('attempt-*.json'))) + 1
+        attempt = folder / ('attempt-%04d' % ordinal)
+        attempt.mkdir(mode=0o700)
+        results, status = [], 'PASS'
+        ordered = [s for c in STEP_CLASSES[:3] for s in steps if s['class'] == c]
+        for step in ordered:
+            if step['class'] == 'vm' and not self.tap.exists():
+                results.append(dict(name=step['name'], cls='vm', result='UNAVAILABLE_NO_TAP', tap=str(self.tap)))
+                self.log('qualify-vm', 'UNAVAILABLE_NO_TAP', driver=driver, detail=dict(candidate=manifest['candidate_id']))
+                status = 'INCOMPLETE' if status == 'PASS' else status
+                continue
+            results.append(self.h0.step(step, manifest['_dir'], attempt))
+            if results[-1]['result'] != 'PASS':
+                status = 'FAIL'
+        if any(s['class'] == 'odin' for s in steps):
+            results.append(self._odin_binding(manifest))
+            if results[-1]['result'] != 'PASS':
+                status = 'FAIL'
+        deny = self.denycheck(candidate)
+        records.publish(attempt / 'denycheck.json', deny)
+        if deny['status'] != 'PASS_MECHANICAL':
+            status = 'FAIL'
+        if status == 'PASS':
+            for step in (s for s in steps if s['class'] == 'seal'):
+                results.append(self.h0.step(step, manifest['_dir'], attempt))
+                if results[-1]['result'] != 'PASS':
+                    status = 'FAIL'
+            if status == 'PASS':
+                results.append(self._seal_binding(manifest))
+                if results[-1]['result'] != 'PASS':
+                    status = 'FAIL'
+        else:
+            results.append(dict(name='seal', cls='seal', result='NOT_RUN', reason='earlier qualification incomplete'))
+        value = dict(schema=QUALIFY_SCHEMA, candidate=manifest['candidate_id'], attempt=ordinal,
+                     manifest=dict(path=str(manifest['_path']), sha256=manifest['_sha256']),
+                     ap=dict(path=str(manifest['_ap']), sha256=manifest['ap_sha256']),
+                     status=status, steps=results, denycheck=deny['status'],
+                     denycheck_needs_review=deny['needs_review'], time=iso(self.clock()), device_actions=0)
+        receipt = records.publish(folder / ('attempt-%04d.json' % ordinal), value)
+        self.log('qualify', status, driver=driver, detail=dict(candidate=manifest['candidate_id'], attempt=ordinal))
+        return dict(value, receipt=receipt)
+
+    def _odin_binding(self, manifest):
+        path = manifest.get('_odin_result')
+        try:
+            value = read_json(path)
+            ok = (value.get('status') == 'ODIN_ACCEPTED_AP_NO_DEVICE' and value.get('device_actions') == 0 and
+                  value['ap']['sha256'] == manifest['ap_sha256'])
+        except (TypeError, ValueError, KeyError, OSError):
+            ok = False
+        return dict(name='odin-binding', cls='odin', result='PASS' if ok else 'FAIL', path=str(path))
+
+    def _seal_binding(self, manifest):
+        path = manifest.get('_seal_result')
+        try:
+            ok = read_json(path)['ap']['sha256'] == manifest['ap_sha256']
+        except (TypeError, ValueError, KeyError, OSError):
+            ok = False
+        return dict(name='seal-binding', cls='seal', result='PASS' if ok else 'FAIL', path=str(path),
+                    sha256=sha256_file(path) if ok else None)
+
+    def latest_qualification(self, manifest):
+        attempts = sorted((manifest['_dir'] / 'cycle-qualify').glob('attempt-*.json'))
+        refuse(attempts, 'candidate has no qualification attempt')
+        value = read_json(attempts[-1])
+        refuse(value['status'] == 'PASS', 'latest qualification is %s' % value['status'])
+        refuse(value['manifest']['sha256'] == manifest['_sha256'], 'manifest changed after qualification')
+        refuse(sha256_file(manifest['_ap']) == manifest['ap_sha256'] == value['ap']['sha256'],
+               'AP changed after qualification')
+        return value
+
+    # ---- run / close / recover --------------------------------------------
+    def run_gates(self, driver, session, *, now):
+        lease = self.require_holder(driver, session, now=now)
+        refuse(lease['open_effect'] is None,
+               lambda: 'an effect is open (%s); close or recover it' % lease['open_effect'].get('run_id'))
+        grant = self.grant_state(now)
+        refuse(grant['valid'], 'grant invalid: %s (H0 only)' % grant['reason'])
+        count, _ = self.transfers_today(now)
+        refuse(count < grant['grant']['runs_per_day'], 'daily cap reached (%d/%d); H0 until local midnight'
+               % (count, grant['grant']['runs_per_day']))
+        unclosed = [row['intent'] for row in self.dispatch_intents() if row['closed'] is None]
+        refuse(not unclosed, lambda: 'unclosed dispatch exists: %s' % unclosed[0])
+        pre = self.precondition(self.last_health())
+        refuse(pre['ok'], 'device precondition not met: %s' % pre['reason'])
+        return grant['grant']
+
+    def run(self, candidate, driver, session, *, prepare_only=False):
+        now = self.clock()
+        grant = self.run_gates(driver, session, now=now)
+        manifest = self.manifest(candidate)
+        qualification = self.latest_qualification(manifest)
+        if not (prepare_only or self.adapter.wired):
+            raise NotWired('NOT_WIRED: device adapter has no backend; no effect started '
+                           '(use --prepare-only for the H0 part)')
+        task_spec = manifest.get('task') or {}
+        for key in ('image', 'retained_task', 'owner', 'preceding_closed'):
+            refuse(key in task_spec, 'manifest task lacks %s' % key)
+        run_id = 'cyc-%s-%s' % (time.strftime('%Y%m%d-%H%M%S', time.localtime(now)), uuid.uuid4().hex[:6])
+        self.log('run-start', 'STARTED', driver=driver, run_id=run_id,
+                 detail=dict(candidate=manifest['candidate_id'], qualification=qualification['attempt']))
+        base = Path(task_spec['owner'])
+        task_pin = self.h0.prepare(Path(task_spec['image']), Path(task_spec['retained_task']), base / 'task-1')
+        connector = self.h0.connector_preparation(base, task_pin, Path(task_spec['preceding_closed']))
+        self.log('prepare', 'PREPARED', driver=driver, run_id=run_id, detail=dict(task=task_pin['path']))
+        if prepare_only:
+            return dict(run_id=run_id, prepared=True, task=task_pin, connector=connector, dispatched=False)
+        ready_health = self.adapter.readiness(base)
+        pre = self.precondition(ready_health)
+        refuse(pre['ok'], 'fresh readiness precondition not met: %s' % pre['reason'])
+        approval = self.session_approval(base, task_pin, connector, grant, run_id)
+        effect = dict(run_id=run_id, base=str(base), task=task_pin['path'], opened_unix=self.clock(),
+                      candidate=manifest['candidate_id'])
+        self.set_effect(driver, session, effect)   # durable intent before the device effect
+        self.log('dispatch', 'STARTED', driver=driver, run_id=run_id, detail=dict(task=task_pin['path']))
+        try:
+            started = self.adapter.start(base, approval)
+        except BaseException as error:
+            # Never infer non-execution: the effect stays open for `cycle recover`.
+            self.log('dispatch', 'ERROR', driver=driver, run_id=run_id, detail=dict(error=repr(error)))
+            raise
+        state = self.adapter.wait(base)
+        self.log('dispatch', state.get('state', 'UNKNOWN'), driver=driver, run_id=run_id)
+        return dict(run_id=run_id, dispatched=True, start=started, state=state)
+
+    def session_approval(self, base, task_pin, connector, grant, run_id):
+        value = dict(schema=SESSION_APPROVAL_SCHEMA, task=task_pin, connector_preparation=connector,
+                     grant=records.pin(self.state / 'grant.json'), grant_line=grant['line'],
+                     runbook_sha256=grant['runbook']['sha256'], run_id=run_id,
+                     lease=dict(path=str(self.state / 'lease.json')), attended=False)
+        return records.publish(Path(base) / 'session-approval.json', value)
+
+    def close(self, driver, session):
+        lease = self.require_holder(driver, session)
+        effect = lease['open_effect']
+        refuse(effect is not None, 'no open effect to close')
+        return self._close_effect(driver, session, effect)
+
+    def _close_effect(self, driver, session, effect):
+        base, task = Path(effect['base']), Path(effect['task'])
+        state = self.adapter.dispatch_state(base)
+        refuse(state.get('state') != 'RUNNING', 'original owner still running; wait for its dispatch result')
+        closed = task.parent / 'closed.json'
+        if not closed.exists():
+            self.h0.close(task)
+        try:
+            value = read_json(closed)
+        except (OSError, ValueError):
+            value = {}
+        if value.get('terminal_state') != 'ANDROID_CLOSED_HEALTHY':
+            self.log('close', 'STOP_NOT_HEALTHY', driver=driver, run_id=effect['run_id'],
+                     detail=dict(task=str(task), terminal_state=value.get('terminal_state')))
+            raise Stop('run %s did not close with exact healthy Android; notify the operator' % effect['run_id'])
+        self.set_effect(driver, session, None)
+        self.log('close', 'CLOSED_HEALTHY', driver=driver, run_id=effect['run_id'],
+                 detail=dict(closed=str(closed), scientific_status=value.get('scientific_status'),
+                             original_N_transfers_total=value.get('original_N_transfers_total')))
+        return dict(run_id=effect['run_id'], closed=str(closed), scientific_status=value.get('scientific_status'),
+                    note='commit the run report and GOAL.md update')
+
+    def recover(self, driver, session, *, pid=None):
+        me = self.owner(driver, session, pid)
+        now = self.clock()
+        with self.locked():
+            lease = self.read_lease()
+            refuse(lease is not None and lease['open_effect'] is not None, 'no open effect to recover')
+            view = self.lease_view(lease, now)
+            if not self.same(lease['owner'], driver, session):
+                refuse(view != 'HELD', 'lease held with a live heartbeat by another driver; it owns the recovery')
+                lease = dict(lease, owner=me, taken_unix=now, heartbeat_unix=now, generation=lease['generation'] + 1,
+                             previous_owner=lease['owner'])
+            else:
+                lease['heartbeat_unix'] = now
+            atomic_replace(self.state / 'lease.json', lease)
+        effect = lease['open_effect']
+        self.log('recover', 'LEASE_FOR_RECOVERY', driver=driver, run_id=effect['run_id'],
+                 detail=dict(previous_owner=lease['previous_owner']))
+        base = Path(effect['base'])
+        state = self.adapter.dispatch_state(base)
+        refuse(state.get('state') != 'RUNNING', 'original owner still running; wait, never start a recovery beside it')
+        if state.get('state') != 'CLOSED_BY_ORIGINAL_OWNER' and not (Path(effect['task']).parent / 'closed.json').exists():
+            # The original owner's recovery route only; never a new run or a replay.
+            self.adapter.recover(base, state)
+        return self._close_effect(driver, session, effect)
+
+
+def check_step_argv(step):
+    names = [Path(a).name for a in step['argv']]
+    device = [n for n in names if n in DEVICE_TOOLS]
+    if not device:
+        return
+    argv = step['argv']
+    refuse(step['class'] == 'odin' and Path(argv[0]).name == 'bwrap' and '--unshare-all' in argv and
+           any(argv[i:i + 2] == ['--tmpfs', '/dev'] for i in range(len(argv))),
+           'step %s names a device tool outside an isolated bwrap Odin parse' % step['name'])
+
+
+def cpio_members(raw):
+    if raw[:2] == b'\x1f\x8b':
+        raw = gzip.decompress(raw)
+    pos, rows = 0, []
+    while raw[pos:pos + 6] == b'070701':
+        fields = [int(raw[pos + 6 + i * 8:pos + 14 + i * 8], 16) for i in range(13)]
+        name = raw[pos + 110:pos + 110 + fields[11] - 1].decode('utf-8', 'replace')
+        pos = (pos + 110 + fields[11] + 3) & ~3
+        data = raw[pos:pos + fields[6]]
+        pos = (pos + fields[6] + 3) & ~3
+        if name == 'TRAILER!!!':
+            return rows
+        rows.append((name, data))
+    raise ValueError('initramfs is not a terminated newc archive')
+
+
+def modinfo_names(data):
+    """Module names: the nearest modinfo name= to each vermagic= (embedded blobs included)."""
+    names, unresolved = set(), 0
+    candidates = [(m.start(), m.group(1).decode()) for m in MODINFO_NAME.finditer(data)]
+    for magic in re.finditer(rb'vermagic=', data):
+        near = [(abs(offset - magic.start()), name) for offset, name in candidates
+                if abs(offset - magic.start()) <= MODINFO_WINDOW]
+        if near:
+            names.add(min(near)[1])
+        else:
+            unresolved += 1
+    return names, unresolved
+
+
+class H0Backend:
+    """Host-only subprocesses: qualification steps and the task tool's prepare/close."""
+    def __init__(self, root, *, runner=subprocess.run):
+        self.root = Path(root)
+        self.runner = runner
+
+    def step(self, step, candidate_dir, attempt):
+        cwd = Path(step.get('cwd') or candidate_dir)
+        cwd = cwd if cwd.is_absolute() else Path(candidate_dir) / cwd
+        started = time.monotonic()
+        stdout, stderr = attempt / (step['name'] + '.stdout'), attempt / (step['name'] + '.stderr')
+        try:
+            with open(stdout, 'xb') as out, open(stderr, 'xb') as err:
+                code = self.runner(step['argv'], cwd=cwd, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                                   timeout=int(step.get('timeout', 3600)), check=False).returncode
+            result = 'PASS' if code == 0 else 'FAIL'
+        except subprocess.TimeoutExpired:
+            code, result = None, 'TIMEOUT'
+        return dict(name=step['name'], cls=step['class'], result=result, returncode=code,
+                    seconds=round(time.monotonic() - started, 3), stdout=str(stdout), stderr=str(stderr))
+
+    def _task_tool(self, *args):
+        argv = [sys.executable, str(self.root / TASK_TOOL), '--root', str(self.root), *map(str, args)]
+        done = self.runner(argv, cwd=self.root, stdin=subprocess.DEVNULL, capture_output=True, timeout=1800,
+                           check=False)
+        if done.returncode != 0:
+            raise CycleError('task tool %s failed: %s' % (args[0], (done.stderr or b'')[-2000:].decode(errors='replace')))
+        return json.loads(done.stdout)
+
+    def prepare(self, image, retained_task, output):
+        Path(output).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        return self._task_tool('prepare', image, retained_task, output)
+
+    def connector_preparation(self, base, task_pin, preceding_closed):
+        task = records.read(Path(task_pin['path']))
+        value = dict(schema='s22plus-mainline-connector-preparation-v1', status='PREPARED_H0_NOT_RUN_APPROVAL',
+                     task=task_pin, proposal=records.pin(Path(task_pin['path']).parent / 'proposal.json'),
+                     review=task['review'], preceding_closed=records.pin(preceding_closed))
+        return records.publish(Path(base) / 'connector-preparation.json', value)
+
+    def close(self, task_path):
+        return self._task_tool('close', task_path)
+
+
+class DeviceAdapter:
+    """NOT_WIRED: device-touching steps refuse before any effect; read-only state is wired."""
+    wired = False
+
+    def __init__(self, root):
+        self.root = Path(root)
+
+    def readiness(self, base):
+        raise NotWired('NOT_WIRED: readiness D0 (task_v1 ready / Controller.check_readiness)')
+
+    def start(self, base, approval):
+        raise NotWired('NOT_WIRED: dispatch start (Controller.start with session-approval.json)')
+
+    def wait(self, base, timeout=3600, interval=5):
+        deadline = time.monotonic() + timeout
+        while True:
+            state = self.dispatch_state(base)
+            if state['state'] != 'RUNNING' or time.monotonic() > deadline:
+                return state
+            time.sleep(interval)
+
+    def recover(self, base, state):
+        raise NotWired('NOT_WIRED: original-owner recovery route (recover_approved_task / resume_approved_health)')
+
+    def dispatch_state(self, base):
+        """Read-only: the terminal backend's own dispatch-state reader."""
+        sys.path.insert(0, str(self.root / 'workspace/public/src/scripts/host_tools'))
+        from s22plus_approved_terminal_tasks_v1 import Controller
+        return Controller.dispatch_state(types.SimpleNamespace(root=self.root.resolve()), Path(base))
+
+
+def validate_session_approval(root, base, *, state=None, now=None):
+    """Hook for the terminal backend (NOT_WIRED there): check a session-approval record."""
+    cycle = Cycle(root, state=state)
+    now = cycle.clock() if now is None else now
+    approval = records.read(Path(base) / 'session-approval.json')
+    records.require(approval['schema'] == SESSION_APPROVAL_SCHEMA, 'session approval schema differs')
+    grant = cycle.grant_state(now)
+    records.require(grant['valid'] and records.pin(cycle.state / 'grant.json') == approval['grant'],
+                    'session grant invalid or replaced')
+    lease = cycle.read_lease()
+    records.require(lease and lease['open_effect'] and lease['open_effect']['run_id'] == approval['run_id'] and
+                    lease['open_effect']['task'] == approval['task']['path'], 'lease does not name this run')
+    count, keys = cycle.transfers_today(now)
+    records.require(count <= grant['grant']['runs_per_day'] and approval['task']['path'] in keys,
+                    'daily cap exceeded or dispatch unlogged')
+    return approval
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='cycle', description=__doc__.split('\n')[0])
+    parser.add_argument('--root', type=Path, default=ROOT)
+    parser.add_argument('--state', type=Path)
+    parser.add_argument('--runbook', type=Path)
+    parser.add_argument('--allowlist', type=Path)
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    def who(p):
+        p.add_argument('--driver', default=os.environ.get('CYCLE_DRIVER'), choices=DRIVERS)
+        p.add_argument('--session', default=os.environ.get('CYCLE_SESSION'))
+        p.add_argument('--pid', type=int)
+    sub.add_parser('status')
+    grant = sub.add_parser('grant')
+    gsub = grant.add_subparsers(dest='action', required=True)
+    record = gsub.add_parser('record')
+    record.add_argument('line')
+    record.add_argument('--driver', choices=DRIVERS)
+    gsub.add_parser('show')
+    lease = sub.add_parser('lease')
+    lease.add_argument('action', choices=('take', 'heartbeat', 'release'))
+    who(lease)
+    note = sub.add_parser('note')
+    who(note)
+    note.add_argument('--run-id')
+    note.add_argument('--step', required=True)
+    note.add_argument('--result', required=True)
+    note.add_argument('--detail', default=None)
+    for name in ('qualify', 'denycheck', 'run'):
+        p = sub.add_parser(name)
+        p.add_argument('candidate', type=Path)
+        who(p)
+        if name == 'run':
+            p.add_argument('--prepare-only', action='store_true')
+    for name in ('close', 'recover'):
+        who(sub.add_parser(name))
+    args = parser.parse_args(argv)
+    cycle = Cycle(args.root, state=args.state, runbook=args.runbook, allowlist=args.allowlist)
+    try:
+        if args.command == 'status':
+            value = cycle.status()
+            print(json.dumps({k: v for k, v in value.items() if k != 'human'}, sort_keys=True))
+            print(value['human'])
+            return 0
+        if args.command == 'grant':
+            value = cycle.record_grant(args.line, driver=args.driver) if args.action == 'record' else cycle.grant_state()
+        elif args.command == 'lease':
+            value = (cycle.take(args.driver, args.session, pid=args.pid) if args.action == 'take' else
+                     cycle.heartbeat(args.driver, args.session) if args.action == 'heartbeat' else
+                     cycle.release(args.driver, args.session))
+        elif args.command == 'note':
+            refuse(args.driver in DRIVERS, 'driver required')
+            value = cycle.log(args.step, args.result, driver=args.driver, run_id=args.run_id,
+                              detail=json.loads(args.detail) if args.detail and args.detail[:1] in '{[' else args.detail)
+        elif args.command == 'denycheck':
+            value = cycle.denycheck(args.candidate)
+        elif args.command == 'qualify':
+            value = cycle.qualify(args.candidate, driver=args.driver)
+        elif args.command == 'run':
+            value = cycle.run(args.candidate, args.driver, args.session, prepare_only=args.prepare_only)
+        elif args.command == 'close':
+            value = cycle.close(args.driver, args.session)
+        else:
+            value = cycle.recover(args.driver, args.session, pid=args.pid)
+    except Stop as error:
+        print(json.dumps(dict(result='STOP', reason=str(error))))
+        return 3
+    except Refused as error:
+        print(json.dumps(dict(result='REFUSED', not_wired=isinstance(error, NotWired), reason=str(error))))
+        return 2
+    print(json.dumps(value, sort_keys=True, default=str))
+    if args.command == 'denycheck' and value['status'] != 'PASS_MECHANICAL':
+        return 1
+    if args.command == 'qualify' and value['status'] != 'PASS':
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

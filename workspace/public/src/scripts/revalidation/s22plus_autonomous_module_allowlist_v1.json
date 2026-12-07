@@ -1,0 +1,19 @@
+{
+  "schema": "s22plus-autonomous-module-allowlist-v1",
+  "status": "SEED_FROM_CLOSED_PANEL_OFF_DRAIN_CANDIDATE_PENDING_REVIEW",
+  "source": "modinfo names in the init and initramfs of the closed S22+ DSI0 panel-off drain candidate (AP 85ff3382..., run s22plus-oled-off-attended-h0-20261208-2)",
+  "modules": {
+    "brcmfmac": "installed Wi-Fi station path",
+    "brcmfmac_wcc": "installed Wi-Fi station path",
+    "brcmutil": "installed Wi-Fi station path",
+    "cfg80211": "installed Wi-Fi station path",
+    "rfkill": "installed Wi-Fi station path",
+    "phy_qcom_qmp_pcie": "installed Wi-Fi PCIe PHY",
+    "g0q_wlan_gate": "reviewed WLAN gate",
+    "g0q_ml030": "reviewed protected B-only UFS admission",
+    "pc_service_power": "fixed FYG8 ADC/gauge power telemetry",
+    "qcom_spmi_adc5": "fixed FYG8 ADC telemetry",
+    "qcom_vadc_common": "fixed FYG8 ADC telemetry",
+    "g0q_dsi0_panel_off": "reviewed DSI0 panel-off trial module (embedded in init)"
+  }
+}
