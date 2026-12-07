@@ -1,11 +1,17 @@
 """Host decoding and collection of the one-shot S22+ DSI0 panel-off result (H0, no device)."""
+from contextlib import ExitStack
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 SRC = Path(__file__).resolve().parents[1] / 'workspace/public/src'
 sys.path[:0] = [str(SRC), str(SRC / 'scripts/revalidation'), str(SRC / 'scripts/host_tools')]
 from mainline.s22plus_root_handoff_h0 import panel_off, panel_supply, pc_service_hold as hold, apt_wire as wire
+import s22plus_approved_terminal_tasks_v1 as backend
+import s22plus_mainline_m4_v1 as m4
+import s22plus_mainline_session_v1 as session
+import s22plus_mainline_task_v1 as task
 
 RESIDENT = SRC / 'mainline/s22plus_root_handoff_h0/resident'
 X = 'xxxxxxxx'
@@ -184,6 +190,87 @@ class CoordinatorSourceTest(unittest.TestCase):
         self.assertNotIn('pm_runtime_put', module)
         self.assertNotIn('icc_put', module)
         self.assertNotIn('module_exit', module)
+
+
+class ReleaseRegistrationTest(unittest.TestCase):
+    def setUp(self):
+        self.root = SRC.parents[2]
+        self.image = dict(schema='s22plus-mainline-dsi0-panel-off-v1', profile=task.profile.PROFILE,
+                          runtime_sources={})
+
+    def test_registered_as_three_minute_m4_successor(self):
+        release = m4.release(self.image)
+        self.assertIs(release, m4.PC_PANEL_OFF)
+        self.assertTrue(task.profile.m4_image(self.image))
+        self.assertIn(release, m4.COLD_SERVICES)
+        self.assertEqual(m4.PC_MINUTES[release], 3)
+        self.assertEqual(release.status, panel_off.STATUS)
+        self.assertEqual(release.previous_owner, m4.PC_SUPPLY.owner)
+        self.assertIn(str(Path(release.review).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
+
+    def test_source_paths_include_panel_off_and_shared_observers(self):
+        paths = task.source_paths(self.root, image=self.image)
+        for name in ('g0q_dsi0_panel_off.c', 'g0q_dsi0_panel_off.h', 'g0q_dsi0_panel_off.dts',
+                     'g0q_dsi0_panel_off_handset.inc', 'g0q_oled_handoff.h'):
+            with self.subTest(source=name):
+                self.assertIn(RESIDENT / name, paths)
+        for name in ('panel_off.py', 'panel_supply.py', 'pc_day_observation.py', 'pc_service_hold.py',
+                     'local_service_reboot.py', 'apt_inspect/dependencies.py'):
+            with self.subTest(source=name):
+                self.assertIn(RESIDENT.parent / name, paths)
+        supply_paths = task.source_paths(self.root, image=dict(self.image, schema=m4.PC_SUPPLY.schema))
+        self.assertIn(RESIDENT.parent / 'panel_supply.py', supply_paths)
+        self.assertNotIn(RESIDENT.parent / 'panel_off.py', supply_paths)
+
+    def test_live_validation_requires_both_panel_off_adoption_references(self):
+        profile = task.profile
+        lane = task.target.lane
+        adb = Path('/usr/bin/adb').resolve()
+        rollback = dict(path='workspace/private/fixture', sha256='b' * 64, size=1)
+        fixed = dict(transport=dict(odin={}), rollback=dict(ap=rollback),
+                     start_health=dict(boot_sha256='a' * 64, supporting_partition_sha256={}))
+        value = dict(schema=profile.TASK_SCHEMA, target=dict(serial='fixture', topology=lane.SOURCE_TOPOLOGY),
+                     lane={}, N=self.image, E=None, A=dict(ap=dict(rollback, path=str(self.root / rollback['path'])),
+                     partition_sha256=dict(boot='a' * 64)), adb=dict(path=str(adb)), odin={}, host_installation={},
+                     review={}, recovery_evidence={}, operations=[profile.OPERATION], seconds=profile.SECONDS,
+                     operation_budget=1, recovery_mode='attended', reentry=False, hud=False, usb_reconnect=False,
+                     admission=None, prior_terminal=None, runtime_scope={}, mainline_access={})
+        installation = dict(uid=task.os.getuid(), topology=lane.CANDIDATE_TOPOLOGY.removeprefix('usb:'))
+        for has_heading, has_anchor in ((False, True), (True, False), (True, True)):
+            details = (b'### Read-only installed lighttpd service boot\n'
+                       b'### S22+ M4 one service file across two boots\n')
+            target = Path(profile.POLICY).name.encode() + (
+                b'\n#read-only-installed-lighttpd-service-boot\n#s22-m4-one-service-file-across-two-boots\n')
+            if has_heading:
+                details += b'### Short attended DSI0 panel-off trial\n'
+            if has_anchor:
+                target += b'#short-attended-dsi0-panel-off-trial\n'
+            docs = {self.root / task.tasks.DETAILS: details, self.root / task.tasks.TARGET_CONTRACT: target,
+                    self.root / 'AGENTS.md': task.digest(details).encode(),
+                    self.root / profile.POLICY: b'Status: **REVIEW_GATED_CAPABILITY**'}
+            with self.subTest(heading=has_heading, anchor=has_anchor), ExitStack() as stack:
+                for obj, name, result in ((task, 'capability', {}), (task, 'validate_access', None),
+                                         (task, 'verify', self.root / 'installation'), (lane, 'validate_binding', None),
+                                         (profile, 'image_binding', {}), (profile.codec, 'has_ssh', False)):
+                    stack.enter_context(mock.patch.object(obj, name, return_value=result))
+                records = {self.root / task.tasks.PROFILE: fixed, self.root / 'installation': installation}
+                stack.enter_context(mock.patch.object(task, 'read', side_effect=records.__getitem__))
+                stack.enter_context(mock.patch.object(task, 'read_bytes', side_effect=docs.__getitem__))
+                if has_heading and has_anchor:
+                    self.assertIs(task.validate_task(self.root, value, live=True, require_android=False), value)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'short attended DSI0 panel-off scope not adopted'):
+                        task.validate_task(self.root, value, live=True, require_android=False)
+
+    def test_terminal_exposes_status_and_service_samples(self):
+        for status in (panel_off.STATUS, 'NO_PROOF'):
+            samples = [{'power': {'display_off': {'status': 'PENDING'}}}]
+            proof = dict(status=status, samples=samples, http={'http_status': 200}, write_commands=0, write_blocks=0)
+            with self.subTest(status=status), mock.patch.object(session.access, 'rederive', return_value={'proof': proof}), \
+                    mock.patch.object(session, 'link_fact', side_effect=lambda adapter, request, result: result):
+                result = session.terminal(None, {'N': self.image}, recovered=True)
+            self.assertEqual(result['panel_off_status'], status)
+            self.assertEqual(result['observed_service_samples'], samples)
 
 
 if __name__ == '__main__':

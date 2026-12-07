@@ -77,7 +77,7 @@ def terminal(adapter,request,*,recovered):
                 native_admitted=False,replay_authorized=False)
     if profile.m4_image(request.get('N', {})):
         result['service_file_state'] = 'UNVERIFIED'
-        from s22plus_mainline_m4_v1 import PC_SUPPLY, PC_WATCH, PC_HOUR, PC_THIRTY, PC_TEN, PC_POWER, LOCAL_REBOOT, VERDICT_SERVICES, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
+        from s22plus_mainline_m4_v1 import PC_PANEL_OFF, PC_SUPPLY, PC_WATCH, PC_HOUR, PC_THIRTY, PC_TEN, PC_POWER, LOCAL_REBOOT, VERDICT_SERVICES, STAGED_SERVICES, COLD_SERVICES, APT_STAGE8, STAGED_INSTALLS, APT_STAGES, release, delivery
         if release(request['N']) == APT_STAGES:
             from mainline.s22plus_root_handoff_h0 import apt_stages
             try:
@@ -109,6 +109,8 @@ def terminal(adapter,request,*,recovered):
                               write_commands=proof['write_commands'],write_blocks=proof['write_blocks'],observation=observation)
                 if version == PC_SUPPLY:
                     result.update(dispcc_status=proof['status'], observed_service_samples=proof['samples'])
+                if version == PC_PANEL_OFF:
+                    result.update(panel_off_status=proof['status'], observed_service_samples=proof['samples'])
                 if version == PC_HOUR:
                     result.update(installed_ssh=True, observed_service_samples=proof['samples'],
                                   hour_observed=proof['status']==PC_HOUR.status)
