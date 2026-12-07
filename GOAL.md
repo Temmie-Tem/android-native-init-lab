@@ -354,6 +354,26 @@ The enrolled successor now passes the pre-mount identity to RAM, checks the tree
 on its only ext4 mount and joins the installed PID 1 device to the signed
 partition identity. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md).
 
+## Autonomous frontier
+
+This list is the topic queue for the [autonomous cycle runbook](docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md). It records state and grants no authority. Items are worked in order.
+- Mark an item `DONE` only when its done-when condition holds on a closed run, and link the report.
+- An item blocked by three equal failures moves to the end with a `PARKED` note and its reason.
+- Insert new items with their reason, at the position the evidence justifies.
+
+1. **Watchdog qualification (attended, not autonomous).** W12, then W3, under revision 135. Done when W3 shows a hands-off return to healthy original Android. Until then, no autonomous transfer.
+2. **Autonomous base candidate.** Port the qualified watchdog driver, registration module and one-shot permit owner into the base-v1 SMP board: UFS B-only admission, installed root, SSH and HTTP. Done when one autonomous run arms the watchdog, keeps it pinged through the session, disarms it and closes healthy. Every later candidate starts from this base.
+3. **Display output and panel off.** Write a visible test pattern into the splash buffer at `0xb8000000` (1080x2340 a8r8g8b8, stride 4320; ABL autorefresh refetches it). Then run the reviewed DSI0 drain and panel-off on the same boot. Done when the run records the drained/DONE result. The operator's visual confirmation is recorded when given; without it, the panel state stays "unobserved". Keep any static image under 10 minutes at full brightness.
+4. **Hands-off return robustness.** Close the usbfs census race at the Download transition (route-timer run 6) and the observer stop at USB re-enumeration (December 5 export). Done when five consecutive autonomous runs return with no host-side intervention.
+5. **Rebooting panic.** Add `panic=` with a reboot value plus lockup detectors to the base kernel, so that a panic reaches a reset without waiting for the watchdog bite. Done when one induced oops returns hands-off.
+6. **Idle power.** Remove `cpuidle.off=1` (PSCI suspend under Gunyah, now covered by the watchdog). Done when a closed run shows all CPUs entering idle states, with a temperature and power comparison against the current base.
+7. **Clock and power-domain cleanup.** Remove `clk_ignore_unused` and `pd_ignore_unused` one consumer at a time. Done when both are gone with Wi-Fi, USB, UFS and SSH healthy.
+8. **USB route ownership.** Explain why the gadget needs the MAX77705 `COM_USB` write, and move it into the owning kernel driver. Done when the route works without the userspace write.
+9. **Wi-Fi endurance.** Hold continuous Wi-Fi and SSH for the guardian limit, with periodic replies and reconnection, and record failures.
+10. **Kernel slimming.** Trim the arm64-defconfig base to what g0q uses. Done when the trimmed kernel passes the base candidate checks.
+
+Outside the session (needs its own contract scope): 5c resident uptime past the guardian, Android retirement, and any item that needs a denylisted effect.
+
 ## Open questions carried forward
 
 - **Wi-Fi on installed Debian.** Association, gateway traffic and public HTTPS passed on the RAM station. The installed-root handset subsequently passed gateway traffic and authenticated wireless LAN SSH. One directed reconnection has a three-session handset pass. A second handset observation verified ten minutes of continuous Wi-Fi with eleven wireless SSH replies. Longer operation remains open. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHASE1_2026-12-02.md), [archived investigation notes](docs/archive/roadmaps/S22PLUS_WIFI_RESEARCH_GOAL_NOTES_2026-12-02.md) and [detailed Wi-Fi experiments](docs/reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md).
