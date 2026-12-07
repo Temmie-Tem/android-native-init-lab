@@ -17,14 +17,31 @@ RESIDENT = SRC / 'mainline/s22plus_root_handoff_h0/resident'
 X = 'xxxxxxxx'
 
 
-def frame(outcome='DONE', stage=12, rc=0, started=4, completed=4, words=None, flags=0x0000ff1d):
-    if words is None:
-        words = ['00000001'] * 66 + ['00000000', f'{flags:08x}']
-    return ('PANELOFF1 %s %d %d %d %d %s\n' % (outcome, stage, rc, started, completed, ' '.join(words))).encode()
+N_ADMISSION = len(panel_off.ADMISSION)  # 62
+N_WORDS = len(panel_off.WORDS)  # 89
+IDX = {k: i for i, k in enumerate(panel_off.WORDS)}
 
 
-def unread(n_read, flags):
-    return ['00000001'] * n_read + [X] * (66 - n_read) + [X, f'{flags:08x}']
+def words(read=N_ADMISSION, flags=0x0001ff9f, final=True, extra=()):
+    """All admission words read (or the first `read`), optional final words, the flags word."""
+    w = ['00000001'] * read + [X] * (N_WORDS - read)
+    if final:
+        for k in panel_off.FINAL:
+            w[IDX[k]] = '00000001'
+        w[IDX['final_int_ctrl']] = w[IDX['dsi_int_ctrl']] = '02000000'
+    for k, v in extra:
+        w[IDX[k]] = v
+    w[IDX['flags']] = f'{flags:08x}'
+    return w
+
+
+def frame(outcome='DONE', stage=12, rc=0, started=4, completed=4, w=None):
+    w = words() if w is None else w
+    return ('PANELOFF2 %s %d %d %d %d %s\n' % (outcome, stage, rc, started, completed, ' '.join(w))).encode()
+
+
+def refused(read=N_ADMISSION, flags=0x12):
+    return words(read, flags, final=False)
 
 
 class DecodeTest(unittest.TestCase):
@@ -41,48 +58,68 @@ class DecodeTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             panel_off.decode(b'LOAD-ERROR 0\n', 1)
 
+    def test_line_fits_the_handset_buffer_and_ssh_bound(self):
+        longest = frame('SKIP_DRIVER_BOUND', 12, -4095, 4, 4, refused())
+        self.assertLess(len(longest), 1023)  # g0q_dsi0_panel_off_handset.inc char line[1024]
+
     def test_completed_sequence(self):
         got = panel_off.decode(frame(), 1)
         self.assertEqual((got['status'], got['packets_completed']), ('OFF_SEQUENCE_COMPLETED', 4))
-        self.assertEqual(len(got['words']), 68)
-        self.assertEqual(got['words']['flags'], 0xff1d)
+        self.assertEqual(len(got['words']), 89)
+        self.assertEqual(got['words']['flags'], 0x1ff9f)
 
-    def test_completed_needs_restore_four_packets_and_full_reads(self):
-        for bad in (frame(flags=0xff15), frame(completed=3), frame(stage=11), frame(rc=-5),
-                    frame(words=['00000001'] * 46 + [X] + ['00000001'] * 19 + ['00000000', '0000ff1d'])):
+    def test_completed_needs_restore_four_packets_full_reads_and_restored_enables(self):
+        bad_restore = words(extra=(('final_int_ctrl', '00000000'),))
+        for bad in (frame(w=words(flags=0x1ff97)), frame(completed=3), frame(stage=11), frame(rc=-5),
+                    frame(w=words(extra=(('dsi_clk_ctrl', X),))), frame(w=words(extra=(('intf1_tear_line_2', X),))),
+                    frame(w=words(extra=(('fifo_status_cleared', X),))), frame(w=bad_restore)):
             with self.assertRaises(ValueError, msg=bad):
                 panel_off.decode(bad, 1)
 
-    def test_refusals_send_nothing(self):
-        got = panel_off.decode(frame('SKIP_AUTOREFRESH', 9, -16, 0, 0, unread(24, 0x12)), 1)
-        self.assertEqual(got['status'], 'SKIPPED')
-        self.assertIsNone(got['words']['dsi_ctrl'])
-        for bad in (frame('SKIP_ROUTE', 9, -16, 1, 0, unread(24, 0x12)),
-                    frame('SKIP_ROUTE', 9, -16, 0, 0, unread(24, 0x13))):  # ANY_WRITE
+    def test_post_gate_refusals_record_the_full_read_set(self):
+        for outcome in ('SKIP_VERSION', 'SKIP_ROUTE', 'SKIP_AUTOREFRESH', 'SKIP_SCANOUT', 'SKIP_DSI_CLOCK'):
+            got = panel_off.decode(frame(outcome, 9, -16, 0, 0, refused()), 1)
+            self.assertEqual(got['status'], 'SKIPPED')
+            self.assertIsNotNone(got['words']['dsi_ctrl'])
+            with self.assertRaises(ValueError, msg=outcome):  # DSI words missing
+                panel_off.decode(frame(outcome, 9, -16, 0, 0, refused(IDX['dsi_ctrl'])), 1)
+        for bad in (frame('SKIP_ROUTE', 9, -16, 1, 0, refused()), frame('SKIP_ROUTE', 9, -16, 0, 0, refused(flags=0x13))):
             with self.assertRaises(ValueError):
                 panel_off.decode(bad, 1)
 
-    def test_pre_gate_and_clock_refusals_read_no_display_register(self):
-        self.assertEqual(panel_off.decode(frame('SKIP_REGION', 5, -16, 0, 0, unread(0, 0x4)), 1)['outcome'], 'SKIP_REGION')
-        self.assertEqual(panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, unread(1, 0x34)), 1)['outcome'], 'SKIP_CLOCK')
+    def test_pre_gate_and_clock_refusals(self):
+        self.assertEqual(panel_off.decode(frame('SKIP_REGION', 5, -16, 0, 0, refused(0, 0x4)), 1)['outcome'], 'SKIP_REGION')
+        self.assertEqual(panel_off.decode(frame('SKIP_NODE', 1, -22, 0, 0, words(0, 0, False)[:-1] + [X]), 1)['outcome'],
+                         'SKIP_NODE')
+        self.assertEqual(panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, refused(len(panel_off.GATE), 0x34)), 1)['outcome'],
+                         'SKIP_CLOCK')
         with self.assertRaises(ValueError):
-            panel_off.decode(frame('SKIP_REGION', 5, -16, 0, 0, unread(1, 0x4)), 1)
-        with self.assertRaises(ValueError):  # a DPU word under SKIP_CLOCK
-            panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, unread(16, 0x34)), 1)
+            panel_off.decode(frame('SKIP_REGION', 5, -16, 0, 0, refused(1, 0x4)), 1)
+        with self.assertRaises(ValueError):  # a DPU word under a first-gate SKIP_CLOCK
+            panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, refused(len(panel_off.GATE) + 10, 0x34)), 1)
+        # Clocks lost during the stability pause: first read set, no second INTF sample.
+        paused = refused(N_ADMISSION - 2, 0x74)
+        self.assertEqual(panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, paused), 1)['outcome'], 'SKIP_CLOCK')
+        with self.assertRaises(ValueError):
+            panel_off.decode(frame('SKIP_CLOCK', 8, -5, 0, 0, refused(N_ADMISSION - 2, 0x34)), 1)
 
     def test_abort_records_prefix_and_never_restores(self):
-        got = panel_off.decode(frame('ABORT_ERROR', 10, -5, 2, 1, unread(66, 0x3315)), 1)
+        w = words(flags=0x3315, final=False)
+        got = panel_off.decode(frame('ABORT_ERROR', 10, -5, 2, 1, w), 1)
         self.assertEqual((got['status'], got['packets_started'], got['packets_completed']), ('ABORTED', 2, 1))
-        self.assertEqual(panel_off.decode(frame('ABORT_FINAL', 11, -5, 4, 4, unread(66, 0xff11)), 1)['status'], 'ABORTED')
-        for bad in (frame('ABORT_ERROR', 10, -5, 2, 2, unread(66, 0x3315)),
-                    frame('ABORT_TIMEOUT', 10, -110, 0, 0, unread(66, 0x1)),
-                    frame('ABORT_ERROR', 10, -5, 2, 1, unread(66, 0x331d))):  # RESTORED
+        self.assertEqual(panel_off.decode(frame('ABORT_FINAL', 11, -5, 4, 4, words(flags=0xff11, final=False)), 1)['status'],
+                         'ABORTED')
+        # A restore that was written but did not read back is still an abort.
+        self.assertEqual(panel_off.decode(frame('ABORT_FINAL', 11, -5, 4, 4, words(flags=0xff19)), 1)['status'], 'ABORTED')
+        for bad in (frame('ABORT_ERROR', 10, -5, 2, 2, w), frame('ABORT_TIMEOUT', 10, -110, 0, 0, w),
+                    frame('ABORT_ERROR', 10, -5, 2, 1, words(flags=0x331d, final=False)),
+                    frame('ABORT_STATE', 10, -16, 2, 1, words(N_ADMISSION - 1, 0x3315, False))):
             with self.assertRaises(ValueError):
                 panel_off.decode(bad, 1)
 
     def test_malformed(self):
         for bad in (frame()[:-1], frame().replace(b'DONE', b'MAYBE'), frame() + b'x',
-                    frame().replace(b' 00000001', b' 0000000G', 1)):
+                    frame().replace(b'PANELOFF2', b'PANELOFF1'), frame().replace(b' 00000001', b' 0000000G', 1)):
             with self.assertRaises(ValueError):
                 panel_off.decode(bad, 1)
 
@@ -90,9 +127,14 @@ class DecodeTest(unittest.TestCase):
         header = (RESIDENT / 'g0q_dsi0_panel_off.h').read_text()
         body = header[header.index('enum g0q_word {'):header.index('G0Q_WORDS\n};')]
         self.assertIn('W_ICC_RC, W_FLAGS,', body)
-        self.assertEqual(len(panel_off.WORDS), 68)
+        self.assertIn('W_FRAME2, W_TEAR2,', body)
+        self.assertIn('#define G0Q_ADMISSION_WORDS (W_TEAR2 + 1)', header)
+        self.assertEqual(len(panel_off.WORDS), 89)
         for name in panel_off.SKIPS + panel_off.ABORTS:
             self.assertIn('"%s"' % name, header)
+        names = header[header.index('g0q_outcome_name[G0Q_OUTCOMES] = {'):]
+        names = names[:names.index('};')]
+        self.assertEqual(names.count('"') // 2, 2 + len(panel_off.SKIPS) + len(panel_off.ABORTS))
 
     def test_supply_decoder_unchanged(self):
         self.assertEqual(panel_supply.decode(b'PENDING\n', 0), dict(status='PENDING'))
@@ -153,14 +195,14 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(out['samples'][1]['power']['display_off']['outcome'], 'DONE')
 
     def test_refusal_keeps_service_evidence_but_no_proof(self):
-        out = self.run_collect([b'PENDING\n', frame('SKIP_AUTOREFRESH', 9, -16, 0, 0, unread(24, 0x12))], panel_off=True)
+        out = self.run_collect([b'PENDING\n', frame('SKIP_AUTOREFRESH', 9, -16, 0, 0, refused())], panel_off=True)
         self.assertEqual(out['status'], 'NO_PROOF')
         self.assertEqual(out['samples'][1]['power']['display_off']['status'], 'SKIPPED')
         self.assertEqual(out['samples'][1]['http']['http_status'], 200)
 
     def test_malformed_result_fails_closed(self):
         with self.assertRaises(ValueError):
-            self.run_collect([b'PENDING\n', b'PANELOFF1 DONE\n'], panel_off=True)
+            self.run_collect([b'PENDING\n', b'PANELOFF2 DONE\n'], panel_off=True)
 
     def test_supply_path_unchanged_and_exclusive(self):
         supply = b'SUPPLY1 6 0 6' + b' 00000001' * 6 + b'\n'
@@ -182,14 +224,28 @@ class CoordinatorSourceTest(unittest.TestCase):
         core = (RESIDENT / 'g0q_dsi0_panel_off.h').read_text()
         writable = core[core.index('static bool g0q_off_writable'):core.index('static void g0q_wr')]
         self.assertNotIn('SOFT_RESET', writable)
+        self.assertNotIn('ERR_INT_MASK0', writable)
         for name in ('DSI_INT_CTRL', 'DSI_TPG_CTRL', 'DSI_TPG_DMA_INIT', 'DSI_DMA_CTRL', 'DSI_DMA_LEN',
-                     'DSI_SW_TRIGGER', 'DSI_TPG_FIFO_RESET'):
+                     'DSI_SW_TRIGGER', 'DSI_TPG_FIFO_RESET', 'DSI_FIFO_STATUS'):
             self.assertIn(name, writable)
-        self.assertEqual(writable.count('case '), 7)
+        self.assertEqual(writable.count('case '), 8)
+        self.assertIn('return v == G0Q_FIFO_OVERFLOW;', writable)
+        self.assertIn('(BIT(10) | BIT(18) | BIT(22) | BIT(26) | BIT(30)) /* 0x44440400 */', core)
+        self.assertIn('#define G0Q_DMA_CTRL_CLEAR (BIT(31) | BIT(30) | BIT(29) | BIT(26) | BIT(24))', core)
+        self.assertIn('#define G0Q_DSI_CLKS_ON 0x23fu', core)
         module = (RESIDENT / 'g0q_dsi0_panel_off.c').read_text()
-        self.assertNotIn('pm_runtime_put', module)
-        self.assertNotIn('icc_put', module)
-        self.assertNotIn('module_exit', module)
+        for absent in ('pm_runtime_put', 'icc_put', 'module_exit', 'devm_ioremap', 'clk_prepare', 'clk_enable',
+                       'clk_set_rate', 'regmap_write', 'regmap_update_bits', 'reset_control_assert'):
+            self.assertNotIn(absent, module)
+        self.assertIn('release_mem_region(G0Q_DISPCC, G0Q_DISPCC_SIZE)', module)
+
+    def test_overlay_icc_and_clock_handles_match_mainline(self):
+        dts = (RESIDENT / 'g0q_dsi0_panel_off.dts').read_text()
+        self.assertIn('interconnects = <&gem_noc 2 3 &config_noc 14 3>;', dts)
+        self.assertIn('QCOM_ICC_TAG_ACTIVE_ONLY', dts)
+        self.assertNotIn('always tag', dts)
+        self.assertIn('clocks = <&gcc 28>;', dts)
+        self.assertIn('samsung,observed-gcc = <&gcc>;', dts)
 
 
 class ReleaseRegistrationTest(unittest.TestCase):

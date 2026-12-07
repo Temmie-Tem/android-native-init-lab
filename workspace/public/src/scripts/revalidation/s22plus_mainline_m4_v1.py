@@ -239,9 +239,9 @@ PC_SUPPLY = Release('s22plus-mainline-dispcc-supply-v1', '43c051228a7357fad9a7fe
                     'workspace/public/src/device-action/bindings/s22plus_mainline_dispcc_supply_v1_review.json',
                     'AUTHENTICATED_G0Q_DISPCC_SAMPLE')
 PC_PANEL_OFF = Release('s22plus-mainline-dsi0-panel-off-v1',
-                       '53d8954bf204985d6a7692ad6838fb33ca00b46a7f9d8c56b0785d416121fad6',
-                       'd5ecf186c3b57c917ca30298ddf3fe44b6fa52584681bf687c88fd4e68522483',
-                       'workspace/private/outputs/s22plus-oled-off-h0-20261207/delivery.json',
+                       '0c7770767421f873ee89c8f14e0002f824832630ffe33381fd3ce71228895be2',
+                       '8992d4315577ee4a95a4f1f4a038353bf6288c9fc3f0a9330f37a6bcd8c4730b',
+                       'workspace/private/outputs/s22plus-oled-off-h0-20261207/r2/delivery.json',
                        'workspace/private/outputs/s22plus-oled-off-attended-h0-20261208-1',
                        '848b8e233c59efaa7590ce3aa9e2c3521546795a79e42415179845a9503a34ff', PC_SUPPLY.owner,
                        'S22PLUS_FYG8_SHORT_DSI0_PANEL_OFF',

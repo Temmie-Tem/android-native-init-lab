@@ -26,9 +26,16 @@
 #include <linux/sysfs.h>
 #include "g0q_oled_handoff.h"
 
-/* Exclusive reservations (sm8450.dtsi 3330-3333, 3365-3369, 3533-3536, 3608-3615). */
+/*
+ * Exclusive reservations (sm8450.dtsi 3330-3333, 3365-3369, 3533-3536,
+ * 3608-3615). DPU "vbif" is the second reg of the live DPU node (candidate
+ * DTB 2c9f4152: 0x0aeb0000/0x3000). The vendor-only "regdma" range
+ * (g0q_kor_singlex_w00_r12.dts 3315) is not described by the live DT, so no
+ * driver can claim it; it is neither reserved nor accessed.
+ */
 #define G0Q_MDSS 0x0ae00000u
 #define G0Q_DPU 0x0ae01000u
+#define G0Q_VBIF 0x0aeb0000u
 #define G0Q_DSI0 0x0ae94000u
 #define G0Q_PHY 0x0ae94400u
 #define G0Q_LANES 0x0ae94600u
@@ -36,10 +43,15 @@
 #define G0Q_DISPCC 0x0af00000u
 #define G0Q_DISPCC_SIZE 0x20000u
 
-#define G0Q_CTL_INTF_ACTIVE(n) (0x0ae160f4u + 0x1000u * (n))
-#define G0Q_INTF1_FRAME_COUNT 0x0ae360acu
-#define G0Q_INTF1_TEAR_LINE 0x0ae362b0u
-#define G0Q_INTF1_AUTOREFRESH 0x0ae362b4u
+/* DPU CTL/INTF (mainline dpu_hw_ctl.c 35, vendor sde_hw_ctl.c 27; dpu_hw_intf.c 49-93). */
+#define G0Q_CTL(n) (0x0ae16000u + 0x1000u * (n))
+#define G0Q_CTL_INTF_ACTIVE(n) (G0Q_CTL(n) + 0x0f4u)
+#define G0Q_CTL_STATUS(n) (G0Q_CTL(n) + 0x064u) /* BIT(0): scheduler busy */
+#define G0Q_INTF1 0x0ae36000u
+#define G0Q_INTF1_FRAME_COUNT (G0Q_INTF1 + 0x0acu)
+#define G0Q_INTF1_STATUS (G0Q_INTF1 + 0x26cu) /* BIT(0): timing engine on */
+#define G0Q_INTF1_TEAR_LINE (G0Q_INTF1 + 0x2b0u) /* write-pointer line count */
+#define G0Q_INTF1_AUTOREFRESH (G0Q_INTF1 + 0x2b4u)
 #define G0Q_PHY_CMN_PLL_CNTRL (G0Q_PHY + 0x3cu)
 #define G0Q_PLL_STATUS_ONE (G0Q_PLL + 0x1b0u)
 
@@ -59,9 +71,10 @@
 #define DSI_TIMEOUT G0Q_D(0x0c0)
 #define DSI_DMA_SCHED G0Q_D(0x100)
 #define DSI_DMA_SCHED2 G0Q_D(0x104)
-#define DSI_ERR_INT_MASK0 G0Q_D(0x10c)
+#define DSI_ERR_INT_MASK0 G0Q_D(0x10c) /* read only: no IRQ path is used */
 #define DSI_INT_CTRL G0Q_D(0x110)
 #define DSI_SOFT_RESET G0Q_D(0x118) /* never accessed */
+#define DSI_CLK_CTRL G0Q_D(0x11c)
 #define DSI_CLK_STATUS G0Q_D(0x120)
 #define DSI_TPG_CTRL G0Q_D(0x15c)
 #define DSI_TPG_DMA_INIT G0Q_D(0x17c)
@@ -82,19 +95,36 @@
 #define G0Q_INT_ERROR BIT(24)
 #define G0Q_FIFO_ERRORS (BIT(0) | BIT(3) | BIT(7) | BIT(10) | BIT(14) | BIT(18) | BIT(19) | \
 			 BIT(22) | BIT(23) | BIT(26) | BIT(27) | BIT(30) | BIT(31))
+/* Sticky overflow latches, W1C exactly as dsi_ctrl_hw_cmn.c 1715/1728-1737. */
+#define G0Q_FIFO_OVERFLOW (BIT(10) | BIT(18) | BIT(22) | BIT(26) | BIT(30)) /* 0x44440400 */
 #define G0Q_LANE_FIFOS_EMPTY (BIT(12) | BIT(16) | BIT(20) | BIT(24) | BIT(28))
 #define G0Q_ACK_ERRORS (BIT(15) | BIT(16) | BIT(17) | BIT(20) | BIT(23) | BIT(24))
 #define G0Q_DLN0_ERRORS (BIT(0) | BIT(4) | BIT(8) | BIT(12) | BIT(16))
 #define G0Q_TIMEOUT_ERRORS (BIT(0) | BIT(4) | BIT(8))
 #define G0Q_PLL_UNLOCKED BIT(16)
+/* CLK_CTRL bits the vendor host setup turns on (dsi_ctrl_hw_cmn.c 133). */
+#define G0Q_DSI_CLKS_ON 0x23fu
 /* TRIG_CTRL fields known to this sender: DMA[2:0], MDP[6:4], STREAM[9:8], BLOCK[12], TE[31]. */
 #define G0Q_TRIG_KNOWN (GENMASK(2, 0) | GENMASK(6, 4) | GENMASK(9, 8) | BIT(12) | BIT(31))
 #define G0Q_TRIG_SW 4u
+/* COMMAND_MODE_DMA_CTRL: kickoff_command() clears 24/29, kickoff_fifo_command()
+ * clears 31/30/26 for a non-broadcast, master-less HS send, both set 28. */
+#define G0Q_DMA_CTRL_CLEAR (BIT(31) | BIT(30) | BIT(29) | BIT(26) | BIT(24))
+#define G0Q_DMA_EMBEDDED BIT(28)
 #define G0Q_DONE_BUDGET_US 5000 /* vendor dsi_ctrl_hw_cmn_poll_dma_status() */
 #define G0Q_POLL_US 10
+/*
+ * Two INTF1 frame/write-pointer samples this far apart must match. 50 ms is
+ * at least two frame periods for every host refresh rate down to 40 Hz (the
+ * splash path runs the panel at 60 Hz). Rechecks compare a single sample
+ * against the admitted second sample instead: equality over the whole elapsed
+ * interval is a longer window than another 50 ms pause.
+ */
+#define G0Q_STABLE_MS 50
 
-/* DISPCC (dispcc-sm8450.c 829-1664): GDSCR and branch CBCRs required for access. */
+/* DISPCC (dispcc-sm8450.c 829-1664, BCR 1763): GDSCR, block reset, CBCRs. */
 #define G0Q_CC_GDSC 0x9000u
+#define G0Q_CC_BCR 0x8000u
 #define G0Q_CC_AHB 0x80a4u
 #define G0Q_CC_MDP 0x800cu
 #define G0Q_CC_BYTE0 0x8028u
@@ -102,36 +132,56 @@
 #define G0Q_CC_PCLK0 0x8004u
 #define G0Q_CC_ESC0 0x8038u
 #define G0Q_GDSC_PWR_ON BIT(31)
+#define G0Q_BCR_ASSERTED BIT(0)
 #define G0Q_CBCR_OFF BIT(31)
+#define G0Q_CBCR_HWCG BIT(1)
 #define G0Q_CBCR_EN BIT(0)
 
 enum g0q_word {
-	/* DISPCC: required gate words, then record-only branch/RCG words. */
-	W_GDSC, W_AHB, W_MDP, W_BYTE0, W_BYTE0_INTF, W_PCLK0, W_ESC0,
+	/* Gate: DISPCC GDSC, block reset and required branches. */
+	W_GDSC, W_CC_BCR, W_AHB, W_MDP, W_BYTE0, W_BYTE0_INTF, W_PCLK0, W_ESC0,
+	/* Gate: GCC display AHB/HF AXI CBCRs and GCC_DISPLAY_BCR (owner regmap),
+	 * clk framework HF AXI enable state (1/0). */
+	W_GCC_AHB, W_GCC_HF_AXI, W_GCC_BCR, W_GCC_AXI_FW,
+	/* DISPCC record-only branch/RCG words. */
 	W_MDP_LUT, W_VSYNC, W_MDP_RCG_CMD, W_MDP_RCG_CFG, W_BYTE0_RCG_CMD,
 	W_BYTE0_RCG_CFG, W_PCLK0_RCG_CMD, W_PCLK0_RCG_CFG,
-	/* DPU */
-	W_CTL0, W_CTL1, W_CTL2, W_CTL3, W_CTL4, W_CTL5, W_AUTOREFRESH, W_FRAME, W_TEAR,
+	/* DSI0 version, then DPU */
+	W_HW_VERSION,
+	W_CTL0, W_CTL1, W_CTL2, W_CTL3, W_CTL4, W_CTL5,
+	W_CTLS0, W_CTLS1, W_CTLS2, W_CTLS3, W_CTLS4, W_CTLS5,
+	W_AUTOREFRESH, W_INTF_STATUS, W_FRAME, W_TEAR,
 	/* DSI0 */
-	W_HW_VERSION, W_CTRL, W_STATUS, W_FIFO, W_DMA_CTRL, W_DMA_LEN, W_ACK, W_TRIG,
-	W_LANE, W_DLN0, W_TIMEOUT, W_SCHED, W_SCHED2, W_ERRMASK, W_INT, W_CLK, W_TPG,
-	W_TPG_FIFO, W_CPHY, W_SPLIT, W_VERSION,
+	W_CTRL, W_STATUS, W_FIFO, W_DMA_CTRL, W_DMA_LEN, W_ACK, W_TRIG,
+	W_LANE, W_DLN0, W_TIMEOUT, W_SCHED, W_SCHED2, W_ERRMASK, W_INT, W_CLK_CTRL,
+	W_CLK, W_TPG, W_TPG_FIFO, W_CPHY, W_SPLIT, W_VERSION,
 	/* PHY/PLL */
 	W_PLL_CNTRL, W_PLL_STATUS,
+	/* Second INTF1 sample, G0Q_STABLE_MS later. */
+	W_FRAME2, W_TEAR2,
+	/* Before packet 1: TPG FIFO status after its local clear, FIFO_STATUS
+	 * after the sticky overflow W1C. */
+	W_TPG_FIFO_CLEARED, W_FIFO_CLEARED,
 	/* Per packet: last INT_CTRL, FIFO_STATUS, elapsed microseconds. */
-	W_PKT, W_FINAL_STATUS = W_PKT + 12, W_FINAL_FIFO, W_FINAL_INT,
+	W_PKT, W_FINAL_STATUS = W_PKT + 12, W_FINAL_FIFO, W_FINAL_INT_PRE,
+	W_FINAL_FIFO_CLEARED, W_FINAL_INT,
 	/* Last error-bank sample taken during an admitted transaction. */
 	W_E_ACK, W_E_DLN0, W_E_TIMEOUT, W_E_CLK,
+	/* Failed recheck: packet << 8 | word index, and the new raw value. */
+	W_RECHECK, W_RECHECK_VAL,
 	W_ICC_RC, W_FLAGS, G0Q_WORDS
 };
+#define G0Q_GATE_WORDS (W_GCC_AXI_FW + 1)
+#define G0Q_ADMISSION_WORDS (W_TEAR2 + 1)
 
 enum g0q_outcome {
 	G0Q_PENDING, G0Q_DONE,
 	G0Q_SKIP_NODE, G0Q_SKIP_DRIVER_BOUND, G0Q_SKIP_REGION, G0Q_SKIP_POWER,
 	G0Q_SKIP_ICC, G0Q_SKIP_GCC, G0Q_SKIP_IRQ, G0Q_SKIP_MAP, G0Q_SKIP_CLOCK,
-	G0Q_SKIP_VERSION, G0Q_SKIP_ROUTE, G0Q_SKIP_AUTOREFRESH, G0Q_SKIP_READ,
-	G0Q_SKIP_MODE, G0Q_SKIP_BUSY, G0Q_SKIP_ULPS, G0Q_SKIP_PLL, G0Q_SKIP_FIFO,
-	G0Q_SKIP_ERROR, G0Q_SKIP_TRIGGER, G0Q_SKIP_PENDING_IRQ, G0Q_SKIP_LINK,
+	G0Q_SKIP_READ, G0Q_SKIP_VERSION, G0Q_SKIP_ROUTE, G0Q_SKIP_AUTOREFRESH,
+	G0Q_SKIP_SCANOUT, G0Q_SKIP_DSI_CLOCK, G0Q_SKIP_MODE, G0Q_SKIP_BUSY,
+	G0Q_SKIP_ULPS, G0Q_SKIP_PLL, G0Q_SKIP_ERROR, G0Q_SKIP_FIFO, G0Q_SKIP_TRIGGER,
+	G0Q_SKIP_LINK,
 	G0Q_ABORT_CLOCK, G0Q_ABORT_STATE, G0Q_ABORT_ERROR, G0Q_ABORT_TIMEOUT,
 	G0Q_ABORT_ACK, G0Q_ABORT_FINAL, G0Q_FAIL_WHITELIST, G0Q_OUTCOMES
 };
@@ -140,9 +190,10 @@ static const char *const g0q_outcome_name[G0Q_OUTCOMES] = {
 	"PENDING", "DONE",
 	"SKIP_NODE", "SKIP_DRIVER_BOUND", "SKIP_REGION", "SKIP_POWER",
 	"SKIP_ICC", "SKIP_GCC", "SKIP_IRQ", "SKIP_MAP", "SKIP_CLOCK",
-	"SKIP_VERSION", "SKIP_ROUTE", "SKIP_AUTOREFRESH", "SKIP_READ",
-	"SKIP_MODE", "SKIP_BUSY", "SKIP_ULPS", "SKIP_PLL", "SKIP_FIFO",
-	"SKIP_ERROR", "SKIP_TRIGGER", "SKIP_PENDING_IRQ", "SKIP_LINK",
+	"SKIP_READ", "SKIP_VERSION", "SKIP_ROUTE", "SKIP_AUTOREFRESH",
+	"SKIP_SCANOUT", "SKIP_DSI_CLOCK", "SKIP_MODE", "SKIP_BUSY",
+	"SKIP_ULPS", "SKIP_PLL", "SKIP_ERROR", "SKIP_FIFO", "SKIP_TRIGGER",
+	"SKIP_LINK",
 	"ABORT_CLOCK", "ABORT_STATE", "ABORT_ERROR", "ABORT_TIMEOUT",
 	"ABORT_ACK", "ABORT_FINAL", "FAIL_WHITELIST",
 };
@@ -160,14 +211,23 @@ enum g0q_stage {
 #define G0Q_F_RESTORED BIT(3)
 #define G0Q_F_LEASE_KEPT BIT(4)
 #define G0Q_F_MMIO_STOPPED BIT(5)
+#define G0Q_F_GATE2_FAILED BIT(6)	/* clocks lost during the stability pause */
+#define G0Q_F_PRE_TX_CLEAN BIT(7)	/* TPG FIFO and sticky overflow cleared */
 #define G0Q_F_TRIGGERED(n) BIT(8 + (n))
 #define G0Q_F_FIFO_CLEANED(n) BIT(12 + (n))
+#define G0Q_F_FINAL_OVERFLOW_CLEARED BIT(16)
 
 struct g0q_off_ctx;
 
 struct g0q_off_io {
 	u32 (*rd)(struct g0q_off_ctx *ctx, u32 pa);
 	void (*wr)(struct g0q_off_ctx *ctx, u32 pa, u32 val);
+	/*
+	 * GCC display branch and block-reset words read through the GCC
+	 * driver's own regmap, and the clk framework's enable state of
+	 * gcc_disp_hf_axi_clk. Read only. Nonzero on any read failure.
+	 */
+	int (*upstream)(struct g0q_off_ctx *ctx, u32 *ahb, u32 *hf_axi, u32 *bcr, bool *axi_fw);
 };
 
 /* Each returns 0 or a g0q_outcome and must perform no downstream MMIO. */
@@ -175,29 +235,31 @@ struct g0q_off_env {
 	int (*owners)(struct g0q_off_ctx *ctx);	/* OF identity, no bound driver */
 	int (*lease)(struct g0q_off_ctx *ctx);	/* MMCX, cpu-cfg, GCC, IRQ; kept for boot */
 	int (*map)(struct g0q_off_ctx *ctx);	/* map only the used windows */
-	void (*finish)(struct g0q_off_ctx *ctx); /* drop locks/maps; never power down */
+	void (*finish)(struct g0q_off_ctx *ctx); /* drop locks/maps/DISPCC; never power down */
 };
 
+#define G0Q_REGIONS 7
 struct g0q_off_ctx {
 	const struct g0q_off_io *io;
 	const struct g0q_off_env *env;
 	void *priv;
-	struct resource *held[6];
+	struct resource *held[G0Q_REGIONS];
 	struct g0q_panel_attempt attempt;
 	struct mipi_dsi_host host;
 	struct mipi_dsi_device dsi;
 	struct mipi_dsi_host_ops host_ops;
 	int outcome, rc;
 	unsigned int stage, sent, hw_done;
-	u32 saved_dma_ctrl, saved_dma_len, saved_int_en;
+	u32 saved_dma_ctrl, saved_dma_len, saved_int_en, admitted_latches;
 	u32 words[G0Q_WORDS];
+	u32 scratch[G0Q_WORDS];
 	DECLARE_BITMAP(valid, G0Q_WORDS);
 	bool stopped;
 };
 
-static const struct { u32 start, size; } g0q_regions[6] = {
-	{ G0Q_MDSS, 0x1000 }, { G0Q_DPU, 0x8f000 }, { G0Q_DSI0, 0x400 },
-	{ G0Q_PHY, 0x200 }, { G0Q_LANES, 0x280 }, { G0Q_PLL, 0x260 },
+static const struct { u32 start, size; } g0q_regions[G0Q_REGIONS] = {
+	{ G0Q_MDSS, 0x1000 }, { G0Q_DPU, 0x8f000 }, { G0Q_VBIF, 0x3000 },
+	{ G0Q_DSI0, 0x400 }, { G0Q_PHY, 0x200 }, { G0Q_LANES, 0x280 }, { G0Q_PLL, 0x260 },
 };
 
 /* The packet table. Every DMA write is checked against it before any MMIO. */
@@ -225,11 +287,21 @@ static u32 g0q_rd(struct g0q_off_ctx *ctx, u32 pa, int w)
 	return v;
 }
 
-static bool g0q_off_writable(u32 pa)
+/* The only DSI0 writes, each restricted to the values this sender issues. */
+static bool g0q_off_writable(u32 pa, u32 v)
 {
 	switch (pa) {
-	case DSI_INT_CTRL: case DSI_TPG_CTRL: case DSI_TPG_DMA_INIT: case DSI_DMA_CTRL:
-	case DSI_DMA_LEN: case DSI_SW_TRIGGER: case DSI_TPG_FIFO_RESET:
+	case DSI_INT_CTRL:	/* enables, and W1C of DMA_DONE only */
+		return !(v & G0Q_INT_STATUS & ~G0Q_DMA_DONE);
+	case DSI_TPG_CTRL:
+		return v == 0 || v == G0Q_TPG_FIFO_MODE;
+	case DSI_TPG_FIFO_RESET:
+		return v <= 1;
+	case DSI_SW_TRIGGER:
+		return v == 1;
+	case DSI_FIFO_STATUS:	/* sticky overflow W1C, nothing else */
+		return v == G0Q_FIFO_OVERFLOW;
+	case DSI_TPG_DMA_INIT: case DSI_DMA_CTRL: case DSI_DMA_LEN:
 		return true;
 	}
 	return false;
@@ -237,7 +309,7 @@ static bool g0q_off_writable(u32 pa)
 
 static void g0q_wr(struct g0q_off_ctx *ctx, u32 pa, u32 v)
 {
-	if (WARN_ON(!g0q_off_writable(pa) || ctx->stopped))
+	if (WARN_ON(!g0q_off_writable(pa, v) || ctx->stopped))
 		return;
 	ctx->words[W_FLAGS] |= G0Q_F_ANY_WRITE;
 	ctx->io->wr(ctx, pa, v);
@@ -282,23 +354,50 @@ static int g0q_claim_regions(struct g0q_off_ctx *ctx)
 	return 0;
 }
 
+/* DISPCC branch: enabled and not halted. */
 static bool g0q_branch_on(u32 v)
 {
 	return (v & G0Q_CBCR_EN) && !(v & G0Q_CBCR_OFF);
 }
 
-/* Safe-access gate. Reads only DISPCC. Any failure stops all further MMIO. */
+/* GCC branch: enabled; CLK_OFF is meaningless in HW clock gating mode
+ * (clk-branch.c 17-26, 72). */
+static bool g0q_gcc_branch_on(u32 v)
+{
+	return (v & G0Q_CBCR_EN) && (!(v & G0Q_CBCR_OFF) || (v & G0Q_CBCR_HWCG));
+}
+
+/*
+ * Safe-access gate, run before every group of display MMIO. GCC words come
+ * from the GCC driver's regmap and clk framework (no display MMIO); DISPCC is
+ * read next. Any failure stops all further MMIO. VSYNC (0x8024) is recorded
+ * only: no source ties AHB register reads of INTF tear/line counters to it.
+ */
 static int g0q_gate(struct g0q_off_ctx *ctx, bool record)
 {
 	static const u32 req[] = { G0Q_CC_AHB, G0Q_CC_MDP, G0Q_CC_BYTE0,
 				   G0Q_CC_BYTE0_INTF, G0Q_CC_PCLK0, G0Q_CC_ESC0 };
 	static const u32 rec[] = { 0x801c, 0x8024, 0x80ec, 0x80f0, 0x8134, 0x8138,
 				   0x80bc, 0x80c0 };
+	u32 ahb = ~0U, axi = ~0U, bcr = ~0U, v;
+	bool axi_fw = false;
 	unsigned int i;
-	u32 v;
+	int up = ctx->io->upstream(ctx, &ahb, &axi, &bcr, &axi_fw);
 
+	if (record) {
+		g0q_set(ctx, W_GCC_AHB, ahb);
+		g0q_set(ctx, W_GCC_HF_AXI, axi);
+		g0q_set(ctx, W_GCC_BCR, bcr);
+		g0q_set(ctx, W_GCC_AXI_FW, axi_fw);
+	}
+	if (up || !g0q_gcc_branch_on(ahb) || !g0q_gcc_branch_on(axi) || !axi_fw ||
+	    (bcr & G0Q_BCR_ASSERTED))
+		goto off;
 	v = g0q_rd(ctx, G0Q_DISPCC + G0Q_CC_GDSC, record ? W_GDSC : -1);
 	if (!(v & G0Q_GDSC_PWR_ON))
+		goto off;
+	v = g0q_rd(ctx, G0Q_DISPCC + G0Q_CC_BCR, record ? W_CC_BCR : -1);
+	if (v & G0Q_BCR_ASSERTED)
 		goto off;
 	for (i = 0; i < ARRAY_SIZE(req); i++) {
 		v = g0q_rd(ctx, G0Q_DISPCC + req[i], record ? W_AHB + i : -1);
@@ -315,6 +414,36 @@ off:
 	return -EIO;
 }
 
+/* The full admission read set, in one fixed order, into s[] by word index. */
+static void g0q_snapshot(struct g0q_off_ctx *ctx, u32 *s)
+{
+	static const struct { u32 pa; u8 w; } reads[] = {
+		{ DSI_HW_VERSION, W_HW_VERSION },
+		{ G0Q_CTL_INTF_ACTIVE(0), W_CTL0 }, { G0Q_CTL_INTF_ACTIVE(1), W_CTL1 },
+		{ G0Q_CTL_INTF_ACTIVE(2), W_CTL2 }, { G0Q_CTL_INTF_ACTIVE(3), W_CTL3 },
+		{ G0Q_CTL_INTF_ACTIVE(4), W_CTL4 }, { G0Q_CTL_INTF_ACTIVE(5), W_CTL5 },
+		{ G0Q_CTL_STATUS(0), W_CTLS0 }, { G0Q_CTL_STATUS(1), W_CTLS1 },
+		{ G0Q_CTL_STATUS(2), W_CTLS2 }, { G0Q_CTL_STATUS(3), W_CTLS3 },
+		{ G0Q_CTL_STATUS(4), W_CTLS4 }, { G0Q_CTL_STATUS(5), W_CTLS5 },
+		{ G0Q_INTF1_AUTOREFRESH, W_AUTOREFRESH }, { G0Q_INTF1_STATUS, W_INTF_STATUS },
+		{ G0Q_INTF1_FRAME_COUNT, W_FRAME }, { G0Q_INTF1_TEAR_LINE, W_TEAR },
+		{ DSI_CTRL, W_CTRL }, { DSI_STATUS, W_STATUS }, { DSI_FIFO_STATUS, W_FIFO },
+		{ DSI_DMA_CTRL, W_DMA_CTRL }, { DSI_DMA_LEN, W_DMA_LEN }, { DSI_ACK_ERR, W_ACK },
+		{ DSI_TRIG_CTRL, W_TRIG }, { DSI_LANE_STATUS, W_LANE },
+		{ DSI_DLN0_PHY_ERR, W_DLN0 }, { DSI_TIMEOUT, W_TIMEOUT },
+		{ DSI_DMA_SCHED, W_SCHED }, { DSI_DMA_SCHED2, W_SCHED2 },
+		{ DSI_ERR_INT_MASK0, W_ERRMASK }, { DSI_INT_CTRL, W_INT },
+		{ DSI_CLK_CTRL, W_CLK_CTRL }, { DSI_CLK_STATUS, W_CLK }, { DSI_TPG_CTRL, W_TPG },
+		{ DSI_TPG_FIFO_STATUS, W_TPG_FIFO }, { DSI_CPHY, W_CPHY },
+		{ DSI_SPLIT, W_SPLIT }, { DSI_VERSION, W_VERSION },
+		{ G0Q_PHY_CMN_PLL_CNTRL, W_PLL_CNTRL }, { G0Q_PLL_STATUS_ONE, W_PLL_STATUS },
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(reads); i++)
+		s[reads[i].w] = ctx->io->rd(ctx, reads[i].pa);
+}
+
 static int g0q_route(const u32 *ctl)
 {
 	unsigned int i, routes = 0;
@@ -329,10 +458,27 @@ static int g0q_route(const u32 *ctl)
 	return routes == 1 ? 0 : -EBUSY;
 }
 
-/* Errors observed in a raw sample, independent of the aggregate ERROR bit. */
-static bool g0q_errors(u32 intr, u32 fifo, u32 status, u32 ack, u32 dln0, u32 tmo, u32 clk)
+static int g0q_routed_ctl(const u32 *ctl)
 {
-	return (intr & G0Q_INT_ERROR) || (fifo & G0Q_FIFO_ERRORS) || (status & BIT(31)) ||
+	unsigned int i;
+
+	for (i = 0; i < 6; i++)
+		if (ctl[i] == BIT(1))
+			return i;
+	return 0;
+}
+
+/*
+ * Errors in a raw sample. The aggregate INT_CTRL error and every error-bank
+ * bit always count; sticky FIFO overflow latches count unless the caller will
+ * W1C them before the first trigger (admission and the packet-1 recheck).
+ */
+static bool g0q_errors(u32 intr, u32 fifo, u32 status, u32 ack, u32 dln0, u32 tmo, u32 clk,
+		       bool stale_overflow_ok)
+{
+	u32 fifo_err = G0Q_FIFO_ERRORS & ~(stale_overflow_ok ? G0Q_FIFO_OVERFLOW : 0);
+
+	return (intr & G0Q_INT_ERROR) || (fifo & fifo_err) || (status & BIT(31)) ||
 	       (ack & G0Q_ACK_ERRORS) || (dln0 & G0Q_DLN0_ERRORS) ||
 	       (tmo & G0Q_TIMEOUT_ERRORS) || (clk & G0Q_PLL_UNLOCKED);
 }
@@ -344,92 +490,107 @@ static int g0q_sample_errors(struct g0q_off_ctx *ctx, u32 intr, u32 fifo, u32 st
 	u32 tmo = g0q_rd(ctx, DSI_TIMEOUT, W_E_TIMEOUT);
 	u32 clk = g0q_rd(ctx, DSI_CLK_STATUS, W_E_CLK);
 
-	return g0q_errors(intr, fifo, status, ack, dln0, tmo, clk) ? -EIO : 0;
+	return g0q_errors(intr, fifo, status, ack, dln0, tmo, clk, false) ? -EIO : 0;
 }
 
-/* claim_existing(): gate, read, admit. No DSI write happens here. */
+/*
+ * Admission predicate over one full read set s[]. Raw INT_CTRL status latches
+ * other than the aggregate error (stale CMD/stream frame-done, DESKEW, DMA_DONE
+ * from the bootloader splash) do not refuse: DMA_DONE is W1C-cleared before
+ * arming and the rest must stay unchanged. BLOCK_DMA_WITHIN_FRAME and any MDP
+ * trigger selection are accepted; scanout activity is refused instead.
+ */
+static int g0q_judge(const u32 *s, bool stale_overflow_ok)
+{
+	unsigned int i;
+	u32 trig = s[W_TRIG];
+	static const u8 all[] = {
+		W_HW_VERSION, W_CTL0, W_CTL1, W_CTL2, W_CTL3, W_CTL4, W_CTL5, W_CTLS0, W_CTLS1,
+		W_CTLS2, W_CTLS3, W_CTLS4, W_CTLS5, W_AUTOREFRESH, W_INTF_STATUS, W_FRAME,
+		W_TEAR, W_CTRL, W_STATUS, W_FIFO, W_DMA_CTRL, W_DMA_LEN, W_ACK, W_TRIG, W_LANE,
+		W_DLN0, W_TIMEOUT, W_SCHED, W_SCHED2, W_ERRMASK, W_INT, W_CLK_CTRL, W_CLK, W_TPG,
+		W_TPG_FIFO, W_CPHY, W_SPLIT, W_VERSION, W_PLL_CNTRL, W_PLL_STATUS,
+	};
+
+	for (i = 0; i < ARRAY_SIZE(all); i++)
+		if (s[all[i]] == ~0U)
+			return G0Q_SKIP_READ;
+	if (s[W_HW_VERSION] != G0Q_DSI_V26)
+		return G0Q_SKIP_VERSION;
+	if (g0q_route(&s[W_CTL0]))
+		return G0Q_SKIP_ROUTE;
+	if (s[W_AUTOREFRESH] & BIT(31))
+		return G0Q_SKIP_AUTOREFRESH;
+	/* Video timing engine on (dpu_hw_intf.c 333), routed CTL scheduler busy
+	 * (sde_encoder_phys_cmd.c 1761). */
+	if ((s[W_INTF_STATUS] & BIT(0)) || (s[W_CTLS0 + g0q_routed_ctl(&s[W_CTL0])] & BIT(0)))
+		return G0Q_SKIP_SCANOUT;
+	if ((s[W_CLK_CTRL] & G0Q_DSI_CLKS_ON) != G0Q_DSI_CLKS_ON)
+		return G0Q_SKIP_DSI_CLOCK;
+	if ((s[W_CTRL] & 0x1f7) != 0x1f5)	/* CMD_MODE_EN, 4 lanes + clock, no video */
+		return G0Q_SKIP_MODE;
+	if (s[W_STATUS] & GENMASK(4, 0))
+		return G0Q_SKIP_BUSY;
+	if ((s[W_LANE] & GENMASK(12, 8)) != GENMASK(12, 8))
+		return G0Q_SKIP_ULPS;
+	if (!(s[W_PLL_CNTRL] & BIT(0)) || !(s[W_PLL_STATUS] & BIT(0)))
+		return G0Q_SKIP_PLL;
+	if (g0q_errors(s[W_INT], s[W_FIFO], s[W_STATUS], s[W_ACK], s[W_DLN0], s[W_TIMEOUT],
+		       s[W_CLK], stale_overflow_ok))
+		return G0Q_SKIP_ERROR;
+	if ((s[W_FIFO] & G0Q_LANE_FIFOS_EMPTY) != G0Q_LANE_FIFOS_EMPTY || s[W_TPG])
+		return G0Q_SKIP_FIFO;
+	if ((trig & ~G0Q_TRIG_KNOWN) || (trig & GENMASK(2, 0)) != G0Q_TRIG_SW ||
+	    (trig & GENMASK(9, 8)) || (s[W_SCHED] & BIT(28)) || (s[W_SPLIT] & BIT(0)) ||
+	    (s[W_CPHY] & BIT(0)) || (s[W_DMA_CTRL] & BIT(31)))
+		return G0Q_SKIP_TRIGGER;
+	return 0;
+}
+
+/* claim_existing(): gate, full read set, stability sample, admit. No write. */
 static int g0q_claim(void *opaque, struct mipi_dsi_device **dsi, struct g0q_dsi0_state *state)
 {
-	static const struct { u32 pa; int w; } dsi_reads[] = {
-		{ DSI_CTRL, W_CTRL }, { DSI_STATUS, W_STATUS }, { DSI_FIFO_STATUS, W_FIFO },
-		{ DSI_DMA_CTRL, W_DMA_CTRL }, { DSI_DMA_LEN, W_DMA_LEN }, { DSI_ACK_ERR, W_ACK },
-		{ DSI_TRIG_CTRL, W_TRIG }, { DSI_LANE_STATUS, W_LANE },
-		{ DSI_DLN0_PHY_ERR, W_DLN0 }, { DSI_TIMEOUT, W_TIMEOUT },
-		{ DSI_DMA_SCHED, W_SCHED }, { DSI_DMA_SCHED2, W_SCHED2 },
-		{ DSI_ERR_INT_MASK0, W_ERRMASK }, { DSI_INT_CTRL, W_INT },
-		{ DSI_CLK_STATUS, W_CLK }, { DSI_TPG_CTRL, W_TPG },
-		{ DSI_TPG_FIFO_STATUS, W_TPG_FIFO }, { DSI_CPHY, W_CPHY },
-		{ DSI_SPLIT, W_SPLIT }, { DSI_VERSION, W_VERSION },
-		{ G0Q_PHY_CMN_PLL_CNTRL, W_PLL_CNTRL }, { G0Q_PLL_STATUS_ONE, W_PLL_STATUS },
-	};
 	struct g0q_off_ctx *ctx = opaque;
-	const u32 *w = ctx->words;
+	u32 *s = ctx->scratch;
 	unsigned int i;
 	int skip;
-	u32 trig;
 
 	if (g0q_gate(ctx, true)) {
 		skip = G0Q_SKIP_CLOCK;
 		goto reject;
 	}
 	ctx->stage = G0Q_ST_GATED;
-	if (g0q_rd(ctx, DSI_HW_VERSION, W_HW_VERSION) != G0Q_DSI_V26) {
-		skip = G0Q_SKIP_VERSION;
+	g0q_snapshot(ctx, s);
+	for (i = W_HW_VERSION; i <= W_PLL_STATUS; i++)
+		g0q_set(ctx, i, s[i]);
+	msleep(G0Q_STABLE_MS);
+	if (g0q_gate(ctx, false)) {
+		ctx->words[W_FLAGS] |= G0Q_F_GATE2_FAILED;
+		skip = G0Q_SKIP_CLOCK;
 		goto reject;
 	}
-	for (i = 0; i < 6; i++)
-		state->ctl_intf_active[i] = g0q_rd(ctx, G0Q_CTL_INTF_ACTIVE(i), W_CTL0 + i);
-	state->intf1_autorefresh = g0q_rd(ctx, G0Q_INTF1_AUTOREFRESH, W_AUTOREFRESH);
-	g0q_rd(ctx, G0Q_INTF1_FRAME_COUNT, W_FRAME);
-	g0q_rd(ctx, G0Q_INTF1_TEAR_LINE, W_TEAR);
-	if (g0q_route(state->ctl_intf_active)) {
-		skip = G0Q_SKIP_ROUTE;
-		goto reject;
-	}
-	if (state->intf1_autorefresh & BIT(31)) {
-		skip = G0Q_SKIP_AUTOREFRESH;
-		goto reject;
-	}
-	for (i = 0; i < ARRAY_SIZE(dsi_reads); i++)
-		g0q_rd(ctx, dsi_reads[i].pa, dsi_reads[i].w);
-	state->dsi_ctrl = w[W_CTRL];
-	state->dsi_status = w[W_STATUS];
-	state->lane_status = w[W_LANE];
-	trig = w[W_TRIG];
+	g0q_rd(ctx, G0Q_INTF1_FRAME_COUNT, W_FRAME2);
+	g0q_rd(ctx, G0Q_INTF1_TEAR_LINE, W_TEAR2);
 
-	for (i = W_CTL0; i <= W_PLL_STATUS; i++)
-		if (w[i] == ~0U) {
-			skip = G0Q_SKIP_READ;
-			goto reject;
-		}
-	if ((w[W_CTRL] & 0x1f7) != 0x1f5)
-		skip = G0Q_SKIP_MODE;
-	else if (w[W_STATUS] & GENMASK(4, 0))
-		skip = G0Q_SKIP_BUSY;
-	else if ((w[W_LANE] & GENMASK(12, 8)) != GENMASK(12, 8))
-		skip = G0Q_SKIP_ULPS;
-	else if (!(w[W_PLL_CNTRL] & BIT(0)) || !(w[W_PLL_STATUS] & BIT(0)))
-		skip = G0Q_SKIP_PLL;
-	else if (g0q_errors(w[W_INT], w[W_FIFO], w[W_STATUS], w[W_ACK], w[W_DLN0],
-			    w[W_TIMEOUT], w[W_CLK]))
-		skip = G0Q_SKIP_ERROR;
-	else if ((w[W_FIFO] & G0Q_LANE_FIFOS_EMPTY) != G0Q_LANE_FIFOS_EMPTY || w[W_TPG])
-		skip = G0Q_SKIP_FIFO;
-	else if ((trig & ~G0Q_TRIG_KNOWN) || (trig & GENMASK(2, 0)) != G0Q_TRIG_SW ||
-		 (trig & (GENMASK(6, 4) | GENMASK(9, 8) | BIT(12))) ||
-		 (w[W_SCHED] & BIT(28)) || (w[W_SPLIT] & BIT(0)) || (w[W_CPHY] & BIT(0)) ||
-		 (w[W_DMA_CTRL] & BIT(31)))
-		skip = G0Q_SKIP_TRIGGER;
-	else if (w[W_INT] & G0Q_INT_STATUS)
-		skip = G0Q_SKIP_PENDING_IRQ;
-	else
-		skip = 0;
+	for (i = 0; i < 6; i++)
+		state->ctl_intf_active[i] = s[W_CTL0 + i];
+	state->intf1_autorefresh = s[W_AUTOREFRESH];
+	state->dsi_ctrl = s[W_CTRL];
+	state->dsi_status = s[W_STATUS];
+	state->lane_status = s[W_LANE];
+
+	skip = g0q_judge(s, true);
+	if (!skip && (ctx->words[W_FRAME2] == ~0U || ctx->words[W_TEAR2] == ~0U))
+		skip = G0Q_SKIP_READ;
+	if (!skip && (ctx->words[W_FRAME2] != s[W_FRAME] || ctx->words[W_TEAR2] != s[W_TEAR]))
+		skip = G0Q_SKIP_SCANOUT;
 	if (skip)
 		goto reject;
 
-	ctx->saved_dma_ctrl = w[W_DMA_CTRL];
-	ctx->saved_dma_len = w[W_DMA_LEN];
-	ctx->saved_int_en = w[W_INT] & G0Q_INT_ENABLE;
+	ctx->saved_dma_ctrl = s[W_DMA_CTRL];
+	ctx->saved_dma_len = s[W_DMA_LEN];
+	ctx->saved_int_en = s[W_INT] & G0Q_INT_ENABLE;
+	ctx->admitted_latches = s[W_INT] & G0Q_INT_STATUS & ~G0Q_DMA_DONE;
 	ctx->stage = G0Q_ST_ADMITTED;
 	*dsi = &ctx->dsi;
 	return 0;
@@ -439,30 +600,78 @@ reject:
 	return g0q_end(ctx, skip, -EBUSY);
 }
 
-/* Recheck before each packet. Reads only; any change stops the attempt. */
+static int g0q_recheck_fail(struct g0q_off_ctx *ctx, unsigned int n, unsigned int w, u32 v,
+			    int outcome, int rc)
+{
+	g0q_set(ctx, W_RECHECK, n << 8 | w);
+	g0q_set(ctx, W_RECHECK_VAL, v);
+	return g0q_end(ctx, outcome, rc);
+}
+
+/*
+ * Recheck before each packet: gate and the full admission read set again.
+ * Configuration and scanout words must equal the admitted ones (the INTF1
+ * frame and write-pointer counters against the admitted second sample);
+ * status words must pass the admission predicates. Reads only.
+ */
 static int g0q_recheck(struct g0q_off_ctx *ctx, unsigned int n)
 {
-	u32 ctl[6], intr, fifo, status, lane;
+	static const u8 same[] = {
+		W_HW_VERSION, W_CTL0, W_CTL1, W_CTL2, W_CTL3, W_CTL4, W_CTL5, W_AUTOREFRESH,
+		W_INTF_STATUS, W_CTRL, W_TRIG, W_SCHED, W_SCHED2, W_ERRMASK, W_CLK_CTRL,
+		W_CPHY, W_SPLIT, W_VERSION, W_PLL_CNTRL,
+	};
+	u32 *s = ctx->scratch;
 	unsigned int i;
+	int skip;
 
 	if (g0q_gate(ctx, false))
 		return g0q_end(ctx, G0Q_ABORT_CLOCK, -EIO);
-	for (i = 0; i < 6; i++)
-		ctl[i] = g0q_rd(ctx, G0Q_CTL_INTF_ACTIVE(i), -1);
-	if (g0q_route(ctl) || memcmp(ctl, &ctx->words[W_CTL0], sizeof(ctl)) ||
-	    (g0q_rd(ctx, G0Q_INTF1_AUTOREFRESH, -1) & BIT(31)))
-		return g0q_end(ctx, G0Q_ABORT_STATE, -EBUSY);
-	status = g0q_rd(ctx, DSI_STATUS, -1);
-	fifo = g0q_rd(ctx, DSI_FIFO_STATUS, W_PKT + 3 * n + 1);
-	intr = g0q_rd(ctx, DSI_INT_CTRL, W_PKT + 3 * n);
-	lane = g0q_rd(ctx, DSI_LANE_STATUS, -1);
-	if (g0q_sample_errors(ctx, intr, fifo, status))
+	g0q_snapshot(ctx, s);
+	g0q_set(ctx, W_PKT + 3 * n, s[W_INT]);
+	g0q_set(ctx, W_PKT + 3 * n + 1, s[W_FIFO]);
+	for (i = 0; i < ARRAY_SIZE(same); i++)
+		if (s[same[i]] != ctx->words[same[i]])
+			return g0q_recheck_fail(ctx, n, same[i], s[same[i]], G0Q_ABORT_STATE, -EBUSY);
+	if (s[W_FRAME] != ctx->words[W_FRAME2])
+		return g0q_recheck_fail(ctx, n, W_FRAME, s[W_FRAME], G0Q_ABORT_STATE, -EBUSY);
+	if (s[W_TEAR] != ctx->words[W_TEAR2])
+		return g0q_recheck_fail(ctx, n, W_TEAR, s[W_TEAR], G0Q_ABORT_STATE, -EBUSY);
+	skip = g0q_judge(s, n == 0);
+	if (skip == G0Q_SKIP_ERROR)
+		return g0q_recheck_fail(ctx, n, W_INT, s[W_INT], G0Q_ABORT_ERROR, -EIO);
+	if (skip)
+		return g0q_recheck_fail(ctx, n, 0xff, skip, G0Q_ABORT_STATE, -EBUSY);
+	/* Enables as admitted (our DONE enable aside); no new raw latch. */
+	if ((s[W_INT] & G0Q_INT_ENABLE & ~G0Q_DMA_DONE_EN) != (ctx->saved_int_en & ~G0Q_DMA_DONE_EN) ||
+	    (s[W_INT] & G0Q_INT_STATUS & ~G0Q_DMA_DONE) != ctx->admitted_latches ||
+	    (n && (s[W_INT] & G0Q_DMA_DONE)))
+		return g0q_recheck_fail(ctx, n, W_INT, s[W_INT], G0Q_ABORT_STATE, -EBUSY);
+	return 0;
+}
+
+/*
+ * Before packet 1: discard any inherited TPG FIFO content with the same
+ * TPG-local clear as dsi_ctrl_hw_cmn_reset_cmd_fifo(), and W1C the sticky
+ * overflow latches as dsi_ctrl_hw_cmn_mask_error_intr() does. ERR_INT_MASK0
+ * is not touched: no interrupt path is used.
+ */
+static int g0q_pre_tx(struct g0q_off_ctx *ctx)
+{
+	u32 fifo;
+
+	g0q_wr(ctx, DSI_TPG_CTRL, 0);
+	g0q_wr(ctx, DSI_TPG_FIFO_RESET, 1);
+	udelay(1);
+	g0q_wr(ctx, DSI_TPG_FIFO_RESET, 0);
+	g0q_rd(ctx, DSI_TPG_FIFO_STATUS, W_TPG_FIFO_CLEARED);
+	g0q_wr(ctx, DSI_FIFO_STATUS, G0Q_FIFO_OVERFLOW);
+	fifo = g0q_rd(ctx, DSI_FIFO_STATUS, W_FIFO_CLEARED);
+	if (fifo & G0Q_FIFO_ERRORS)
 		return g0q_end(ctx, G0Q_ABORT_ERROR, -EIO);
-	if ((status & GENMASK(4, 0)) || (lane & GENMASK(12, 8)) != GENMASK(12, 8) ||
-	    (fifo & G0Q_LANE_FIFOS_EMPTY) != G0Q_LANE_FIFOS_EMPTY ||
-	    (intr & G0Q_INT_STATUS) ||
-	    (intr & G0Q_INT_ENABLE & ~G0Q_DMA_DONE_EN) != (ctx->saved_int_en & ~G0Q_DMA_DONE_EN))
+	if ((fifo & G0Q_LANE_FIFOS_EMPTY) != G0Q_LANE_FIFOS_EMPTY)
 		return g0q_end(ctx, G0Q_ABORT_STATE, -EBUSY);
+	ctx->words[W_FLAGS] |= G0Q_F_PRE_TX_CLEAN;
 	return 0;
 }
 
@@ -492,24 +701,29 @@ static ssize_t g0q_transfer(struct mipi_dsi_host *host, const struct mipi_dsi_ms
 	ctx->stage = G0Q_ST_SENDING;
 	if (g0q_recheck(ctx, n))
 		return ctx->rc;
+	if (n == 0 && g0q_pre_tx(ctx))
+		return ctx->rc;
 
-	/* Arm raw DONE with known enables only; zero writes no W1C status. */
+	/* W1C a stale DMA_DONE only, then arm DONE with the known enables. */
 	armed = ctx->saved_int_en | G0Q_DMA_DONE_EN;
+	g0q_wr(ctx, DSI_INT_CTRL, ctx->saved_int_en | G0Q_DMA_DONE);
 	g0q_wr(ctx, DSI_INT_CTRL, armed);
 	intr = g0q_rd(ctx, DSI_INT_CTRL, W_PKT + 3 * n);
-	if ((intr & G0Q_INT_ENABLE) != armed || (intr & G0Q_INT_STATUS))
+	if ((intr & G0Q_INT_ENABLE) != armed || (intr & G0Q_DMA_DONE) ||
+	    (intr & G0Q_INT_STATUS & ~G0Q_DMA_DONE) != ctx->admitted_latches)
 		return g0q_end(ctx, G0Q_ABORT_STATE, -EBUSY);
 
 	/* dsi_ctrl_hw_cmn_kickoff_fifo_command() order. */
 	g0q_wr(ctx, DSI_TPG_CTRL, G0Q_TPG_FIFO_MODE);
 	g0q_wr(ctx, DSI_TPG_DMA_INIT, w0);
 	g0q_wr(ctx, DSI_TPG_DMA_INIT, w1);
-	g0q_wr(ctx, DSI_DMA_CTRL, (ctx->saved_dma_ctrl & ~(BIT(31) | BIT(30) | BIT(26))) | BIT(28));
+	g0q_wr(ctx, DSI_DMA_CTRL, (ctx->saved_dma_ctrl & ~G0Q_DMA_CTRL_CLEAR) | G0Q_DMA_EMBEDDED);
 	g0q_wr(ctx, DSI_DMA_LEN, g0q_packets[n].len);
 	wmb();
 	ctx->words[W_FLAGS] |= G0Q_F_TRIGGERED(n);
 	g0q_wr(ctx, DSI_SW_TRIGGER, 1);
-	/* dsi_ctrl_hw_cmn_reset_cmd_fifo(): TPG-FIFO-local, not the controller reset. */
+	/* dsi_ctrl_hw_cmn_reset_cmd_fifo(), right after kickoff as dsi_ctrl.c 1530:
+	 * TPG-FIFO-local, not the controller reset. */
 	g0q_wr(ctx, DSI_TPG_CTRL, 0);
 	g0q_wr(ctx, DSI_TPG_FIFO_RESET, 1);
 	udelay(1);
@@ -537,7 +751,7 @@ static ssize_t g0q_transfer(struct mipi_dsi_host *host, const struct mipi_dsi_ms
 	/* Acknowledge only our DONE and verify it cleared. */
 	g0q_wr(ctx, DSI_INT_CTRL, armed | G0Q_DMA_DONE);
 	intr = g0q_rd(ctx, DSI_INT_CTRL, -1);
-	if (intr & G0Q_INT_STATUS)
+	if ((intr & G0Q_INT_STATUS) != ctx->admitted_latches)
 		return g0q_end(ctx, G0Q_ABORT_ACK, -EIO);
 	ctx->hw_done++;
 	return g0q_packets[n].len;
@@ -562,16 +776,26 @@ static void g0q_release(void *opaque)
 	}
 	status = g0q_rd(ctx, DSI_STATUS, W_FINAL_STATUS);
 	fifo = g0q_rd(ctx, DSI_FIFO_STATUS, W_FINAL_FIFO);
-	intr = g0q_rd(ctx, DSI_INT_CTRL, W_FINAL_INT);
+	intr = g0q_rd(ctx, DSI_INT_CTRL, W_FINAL_INT_PRE);
 	if (g0q_sample_errors(ctx, intr, fifo, status) || (status & GENMASK(4, 0)) ||
-	    (intr & G0Q_INT_STATUS)) {
+	    (intr & G0Q_INT_STATUS) != ctx->admitted_latches) {
 		g0q_end(ctx, G0Q_ABORT_FINAL, -EIO);
 		return;
 	}
+	/* Leave the sticky overflow latches clear as the vendor unmask does. */
+	g0q_wr(ctx, DSI_FIFO_STATUS, G0Q_FIFO_OVERFLOW);
+	g0q_rd(ctx, DSI_FIFO_STATUS, W_FINAL_FIFO_CLEARED);
+	ctx->words[W_FLAGS] |= G0Q_F_FINAL_OVERFLOW_CLEARED;
 	g0q_wr(ctx, DSI_DMA_CTRL, ctx->saved_dma_ctrl);
 	g0q_wr(ctx, DSI_DMA_LEN, ctx->saved_dma_len);
 	g0q_wr(ctx, DSI_INT_CTRL, ctx->saved_int_en);
 	ctx->words[W_FLAGS] |= G0Q_F_RESTORED;
+	intr = g0q_rd(ctx, DSI_INT_CTRL, W_FINAL_INT);
+	if ((intr & G0Q_INT_ENABLE) != ctx->saved_int_en) {
+		/* Restore written but not read back: keep custody. */
+		g0q_end(ctx, G0Q_ABORT_FINAL, -EIO);
+		return;
+	}
 	g0q_release_regions(ctx);
 	ctx->stage = G0Q_ST_RESTORED;
 	g0q_end(ctx, G0Q_DONE, 0);
@@ -633,7 +857,7 @@ static int g0q_off_format(const struct g0q_off_ctx *ctx, char *buf)
 {
 	int n, i;
 
-	n = sysfs_emit(buf, "PANELOFF1 %s %u %d %u %u",
+	n = sysfs_emit(buf, "PANELOFF2 %s %u %d %u %u",
 		       g0q_outcome_name[ctx->outcome < G0Q_OUTCOMES ? ctx->outcome : 0],
 		       ctx->stage, ctx->rc, ctx->attempt.packets_started,
 		       ctx->attempt.packets_completed);
