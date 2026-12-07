@@ -52,3 +52,19 @@ FYG8 벤더 커널은 활성 CTL이 선택한 INTF를 읽어 SDE 자원을 확�
 소등 후보의 명령 전송 코드에 같은 소유 구간에서 얻은 상태 판정을 연결했다. SM8450의 여섯 CTL 중 하나가 INTF1/DSI0만 선택해야 하며, 자동 새로고침·엔진 사용 중·레인 저전력 상태·불완전 판독은 소등을 생략한다. ARM64 커널 시험에서 14개 거절 조건 모두 전송 0회, 해제 1회였다. 별도 Debian QEMU 두 부팅에서는 허용된 모형이 패킷 4개를 전송했고 자동 새로고침 모형은 0개였다. 각 부팅에서 65바이트 HTTP 200 및 기존 호스트 키 SSH를 네 차례 확인했고 보호된 디스크의 쓰기는 0이었다. [구현과 QEMU 결과 대조](../../workspace/private/outputs/s22plus-dsi0-existing-owner-h0-20261207/qualification.json)
 
 실기 승인은 보류한다. 이 판정 코드는 레지스터를 읽거나 소유권을 부여하지 않는다. 다음 구현 단위는 FYG8 메인라인에서 초기 실행 중인 디스플레이의 전원과 명령 경로를 유지하면서 해당 레지스터를 읽고, 경쟁 전송자를 배제한 채 오류 시에도 리셋을 실행하지 않는 DSI0 인수 드라이버다. 현 서버 커널에서 이 경로가 없으므로, 매번 소등을 생략할 것이 정해진 후보는 실기에 올리지 않았다.
+
+## 리셋 없는 DSI0 소등 시험 (12월 7일, 실기)
+
+계약 revision 133의 단기 참관 범위에서 후보 AP `0c777077…`를 한 번 부팅했다. 첫 HTTP·SSH·배터리 관측 뒤 모듈이 GCC·DISPCC 클록과 리셋 상태를 확인하고 DPU·DSI0 입장 레지스터 전체를 읽었다. 판정은 `SKIP_AUTOREFRESH`였고 패널 패킷은 0개였다. 두 번의 서비스 관측 모두 HTTP 200·65바이트와 고정 호스트 키 SSH를 확인했고 보호 저장소 쓰기는 0이었다. Download를 거쳐 원본 Android BOOT로 복귀했고 상태 검사를 통과했다(`ANDROID_CLOSED_HEALTHY`). [작업 종료 기록](../../workspace/private/outputs/s22plus-oled-off-attended-h0-20261208-1/task-1/closed.json)
+
+| 관측 | 원시 값 | 해석 |
+| --- | --- | --- |
+| INTF1 TEAR_AUTOREFRESH_CONFIG | `0x80000002` | ABL이 TE 기반 자동 새로고침을 켠 상태로 넘김(2 TE당 1프레임) |
+| INTF1 FRAME_COUNT, 50 ms 간격 | 5144 → 5148 | 화면 송출이 계속 진행 중 |
+| INTF1 TEAR_LINE_COUNT, 50 ms 간격 | 850 → 2340 | 쓰기 포인터 이동 |
+| CTL0 INTF_ACTIVE / CTL1–5 | `0x2` / `0` | INTF1 단독 경로 |
+| DSI CTRL / CLK_CTRL / LANE_STATUS | `0x1f5` / `0x23f` / `0x1f00` | 명령 모드·클록·레인 조건 충족 |
+| DSI STATUS / TRIG_CTRL / DMA_CTRL | `0x5` / `0x80000004` / `0x14000000` | MDP 스트림 활동, 외부 TE, SW DMA 트리거 |
+| GCC DISP AHB·HF AXI, DISPCC 분기, BCR | 켜짐, 리셋 해제 | 접근 게이트 충족 |
+
+부트 화면은 정지 화면이 아니라 자동 새로고침으로 계속 다시 전송된다. 따라서 소등 전에 FYG8 벤더의 자동 새로고침 중지·배출 절차가 필요하다. 이 절차는 DPU INTF1 레지스터 쓰기를 포함하므로 revision 133 범위 밖이다. 다음 후보는 벤더 절차를 재현해 자동 새로고침을 끄고 송출이 멈춘 것을 확인한 뒤 같은 네 패킷을 보낸다.
