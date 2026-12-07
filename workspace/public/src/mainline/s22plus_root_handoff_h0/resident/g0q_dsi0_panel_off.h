@@ -221,6 +221,7 @@ enum g0q_drain_failure {
 	G0Q_DF_TE_READBACK = 1, G0Q_DF_AR_READBACK, G0Q_DF_TIMEOUT, G0Q_DF_GATE,
 	G0Q_DF_COUNTER, G0Q_DF_READBACK, G0Q_DF_ROUTE, G0Q_DF_IDLE, G0Q_DF_POST,
 	G0Q_DF_DRIFT, G0Q_DF_READ, G0Q_DF_AR_CONFIG,
+	G0Q_DF_LINK,	/* sequencer predicate/link refusal after the claim wrote INTF1 */
 };
 
 enum g0q_outcome {
@@ -1143,10 +1144,19 @@ static int g0q_off_run(struct g0q_off_ctx *ctx)
 	ctx->dsi.mode_flags = 0;
 	ret = g0q_oled_off_once(&ctx->attempt, &link);
 	if (ret && ctx->outcome == G0Q_PENDING) {
-		/* The sequencer's own predicate or link check refused before TX. */
-		if (!(ctx->words[W_FLAGS] & G0Q_F_ANY_WRITE))
+		/*
+		 * The sequencer's own predicate or link check refused before TX.
+		 * Before TX the only possible writes are the claim's INTF1 drain
+		 * writes: after one, this is a changed-state abort (zero packets,
+		 * no restore, address custody kept); without one, a plain skip.
+		 */
+		if (ctx->words[W_FLAGS] & G0Q_F_ANY_WRITE) {
+			g0q_drain_fail(ctx, G0Q_DF_LINK, 0, (u32)ret, 0);
+			g0q_end(ctx, G0Q_ABORT_DRAIN, ret);
+		} else {
 			g0q_release_regions(ctx);
-		g0q_end(ctx, G0Q_SKIP_LINK, ret);
+			g0q_end(ctx, G0Q_SKIP_LINK, ret);
+		}
 	}
 out:
 	ctx->env->finish(ctx);

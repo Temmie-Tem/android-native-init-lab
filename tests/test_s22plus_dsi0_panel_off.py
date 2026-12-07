@@ -187,6 +187,66 @@ class DecodeTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 panel_off.decode(bad, 1)
 
+    def test_drain_abort_keeps_custody_and_pairs_rc_with_cause(self):
+        held, released, stopped = 2, 4, 32
+        base = 0x1 | held | 0x10 | F_TE | F_AR
+        self.assertEqual(panel_off.decode(frame('ABORT_DRAIN', 9, -5, 0, 0, drain_abort(4, base | stopped)), 1)['drain_failure']['code'],
+                         'GATE')
+        for bad in (frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(flags=base & ~held)),  # custody dropped
+                    frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(flags=base | released)),
+                    frame('ABORT_DRAIN', 9, -16, 0, 0, drain_abort(3)),  # TIMEOUT without -ETIMEDOUT
+                    frame('ABORT_DRAIN', 10, -110, 0, 0, drain_abort(9)),  # -ETIMEDOUT without TIMEOUT
+                    frame('ABORT_DRAIN', 9, -5, 0, 0, drain_abort(4)),  # GATE without MMIO_STOPPED
+                    frame('ABORT_DRAIN', 9, -16, 0, 0, drain_abort(4, base | stopped)),  # GATE without -EIO
+                    frame('ABORT_DRAIN', 9, -110, 0, 0, drain_abort(extra=(('drain_autorefresh_saved', h(0x80010002)),)))):
+            with self.assertRaises(ValueError, msg=bad):
+                panel_off.decode(bad, 1)
+
+    def test_sequencer_link_refusal_after_claim(self):
+        """g0q_off_run(): a pre-TX refusal of g0q_oled_off_once() after the claim wrote INTF1 is
+        ABORT_DRAIN/LINK (custody kept, no restore); without a write it is SKIP_LINK."""
+        enolink = h(-67 & 0xffffffff)
+        drained = 0x1 | 0x2 | 0x10 | F_TE | F_AR | F_DRAINED
+        w = words(flags=drained, final=False, drain='written',
+                  extra=(('drain_failure', h(13 << 16)), ('drain_failure_value', enolink)))
+        got = panel_off.decode(frame('ABORT_DRAIN', 11, -67, 0, 0, w), 1)
+        self.assertEqual((got['outcome'], got['drain_failure']['code']), ('ABORT_DRAIN', 'LINK'))
+        skip = words(flags=0x4 | 0x10 | F_DRAINED | F_AR_OFF, final=False)
+        self.assertEqual(panel_off.decode(frame('SKIP_LINK', 11, -67, 0, 0, skip), 1)['status'], 'SKIPPED')
+        for bad in (frame('ABORT_DRAIN', 9, -67, 0, 0, w), frame('ABORT_DRAIN', 11, -110, 0, 0, w),
+                    frame('ABORT_DRAIN', 11, -16, 0, 0, w),  # value does not match rc
+                    frame('ABORT_DRAIN', 11, -67, 0, 0, words(flags=drained | 4, final=False, drain='written',
+                          extra=(('drain_failure', h(13 << 16)), ('drain_failure_value', enolink)))),
+                    frame('SKIP_LINK', 11, -67, 0, 0, words(flags=0x5 | 0x10 | F_DRAINED | F_AR_OFF, final=False)),
+                    frame('SKIP_LINK', 11, -67, 0, 0, words(flags=0x4 | 0x10 | F_DRAINED | F_AR_OFF, final=False, post=False)),
+                    frame('SKIP_LINK', 11, -67, 0, 0, words(flags=0x2 | 0x10 | F_DRAINED | F_AR_OFF, final=False)),
+                    frame('SKIP_LINK', 9, -67, 0, 0, skip)):
+            with self.assertRaises(ValueError, msg=bad):
+                panel_off.decode(bad, 1)
+        header = (RESIDENT / 'g0q_dsi0_panel_off.h').read_text()
+        run = header[header.index('ret = g0q_oled_off_once(&ctx->attempt, &link);'):header.index('out:\n\tctx->env->finish(ctx);')]
+        self.assertIn('g0q_drain_fail(ctx, G0Q_DF_LINK, 0, (u32)ret, 0);', run)
+        self.assertIn('g0q_end(ctx, G0Q_ABORT_DRAIN, ret);', run)
+        self.assertLess(run.index('G0Q_ABORT_DRAIN'), run.index('G0Q_SKIP_LINK'))
+
+    def test_incomplete_and_unknown_words_are_rejected(self):
+        self.assertFalse(panel_off.line_idle(0xffffffff))
+        self.assertTrue(panel_off.line_idle(2340) and panel_off.line_idle(0) and not panel_off.line_idle(1170))
+        for bad in (words(extra=(('post_intf1_tear_line', 'ffffffff'),)),
+                    words(extra=(('intf1_autorefresh', h(0x80010002)),)),
+                    words(extra=(('drain_autorefresh_saved', h(0x00010002)), ('post_intf1_autorefresh', h(0x00010002))))):
+            with self.assertRaises(ValueError):
+                panel_off.decode(frame(w=bad), 1)
+
+    def test_packet_aborts_require_an_idle_post_drain_set(self):
+        d = F_DRAINED | F_AR_OFF
+        self.assertEqual(panel_off.decode(frame('ABORT_ERROR', 12, -5, 2, 1, words(flags=0x3315 | d, final=False)), 1)['status'],
+                         'ABORTED')
+        for k, v in (('post_ctl0_status', '00000000'), ('post_dsi_status', h(5)), ('post_intf1_tear_line', h(1170)),
+                     ('post_dsi_fifo_status', h(0x1310))):
+            with self.assertRaises(ValueError, msg=k):
+                panel_off.decode(frame('ABORT_ERROR', 12, -5, 2, 1, words(flags=0x3315 | d, final=False, extra=((k, v),))), 1)
+
     def test_r2_format_is_rejected(self):
         line = ('PANELOFF2 SKIP_AUTOREFRESH 8 -16 0 0 ' + ' '.join(['00000001'] * 89) + '\n').encode()
         with self.assertRaises(ValueError):

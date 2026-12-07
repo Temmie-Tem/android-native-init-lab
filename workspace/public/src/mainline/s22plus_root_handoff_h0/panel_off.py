@@ -61,14 +61,16 @@ ABORTS = ('ABORT_CLOCK', 'ABORT_STATE', 'ABORT_ERROR', 'ABORT_TIMEOUT', 'ABORT_A
           'ABORT_DRAIN', 'FAIL_WHITELIST')
 # Refusals before the safe-access gate read no display or clock register at all.
 PRE_GATE = SKIPS[:8]
-F_ANY_WRITE, F_RESTORED, F_GATE2_FAILED = 1, 8, 64
+F_ANY_WRITE, F_REGIONS_HELD, F_REGIONS_RELEASED, F_RESTORED, F_MMIO_STOPPED, F_GATE2_FAILED = 1, 2, 4, 8, 32, 64
 F_TE_WRITTEN, F_AR_WRITTEN, F_AR_INHERITED_OFF, F_DRAINED = 1 << 17, 1 << 18, 1 << 19, 1 << 20
-ST_DRAINING, ST_DRAINED, ST_RESTORED = 9, 10, 14
+ST_DRAINING, ST_DRAINED, ST_ADMITTED, ST_RESTORED = 9, 10, 11, 14
 # g0q_drain_failure codes (W_DRAIN_FAIL >> 16).
 DRAIN_FAILURES = {1: 'TE_READBACK', 2: 'AR_READBACK', 3: 'TIMEOUT', 4: 'GATE', 5: 'COUNTER', 6: 'READBACK',
-                  7: 'ROUTE', 8: 'IDLE', 9: 'POST', 10: 'DRIFT', 11: 'READ', 12: 'AR_CONFIG'}
-DF_GATE = 4
+                  7: 'ROUTE', 8: 'IDLE', 9: 'POST', 10: 'DRIFT', 11: 'READ', 12: 'AR_CONFIG', 13: 'LINK'}
+DF_TIMEOUT, DF_GATE, DF_LINK = 3, 4, 13
 TE_EXTERNAL, AR_ENABLE, VDISPLAY = 1 << 20, 1 << 31, 2340
+AR_KNOWN = AR_ENABLE | 0xffff  # G0Q_AR_KNOWN: enable and frame count only
+EBUSY, EIO, ETIMEDOUT, ENOLINK = 16, 5, 110, 67
 # CTL_STATUS BIT(0) polarity (r3): SET = scheduler idle, CLEAR = busy (FYG8
 # sde_encoder_phys_cmd.c 784-792, 834-841). r2 read it the other way round.
 CTL_STATUS_IDLE = 1
@@ -97,15 +99,25 @@ def scheduler_idle(words, prefix=''):
 
 
 def line_idle(tear):
+    if tear is None or tear == 0xffffffff:  # an incomplete read is never idle (C: tear != ~0U)
+        return False
     line = tear & 0xffff
     return line == 0 or line >= VDISPLAY
 
 
-def drain_consistent(words, flags):
+def autorefresh_known(words):
+    """Pre-drain and saved autorefresh words carry no bit outside enable and frame count."""
+    return all(words[k] is not None and not words[k] & ~AR_KNOWN
+               for k in ('intf1_autorefresh', 'drain_autorefresh_saved'))
+
+
+def drain_consistent(words, flags, failure_ok=False):
     """The drain words describe either one inherited-off pass (no INTF1 write) or the
     exact one-bit clears of the saved words, read back, settled and published."""
     te, ar = words['drain_te_saved'], words['drain_autorefresh_saved']
-    if te is None or ar is None or words['drain_failure'] is not None:
+    if te is None or ar is None or (words['drain_failure'] is not None and not failure_ok):
+        return False
+    if not autorefresh_known(words):
         return False
     post_te, post_ar = words['post_intf1_te_vsync_config'], words['post_intf1_autorefresh']
     if flags & F_AR_INHERITED_OFF:
@@ -176,23 +188,40 @@ def decode(raw, slot):
             ok = ok and full and flags & F_AR_INHERITED_OFF
         elif outcome == 'SKIP_CLOCK':
             ok = ok and read <= set(GATE_REQUIRED)
+        elif outcome == 'SKIP_LINK':
+            # The sequencer refused after a write-free claim (autorefresh inherited off):
+            # the claim's published post-drain set is complete and passed its predicates.
+            ok = (started == completed == 0 and not flags & F_ANY_WRITE and not intf_written and full and
+                  stage == ST_ADMITTED and flags & F_DRAINED and flags & F_AR_INHERITED_OFF and post_full and
+                  drain_consistent(words, flags) and post_idle(words) and flags & F_REGIONS_RELEASED and
+                  not flags & F_REGIONS_HELD)
         else:
             # Every later refusal records the whole pre-drain read set.
             ok = ok and full
         status = 'SKIPPED'
     elif outcome == 'ABORT_DRAIN':
-        # Changed-state abort after an INTF1 write: zero packets, no restore, custody kept.
-        ok = (started == completed == 0 and stage in (ST_DRAINING, ST_DRAINED) and intf_written and
-              not flags & (F_RESTORED | F_DRAINED | F_AR_INHERITED_OFF) and full and
+        # Changed-state abort after an INTF1 write: zero packets, no restore, address custody kept.
+        ok = (started == completed == 0 and intf_written and full and not flags & (F_RESTORED | F_AR_INHERITED_OFF) and
+              flags & F_REGIONS_HELD and not flags & F_REGIONS_RELEASED and
               words['drain_te_saved'] is not None and words['drain_autorefresh_saved'] is not None and
-              words['drain_autorefresh_saved'] & AR_ENABLE and code is not None and
-              (code != 1 or not flags & F_AR_WRITTEN) and rc in (-16, -5, -110))
+              words['drain_autorefresh_saved'] & AR_ENABLE and autorefresh_known(words) and code is not None and
+              (code != 1 or not flags & F_AR_WRITTEN) and
+              (rc == -ETIMEDOUT) == (code == DF_TIMEOUT) and
+              (rc == -EIO) == (code == DF_GATE) and (code != DF_GATE or flags & F_MMIO_STOPPED))
+        if code == DF_LINK:
+            # The sequencer refused after the claim drained and admitted: the published
+            # post-drain set is complete and passed its predicates.
+            ok = (ok and stage == ST_ADMITTED and flags & F_DRAINED and flags & F_AR_WRITTEN and post_full and
+                  drain_consistent(words, flags, failure_ok=True) and post_idle(words) and
+                  rc in (-EBUSY, -ENOLINK) and words['drain_failure_value'] == rc & 0xffffffff)
+        else:
+            ok = ok and stage in (ST_DRAINING, ST_DRAINED) and not flags & F_DRAINED and rc in (-EBUSY, -EIO, -ETIMEDOUT)
         status = 'ABORTED'
     else:
         expected = 4 if outcome == 'ABORT_FINAL' else started - 1
         restored_ok = outcome == 'ABORT_FINAL' and words['final_int_ctrl'] is not None
         ok = (started >= 1 and completed == expected and full and post_full and flags & F_DRAINED and
-              drain_consistent(words, flags) and (not flags & F_RESTORED or restored_ok))
+              drain_consistent(words, flags) and post_idle(words) and (not flags & F_RESTORED or restored_ok))
         status = 'ABORTED'
     if not ok:
         raise ValueError('inconsistent panel-off evidence')
