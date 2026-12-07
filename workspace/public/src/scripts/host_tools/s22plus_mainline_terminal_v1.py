@@ -22,7 +22,7 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
         task['schema']==selected.TASK_SCHEMA and task['N']['profile']==selected.PROFILE and
         task['N']['namespace']==selected.NAMESPACE and task['N']['version']==selected.VERSION and
         task['operations']==[selected.OPERATION] and task['seconds']==mainline.task_seconds(task['N'],selected) and
-        task['operation_budget']==1 and task['recovery_mode']=='attended' and task['E'] is None,
+        task['operation_budget']==1 and task['recovery_mode'] in mainline.RECOVERY_MODES and task['E'] is None,
         'mainline connector scope differs')
     proposal_pin=pin(directory/'proposal.json');proposal=read(verify(proposal_pin))
     require(declaration['proposal']==proposal_pin and proposal['task']==task_pin and
@@ -64,7 +64,16 @@ def bundle(root,base,*,current=False,approval=False,recovery=False):
             completed=adapter.android_transfer_completed(read(directory/'operation-0001/operation.json'))
         mainline.validate_task(root,task,live=True,recovery=recovery or completed,require_android=not completed)
     approved=None
-    if approval:
+    if approval and task['recovery_mode']=='automatic':
+        # A session run carries the cycle's session approval, never an attended record.
+        import s22plus_autonomous_cycle_v1 as cycle
+        require(not (base/'operator-approval.json').exists(),'an automatic task has no attended approval record')
+        live=not recovery and not (directory/'grant.json').exists()
+        value=cycle.validate_session_approval(root,base,live=live)
+        approved=pin(base/'session-approval.json')
+        require(value['task']==task_pin and value['entry']==entry_pin and value['preceding_closed']==previous_pin and
+                value['proposal']==proposal_pin,'session approval does not bind this exact task')
+    elif approval:
         approved=pin(base/'operator-approval.json');value=read(verify(approved))
         keys={'task','entry','preceding_closed','selected_returned_approval','actual_user_text','attended'}
         goal_child=mainline.profile.goal_topic(task['N']) is not None
@@ -127,6 +136,14 @@ def start(root,task_path):
     approved=read(verify(bound['approval']))
     publish(base/'mainline-entry-intent.json',dict(dispatch=pin(base/DISPATCH/'intent.json'),
         task=bound['task'],entry=bound['entry'],approval=bound['approval']))
+    if bound['task_value']['recovery_mode']=='automatic':
+        grant=mainline.open_grant(root,task_path,returned_approval=approved['grant_line'],
+            operator_statement=approved['grant_line'],session_approval=bound['approval'])
+        publish(base/'opened-grant.json',dict(grant=grant,approval=bound['approval'],terminal_entry_point=bound['entry']))
+        directory=prepare_operation(root,Path(grant['path']),operation=bound['operation'],
+            adapter=Adapter(root,task_path.parent))
+        # The reviewed runner's original-A path; a physical-recovery request is a session stop condition.
+        return Session(root,directory,Adapter(root,directory)).execute(attended=True)
     goal_claim=None
     if 'goal' in approved:
         import s22plus_mainline_goal_v1 as goal

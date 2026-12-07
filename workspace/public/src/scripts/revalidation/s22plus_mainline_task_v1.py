@@ -245,10 +245,25 @@ def ufs_route(image):
             read(verify(image['capability']))['scope'] == ROUTE_CAPABILITY_SCOPE)
 
 
+RECOVERY_MODES = ('attended', 'automatic')
+SESSION_HEADING = b'### Autonomous S22+ research session V1'
+
+
+def session_image(image):
+    from s22plus_mainline_m4_v1 import SESSION_SCHEMA
+    return type(image) is dict and image.get('schema') == SESSION_SCHEMA
+
+
+def session_authority(root):
+    """A live session effect needs the adopted contract heading and a valid session grant."""
+    import s22plus_autonomous_cycle_v1 as cycle
+    return cycle.session_authority(root)
+
+
 def task_seconds(image, selected):
     if profile.m4_image(image):
-        from s22plus_mainline_m4_v1 import PC_TEN, PC_THIRTY, PC_HOUR, WATCHDOG_RELEASES, WATCHDOG_SECONDS
-        if any(image.get('schema')==version.schema for version in WATCHDOG_RELEASES):
+        from s22plus_mainline_m4_v1 import PC_TEN, PC_THIRTY, PC_HOUR, WATCHDOG_SECONDS, watchdog_image
+        if watchdog_image(image):
             return WATCHDOG_SECONDS
         if image.get('schema')==PC_HOUR.schema:
             return 5100
@@ -359,9 +374,9 @@ def source_paths(root,selected=profile,*,image=None,ordinary_cue=False,route=Non
                          ('panel_off.py', 'resident/g0q_dsi0_panel_off.c', 'resident/g0q_dsi0_panel_off.h',
                           'resident/g0q_dsi0_panel_off.dts', 'resident/g0q_dsi0_panel_off_handset.inc',
                           'resident/g0q_oled_handoff.h', 'panel_supply.py', 'pc_day_observation.py'))
-        from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_SOURCES, WATCHDOG_VARIANT_SOURCES
-        if release(image) in WATCHDOG_RELEASES:
-            paths.extend((*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[release(image)]))
+        from s22plus_mainline_m4_v1 import watchdog_family, watchdog_sources
+        if watchdog_family(release(image)):
+            paths.extend(watchdog_sources(release(image)))
         if release(image) == PC_PANEL_OFF_DRAIN:
             # The predecessor check re-decodes the closed r2 run with its own retained decoder.
             paths.append('workspace/public/src/mainline/s22plus_root_handoff_h0/panel_off_v1.py')
@@ -620,10 +635,15 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
         'admission','prior_terminal','runtime_scope'}|({'mainline_access'} if selected is profile else set())
     require(set(task)==keys and task['schema']==selected.TASK_SCHEMA and
         task['operations']==[selected.OPERATION] and type(task['seconds']) is int and task['seconds']==task_seconds(task['N'],selected) and
-        type(task['operation_budget']) is int and task['operation_budget']==1 and task['recovery_mode']=='attended' and
+        type(task['operation_budget']) is int and task['operation_budget']==1 and task['recovery_mode'] in RECOVERY_MODES and
         all(task[k] is False for k in ('reentry','hud','usb_reconnect')) and
         all(task[k] is None for k in ('E','admission','prior_terminal')) and task['N']['profile']==selected.PROFILE,
         'mainline task exceeds one attended Android-origin operation')
+    # The automatic mode exists only for registered session candidates, and they only in it.
+    require((task['recovery_mode']=='automatic')==session_image(task['N']),
+            'automatic recovery is the session candidate mode only')
+    if task['recovery_mode']=='automatic' and live and not recovery:
+        session_authority(root)
     require(set(task['target'])=={'serial','topology'} and
         re.fullmatch('[A-Za-z0-9._:-]{1,128}',task['target']['serial']) and
         task['target']['topology']==target.lane.SOURCE_TOPOLOGY,'mainline target binding differs')
@@ -675,7 +695,10 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
-            from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES
+            from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, is_session
+            if is_session(release(task['N'])):
+                require(SESSION_HEADING in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'autonomous S22+ research session V1 is not adopted')
             if release(task['N']) in WATCHDOG_RELEASES:
                 require(b'### S22+ watchdog auto-recovery qualification' in details and
                         b'#s22-watchdog-auto-recovery-qualification' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -900,19 +923,27 @@ def readiness(root,task_path):
         network=host_ready(task,folder)
         from s22plus_native_adapter_v3 import image_identity
         registry.preflight_candidate(root,image_identity(task['N'],receipt['sha256']))
-        target.Android(task['adb'],task['target'],task['A'],folder,guard=guard).health()
+        android=target.Android(task['adb'],task['target'],task['A'],folder,guard=guard)
+        android.health()
+        extra={}
+        if task.get('recovery_mode')=='automatic':
+            # Session runs only: the recorded device precondition (debug level, battery temperature).
+            android.session_properties()
+            extra['session_properties']=pin(folder/'session-properties.json')
         guard()
         result=publish(folder/'ready.json',dict(schema='s22plus-mainline-ready-v1',task=receipt,
             host_boot=host_boot(),observed_ns=clock(),health=pin(folder/'health.json'),
-            network_permissions=network,device_controls=0,partition_transfers=0))
+            network_permissions=network,device_controls=0,partition_transfers=0,**extra))
         journal.append('readiness-complete',result=result)
         return result
 
 
 def validate_readiness(task,receipt,task_receipt,*,fresh):
     value=read(verify(receipt))
+    automatic=task.get('recovery_mode')=='automatic'
     require(set(value)=={'schema','task','host_boot','observed_ns','health','network_permissions',
-        'device_controls','partition_transfers'} and value['schema']=='s22plus-mainline-ready-v1' and
+        'device_controls','partition_transfers'}|({'session_properties'} if automatic else set()) and
+        value['schema']=='s22plus-mainline-ready-v1' and
         value['task']==task_receipt and
         value['device_controls']==value['partition_transfers']==0,'preapproval readiness differs')
     require(Path(receipt['path']).parent.parent==Path(task_receipt['path']).parent,'readiness belongs elsewhere')
@@ -920,6 +951,10 @@ def validate_readiness(task,receipt,task_receipt,*,fresh):
         0<=clock()-value['observed_ns']<=300_000_000_000,'preapproval health is stale or from another host boot')
     health=read(verify(value['health']))
     require(target.health_projection(health['captures'],task['target'],task['A'])==health,'preapproval raw health differs')
+    if automatic:
+        properties=read(verify(value['session_properties']))
+        require(target.session_projection(properties['capture'],health,value['health'])==properties and
+                target.session_precondition(properties),'session device precondition is not met')
     if selected_profile(task['N']) is profile:
         access.raw.require_success(access.raw.load_handle(verify(value['network_permissions'])))
     else:require(value['network_permissions'] is None,'loader comparison has no network setup')
@@ -929,13 +964,22 @@ def validate_readiness(task,receipt,task_receipt,*,fresh):
     return value
 
 
-def open_grant(root,task_path,*,returned_approval,operator_statement,series_claim=None,goal_claim=None):
+def open_grant(root,task_path,*,returned_approval,operator_statement,series_claim=None,goal_claim=None,
+               session_approval=None):
     root=Path(root).resolve(strict=True);task_path=private_path(root,task_path)
     receipt=pin(task_path);task=read(task_path);validate_task(root,task,live=True)
     goal_child=profile.goal_topic(task['N']) is not None
     require((goal_claim is not None)==goal_child and not (goal_child and series_claim is not None),
             'wrong approval mode for mainline child')
-    if goal_child:
+    automatic=task.get('recovery_mode')=='automatic'
+    require((session_approval is not None)==automatic,'an automatic task opens only from its session approval')
+    if automatic:
+        import s22plus_autonomous_cycle_v1 as cycle
+        require(not goal_child and series_claim is None,'a session run is neither a goal child nor a series step')
+        session=cycle.validate_session_approval(root,task_path.parent.parent,live=True)
+        require(pin(task_path.parent.parent/'session-approval.json')==session_approval and session['task']==receipt and
+                returned_approval==operator_statement==session['grant_line'],'session approval differs')
+    elif goal_child:
         require(returned_approval==operator_statement,'returned goal statement differs')
     else:
         require(returned_approval==tasks.approval_text(task,receipt) and type(operator_statement) is str and
@@ -944,14 +988,18 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     import s22plus_mainline_series_v1 as series
     station_series = None
     if profile.m4_image(task['N']):
-        from s22plus_mainline_m4_v1 import WATCHDOG_W12, WATCHDOG_W3, delivery, release, verify_predecessor
+        from s22plus_mainline_m4_v1 import WATCHDOG_W12, WATCHDOG_W3, delivery, release, verify_predecessor, is_session
         version = release(task['N'])
         require(version != WATCHDOG_W3, 'W3 waits for the closed W12 run and its pinned closure')
-        require(version == WATCHDOG_W12, 'earlier M4 owners are consumed')
+        require(version == WATCHDOG_W12 or automatic and is_session(version), 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)
-        verify_predecessor(root, task_path.parent.parent, value['predecessor'], version)
+        if automatic:
+            # A session candidate's predecessor is the closed run its registration names.
+            verify_predecessor(root, task_path.parent.parent, pin(root/version.previous_owner/'task-1/closed.json'), version)
+        else:
+            verify_predecessor(root, task_path.parent.parent, value['predecessor'], version)
     if profile.backup_image(task['N']):
         from s22plus_mainline_backup_v1 import AP, original_predecessor, check_storage, OWNER
         require(task['N']['ap']['sha256']==AP,'only the fresh route AP is eligible')
@@ -993,8 +1041,10 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
                     'station session has insufficient time for the full operation and recovery')
         grant = dict(schema=SCHEMA,task=receipt,directory=str(task_path.parent),
             host_boot=host_boot(),opened_ns=now,deadline_ns=now+task['seconds']*1_000_000_000,
-            operation_budget=1,recovery_mode='attended',operator_statement=operator_statement,
+            operation_budget=1,recovery_mode='automatic' if automatic else 'attended',operator_statement=operator_statement,
             returned_approval=returned_approval,preapproval=ready)
+        if automatic:
+            grant['session_claim']=session_approval
         if goal_child:
             import s22plus_mainline_goal_v1 as goal
             grant['goal_claim']=goal_claim
@@ -1020,7 +1070,7 @@ def prepare(root,output,image,retained_task):
         adb=pin(Path('/usr/bin/adb').resolve(strict=True),maximum=32*1024*1024),
         odin=read(root/tasks.PROFILE)['transport']['odin'],review=capability(root,selected=selected_profile_value,image=image,ordinary_cue=ordinary_cue),
         operations=[selected_profile_value.OPERATION],seconds=task_seconds(image,selected_profile_value),
-        operation_budget=1,recovery_mode='attended',reentry=False,hud=False,
+        operation_budget=1,recovery_mode='automatic' if session_image(image) else 'attended',reentry=False,hud=False,
         usb_reconnect=False,admission=None,prior_terminal=None,runtime_scope=image['runtime_sources'])
     if selected_profile_value is profile:
         task['mainline_access']=dict(uuid=ident,name='s22plus-mainline-'+ident,
@@ -1028,6 +1078,8 @@ def prepare(root,output,image,retained_task):
         manifest=profile.image_binding(image)
         if profile.codec.has_ssh(manifest):task['mainline_access']['ssh']=pin(Path('/usr/bin/ssh').resolve(strict=True))
     validate_task(root,task)
+    if task.get('recovery_mode')=='automatic':
+        session_authority(root)
     output.mkdir(mode=0o700);Journal(output/'journal');receipt=publish(output/'task.json',task)
     # Source provenance is ordinary private preparation output, not a new
     # authority gate. Preserve the bytes named by the review before effects.

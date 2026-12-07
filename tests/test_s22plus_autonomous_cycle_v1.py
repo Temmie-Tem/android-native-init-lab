@@ -61,7 +61,8 @@ class Base(unittest.TestCase):
         self.root = Path(self.tmp.name).resolve()
         (self.root / 'workspace/private/outputs').mkdir(parents=True)
         self.outputs = self.root / 'workspace/private/outputs'
-        self.runbook = self.root / 'runbook.md'
+        self.runbook = self.root / cycle_mod.RUNBOOK
+        self.runbook.parent.mkdir(parents=True)
         self.runbook.write_text('# runbook\n')
         self.sha = hashlib.sha256(self.runbook.read_bytes()).hexdigest()
         self.state = self.root / 'workspace/private/outputs/s22plus-autonomous-session-v1'
@@ -70,6 +71,12 @@ class Base(unittest.TestCase):
                                                   modules=dict(g0q_ml030='ufs', good_mod='ok'))))
         self.tap = self.root / 'tap'
         self.tap.write_text('')
+        entry = self.root / cycle_mod.TERMINAL_ENTRY
+        entry.parent.mkdir(parents=True)
+        entry.write_text('# fixture terminal entry\n')
+        self.contract = self.root / cycle_mod.TARGET_CONTRACT
+        self.contract.parent.mkdir(parents=True, exist_ok=True)
+        self.contract.write_text('# target\n\n### Autonomous S22+ research session V1\n\nfixture\n')
         self.clock = Clock(1796600000)
 
     def tearDown(self):
@@ -77,6 +84,7 @@ class Base(unittest.TestCase):
 
     def cycle(self, **kw):
         kw.setdefault('clock', self.clock)
+        kw.setdefault('contract', self.contract)
         return cycle_mod.Cycle(self.root, state=self.state, runbook=self.runbook, allowlist=self.allowlist,
                                tap=self.tap, **kw)
 
@@ -98,9 +106,10 @@ class Base(unittest.TestCase):
         return task
 
     def health(self, name='h', **props):
-        path = self.outputs / name / 'task-1/ready-x/health.json'
+        """A session property record as session readiness writes it beside health.json."""
+        path = self.outputs / name / 'task-1/ready-x/session-properties.json'
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps(dict(properties=props)))
+        path.write_text(json.dumps(dict(props, schema='s22plus-session-properties-v1')))
         return path
 
 
@@ -297,7 +306,7 @@ class DailyCapTests(Base):
         c = self.cycle()
         c.record_grant(self.line(2, 1))
         c.take('claude', 's1', pid=1)
-        self.health(debug_level='0x4f4c', battery_temp_decic='280')
+        self.health(debug_level='0x4f4c', battery_temp_decic=280)
         self.dispatch('s22plus-a-attended-h0-20261207-1', self.midnight - 60, transfers=1)
         with self.assertRaisesRegex(Refused, 'daily cap'):
             c.run_gates('claude', 's1', now=self.clock.now)
@@ -348,7 +357,7 @@ class FakeAdapter:
     def __init__(self, state='PROCESS_EXITED', wired=True, wired_recover=True, health=None, cycle=None):
         self.state, self.wired, self.wired_recover, self.health = state, wired, wired_recover, health
         self.cycle = cycle
-        self.started, self.recovered = [], []
+        self.started, self.recovered, self.validated = [], [], []
 
     def readiness(self, base):
         return self.health
@@ -358,6 +367,8 @@ class FakeAdapter:
         rows, _ = self.cycle.log_rows()
         assert lease['open_effect'] is not None, 'effect must be durable before start'
         assert rows[-1]['step'] == 'dispatch' and rows[-1]['result'] == 'STARTED'
+        cycle_mod.validate_session_approval(self.cycle.root, base, state=self.cycle.state, now=self.cycle.clock())
+        self.validated.append(True)
         self.started.append(base)
         if self.state == 'RAISE':
             raise RuntimeError('spawn failed after intent')
@@ -379,9 +390,11 @@ class FakeH0:
     def __init__(self, test):
         self.test = test
         self.closed_state = 'ANDROID_CLOSED_HEALTHY'
+        self.fail_close = False
 
     def prepare(self, image, retained, output):
         output.mkdir(parents=True)
+        self.test.assertTrue(json.loads(Path(image).read_text())['schema'] == 's22plus-mainline-session-candidate-v1')
         task = records.publish(output / 'task.json', dict(review=dict(path='x', sha256='0' * 64, size=1)))
         records.publish(output / 'proposal.json', dict(task=task))
         return task
@@ -390,6 +403,9 @@ class FakeH0:
         return cycle_mod.H0Backend(self.test.root).connector_preparation(base, task_pin, preceding)
 
     def close(self, task):
+        if self.fail_close:
+            (task.parent / 'closed.json').unlink(missing_ok=True)
+            raise cycle_mod.CycleError('task tool close failed: no raw-proved original-A health')
         (task.parent / 'closed.json').write_text(json.dumps(dict(
             terminal_state=self.closed_state, scientific_status='FAKE', original_N_transfers_total=1)))
 
@@ -398,8 +414,16 @@ class FakeH0:
 
 
 class CandidateMixin:
+    def review(self, folder, sha, **changes):
+        value = dict(schema='s22plus-autonomous-denylist-review-v1', candidate_ap_sha256=sha, reviewer='fixture-model',
+                     independent=True, verdict='PASS',
+                     classes={name: dict(verdict='PASS', note='fixture') for name, mode, _ in cycle_mod.DENYLIST_CLASSES
+                              if mode == 'NEEDS_REVIEW'}, unknown_modules={})
+        value.update(changes)
+        (folder / 'denylist-review.json').write_text(json.dumps(value))
+
     def candidate(self, *, ap_members=(('boot.img.lz4', b'boot'),), init=b'init', modules=(('m/good.ko', ko('good_mod')),),
-                  steps=None, reviewed=None):
+                  steps=None, reviewed=None, review=True):
         folder = self.root / 'workspace/private/outputs/cand'
         folder.mkdir(parents=True, exist_ok=True)
         ap = folder / 'AP.tar.md5'
@@ -413,11 +437,18 @@ class CandidateMixin:
             steps = [dict(name='tests', **{'class': 'h0'}, argv=ok), dict(name='vm', **{'class': 'vm'}, argv=ok),
                      dict(name='odin', **{'class': 'odin'}, argv=ok),
                      dict(name='seal', **{'class': 'seal'}, argv=[sys.executable, '-c',
-                          'import json;json.dump({"ap":{"sha256":"%s"}},open("delivery.json","w"))' % sha])]
-        preceding = self.outputs / 'prev/task-1/closed.json'
+                          'import json;json.dump({"ap":{"sha256":"%s","path":"AP","size":1},"member":{},'
+                          '"runtime_sources":{},"variant":"W12"},open("delivery.json","w"))' % sha])]
+        preceding = self.outputs / 's22plus-prev-attended-h0-20261207-1/task-1/closed.json'
         preceding.parent.mkdir(parents=True, exist_ok=True)
         if not preceding.exists():
-            preceding.write_text('{"terminal_state":"ANDROID_CLOSED_HEALTHY"}')
+            (preceding.parent / 'task.json').write_text('{}')
+            preceding.write_text(json.dumps(dict(terminal_state='ANDROID_CLOSED_HEALTHY', original_A_transfers_total=1,
+                                                 original_N_transfers_total=1,
+                                                 task=dict(path=str(preceding.parent / 'task.json')))))
+            os.utime(preceding, (self.clock.now - 3600,) * 2)
+        if review:
+            self.review(folder, sha)
         manifest = dict(schema='s22plus-cycle-candidate-v1', candidate_id='c1', ap='AP.tar.md5', ap_sha256=sha,
                         init='init', initramfs='initramfs.cpio.gz', odin_result='odin.json',
                         seal_result='delivery.json', steps=steps, reviewed_files=reviewed or {},
@@ -429,11 +460,30 @@ class CandidateMixin:
 
 
 class DenyQualifyTests(CandidateMixin, Base):
-    def test_clean_candidate_passes_mechanical(self):
+    def test_clean_candidate_passes_with_review(self):
         deny = self.cycle().denycheck(self.candidate())
-        self.assertEqual(deny['status'], 'PASS_MECHANICAL')
+        self.assertEqual(deny['status'], 'PASS')
         self.assertEqual(set(deny['mechanical']), {'payload_only_boot', 'block_references', 'module_allowlist'})
-        self.assertIn('panel', deny['needs_review'])
+        self.assertIn('panel', deny['review_required'])
+        self.assertEqual(deny['review']['reviewer'], 'fixture-model')
+
+    def test_review_is_required_and_bound(self):
+        folder = self.candidate(review=False)
+        self.assertEqual(self.cycle().denycheck(folder)['status'], 'BLOCKED_REVIEW_REQUIRED')
+        sha = json.loads((folder / 'cycle-candidate.json').read_text())['ap_sha256']
+        for changes in (dict(candidate_ap_sha256='0' * 64), dict(verdict='FAIL'), dict(independent=False),
+                        dict(reviewer=' '), dict(classes={}), dict(schema='other')):
+            with self.subTest(changes=changes):
+                self.review(folder, sha, **changes)
+                self.assertEqual(self.cycle().denycheck(folder)['status'], 'BLOCKED_REVIEW_REQUIRED')
+
+    def test_unknown_module_needs_its_own_review(self):
+        folder = self.candidate(init=b'x' + ko('new_mod'))
+        deny = self.cycle().denycheck(folder)
+        self.assertEqual((deny['status'], deny['unknown_modules']), ('BLOCKED_REVIEW_REQUIRED', ['new_mod']))
+        sha = json.loads((folder / 'cycle-candidate.json').read_text())['ap_sha256']
+        self.review(folder, sha, unknown_modules=dict(new_mod=dict(verdict='PASS', note='fixture')))
+        self.assertEqual(self.cycle().denycheck(folder)['status'], 'PASS')
 
     def test_extra_payload_fails(self):
         deny = self.cycle().denycheck(self.candidate(ap_members=(('boot.img.lz4', b'b'), ('vbmeta.img', b'v'))))
@@ -443,12 +493,13 @@ class DenyQualifyTests(CandidateMixin, Base):
         init = b'open("/dev/block/by-name/efs")'
         self.assertIn('block_references', self.cycle().denycheck(self.candidate(init=init))['failed'])
         reviewed = dict(init=dict(sha256=hashlib.sha256(init).hexdigest(), reason='fixture'))
-        self.assertEqual(self.cycle().denycheck(self.candidate(init=init, reviewed=reviewed))['status'], 'PASS_MECHANICAL')
+        self.assertEqual(self.cycle().denycheck(self.candidate(init=init, reviewed=reviewed))['status'], 'PASS')
 
-    def test_module_outside_allowlist_fails_even_embedded(self):
-        deny = self.cycle().denycheck(self.candidate(init=b'x' + ko('evil_mod')))
+    def test_unresolved_modinfo_fails_and_embedded_module_found(self):
+        deny = self.cycle().denycheck(self.candidate(init=b'x\0vermagic=5.10\0' + b'y' * 20000))
         self.assertEqual(deny['failed'], ['module_allowlist'])
-        self.assertIn('evil_mod', json.dumps(deny))
+        deny = self.cycle().denycheck(self.candidate(init=b'x' + ko('evil_mod')))
+        self.assertIn('evil_mod', deny['unknown_modules'])
 
     def test_qualify_pass_then_ap_change_invalidates(self):
         c = self.cycle()
@@ -487,13 +538,19 @@ class RunTests(CandidateMixin, Base):
     def ready(self, c, folder=None):
         c.record_grant(self.line())
         c.take('claude', 's1', pid=1)
-        self.health(debug_level='0x4f4c', battery_temp_decic='300')
+        self.health(debug_level='0x4f4c', battery_temp_decic=300)
         folder = folder or self.candidate()
         self.assertEqual(c.qualify(folder)['status'], 'PASS')
         return folder
 
+    def wired(self, **kw):
+        adapter = FakeAdapter(**kw)
+        c = self.cycle(adapter=adapter, h0=FakeH0(self))
+        adapter.cycle = c
+        return c, adapter
+
     def test_gates(self):
-        c = self.cycle()
+        c = self.cycle(contract=self.root / 'absent.md')
         folder = self.candidate()
         with self.assertRaisesRegex(Refused, 'lease'):
             c.run(folder, 'claude', 's1')
@@ -501,22 +558,27 @@ class RunTests(CandidateMixin, Base):
         with self.assertRaisesRegex(Refused, 'grant invalid'):
             c.run(folder, 'claude', 's1')
         c.record_grant(self.line())
-        with self.assertRaisesRegex(Refused, 'NO_HEALTH_READ'):
+        with self.assertRaisesRegex(Refused, 'target contract lacks'):      # no record yet: proceeds to contract
             c.run(folder, 'claude', 's1')
-        self.health('h1', battery_temp_decic='300')
-        with self.assertRaisesRegex(Refused, 'DEBUG_LEVEL_NOT_RECORDED'):
-            c.run(folder, 'claude', 's1')
-        self.health('h2', debug_level='0x4948', battery_temp_decic='300')
-        os.utime(self.outputs / 'h2/task-1/ready-x/health.json', (time.time() + 5,) * 2)
+        self.health('h2', debug_level='0x4948', battery_temp_decic=300)
         with self.assertRaisesRegex(Refused, 'DEBUG_LEVEL_NOT_LOW'):
             c.run(folder, 'claude', 's1')
-        self.health('h3', debug_level='0x4f4c', battery_temp_decic='520')
-        os.utime(self.outputs / 'h3/task-1/ready-x/health.json', (time.time() + 10,) * 2)
+        self.health('h3', debug_level='0x4f4c', battery_temp_decic=520)
+        os.utime(self.outputs / 'h3/task-1/ready-x/session-properties.json', (time.time() + 10,) * 2)
         with self.assertRaisesRegex(Refused, 'BATTERY_TEMP_OUT_OF_RANGE'):
             c.run(folder, 'claude', 's1')
 
+    def test_contract_heading_gates_run_and_authority(self):
+        self.contract.write_text('# target\nConditional autonomous F1: **NOT ACTIVE**\n')
+        c, _ = self.wired()
+        folder = self.ready(c)
+        with self.assertRaisesRegex(Refused, 'target contract lacks'):
+            c.run(folder, 'claude', 's1')
+        with self.assertRaisesRegex(Refused, 'target contract lacks'):
+            cycle_mod.session_authority(self.root, state=self.state)
+
     def test_not_wired_refuses_before_any_effect(self):
-        c = self.cycle(h0=FakeH0(self))
+        c = self.cycle(h0=FakeH0(self), adapter=FakeAdapter(wired=False))
         folder = self.ready(c)
         with self.assertRaises(NotWired):
             c.run(folder, 'claude', 's1')
@@ -527,41 +589,88 @@ class RunTests(CandidateMixin, Base):
         self.assertFalse(result['dispatched'])
         self.assertIsNone(c.read_lease()['open_effect'])
 
-    def test_wired_fake_run_then_close(self):
-        adapter = FakeAdapter(health=None)
-        c = self.cycle(adapter=adapter, h0=FakeH0(self))
-        adapter.cycle = c
+    def test_registration_binds_session_release(self):
+        import s22plus_mainline_m4_v1 as m4
+        c, adapter = self.wired()
         folder = self.ready(c)
-        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic='310')
+        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic=310)
+        c.run(folder, 'claude', 's1')
+        delivery = records.pin(folder / 'delivery.json')
+        value = m4.registration(delivery)
+        self.assertEqual(value['variant'], 'W12')
+        self.assertTrue(value['owner'].startswith('workspace/private/outputs/s22plus-autonomous-run-h0-'))
+        image = json.loads((self.root / value['owner'] / 'session-image.json').read_text())
+        version = m4.release(image)
+        self.assertTrue(m4.is_session(version) and m4.watchdog_family(version))
+        self.assertEqual((version.owner, version.ap, m4.watchdog_minutes(version)), (value['owner'], value['ap'], 10))
+        self.assertTrue(m4.watchdog_image(image))
+        approval = json.loads((self.root / value['owner'] / 'session-approval.json').read_text())
+        self.assertEqual(set(approval), cycle_mod.SESSION_APPROVAL_KEYS)
+        self.assertEqual(approval['contract']['sha256'], hashlib.sha256(self.contract.read_bytes()).hexdigest())
+
+    def test_wired_fake_run_then_close(self):
+        c, adapter = self.wired()
+        folder = self.ready(c)
+        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic=310)
         result = c.run(folder, 'claude', 's1')
         self.assertTrue(result['dispatched'])
-        self.assertTrue((Path(c.read_lease()['open_effect']['base']) / 'session-approval.json').exists())
+        base = Path(c.read_lease()['open_effect']['base'])
+        self.assertTrue((base / 'session-approval.json').exists())
+        self.assertEqual(adapter.validated, [True])       # the backend's live check passed at start
         with self.assertRaises(Refused):
             c.run(folder, 'claude', 's1')                 # effect open: no second run
         closed = c.close('claude', 's1')
         self.assertEqual(closed['scientific_status'], 'FAKE')
         self.assertIsNone(c.read_lease()['open_effect'])
         self.assertEqual(c.transfers_today()[0], 1)
+        # frozen consumption stays valid; the live check no longer names a run
+        cycle_mod.validate_session_approval(self.root, base, live=False, state=self.state)
+        with self.assertRaises(Refused):
+            cycle_mod.validate_session_approval(self.root, base, state=self.state, now=self.clock.now)
+
+    def test_session_approval_live_checks(self):
+        c, adapter = self.wired()
+        folder = self.ready(c)
+        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic=310)
+        c.run(folder, 'claude', 's1')
+        base = Path(c.read_lease()['open_effect']['base'])
+        check = lambda: cycle_mod.validate_session_approval(self.root, base, state=self.state, now=self.clock.now)
+        check()
+        self.contract.write_text(self.contract.read_text() + 'edit\n')
+        with self.assertRaisesRegex(Refused, 'contract changed'):
+            check()
+        self.clock.now += 31 * 86400
+        with self.assertRaises(Refused):
+            check()
+
+    def test_fresh_readiness_precondition_refuses_before_effect(self):
+        c, adapter = self.wired()
+        folder = self.ready(c)
+        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic=460)
+        with self.assertRaisesRegex(Refused, 'BATTERY_TEMP_OUT_OF_RANGE'):
+            c.run(folder, 'claude', 's1')
+        self.assertIsNone(c.read_lease()['open_effect'])
+        self.assertEqual(adapter.started, [])
 
     def test_unhealthy_close_is_stop_and_effect_stays(self):
-        adapter = FakeAdapter()
-        h0 = FakeH0(self)
-        c = self.cycle(adapter=adapter, h0=h0)
-        adapter.cycle = c
+        c, adapter = self.wired()
         folder = self.ready(c)
-        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic='310')
+        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic=310)
         c.run(folder, 'claude', 's1')
-        h0.closed_state = 'RECOVERY_REQUIRED'
+        c.h0.closed_state = 'RECOVERY_REQUIRED'
         with self.assertRaises(Stop):
             c.close('claude', 's1')
         self.assertIsNotNone(c.read_lease()['open_effect'])
+        (Path(c.read_lease()['open_effect']['task']).parent / 'closed.json').unlink()
+        c.h0.fail_close = True
+        with self.assertRaises(Stop):
+            c.close('claude', 's1')
+        self.assertEqual(c.log_rows()[0][-1]['result'], 'STOP_NO_HEALTHY_CLOSE')
 
     def test_start_error_keeps_effect_open(self):
-        adapter = FakeAdapter(state='RAISE')
-        c = self.cycle(adapter=adapter, h0=FakeH0(self))
-        adapter.cycle = c
+        c, adapter = self.wired(state='RAISE')
         folder = self.ready(c)
-        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic='310')
+        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic=310)
         with self.assertRaises(RuntimeError):
             c.run(folder, 'claude', 's1')
         self.assertIsNotNone(c.read_lease()['open_effect'])
@@ -570,14 +679,122 @@ class RunTests(CandidateMixin, Base):
             c.take('codex', 'g1', pid=1)
 
     def test_status_shape(self):
-        c = self.cycle()
+        c = self.cycle(contract=self.root / 'absent.md')
         c.record_grant(self.line(30, 24))
         c.take('codex', 'g1', pid=1)
         value = c.status()
         self.assertEqual(value['lease']['state'], 'HELD')
         self.assertEqual(value['remaining_runs_today'], 24)
-        self.assertFalse(value['adapter_wired'])
+        self.assertEqual(value['session_contract'], 'NOT_ADOPTED')
+        self.assertEqual(value['precondition']['reason'], 'NOT_YET_RECORDED')
         self.assertIn('lease=HELD(codex/g1)', value['human'])
+
+
+class AdapterTests(Base):
+    """The wired adapter drives a fake terminal Controller; no backend or device is reached."""
+    class Controller:
+        def __init__(self, test, base):
+            self.test, self.base, self.calls = test, base, []
+
+        def check_readiness(self, name):
+            self.calls.append(('check_readiness', name))
+            folder = self.base / 'task-1/ready-1'
+            folder.mkdir(parents=True)
+            props = records.publish(folder / 'session-properties.json', dict(debug_level='0x4f4c', battery_temp_decic=300))
+            ready = records.publish(folder / 'ready.json', dict(session_properties=props))
+            records.Journal(self.base / 'task-1/journal').append('readiness-complete', result=ready)
+            return dict(dispatched=True)
+
+        def bundle(self, name):
+            return dict(base=Path(name))
+
+        def readiness_status(self, bound):
+            return dict(state='PROCESS_EXITED')
+
+        def start(self, name):
+            self.calls.append(('start', name))
+            return dict(dispatched=True)
+
+        def continue_task(self, name, tool):
+            self.calls.append((tool, name))
+            return dict(dispatched=True)
+
+    def test_readiness_start_and_recovery_route(self):
+        base = self.outputs / 's22plus-autonomous-run-h0-20261208-1'
+        base.mkdir()
+        controller = self.Controller(self, base)
+        adapter = cycle_mod.DeviceAdapter(self.root, controller=controller, interval=0)
+        self.assertTrue(adapter.wired)
+        path = adapter.readiness(base)
+        self.assertEqual(path.name, 'session-properties.json')
+        self.assertTrue(cycle_mod.Cycle.precondition(path)['ok'])
+        adapter.start(base, None)
+        with mock.patch.object(adapter, 'dispatch_state', return_value=dict(state='PROCESS_EXITED')):
+            self.assertEqual(adapter.recover(base, {})['tool'], 'recover_approved_task')
+            op = base / 'task-1/operation-0001'
+            op.mkdir(parents=True)
+            records.Journal(op / 'journal').append('effect-intent', action='transfer', role='A', step='install-android')
+            self.assertEqual(adapter.recover(base, {})['tool'], 'resume_approved_health')
+        self.assertEqual([c[0] for c in controller.calls],
+                         ['check_readiness', 'start', 'recover_approved_task', 'resume_approved_health'])
+
+
+class RunnerHookTests(Base):
+    """Session hooks in the reviewed runner modules, with fixtures; attended paths are covered by their own suites."""
+    def test_m4_hardcoded_releases_unchanged(self):
+        import s22plus_mainline_m4_v1 as m4
+        for version in m4.WATCHDOG_RELEASES:
+            self.assertTrue(m4.watchdog_family(version) and not m4.is_session(version))
+            self.assertEqual(m4.watchdog_sources(version), (*m4.WATCHDOG_SOURCES, *m4.WATCHDOG_VARIANT_SOURCES[version]))
+            self.assertEqual(m4.watchdog_minutes(version), m4.WATCHDOG_MINUTES[version])
+            self.assertEqual(m4.watchdog_variant(version), 'W12' if version == m4.WATCHDOG_W12 else 'W3')
+        for version in (m4.WARM, m4.COLD, *m4.LAN_RELEASES, *m4.HTTP_RELEASES):
+            self.assertFalse(m4.watchdog_family(version))
+            self.assertIsNone(m4.watchdog_minutes(version))
+            self.assertIs(m4.release(dict(schema=version.schema)), version)
+        with self.assertRaises(Exception):
+            m4.release(dict(schema=m4.SESSION_SCHEMA, qualification=dict(path=str(self.root / 'none/delivery.json'))))
+
+    def test_target_session_properties_projection(self):
+        import s22plus_native_target_io_v3 as target
+        folder = self.root / 'cap'
+        folder.mkdir()
+        boot = '12345678-1234-1234-1234-123456789abc'
+        health = dict(boot_id_sha256=hashlib.sha256(boot.encode()).hexdigest())
+        receipt = dict(path='h', size=1, sha256='0' * 64)
+
+        def capture(name, text):
+            return records.pin(target.raw.publish_captured_bytes(folder, name, stdout=text.encode()).receipt_path)
+        good = capture('a', 'boot_id=%s\ndebug_level=0x4F4C\nbattery_temp_decic=312\n' % boot)
+        value = target.session_projection(good, health, receipt)
+        self.assertEqual((value['debug_level'], value['battery_temp_decic']), ('0x4f4c', 312))
+        self.assertTrue(target.session_precondition(value))
+        self.assertFalse(target.session_precondition(dict(value, debug_level='0x4948')))
+        self.assertFalse(target.session_precondition(dict(value, battery_temp_decic=451)))
+        self.assertFalse(target.session_precondition(dict(value, battery_temp_decic=-1)))
+        other = capture('b', 'boot_id=87654321-1234-1234-1234-123456789abc\ndebug_level=0x4f4c\nbattery_temp_decic=300\n')
+        with self.assertRaises(ValueError):
+            target.session_projection(other, health, receipt)
+        with self.assertRaises(ValueError):
+            target.session_projection(capture('c', 'boot_id=%s\ndebug_level=\nbattery_temp_decic=300\n' % boot),
+                                      health, receipt)
+        # The attended seven-read bracket is unchanged: session fields are not part of it.
+        self.assertNotIn('debug_level', target.PROPERTY_FIELDS)
+        self.assertNotIn('debug_level', target.PROPERTIES)
+
+    def test_native_grant_session_claim(self):
+        import s22plus_native_task_v3 as native
+        task = dict(N=dict(profile='other'), recovery_mode='automatic')
+        grant = dict(session_claim={})
+        with self.assertRaisesRegex(ValueError, 'session approval on another task type'):
+            native.validate_grant(task, grant, self.root / 'grant.json')
+
+    def test_frozen_claim_requires_exact_record(self):
+        path = self.root / 'x' / 'session-approval.json'
+        path.parent.mkdir()
+        records.publish(path, dict(schema=cycle_mod.SESSION_APPROVAL_SCHEMA))
+        with self.assertRaises(ValueError):
+            cycle_mod.frozen_session_claim(records.pin(path))
 
 
 if __name__ == '__main__':

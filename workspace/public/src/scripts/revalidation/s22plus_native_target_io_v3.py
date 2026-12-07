@@ -28,6 +28,14 @@ printf 'boot='; sha256sum /dev/block/by-name/boot | cut -d' ' -f1
 printf 'vendor_boot='; sha256sum /dev/block/by-name/vendor_boot | cut -d' ' -f1
 printf 'dtbo='; sha256sum /dev/block/by-name/dtbo | cut -d' ' -f1
 printf 'recovery='; sha256sum /dev/block/by-name/recovery | cut -d' ' -f1"""
+# Autonomous session runs only (never the attended bracket): one extra read-only shell read after
+# the full health bracket, bound to the same boot.
+SESSION_PROPERTIES = """printf 'boot_id='; cat /proc/sys/kernel/random/boot_id
+printf 'debug_level='; getprop ro.boot.debug_level
+printf 'battery_temp_decic='; cat /sys/class/power_supply/battery/temp"""
+SESSION_FIELDS = {'boot_id','debug_level','battery_temp_decic'}
+DEBUG_LEVEL_LOW = '0x4f4c'
+BATTERY_TEMP_DECIC = (0, 450)
 PROPERTY_FIELDS = {'model','device','bootloader','incremental','boot_completed','bootanim',
     'verified_boot_state','boot_id','kernel_release'}
 HEALTH_FIELDS = {'root','boot','vendor_boot','dtbo','recovery'}
@@ -97,6 +105,24 @@ def health_projection(captures, target, android, *, loader_marker_sha256=None):
         require(health['loader_marker']==loader_marker_sha256,'current-boot loader marker differs')
         result['loader_marker_sha256']=loader_marker_sha256
     return result
+
+
+def session_projection(capture, health, health_receipt):
+    handle=raw.load_handle(verify(capture))
+    text=raw.decode_success_stdout(handle,maximum=4096)
+    require(not raw.read_stderr(handle,maximum=4096),'session property read returned diagnostics')
+    value=fields(text,SESSION_FIELDS)
+    require(digest(value['boot_id'].encode())==health['boot_id_sha256'],'session properties belong to another boot')
+    require(re.fullmatch('-?[0-9]{1,4}',value['battery_temp_decic']) and
+            re.fullmatch('0x[0-9a-f]{4}',value['debug_level'].lower()),'session property format differs')
+    return dict(schema='s22plus-session-properties-v1',boot_id_sha256=health['boot_id_sha256'],
+                debug_level=value['debug_level'].lower(),battery_temp_decic=int(value['battery_temp_decic']),
+                capture=capture,health=health_receipt)
+
+
+def session_precondition(value):
+    return (value['debug_level']==DEBUG_LEVEL_LOW and
+            BATTERY_TEMP_DECIC[0]<=value['battery_temp_decic']<=BATTERY_TEMP_DECIC[1])
 
 
 class Android:
@@ -217,6 +243,16 @@ class Android:
 
     def project_health(self,captures):
         return health_projection(captures,self.target,self.android)
+
+    def session_properties(self):
+        """Session runs only: debug level and battery temperature on the just-checked boot."""
+        health_receipt=pin(self.directory/'health.json')
+        health=read(verify(health_receipt))
+        handle=self.command(['-s',self.target['serial'],'shell','sh -c '+shlex.quote(SESSION_PROPERTIES)],
+                            'session-properties',timeout=20)
+        value=session_projection(pin(handle.receipt_path),health,health_receipt)
+        publish(self.directory/'session-properties.json',value)
+        return value
 
     def download(self, *, before_dispatch):
         handle=self.command(['-s',self.target['serial'],'reboot','download'],'download',timeout=15,

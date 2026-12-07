@@ -297,6 +297,17 @@ WATCHDOG_VARIANT_SOURCES = {
     WATCHDOG_W12: tuple(BASE+'mainline/s22plus_wdt_h0/handset/'+n for n in ('w12_init.c', 'w12_transport.go')),
     WATCHDOG_W3: tuple(BASE+'mainline/s22plus_wdt_h0/'+n for n in ('g0q_wdt_stall.c', 'handset/w3_init.c', 'handset/w3_transport.go')),
 }
+# Autonomous S22+ research session V1 (contract rev135 draft, Edit 3). One data-driven release per
+# sealed session candidate: the cycle registers <delivery dir>/session-release.json after its
+# qualification and recorded denylist review pass. Every session candidate is a watchdog-family board
+# (watchdog-armed kernel, early one-shot permit, guardian, standard return route) and runs only as an
+# automatic-recovery task under a valid session grant. The hardcoded releases above are unchanged.
+SESSION_SCHEMA = 's22plus-mainline-session-candidate-v1'
+SESSION_SCOPE = 'S22PLUS_AUTONOMOUS_SESSION_V1'
+SESSION_STATUS = 'AUTHENTICATED_SESSION_CANDIDATE'
+SESSION_REVIEW = 'workspace/public/src/device-action/bindings/s22plus_mainline_autonomous_session_v1_review.json'
+SESSION_REGISTRATION = 'session-release.json'
+SESSION_REGISTRATION_SCHEMA = 's22plus-mainline-session-release-v1'
 PC_MINUTES = {PC_POWER:3, PC_TEN:10, PC_THIRTY:30, PC_HOUR:60, PC_WATCH:3, PC_SUPPLY:3, PC_PANEL_OFF:3, PC_PANEL_OFF_DRAIN:3}
 PC_PARENT = {PC_TEN:PC_POWER, PC_THIRTY:PC_TEN, PC_HOUR:PC_THIRTY}
 VERDICT_SERVICES = (TREE_VERDICT, DEPEND_SERVICE, PAIR_SERVICE)
@@ -312,7 +323,72 @@ def release(image):
     for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES, *WATCHDOG_RELEASES):
         if image.get('schema') == version.schema:
             return version
+    if image.get('schema') == SESSION_SCHEMA:
+        return session_release(image)
     raise ValueError('unknown M4 image schema')
+
+
+def registration(delivery_receipt):
+    """The sealed session registration beside a candidate delivery, bound to that delivery."""
+    path = Path(delivery_receipt['path']).parent / SESSION_REGISTRATION
+    value = read(path)
+    require(set(value) == {'schema', 'ap', 'delivery', 'variant', 'owner', 'previous_owner', 'previous',
+                           'qualification', 'denylist_review', 'status'} and
+            value['schema'] == SESSION_REGISTRATION_SCHEMA and value['delivery'] == delivery_receipt and
+            value['variant'] in ('W12', 'W3') and value['status'] == 'REGISTERED_QUALIFIED_REVIEWED' and
+            type(value['previous']) is str and len(value['previous']) == 64, 'session release registration differs')
+    for field in ('owner', 'previous_owner'):
+        require(type(value[field]) is str and value[field].startswith('workspace/private/outputs/s22plus-') and
+                '..' not in Path(value[field]).parts, 'session owner path differs')
+    qualification = read(verify(value['qualification']))
+    review = read(verify(value['denylist_review']))
+    require(qualification.get('status') == 'PASS' and qualification['ap']['sha256'] == value['ap'] and
+            review.get('verdict') == 'PASS' and review.get('candidate_ap_sha256') == value['ap'],
+            'session candidate lacks its qualification or denylist review')
+    return value
+
+
+def session_release(image):
+    value = registration(image['qualification'])
+    require(image['ap']['sha256'] == value['ap'], 'session image AP differs from its registration')
+    return Release(SESSION_SCHEMA, value['ap'], value['delivery']['sha256'], value['delivery']['path'],
+                   value['owner'], value['previous'], value['previous_owner'], SESSION_SCOPE, SESSION_REVIEW,
+                   SESSION_STATUS)
+
+
+def is_session(version):
+    return version.scope == SESSION_SCOPE and version.schema == SESSION_SCHEMA
+
+
+def watchdog_family(version):
+    return version in WATCHDOG_RELEASES or is_session(version)
+
+
+def watchdog_variant(version, value=None):  # value kept for call-site symmetry
+    if version in WATCHDOG_RELEASES:
+        return 'W12' if version == WATCHDOG_W12 else 'W3'
+    require(is_session(version), 'not a watchdog-family release')
+    receipt = pin(Path(version.delivery))
+    require(receipt['sha256'] == version.seal, 'session delivery changed')
+    return registration(receipt)['variant']
+
+
+def watchdog_minutes(version):
+    if version in WATCHDOG_MINUTES:
+        return WATCHDOG_MINUTES[version]
+    return 10 if is_session(version) else None
+
+
+def watchdog_sources(version):
+    """Host-owner sources; a session candidate's handset sources are candidate inputs, not runner review."""
+    if version in WATCHDOG_RELEASES:
+        return (*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[version])
+    return (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+
+
+def watchdog_image(image):
+    return (any(image.get('schema') == version.schema for version in WATCHDOG_RELEASES) or
+            image.get('schema') == SESSION_SCHEMA)
 
 
 APT_CLOCK_BOUNDS = (1795252544, 1796630983)
@@ -374,9 +450,9 @@ def binding(root, image, *, artifact_bytes=False):
     version = release(image)
     _, value = delivery(root, version)
     require(image == image_for(root, version), 'unqualified M4 image')
-    if version in WATCHDOG_RELEASES:
+    if watchdog_family(version):
         from mainline.s22plus_wdt_h0 import watchdog_owner
-        require(watchdog_owner.variant_of(value) == ('W12' if version == WATCHDOG_W12 else 'W3'), 'watchdog variant differs')
+        require(watchdog_owner.variant_of(value) == watchdog_variant(version, value), 'watchdog variant differs')
         if artifact_bytes:
             for receipt in value['runtime_sources'].values():
                 verify(receipt, maximum=128 << 20)
@@ -794,7 +870,7 @@ def observe(adapter, request, guard):
     elif version in LAN_RELEASES:
         from mainline.s22plus_installed_network_h0 import local_readback_owner
         result = local_readback_owner.collect(adapter,request,value,root,guard)
-    elif version in WATCHDOG_RELEASES:
+    elif watchdog_family(version):
         from mainline.s22plus_wdt_h0 import watchdog_owner
         result = watchdog_owner.collect(adapter, request, value, root, guard)
     else:
@@ -814,8 +890,8 @@ def rederive(adapter, request):
     version = release(request['N'])
     _, value = delivery(adapter.root, version)
     try:
-        binding = None if version in WATCHDOG_RELEASES else owner_binding(request, value)
-        if version in WATCHDOG_RELEASES:
+        binding = None if watchdog_family(version) else owner_binding(request, value)
+        if watchdog_family(version):
             from mainline.s22plus_wdt_h0 import watchdog_owner
             proof = watchdog_owner.proof(adapter, request, value, root)
         elif version in (LOCAL_REBOOT, *PC_MINUTES):

@@ -471,6 +471,10 @@ def validate_grant(task, grant, path):
     require(('goal_claim' in grant)==goal_child, 'goal child needs its original reservation')
     if goal_child:
         station_fields.add('goal_claim')
+    if 'session_claim' in grant:
+        require(mainline and not goal_child and task.get('recovery_mode')=='automatic',
+                'session approval on another task type')
+        station_fields.add('session_claim')
     if 'station_series_claim' in grant:
         from s22plus_mainline_profile_v1 import station_board
         require(mainline and not goal_child and station_board(task['N']), 'station reservation on another task type')
@@ -491,7 +495,14 @@ def validate_grant(task, grant, path):
         claim=read(verify(grant['goal_claim']))
         require(claim['task']==grant['task'] and claim['actual_user_text']==grant['returned_approval']
                 ==grant['operator_statement'], 'goal grant/child statement mismatch')
+    elif 'session_claim' in grant:
+        # Frozen original session authority: a later expiry cannot strand a consumed run.
+        from s22plus_autonomous_cycle_v1 import frozen_session_claim
+        claim=frozen_session_claim(grant['session_claim'])
+        require(claim['task']==grant['task'] and claim['grant_line']==grant['returned_approval']
+                ==grant['operator_statement'], 'session grant/approval mismatch')
     else:
+        require(task.get('recovery_mode')!='automatic','an automatic task needs its session approval')
         require(grant['returned_approval']==approval_text(task,grant['task'])
             and type(grant['operator_statement']) is str and 0<len(grant['operator_statement'].strip())<=4096,
             'grant has no exact returned operator statement')

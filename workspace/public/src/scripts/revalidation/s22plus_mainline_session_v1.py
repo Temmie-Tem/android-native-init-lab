@@ -93,8 +93,8 @@ def terminal(adapter,request,*,recovered):
                 except (ValueError, OSError, KeyError, TypeError, RawCaptureError):
                     result['verified_stages'] = []
             return link_fact(adapter,request,result)
-        from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES
-        if release(request['N']) in WATCHDOG_RELEASES:
+        from s22plus_mainline_m4_v1 import watchdog_family
+        if watchdog_family(release(request['N'])):
             # No service file: the watchdog owner's own facts. Recovery facts come from link_fact.
             result.pop('service_file_state')
             try:

@@ -280,8 +280,8 @@ def lan_service_image(image):
 
 
 def watchdog_image(image):
-    from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES
-    return any(image.get('schema') == version.schema for version in WATCHDOG_RELEASES)
+    from s22plus_mainline_m4_v1 import watchdog_image as family
+    return family(image)
 
 
 def m4_image(image):
