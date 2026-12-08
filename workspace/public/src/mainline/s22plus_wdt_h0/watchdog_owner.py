@@ -133,6 +133,8 @@ def _screen(folder, meta, key, packet, station, port):
         return 'port', None
     if (folder/('switch-'+nonce.hex()+'-received.json')).exists():
         return 'duplicate', None
+    if len(body) != wire.PROGRESS_BODY.size:  # e.g. an authenticated one-way stage frame: not a switch request
+        return 'frame', None
     stage, ms, purpose = wire.PROGRESS_BODY.unpack(body)
     if stage != 1:
         return 'stage', None
@@ -145,6 +147,8 @@ def _reject(folder, reason, packet, station, port):
     """Bounded diagnostic for a packet that gets no reply. No decision, no authority."""
     from mainline.s22plus_root_handoff_h0 import apt_wire as wire
     record = dict(reason=reason, station=station, port=port, size=len(packet), at=clock())
+    if (folder/f'switch-rejected-{REJECT_LIMIT-1:02d}.json').exists():
+        return  # bounded: once full, a flood costs no lock or directory scan
     if len(packet) <= wire.LIMIT:
         record['packet'] = packet.hex()
     with _lock(folder):
@@ -434,7 +438,7 @@ def collect(adapter, request, value, root, guard):
                 time.sleep(0.5)
     finally:
         listener.finished.set()
-        listener.thread.join(2)
+        listener.thread.join(10)  # recv timeout 0.5 s plus one in-flight request's disk publishes
         sock.close()
         if listener.errors:
             publish(folder/'listener-errors.json', dict(errors=listener.errors[:8], at=clock()))
@@ -534,7 +538,8 @@ def _rejections(folder, meta, key, received):
         size = record.get('size')
         require(set(record) in (REJECT_FIELDS, REJECT_FIELDS | {'packet'}) and record['reason'] in REJECT_REASONS and
                 type(size) is int and 0 <= size <= wire.LIMIT+1 and type(record['port']) is int and
-                type(record['station']) is str and meta['from_ns'] <= record['at'], 'switch rejection record differs')
+                type(record['station']) is str and type(record['at']) is int and meta['from_ns'] <= record['at'],
+                'switch rejection record differs')
         if size <= wire.LIMIT:
             packet = bytes.fromhex(record['packet'])
             require(len(packet) == size and
@@ -545,9 +550,12 @@ def _rejections(folder, meta, key, received):
     path = folder/'listener-summary.json'
     if path.exists():
         summary = read(path)
+        settled = summary['answered'] + summary['rejected'] + summary['errors'] if set(summary) == SUMMARY_FIELDS else -1
         require(set(summary) == SUMMARY_FIELDS and all(type(summary[k]) is int and summary[k] >= 0
                                                         for k in ('packets', 'answered', 'rejected', 'errors')) and
-                summary['packets'] == summary['answered'] + summary['rejected'] + summary['errors'] and
+                type(summary['stopped']) is bool and type(summary['at']) is int and meta['from_ns'] <= summary['at'] and
+                # A listener still inside one request at the snapshot has counted that packet only.
+                (summary['packets'] == settled or not summary['stopped'] and summary['packets'] == settled + 1) and
                 summary['answered'] <= len(received) <= summary['answered'] + summary['errors'] and
                 summary['rejected'] >= len(names) and (summary['rejected'] == len(names) or len(names) == REJECT_LIMIT),
                 'Wi-Fi listener summary differs from its records')

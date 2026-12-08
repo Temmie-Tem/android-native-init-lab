@@ -246,7 +246,11 @@ class SwitchRejectionTest(OwnerFixture):
                  ('port', self.raw(boot), dict(port=0)),
                  ('duplicate', good, {}),
                  ('stage', self.raw(boot, body=wire.PROGRESS_BODY.pack(2, 40000, owner.PURPOSE)), {}),
-                 ('purpose', self.raw(boot, body=wire.PROGRESS_BODY.pack(1, 40000, bytes(32))), {}))
+                 ('purpose', self.raw(boot, body=wire.PROGRESS_BODY.pack(1, 40000, bytes(32))), {}),
+                 # An authenticated verb-5 frame of another length (a stage-8 terminal progress frame).
+                 ('frame', wire.packet(self.wifi_key, wire.PROGRESS, boot.bytes, os.urandom(32), self.image_task,
+                                       wire.PROGRESS_BODY.pack(8, 40000, owner.PURPOSE) + bytes(wire.FAILURE_DETAIL.size),
+                                       stage8_terminal=True), {}))
         for reason, packet, where in cases:
             disposition, udp = self.send(packet, **where)
             self.assertIsNone(disposition, reason)
