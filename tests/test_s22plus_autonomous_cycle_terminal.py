@@ -43,7 +43,11 @@ class SessionTerminalTests(terminal_fixture.TerminalTests):
         self.contract = self.root / cycle_mod.TARGET_CONTRACT
         self.contract.parent.mkdir(parents=True, exist_ok=True)
         self.contract.write_text('### Autonomous S22+ research session V1\n')
-        self.cycle = cycle_mod.Cycle(self.root)
+        self.cycle = cycle_mod.Cycle(self.root, tty=lambda: '/dev/pts/fixture')
+        # The closed WATCHDOG_W3 qualification is its own gate (tested in test_s22plus_autonomous_cycle_v1).
+        w3 = mock.patch.object(cycle_mod, 'w3_qualified', return_value=dict(path='w3', sha256='0' * 64, size=1))
+        w3.start()
+        self.addCleanup(w3.stop)
         sha = cycle_mod.sha256_file(runbook)
         self.cycle.record_grant('APPROVE S22PLUS AUTONOMOUS SESSION V1 %s 30d 24/day' % sha)
         self.cycle.take('claude', 'fixture', pid=1)
@@ -103,6 +107,23 @@ class SessionTerminalTests(terminal_fixture.TerminalTests):
                 if self.cycle.read_lease()['open_effect'] is None:
                     self.cycle.set_effect('claude', 'fixture', dict(run_id='cyc-fixture', base=str(self.base),
                                                                    task=self.task['path'], opened_unix=time.time()))
+
+    def test_unqualified_w3_refuses_the_session_dispatch(self):
+        self.ready_for_f1()
+        with mock.patch.object(cycle_mod, 'w3_qualified',
+                               side_effect=cycle_mod.Refused('WATCHDOG_W3 has not closed; session runs refuse')):
+            with self.assertRaisesRegex(ValueError, 'WATCHDOG_W3'):
+                self.controller.start(str(self.base))
+        self.assertFalse((self.base / backend.DISPATCH / 'intent.json').exists())
+
+    def test_backend_runtime_imports_cover_the_session_path(self):
+        for path in ('mainline/s22plus_wdt_h0/watchdog_owner.py',
+                     'device-action/bindings/s22plus_mainline_autonomous_session_v1_review.json',
+                     'scripts/revalidation/s22plus_autonomous_cycle_v1.py',
+                     'scripts/revalidation/s22plus_autonomous_module_allowlist_v1.json'):
+            self.assertIn(path, backend.BACKEND_RUNTIME_IMPORTS)
+        import s22plus_mainline_m4_v1 as m4
+        self.assertIn(str(Path(m4.SESSION_REVIEW).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
 
     def test_open_grant_mode_binding(self):
         with mock.patch.object(mainline, 'validate_task'):

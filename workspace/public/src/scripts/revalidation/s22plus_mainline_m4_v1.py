@@ -302,6 +302,9 @@ WATCHDOG_VARIANT_SOURCES = {
 # qualification and recorded denylist review pass. Every session candidate is a watchdog-family board
 # (watchdog-armed kernel, early one-shot permit, guardian, standard return route) and runs only as an
 # automatic-recovery task under a valid session grant. The hardcoded releases above are unchanged.
+# Session candidates use the SESSION owner variant (watchdog_owner.py): dynamic keepalive
+# acknowledgements up to guest boot time SERVICE_END, W12DONE1 as the post-experiment disarm, and a
+# recorded loss plus re-entry refusal when the link ends first (hang or bite).
 SESSION_SCHEMA = 's22plus-mainline-session-candidate-v1'
 SESSION_SCOPE = 'S22PLUS_AUTONOMOUS_SESSION_V1'
 SESSION_STATUS = 'AUTHENTICATED_SESSION_CANDIDATE'
@@ -335,7 +338,7 @@ def registration(delivery_receipt):
     require(set(value) == {'schema', 'ap', 'delivery', 'variant', 'owner', 'previous_owner', 'previous',
                            'qualification', 'denylist_review', 'status'} and
             value['schema'] == SESSION_REGISTRATION_SCHEMA and value['delivery'] == delivery_receipt and
-            value['variant'] in ('W12', 'W3') and value['status'] == 'REGISTERED_QUALIFIED_REVIEWED' and
+            value['variant'] == 'SESSION' and value['status'] == 'REGISTERED_QUALIFIED_REVIEWED' and
             type(value['previous']) is str and len(value['previous']) == 64, 'session release registration differs')
     for field in ('owner', 'previous_owner'):
         require(type(value[field]) is str and value[field].startswith('workspace/private/outputs/s22plus-') and

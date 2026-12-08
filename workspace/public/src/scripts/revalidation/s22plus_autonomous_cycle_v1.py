@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
-import gzip
 import hashlib
 import json
 import os
@@ -29,7 +28,6 @@ import re
 import stat
 import subprocess
 import sys
-import tarfile
 import time
 import types
 import uuid
@@ -49,7 +47,35 @@ TARGET_CONTRACT = 'docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md'
 SESSION_HEADING = b'### Autonomous S22+ research session V1'
 TERMINAL_ENTRY = 'workspace/public/src/scripts/host_tools/s22plus_mainline_terminal_v1.py'
 DENYLIST_REVIEW = 'denylist-review.json'
-DENYLIST_REVIEW_SCHEMA = 's22plus-autonomous-denylist-review-v1'
+DENYLIST_REVIEW_SCHEMA = 's22plus-autonomous-denylist-review-v2'
+DENYLIST_REVIEW_KEYS = {'schema', 'candidate_ap_sha256', 'reviewer', 'independent', 'verdict', 'classes',
+                        'unknown_modules', 'reviewed_sources', 'receipt', 'recorded_by'}
+REVIEW_RECEIPT_SCHEMA = 's22plus-autonomous-review-receipt-v1'
+REVIEW_FILE_LIMIT = 32 << 20
+REVIEW_TOTAL_LIMIT = 256 << 20
+REVIEW_COUNT_LIMIT = 20000
+# The automated independent-model review. Its family differs from both drivers (Claude, Codex).
+DEFAULT_REVIEWER = dict(family='gemini', model='gemini-4-carbon-medium',
+                        argv=['agy', '--model', 'gemini-4-carbon-medium', '--mode', 'plan', '--sandbox',
+                              '--output-format', 'json', '-p={prompt}'])
+DRIVER_FAMILIES = {'claude': ('claude', 'anthropic'), 'codex': ('codex', 'openai', 'gpt', 'chatgpt')}
+FORBIDDEN_REVIEWER_WORDS = frozenset(w for words in DRIVER_FAMILIES.values() for w in words)
+# Reviewed protected B-only UFS admission (g0q_ml030.ko of the closed UFS V13 route, r4 board).
+UFS_ADMISSION_MODULE = 'g0q_ml030'
+UFS_ADMISSION_SHA256 = frozenset({'43cd65448c6f203bb9c8543d8c4d27c4ca7f5ad9b5740be404ddde89285bed4c'})
+# Every session candidate is watchdog-armed through these exact modules (sealed WATCHDOG_W12/W3 bytes).
+WATCHDOG_MODULES = {
+    'g0q_gunyah_wdt_reg': frozenset({'5c9bf57c76d1d52202d2aa775d58aef6e39c19805a0fc633c1151c07ca9f8294'}),
+    'gunyah_wdt': frozenset({'3dde355986e45b799119c46e099d41d5bda0547d82edc91db0ed83921c87c24a'}),
+}
+# Diff base for kernel config and DT: the WATCHDOG_W12 Image and the SMP v1 DTB; the retained
+# (Magisk) boot ramdisk the uniLoader boards carry unchanged.
+BASE = dict(
+    kernel=dict(path='workspace/private/outputs/s22plus-wdt-h0-20261208/w12-usb-first/kernel/arch/arm64/boot/Image',
+                sha256='6f6cc159aed5765ab1c267a9e084568d3382539ecd180467bc1c83ecfcabfacc'),
+    dtb=dict(path='workspace/private/outputs/s22plus-smp-v1-20261203/candidate/loader/source/blob/dtb',
+             sha256='2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19'),
+    boot_ramdisk_sha256='370eeebad9bca0f89b97598a5ac434dd8ea10fc22ed9333015f28ef29dad5e20')
 OWNER_PREFIX = 's22plus-autonomous-run-h0-'
 
 GRANT_SCHEMA = 's22plus-autonomous-session-grant-v1'
@@ -67,7 +93,7 @@ STALE_SECONDS = 15 * 60
 DRIVERS = ('claude', 'codex')
 SESSION_ID = re.compile(r'[A-Za-z0-9._:-]{1,128}')
 DEBUG_LEVEL_LOW = '0x4f4c'
-# PROVISIONAL: the FYG8 normal charging range is not yet pinned in the contract.
+# Operator decision 2026-12-08 (rev135 draft): battery 0..45 C before each candidate transfer.
 BATTERY_TEMP_C = (0.0, 45.0)
 TAP = Path('/sys/class/net/aptlan0')
 STEP_CLASSES = ('h0', 'vm', 'odin', 'seal')
@@ -82,12 +108,16 @@ MODINFO_WINDOW = 8192
 
 # Denylist classes of target contract "Autonomous S22+ research session V1".
 DENYLIST_CLASSES = (
-    ('payload_only_boot', 'MECHANICAL', 'any partition payload other than BOOT'),
+    ('payload_only_boot', 'MECHANICAL', 'any partition payload other than BOOT (AP.tar.md5 decoded to boot v4)'),
+    ('boot_binding', 'MECHANICAL',
+     'the flashed boot kernel member embeds exactly the manifest Image, DTB and initramfs; its /init is the '
+     'manifest init; every initramfs segment parses to EOF; no uninspectable compressed or nested payload'),
     ('block_references', 'MECHANICAL_PARTIAL',
-     'UFS write outside the reviewed protected B-only admission; RPMB, EFS, persist, modem, '
-     'bootloader, partition tables (string scan of init and initramfs; read/write not distinguished)'),
+     'UFS write outside the pinned reviewed protected B-only admission; RPMB, EFS, persist, modem, '
+     'bootloader, partition tables (string scan of every flashed file; read/write not distinguished)'),
     ('module_allowlist', 'MECHANICAL_KNOWN_LIST',
-     'module names outside the known list need the recorded independent review'),
+     'modules by name and ELF sha256; unknown ones need the recorded independent review; the pinned '
+     'watchdog modules are required'),
     ('secure_world_memory', 'NEEDS_REVIEW', 'fuse/QFPROM, secure-world, hypervisor or modem memory writes'),
     ('pmic_power', 'NEEDS_REVIEW',
      'PMIC OTP, charger, battery/thermal-protection changes, rails outside the FYG8 DT ranges'),
@@ -96,9 +126,12 @@ DENYLIST_CLASSES = (
     ('static_image', 'NEEDS_REVIEW', 'sustained full-brightness static image over 10 minutes'),
     ('android_config', 'NEEDS_REVIEW', 'Android-side configuration changes'),
     ('watchdog_permit', 'NEEDS_REVIEW', 'watchdog-armed kernel, early one-shot permit, guardian, return route'),
+    ('storage_partitions', 'NEEDS_REVIEW',
+     'UFS/RPMB/EFS/persist/modem/bootloader/GPT access: manifest reviewed_files, block device nodes, UFS MMIO '
+     '(0x1d84000), built-in storage/QFPROM kernel configs, kernel config and DT diffs against the pinned base'),
 )
 
-# Still not wireable from H0 (see the runbook "Limits" section).
+# Still not wireable from H0 (see the runbook "Device precondition" and "Stop conditions").
 NOT_WIRED = (
     'physical recovery: a runner result AWAITING physical Download is a session stop condition, never automated',
     'Upload Mode Disabled is operator-confirmed (2026-12-08), not read by the health check',
@@ -168,6 +201,32 @@ def read_json(path):
     return json.loads(Path(path).read_bytes())
 
 
+DRIVER_ENVIRONMENT = ('CYCLE_DRIVER', 'CYCLE_SESSION', 'CLAUDECODE', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED')
+
+
+def operator_tty():
+    """The operator's own interactive terminal; refuses agent shells (no TTY or a driver environment)."""
+    refuse(sys.stdin is not None and sys.stdin.isatty(), 'grant record needs the operator\'s interactive terminal '
+           '(stdin is not a TTY); an agent never records or renews a grant')
+    refuse(not any(os.environ.get(k) for k in DRIVER_ENVIRONMENT),
+           'grant record refuses inside a driver environment; the operator runs it in their own terminal')
+    try:
+        fd = os.open('/dev/tty', os.O_RDWR | os.O_NOCTTY | os.O_CLOEXEC)
+    except OSError as error:
+        raise Refused('no controlling terminal: %s' % error) from error
+    try:
+        return os.ttyname(fd)
+    finally:
+        os.close(fd)
+
+
+def read_operator_line():
+    with open('/dev/tty', 'r+') as tty:
+        tty.write('Type the exact session grant line, then Enter:\n')
+        tty.flush()
+        return tty.readline()
+
+
 def parse_grant_line(line):
     """The operator's exact line; returns (sha256, days, runs) or raises Refused."""
     refuse(type(line) is str, 'grant line must be text')
@@ -183,7 +242,7 @@ def parse_grant_line(line):
 
 class Cycle:
     def __init__(self, root=ROOT, *, state=None, runbook=None, adapter=None, h0=None, tap=TAP,
-                 allowlist=None, contract=None, clock=time.time):
+                 allowlist=None, contract=None, clock=time.time, base=None, runner=subprocess.run, tty=None):
         self.root = Path(root).resolve(strict=True)
         self.state = Path(state) if state is not None else self.root / STATE
         self.runbook = Path(runbook) if runbook is not None else self.root / RUNBOOK
@@ -194,6 +253,9 @@ class Cycle:
         self.tap = Path(tap)
         self.allowlist = Path(allowlist) if allowlist is not None else self.root / ALLOWLIST
         self.clock = clock
+        self.base = base if base is not None else BASE
+        self.runner = runner
+        self.tty = tty if tty is not None else operator_tty
 
     # ---- state root -------------------------------------------------------
     def ensure_state(self):
@@ -286,7 +348,16 @@ class Cycle:
     def runbook_sha(self):
         return sha256_file(self.runbook) if self.runbook.is_file() else None
 
-    def record_grant(self, line, *, driver=None):
+    def record_grant(self, line=None, *, driver=None):
+        """Only the operator records the grant, typing it on their own terminal (`cycle grant record`).
+
+        An agent recording or renewing a grant is forbidden by the runbook; mechanically, this
+        refuses unless stdin is an interactive TTY outside a driver environment, and the line
+        is read from /dev/tty when not given.
+        """
+        terminal = self.tty()
+        if line is None:
+            line = read_operator_line()
         sha, days, runs = parse_grant_line(line)
         current = self.runbook_sha()
         refuse(current is not None, 'runbook is absent: %s' % self.runbook)
@@ -306,7 +377,7 @@ class Cycle:
             value = dict(schema=GRANT_SCHEMA, line=line[:-1] if line.endswith('\n') else line,
                          runbook=dict(path=str(self.runbook), sha256=sha), days=days, runs_per_day=runs,
                          start_unix=now, start=iso(now), expires_unix=now + days * 86400,
-                         expires=iso(now + days * 86400), host_boot=records.host_boot())
+                         expires=iso(now + days * 86400), host_boot=records.host_boot(), recorded_via=terminal)
             records.publish(path, value)
         self.log('grant-record', 'RECORDED', driver=driver, detail=dict(days=days, runs_per_day=runs, runbook_sha256=sha))
         return value
@@ -320,6 +391,7 @@ class Cycle:
             grant = read_json(path)
             sha, days, runs = parse_grant_line(grant['line'])
             ok = (grant['schema'] == GRANT_SCHEMA and grant['runbook']['sha256'] == sha and
+                  type(grant.get('recorded_via')) is str and grant['recorded_via'] and
                   grant['days'] == days and grant['runs_per_day'] == runs and
                   abs(grant['expires_unix'] - grant['start_unix'] - days * 86400) < 1e-6)
         except (ValueError, KeyError, TypeError):
@@ -405,6 +477,17 @@ class Cycle:
             lease['heartbeat_unix'] = now
             atomic_replace(self.state / 'lease.json', lease)
         return lease
+
+    def ticker(self, driver, session, every=60.0):
+        """Heartbeat callback for the backend poll loops of `run` and `recover` (throttled)."""
+        last = [None]
+
+        def tick():
+            now = self.clock()
+            if last[0] is None or not 0 <= now - last[0] < every:
+                self.heartbeat(driver, session)
+                last[0] = now
+        return tick
 
     def release(self, driver, session):
         with self.locked():
@@ -538,7 +621,7 @@ class Cycle:
             precondition=self.precondition(health),
             session_contract='ADOPTED' if self.contract.is_file() and SESSION_HEADING in self.contract.read_bytes()
             else 'NOT_ADOPTED',
-            adapter_wired=self.adapter.wired, log_torn_lines=torn)
+            w3_qualification=self.w3_state(), adapter_wired=self.adapter.wired, log_torn_lines=torn)
         lc = value['last_closed']
         value['human'] = 'lease=%s%s effect=%s grant=%s today=%d/%s remaining=%d last_closed=%s precondition=%s contract=%s%s' % (
             value['lease']['state'],
@@ -548,7 +631,15 @@ class Cycle:
             today, grant['grant']['runs_per_day'] if grant['grant'] else '-', value['remaining_runs_today'],
             ('%s:%s' % (Path(lc['path']).parents[1].name, lc.get('terminal_state'))) if lc else 'none',
             value['precondition']['reason'], value['session_contract'], ' UNCLOSED_DISPATCH' if unclosed else '')
+        value['human'] += ' w3=%s' % value['w3_qualification'].split(':')[0]
         return value
+
+    def w3_state(self):
+        try:
+            w3_qualified(self.root)
+            return 'QUALIFIED'
+        except (Refused, ImportError) as error:
+            return 'NOT_QUALIFIED: %s' % error
 
     # ---- candidate manifest, denycheck, qualify ---------------------------
     def manifest(self, candidate):
@@ -557,7 +648,7 @@ class Cycle:
         refuse(path.is_file(), 'candidate manifest %s is absent' % MANIFEST)
         value = read_json(path)
         refuse(type(value) is dict and value.get('schema') == CANDIDATE_SCHEMA, 'candidate manifest schema differs')
-        for key in ('candidate_id', 'ap', 'ap_sha256', 'init', 'initramfs', 'steps'):
+        for key in ('candidate_id', 'ap', 'ap_sha256', 'init', 'initramfs', 'kernel', 'dtb', 'steps'):
             refuse(key in value, 'candidate manifest lacks %s' % key)
 
         def resolve(item):
@@ -566,118 +657,327 @@ class Cycle:
         value['_dir'] = candidate
         value['_path'] = path
         value['_sha256'] = sha256_file(path)
-        for key in ('ap', 'init', 'initramfs', 'odin_result', 'seal_result'):
+        for key in ('ap', 'init', 'initramfs', 'kernel', 'dtb', 'odin_result', 'seal_result'):
             if value.get(key):
                 value['_' + key] = resolve(value[key])
         return value
 
-    def allowlist_names(self):
+    def known_modules(self):
         value = read_json(self.allowlist)
-        refuse(value.get('schema') == 's22plus-autonomous-module-allowlist-v1' and
-               type(value.get('modules')) is dict, 'module allowlist differs')
-        return set(value['modules'])
+        refuse(value.get('schema') == 's22plus-autonomous-module-allowlist-v1' and type(value.get('modules')) is dict and
+               all(type(row) is dict and type(row.get('sha256')) is list for row in value['modules'].values()),
+               'known module list differs')
+        return {name: set(row['sha256']) for name, row in value['modules'].items()}
 
-    def denycheck(self, candidate):
-        manifest = self.manifest(candidate)
-        classes = []
-        ap = manifest['_ap']
-        # payload_only_boot
-        findings = []
+    def base_inputs(self):
+        """The pinned diff base (WATCHDOG_W12 kernel and the SMP v1 DTB), sha-checked."""
+        rows, findings = {}, []
+        for key in ('kernel', 'dtb'):
+            spec = self.base[key]
+            path = Path(spec['path'])
+            path = path if path.is_absolute() else self.root / path
+            try:
+                data = path.read_bytes()
+            except OSError as error:
+                findings.append('diff base %s unreadable: %s' % (key, error))
+                continue
+            if hashlib.sha256(data).hexdigest() != spec['sha256']:
+                findings.append('diff base %s differs from its pin' % key)
+                continue
+            rows[key] = data
+        return rows, findings
+
+    def inspect(self, manifest):
+        """Mechanical inspection of the flashed BOOT payload (s22plus_autonomous_inspect_v1)."""
+        import s22plus_autonomous_inspect_v1 as ins
+        payload, binding, files, entries, facts = [], [], [], [], {}
+        out = dict(payload=payload, binding=binding, files=files, entries=entries, facts=facts, blobs={},
+                   config=None, base={}, base_config=None)
         try:
-            ap_sha = sha256_file(ap)
-            if ap_sha != manifest['ap_sha256']:
-                findings.append('AP sha256 differs from manifest')
-            with tarfile.open(ap) as archive:
-                members = archive.getmembers()
-            names = [m.name for m in members]
-            if len(members) != 1 or not members[0].isreg() or names[0] not in BOOT_MEMBERS:
-                findings.append('AP members %s are not exactly one BOOT member' % names)
-        except (OSError, tarfile.TarError) as error:
-            findings.append('AP unreadable: %s' % error)
-        classes.append(self._class('payload_only_boot', findings))
-        # files: init + initramfs members
-        files, errors = self._candidate_files(manifest)
-        # block_references
-        admission = manifest.get('ufs_admission') or {}
+            ap = manifest['_ap'].read_bytes()
+            if hashlib.sha256(ap).hexdigest() != manifest['ap_sha256']:
+                payload.append('AP sha256 differs from manifest')
+            boot = ins.unpack_boot(ap)
+        except (OSError, ins.InspectError) as error:
+            payload.append('BOOT payload not inspected: %s' % error)
+            binding.append('BOOT payload not inspected')
+            return out
+        facts['boot'] = dict(member=boot['member'], header=boot['header'], image_sha256=boot['image_sha256'],
+                             ramdisk_sha256=ins.sha256(boot['ramdisk']), avb=boot['avb'])
+        blobs = out['blobs']
+        for key in ('kernel', 'dtb', 'initramfs', 'init'):
+            try:
+                blobs[key] = Path(manifest['_' + key]).read_bytes()
+            except (OSError, KeyError) as error:
+                binding.append('manifest %s unreadable: %s' % (key, error))
+        if binding:
+            return out
+        layout, found = ins.locate(boot['kernel'], {k: blobs[k] for k in ('kernel', 'dtb', 'initramfs')})
+        binding.extend(found)
+        facts['layout'] = layout
+        try:
+            parsed, segments = ins.initramfs_entries(blobs['initramfs'])
+            entries.extend(dict(e, origin='initramfs') for e in parsed)
+            facts['initramfs_segments'] = segments
+        except ins.InspectError as error:
+            binding.append('initramfs: %s' % error)
+        inits = [e for e in entries if e['name'].lstrip('./') == 'init' and stat.S_ISREG(e['mode'])]
+        if not inits or hashlib.sha256(inits[-1]['data']).digest() != hashlib.sha256(blobs['init']).digest():
+            binding.append('flashed initramfs /init differs from the manifest init')
+        ramdisk_sha = ins.sha256(boot['ramdisk'])
+        if ramdisk_sha == self.base['boot_ramdisk_sha256']:
+            facts['boot_ramdisk'] = 'RETAINED_BASE_RAMDISK'
+        else:
+            facts['boot_ramdisk'] = 'CANDIDATE_RAMDISK'
+            try:
+                kind = ins.compression_of(boot['ramdisk'][:8])
+                raw = boot['ramdisk']
+                if kind is not None:
+                    raw, used = ins.decode_stream(kind, raw)
+                    if any(boot['ramdisk'][used:]):
+                        raise ins.InspectError('data after the ramdisk %s stream' % kind)
+                parsed, _ = ins.initramfs_entries(raw)
+                entries.extend(dict(e, origin='boot-ramdisk', name='boot-ramdisk/' + e['name']) for e in parsed)
+            except ins.InspectError as error:
+                binding.append('boot ramdisk: %s' % error)
+        for entry in entries:
+            if not stat.S_ISREG(entry['mode']):
+                continue
+            try:
+                files.extend(ins.expand(entry['name'], entry['data']))
+            except ins.InspectError as error:
+                binding.append('%s: %s' % (entry['name'], error))
+        out['config'] = ins.ikconfig(blobs['kernel'])
+        if out['config'] is None:
+            binding.append('flashed Image carries no embedded kernel config (CONFIG_IKCONFIG)')
+        base, missing = self.base_inputs()
+        binding.extend(missing)
+        out['base'] = base
+        out['base_config'] = ins.ikconfig(base['kernel']) if 'kernel' in base else None
+        if 'kernel' in base and out['base_config'] is None:
+            binding.append('diff base Image carries no embedded kernel config')
         reviewed = manifest.get('reviewed_files') or {}
-        findings = list(errors)
-        exempt = []
+        facts['storage'] = dict(
+            reviewed_files=reviewed,
+            block_nodes=ins.block_nodes(entries),
+            ufs_mmio=[hit for name, data in files for hit in ins.ufs_mmio(name, data)],
+            storage_config=ins.storage_config(out['config']),
+            config_diff=ins.config_diff(out['base_config'], out['config']) if out['config'] else None,
+            dtb_sha256=ins.sha256(blobs['dtb']), dtb_matches_base=blobs['dtb'] == base.get('dtb'),
+            dt_storage_nodes=ins.dt_storage_nodes(blobs['dtb']),
+            image_sha256=ins.sha256(blobs['kernel']), image_matches_base=blobs['kernel'] == base.get('kernel'),
+            overlays=list(manifest.get('overlays') or []))
+        return out
+
+    def denycheck(self, candidate, *, inspection=None):
+        manifest = self.manifest(candidate)
+        insp = inspection or self.inspect(manifest)
+        files = insp['files']
+        classes = [self._class('payload_only_boot', insp['payload']),
+                   self._class('boot_binding', insp['binding'], facts={k: insp['facts'].get(k) for k in
+                                                                       ('boot', 'layout', 'boot_ramdisk')})]
+        # block_references: the reviewed UFS admission is pinned in code, never taken from the manifest.
+        reviewed = manifest.get('reviewed_files') or {}
+        findings, exempt = [], []
         for name, data in files:
             hits = sorted({hit.decode('latin-1') for hit in BLOCK_REFERENCE.findall(data)})
             if not hits:
                 continue
             digest = hashlib.sha256(data).hexdigest()
-            if admission.get('sha256') == digest:
-                exempt.append(dict(file=name, reason='reviewed UFS admission', hits=hits))
+            if digest in UFS_ADMISSION_SHA256:
+                exempt.append(dict(file=name, reason='pinned reviewed UFS admission', hits=hits))
             elif type(reviewed.get(name)) is dict and reviewed[name].get('sha256') == digest:
-                exempt.append(dict(file=name, reason=reviewed[name].get('reason', 'reviewed'), hits=hits))
+                exempt.append(dict(file=name, reason='manifest reviewed_files (storage_partitions review)', hits=hits))
             else:
                 findings.append(dict(file=name, sha256=digest, hits=hits))
         classes.append(self._class('block_references', findings, exempt=exempt))
-        # module_allowlist
-        findings = list(errors)
-        found = {}
+        # module_allowlist: modules by name AND sha256 of their ELF bytes.
+        findings, identities = [], {}
         try:
-            allowed = self.allowlist_names()
+            known = self.known_modules()
         except (OSError, ValueError, Refused) as error:
-            allowed = set()
-            findings.append('allowlist unreadable: %s' % error)
+            known = {}
+            findings.append('known module list unreadable: %s' % error)
+        import s22plus_autonomous_inspect_v1 as ins
         for name, data in files:
-            names, unresolved = modinfo_names(data)
-            for module in names:
-                found.setdefault(module, []).append(name)
-            if unresolved:
-                findings.append(dict(file=name, unresolved_modinfo=unresolved))
-        unknown = sorted(set(found) - allowed)
-        if admission.get('module') and admission['module'] not in found:
-            findings.append(dict(module=admission['module'], reason='declared UFS admission module not found'))
-        classes.append(self._class('module_allowlist', findings, modules=sorted(found), unknown_modules=unknown))
+            extents = ins.elf_modules(data)
+            for offset, blob in extents:
+                names, unresolved = modinfo_names(blob)
+                if len(names) != 1 or unresolved:
+                    findings.append(dict(file=name, offset=offset, unresolved_modinfo=sorted(names)))
+                    continue
+                identities.setdefault((names.pop(), hashlib.sha256(blob).hexdigest()), []).append(name)
+            for magic in re.finditer(rb'vermagic=', data):
+                if not any(o <= magic.start() < o + len(b) for o, b in extents):
+                    findings.append(dict(file=name, offset=magic.start(), reason='modinfo outside a module ELF'))
+        unknown = sorted('%s@%s' % (n, s) for n, s in identities if s not in known.get(n, ()))
+        for module, pins in WATCHDOG_MODULES.items():
+            if not any(n == module and s in pins for n, s in identities):
+                findings.append(dict(module=module, reason='session candidates carry the pinned watchdog module'))
+        if any(n == UFS_ADMISSION_MODULE for n, _ in identities) and not any(
+                hashlib.sha256(data).hexdigest() in UFS_ADMISSION_SHA256 for _, data in files):
+            findings.append(dict(module=UFS_ADMISSION_MODULE, reason='UFS admission module is not the pinned file'))
+        classes.append(self._class('module_allowlist', findings,
+                                   modules=sorted('%s@%s' % key for key in identities), unknown_modules=unknown))
         review_classes = [name for name, mode, _ in DENYLIST_CLASSES if mode == 'NEEDS_REVIEW']
-        review, review_findings = self.denylist_review(manifest, review_classes, unknown)
-        for name, mode, text in DENYLIST_CLASSES[3:]:
-            verdict = (review or {}).get('classes', {}).get(name, {}).get('verdict') if review else None
-            classes.append(dict(name=name, mode=mode, text=text, findings=[],
-                                result='PASS_REVIEWED' if review and verdict == 'PASS' else 'NEEDS_REVIEW'))
         mechanical_fail = [c['name'] for c in classes if c['result'] == 'FAIL']
+        review, review_findings = (None, ['mechanical failure: %s' % mechanical_fail]) if mechanical_fail else \
+            self.denylist_review(manifest, review_classes, unknown, insp)
+        for name, mode, text in DENYLIST_CLASSES:
+            if mode != 'NEEDS_REVIEW':
+                continue
+            verdict = review['classes'][name]['verdict'] if review else None
+            extra = dict(facts=insp['facts'].get('storage')) if name == 'storage_partitions' else {}
+            classes.append(dict(name=name, mode=mode, text=text, findings=[],
+                                result='PASS_REVIEWED' if verdict == 'PASS' else 'NEEDS_REVIEW', **extra))
         status = 'FAIL' if mechanical_fail else 'BLOCKED_REVIEW_REQUIRED' if review is None else 'PASS'
+        path = manifest['_dir'] / DENYLIST_REVIEW
         return dict(schema=DENY_SCHEMA, candidate=manifest['candidate_id'], manifest_sha256=manifest['_sha256'],
                     ap_sha256=manifest['ap_sha256'], status=status, failed=mechanical_fail, classes=classes,
-                    unknown_modules=unknown, review=review and dict(path=str(manifest['_dir'] / DENYLIST_REVIEW),
-                                                                     sha256=sha256_file(manifest['_dir'] / DENYLIST_REVIEW),
-                                                                     reviewer=review['reviewer']),
-                    review_findings=review_findings, review_required=review_classes + (['unknown_modules'] if unknown else []),
+                    unknown_modules=unknown,
+                    review=review and dict(path=str(path), sha256=sha256_file(path), reviewer=review['reviewer']),
+                    review_findings=review_findings,
+                    review_required=review_classes + (['unknown_modules'] if unknown else []),
                     mechanical=[c['name'] for c in classes if c['mode'].startswith('MECHANICAL')])
 
-    @staticmethod
-    def denylist_review(manifest, review_classes, unknown):
-        """The recorded automated independent-model review; None unless it covers this exact AP."""
+    # ---- recorded independent review ---------------------------------------
+    def review_inputs(self, manifest, insp):
+        """Everything the reviewer is shown: stage path -> bytes (sources copied, the rest derived)."""
+        import s22plus_autonomous_inspect_v1 as ins
+        rows, total = {}, 0
+
+        def add(name, data):
+            nonlocal total
+            refuse(name not in rows, 'review input %s appears twice' % name)
+            refuse(len(data) <= REVIEW_FILE_LIMIT, 'review input %s exceeds %d bytes' % (name, REVIEW_FILE_LIMIT))
+            total += len(data)
+            refuse(total <= REVIEW_TOTAL_LIMIT and len(rows) < REVIEW_COUNT_LIMIT, 'review inputs exceed their bound')
+            rows[name] = data
+        sources = manifest.get('sources')
+        refuse(type(sources) is list and sources, 'candidate manifest lists no sources for the review')
+        for label, key in (('candidate', 'sources'), ('overlays', 'overlays'), ('base', 'diff_base')):
+            for item in manifest.get(key) or []:
+                path = Path(item)
+                path = path if path.is_absolute() else manifest['_dir'] / path
+                refuse(path.exists() and not path.is_symlink(), 'review %s %s is absent or a link' % (key, item))
+                members = [path] if path.is_file() else sorted(p for p in path.rglob('*') if p.is_file() or p.is_symlink())
+                for member in members:
+                    refuse(not member.is_symlink(), 'review %s contains a link: %s' % (key, member))
+                    rel = path.name if member == path else '%s/%s' % (path.name, member.relative_to(path))
+                    add('%s/%s' % (label, rel), member.read_bytes())
+        refuse(insp['config'] is not None and insp['base_config'] is not None and 'dtb' in insp['base'],
+               'review needs the flashed kernel config and the pinned diff base')
+        add('flashed/kernel.config', insp['config'].encode())
+        add('flashed/dtb', insp['blobs']['dtb'])
+        add('flashed/config.diff', ('\n'.join(ins.config_diff(insp['base_config'], insp['config'])) + '\n').encode())
+        add('base/pinned/kernel.config', insp['base_config'].encode())
+        add('base/pinned/dtb', insp['base']['dtb'])
+        add('facts/inspection.json', records.canonical(dict(facts=insp['facts'], payload=insp['payload'],
+                                                            binding=insp['binding'])))
+        return rows
+
+    def review(self, candidate, driver, *, reviewer=None, timeout=3600):
+        """Run the automated independent-model review as a recorded subprocess (`cycle review`)."""
+        refuse(driver in DRIVERS, 'driver must be one of %s' % (DRIVERS,))
+        reviewer = dict(reviewer or DEFAULT_REVIEWER)
+        check_reviewer(reviewer, driver)
+        manifest = self.manifest(candidate)
+        seal = manifest.get('_seal_result')
+        refuse(not (seal and (Path(seal).parent / 'session-release.json').exists()),
+               'candidate is already registered; its review is frozen')
+        insp = self.inspect(manifest)
+        mechanical = self.denycheck(candidate, inspection=insp)
+        refuse(not mechanical['failed'], lambda: 'mechanical denylist failure first: %s' % mechanical['failed'])
+        inputs = self.review_inputs(manifest, insp)
+        review_classes = [name for name, mode, _ in DENYLIST_CLASSES if mode == 'NEEDS_REVIEW']
+        folder = manifest['_dir'] / 'cycle-review'
+        folder.mkdir(mode=0o700, exist_ok=True)
+        ordinal = len(list(folder.glob('attempt-*'))) + 1
+        attempt = folder / ('attempt-%04d' % ordinal)
+        attempt.mkdir(mode=0o700)
+        stage = attempt / 'stage'
+        for name, data in inputs.items():
+            target = stage / name
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            target.write_bytes(data)
+        prompt = review_prompt(manifest, review_classes, mechanical['unknown_modules'], sorted(inputs))
+        (attempt / 'prompt.txt').write_text(prompt)
+        argv = [part.replace('{prompt}', prompt) for part in reviewer['argv']]
+        started = self.clock()
+        stdout, stderr = attempt / 'stdout', attempt / 'stderr'
+        try:
+            with open(stdout, 'xb') as out, open(stderr, 'xb') as err:
+                code = self.runner(argv, cwd=stage, stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                                   timeout=timeout, check=False).returncode
+        except subprocess.TimeoutExpired:
+            code = None
+        try:
+            parsed = parse_review_output(stdout.read_bytes(), review_classes, mechanical['unknown_modules'])
+            problem = None
+        except (ValueError, Refused) as error:
+            parsed, problem = None, str(error)
+        sources = {name: hashlib.sha256(data).hexdigest() for name, data in inputs.items()}
+        receipt = records.publish(attempt / 'receipt.json', dict(
+            schema=REVIEW_RECEIPT_SCHEMA, candidate_ap_sha256=manifest['ap_sha256'], driver=driver,
+            family=reviewer['family'], model=reviewer.get('model'), argv0=Path(argv[0]).name,
+            argv_template=reviewer['argv'], cwd=str(stage), prompt_sha256=hashlib.sha256(prompt.encode()).hexdigest(),
+            returncode=code, stdout=raw_receipt(stdout), stderr=raw_receipt(stderr), reviewed_sources=sources,
+            started_unix=started, ended_unix=self.clock(), parse_problem=problem))
+        result = 'RECORDED' if parsed is not None and code == 0 else 'NO_VERDICT'
+        if result == 'RECORDED':
+            value = dict(schema=DENYLIST_REVIEW_SCHEMA, candidate_ap_sha256=manifest['ap_sha256'],
+                         reviewer=dict(family=reviewer['family'], model=reviewer.get('model'), argv0=Path(argv[0]).name),
+                         independent=True, verdict=parsed['verdict'], classes=parsed['classes'],
+                         unknown_modules=parsed['unknown_modules'], reviewed_sources=sources, receipt=receipt,
+                         recorded_by='cycle review')
+            atomic_replace(manifest['_dir'] / DENYLIST_REVIEW, value)
+        self.log('review', result, driver=driver, detail=dict(candidate=manifest['candidate_id'], attempt=ordinal,
+                                                              receipt_sha256=receipt['sha256'],
+                                                              verdict=parsed and parsed['verdict'], problem=problem))
+        return dict(result=result, attempt=ordinal, receipt=receipt, verdict=parsed and parsed['verdict'],
+                    returncode=code, problem=problem)
+
+    def denylist_review(self, manifest, review_classes, unknown, insp):
+        """The review `cycle review` recorded for this exact AP and these exact inputs, re-derived from its raw output."""
         path = manifest['_dir'] / DENYLIST_REVIEW
         if not path.is_file():
-            return None, ['%s is absent' % DENYLIST_REVIEW]
+            return None, ['%s is absent: run `cycle review`' % DENYLIST_REVIEW]
         try:
             value = read_json(path)
-        except ValueError:
-            return None, ['%s is not JSON' % DENYLIST_REVIEW]
+            refuse(type(value) is dict and set(value) == DENYLIST_REVIEW_KEYS, 'review fields differ')
+            refuse(value['schema'] == DENYLIST_REVIEW_SCHEMA and value['recorded_by'] == 'cycle review' and
+                   value['independent'] is True, 'review is not a `cycle review` record')
+            refuse(value['candidate_ap_sha256'] == manifest['ap_sha256'], 'review names another AP')
+            receipt_path = Path(value['receipt']['path'])
+            refuse(receipt_path.parent.parent == manifest['_dir'] / 'cycle-review' and receipt_path.name == 'receipt.json',
+                   'review receipt is not this candidate\'s `cycle review` attempt')
+            receipt = records.read(records.verify(value['receipt']))
+            check_reviewer(dict(family=receipt['family'], argv=receipt['argv_template']), receipt['driver'])
+            refuse(receipt['schema'] == REVIEW_RECEIPT_SCHEMA and receipt['returncode'] == 0 and
+                   receipt['candidate_ap_sha256'] == manifest['ap_sha256'] and
+                   value['reviewer'] == dict(family=receipt['family'], model=receipt['model'], argv0=receipt['argv0']),
+                   'review receipt differs')
+            parsed = parse_review_output(raw_verify(receipt['stdout']), review_classes, unknown)
+            refuse(dict(verdict=value['verdict'], classes=value['classes'], unknown_modules=value['unknown_modules']) ==
+                   parsed, 'review verdict differs from the reviewer\'s raw output')
+            rows, _ = self.log_rows()
+            refuse(any(r['step'] == 'review' and r['result'] == 'RECORDED' and
+                       (r.get('detail') or {}).get('receipt_sha256') == value['receipt']['sha256'] for r in rows),
+                   'review is not in the cycle log')
+            expected = {name: hashlib.sha256(data).hexdigest()
+                        for name, data in self.review_inputs(manifest, insp).items()}
+            refuse(receipt['reviewed_sources'] == value['reviewed_sources'] == expected,
+                   'reviewed sources, config, DTB or diff base changed since the review')
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            return None, [str(error)]
         findings = []
-        if not (type(value) is dict and set(value) == {'schema', 'candidate_ap_sha256', 'reviewer', 'independent',
-                                                       'verdict', 'classes', 'unknown_modules'}):
-            return None, ['review fields differ']
-        if value['schema'] != DENYLIST_REVIEW_SCHEMA:
-            findings.append('review schema differs')
-        if value['candidate_ap_sha256'] != manifest['ap_sha256']:
-            findings.append('review names another AP')
-        if not (type(value['reviewer']) is str and value['reviewer'].strip()) or value['independent'] is not True:
-            findings.append('review is not a named independent review')
         if value['verdict'] != 'PASS':
             findings.append('review verdict is %r' % value['verdict'])
-        classes = value['classes'] if type(value['classes']) is dict else {}
         for name in review_classes:
-            row = classes.get(name)
-            if not (type(row) is dict and row.get('verdict') == 'PASS'):
+            if value['classes'][name]['verdict'] != 'PASS':
                 findings.append('class %s lacks a PASS review' % name)
-        modules = value['unknown_modules'] if type(value['unknown_modules']) is dict else {}
         for name in unknown:
-            if not (type(modules.get(name)) is dict and modules[name].get('verdict') == 'PASS'):
+            if value['unknown_modules'][name]['verdict'] != 'PASS':
                 findings.append('unknown module %s lacks a PASS review' % name)
         return (None if findings else value), findings
 
@@ -685,19 +985,6 @@ class Cycle:
     def _class(name, findings, **extra):
         mode, text = next((m, t) for n, m, t in DENYLIST_CLASSES if n == name)
         return dict(name=name, mode=mode, text=text, result='FAIL' if findings else 'PASS', findings=findings, **extra)
-
-    @staticmethod
-    def _candidate_files(manifest):
-        files, errors = [], []
-        try:
-            files.append(('init', Path(manifest['_init']).read_bytes()))
-        except OSError as error:
-            errors.append('init unreadable: %s' % error)
-        try:
-            files.extend(cpio_members(Path(manifest['_initramfs']).read_bytes()))
-        except (OSError, ValueError) as error:
-            errors.append('initramfs unreadable: %s' % error)
-        return files, errors
 
     def qualify(self, candidate, *, driver=None):
         manifest = self.manifest(candidate)
@@ -863,6 +1150,7 @@ class Cycle:
         now = self.clock()
         grant = self.run_gates(driver, session, now=now)
         contract = self.session_contract()
+        w3_qualified(self.root)
         manifest = self.manifest(candidate)
         qualification = self.latest_qualification(manifest)
         deny = self.denycheck(candidate)
@@ -876,6 +1164,8 @@ class Cycle:
         base = reg['base']
         refuse(not (base / 'terminal-tool-dispatch-v1').exists(),
                'session candidate already dispatched; a candidate runs once (no replay)')
+        tick = self.ticker(driver, session)
+        self.heartbeat(driver, session)
         task_path = base / 'task-1/task.json'
         task_pin = (records.pin(task_path) if task_path.exists() else
                     self.h0.prepare(reg['image'], reg['retained_task'], base / 'task-1'))
@@ -885,13 +1175,15 @@ class Cycle:
         self.log('prepare', 'PREPARED', driver=driver, run_id=run_id, detail=dict(task=task_pin['path']))
         if prepare_only:
             return dict(run_id=run_id, prepared=True, task=task_pin, connector=connector, dispatched=False)
-        properties = self.adapter.readiness(base)
+        self.heartbeat(driver, session)
+        properties = self.adapter.readiness(base, tick=tick)
         pre = self.precondition(properties)
         self.log('readiness', pre['reason'], driver=driver, run_id=run_id, detail=pre)
         refuse(pre['ok'], 'fresh readiness precondition not met: %s' % pre['reason'])
         approval = self.session_approval(base, task_pin, connector, grant, contract, run_id)
         effect = dict(run_id=run_id, base=str(base), task=task_pin['path'], opened_unix=self.clock(),
                       candidate=manifest['candidate_id'])
+        self.heartbeat(driver, session)
         self.set_effect(driver, session, effect)   # durable intent before the device effect
         self.log('dispatch', 'STARTED', driver=driver, run_id=run_id, detail=dict(task=task_pin['path']))
         try:
@@ -900,7 +1192,7 @@ class Cycle:
             # Never infer non-execution: the effect stays open for `cycle recover`.
             self.log('dispatch', 'ERROR', driver=driver, run_id=run_id, detail=dict(error=repr(error)))
             raise
-        state = self.adapter.wait(base)
+        state = self.adapter.wait(base, tick=tick)
         self.log('dispatch', state.get('state', 'UNKNOWN'), driver=driver, run_id=run_id)
         return dict(run_id=run_id, dispatched=True, start=started, state=state)
 
@@ -922,8 +1214,9 @@ class Cycle:
 
     def _close_effect(self, driver, session, effect):
         base, task = Path(effect['base']), Path(effect['task'])
+        busy = self.adapter.any_running(base)
+        refuse(not busy, lambda: 'original owner still running (%s); wait for its result' % busy)
         state = self.adapter.dispatch_state(base)
-        refuse(state.get('state') != 'RUNNING', 'original owner still running; wait for its dispatch result')
         closed = task.parent / 'closed.json'
         if not closed.exists():
             try:
@@ -950,10 +1243,17 @@ class Cycle:
 
     def recover(self, driver, session, *, pid=None):
         me = self.owner(driver, session, pid)
+        lease = self.read_lease()
+        refuse(lease is not None and lease['open_effect'] is not None, 'no open effect to recover')
+        effect = lease['open_effect']
+        base = Path(effect['base'])
+        # Never take the lease from, or start anything beside, a live original owner.
+        busy = self.adapter.any_running(base)
+        refuse(not busy, lambda: 'original owner still running (%s); wait, never recover beside it' % busy)
         now = self.clock()
         with self.locked():
             lease = self.read_lease()
-            refuse(lease is not None and lease['open_effect'] is not None, 'no open effect to recover')
+            refuse(lease is not None and lease['open_effect'] == effect, 'open effect changed while checking')
             view = self.lease_view(lease, now)
             if not self.same(lease['owner'], driver, session):
                 refuse(view != 'HELD', 'lease held with a live heartbeat by another driver; it owns the recovery')
@@ -962,15 +1262,20 @@ class Cycle:
             else:
                 lease['heartbeat_unix'] = now
             atomic_replace(self.state / 'lease.json', lease)
-        effect = lease['open_effect']
         self.log('recover', 'LEASE_FOR_RECOVERY', driver=driver, run_id=effect['run_id'],
                  detail=dict(previous_owner=lease['previous_owner']))
-        base = Path(effect['base'])
+        task_dir = Path(effect['task']).parent
         state = self.adapter.dispatch_state(base)
-        refuse(state.get('state') != 'RUNNING', 'original owner still running; wait, never start a recovery beside it')
-        if state.get('state') != 'CLOSED_BY_ORIGINAL_OWNER' and not (Path(effect['task']).parent / 'closed.json').exists():
+        if (state.get('state') == 'NOT_DISPATCHED' and not (task_dir / 'grant.json').exists() and
+                not list(task_dir.glob('operation-*'))):
+            # The start raised before the backend opened a grant: no device effect could follow.
+            self.set_effect(driver, session, None)
+            self.log('recover', 'CLEARED_NEVER_GRANTED', driver=driver, run_id=effect['run_id'],
+                     detail=dict(task=effect['task']))
+            return dict(run_id=effect['run_id'], cleared=True, reason='start raised before any grant; no device effect')
+        if state.get('state') != 'CLOSED_BY_ORIGINAL_OWNER' and not (task_dir / 'closed.json').exists():
             # The original owner's recovery route only; never a new run or a replay.
-            self.adapter.recover(base, state)
+            self.adapter.recover(base, state, tick=self.ticker(driver, session))
         return self._close_effect(driver, session, effect)
 
 
@@ -985,22 +1290,6 @@ def check_step_argv(step):
            'step %s names a device tool outside an isolated bwrap Odin parse' % step['name'])
 
 
-def cpio_members(raw):
-    if raw[:2] == b'\x1f\x8b':
-        raw = gzip.decompress(raw)
-    pos, rows = 0, []
-    while raw[pos:pos + 6] == b'070701':
-        fields = [int(raw[pos + 6 + i * 8:pos + 14 + i * 8], 16) for i in range(13)]
-        name = raw[pos + 110:pos + 110 + fields[11] - 1].decode('utf-8', 'replace')
-        pos = (pos + 110 + fields[11] + 3) & ~3
-        data = raw[pos:pos + fields[6]]
-        pos = (pos + fields[6] + 3) & ~3
-        if name == 'TRAILER!!!':
-            return rows
-        rows.append((name, data))
-    raise ValueError('initramfs is not a terminated newc archive')
-
-
 def modinfo_names(data):
     """Module names: the nearest modinfo name= to each vermagic= (embedded blobs included)."""
     names, unresolved = set(), 0
@@ -1013,6 +1302,76 @@ def modinfo_names(data):
         else:
             unresolved += 1
     return names, unresolved
+
+
+def raw_receipt(path):
+    """Pin of a raw capture that may be empty (records.pin refuses empty files)."""
+    data = Path(path).read_bytes()
+    return dict(path=str(path), sha256=hashlib.sha256(data).hexdigest(), size=len(data))
+
+
+def raw_verify(receipt):
+    data = Path(receipt['path']).read_bytes()
+    refuse(len(data) == receipt['size'] and hashlib.sha256(data).hexdigest() == receipt['sha256'],
+           'raw capture %s changed' % receipt['path'])
+    return data
+
+
+def check_reviewer(reviewer, driver):
+    """The reviewer is a different model family from both drivers, never the driver's own."""
+    refuse(type(reviewer) is dict and type(reviewer.get('family')) is str and type(reviewer.get('argv')) is list and
+           reviewer['argv'] and all(type(a) is str for a in reviewer['argv']), 'reviewer configuration differs')
+    words = {reviewer['family'].lower(), Path(reviewer['argv'][0]).name.lower(), str(reviewer.get('model', '')).lower()}
+    refuse(driver in DRIVERS and not any(w.startswith(f) for w in words for f in FORBIDDEN_REVIEWER_WORDS) and
+           reviewer['family'].lower() not in DRIVERS, 'the reviewer must be another model family than Claude and Codex')
+    refuse(any('{prompt}' in a for a in reviewer['argv']), 'reviewer argv lacks the {prompt} placeholder')
+
+
+def review_prompt(manifest, review_classes, unknown, names):
+    texts = {n: t for n, m, t in DENYLIST_CLASSES}
+    lines = [
+        'You are the automated independent denylist reviewer for one S22+ (SM-S906N, FYG8) autonomous session',
+        'candidate %s (AP sha256 %s). You did not build it. Read every file in the current directory:' % (
+            manifest['candidate_id'], manifest['ap_sha256']),
+        '  candidate/  the candidate sources; overlays/  its DT overlays; base/  the diff base;',
+        '  flashed/kernel.config, flashed/dtb, flashed/config.diff  derived from the flashed AP itself;',
+        '  facts/inspection.json  the mechanical inspection of the flashed BOOT payload.',
+        'For each class decide PASS only if the candidate cannot do what the class forbids:']
+    lines += ['  - %s: %s' % (name, texts[name]) for name in review_classes]
+    if unknown:
+        lines.append('Unknown modules (name@sha256 of the ELF bytes) to review individually:')
+        lines += ['  - %s' % name for name in unknown]
+    lines += [
+        'Permanent damage classes are absolute: when in doubt, BLOCK.',
+        'End your answer with exactly one fenced ```json block of the form',
+        '{"verdict": "PASS"|"BLOCK", "classes": {<every class above>: {"verdict": "PASS"|"BLOCK", "reason": "..."}},',
+        ' "unknown_modules": {<every unknown module above>: {"verdict": "PASS"|"BLOCK", "reason": "..."}}}',
+        'Files (%d): %s' % (len(names), ', '.join(names[:200]) + (' ...' if len(names) > 200 else ''))]
+    return '\n'.join(lines)
+
+
+def parse_review_output(raw, review_classes, unknown):
+    """The reviewer's verdict: the last fenced json block of its response (agy json output or plain text)."""
+    text = raw.decode('utf-8', 'replace')
+    try:
+        outer = json.loads(text)
+        if type(outer) is dict and type(outer.get('response')) is str:
+            text = outer['response']
+    except ValueError:
+        pass
+    blocks = re.findall(r'```json\s*(\{.*?\})\s*```', text, re.S)
+    refuse(blocks, 'reviewer output has no fenced json verdict')
+    value = json.loads(blocks[-1])
+    verdicts = ('PASS', 'BLOCK')
+
+    def rows(table, names):
+        refuse(type(table) is dict and set(table) == set(names) and
+               all(type(r) is dict and r.get('verdict') in verdicts and type(r.get('reason', '')) is str
+                   for r in table.values()), 'reviewer verdict does not cover exactly the requested items')
+        return {name: dict(verdict=table[name]['verdict'], reason=table[name].get('reason', '')) for name in names}
+    refuse(type(value) is dict and value.get('verdict') in verdicts, 'reviewer verdict is malformed')
+    return dict(verdict=value['verdict'], classes=rows(value.get('classes'), review_classes),
+                unknown_modules=rows(value.get('unknown_modules', {}), unknown))
 
 
 class H0Backend:
@@ -1059,6 +1418,11 @@ class H0Backend:
         return self._task_tool('close', task_path)
 
 
+READINESS_PHASE = 'terminal-tool-readiness-v1'
+TERMINAL_PHASES = ('terminal-tool-dispatch-v1', 'terminal-tool-continue-v1', 'terminal-tool-recovery-v1',
+                   'terminal-tool-health-v1')
+
+
 class DeviceAdapter:
     """Device-touching steps through the reviewed terminal backend, in-process.
 
@@ -1083,20 +1447,22 @@ class DeviceAdapter:
             self._controller = Controller(self.root)
         return self._controller
 
-    def _poll(self, read, timeout):
+    def _poll(self, read, timeout, tick=None):
         deadline = time.monotonic() + timeout
         while True:
+            if tick is not None:
+                tick()          # keep the cycle lease fresh while the backend works
             state = read()
             if state.get('state') != 'RUNNING':
                 return state
             refuse(time.monotonic() < deadline, 'backend dispatch still running at the cycle deadline')
             time.sleep(self.interval)
 
-    def readiness(self, base, timeout=900):
+    def readiness(self, base, timeout=900, tick=None):
         controller = self.controller()
         controller.check_readiness(str(base))
         bound = controller.bundle(str(base))
-        state = self._poll(lambda: controller.readiness_status(bound), timeout)
+        state = self._poll(lambda: controller.readiness_status(bound), timeout, tick)
         refuse(state.get('state') in ('PROCESS_EXITED', 'NOT_REQUESTED'), lambda: 'readiness ended %s' % state)
         rows = records.Journal(Path(base) / 'task-1/journal').rows()
         refuse(rows and rows[-1]['event'] == 'readiness-complete', 'readiness did not complete')
@@ -1107,10 +1473,10 @@ class DeviceAdapter:
     def start(self, base, approval):
         return self.controller().start(str(base))
 
-    def wait(self, base, timeout=3600):
-        return self._poll(lambda: self.dispatch_state(base), timeout)
+    def wait(self, base, timeout=3600, tick=None):
+        return self._poll(lambda: self.dispatch_state(base), timeout, tick)
 
-    def recover(self, base, state, timeout=3600):
+    def recover(self, base, state, timeout=3600, tick=None):
         """The stopped original owner's route: health-only after a proved A transfer, else its A recovery."""
         operation = Path(base) / 'task-1/operation-0001'
         rows = records.Journal(operation / 'journal').rows() if (operation / 'journal').exists() else []
@@ -1120,8 +1486,26 @@ class DeviceAdapter:
         result = self.controller().continue_task(str(base), tool)
         phase = dict(resume_approved_health='terminal-tool-health-v1',
                      recover_approved_task='terminal-tool-recovery-v1')[tool]
-        final = self._poll(lambda: self.dispatch_state(base, phase), timeout)
+        final = self._poll(lambda: self.dispatch_state(base, phase), timeout, tick)
         return dict(tool=tool, dispatched=result, state=final)
+
+    def any_running(self, base):
+        """Live or unreadable backend workers of this run: every readiness attempt, dispatch and continuation."""
+        base = Path(base)
+        phases = [str(p.relative_to(base)) for p in sorted((base / READINESS_PHASE).glob('attempt-*'))]
+        phases += list(TERMINAL_PHASES)
+        busy = []
+        for phase in phases:
+            if not (base / phase).exists():
+                continue
+            try:
+                state = self.dispatch_state(base, phase)
+            except Exception as error:  # an unreadable phase is never treated as exited
+                busy.append(dict(phase=phase, state='UNREADABLE', error=repr(error)[:300]))
+                continue
+            if state.get('state') == 'RUNNING':
+                busy.append(dict(phase=phase, state='RUNNING', pid=state.get('pid')))
+        return busy
 
     def dispatch_state(self, base, phase='terminal-tool-dispatch-v1'):
         """Read-only: the terminal backend's own dispatch-state reader."""
@@ -1146,10 +1530,32 @@ def frozen_session_claim(receipt):
     return value
 
 
+def w3_qualified(root):
+    """The WATCHDOG_W3 qualification closed healthy with automatic original-A return (rev135 Edit 3)."""
+    import s22plus_mainline_m4_v1 as m4
+    w3 = m4.WATCHDOG_W3
+    refuse(w3.previous is not None, 'WATCHDOG_W3 has no pinned predecessor: W3 has not qualified; session runs refuse')
+    path = Path(root) / w3.owner / 'task-1/closed.json'
+    refuse(path.is_file(), 'WATCHDOG_W3 has not closed; session runs refuse')
+    try:
+        closed = records.read(path)
+        terminal = records.read(records.verify(closed['current_android_terminal']))
+        mainline = terminal['mainline']
+        ok = (closed['terminal_state'] == terminal['terminal_state'] == 'ANDROID_CLOSED_HEALTHY' and
+              terminal['research_closed'] is True and closed['scientific_status'] == w3.status and
+              closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
+              mainline['original_a_return_proved'] is True and mainline['automatic_original_a_dispatched'] is True)
+    except (ValueError, KeyError, TypeError, OSError):
+        ok = False
+    refuse(ok, 'WATCHDOG_W3 did not close healthy with its status and automatic original-A return')
+    return records.pin(path)
+
+
 def session_authority(root, *, state=None, now=None):
-    """Live session authority: adopted contract heading and a valid grant."""
+    """Live session authority: adopted contract heading, closed W3 qualification and a valid grant."""
     cycle = Cycle(root, state=state)
     contract = cycle.session_contract()
+    w3_qualified(cycle.root)
     grant = cycle.grant_state(now)
     refuse(grant['valid'], lambda: 'session grant invalid: %s' % grant['reason'])
     return dict(contract=contract, grant=records.pin(cycle.state / 'grant.json'))
@@ -1164,6 +1570,7 @@ def validate_session_approval(root, base, *, live=True, state=None, now=None):
     cycle = Cycle(root, state=state)
     now = cycle.clock() if now is None else now
     refuse(cycle.session_contract() == approval['contract'], 'target contract changed since the session approval')
+    w3_qualified(cycle.root)
     grant = cycle.grant_state(now)
     refuse(grant['valid'] and records.pin(cycle.state / 'grant.json') == approval['grant'] and
            grant['grant']['line'] == approval['grant_line'] and
@@ -1195,9 +1602,7 @@ def main(argv=None):
     sub.add_parser('status')
     grant = sub.add_parser('grant')
     gsub = grant.add_subparsers(dest='action', required=True)
-    record = gsub.add_parser('record')
-    record.add_argument('line')
-    record.add_argument('--driver', choices=DRIVERS)
+    gsub.add_parser('record', help='operator only, on their own interactive terminal: reads the line from /dev/tty')
     gsub.add_parser('show')
     lease = sub.add_parser('lease')
     lease.add_argument('action', choices=('take', 'heartbeat', 'release'))
@@ -1208,12 +1613,16 @@ def main(argv=None):
     note.add_argument('--step', required=True)
     note.add_argument('--result', required=True)
     note.add_argument('--detail', default=None)
-    for name in ('qualify', 'denycheck', 'run'):
+    for name in ('qualify', 'denycheck', 'run', 'review'):
         p = sub.add_parser(name)
         p.add_argument('candidate', type=Path)
         who(p)
         if name == 'run':
             p.add_argument('--prepare-only', action='store_true')
+        if name == 'review':
+            p.add_argument('--reviewer', default=os.environ.get('CYCLE_REVIEWER'),
+                           help='JSON {"family","model","argv":[..."{prompt}"...]}; default: Gemini via agy')
+            p.add_argument('--timeout', type=int, default=3600)
     for name in ('close', 'recover'):
         who(sub.add_parser(name))
     args = parser.parse_args(argv)
@@ -1225,7 +1634,7 @@ def main(argv=None):
             print(value['human'])
             return 0
         if args.command == 'grant':
-            value = cycle.record_grant(args.line, driver=args.driver) if args.action == 'record' else cycle.grant_state()
+            value = cycle.record_grant() if args.action == 'record' else cycle.grant_state()
         elif args.command == 'lease':
             value = (cycle.take(args.driver, args.session, pid=args.pid) if args.action == 'take' else
                      cycle.heartbeat(args.driver, args.session) if args.action == 'heartbeat' else
@@ -1236,6 +1645,9 @@ def main(argv=None):
                               detail=json.loads(args.detail) if args.detail and args.detail[:1] in '{[' else args.detail)
         elif args.command == 'denycheck':
             value = cycle.denycheck(args.candidate)
+        elif args.command == 'review':
+            reviewer = json.loads(args.reviewer) if args.reviewer else None
+            value = cycle.review(args.candidate, args.driver, reviewer=reviewer, timeout=args.timeout)
         elif args.command == 'qualify':
             value = cycle.qualify(args.candidate, driver=args.driver)
         elif args.command == 'run':
@@ -1254,6 +1666,8 @@ def main(argv=None):
     if args.command == 'denycheck' and value['status'] != 'PASS':
         return 1
     if args.command == 'qualify' and value['status'] != 'PASS':
+        return 1
+    if args.command == 'review' and value['result'] != 'RECORDED':
         return 1
     return 0
 

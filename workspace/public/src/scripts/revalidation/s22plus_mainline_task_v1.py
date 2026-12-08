@@ -255,7 +255,7 @@ def session_image(image):
 
 
 def session_authority(root):
-    """A live session effect needs the adopted contract heading and a valid session grant."""
+    """A live session effect needs the adopted contract heading, the closed W3 qualification and a valid session grant."""
     import s22plus_autonomous_cycle_v1 as cycle
     return cycle.session_authority(root)
 
@@ -977,6 +977,7 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
         import s22plus_autonomous_cycle_v1 as cycle
         require(not goal_child and series_claim is None,'a session run is neither a goal child nor a series step')
         session=cycle.validate_session_approval(root,task_path.parent.parent,live=True)
+        cycle.w3_qualified(root)   # rev135 Edit 3: sessions follow the closed, healthy W3 qualification
         require(pin(task_path.parent.parent/'session-approval.json')==session_approval and session['task']==receipt and
                 returned_approval==operator_statement==session['grant_line'],'session approval differs')
     elif goal_child:

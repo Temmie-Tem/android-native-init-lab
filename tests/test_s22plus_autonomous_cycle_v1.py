@@ -7,6 +7,7 @@ import io
 import json
 import os
 import stat
+import struct
 from pathlib import Path
 import subprocess
 import sys
@@ -23,6 +24,8 @@ cycle_mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cycle_mod)
 records = cycle_mod.records
 Refused, Stop, NotWired = cycle_mod.Refused, cycle_mod.Stop, cycle_mod.NotWired
+REAL_W3_QUALIFIED = cycle_mod.w3_qualified
+import s22plus_boot_verify as bv  # noqa: E402  (on sys.path through the cycle module)
 
 
 class Clock:
@@ -33,26 +36,92 @@ class Clock:
         return self.now
 
 
-def cpio(members):
+def cpio_raw(members):
+    """One newc archive; a member is (name, data) or (name, data, mode, (rdevmajor, rdevminor))."""
     parts = []
-    for i, (name, data) in enumerate([*members, ('TRAILER!!!', b'')], 1):
+    for i, member in enumerate([*members, ('TRAILER!!!', b'')], 1):
+        name, data = member[:2]
+        mode = member[2] if len(member) > 2 else 0o100644
+        rdev = member[3] if len(member) > 3 else (0, 0)
         n = name.encode() + b'\0'
-        hdr = b'070701' + ''.join('%08x' % v for v in (i, 0o100644, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(n), 0)).encode() + n
+        hdr = b'070701' + ''.join('%08x' % v for v in (i, mode, 0, 0, 1, 0, len(data), 0, 0, rdev[0], rdev[1],
+                                                         len(n), 0)).encode() + n
         parts += [hdr, bytes(-len(hdr) % 4), data, bytes(-len(data) % 4)]
-    return gzip.compress(b''.join(parts), mtime=0)
+    return b''.join(parts)
 
 
-def ko(name):
-    return b'\x7fELF' + b'\0' * 64 + b'\0vermagic=5.10 SMP\0' + b'\0name=' + name.encode() + b'\0' + b'\0' * 32
+def cpio(members):
+    return gzip.compress(cpio_raw(members), mtime=0)
 
 
-def ap_tar(path, members=(('boot.img.lz4', b'boot'),)):
-    with tarfile.open(path, 'w') as archive:
+def ko(name, body=b''):
+    """A minimal relocatable AArch64 ELF module carrying vermagic= and name= modinfo."""
+    payload = b'\0vermagic=6.19 SMP\0' + b'\0name=' + name.encode() + b'\0' + body
+    shoff = 64 + len(payload) + (-(64 + len(payload)) % 8)
+    header = bytearray(64)
+    header[:7] = b'\x7fELF\x02\x01\x01'
+    struct.pack_into('<HHI', header, 16, 1, 183, 1)
+    struct.pack_into('<Q', header, 40, shoff)
+    struct.pack_into('<HHHHHH', header, 52, 64, 0, 0, 64, 1, 0)
+    return bytes(header) + payload + bytes(shoff - 64 - len(payload)) + bytes(64)
+
+
+def kernel_image(config):
+    if config is None:
+        return b'MZ-fixture-arm64-Image without config' + b'\x11' * 64
+    return b'MZ-fixture-arm64-Image' + b'IKCFG_ST' + gzip.compress(config.encode(), mtime=0) + b'IKCFG_ED' + b'\x11' * 64
+
+
+def lz4_frame(data):
+    desc = bytes([0x60, 0x70])
+    out = b'\x04\x22\x4d\x18' + desc + bytes([(bv.xxh32(desc) >> 8) & 0xFF])
+    for i in range(0, len(data), 4 << 20):
+        block = data[i:i + (4 << 20)]
+        out += struct.pack('<I', len(block) | 0x80000000) + block
+    return out + bytes(4)
+
+
+def boot_v4(kernel, ramdisk):
+    header = bytearray(4096)
+    header[:8] = b'ANDROID!'
+    struct.pack_into('<4I', header, 8, len(kernel), len(ramdisk), 0, 1584)
+    struct.pack_into('<I', header, 40, 4)
+    body = bytes(header) + kernel + bytes(-len(kernel) % 4096) + ramdisk + bytes(-len(ramdisk) % 4096)
+    return body
+
+
+def ap_tar(path, members=None, *, boot=None):
+    """AP.tar.md5: USTAR members plus the Odin MD5 trailer."""
+    members = members if members is not None else (('boot.img.lz4', lz4_frame(boot)),)
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode='w', format=tarfile.USTAR_FORMAT) as archive:
         for name, data in members:
             info = tarfile.TarInfo(name)
-            info.size = len(data)
+            info.size, info.mode = len(data), 0o644
             archive.addfile(info, io.BytesIO(data))
+    data = stream.getvalue()
+    path.write_bytes(data + hashlib.md5(data).hexdigest().encode() + b'  AP.tar\n')
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+REVIEWER = '''import json, sys
+verdict, prompt = sys.argv[1], sys.argv[2]
+classes, modules, section = {}, {}, None
+for line in prompt.splitlines():
+    if line.startswith('For each class'):
+        section = 'c'
+    elif line.startswith('Unknown modules'):
+        section = 'm'
+    elif line.startswith('  - ') and section == 'c':
+        classes[line[4:].split(':', 1)[0]] = dict(verdict=verdict, reason='fixture')
+    elif line.startswith('  - ') and section == 'm':
+        modules[line[4:]] = dict(verdict=verdict, reason='fixture')
+    else:
+        section = None
+body = dict(verdict=verdict, classes=classes, unknown_modules=modules)
+print(json.dumps(dict(response='fixture review\\n```json\\n%s\\n```\\n' % json.dumps(body))))
+'''
+BASE_CONFIG = 'CONFIG_WATCHDOG=y\nCONFIG_NVMEM_QCOM_QFPROM=y\n# CONFIG_SCSI_UFSHCD is not set\n'
 
 
 class Base(unittest.TestCase):
@@ -67,8 +136,25 @@ class Base(unittest.TestCase):
         self.sha = hashlib.sha256(self.runbook.read_bytes()).hexdigest()
         self.state = self.root / 'workspace/private/outputs/s22plus-autonomous-session-v1'
         self.allowlist = self.root / 'allow.json'
-        self.allowlist.write_text(json.dumps(dict(schema='s22plus-autonomous-module-allowlist-v1',
-                                                  modules=dict(g0q_ml030='ufs', good_mod='ok'))))
+        known = {name: dict(role='fixture', sha256=[hashlib.sha256(ko(name)).hexdigest()])
+                 for name in ('good_mod', 'g0q_gunyah_wdt_reg', 'gunyah_wdt')}
+        self.allowlist.write_text(json.dumps(dict(schema='s22plus-autonomous-module-allowlist-v1', modules=known)))
+        patches = [mock.patch.object(cycle_mod, 'WATCHDOG_MODULES', {
+            name: frozenset({hashlib.sha256(ko(name)).hexdigest()}) for name in ('g0q_gunyah_wdt_reg', 'gunyah_wdt')}),
+                   mock.patch.object(cycle_mod, 'w3_qualified', return_value=dict(path='w3', sha256='0' * 64, size=1))]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        base = self.root / 'base'
+        base.mkdir()
+        (base / 'Image').write_bytes(kernel_image(BASE_CONFIG))
+        (base / 'dtb').write_bytes(b'\xd0\x0d\xfe\xed base dtb ufshc@1d84000')
+        self.base_ramdisk = lz4_frame(cpio_raw([('init', b'magisk-init')]))
+        self.base = dict(kernel=dict(path=str(base / 'Image'), sha256=hashlib.sha256((base / 'Image').read_bytes()).hexdigest()),
+                         dtb=dict(path=str(base / 'dtb'), sha256=hashlib.sha256((base / 'dtb').read_bytes()).hexdigest()),
+                         boot_ramdisk_sha256=hashlib.sha256(self.base_ramdisk).hexdigest())
+        self.reviewer_script = self.root / 'reviewer.py'
+        self.reviewer_script.write_text(REVIEWER)
         self.tap = self.root / 'tap'
         self.tap.write_text('')
         entry = self.root / cycle_mod.TERMINAL_ENTRY
@@ -85,6 +171,8 @@ class Base(unittest.TestCase):
     def cycle(self, **kw):
         kw.setdefault('clock', self.clock)
         kw.setdefault('contract', self.contract)
+        kw.setdefault('base', self.base)
+        kw.setdefault('tty', lambda: '/dev/pts/fixture')
         return cycle_mod.Cycle(self.root, state=self.state, runbook=self.runbook, allowlist=self.allowlist,
                                tap=self.tap, **kw)
 
@@ -359,7 +447,9 @@ class FakeAdapter:
         self.cycle = cycle
         self.started, self.recovered, self.validated = [], [], []
 
-    def readiness(self, base):
+    def readiness(self, base, tick=None):
+        if tick is not None:
+            tick()
         return self.health
 
     def start(self, base, approval):
@@ -370,17 +460,26 @@ class FakeAdapter:
         cycle_mod.validate_session_approval(self.cycle.root, base, state=self.cycle.state, now=self.cycle.clock())
         self.validated.append(True)
         self.started.append(base)
-        if self.state == 'RAISE':
-            raise RuntimeError('spawn failed after intent')
+        if self.state in ('RAISE', 'NEVER'):
+            raise RuntimeError('spawn failed')
         return dict(dispatched=True)
 
-    def wait(self, base):
+    def wait(self, base, tick=None):
+        # A long backend wait: the clock passes the stale bound while the heartbeat callback runs.
+        self.cycle.clock.now += cycle_mod.STALE_SECONDS + 60
+        if tick is not None:
+            tick()
         return dict(state=self.state)
 
     def dispatch_state(self, base):
-        return dict(state=self.state)
+        return dict(state='NOT_DISPATCHED' if self.state == 'NEVER' else self.state)
 
-    def recover(self, base, state):
+    busy = ()
+
+    def any_running(self, base):
+        return list(self.busy)
+
+    def recover(self, base, state, tick=None):
         if not self.wired_recover:
             raise NotWired('fake not wired')
         self.recovered.append(base)
@@ -414,22 +513,34 @@ class FakeH0:
 
 
 class CandidateMixin:
-    def review(self, folder, sha, **changes):
-        value = dict(schema='s22plus-autonomous-denylist-review-v1', candidate_ap_sha256=sha, reviewer='fixture-model',
-                     independent=True, verdict='PASS',
-                     classes={name: dict(verdict='PASS', note='fixture') for name, mode, _ in cycle_mod.DENYLIST_CLASSES
-                              if mode == 'NEEDS_REVIEW'}, unknown_modules={})
-        value.update(changes)
-        (folder / 'denylist-review.json').write_text(json.dumps(value))
+    def reviewer(self, verdict='PASS', **changes):
+        return dict(dict(family='fixture', model='fixture-1',
+                         argv=[sys.executable, str(self.reviewer_script), verdict, '{prompt}']), **changes)
 
-    def candidate(self, *, ap_members=(('boot.img.lz4', b'boot'),), init=b'init', modules=(('m/good.ko', ko('good_mod')),),
-                  steps=None, reviewed=None, review=True):
+    def run_review(self, folder, verdict='PASS', driver='claude'):
+        return self.cycle().review(folder, driver, reviewer=self.reviewer(verdict))
+
+    def candidate(self, *, ap_members=None, init=b'init', modules=None, steps=None, reviewed=None, review=True,
+                  initramfs=None, config=BASE_CONFIG + 'CONFIG_GUNYAH_WATCHDOG=m\n', manifest_init=None,
+                  ramdisk=None, extra_kernel=b''):
         folder = self.root / 'workspace/private/outputs/cand'
         folder.mkdir(parents=True, exist_ok=True)
+        if modules is None:
+            modules = (('m/good.ko', ko('good_mod')), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')),
+                       ('wdt/driver.ko', ko('gunyah_wdt')))
+        if initramfs is None:
+            initramfs = cpio([('init', init), *modules])
+        image = kernel_image(config)
+        dtb = b'\xd0\x0d\xfe\xed candidate dtb ufshc@1d84000'
+        kernel = b'LOADER' * 8 + image + bytes(16) + dtb + bytes(8) + initramfs + b'tail' + extra_kernel
         ap = folder / 'AP.tar.md5'
-        sha = ap_tar(ap, ap_members)
-        (folder / 'init').write_bytes(init)
-        (folder / 'initramfs.cpio.gz').write_bytes(cpio([('init', init), *modules]))
+        sha = ap_tar(ap, ap_members, boot=boot_v4(kernel, self.base_ramdisk if ramdisk is None else ramdisk))
+        (folder / 'init').write_bytes(init if manifest_init is None else manifest_init)
+        (folder / 'initramfs.cpio.gz').write_bytes(initramfs)
+        (folder / 'Image').write_bytes(image)
+        (folder / 'dtb').write_bytes(dtb)
+        (folder / 'src').mkdir(exist_ok=True)
+        (folder / 'src/init.c').write_text('int main(void) { return 0; }\n')
         (folder / 'odin.json').write_text(json.dumps(dict(status='ODIN_ACCEPTED_AP_NO_DEVICE', device_actions=0,
                                                           ap=dict(sha256=sha))))
         ok = [sys.executable, '-c', 'pass']
@@ -438,7 +549,7 @@ class CandidateMixin:
                      dict(name='odin', **{'class': 'odin'}, argv=ok),
                      dict(name='seal', **{'class': 'seal'}, argv=[sys.executable, '-c',
                           'import json;json.dump({"ap":{"sha256":"%s","path":"AP","size":1},"member":{},'
-                          '"runtime_sources":{},"variant":"W12"},open("delivery.json","w"))' % sha])]
+                          '"runtime_sources":{},"variant":"SESSION","steps":None},open("delivery.json","w"))' % sha])]
         preceding = self.outputs / 's22plus-prev-attended-h0-20261207-1/task-1/closed.json'
         preceding.parent.mkdir(parents=True, exist_ok=True)
         if not preceding.exists():
@@ -447,59 +558,174 @@ class CandidateMixin:
                                                  original_N_transfers_total=1,
                                                  task=dict(path=str(preceding.parent / 'task.json')))))
             os.utime(preceding, (self.clock.now - 3600,) * 2)
-        if review:
-            self.review(folder, sha)
         manifest = dict(schema='s22plus-cycle-candidate-v1', candidate_id='c1', ap='AP.tar.md5', ap_sha256=sha,
-                        init='init', initramfs='initramfs.cpio.gz', odin_result='odin.json',
-                        seal_result='delivery.json', steps=steps, reviewed_files=reviewed or {},
-                        task=dict(image='img.json', retained_task='prev.json',
-                                  owner=str(self.outputs / 's22plus-cyc-attended-h0-20261208-1'),
-                                  preceding_closed=str(preceding)))
+                        init='init', initramfs='initramfs.cpio.gz', kernel='Image', dtb='dtb', sources=['src'],
+                        odin_result='odin.json', seal_result='delivery.json', steps=steps, reviewed_files=reviewed or {})
         (folder / 'cycle-candidate.json').write_text(json.dumps(manifest))
+        (folder / 'denylist-review.json').unlink(missing_ok=True)
+        if review:
+            try:
+                self.run_review(folder)
+            except Refused:
+                pass                # a mechanically failing candidate gets no review
         return folder
 
 
 class DenyQualifyTests(CandidateMixin, Base):
-    def test_clean_candidate_passes_with_review(self):
+    def test_clean_candidate_passes_with_recorded_review(self):
         deny = self.cycle().denycheck(self.candidate())
-        self.assertEqual(deny['status'], 'PASS')
-        self.assertEqual(set(deny['mechanical']), {'payload_only_boot', 'block_references', 'module_allowlist'})
-        self.assertIn('panel', deny['review_required'])
-        self.assertEqual(deny['review']['reviewer'], 'fixture-model')
+        self.assertEqual(deny['status'], 'PASS', deny['review_findings'])
+        self.assertEqual(set(deny['mechanical']),
+                         {'payload_only_boot', 'boot_binding', 'block_references', 'module_allowlist'})
+        self.assertIn('storage_partitions', deny['review_required'])
+        self.assertEqual(deny['review']['reviewer']['family'], 'fixture')
+        storage = next(c for c in deny['classes'] if c['name'] == 'storage_partitions')['facts']
+        self.assertIn('CONFIG_GUNYAH_WATCHDOG: n -> m', storage['config_diff'])
+        self.assertIn('CONFIG_NVMEM_QCOM_QFPROM=y', storage['storage_config'])
+        self.assertFalse(storage['dtb_matches_base'])
 
-    def test_review_is_required_and_bound(self):
+    def test_hand_written_or_changed_review_is_rejected(self):
         folder = self.candidate(review=False)
         self.assertEqual(self.cycle().denycheck(folder)['status'], 'BLOCKED_REVIEW_REQUIRED')
         sha = json.loads((folder / 'cycle-candidate.json').read_text())['ap_sha256']
-        for changes in (dict(candidate_ap_sha256='0' * 64), dict(verdict='FAIL'), dict(independent=False),
-                        dict(reviewer=' '), dict(classes={}), dict(schema='other')):
-            with self.subTest(changes=changes):
-                self.review(folder, sha, **changes)
+        hand = dict(schema=cycle_mod.DENYLIST_REVIEW_SCHEMA, candidate_ap_sha256=sha, reviewer='me', independent=True,
+                    verdict='PASS', classes={}, unknown_modules={})
+        (folder / 'denylist-review.json').write_text(json.dumps(hand))
+        self.assertEqual(self.cycle().denycheck(folder)['status'], 'BLOCKED_REVIEW_REQUIRED')
+        self.assertEqual(self.run_review(folder)['result'], 'RECORDED')
+        self.assertEqual(self.cycle().denycheck(folder)['status'], 'PASS')
+        path = folder / 'denylist-review.json'
+        value = json.loads(path.read_text())
+        for change in (dict(verdict='BLOCK'), dict(recorded_by='me'), dict(candidate_ap_sha256='0' * 64)):
+            with self.subTest(change=change):
+                path.write_text(json.dumps(dict(value, **change)))
                 self.assertEqual(self.cycle().denycheck(folder)['status'], 'BLOCKED_REVIEW_REQUIRED')
+        path.write_text(json.dumps(value))
+        self.assertEqual(self.cycle().denycheck(folder)['status'], 'PASS')
+        (folder / 'src/init.c').write_text('int main(void) { return 1; }\n')     # sources changed after the review
+        deny = self.cycle().denycheck(folder)
+        self.assertEqual(deny['status'], 'BLOCKED_REVIEW_REQUIRED')
+        self.assertIn('changed since the review', ' '.join(deny['review_findings']))
+
+    def test_raw_output_and_log_bind_the_review(self):
+        folder = self.candidate()
+        value = json.loads((folder / 'denylist-review.json').read_text())
+        stdout = Path(json.loads(Path(value['receipt']['path']).read_text())['stdout']['path'])
+        stdout.chmod(0o600)
+        stdout.write_text(stdout.read_text().replace('PASS', 'BLOCK'))
+        self.assertEqual(self.cycle().denycheck(folder)['status'], 'BLOCKED_REVIEW_REQUIRED')
+
+    def test_block_verdict_records_but_blocks(self):
+        folder = self.candidate(review=False)
+        self.assertEqual(self.run_review(folder, 'BLOCK')['verdict'], 'BLOCK')
+        deny = self.cycle().denycheck(folder)
+        self.assertEqual(deny['status'], 'BLOCKED_REVIEW_REQUIRED')
+        self.assertIn("review verdict is 'BLOCK'", deny['review_findings'])
+
+    def test_reviewer_family_is_never_a_driver(self):
+        folder = self.candidate(review=False)
+        for reviewer in (self.reviewer(family='claude'), self.reviewer(family='codex'),
+                         self.reviewer(argv=['/usr/bin/claude', '-p', '{prompt}']),
+                         self.reviewer(argv=['codex', 'exec', '{prompt}']), self.reviewer(model='gpt-5'),
+                         self.reviewer(argv=[sys.executable, str(self.reviewer_script), 'PASS'])):
+            with self.subTest(reviewer=reviewer), self.assertRaises(Refused):
+                self.cycle().review(folder, 'claude', reviewer=reviewer)
+        cycle_mod.check_reviewer(cycle_mod.DEFAULT_REVIEWER, 'claude')
+        cycle_mod.check_reviewer(cycle_mod.DEFAULT_REVIEWER, 'codex')
+        self.assertFalse((folder / 'denylist-review.json').exists())
 
     def test_unknown_module_needs_its_own_review(self):
-        folder = self.candidate(init=b'x' + ko('new_mod'))
+        folder = self.candidate(init=b'x' + ko('new_mod'), review=False)
         deny = self.cycle().denycheck(folder)
-        self.assertEqual((deny['status'], deny['unknown_modules']), ('BLOCKED_REVIEW_REQUIRED', ['new_mod']))
-        sha = json.loads((folder / 'cycle-candidate.json').read_text())['ap_sha256']
-        self.review(folder, sha, unknown_modules=dict(new_mod=dict(verdict='PASS', note='fixture')))
+        key = 'new_mod@' + hashlib.sha256(ko('new_mod')).hexdigest()
+        self.assertEqual((deny['status'], deny['unknown_modules']), ('BLOCKED_REVIEW_REQUIRED', [key]))
+        self.run_review(folder)
+        review = json.loads((folder / 'denylist-review.json').read_text())
+        self.assertEqual(set(review['unknown_modules']), {key})
         self.assertEqual(self.cycle().denycheck(folder)['status'], 'PASS')
+
+    def test_known_name_with_changed_bytes_is_unknown(self):
+        modules = (('m/good.ko', ko('good_mod', b'patched')), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')),
+                   ('wdt/driver.ko', ko('gunyah_wdt')))
+        deny = self.cycle().denycheck(self.candidate(modules=modules, review=False))
+        self.assertEqual(deny['unknown_modules'], ['good_mod@' + hashlib.sha256(ko('good_mod', b'patched')).hexdigest()])
+
+    def test_watchdog_modules_are_required(self):
+        deny = self.cycle().denycheck(self.candidate(modules=(('m/good.ko', ko('good_mod')),), review=False))
+        self.assertEqual(deny['failed'], ['module_allowlist'])
+        modules = (('wdt/reg.ko', ko('g0q_gunyah_wdt_reg', b'x')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        deny = self.cycle().denycheck(self.candidate(modules=modules, review=False))
+        self.assertEqual(deny['failed'], ['module_allowlist'])
 
     def test_extra_payload_fails(self):
         deny = self.cycle().denycheck(self.candidate(ap_members=(('boot.img.lz4', b'b'), ('vbmeta.img', b'v'))))
-        self.assertEqual(deny['failed'], ['payload_only_boot'])
+        self.assertIn('payload_only_boot', deny['failed'])
+        self.assertEqual(deny['status'], 'FAIL')
 
-    def test_block_reference_fails_unless_reviewed_by_sha(self):
+    def test_flashed_payload_binds_the_manifest(self):
+        deny = self.cycle().denycheck(self.candidate(manifest_init=b'other init', review=False))
+        self.assertEqual(deny['failed'], ['boot_binding'])
+        folder = self.candidate(review=False)
+        (folder / 'dtb').write_bytes(b'\xd0\x0d\xfe\xed another dtb')
+        self.assertEqual(self.cycle().denycheck(folder)['failed'], ['boot_binding'])
+        deny = self.cycle().denycheck(self.candidate(config=None, review=False))   # no embedded config
+        self.assertIn('boot_binding', deny['failed'])
+
+    def test_concatenated_initramfs_is_parsed_to_eof(self):
+        first = cpio([('init', b'init'), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt'))])
+        second = cpio_raw([('lib/evil.ko', ko('evil_mod'))])
+        deny = self.cycle().denycheck(self.candidate(initramfs=first + second, review=False))
+        self.assertEqual(deny['failed'], [])
+        self.assertEqual([m.split('@')[0] for m in deny['unknown_modules']], ['evil_mod'])
+        deny = self.cycle().denycheck(self.candidate(initramfs=first + bytes(12) + gzip.compress(second), review=False))
+        self.assertEqual([m.split('@')[0] for m in deny['unknown_modules']], ['evil_mod'])
+        deny = self.cycle().denycheck(self.candidate(initramfs=first + b'garbage', review=False))
+        self.assertIn('boot_binding', deny['failed'])
+
+    def test_compressed_members_are_opened_or_refused(self):
+        import lzma
+        base = (('init', b'init'), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        deny = self.cycle().denycheck(self.candidate(
+            initramfs=cpio([*base, ('lib/x.ko.xz', lzma.compress(ko('xz_mod')))]), review=False))
+        self.assertEqual([m.split('@')[0] for m in deny['unknown_modules']], ['xz_mod'])
+        deny = self.cycle().denycheck(self.candidate(
+            initramfs=cpio([*base, ('lib/x.lzo', b'\x89LZO\0\r\n\x1a\nzzzz')]), review=False))
+        self.assertEqual(deny['failed'], ['boot_binding'])
+
+    def test_candidate_boot_ramdisk_is_inspected(self):
+        ramdisk = lz4_frame(cpio_raw([('init', b'x'), ('evil.ko', ko('evil_mod'))]))
+        deny = self.cycle().denycheck(self.candidate(ramdisk=ramdisk, review=False))
+        self.assertEqual([m.split('@')[0] for m in deny['unknown_modules']], ['evil_mod'])
+
+    def test_block_reference_fails_unless_pinned_or_reviewed(self):
         init = b'open("/dev/block/by-name/efs")'
-        self.assertIn('block_references', self.cycle().denycheck(self.candidate(init=init))['failed'])
+        deny = self.cycle().denycheck(self.candidate(init=init))
+        self.assertIn('block_references', deny['failed'])
         reviewed = dict(init=dict(sha256=hashlib.sha256(init).hexdigest(), reason='fixture'))
-        self.assertEqual(self.cycle().denycheck(self.candidate(init=init, reviewed=reviewed))['status'], 'PASS')
+        deny = self.cycle().denycheck(self.candidate(init=init, reviewed=reviewed))
+        self.assertEqual(deny['status'], 'PASS', deny['review_findings'])
+        storage = next(c for c in deny['classes'] if c['name'] == 'storage_partitions')
+        self.assertEqual(storage['facts']['reviewed_files'], reviewed)
+        # The manifest cannot declare a UFS admission any more: only the pinned digest exempts.
+        module = ko('g0q_ml030', b'rpmb_rw_size')
+        modules = (('ml030.ko', module), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        self.assertIn('block_references', self.cycle().denycheck(self.candidate(modules=modules, review=False))['failed'])
+        with mock.patch.object(cycle_mod, 'UFS_ADMISSION_SHA256', frozenset({hashlib.sha256(module).hexdigest()})):
+            self.assertEqual(self.cycle().denycheck(self.candidate(modules=modules, review=False))['failed'], [])
+
+    def test_storage_facts_list_block_nodes_and_ufs_mmio(self):
+        base = (('init', b'init'), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        initramfs = cpio([*base, ('dev/sda', b'', 0o060600, (8, 0)), ('bin/poke', b'ioremap(0x1d84000)')])
+        deny = self.cycle().denycheck(self.candidate(initramfs=initramfs, review=False))
+        storage = next(c for c in deny['classes'] if c['name'] == 'storage_partitions')['facts']
+        self.assertEqual(storage['block_nodes'], [dict(name='dev/sda', major=8, minor=0)])
+        self.assertTrue(any(hit['file'] == 'bin/poke' for hit in storage['ufs_mmio']))
 
     def test_unresolved_modinfo_fails_and_embedded_module_found(self):
-        deny = self.cycle().denycheck(self.candidate(init=b'x\0vermagic=5.10\0' + b'y' * 20000))
+        deny = self.cycle().denycheck(self.candidate(init=b'x\0vermagic=5.10\0' + b'y' * 200))
         self.assertEqual(deny['failed'], ['module_allowlist'])
-        deny = self.cycle().denycheck(self.candidate(init=b'x' + ko('evil_mod')))
-        self.assertIn('evil_mod', deny['unknown_modules'])
+        deny = self.cycle().denycheck(self.candidate(init=b'x' + ko('evil_mod'), review=False))
+        self.assertEqual([m.split('@')[0] for m in deny['unknown_modules']], ['evil_mod'])
 
     def test_qualify_pass_then_ap_change_invalidates(self):
         c = self.cycle()
@@ -597,7 +823,7 @@ class RunTests(CandidateMixin, Base):
         c.run(folder, 'claude', 's1')
         delivery = records.pin(folder / 'delivery.json')
         value = m4.registration(delivery)
-        self.assertEqual(value['variant'], 'W12')
+        self.assertEqual(value['variant'], 'SESSION')
         self.assertTrue(value['owner'].startswith('workspace/private/outputs/s22plus-autonomous-run-h0-'))
         image = json.loads((self.root / value['owner'] / 'session-image.json').read_text())
         version = m4.release(image)
@@ -688,6 +914,162 @@ class RunTests(CandidateMixin, Base):
         self.assertEqual(value['session_contract'], 'NOT_ADOPTED')
         self.assertEqual(value['precondition']['reason'], 'NOT_YET_RECORDED')
         self.assertIn('lease=HELD(codex/g1)', value['human'])
+
+
+class SessionGateTests(CandidateMixin, Base):
+    """Items of the rev135 stack review: operator-only grant, W3 gate, lease freshness, recovery order."""
+    def test_grant_record_needs_the_operator_terminal(self):
+        c = cycle_mod.Cycle(self.root, state=self.state, runbook=self.runbook, contract=self.contract)
+        with mock.patch.object(sys, 'stdin', io.StringIO('')):
+            with self.assertRaisesRegex(Refused, 'not a TTY'):
+                c.record_grant(self.line())
+        tty = mock.Mock()
+        tty.isatty.return_value = True
+        with mock.patch.object(sys, 'stdin', tty), mock.patch.dict(os.environ, {'CYCLE_DRIVER': 'codex'}):
+            with self.assertRaisesRegex(Refused, 'driver environment'):
+                c.record_grant(self.line())
+        self.assertFalse((self.state / 'grant.json').exists())
+        value = self.cycle().record_grant(self.line())
+        self.assertEqual(value['recorded_via'], '/dev/pts/fixture')
+        grant = json.loads((self.state / 'grant.json').read_text())
+        del grant['recorded_via']
+        (self.state / 'grant.json').chmod(0o600)
+        (self.state / 'grant.json').write_text(json.dumps(grant))
+        self.assertEqual(self.cycle().grant_state()['reason'], 'GRANT_RECORD_INVALID')
+
+    def test_cli_grant_record_takes_no_line_argument(self):
+        with self.assertRaises(SystemExit):
+            cycle_mod.main(['--root', str(self.root), '--state', str(self.state), 'grant', 'record', self.line()])
+
+    def w3_fixture(self, **changes):
+        import s22plus_mainline_m4_v1 as m4
+        owner = 'workspace/private/outputs/s22plus-wdt-attended-h0-fixture-2'
+        folder = self.root / owner / 'task-1'
+        folder.mkdir(parents=True, exist_ok=True)
+        terminal = dict(terminal_state='ANDROID_CLOSED_HEALTHY', research_closed=True,
+                        mainline=dict(original_a_return_proved=True, automatic_original_a_dispatched=True))
+        terminal.update(changes.pop('terminal', {}))
+        for name in ('terminal.json', 'closed.json'):
+            (folder / name).unlink(missing_ok=True)
+        receipt = records.publish(folder / 'terminal.json', terminal)
+        closed = dict(terminal_state='ANDROID_CLOSED_HEALTHY', scientific_status=m4.WATCHDOG_W3.status,
+                      original_A_transfers_total=1, original_N_transfers_total=1, current_android_terminal=receipt)
+        closed.update(changes)
+        records.publish(folder / 'closed.json', closed)
+        return m4.WATCHDOG_W3._replace(owner=owner, previous='1' * 64)
+
+    def test_w3_qualification_gates_session_authority(self):
+        import s22plus_mainline_m4_v1 as m4
+        self.assertIsNone(m4.WATCHDOG_W3.previous)
+        with self.assertRaisesRegex(Refused, 'W3 has not qualified'):
+            REAL_W3_QUALIFIED(self.root)
+        version = self.w3_fixture()
+        with mock.patch.object(m4, 'WATCHDOG_W3', version):
+            self.assertEqual(REAL_W3_QUALIFIED(self.root)['path'],
+                             str(self.root / version.owner / 'task-1/closed.json'))
+        for changes in (dict(scientific_status='OTHER'), dict(terminal_state='RECOVERY_REQUIRED'),
+                        dict(original_A_transfers_total=2),
+                        dict(terminal=dict(mainline=dict(original_a_return_proved=True,
+                                                         automatic_original_a_dispatched=False)))):
+            with self.subTest(changes=changes), mock.patch.object(m4, 'WATCHDOG_W3', self.w3_fixture(**changes)):
+                with self.assertRaisesRegex(Refused, 'WATCHDOG_W3 did not close healthy'):
+                    REAL_W3_QUALIFIED(self.root)
+        with mock.patch.object(cycle_mod, 'w3_qualified', REAL_W3_QUALIFIED):
+            self.cycle().record_grant(self.line())
+            with self.assertRaisesRegex(Refused, 'W3 has not qualified'):
+                cycle_mod.session_authority(self.root, state=self.state)
+
+    def wired(self, **kw):
+        adapter = FakeAdapter(**kw)
+        c = self.cycle(adapter=adapter, h0=FakeH0(self))
+        adapter.cycle = c
+        c.record_grant(self.line())
+        c.take('claude', 's1', pid=1)
+        self.health(debug_level='0x4f4c', battery_temp_decic=300)
+        folder = self.candidate()
+        self.assertEqual(c.qualify(folder)['status'], 'PASS')
+        adapter.health = self.health('fresh', debug_level='0x4f4c', battery_temp_decic=310)
+        return c, adapter, folder
+
+    def test_lease_stays_fresh_through_a_long_wait(self):
+        c, adapter, folder = self.wired()
+        before = c.read_lease()['heartbeat_unix']
+        c.run(folder, 'claude', 's1')
+        lease = c.read_lease()
+        self.assertGreater(lease['heartbeat_unix'], before + cycle_mod.STALE_SECONDS)
+        self.assertEqual(c.lease_view(lease, self.clock.now), 'HELD')
+        self.assertEqual(c.close('claude', 's1')['scientific_status'], 'FAKE')
+
+    def test_recover_checks_live_workers_before_touching_the_lease(self):
+        c, adapter, folder = self.wired(state='RUNNING')
+        c.run(folder, 'claude', 's1')
+        self.clock.now += cycle_mod.STALE_SECONDS + 1
+        adapter.busy = [dict(phase='terminal-tool-recovery-v1', state='RUNNING')]
+        before = (self.state / 'lease.json').read_bytes()
+        with self.assertRaisesRegex(Refused, 'still running'):
+            c.recover('codex', 'g1', pid=2)
+        self.assertEqual((self.state / 'lease.json').read_bytes(), before)
+        c.heartbeat('claude', 's1')
+        with self.assertRaisesRegex(Refused, 'still running'):
+            c.close('claude', 's1')
+
+    def test_start_error_before_any_grant_is_cleared_by_recover(self):
+        c, adapter, folder = self.wired(state='NEVER')
+        with self.assertRaises(RuntimeError):
+            c.run(folder, 'claude', 's1')
+        self.assertIsNotNone(c.read_lease()['open_effect'])
+        result = c.recover('claude', 's1', pid=1)
+        self.assertTrue(result['cleared'])
+        self.assertIsNone(c.read_lease()['open_effect'])
+        self.assertEqual(adapter.recovered, [])
+        self.assertEqual(c.log_rows()[0][-1]['result'], 'CLEARED_NEVER_GRANTED')
+
+    def test_adapter_any_running_covers_every_phase(self):
+        base = self.outputs / 's22plus-autonomous-run-h0-20261208-9'
+        for phase in ('terminal-tool-readiness-v1/attempt-00001-x', *cycle_mod.TERMINAL_PHASES):
+            (base / phase).mkdir(parents=True)
+        adapter = cycle_mod.DeviceAdapter(self.root)
+        seen = []
+
+        def state(b, phase='terminal-tool-dispatch-v1'):
+            seen.append(phase)
+            if phase == 'terminal-tool-health-v1':
+                raise ValueError('torn intent')
+            return dict(state='RUNNING' if phase == 'terminal-tool-recovery-v1' else 'PROCESS_EXITED')
+        with mock.patch.object(adapter, 'dispatch_state', side_effect=state):
+            busy = adapter.any_running(base)
+        self.assertEqual(seen, ['terminal-tool-readiness-v1/attempt-00001-x', *cycle_mod.TERMINAL_PHASES])
+        self.assertEqual({b['phase']: b['state'] for b in busy},
+                         {'terminal-tool-recovery-v1': 'RUNNING', 'terminal-tool-health-v1': 'UNREADABLE'})
+
+
+class InspectTests(unittest.TestCase):
+    def test_samsung_marker_and_avb_footer_are_the_only_tail(self):
+        import s22plus_autonomous_inspect_v1 as ins
+        body = boot_v4(b'K' * 100, b'R' * 10)
+        vbmeta = b'AVB0' + bytes(60)
+        image = bytearray(body + b'SEANDROIDENFORCE' + bytes(4096 - 16) + vbmeta + bytes(8192))
+        footer = struct.pack('!4s2I3Q28s', b'AVBf', 1, 0, len(body) + 16, len(body) + 4096, len(vbmeta), bytes(28))
+        image[-64:] = footer
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode='w', format=tarfile.USTAR_FORMAT) as archive:
+            info = tarfile.TarInfo('boot.img.lz4')
+            frame = lz4_frame(bytes(image))
+            info.size = len(frame)
+            archive.addfile(info, io.BytesIO(frame))
+        data = stream.getvalue()
+        ap = data + hashlib.md5(data).hexdigest().encode() + b'  AP.tar\n'
+        self.assertEqual(ins.unpack_boot(ap)['kernel'], b'K' * 100)
+        image[len(body) + 5000] = 1
+        stream = io.BytesIO()
+        with tarfile.open(fileobj=stream, mode='w', format=tarfile.USTAR_FORMAT) as archive:
+            frame = lz4_frame(bytes(image))
+            info = tarfile.TarInfo('boot.img.lz4')
+            info.size = len(frame)
+            archive.addfile(info, io.BytesIO(frame))
+        data = stream.getvalue()
+        with self.assertRaisesRegex(ins.InspectError, 'outside AVB vbmeta'):
+            ins.unpack_boot(data + hashlib.md5(data).hexdigest().encode() + b'  AP.tar\n')
 
 
 class AdapterTests(Base):

@@ -1,20 +1,98 @@
 {
   "schema": "s22plus-autonomous-module-allowlist-v1",
   "status": "KNOWN_MODULE_LIST_NOT_A_GATE",
-  "source": "modinfo names in the init and initramfs of the closed S22+ DSI0 panel-off drain candidate (AP 85ff3382..., run s22plus-oled-off-attended-h0-20261208-2)",
+  "source": "modules (relocatable AArch64 ELF extents, embedded ones included) of the closed DSI0 panel-off drain candidate (AP 85ff3382..., r4) and the sealed WATCHDOG_W12/W3 deliveries (AP 61a59453..., 27baee3e...)",
+  "role": "A module is known only by name AND sha256 of its ELF bytes. Any other module, or a known name with other bytes, is unknown: it needs a PASS entry under unknown_modules of the candidate denylist-review.json written by `cycle review`.",
   "modules": {
-    "brcmfmac": "installed Wi-Fi station path",
-    "brcmfmac_wcc": "installed Wi-Fi station path",
-    "brcmutil": "installed Wi-Fi station path",
-    "cfg80211": "installed Wi-Fi station path",
-    "rfkill": "installed Wi-Fi station path",
-    "phy_qcom_qmp_pcie": "installed Wi-Fi PCIe PHY",
-    "g0q_wlan_gate": "reviewed WLAN gate",
-    "g0q_ml030": "reviewed protected B-only UFS admission",
-    "pc_service_power": "fixed FYG8 ADC/gauge power telemetry",
-    "qcom_spmi_adc5": "fixed FYG8 ADC telemetry",
-    "qcom_vadc_common": "fixed FYG8 ADC telemetry",
-    "g0q_dsi0_panel_off": "reviewed DSI0 panel-off trial module (embedded in init)"
-  },
-  "role": "Known module names. A module outside this list is not refused here; it needs a PASS entry under unknown_modules in the candidate denylist-review.json (recorded automated independent-model review)."
+    "brcmfmac": {
+      "role": "installed Wi-Fi station path",
+      "sha256": [
+        "2bdde2fb8c49e5d478006f0477d8b826ff9ae962d40239316d5ca0334945a335"
+      ]
+    },
+    "brcmfmac_wcc": {
+      "role": "installed Wi-Fi station path",
+      "sha256": [
+        "4d1c30a40f62784a90291ff22890acbfe083b09ca6f254966eb93ba81e0e1569"
+      ]
+    },
+    "brcmutil": {
+      "role": "installed Wi-Fi station path",
+      "sha256": [
+        "1012a5668e1ab91c98ca3e8a080d259b0db5988cfdbece8c43cbec19002c0273"
+      ]
+    },
+    "cfg80211": {
+      "role": "installed Wi-Fi station path",
+      "sha256": [
+        "38fce0d1ab81bb0bdd07b3feb301d08b75e0e9963658670eea5e79e9318d764d"
+      ]
+    },
+    "g0q_dsi0_panel_off": {
+      "role": "reviewed DSI0 panel-off trial module (embedded in init)",
+      "sha256": [
+        "b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6"
+      ]
+    },
+    "g0q_gunyah_wdt_reg": {
+      "role": "reviewed Gunyah watchdog platform registration (W12/W3)",
+      "sha256": [
+        "5c9bf57c76d1d52202d2aa775d58aef6e39c19805a0fc633c1151c07ca9f8294"
+      ]
+    },
+    "g0q_ml030": {
+      "role": "reviewed protected B-only UFS admission",
+      "sha256": [
+        "43cd65448c6f203bb9c8543d8c4d27c4ca7f5ad9b5740be404ddde89285bed4c"
+      ]
+    },
+    "g0q_wdt_stall": {
+      "role": "reviewed W3 IRQ-off stall module",
+      "sha256": [
+        "ebe75ebd0dfef3b6b7d42a4a2d72a7a1512e64a3e4aca05da81e403eb1477d1d"
+      ]
+    },
+    "g0q_wlan_gate": {
+      "role": "reviewed WLAN gate",
+      "sha256": [
+        "02e34a6f77fff7e98fd0977127ef4be2cb7e20a27c1fac4d16715cd4357de2d9"
+      ]
+    },
+    "gunyah_wdt": {
+      "role": "upstream Gunyah watchdog driver built against the W12 kernel",
+      "sha256": [
+        "3dde355986e45b799119c46e099d41d5bda0547d82edc91db0ed83921c87c24a"
+      ]
+    },
+    "pc_service_power": {
+      "role": "fixed FYG8 ADC/gauge power telemetry",
+      "sha256": [
+        "0674d450c0486f888ea92186d9e233909a7c14ecdccc13f177ee8b60767217a1"
+      ]
+    },
+    "phy_qcom_qmp_pcie": {
+      "role": "installed Wi-Fi PCIe PHY",
+      "sha256": [
+        "49692a437700c769bd5c0058804b6fefa380739a451c81ddc10738a25e6987e5"
+      ]
+    },
+    "qcom_spmi_adc5": {
+      "role": "fixed FYG8 ADC telemetry",
+      "sha256": [
+        "f4b8213e45097d533d689a505552df8a0e23143bccff54e05e5b5e4ca88c0d88"
+      ]
+    },
+    "qcom_vadc_common": {
+      "role": "fixed FYG8 ADC telemetry",
+      "sha256": [
+        "fce95fe9a3dc8b119d12801fceb8bc419d7f438e9f7501d36ee0867fdcb762c2"
+      ]
+    },
+    "rfkill": {
+      "role": "installed Wi-Fi station path",
+      "sha256": [
+        "7ef781443e927f895176bfdb339df020706d7d909c801eda38f66b2c0901711e"
+      ]
+    }
+  }
 }

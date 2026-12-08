@@ -1,4 +1,4 @@
-"""Original host owner of one S22+ watchdog qualification run (W12 or W3). H0 code, no standalone entry.
+"""Original host owner of one S22+ watchdog-family run (W12, W3 or a SESSION candidate). H0 code, no standalone entry.
 
 The enclosing M4 runner owns the task, grant, candidate transfer, Download observation, original-A
 transfer and health. This owner only answers the candidate's own requests inside that grant:
@@ -15,6 +15,11 @@ transfer and health. This owner only answers the candidate's own requests inside
 4. W12 ends with W12DONE1 (guest verified magic close, disabled STATUS, 33 s unpetted, disabled again).
    W3 ends with the fault-entry marker (stall-marker.json published BEFORE W3STACK1 is sent); the owner
    then keeps refusing the Wi-Fi permission and records the re-entry boot's refusal.
+5. SESSION (autonomous session candidates): the guest keeps the watchdog armed across its experiment and
+   pings W12STEP1 as long as it runs; each step is acknowledged dynamically until the guest's own boot
+   time SERVICE_END. W12DONE1 is the post-experiment disarm (done.json). If the connection ends or times
+   out first (a hang, a bite, a lost link), session-lost.json is published and the Wi-Fi listener stays
+   up through REENTRY_WINDOW so the re-entry boot's refusal is recorded. W12 and W3 are unchanged.
 
 Every record is published exclusively in the operation's private folder and re-derived by proof().
 """
@@ -30,14 +35,19 @@ from s22plus_native_records_v3 import clock, host_boot, pin, publish, read, requ
 WIFI_PORT = 48479
 PORT = 47649
 PURPOSE = hashlib.sha256(b'W12/USB-route/1').digest()
-STEPS = {'W12': 14, 'W3': 3}
-STATUS = {'W12': 'AUTHENTICATED_W12_ARM_PING_DISARM', 'W3': 'AUTHENTICATED_W3_STALL_ENTERED'}
+STEPS = {'W12': 14, 'W3': 3, 'SESSION': None}     # SESSION: dynamic, see SERVICE_END
+STATUS = {'W12': 'AUTHENTICATED_W12_ARM_PING_DISARM', 'W3': 'AUTHENTICATED_W3_STALL_ENTERED',
+          'SESSION': 'AUTHENTICATED_SESSION_CANDIDATE'}
+SESSION_MAX_STEPS = 256
 SECOND = 1_000_000_000
 # Guest asks for the switch permission before its own boot time 110 s; the host window covers the
 # candidate transfer and boot as well. A later request is refused.
 PERMIT_WINDOW = 330 * SECOND
 USB_WINDOW = 120 * SECOND
 REENTRY_WINDOW = 240 * SECOND
+# SESSION: the last acknowledged step is before guest boot time 780 s (the ten-minute guest budget
+# under the 825 s guardian); the guest's boot time comes from its consumed switch request.
+SERVICE_END = 780 * SECOND
 FOLDER = 'watchdog'
 NETWORK = 'network-W'
 
@@ -120,9 +130,10 @@ def switch_request(folder, meta, key, packet, station, port, sock):
     with _lock(folder):
         grant = False
         if valid():
+            extra = dict(guest_ms=ms) if meta['variant'] == 'SESSION' else {}
             try:
                 publish(folder/'switch-consumed.json', dict(received=received, boot=boot_id, nonce=nonce.hex(),
-                                                            task=meta['task'], image=meta['image'], at=clock()))
+                                                            task=meta['task'], image=meta['image'], at=clock(), **extra))
                 grant = True
             except FileExistsError:
                 pass
@@ -196,6 +207,8 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
         if not valid(meta['end_ns']):
             return 'stopped'
         tls.sendall(b'W12ALLOW'+ctx)
+    if meta['variant'] == 'SESSION':
+        return _session_steps(tls, folder, meta, ctx, valid, on_event)
     steps = STEPS[meta['variant']]
     for i in range(steps):
         require(_exact(tls, 41) == b'W12STEP1'+ctx+bytes([i]), 'wrong progress step')
@@ -219,6 +232,39 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
         publish(folder/'stall-marker.json', dict(boot=boot, last_step=steps-1, at=clock()))
         tls.sendall(b'W3STACK1'+ctx)
     return 'stalled'
+
+
+def service_end(folder):
+    """Host clock of guest boot time SERVICE_END, from the consumed switch request."""
+    consumed = read(folder/'switch-consumed.json')
+    received = read(verify(consumed['received']))
+    return received['at'] - consumed['guest_ms'] * 1_000_000 + SERVICE_END
+
+
+def _session_steps(tls, folder, meta, ctx, valid, on_event):
+    """SESSION: acknowledge W12STEP1 dynamically until W12DONE1 (post-experiment disarm)."""
+    end = min(meta['end_ns'], service_end(folder))
+    i = 0
+    try:
+        while True:
+            head = _exact(tls, 8)
+            if head == b'W12DONE1':
+                require(_exact(tls, 32) == ctx, 'wrong disarm context')
+                publish(folder/'done.json', dict(at=clock(), steps=i))
+                return 'completed'
+            require(head == b'W12STEP1' and i < SESSION_MAX_STEPS and _exact(tls, 33) == ctx+bytes([i]),
+                    'wrong progress step')
+            on_event('step', i)
+            with _lock(folder):
+                go = valid(end)
+                publish(folder/f'step-{i:02x}.json', dict(step=i, at=clock(), decision='CONT' if go else 'STOP'))
+                tls.sendall((b'W12CONT1' if go else b'W12STOP1')+ctx+bytes([i]))
+            if not go:
+                return 'stopped'
+            i += 1
+    except (EOFError, OSError) as error:   # socket.timeout is an OSError: a hang, a bite or a lost link
+        publish(folder/'session-lost.json', dict(at=clock(), steps=i, reason=type(error).__name__))
+        return 'session-lost'
 
 
 class _Listener:
@@ -325,9 +371,10 @@ def collect(adapter, request, value, root, guard):
         finally:
             access.cleanup(m4_collect._PhaseNetwork(adapter, network), request)
         publish(folder/'exchange.json', dict(outcome=outcome, at=clock()))
-        if outcome == 'stalled':
+        if outcome in ('stalled', 'session-lost'):
             # The bite resets the handset; its re-entry boot must find the permission consumed.
-            until = min(meta['end_ns'], read(folder/'stall-marker.json')['at'] + REENTRY_WINDOW)
+            mark = folder/('stall-marker.json' if outcome == 'stalled' else 'session-lost.json')
+            until = min(meta['end_ns'], read(mark)['at'] + REENTRY_WINDOW)
             first = read(folder/'switch-consumed.json')['boot']
             while clock() < until and not listener.errors:
                 guard()
@@ -398,6 +445,8 @@ def proof(adapter, request, value, root):
             and hello[:40] == b'W12HEL01'+task and hello[104:140].decode('ascii') == permit['boot'] and
             permit['task'] == meta['task'] and permit['image'] == meta['image'] and consumed['at'] <= permit['at'] < meta['end_ns'],
             'experiment permit differs from the switch-permitted boot')
+    if variant == 'SESSION':
+        return _session_proof(folder, meta, permit, consumed, denials, route)
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
     last = permit['at']
     for i, step in enumerate(steps):
@@ -418,4 +467,33 @@ def proof(adapter, request, value, root):
     reentry = [d for d in denials if d['boot'] != permit['boot'] and d['at'] > marker['at']]
     facts.update(stall_marker_at=marker['at'], reentry_refused=bool(reentry),
                  reentry_boots=sorted({d['boot'] for d in reentry}))
+    return facts
+
+
+def _session_proof(folder, meta, permit, consumed, denials, route):
+    end = min(meta['end_ns'], service_end(folder))
+    names = sorted(p.name for p in folder.glob('step-*.json'))
+    require(names == [f'step-{i:02x}.json' for i in range(len(names))] and len(names) <= SESSION_MAX_STEPS,
+            'session progress records are not contiguous')
+    steps = [read(folder/name) for name in names]
+    last = permit['at']
+    for i, step in enumerate(steps):
+        require(step['step'] == i and step['decision'] == 'CONT' and last <= step['at'] < end,
+                'session progress acknowledgement differs')
+        last = step['at']
+    done, lost = (folder/'done.json').exists(), (folder/'session-lost.json').exists()
+    require(done != lost, 'a session run ends with exactly one of disarm or loss')
+    facts = dict(status=STATUS['SESSION'], variant='SESSION', permitted_boot=permit['boot'], switch_grants=1,
+                 experiment_permits=1, progress_acknowledgements=[s['at'] for s in steps], denials=denials,
+                 route_writes=_route_writes(route), guest_ms_at_switch=consumed['guest_ms'], service_end_ns=end)
+    if done:
+        value = read(folder/'done.json')
+        require(last <= value['at'] < meta['end_ns'] and value['steps'] == len(steps), 'session disarm differs')
+        facts.update(session_end='DISARMED', disarm_verified_at=value['at'])
+        return facts
+    value = read(folder/'session-lost.json')
+    require(last <= value['at'] < meta['end_ns'] and value['steps'] == len(steps), 'session loss record differs')
+    reentry = [d for d in denials if d['boot'] != permit['boot'] and d['at'] > value['at']]
+    facts.update(session_end='CONNECTION_LOST', lost_at=value['at'], lost_reason=value['reason'],
+                 reentry_refused=bool(reentry), reentry_boots=sorted({d['boot'] for d in reentry}))
     return facts
