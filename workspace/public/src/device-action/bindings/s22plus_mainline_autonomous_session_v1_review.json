@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "gemini-4-carbon-medium round-2 PASS_GO 2026-12-08 on stack fb963e5397 + revision 135 (applied unchanged as 1f267a4d7b) (orchestrated by claude-opus-5-5)",
+  "reviewer": "gemini-4-carbon-medium PASS_GO 2026-12-09 on the switch retry + owner rejection records (round 1 PASS_GO, 4 minor; 3 applied; round 2 PASS_GO, 0 findings), on top of round-2 PASS_GO 2026-12-08 for stack fb963e5397 + revision 135 (applied unchanged as 1f267a4d7b) (orchestrated by claude-opus-5-5)",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -256,8 +256,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "02f77f8a7fcee6d0f069f847c587bc8d37245c34849f779dfe072cc342dbfe6f",
-      "size": 25329
+      "sha256": "0cd9c893a87aa1bcf1b99a029fde28697eaa7fd7cd88baac5c4263f50cd67f1c",
+      "size": 30811
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",
@@ -471,8 +471,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "c101c8d67bfb0ae0d0c3e35e7abdbe09f176868dee3afd1d064bed3927abca41",
-      "size": 65306
+      "sha256": "c97204f4a0c7315b710af37f1c26b004ddb0e57dfc3c67cb54591c1dc8f98d99",
+      "size": 65642
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
