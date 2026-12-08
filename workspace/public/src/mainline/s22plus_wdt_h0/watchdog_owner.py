@@ -22,6 +22,9 @@ transfer and health. This owner only answers the candidate's own requests inside
    up through REENTRY_WINDOW so the re-entry boot's refusal is recorded. W12 and W3 are unchanged.
 
 Every record is published exclusively in the operation's private folder and re-derived by proof().
+Packets that reach the Wi-Fi listener but are not processed (unauthenticated, foreign, duplicate) get
+no reply, as before, and a bounded diagnostic switch-rejected-NN.json (first REJECT_LIMIT only); the
+listener leaves listener-summary.json when it stops. Neither record carries any authority.
 """
 import hashlib
 import ipaddress
@@ -49,6 +52,11 @@ REENTRY_WINDOW = 240 * SECOND
 # under the 825 s guardian); the guest's boot time comes from its consumed switch request.
 SERVICE_END = 780 * SECOND
 FOLDER = 'watchdog'
+# Diagnostics for packets the listener does not process: one fixed reason per check, first 64 only.
+REJECT_LIMIT = 64
+REJECT_REASONS = ('frame', 'mac', 'verb', 'task', 'station', 'port', 'duplicate', 'stage', 'purpose')
+REJECT_FIELDS = {'reason', 'station', 'port', 'size', 'at'}
+SUMMARY_FIELDS = {'packets', 'answered', 'rejected', 'errors', 'stopped', 'at'}
 NETWORK = 'network-W'
 
 
@@ -107,19 +115,53 @@ def _station_ok(meta, station):
     return ip in net and ip not in (ipaddress.IPv4Address(meta['wifi']['local']), net.network_address, net.broadcast_address)
 
 
-def switch_request(folder, meta, key, packet, station, port, sock):
-    """One Wi-Fi switch request. Returns 'grant', 'deny' or None (not an authenticated request)."""
+def _screen(folder, meta, key, packet, station, port):
+    """(reason, None) for a packet that is not processed, or (None, (boot, nonce, ms)) for an
+    authenticated PROGRESS stage-1 W12 switch request of this image from a station inside the LAN."""
     from mainline.s22plus_root_handoff_h0 import apt_wire as wire
     try:
         verb, boot, nonce, task, body = wire.request(key, packet)
-    except ValueError:
-        return None
-    if (verb != wire.PROGRESS or task.hex() != meta['task'] or not _station_ok(meta, station) or
-            not 0 < port < 65536 or (folder/('switch-'+nonce.hex()+'-received.json')).exists()):
-        return None
+    except ValueError as error:
+        return ('mac' if str(error) == 'bad authentication' else 'frame'), None
+    if verb != wire.PROGRESS:
+        return 'verb', None
+    if task.hex() != meta['task']:
+        return 'task', None
+    if not _station_ok(meta, station):
+        return 'station', None
+    if not 0 < port < 65536:
+        return 'port', None
+    if (folder/('switch-'+nonce.hex()+'-received.json')).exists():
+        return 'duplicate', None
     stage, ms, purpose = wire.PROGRESS_BODY.unpack(body)
-    if stage != 1 or purpose != PURPOSE:
+    if stage != 1:
+        return 'stage', None
+    if purpose != PURPOSE:
+        return 'purpose', None
+    return None, (boot, nonce, ms)
+
+
+def _reject(folder, reason, packet, station, port):
+    """Bounded diagnostic for a packet that gets no reply. No decision, no authority."""
+    from mainline.s22plus_root_handoff_h0 import apt_wire as wire
+    record = dict(reason=reason, station=station, port=port, size=len(packet), at=clock())
+    if len(packet) <= wire.LIMIT:
+        record['packet'] = packet.hex()
+    with _lock(folder):
+        seq = sum(1 for _ in folder.glob('switch-rejected-*.json'))
+        if seq < REJECT_LIMIT:
+            publish(folder/f'switch-rejected-{seq:02d}.json', record)
+
+
+def switch_request(folder, meta, key, packet, station, port, sock):
+    """One Wi-Fi switch request. Returns 'grant', 'deny' or None (not processed: no reply, and a
+    bounded switch-rejected-NN.json diagnostic)."""
+    from mainline.s22plus_root_handoff_h0 import apt_wire as wire
+    reason, request = _screen(folder, meta, key, packet, station, port)
+    if reason:
+        _reject(folder, reason, packet, station, port)
         return None
+    boot, nonce, ms = request
     received = publish(folder/('switch-'+nonce.hex()+'-received.json'),
                        dict(packet=packet.hex(), station=station, port=port, at=clock()))
     boot_id = str(uuid.UUID(bytes=boot))
@@ -272,6 +314,7 @@ class _Listener:
         self.folder, self.meta, self.key, self.sock = folder, meta, key, sock
         self.finished = threading.Event()
         self.errors = []
+        self.counts = dict(packets=0, answered=0, rejected=0, errors=0)
         self.thread = threading.Thread(target=self.run, daemon=True)
 
     def run(self):
@@ -285,11 +328,19 @@ class _Listener:
             except OSError as error:
                 self.errors.append(repr(error))
                 return
+            if self.finished.is_set():  # no record after the owner stopped listening
+                return
+            self.counts['packets'] += 1
             try:
-                switch_request(self.folder, self.meta, self.key, packet, station, port, self.sock)
+                outcome = switch_request(self.folder, self.meta, self.key, packet, station, port, self.sock)
             except Exception as error:  # recorded; the guest stays closed without a reply
+                self.counts['errors'] += 1
                 self.errors.append(repr(error))
                 return
+            self.counts['answered' if outcome else 'rejected'] += 1
+
+    def summary(self):
+        return dict(self.counts, stopped=not self.thread.is_alive(), at=clock())
 
 
 def _wifi_socket(meta):
@@ -387,6 +438,7 @@ def collect(adapter, request, value, root, guard):
         sock.close()
         if listener.errors:
             publish(folder/'listener-errors.json', dict(errors=listener.errors[:8], at=clock()))
+        publish(folder/'listener-summary.json', listener.summary())
     return proof(adapter, request, value, root)
 
 
@@ -435,6 +487,7 @@ def proof(adapter, request, value, root):
     require(set(received) == {consumed['nonce']} | {p.name[len('switch-'):-len('-denied.json')]
                                                      for p in folder.glob('switch-*-denied.json')},
             'switch request without a decision')
+    rejected = _rejections(folder, meta, key, received)
     permit = read(folder/'consumed.json')
     require(verify(permit['hello']).parent == folder, 'foreign hello record')
     hello = bytes.fromhex(read(verify(permit['hello']))['hello'])
@@ -446,7 +499,7 @@ def proof(adapter, request, value, root):
             permit['task'] == meta['task'] and permit['image'] == meta['image'] and consumed['at'] <= permit['at'] < meta['end_ns'],
             'experiment permit differs from the switch-permitted boot')
     if variant == 'SESSION':
-        return _session_proof(folder, meta, permit, consumed, denials, route)
+        return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
     last = permit['at']
     for i, step in enumerate(steps):
@@ -455,7 +508,7 @@ def proof(adapter, request, value, root):
         last = step['at']
     facts = dict(status=STATUS[variant], variant=variant, permitted_boot=permit['boot'], switch_grants=1,
                  experiment_permits=1, progress_acknowledgements=[s['at'] for s in steps],
-                 denials=denials, route_writes=_route_writes(route))
+                 denials=denials, route_writes=_route_writes(route), switch_rejections=rejected)
     if variant == 'W12':
         done = read(folder/'done.json')
         require(last <= done['at'] < meta['end_ns'], 'disarm completion outside the run')
@@ -468,6 +521,37 @@ def proof(adapter, request, value, root):
     facts.update(stall_marker_at=marker['at'], reentry_refused=bool(reentry),
                  reentry_boots=sorted({d['boot'] for d in reentry}))
     return facts
+
+
+def _rejections(folder, meta, key, received):
+    """Re-derive the bounded diagnostics of unprocessed packets and the listener summary."""
+    from mainline.s22plus_root_handoff_h0 import apt_wire as wire
+    names = sorted(p.name for p in folder.glob('switch-rejected-*.json'))
+    require(names == [f'switch-rejected-{i:02d}.json' for i in range(len(names))] and len(names) <= REJECT_LIMIT,
+            'switch rejection records are not contiguous')
+    for name in names:
+        record = read(folder/name)
+        size = record.get('size')
+        require(set(record) in (REJECT_FIELDS, REJECT_FIELDS | {'packet'}) and record['reason'] in REJECT_REASONS and
+                type(size) is int and 0 <= size <= wire.LIMIT+1 and type(record['port']) is int and
+                type(record['station']) is str and meta['from_ns'] <= record['at'], 'switch rejection record differs')
+        if size <= wire.LIMIT:
+            packet = bytes.fromhex(record['packet'])
+            require(len(packet) == size and
+                    _screen(folder, meta, key, packet, record['station'], record['port'])[0] == record['reason'],
+                    'switch rejection reason differs')
+        else:
+            require('packet' not in record and record['reason'] == 'frame', 'oversized switch packet differs')
+    path = folder/'listener-summary.json'
+    if path.exists():
+        summary = read(path)
+        require(set(summary) == SUMMARY_FIELDS and all(type(summary[k]) is int and summary[k] >= 0
+                                                        for k in ('packets', 'answered', 'rejected', 'errors')) and
+                summary['packets'] == summary['answered'] + summary['rejected'] + summary['errors'] and
+                summary['answered'] <= len(received) <= summary['answered'] + summary['errors'] and
+                summary['rejected'] >= len(names) and (summary['rejected'] == len(names) or len(names) == REJECT_LIMIT),
+                'Wi-Fi listener summary differs from its records')
+    return len(names)
 
 
 def _session_proof(folder, meta, permit, consumed, denials, route):

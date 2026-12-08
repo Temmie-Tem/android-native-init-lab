@@ -216,6 +216,156 @@ class SwitchPermissionTest(OwnerFixture):
                              grant=read(Path(self.grant['path'])), bound=dict(operation=None, from_ns=0, end_ns=1))
 
 
+class SwitchRejectionTest(OwnerFixture):
+    """Packets the listener does not process get no reply and a bounded diagnostic record."""
+
+    def raw(self, boot, *, verb=wire.PROGRESS, task=None, body=None, key=None, nonce=None):
+        body = wire.PROGRESS_BODY.pack(1, 40000, owner.PURPOSE) if body is None else body
+        return wire.packet(key or self.wifi_key, verb, boot.bytes, nonce or os.urandom(32),
+                           self.image_task if task is None else task, body)
+
+    def send(self, packet, *, station='192.168.0.23', port=40000):
+        udp = FakeUDP(self.folder)
+        return owner.switch_request(self.folder, self.meta, self.wifi_key, packet, station, port, udp), udp
+
+    def rejected(self):
+        return [read(p) for p in sorted(self.folder.glob('switch-rejected-*.json'))]
+
+    def test_each_unprocessed_check_is_recorded_with_its_reason(self):
+        import uuid
+        boot = uuid.uuid4()
+        good = self.raw(boot)
+        self.assertEqual(self.send(good)[0], 'grant')
+        cases = (('frame', os.urandom(40), {}),
+                 ('frame', bytes(wire.LIMIT + 1), {}),
+                 ('mac', self.raw(boot, key=os.urandom(32)), {}),
+                 ('verb', self.raw(boot, verb=wire.HELLO, task=bytes(32), body=wire.HELLO_BODY.pack(1)), {}),
+                 ('task', self.raw(boot, task=os.urandom(32)), {}),
+                 ('station', self.raw(boot), dict(station='10.0.0.5')),
+                 ('station', self.raw(boot), dict(station='192.168.0.8')),
+                 ('port', self.raw(boot), dict(port=0)),
+                 ('duplicate', good, {}),
+                 ('stage', self.raw(boot, body=wire.PROGRESS_BODY.pack(2, 40000, owner.PURPOSE)), {}),
+                 ('purpose', self.raw(boot, body=wire.PROGRESS_BODY.pack(1, 40000, bytes(32))), {}))
+        for reason, packet, where in cases:
+            disposition, udp = self.send(packet, **where)
+            self.assertIsNone(disposition, reason)
+            self.assertEqual(udp.sent, [], reason)
+        records = self.rejected()
+        self.assertEqual([r['reason'] for r in records], [c[0] for c in cases])
+        for record, (_, packet, where) in zip(records, cases):
+            self.assertEqual((record['size'], record['station'], record['port']),
+                             (len(packet), where.get('station', '192.168.0.23'), where.get('port', 40000)))
+            if len(packet) <= wire.LIMIT:
+                self.assertEqual(record['packet'], packet.hex())
+            else:
+                self.assertNotIn('packet', record)
+        # No decision was recorded for any of them; the one grant is unchanged.
+        self.assertEqual(len(list(self.folder.glob('switch-*-received.json'))), 1)
+        self.assertEqual(list(self.folder.glob('switch-*-denied.json')), [])
+
+    def test_records_stop_at_the_limit(self):
+        import uuid
+        for _ in range(owner.REJECT_LIMIT + 6):
+            self.assertIsNone(self.send(self.raw(uuid.uuid4(), key=os.urandom(32)))[0])
+        names = sorted(p.name for p in self.folder.glob('switch-rejected-*.json'))
+        self.assertEqual(names, [f'switch-rejected-{i:02d}.json' for i in range(owner.REJECT_LIMIT)])
+
+    def test_retry_after_a_lost_permit_reply_is_denied_and_recorded(self):
+        """Handset retry: a fresh request of the same boot after the consumed 'R' was lost gets 'D'."""
+        import uuid
+        boot = uuid.uuid4()
+        first = self.raw(boot)
+        self.assertEqual(self.send(first)[0], 'grant')      # 'R' lost on the way
+        retry = self.raw(boot)                               # fresh nonce, same boot
+        disposition, udp = self.send(retry)
+        self.assertEqual(disposition, 'deny')
+        self.assertEqual(udp.sent[0][0], wire.reply(self.wifi_key, retry, b'D'))
+        nonce = wire.request(self.wifi_key, retry)[2].hex()
+        denied = read(self.folder / f'switch-{nonce}-denied.json')
+        self.assertEqual(denied['boot'], str(boot))
+        self.assertEqual(read(self.folder / 'switch-consumed.json')['nonce'], wire.request(self.wifi_key, first)[2].hex())
+        # A resent identical datagram is a duplicate: no second decision, a rejection record only.
+        self.assertEqual(self.send(retry)[0], None)
+        self.assertEqual([r['reason'] for r in self.rejected()], ['duplicate'])
+        self.assertEqual(len(list(self.folder.glob('switch-*-denied.json'))), 1)
+
+    def test_proof_verifies_a_completed_run_with_rejections_and_listener_summary(self):
+        """The live listener loop over a scripted socket: every datagram is counted and either
+        answered or recorded, and proof() re-derives the records and the summary."""
+        import queue
+        import uuid
+
+        class ScriptedUDP(FakeUDP):
+            def __init__(self, folder):
+                super().__init__(folder)
+                self.inbox = queue.Queue()
+
+            def settimeout(self, value):
+                pass
+
+            def recvfrom(self, size):
+                try:
+                    return self.inbox.get(timeout=0.05)
+                except queue.Empty:
+                    raise socket.timeout from None
+
+        boot = uuid.uuid4()
+        udp = ScriptedUDP(self.folder)
+        listener = owner._Listener(self.folder, self.meta, self.wifi_key, udp)
+        listener.thread.start()
+
+        def deliver(*items):
+            seen = listener.counts['packets'] + len(items)
+            for packet, station in items:
+                udp.inbox.put((packet, (station, 40000)))
+            deadline = time.monotonic() + 10
+            while listener.counts['answered'] + listener.counts['rejected'] < seen and time.monotonic() < deadline:
+                time.sleep(0.02)
+        good = self.raw(boot)
+        deliver((self.raw(boot, key=os.urandom(32)), '192.168.0.23'), (good, '192.168.0.23'),
+                (self.raw(boot), '10.0.0.5'), (good, '192.168.0.23'))
+        self.assertEqual(self.session(boot)[0], 'completed')
+        deliver((self.raw(boot, body=wire.PROGRESS_BODY.pack(2, 40000, owner.PURPOSE)), '192.168.0.23'))
+        listener.finished.set()
+        listener.thread.join(2)
+        publish(self.folder / 'listener-summary.json', listener.summary())
+        summary = read(self.folder / 'listener-summary.json')
+        self.assertEqual((summary['packets'], summary['answered'], summary['rejected'], summary['errors'], summary['stopped']),
+                         (5, 1, 4, 0, True))
+        self.assertEqual([d[0] for d in udp.sent], [wire.reply(self.wifi_key, good, b'R')])
+        facts = self.proof()
+        self.assertEqual(facts['status'], m4.WATCHDOG_W12.status)
+        self.assertEqual(facts['switch_rejections'], 4)
+        self.assertEqual([r['reason'] for r in self.rejected()], ['mac', 'station', 'duplicate', 'stage'])
+
+    def test_proof_refuses_altered_or_unordered_rejections(self):
+        import uuid
+        boot = uuid.uuid4()
+        self.assertEqual(self.send(self.raw(boot))[0], 'grant')
+        self.assertEqual(self.session(boot)[0], 'completed')
+        self.assertIsNone(self.send(self.raw(boot, key=os.urandom(32)))[0])
+        self.assertEqual(self.proof()['switch_rejections'], 1)
+        path = self.folder / 'switch-rejected-00.json'
+        value = read(path)
+        path.chmod(0o600)
+        path.unlink()
+        publish(path, dict(value, reason='stage'))
+        with self.assertRaisesRegex(ValueError, 'rejection reason'):
+            self.proof()
+        path.chmod(0o600)
+        path.unlink()
+        publish(self.folder / 'switch-rejected-01.json', value)
+        with self.assertRaisesRegex(ValueError, 'not contiguous'):
+            self.proof()
+        (self.folder / 'switch-rejected-01.json').chmod(0o600)
+        (self.folder / 'switch-rejected-01.json').unlink()
+        publish(path, value)
+        publish(self.folder / 'listener-summary.json', dict(packets=2, answered=1, rejected=0, errors=1, stopped=True, at=clock()))
+        with self.assertRaisesRegex(ValueError, 'listener summary'):
+            self.proof()
+
+
 class W12ExchangeTest(OwnerFixture):
     def test_permit_progress_and_disarm_rederive(self):
         import uuid
