@@ -266,11 +266,14 @@ PANEL_OFF_DECODER = {PC_PANEL_OFF: 'v1', PC_PANEL_OFF_DRAIN: True}
 # (mainline/s22plus_wdt_h0/watchdog_owner.py) answers the Wi-Fi switch permission and the USB/TLS
 # experiment permit, both consumed on disk before sending; the M4 runner keeps the candidate transfer,
 # guardian Download return, automatic original-A transfer and rooted health. W3 follows the closed W12.
+# r2 (2026-12-09): the handset retries the Wi-Fi switch request (fresh nonce, 3 s timeout, none at or after
+# guest 105 s) and the owner records unprocessed packets. W12 run 1 (owner ...-20261208-1, closed 882b8841...)
+# got no switch permission and is not a predecessor of anything; W12 runs again under a new owner.
 WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
-                       '61a59453cb0bad3b0a07171a032b364e3f5aa809b08203565647810bf0a774e6',
-                       '1e0b43969e2412c9f0bd24d19f177675b009631a37356a2ca39b991c7d2df36c',
-                       'workspace/private/outputs/s22plus-wdt-h0-20261208/release-seal/W12/delivery.json',
-                       'workspace/private/outputs/s22plus-wdt-attended-h0-20261208-1',
+                       'ad77b466fa02e5a59d15a71355d82ec03cc4b8c5ee1ca7047ecfee826221998d',
+                       'bb32f1f9e0bbdf932c08325c198221be3bfcb077c24f86ae132284b03b3f5690',
+                       'workspace/private/outputs/s22plus-wdt-h0-20261209-retry/release-seal/W12-r2/delivery.json',
+                       'workspace/private/outputs/s22plus-wdt-attended-h0-20261209-1',
                        'b12000d756cbdf4c9f83d3adf3ad04c906d9a6dd160b84aaa902877f8d20c609', PC_PANEL_OFF_DRAIN.owner,
                        'S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w12_v1_review.json',
@@ -278,10 +281,10 @@ WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
 # W3's predecessor is the W12 run, which has not run: its closure digest and re-sealed delivery are
 # pinned after W12 closes. Until then open_grant refuses W3.
 WATCHDOG_W3 = Release('s22plus-mainline-watchdog-w3-v1',
-                      '27baee3eddd1ed0767476672b8a3bac335a5030fa956b6c6b98458a0a15264c3',
-                      '1703c2b685cde631d79637f1340048e1aa359065fffc7143c3bbda2c9563a84b',
-                      'workspace/private/outputs/s22plus-wdt-h0-20261208/release-seal/W3/delivery.json',
-                      'workspace/private/outputs/s22plus-wdt-attended-h0-20261208-2',
+                      '37c5cd6dbaf51d001c0127b74c8582c266a7e351e63369a7e06afe5d5403c743',
+                      '66d428c8f2c8b47a57209b5e236e055e01029ef83b948c2f7c329b2ad5d7a257',
+                      'workspace/private/outputs/s22plus-wdt-h0-20261209-retry/release-seal/W3-r2/delivery.json',
+                      'workspace/private/outputs/s22plus-wdt-attended-h0-20261209-2',
                       None, WATCHDOG_W12.owner,
                       'S22PLUS_FYG8_WATCHDOG_W3_IRQOFF_STALL',
                       'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w3_v1_review.json',

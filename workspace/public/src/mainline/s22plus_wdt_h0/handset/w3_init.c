@@ -134,10 +134,18 @@ static void board_station(void) {
     i.ifr_flags|=IFF_UP;must(ioctl(f,SIOCSIFFLAGS,&i),"virtual up");close(f);
 }
 #endif
+/* Switch permission with bounded retries. Each attempt is a fresh request: apt_call draws a fresh
+ * nonce and the body carries the guest ms at that attempt; the receive timeout is 3 s. 'R' is accepted
+ * (before 119 s); any authenticated other answer ('D') ends the session at once; an error, a timeout or
+ * an unauthenticated reply waits 1 s and tries again. No attempt starts at or after guest 105000 ms,
+ * inside the owner's 0 < ms < 110000 check and the permit window it already covered for one request.
+ * Safety: the host owner publishes switch-consumed.json exclusively BEFORE it sends 'R'. A retry after a
+ * lost 'R' is therefore answered 'D' (the permit is consumed) and this boot goes to Download; a retry
+ * never re-sends an earlier request, and there is no path to a second permit. */
 static int acquire_route(void)
 {
-    struct apt_peer peer={0};unsigned char uuid[37],reply=0,body[41]={1};
-    if(now_ms()>=110000 || fixed_bytes("/proc/sys/kernel/random/boot_id",uuid,sizeof(uuid)) ||
+    struct apt_peer peer={0};unsigned char uuid[37];
+    if(now_ms()>=105000 || fixed_bytes("/proc/sys/kernel/random/boot_id",uuid,sizeof(uuid)) ||
        fixed_bytes("/identity/binding",peer.task,32) || fixed_bytes("/wifi.key",apt_key,32) ||
        uuid[36]!='\n')return 0;
     unsigned i=0,j=0;
@@ -147,8 +155,17 @@ static int acquire_route(void)
         peer.boot[j++]=v;i+=2;
     }
     if(j!=16)return 0;
-    apt_w64(body+1,now_ms());apt_sha("W12/USB-route/1",15,body+9);
-    return !apt_call(&peer,5,body,sizeof(body),&reply,1,4) && reply=='R' && now_ms()<119000;
+    for(unsigned n=1;;n++){
+        uint64_t start=now_ms();
+        if(start>=105000)return 0;
+        unsigned char reply=0,body[41]={1};
+        apt_w64(body+1,start);apt_sha("W12/USB-route/1",15,body+9);
+        int err=apt_call(&peer,5,body,sizeof(body),&reply,1,3);
+        dprintf(2,"W12_SWITCH_ATTEMPT n=%u err=%d reply=%c guest_ms=%llu\n",n,err,
+                err?'-':(reply=='R'||reply=='D'?reply:'?'),(unsigned long long)start);
+        if(!err)return reply=='R' && now_ms()<119000;
+        struct timespec pause={1,0};while(nanosleep(&pause,&pause)<0 && errno==EINTR){}
+    }
 }
 static int read_state(int enabled)
 {
