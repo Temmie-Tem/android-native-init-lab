@@ -18,11 +18,15 @@ findings in the existing report or change description. Reuse unchanged checks.
 This is development guidance, not a new approval step, authority grant or blanket
 block on work because an unrelated historical failure exists.
 
-Conditional autonomous F1: **NOT ACTIVE**. AGENTS Revision 6 defines the
-delegation but does not qualify this target's automatic recovery or change its
-current runner. Attended F1 remains the default; the separate deferred-physical
-native-baseline mode below accepts later physical recovery without asserting
-automatic-recovery qualification.
+Conditional autonomous F1: **ACTIVATED ON QUALIFICATION** by the [autonomous S22+ research session V1](#autonomous-s22-research-session-v1). The two attended watchdog candidates run under the [S22+ watchdog auto-recovery qualification](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-watchdog-auto-recovery-qualification). Until W3 has closed healthy with a qualifying hands-off return, attended F1 remains the default and every session path refuses; the runner checks the closed W3 record mechanically. The deferred-physical native-baseline mode below is unchanged.
+
+### Autonomous S22+ research session V1
+
+After W3 qualifies, one operator grant `APPROVE S22PLUS AUTONOMOUS SESSION V1 <runbook sha256> <days>d <runs>/day` (at most 30 days and 24 runs per day; the expected grant is `30d 24/day`) opens a session on this exact handset, driven per [the autonomous cycle runbook](../S22PLUS_AUTONOMOUS_CYCLE_V1.md). Within it the agent may design, build and qualify candidates and run them through the existing mainline RAM-v1 runner — candidate BOOT transfer, observation, release, Download, original-A transfer and fresh rooted health — without another approval per run, up to the daily run limit. No minimum interval between runs is set; the previous run must be durably closed with healthy original-A Android before the next candidate transfer. Each candidate must use a kernel with the qualified Gunyah watchdog driver, arm the watchdog from the coordinator before its experiment through the qualified one-shot permit owner, and keep the guardian and the standard return route, and pass its H0 tests, VM qualification, isolated Odin parse and the mechanical denylist check before its transfer. The agent may vary modules, overlays, kernel source and configuration, PID1/coordinator code and MMIO, DCS and memory access within the candidate. The adopted single MAX77705 `COM_USB` route write and the reviewed protected B-only UFS admission are permitted fixed effects.
+
+Permanently forbidden in the session (the denylist): any partition payload other than BOOT, and any UFS write outside the reviewed protected B-only admission; RPMB, EFS, persist, modem, bootloader and partition tables; fuse/QFPROM, secure-world, hypervisor or modem memory writes; PMIC OTP, charger, battery-protection or thermal-protection changes and rail voltages outside the FYG8 DT ranges; DSI panel MTP/OTP programming and any panel command sequence absent from the stock FYG8 panel command tables; clock or PLL rates outside the FYG8 DT tables; sustained full-brightness static images over 10 minutes; Android-side configuration changes; and any action the common boundaries forbid. A candidate whose mechanical denylist check and, for every class the check cannot decide, one recorded independent automated review cannot show it within the denylist is not run. Before each candidate transfer, the last original-A health read must show debug level LOW (`0x4f4c`) and battery temperature between 0 and 45 °C.
+
+The session ends at expiry, operator stop, or the stop conditions in the common delegation. Only the operator records the grant, by running the cycle tool's grant command on an interactive terminal; an agent recording, renewing or extending a grant is a forbidden effect. Physical recovery remains the fallback; a needed physical action is a stop condition. Every run keeps its own journal, closed record and committed report; GOAL.md and the runbook's cycle log carry the state any successor driver resumes from.
 
 ### uniLoader-to-Android comparison V1
 
