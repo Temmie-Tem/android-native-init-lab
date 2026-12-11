@@ -266,15 +266,15 @@ PANEL_OFF_DECODER = {PC_PANEL_OFF: 'v1', PC_PANEL_OFF_DRAIN: True}
 # (mainline/s22plus_wdt_h0/watchdog_owner.py) answers the Wi-Fi switch permission and the USB/TLS
 # experiment permit, both consumed on disk before sending; the M4 runner keeps the candidate transfer,
 # guardian Download return, automatic original-A transfer and rooted health. W3 follows the closed W12.
-# The one prospective W12 successor reuses the sealed r2 AP and QEMU evidence.
-# Its freshly sealed delivery names the consumed first W12 as its physical predecessor.
+# The one prospective r3 boot uses fresh credentials and the measured PC interface.
+# Its predecessor is the consumed r2 operation with stopped-owner original-A recovery.
 WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
-                       'ad77b466fa02e5a59d15a71355d82ec03cc4b8c5ee1ca7047ecfee826221998d',
-                       '7c89abea07fc241667b9603fc1e1193cf25974793fe190e9ec18fc1b6491555b',
-                       'workspace/private/outputs/s22plus-wdt-successor-h0-20261212/delivery.json',
+                       '08599b4c4f8ad504d57c49404487f75f6722f8012b300ddb6f2f5a76f92f13bb',
+                       'f46d1c99307b8b6de0297c8eb590ca6e449651dae4f3bc68eb5cde5311e52e91',
+                       'workspace/private/outputs/s22plus-wdt-lan-r3-h0-20261212/delivery.json',
+                       'workspace/private/outputs/s22plus-wdt-lan-r3-attended-20261212-1',
+                       'ee4dfcb043ef387ad8f05c0f718aa14ef6a6a4d51d66050dae64e888bd066815',
                        'workspace/private/outputs/s22plus-wdt-attended-h0-20261212-1',
-                       '882b88415a342db21e6d62543f30a24d72e937dac66f3129fb72831d221e3754',
-                       'workspace/private/outputs/s22plus-wdt-attended-h0-20261208-1',
                        'S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w12_v1_review.json',
                        'AUTHENTICATED_W12_ARM_PING_DISARM')
@@ -628,13 +628,15 @@ def verify_predecessor(root, base, previous, version=WARM):
                 'incorrect display supply predecessor or protected inputs')
     if version == WATCHDOG_W12:
         prior = read(verify(task['N']['qualification']))
+        _, current = delivery(root, version)
         require(task['N']['schema'] == version.schema and
-                task['N']['ap']['sha256'] == '61a59453cb0bad3b0a07171a032b364e3f5aa809b08203565647810bf0a774e6' and
+                task['N']['ap']['sha256'] == 'ad77b466fa02e5a59d15a71355d82ec03cc4b8c5ee1ca7047ecfee826221998d' and
+                task['N']['qualification']['sha256'] == '7c89abea07fc241667b9603fc1e1193cf25974793fe190e9ec18fc1b6491555b' and
                 closed['scientific_status'] == 'NO_PROOF' and closed['native_admitted'] is False and
-                terminal['mainline']['original_a_return_proved'] is True and
-                terminal['mainline'].get('automatic_original_a_dispatched') is True and
-                delivery(root, version)[1]['lan_plan'] == prior['lan_plan'],
-                'incorrect consumed first W12 or LAN plan')
+                terminal['terminal_step'] == 'recovery-health' and terminal['mainline']['original_a_return_proved'] is True and
+                closed['recovered'] is True and closed['automatic_recovery_proved'] is False and
+                current['lan_plan'] == dict(prior['lan_plan'], ifindex=current['lan_plan']['ifindex']),
+                'incorrect consumed W12 r2 predecessor or changed LAN scope')
     if version == WATCHDOG_W3:
         require(task['N'] == image_for(root, WATCHDOG_W12) and closed['scientific_status'] == WATCHDOG_W12.status
                 and terminal['mainline']['original_a_return_proved'] is True,

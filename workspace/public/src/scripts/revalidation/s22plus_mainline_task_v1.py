@@ -695,7 +695,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
-            from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, is_session
+            from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, is_session
+            if release(task['N']) == WATCHDOG_W12:
+                require(b'#### One attended W12 r3 host-interface successor' in details and
+                        b'#one-attended-w12-r3-host-interface-successor' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'W12 r3 successor is not enrolled')
             if is_session(release(task['N'])):
                 require(SESSION_HEADING in read_bytes(root/tasks.TARGET_CONTRACT),
                         'autonomous S22+ research session V1 is not adopted')

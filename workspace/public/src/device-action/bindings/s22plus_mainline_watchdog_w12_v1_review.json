@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex rev136_review PASS_GO 2026-12-12 for the one attended W12 r2 successor, consumed W12 predecessor, exact retry bounds and mechanical receipt rebinding. Unchanged machinery retains the v143/r2 review.",
+  "reviewer": "Independent Codex w12_r3_adoption PASS_GO on revision 137 and W12 r3 adoption, including the independently reviewed W12 Wi-Fi preflight f8a4711e30, fresh r3 delivery, closed r2 predecessor and mechanical v145 rebinding. Unchanged paths retain v144 review.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "bfdc1a5bf1f44576020c8afb3485acef0b7b6bff4bce5652241990bb6185ec2e",
+      "sha256": "32f8a87a94460c8db41d617ec36d4ae532ed562c5a472dec1b11d3972376b3d2",
       "size": 33862
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "68be70870007e1855aaeaee9cee039eb67b3f0baf44ebc3b13d769e52c6fe217",
-      "size": 304519
+      "sha256": "f2ea4cfc3f35609fe49fccac1934eee26559495ee309013cd603c98d39202c37",
+      "size": 306283
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "9e4e0677ca4f09c27a59b3df5f6becc9b6132ec1204108cf11619d18a4bd902d",
-      "size": 255237
+      "sha256": "a1364b8622a93686045930bf9b441b2c05632195110b376b24c048db9275a34d",
+      "size": 255556
     },
     {
       "path": "workspace/public/src/device-action/profiles/s22plus_fyg8.json",
@@ -286,8 +286,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "0cd9c893a87aa1bcf1b99a029fde28697eaa7fd7cd88baac5c4263f50cd67f1c",
-      "size": 30811
+      "sha256": "bd3658f368e8c937acd8d7b0c6074a55f879ccb101d3d8f85fa31e4143c070a1",
+      "size": 30880
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",
@@ -501,8 +501,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "96eb052e48d6f5893f8699052a99f3b0bccacf5ff860a06ca8abc866cecddf75",
-      "size": 65594
+      "sha256": "dab887bd2a6a7f9cd484e5a819a4a0815422f43e59ee9042a978af162cf4f82a",
+      "size": 66209
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -526,8 +526,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py",
-      "sha256": "0b120af6c15d7d813c27093c16785166df1093983b0b33d5b4ab8f0861e2df44",
-      "size": 79786
+      "sha256": "b327026427c914618590509e1e7f0183cc379cfc81a070629a68de7d8fe7812e",
+      "size": 80273
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_access_v1.py",
@@ -541,8 +541,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_adapter_v3.py",
-      "sha256": "58c647caec9698315c4708b592c2877c517da5bffb57fbdc0404fe1285536b29",
-      "size": 73502
+      "sha256": "89b79651ae2d3151f5c5d67978edbce42576aa69822a2ebaf10ace165af14814",
+      "size": 73572
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_android_storage_v1.py",
