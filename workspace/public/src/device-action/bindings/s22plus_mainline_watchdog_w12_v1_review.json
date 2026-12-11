@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "gemini-4-carbon-medium PASS_GO 2026-12-09 on the switch retry + owner rejection records (round 1 PASS_GO, 4 minor; 3 applied; round 2 PASS_GO, 0 findings), on top of round-2 PASS_GO 2026-12-08 for stack fb963e5397 + revision 135 (applied unchanged as 1f267a4d7b) (orchestrated by claude-opus-5-5)",
+  "reviewer": "Independent Codex rev136_review PASS_GO 2026-12-12 for the one attended W12 r2 successor, consumed W12 predecessor, exact retry bounds and mechanical receipt rebinding. Unchanged machinery retains the v143/r2 review.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "9796c44b503dd072fc60bcf61d15ff46127869dfee6e698937095a42ac59ded3",
+      "sha256": "bfdc1a5bf1f44576020c8afb3485acef0b7b6bff4bce5652241990bb6185ec2e",
       "size": 33862
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "c3bb410fc27da8fe420dbb35859f030474e2d7e43340e6d7161f100d9e61cb1d",
-      "size": 302698
+      "sha256": "68be70870007e1855aaeaee9cee039eb67b3f0baf44ebc3b13d769e52c6fe217",
+      "size": 304519
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "ebd013d96f9521eec979623b6e525a75e4e659a830b2ea923f44c93abd7bda49",
-      "size": 254952
+      "sha256": "9e4e0677ca4f09c27a59b3df5f6becc9b6132ec1204108cf11619d18a4bd902d",
+      "size": 255237
     },
     {
       "path": "workspace/public/src/device-action/profiles/s22plus_fyg8.json",
@@ -501,8 +501,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "c97204f4a0c7315b710af37f1c26b004ddb0e57dfc3c67cb54591c1dc8f98d99",
-      "size": 65642
+      "sha256": "96eb052e48d6f5893f8699052a99f3b0bccacf5ff860a06ca8abc866cecddf75",
+      "size": 65594
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",

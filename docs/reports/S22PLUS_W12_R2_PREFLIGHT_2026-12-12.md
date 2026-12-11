@@ -1,6 +1,6 @@
 # S22+ W12 r2 preflight, December 12
 
-The operator selected the attended watchdog qualification on SM-S906N / g0q / FYG8. The v143 terminal reported a connected worker, a saved approval, no open grant and an undispatched W12 r2 task. The only new device observation was the fixed foreground D0 readiness attempt. Current Android health is unverified. No device control or partition transfer occurred.
+The operator selected the attended watchdog qualification on SM-S906N / g0q / FYG8. The v143 terminal reported a connected worker, a saved approval, no open grant and an undispatched W12 r2 task. The only new device observation was the fixed foreground D0 readiness attempt. Android health was unverified at the end of that attempt. No device control or partition transfer occurred.
 
 ## Independent scope review
 
@@ -19,3 +19,12 @@ The first two rows in the [original task journal](../../workspace/private/output
 Use a separately reviewed common amendment for one prospective attended W12 successor bound to the consumed W12 closure above. Name the exact W12 and W3 r2 request behavior, including the 105-second deadline for starting attempts, the three-second receive timeout, the one-second delay after a transport error and immediate termination on an authenticated denial. Keep one durable switch permit and one experiment permit, the existing return and health checks, and the separate W3 predecessor and grant. The original W12 stays consumed.
 
 After adoption, bind the changed authority and predecessor to a new prepared task with its own evidence directory and exact approval. Use the fixed D0 to establish fresh same-host health. The old journal and approval remain with their original task. For future preflight handling, the append path can reject a regressing boot clock before publication. A two-host-boot fixture can verify that an attempted append preserves all prior rows. This report records a proposal only.
+
+
+## Revision 136 adoption and new readiness
+
+On December 12 the operator requested independent review of one prospective W12 and a new health observation after adoption. The [common amendment](../operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-r2-successor) and the target contract enroll only the W12 r2 successor. Independent Codex review returned PASS_GO with zero findings for the five-file patch against `6dd367d7b6`, SHA-256 `165a32d45af83e572ea5627efbadfe0c7203edf9580bab5fb5aa59f166be017a`, including the unchanged-membership W12 capability and terminal v144 receipt updates. The common-details SHA-256 is `68be70870007e1855aaeaee9cee039eb67b3f0baf44ebc3b13d769e52c6fe217`. Historical W12 and v143 evidence remain at their original revisions.
+
+The new delivery changes only its predecessor receipt. Offline validation rechecked the retained AP, BOOT archive member, Odin qualification, credential inputs, QEMU evidence and the first W12's rooted Android closure. The owner rejected the old preparation directory and the display trial as predecessor. All 23 watchdog owner tests and 19 mainline terminal tests passed. The compiled candidate is unchanged.
+
+The connected terminal worker selected v144. The new [task journal](../../workspace/private/outputs/s22plus-wdt-attended-h0-20261212-1/task-1/journal) contains only readiness start and completion. The same-host [readiness result](../../workspace/private/outputs/s22plus-wdt-attended-h0-20261212-1/task-1/ready-41bd01a6221e46e691695c218bf0c301/ready.json) passed fresh raw revalidation of seven original-Android health captures and confirmed rooted FYG8 health. It recorded zero device controls and zero transfers. At the end of this observation the successor had no saved approval, opened grant or F1 dispatch. A later grant requires a same-host health observation within its 300-second freshness window.
