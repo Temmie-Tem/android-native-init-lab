@@ -488,9 +488,9 @@ class RegistrationTest(unittest.TestCase):
                 self.assertEqual(m4.WATCHDOG_MINUTES[version], 10)
                 self.assertEqual(task.task_seconds(image, task.profile), 2100)
                 self.assertIn(str(Path(version.review).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
-        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-attended-h0-20261212-1')
+        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-lan-r3-attended-h0-20261212-1')
         self.assertNotEqual(m4.WATCHDOG_W12.owner, m4.WATCHDOG_W12.previous_owner)
-        self.assertEqual(m4.WATCHDOG_W12.previous, 'ee4dfcb043ef387ad8f05c0f718aa14ef6a6a4d51d66050dae64e888bd066815')
+        self.assertEqual(m4.WATCHDOG_W12.previous, 'bf1fdf2e6b44594db9964b7f378c0cfeb16866e22ccf0f540787aadc12ca4f99')
         self.assertEqual(m4.WATCHDOG_W3.previous_owner, m4.WATCHDOG_W12.owner)
         self.assertIsNone(m4.WATCHDOG_W3.previous)
 

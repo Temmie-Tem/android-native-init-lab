@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex w12_r3_adoption PASS_GO for revision 138 W12 r3 sole owner path correction and mechanical v146 rebinding. Revision 137 and v145 scope, AP, seal, predecessor, reviewed W12 preflight and unchanged inputs retain their prior reviews.",
+  "reviewer": "Independent Codex w12_r4_review PASS_GO, zero findings, patch ce0c73adacf5cf87e1b782dadf900d1c237bd9c1339d341920b6b65ef06a15ea against 0eb197575a. Revision 139 one attended W12 r4 station loader successor only. Same source membership for W12 and terminal v147. W3 stays offline and no autonomous grant is issued.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "5e65c42121e9c71b77e922a9efe4f2b21657b9666998916894cdb6bd14d52ef4",
+      "sha256": "c404927de7dcd2e60165d23f0ddd078aac79d69ea011265715b7b013df6771ab",
       "size": 33862
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "dc65fd74b45ac9cfacd4bf3f83a96fc7163777a1a3371ecfc423a8fa1076579e",
-      "size": 306286
+      "sha256": "16db2fe691273813b60fef9458f4c908514360b77b912fba8fb87b0682f4a77a",
+      "size": 307741
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "a1364b8622a93686045930bf9b441b2c05632195110b376b24c048db9275a34d",
-      "size": 255556
+      "sha256": "3e197e671a25e310db798f18748b503240679fa46510da40cdc92b2c8d52d22b",
+      "size": 255875
     },
     {
       "path": "workspace/public/src/device-action/profiles/s22plus_fyg8.json",
@@ -501,8 +501,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "718467a378f17e3b109afb9e807694c2126e0e41272b5ed5dd678c672d243665",
-      "size": 66212
+      "sha256": "bfa160529aeee496e3491a5e6e0d857a1ca0dd29257303a0f19831f8092d56a7",
+      "size": 66077
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -526,7 +526,7 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py",
-      "sha256": "b327026427c914618590509e1e7f0183cc379cfc81a070629a68de7d8fe7812e",
+      "sha256": "fddf97df3957357e3b93f6d612b23c6735a6677e574c57e5964c445f244c8535",
       "size": 80273
     },
     {

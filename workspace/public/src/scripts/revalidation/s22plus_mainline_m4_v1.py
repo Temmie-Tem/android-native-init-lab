@@ -266,20 +266,18 @@ PANEL_OFF_DECODER = {PC_PANEL_OFF: 'v1', PC_PANEL_OFF_DRAIN: True}
 # (mainline/s22plus_wdt_h0/watchdog_owner.py) answers the Wi-Fi switch permission and the USB/TLS
 # experiment permit, both consumed on disk before sending; the M4 runner keeps the candidate transfer,
 # guardian Download return, automatic original-A transfer and rooted health. W3 follows the closed W12.
-# The one prospective r3 boot uses fresh credentials and the measured PC interface.
-# Its predecessor is the consumed r2 operation with stopped-owner original-A recovery.
+# The one prospective r4 boot restores the station ELF loader link. Its r3 predecessor is consumed.
 WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
-                       '08599b4c4f8ad504d57c49404487f75f6722f8012b300ddb6f2f5a76f92f13bb',
-                       'f46d1c99307b8b6de0297c8eb590ca6e449651dae4f3bc68eb5cde5311e52e91',
-                       'workspace/private/outputs/s22plus-wdt-lan-r3-h0-20261212/delivery.json',
+                       '6c5db5c149cddfa33050d0768b4f3f3429736e49bd8112438ac781316d36c4a3',
+                       '7275334e497b56e6ec2edc35010ced2b5321e1c15bc37f8c6cf4965efc1b233e',
+                       'workspace/private/outputs/s22plus-wdt-station-h0-20261212/w12/delivery.json',
+                       'workspace/private/outputs/s22plus-wdt-station-r4-attended-h0-20261212-1',
+                       'bf1fdf2e6b44594db9964b7f378c0cfeb16866e22ccf0f540787aadc12ca4f99',
                        'workspace/private/outputs/s22plus-wdt-lan-r3-attended-h0-20261212-1',
-                       'ee4dfcb043ef387ad8f05c0f718aa14ef6a6a4d51d66050dae64e888bd066815',
-                       'workspace/private/outputs/s22plus-wdt-attended-h0-20261212-1',
                        'S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w12_v1_review.json',
                        'AUTHENTICATED_W12_ARM_PING_DISARM')
-# W3's predecessor is the W12 run, which has not run: its closure digest and re-sealed delivery are
-# pinned after W12 closes. Until then open_grant refuses W3.
+# W3 stays closed pending W12 success and separate review of a corrected, re-sealed W3.
 WATCHDOG_W3 = Release('s22plus-mainline-watchdog-w3-v1',
                       '37c5cd6dbaf51d001c0127b74c8582c266a7e351e63369a7e06afe5d5403c743',
                       '66d428c8f2c8b47a57209b5e236e055e01029ef83b948c2f7c329b2ad5d7a257',
@@ -630,13 +628,13 @@ def verify_predecessor(root, base, previous, version=WARM):
         prior = read(verify(task['N']['qualification']))
         _, current = delivery(root, version)
         require(task['N']['schema'] == version.schema and
-                task['N']['ap']['sha256'] == 'ad77b466fa02e5a59d15a71355d82ec03cc4b8c5ee1ca7047ecfee826221998d' and
-                task['N']['qualification']['sha256'] == '7c89abea07fc241667b9603fc1e1193cf25974793fe190e9ec18fc1b6491555b' and
+                task['N']['ap']['sha256'] == '08599b4c4f8ad504d57c49404487f75f6722f8012b300ddb6f2f5a76f92f13bb' and
+                task['N']['qualification']['sha256'] == 'f46d1c99307b8b6de0297c8eb590ca6e449651dae4f3bc68eb5cde5311e52e91' and
                 closed['scientific_status'] == 'NO_PROOF' and closed['native_admitted'] is False and
                 terminal['terminal_step'] == 'recovery-health' and terminal['mainline']['original_a_return_proved'] is True and
                 closed['recovered'] is True and closed['automatic_recovery_proved'] is False and
-                current['lan_plan'] == dict(prior['lan_plan'], ifindex=current['lan_plan']['ifindex']),
-                'incorrect consumed W12 r2 predecessor or changed LAN scope')
+                current['predecessor'] == previous and current['lan_plan'] == prior['lan_plan'],
+                'incorrect consumed W12 r3 predecessor or changed LAN scope')
     if version == WATCHDOG_W3:
         require(task['N'] == image_for(root, WATCHDOG_W12) and closed['scientific_status'] == WATCHDOG_W12.status
                 and terminal['mainline']['original_a_return_proved'] is True,
