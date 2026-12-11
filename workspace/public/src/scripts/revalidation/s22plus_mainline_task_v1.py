@@ -852,6 +852,9 @@ def validate_operation(adapter,request,*,recovery=False):
 def host_ready(task,folder):
     if selected_profile(task['N']) is not profile:return None
     plan=task['mainline_access'];manifest=profile.image_binding(task['N'])
+    if profile.watchdog_image(task['N']):
+        from s22plus_mainline_m4_v1 import check_w12_wifi_interface
+        check_w12_wifi_interface(task['N'])
     validate_access(plan,ssh=profile.codec.has_ssh(manifest))
     if profile.lan_service_image(task['N']):
         from mainline.s22plus_installed_network_h0.local_readback_owner import preflight_socket

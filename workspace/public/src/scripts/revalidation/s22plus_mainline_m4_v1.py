@@ -420,6 +420,14 @@ def require_recovery_image(image):
             'M4 recovery identity differs')
 
 
+def check_w12_wifi_interface(image):
+    if image.get('schema') == WATCHDOG_W12.schema:
+        from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
+        require_recovery_image(image)
+        delivery_record = read(verify(image['qualification']))
+        require_wifi_interface(delivery_record['lan_plan'])
+
+
 def delivery(root, version=WARM):
     receipt = pin(root / version.delivery)
     require(receipt['sha256'] == version.seal, 'M4 qualification changed')

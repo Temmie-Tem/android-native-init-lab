@@ -347,9 +347,13 @@ class _Listener:
         return dict(self.counts, stopped=not self.thread.is_alive(), at=clock())
 
 
+def require_wifi_interface(wifi):
+    require(socket.if_nametoindex(wifi['interface']) == wifi['ifindex'], 'watchdog Wi-Fi peer link changed')
+
+
 def _wifi_socket(meta):
     wifi = meta['wifi']
-    require(socket.if_nametoindex(wifi['interface']) == wifi['ifindex'], 'watchdog Wi-Fi peer link changed')
+    require_wifi_interface(wifi)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, wifi['interface'].encode()+b'\0')

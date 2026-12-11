@@ -42,10 +42,11 @@ def before_window_transfer(image,grant,now):
     if image['profile']=='mainline-ram-v1':
         from s22plus_mainline_profile_v1 import wifi_ten, backup_image, m4_image
         if m4_image(image):
-            from s22plus_mainline_m4_v1 import require_recovery_image
+            from s22plus_mainline_m4_v1 import check_w12_wifi_interface, require_recovery_image
             from mainline.s22plus_root_handoff_h0.m4_collect import check_budget
             from s22plus_mainline_m4_v1 import APT_RELEASES, PC_MINUTES, release, check_apt_start_clock, watchdog_minutes
             require_recovery_image(image)
+            check_w12_wifi_interface(image)
             version=release(image)
             if version in APT_RELEASES:
                 check_apt_start_clock(version=release(image))

@@ -14,7 +14,6 @@ import s22plus_native_adapter_v3 as adapter
 import s22plus_native_records_v3 as records
 import s22plus_native_session_v3 as owner
 import s22plus_native_task_v3 as task
-import test_s22plus_native_observation_v3 as observation_test
 from test_s22plus_boot_only_f1_transport import make_ap
 
 
@@ -67,6 +66,58 @@ class AdapterTests(unittest.TestCase):
         with mock.patch.object(adapter.raw,'acquire_command',side_effect=AssertionError('H0 repair must not dispatch')):
             self.client.validate_result(step,result,self.request)
         self.assertEqual(len(list(self.client.folder(step.name).glob('attempt-*'))),1)
+
+    def test_w12_ifindex_drift_stops_before_candidate_launch(self):
+        import s22plus_mainline_m4_v1 as m4
+        import s22plus_mainline_session_v1 as session
+        import s22plus_mainline_task_v1 as mainline
+        from mainline.s22plus_wdt_h0 import watchdog_owner
+
+        lan = dict(interface='fixture-wlan', ifindex=7)
+        qualification = records.publish(self.private/'delivery.json', dict(lan_plan=lan))
+        version = m4.WATCHDOG_W12._replace(ap=self.image['ap']['sha256'], seal=qualification['sha256'])
+        image = dict(self.image, profile='mainline-ram-v1', schema=version.schema, qualification=qualification)
+        grant = records.publish(self.private/'grant.json', dict(deadline_ns=records.clock()+2100*10**9))
+        request = dict(self.request, operation='mainline-ram', N=image, grant=grant)
+        step = owner.Step('install-native-first', 'transfer', 'N')
+        # The fixture executable records actual launches independently of capture/intent files.
+        with self.odin.open('a') as script:
+            script.write('echo launch >> "$0.calls"\n')
+        self.configuration['odin'] = records.pin(self.odin)
+        launches = self.odin.with_suffix('.calls')
+        with self.environment(), mock.patch.object(m4, 'WATCHDOG_RELEASES', (version, m4.WATCHDOG_W3)), \
+                mock.patch.dict(m4.WATCHDOG_MINUTES, {version: 10}), \
+                mock.patch.object(session, 'arrival_deadline', return_value=records.clock()+90*10**9), \
+                mock.patch.object(watchdog_owner.socket, 'if_nametoindex', return_value=8) as lookup:
+            with mock.patch.object(mainline.profile, 'image_binding', return_value={}), \
+                    self.assertRaisesRegex(ValueError, 'Wi-Fi peer link changed'):
+                mainline.host_ready(dict(N=image, mainline_access={}), self.private)
+            lookup.assert_called_once_with('fixture-wlan')
+            lookup.side_effect = OSError('fixture interface missing')
+            with mock.patch.object(mainline.profile, 'image_binding', return_value={}), \
+                    self.assertRaisesRegex(OSError, 'fixture interface missing'):
+                mainline.host_ready(dict(N=image, mainline_access={}), self.private)
+            lookup.side_effect = None
+
+            # Exercise the real transfer callback even if an earlier preflight was accepted.
+            dispatch = mock.Mock()
+            with self.assertRaisesRegex(ValueError, 'Wi-Fi peer link changed'):
+                self.client.transfer(step, request, guard=lambda:None, before_launch=dispatch)
+            dispatch.assert_not_called()
+            self.assertFalse(launches.exists())
+            self.assertFalse(list(self.client.folder(step.name).glob('attempt-*/launch.json')))
+
+            lookup.return_value = 7
+            result = self.client.transfer(step, request, guard=lambda:None, before_launch=self.dispatch(step))
+            self.assertTrue(result['completed'])
+            self.assertEqual(launches.read_text().splitlines(), ['launch'])
+
+            # Recovery of A must work even when the Wi-Fi interface has disappeared.
+            lookup.side_effect = OSError('interface removed')
+            restore = owner.Step('recover-android', 'transfer', 'A')
+            result = self.client.transfer(restore, request, guard=lambda:None, before_launch=self.dispatch(restore))
+            self.assertTrue(result['completed'])
+            self.assertEqual(launches.read_text().splitlines(), ['launch', 'launch'])
 
     def test_pc_readiness_failure_never_creates_a_transfer_intent(self):
         step=owner.Step('recover-android','transfer','A'); dispatch=mock.Mock()
@@ -313,9 +364,10 @@ class AdapterTests(unittest.TestCase):
 class NativeAdapterTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        import test_s22plus_native_observation_v3 as observation_test
         observation_test.ObservationTests.setUpClass.__func__(cls)
-
-    running=observation_test.ObservationTests.running
+        cls.running = observation_test.ObservationTests.running
+        cls.host_fixture = observation_test.HostFixture
 
     def test_completed_detach_aggregate_cut_reconstructs_through_concrete_adapter(self):
         with tempfile.TemporaryDirectory() as temporary,self.running() as ctx:
@@ -327,7 +379,7 @@ class NativeAdapterTests(unittest.TestCase):
                 if Path(path).name=='attempt.json': raise OSError('aggregate publication cut')
                 return publish(path,value)
             with mock.patch.object(client,'wait_native'),mock.patch.object(client,'native_host',return_value=
-                    observation_test.HostFixture(ctx)),mock.patch.object(adapter.native,'publish',side_effect=unavailable), \
+                    self.host_fixture(ctx)),mock.patch.object(adapter.native,'publish',side_effect=unavailable), \
                     self.assertRaises(adapter.native.NativeClosePublicationError):
                 client.observe(step,request,guard=lambda:None,before_terminal=lambda:None)
             self.assertIsNone(ctx.fd)
