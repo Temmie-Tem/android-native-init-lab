@@ -38,6 +38,21 @@ func send(w io.Writer, parts ...[]byte) error {
 	return nil
 }
 
+// Relay bounded observations only. They never solicit or confer permission.
+// The parent may close after a failure, including before the next step.
+func control(ctl io.Reader, sc *tls.Conn, ctx []byte, expected byte) error {
+    var frame [192]byte
+    for count:=0; ;count++ {
+        if _,err:=io.ReadFull(ctl,frame[:1]);err!=nil{return err}
+        if frame[0]==expected{return nil}
+        if frame[0]!=0xfe || count>=16{return fmt.Errorf("unexpected observation")}
+        if _,err:=io.ReadFull(ctl,frame[1:]);err!=nil{return err}
+        if err:=sc.SetWriteDeadline(time.Now().Add(2*time.Second));err!=nil{return err}
+        packet:=append([]byte("W12DIAG1"),ctx...)
+        if err:=send(sc,append(packet,frame[:]...));err!=nil{return err}
+    }
+}
+
 func run() error {
 	// Accepted USB connection, private parent control socket and worker data pipe.
 	raw := os.NewFile(3, "usb")
@@ -99,7 +114,7 @@ func run() error {
     if err=same(sc,append([]byte("W12ALLOW"),ctx[:]...));err!=nil{return err}
     if err=send(ctl,[]byte("A"));err!=nil{return err}
     for i:=byte(0);i<14;i++{
-        if err=same(ctl,[]byte{i});err!=nil{return err}
+        if err=control(ctl,sc,ctx[:],i);err!=nil{return err}
         if err=sc.SetDeadline(time.Now().Add(8*time.Second));err!=nil{return err}
         if err=send(sc,[]byte("W12STEP1"),ctx[:],[]byte{i});err!=nil{return err}
         grant:=append([]byte("W12CONT1"),ctx[:]...);grant=append(grant,i)
@@ -107,7 +122,7 @@ func run() error {
         if err=send(ctl,[]byte{i});err!=nil{return err}
     }
     // Guest confirms actual magic close / status before reporting completion.
-    if err=same(ctl,[]byte("C"));err!=nil{return err}
+    if err=control(ctl,sc,ctx[:],'C');err!=nil{return err}
     if err=sc.SetWriteDeadline(time.Now().Add(2*time.Second));err!=nil{return err}
     return send(sc,[]byte("W12DONE1"),ctx[:])
 }

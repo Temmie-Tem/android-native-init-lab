@@ -102,6 +102,72 @@ def guest(sock, *, variant, boot, image_task, key, peer, steps):
         return 'closed'
 
 
+class W12Observations(unittest.TestCase):
+    def setUp(self):
+        self.ctx, self.rows = os.urandom(32), []
+        self.elapsed = 30000
+
+        def add(k, i=0, body=b''):
+            packet = b'W12DIAG1' + self.ctx + owner._W12_RECORD.pack(
+                254, k, i, 1, 0, self.elapsed, self.elapsed, body)
+            self.rows.append(dict(raw=packet.hex(), before=i+1 if k <= 12 else 14))
+
+        add(1)
+        add(2)
+        add(3, body=b'WREG1 REGISTERED uid=19bd54bd,b37571b,946f609b,54539de6 pre=0,0,0,0')
+        for kind in range(4, 10):
+            add(kind, body=b'0 0 0 0' if kind in (4, 7) else b'')
+        add(10, body=b'32')
+        for i in range(14):
+            if i:
+                self.elapsed += 5000
+            add(11, i)
+            add(12, i, b'0 2147483649 0 0')
+        add(13)
+        add(14)
+        add(15, body=b'0 0 0 0')
+        self.elapsed += 33000
+        add(16, body=b'0 0 33000 0')
+
+    def change(self, index, field, value):
+        rows = self.rows.copy()
+        data = bytes.fromhex(rows[index]['raw'])
+        fields = list(owner._W12_RECORD.unpack(data[40:]))
+        fields[field] = value
+        rows[index] = dict(rows[index], raw=(data[:40]+owner._W12_RECORD.pack(*fields)).hex())
+        return rows
+
+    def test_paired_timers_and_status_boundaries(self):
+        owner._w12_check(self.rows, self.ctx, 14)
+        for body in (b'0 1 20 0', b'0 2147483649 999 17'):
+            owner._w12_check(self.change(11, -1, body), self.ctx, 14)
+        for bad in (b'0 2147483649 1000 0', b'36 1 0 0', b'0 2147483648 0 0',
+                    b'0 2147483651 0 0', b'0 0 0 0', b'0 1 0 0 trailing'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                owner._w12_check(self.change(11, -1, bad), self.ctx, 14)
+        for row, field, bad in ((2, -1, b'WREG1 SKIP_IMAGE'), (3, -1, b'0 1 0 0'),
+                                (9, -1, b'31'), (10, 3, 0), (11, 6, 31000), (12, 5, 34999),
+                                (15, 2, 0), (40, -1, b'0 2147483648 0 0'), (41, 5, 127999)):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                owner._w12_check(self.change(row, field, bad), self.ctx, 14)
+        delayed = self.rows.copy()
+        for j in range(12, len(delayed)):
+            raw = bytes.fromhex(delayed[j]['raw'])
+            f = list(owner._W12_RECORD.unpack(raw[40:]))
+            f[5] += 10000
+            f[6] += 10000
+            delayed[j] = dict(delayed[j], raw=(raw[:40] + owner._W12_RECORD.pack(*f)).hex())
+        with self.assertRaises(ValueError):
+            owner._w12_check(delayed, self.ctx, 14)
+
+    def test_missing_duplicate_wrong_step_or_context_fails(self):
+        owner._w12_check(self.rows[:12], self.ctx, 1)
+        for rows, ctx in ((self.rows[:-1], self.ctx), (self.rows*2, self.ctx),
+                          (self.rows, os.urandom(32)), ([dict(self.rows[0], before=0)]+self.rows[1:], self.ctx)):
+            with self.assertRaises(ValueError):
+                owner._w12_check(rows, ctx, 14)
+
+
 class OwnerFixture(unittest.TestCase):
     variant = 'W12'
 
@@ -488,9 +554,9 @@ class RegistrationTest(unittest.TestCase):
                 self.assertEqual(m4.WATCHDOG_MINUTES[version], 10)
                 self.assertEqual(task.task_seconds(image, task.profile), 2100)
                 self.assertIn(str(Path(version.review).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
-        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-lan-r3-attended-h0-20261212-1')
+        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-station-r4-attended-h0-20261212-1')
         self.assertNotEqual(m4.WATCHDOG_W12.owner, m4.WATCHDOG_W12.previous_owner)
-        self.assertEqual(m4.WATCHDOG_W12.previous, 'bf1fdf2e6b44594db9964b7f378c0cfeb16866e22ccf0f540787aadc12ca4f99')
+        self.assertEqual(m4.WATCHDOG_W12.previous, '84ddfb8848a3dacbabd823875e52a5104bd87b2ffc5fa84be82d26594c6720f3')
         self.assertEqual(m4.WATCHDOG_W3.previous_owner, m4.WATCHDOG_W12.owner)
         self.assertIsNone(m4.WATCHDOG_W3.previous)
 

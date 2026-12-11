@@ -28,6 +28,8 @@ listener leaves listener-summary.json when it stops. Neither record carries any 
 """
 import hashlib
 import ipaddress
+import re
+import struct
 import socket
 import threading
 import time
@@ -99,6 +101,9 @@ def open_owner(folder, *, request, value, cert, grant, bound):
                 server_sha256=cert.fingerprint(hashes.SHA256()).hex(),
                 wifi=dict(local=str(ipaddress.IPv4Interface(plan['host']).ip), network=str(ipaddress.IPv4Interface(plan['host']).network),
                           interface=plan['interface'], ifindex=plan['ifindex'], port=WIFI_PORT))
+    if value.get('diagnostics') == 'W12DIAG1':
+        require(meta['variant'] == 'W12', 'W12 records on foreign variant')
+        meta['diagnostics'] = 'W12DIAG1'
     publish(folder/'owner.json', meta)
     return meta
 
@@ -200,6 +205,80 @@ def _exact(stream, n):
     return bytes(data)
 
 
+# W12 r5 on the existing same-boot TLS connection. No new request or response.
+_W12_RECORD = struct.Struct('<4BIQQ168s')
+_W12_SEQUENCE = ([(k, 0) for k in range(1, 11)] +
+                 [(k, i) for i in range(14) for k in (11, 12)] +
+                 [(k, 0) for k in range(13, 17)])
+
+
+def _w12_check(rows, ctx, before):
+    """Validate the prefix before CONT, and the complete transcript before DONE and on replay."""
+    limit = 0 if before == 0 else 10 + before * 2 if before < 14 else len(_W12_SEQUENCE)
+    require(len(rows) == limit, 'incomplete W12 observations')
+    last = previous = ping = 0
+    for row, (stage, step) in zip(rows, _W12_SEQUENCE):
+        packet = bytes.fromhex(row['raw'])
+        require(packet[:40] == b'W12DIAG1'+ctx and len(packet) == 40+_W12_RECORD.size,
+                'foreign W12 observation')
+        tag, kind, index, ok, error, start, end, body = _W12_RECORD.unpack(packet[40:])
+        expected = 1 if stage <= 10 else step+1 if stage <= 12 else 14
+        require(row['before'] == expected and (tag, kind, index, ok, error) == (254, stage, step, 1, 0)
+                and last <= start <= end < 780000, 'failed or unordered W12 observation')
+        raw = body.rstrip(b'\0')
+        require(len(raw) < len(body), 'unterminated W12 datum')
+        if stage == 3:
+            require(re.fullmatch(rb'WREG1 REGISTERED uid=19bd54bd,b37571b,946f609b,54539de6 pre=0,0,\d+,\d+', raw),
+                    'W12 registration failed')
+        elif stage in (4, 7, 12, 15, 16):
+            require(re.fullmatch(rb'0 \d+ \d+ \d+', raw), 'invalid W12 status')
+            _, flags, age, extra = map(int, raw.split())
+            require(max(flags, age, extra) < 2**64, 'oversize W12 value')
+            if stage == 12:
+                require(flags in (1, 0x80000001) and age < 1000 and end-ping < 1000 and end-previous < 15000,
+                        'stale or unexpected active W12 state')
+                previous = ping
+            else:
+                require(flags == 0 and (stage != 16 or start-last >= 33000), 'W12 not stably disabled')
+        else:
+            require(raw == (b'32' if stage == 10 else b''), 'unexpected W12 datum')
+            if stage == 8:
+                previous = start
+            if stage == 11:
+                require(not step or start-last >= 5000, 'W12 ping too early')
+                ping = start
+        last = end
+
+
+def _w12_next(tls, folder, ctx, rows, before):
+    while True:
+        head = _exact(tls, 8)
+        if head != b'W12DIAG1':
+            _w12_check(rows, ctx, before)
+            return head
+        require(len(rows) < len(_W12_SEQUENCE), 'excess W12 observations')
+        packet = head + _exact(tls, 32+_W12_RECORD.size)
+        require(packet[8:40] == ctx, 'wrong W12 context')
+        row = dict(raw=packet.hex(), at=clock(), before=before)
+        publish(folder/f'diag-{len(rows):02d}.json', row)
+        rows.append(row)
+
+
+def _w12_rederive(folder, permit, steps, done):
+    paths = sorted(folder.glob('diag-*.json'))
+    require([p.name for p in paths] == [f'diag-{i:02d}.json' for i in range(len(_W12_SEQUENCE))],
+            'W12 observation set differs')
+    rows = [read(p) for p in paths]
+    _w12_check(rows, bytes.fromhex(permit['context']), 14)
+    times = [s['at'] for s in steps] + [done['at']]
+    last = times[0]
+    for row in rows:
+        i = row['before']
+        require(max(last, times[i-1]) <= row['at'] <= times[i], 'W12 observation outside progress interval')
+        last = row['at']
+    return [pin(p) for p in paths]
+
+
 def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind, value: None):
     """One mutual-TLS experiment permit for the switch-permitted boot."""
     import secrets
@@ -256,8 +335,11 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
     if meta['variant'] == 'SESSION':
         return _session_steps(tls, folder, meta, ctx, valid, on_event)
     steps = STEPS[meta['variant']]
+    diagnostics = meta['variant'] == 'W12' and meta.get('diagnostics') == 'W12DIAG1'
+    rows = []
     for i in range(steps):
-        require(_exact(tls, 41) == b'W12STEP1'+ctx+bytes([i]), 'wrong progress step')
+        packet = _w12_next(tls, folder, ctx, rows, i) + _exact(tls, 33) if diagnostics else _exact(tls, 41)
+        require(packet == b'W12STEP1'+ctx+bytes([i]), 'wrong progress step')
         on_event('step', i)
         with _lock(folder):
             go = valid(meta['end_ns'])
@@ -267,7 +349,8 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
             return 'stopped'
     if meta['variant'] == 'W12':
         tls.settimeout(45)
-        require(_exact(tls, 40) == b'W12DONE1'+ctx, 'no verified disarm')
+        packet = _w12_next(tls, folder, ctx, rows, steps) + _exact(tls, 32) if diagnostics else _exact(tls, 40)
+        require(packet == b'W12DONE1'+ctx and valid(meta['end_ns']), 'no verified disarm')
         publish(folder/'done.json', dict(at=clock()))
         return 'completed'
     require(_exact(tls, 40) == b'W3STALL1'+ctx, 'no fault-entry marker')
@@ -520,6 +603,9 @@ def proof(adapter, request, value, root):
     if variant == 'W12':
         done = read(folder/'done.json')
         require(last <= done['at'] < meta['end_ns'], 'disarm completion outside the run')
+        require(meta.get('diagnostics') == value.get('diagnostics'), 'W12 observation version differs')
+        if value.get('diagnostics') == 'W12DIAG1':
+            facts['observations'] = _w12_rederive(folder, permit, steps, done)
         facts['disarm_verified_at'] = done['at']
         return facts
     marker = read(folder/'stall-marker.json')

@@ -164,22 +164,77 @@ static int acquire_route(void)
         struct timespec pause={1,0};while(nanosleep(&pause,&pause)<0 && errno==EINTR){}
     }
 }
-static int read_state(int enabled)
+/* W12DIAG1: local fixed-size records relayed on the existing authenticated USB
+ * connection. Never wait for logging while armed. There is no diagnostic ACK. */
+enum stage { PERMIT=1, REG_LOAD, REG_RESULT, BEFORE_DRIVER, DRIVER_LOAD, DEVICE,
+             BEFORE_OPEN, OPENED, IDENTITY, TIMEOUT32, PING, ACTIVE, MAGIC,
+             CLOSED, DISABLED, STABLE };
+struct observation {
+    unsigned char type,stage,step,ok;
+    uint32_t error;
+    uint64_t start,end;
+    char raw[168];
+};
+_Static_assert(sizeof(struct observation)==192 && __BYTE_ORDER__==__ORDER_LITTLE_ENDIAN__, "diag ABI");
+
+static int observe(int ctl, int stage, int step, int ok, int error,
+                   uint64_t start, uint64_t end, const char *raw)
 {
-    char buf[100]; unsigned long ret,flags,age,extra;
-    int f=open("/sys/module/g0q_gunyah_wdt_reg/parameters/status",O_RDONLY|O_CLOEXEC);
-    if(f<0)return 0;
-    ssize_t n=read(f,buf,sizeof(buf)-1);close(f);
-    if(n<=0)return 0;
-    buf[n]=0;
-    return sscanf(buf,"%lu %lu %lu %lu",&ret,&flags,&age,&extra)==4 &&
-           ret==0 && flags==(unsigned)enabled;
+    struct observation o={0xfe,stage,step,!!ok,error,start,end,{0}};
+    if(raw)snprintf(o.raw,sizeof o.raw,"%s",raw);
+    if(send(ctl,&o,sizeof o,MSG_NOSIGNAL|MSG_DONTWAIT)!=sizeof o){
+        shutdown(ctl,SHUT_WR);
+        return 0;
+    }
+    return ok;
+}
+static int parameter(const char *path, char *buf, size_t size)
+{
+    int f=open(path,O_RDONLY|O_CLOEXEC);
+    if(f<0)return errno;
+    ssize_t n=read(f,buf,size-1);
+    int e=errno;close(f);
+    if(n<=0 || n==(ssize_t)size-1 || buf[n-1]!='\n')return n<0?e:EIO;
+    buf[n-1]=0;
+    return 0;
+}
+#define REG_PARAM "/sys/module/g0q_gunyah_wdt_reg/parameters/"
+static int registration(int ctl)
+{
+    char raw[168]={0};
+    uint64_t start=now_ms();
+    int err=parameter(REG_PARAM "result",raw,sizeof raw);
+    static const char prefix[]="WREG1 REGISTERED uid=19bd54bd,b37571b,946f609b,54539de6 pre=0,0,";
+    int ok=!err && !strncmp(raw,prefix,sizeof prefix-1);
+    return observe(ctl,REG_RESULT,0,ok,err,start,now_ms(),raw);
+}
+/* The bound FYG8 driver programs equal 32000 ms bark/bite. Bit 31 then
+ * identifies a pending bite even immediately after a successful ping. It can
+ * also appear after a bark. Bound the whole interval from open / previous
+ * ping and require both a new successful ping and a fresh STATUS sample. */
+static int in_window(uint64_t previous, uint64_t now)
+{
+    return now<SERVICE_END && now>=previous && now-previous<15000;
+}
+static int read_state(int ctl, int stage, int step, uint64_t previous, uint64_t ping)
+{
+    char raw[168]={0},tail;
+    unsigned long ret,flags,age,extra;
+    uint64_t start=now_ms();
+    int err=parameter(REG_PARAM "status",raw,sizeof raw);
+    uint64_t end=now_ms();
+    int ok=!err && sscanf(raw,"%lu %lu %lu %lu%c",&ret,&flags,&age,&extra,&tail)==4 && ret==0;
+    if(stage==ACTIVE) {
+        ok=ok && in_window(previous,end) && ping<=start && start<=end && end-ping<1000 &&
+           age<1000 && (flags==1 || flags==0x80000001UL);
+    } else ok=ok && flags==0;
+    return observe(ctl,stage,step,ok,err,start,end,raw);
 }
 static int load_once(const char *name)
 {
     int f=open(name,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     if(f<0)return -1;
-    int rc=syscall(SYS_finit_module,f,"",0);close(f);return rc;
+    int rc=syscall(SYS_finit_module,f,"",0),err=errno;close(f);errno=err;return rc;
 }
 static int same_inode(const char *left,const char *right)
 {
@@ -208,28 +263,64 @@ static int exercise(int ctl)
     if(poll(&p,1,16000)<=0 || nextbyte(ctl,'A') || !continued(ctl,0)){
         dprintf(2,"W12_BEFORE_OPEN_SKIP\n");return 1;
     }
-    if(load_once("/reg.ko") || !read_state(0) || load_once("/driver.ko") ||
-       !check_device() || !read_state(0))return 2;
-    int f=open("/dev/watchdog0",O_WRONLY|O_CLOEXEC);if(f<0)return 3;
-    dprintf(2,"W12_OPEN\n");
+    uint64_t t=now_ms();
+    if(!observe(ctl,PERMIT,0,1,0,t,t,NULL))return 1;
+    int rc=load_once("/reg.ko"),err=errno;
+    if(!observe(ctl,REG_LOAD,0,!rc,rc?err:0,t,now_ms(),NULL) || !registration(ctl) ||
+       !read_state(ctl,BEFORE_DRIVER,0,0,0))return 2;
+    t=now_ms();
+    rc=load_once("/driver.ko");err=errno;
+    if(!observe(ctl,DRIVER_LOAD,0,!rc,rc?err:0,t,now_ms(),NULL))return 2;
+    t=now_ms();
+    int match=check_device();
+    if(!observe(ctl,DEVICE,0,match,0,t,now_ms(),NULL) || !read_state(ctl,BEFORE_OPEN,0,0,0))return 2;
+    uint64_t previous=now_ms();
+    if(previous>=SERVICE_END)return 3;
+    int f=open("/dev/watchdog0",O_WRONLY|O_CLOEXEC);err=errno;
+    int ok=observe(ctl,OPENED,0,f>=0,f<0?err:0,previous,now_ms(),NULL);
+    if(f<0)return 3;
+    /* No early return from here to the unconditional magic close. */
     struct watchdog_info info={0};
     int timeout=0,unused=0;
-    int ok=ioctl(f,WDIOC_GETSUPPORT,&info)==0 &&
-      !strcmp((char *)info.identity,"Gunyah Watchdog") && (info.options&WDIOF_MAGICCLOSE) &&
-      ioctl(f,WDIOC_GETTIMEOUT,&timeout)==0 && timeout==32;
+    if(ok){
+        t=now_ms();
+        rc=ioctl(f,WDIOC_GETSUPPORT,&info);err=errno;
+        ok=observe(ctl,IDENTITY,0,!rc && !strcmp((char *)info.identity,"Gunyah Watchdog") &&
+                   (info.options&WDIOF_MAGICCLOSE),rc?err:0,t,now_ms(),NULL);
+    }
+    if(ok){
+        char value[32];
+        t=now_ms();
+        rc=ioctl(f,WDIOC_GETTIMEOUT,&timeout);err=errno;
+        snprintf(value,sizeof value,"%d",timeout);
+        ok=observe(ctl,TIMEOUT32,0,!rc && timeout==32,rc?err:0,t,now_ms(),value);
+    }
     for(int i=0;i<=13 && ok;i++){
         if(i){
-            struct timespec wait={5,0};while(nanosleep(&wait,&wait)<0 && errno==EINTR){}
-            ok=continued(ctl,i);
+            struct timespec wait={5,0};
+            while(nanosleep(&wait,&wait)<0 && errno==EINTR){}
+            if(!in_window(previous,now_ms()) || !continued(ctl,i)){ok=0;break;}
         }
-        if(ok)ok=ioctl(f,WDIOC_KEEPALIVE,&unused)==0 && read_state(1);
+        t=now_ms();
+        if(!in_window(previous,t)){ok=0;break;}
+        rc=ioctl(f,WDIOC_KEEPALIVE,&unused);err=errno;
+        ok=observe(ctl,PING,i,!rc,rc?err:0,t,now_ms(),NULL) &&
+           read_state(ctl,ACTIVE,i,previous,t);
+        previous=t;
     }
-    int magic=(write(f,"V",1)==1),closed=(close(f)==0);
-    if(!magic || !closed || !read_state(0)){dprintf(2,"W12_DISARM_UNCERTAIN\n");return 4;}
+    t=now_ms();
+    int magic=(write(f,"V",1)==1),me=errno;
+    uint64_t mid=now_ms();
+    int closed=(close(f)==0),ce=errno;
+    uint64_t end=now_ms();
+    int recorded=observe(ctl,MAGIC,0,magic,magic?0:me,t,mid,NULL);
+    recorded&=observe(ctl,CLOSED,0,closed,closed?0:ce,mid,end,NULL);
+    int disabled=read_state(ctl,DISABLED,0,0,0);
+    if(!magic || !closed || !disabled){dprintf(2,"W12_DISARM_UNCERTAIN\n");return 4;}
     dprintf(2,"W12_DISARMED completed=%d\n",ok);
-    if(!ok)return 5;
+    if(!ok || !recorded)return 5;
     struct timespec dwell={33,0};while(nanosleep(&dwell,&dwell)<0 && errno==EINTR){}
-    if(!read_state(0))return 6;
+    if(!read_state(ctl,STABLE,0,0,0))return 6;
     if(send(ctl,"C",1,MSG_NOSIGNAL)!=1)return 7;
     dprintf(2,"W12_DISARM_STABLE\n");return 0;
 }
