@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex w12_r3_adoption PASS_GO on revision 137 and W12 r3 adoption, including the independently reviewed W12 Wi-Fi preflight f8a4711e30, fresh r3 delivery, closed r2 predecessor and mechanical v145 rebinding. Unchanged paths retain v144 review.",
+  "reviewer": "Independent Codex w12_r3_adoption PASS_GO for revision 138 W12 r3 sole owner path correction and mechanical v146 rebinding. Revision 137 and v145 scope, AP, seal, predecessor, reviewed W12 preflight and unchanged inputs retain their prior reviews.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "32f8a87a94460c8db41d617ec36d4ae532ed562c5a472dec1b11d3972376b3d2",
+      "sha256": "5e65c42121e9c71b77e922a9efe4f2b21657b9666998916894cdb6bd14d52ef4",
       "size": 33862
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "f2ea4cfc3f35609fe49fccac1934eee26559495ee309013cd603c98d39202c37",
-      "size": 306283
+      "sha256": "dc65fd74b45ac9cfacd4bf3f83a96fc7163777a1a3371ecfc423a8fa1076579e",
+      "size": 306286
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -501,8 +501,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "dab887bd2a6a7f9cd484e5a819a4a0815422f43e59ee9042a978af162cf4f82a",
-      "size": 66209
+      "sha256": "718467a378f17e3b109afb9e807694c2126e0e41272b5ed5dd678c672d243665",
+      "size": 66212
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
