@@ -138,7 +138,7 @@ def performance_owner(s, profile):
     return s
 
 
-CPU_TESTS = ('auto', 'burst', 'soak', 'little', 'paced')
+CPU_TESTS = ('auto', 'burst', 'soak', 'little', 'paced', 'service48', 'service52', 'little52')
 
 
 def cpu_source(s, cpu, vm, owner):
@@ -201,11 +201,24 @@ static int cpu_expiry(uint64_t now)''')
     s=replace(s,'if(d0==d7)p->digest=d7;', 'if(d0==d7 && d4==d7)p->digest=d7;')
     start='static int service_window(pid_t pid)'
     s=replace(s,start,(HERE/'cpu_actor.inc').read_text()+'\n'+start)
-    if cpu=='paced':
+    if cpu in ('service48','service52','little52'):
+        s=replace(s,'/* CPU_HTTP_CLIENT */',(HERE/'cpu_http.inc').read_text())
+        s=replace(s,'    unsigned char complete=service_window(pid);',
+                  '    hexdigest(s.peer.token,http_body);\n    unsigned char complete=service_window(pid);')
+        s=replace(s,'    const char *dirs[]={"old","sys","dev","control","trial"};',
+                  '    must(mkdir("/newroot/run/bench",0700),"private HTTP");\n'
+                  '    const char *dirs[]={"old","sys","dev","control","trial"};')
+        # Preserve the original address and remote IP rule. Only the named
+        # Unix listener inside the root-only directory serves the local probe.
+        s=replace(s,r'url.access-deny = (\"\") }\n",ip,APT_HOST_IP);',
+                  r'url.access-deny = (\"\") }\n$SERVER[\"socket\"] == \"/run/bench/http.sock\" { url.access-deny = () }\n",ip,APT_HOST_IP);')
+    if cpu in ('paced','service48','service52'):
         s=replace(s,'worker_mask=CPU_CASE==2?255:15;', 'worker_mask=255;')
         s=replace(s,'        if(now>=until){atomic_store(&halted,1);break;}',
                   '        if(now>=until){atomic_store(&halted,1);break;}\n'+(HERE/'cpu_paced.inc').read_text())
         s=replace(s,'TRACE.busy_ms[j]=47800;', 'TRACE.busy_ms[j]=j<4?47800:j<7?18700:14600;')
+    if cpu in ('service52','little52'):
+        s=replace(s,'47800;', '51800;') if cpu=='little52' else replace(s,'47800:j<7?18700:14600;', '51800:j<7?20200:15800;')
     loop=section(s,'    for(unsigned i=0;i<82;i++){','    uint64_t end=uptime_ms();')
     return replace(s,loop,'    if(!cpu_window(pid,start))return 0;\n')
 

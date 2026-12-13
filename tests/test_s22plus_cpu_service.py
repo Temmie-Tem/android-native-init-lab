@@ -2,6 +2,7 @@
 from pathlib import Path
 import base64
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -10,18 +11,23 @@ from mainline.s22plus_wdt_h0.session import cpu_report as cpu
 
 
 def packet(mode=0, **kwargs):
-    data=bytearray(944)
-    header=[78000,mode,0,17,271,220,0,27,255 if mode in (2,4) else 15 if mode==3 else 0]
+    service=mode>=5
+    duration=52 if mode in (6,7) else 48
+    count=duration//2+3
+    data=bytearray(1156 if service else 944)
+    header=[78000,mode,0,17,5*(duration+6)+1,220,0,count,255 if mode in (2,4,5,6) else 15 if mode in (3,7) else 0]
     for field,index in (('error',2),('gap',5),('zones',3),('mask',8)):
         if field in kwargs:header[index]=kwargs[field]
     cpu.HEAD.pack_into(data,0,*header,*([4000,20000,4000,20000]*3),*([410]*17),
                        *[47500 if header[8]&(1<<j) else 0 for j in range(8)],0,0,0,0,1,0)
-    for i in range(27):
-        n=1000 if 1<i<26 and mode>=2 else 0
-        others=n if mode in (2,4) else 0
-        cpu.ROW.pack_into(data,106+28*i,54000 if i==26 else 2000*i,410,*([10000,10000,20000]*3),n,others,others)
+    for i in range(count):
+        n=1000 if 1<i<count-1 and mode>=2 else 0
+        others=n if mode in (2,4,5,6) else 0
+        cpu.ROW.pack_into(data,106+28*i,(duration+6)*1000 if i==count-1 else 2000*i,410,*([10000,10000,20000]*3),n,others,others)
     for i in range(5):
-        cpu.PROBE.pack_into(data,864+i*16,17000000,*([10000,10000]*3))
+        cpu.PROBE.pack_into(data,(920 if service else 864)+i*16,17000000,*([10000,10000]*3))
+    if service:
+        struct.pack_into('<78H',data,1000,*[kwargs.get('ticks',15)]*78)
     return (f'{mode} '+('5 5' if mode==1 else '0 0')+' 0 ').encode()+base64.b64encode(data)+b'\n'
 
 
@@ -32,7 +38,28 @@ class CpuService(unittest.TestCase):
             result=cpu.trace(packet(mode),name)
             self.assertEqual(result['status'],'MEASURED')
             self.assertEqual(result['irq_delta'],[0,1,0])
-            self.assertEqual(result['samples'][-1]['elapsed_ms'],54000)
+            self.assertEqual(result['samples'][-1]['elapsed_ms'],58000 if mode in (6,7) else 54000)
+
+    def test_local_http_record(self):
+        for mode,case in enumerate(cpu.CASES[5:],5):
+            record=cpu.trace(packet(mode),case)
+            self.assertEqual(record['http_us'],[150]*78)
+            for bad in (packet(mode,ticks=0),packet(mode,ticks=10001),
+                        packet(mode,mask=255 if mode==7 else 15),packet(4)):
+                with self.assertRaises(ValueError):
+                    cpu.trace(bad,case)
+            self.assertEqual(cpu.trace(packet(mode,ticks=0,error=107),case)['status'],'STOPPED')
+        for case in cpu.CASES[:5]:
+            with self.assertRaises(ValueError):
+                cpu.trace(packet(5),case)
+
+    def test_service_meter_envelope(self):
+        for first,last in ((80001,140000),(79000,131999)):
+            perf=dict(status='MEASURED',idle=dict(battery=[dict(ended_ms=first,battery_deci_c=300),
+                      dict(started_ms=last)]),rows=[dict(at_ms=80000+10000*i) for i in range(5)])
+            with mock.patch.object(cpu,'decode_performance',return_value=perf):
+                with self.assertRaisesRegex(ValueError,'outside meter'):
+                    cpu.measurement(b'body D1 '+packet(6),'service52',30)
 
     def test_reject_malformed(self):
         for raw in [packet()[:-1],packet()+b'\n',packet(1),packet(mask=1),packet(zones=16),packet(gap=750)]:
@@ -44,7 +71,7 @@ class CpuService(unittest.TestCase):
     def test_battery_entry_is_stricter_than_idle(self):
         for mode,name in enumerate(cpu.CASES):
             for deci in (349,350,419):
-                perf=dict(status='MEASURED',idle=dict(battery=[dict(battery_deci_c=deci)]),
+                perf=dict(status='MEASURED',idle=dict(battery=[dict(battery_deci_c=deci,ended_ms=79000),dict(started_ms=139000)]),
                           rows=[dict(at_ms=80000+10000*i) for i in range(5)])
                 with mock.patch.object(cpu,'decode_performance',return_value=perf):
                     raw=b'body D1 '+packet(mode)

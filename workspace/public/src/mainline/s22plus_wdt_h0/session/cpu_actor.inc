@@ -4,6 +4,10 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #define TRACE perf.trace
+#define CPU_EXTENDED (CPU_CASE==6 || CPU_CASE==7)
+#define CPU_SECONDS (CPU_EXTENDED?52U:48U)
+#define CPU_END (12U+CPU_SECONDS)
+#define CPU_FINAL (CPU_END+4U)
 #define CPUSOCK "/run/control/session-release"
 #define WARM_LIMIT 45000U
 #define RUN_CUTOFF 70000U
@@ -180,7 +184,7 @@ static void cpu_start(void)
     if(TRACE.error)return;
     if(CPU_CASE>=2 && !notify_owner(CPUSOCK,'H')){cpu_stop(63);return;}
     if(uptime_ms()-last_scan>=250){cpu_stop(64);return;}
-    load_start=uptime_ms();load_end=load_start+48000;
+    load_start=uptime_ms();load_end=load_start+1000*CPU_SECONDS;
     if(CPU_CASE<2)return;
     worker_mask=CPU_CASE==2?255:15;
     atomic_store(&allowed_until,last_scan+700);
@@ -212,7 +216,7 @@ static void cpu_join(void)
 
 static void cpu_sample(int fast)
 {
-    if(TRACE.error || TRACE.count>=27)return;
+    if(TRACE.error || TRACE.count>=CPU_SECONDS/2+3)return;
     struct cpu_row *r=&TRACE.rows[TRACE.count];
     uint64_t now=uptime_ms();
     if(!TRACE.begin)TRACE.begin=now;
@@ -239,7 +243,7 @@ static void cpu_sample(int fast)
         for(unsigned c=domains[j];c<(j==2?8:domains[j+1]);c++)
             total+=atomic_load_explicit(&work[c],memory_order_relaxed);
 #ifdef BACKUP_VM
-        if(TRACE.workers&(1U<<domains[j]))total=(TRACE.count<25?TRACE.count:25)*100;
+        if(TRACE.workers&(1U<<domains[j]))total=(TRACE.count<CPU_SECONDS/2+1?TRACE.count:CPU_SECONDS/2+1)*100;
 #endif
         if(total-last_work[j]>65535){cpu_stop(90);return;}
         r->chunks[j]=total-last_work[j];last_work[j]=total;
@@ -251,7 +255,7 @@ static int cpu_second(unsigned seconds)
 {
     if(seconds==10){cpu_setup();cpu_irqs(0);cpu_scan();cpu_sample(0);}
     if(seconds==12)cpu_start();
-    if(seconds==60)cpu_join();
+    if(seconds==CPU_END)cpu_join();
     int probe=seconds>=12 && seconds<=52 && (seconds-12)%10==0;
     int fast=probe && CPU_CASE==1 && !TRACE.error;
     if(fast && uptime_ms()-last_scan>=250){cpu_stop(94);fast=0;}
@@ -259,11 +263,11 @@ static int cpu_second(unsigned seconds)
     /* A delayed reply must not authorize work from stale TSENS readings.
      * Keep fast set on a late success so the release below still runs. */
     if(fast && uptime_ms()-last_scan>=250)cpu_stop(95);
-    if((seconds>=12 && seconds<=60 && !(seconds%2)) || seconds==64)cpu_sample(fast);
+    if((seconds>=12 && seconds<=CPU_END && !(seconds%2)) || seconds==CPU_FINAL)cpu_sample(fast);
     if(probe && !TRACE.error)perf_sample((seconds-12)/10);
     if(fast && !notify_owner(CPUSOCK,'U'))cpu_stop(92);
-    if(seconds==64){
-        cpu_irqs(1);
+    if(seconds==CPU_FINAL)cpu_irqs(1);
+    if(seconds==(CPU_CASE>=5?80U:CPU_FINAL)){
         perf.tag='P';
         if(!notify_owner(CPUSOCK,'P'))return -1;
     }
@@ -286,6 +290,7 @@ static void cpu_post(unsigned n,unsigned j)
 #endif
 }
 
+/* CPU_HTTP_CLIENT */
 static int cpu_window(pid_t pid,uint64_t start)
 {
     for(unsigned i=1;i<=82;i++){
@@ -295,10 +300,13 @@ static int cpu_window(pid_t pid,uint64_t start)
             int rc;
             do rc=clock_nanosleep(CLOCK_BOOTTIME,TIMER_ABSTIME,&end,NULL);while(rc==EINTR);
             if(rc || uptime_ms()>=225000)goto aborted;
-            if(i>10 && i<=64)cpu_scan();
+            if(i>10 && i<=CPU_FINAL)cpu_scan();
+#if CPU_CASE>=5
+            if(i>=2 && i<=79 && k==2 && !TRACE.error && !http_sample(i-2,t))cpu_stop(107);
+#endif
         }
         if(!supervising(CPUSOCK) || active_lighttpd()!=pid)goto aborted;
-        if(i>=10 && i<=64 && cpu_second(i))goto aborted;
+        if(i>=10 && i<=(CPU_CASE>=5?80U:CPU_FINAL) && cpu_second(i))goto aborted;
     }
     return 1;
 aborted:
