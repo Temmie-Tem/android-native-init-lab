@@ -407,6 +407,7 @@ class Session:
         if self.request['operation']=='gpt-reserve':
             from s22plus_native_gpt_session_v1 import Coordinator
             return Coordinator(self).recover(attended=attended)
+        require(attended is True,'original A recovery requires actual attendance')
         return self._recover_android(attended=attended)
 
     def final_evidence_recorded(self, step):
@@ -415,7 +416,11 @@ class Session:
             or self.adapter.final_protocol_completed(step,self.request))
 
     def _recover_android(self, *, attended, recovery_window=None):
-        require(attended is True,'original A recovery requires actual attendance')
+        if attended is not True:
+            require(attended is False and self.request['operation']=='mainline-ram' and
+                    self.grant['recovery_mode']=='automatic','original A recovery requires actual attendance')
+            from s22plus_mainline_auto_recovery_v1 import require_session_return
+            require_session_return(self,recovery_window)
         require(not (self.directory/'terminal.json').exists(),'terminal already published; only H0 close repair remains')
         normal=operation_steps(self.request)
         android=[row for row in self.rows() if row['event']=='effect-intent'

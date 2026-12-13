@@ -132,11 +132,14 @@ class Coordinator:
         return dict(state='AWAITING_ATTENDED_RECOVERY',recovery_required=True,owner_retained=True,
             device_activity='UNKNOWN',next_action='Use the original attended Download/A recovery; no handoff or SSH control replay.')
 
+    def require_start(self,attended):
+        require(attended is True,'Debian operation requires actual attendance')
+
     def execute(self,*,attended):
         from s22plus_native_session_v3 import registry
         session=self.session
         with registry.target_session_lease(session.root):
-            require(attended is True,'Debian operation requires actual attendance')
+            self.require_start(attended)
             require(not session.rows() and not session.unused(),'Debian operation already started')
             session.check();registry.require_no_f1_owner(session.root)
             try:

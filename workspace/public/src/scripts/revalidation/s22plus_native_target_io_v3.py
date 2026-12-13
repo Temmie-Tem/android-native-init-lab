@@ -32,7 +32,7 @@ printf 'recovery='; sha256sum /dev/block/by-name/recovery | cut -d' ' -f1"""
 # the full health bracket, bound to the same boot.
 SESSION_PROPERTIES = """printf 'boot_id='; cat /proc/sys/kernel/random/boot_id
 printf 'debug_level='; getprop ro.boot.debug_level
-printf 'battery_temp_decic='; cat /sys/class/power_supply/battery/temp"""
+printf 'battery_temp_decic='; su -c 'cat /sys/class/power_supply/battery/temp'"""
 SESSION_FIELDS = {'boot_id','debug_level','battery_temp_decic'}
 DEBUG_LEVEL_LOW = '0x4f4c'
 BATTERY_TEMP_DECIC = (0, 450)

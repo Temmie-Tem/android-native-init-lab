@@ -840,6 +840,17 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
     return task
 
 
+def check_session_claim(root,request,grant,*,live):
+    import s22plus_autonomous_cycle_v1 as cycle
+    base=Path(request['task']['path']).parent.parent
+    require(request['operation']=='mainline-ram' and session_image(request['N']) and
+            grant['recovery_mode']=='automatic' and grant['task']==request['task'] and
+            grant.get('session_claim')==pin(base/'session-approval.json'),'automatic session claim differs')
+    claim=cycle.validate_session_approval(root,base,live=live)
+    require(claim['task']==request['task'] and claim['grant_line']==grant['returned_approval']==grant['operator_statement'],
+            'session approval does not cover this operation')
+
+
 def validate_operation(adapter,request,*,recovery=False):
     task=adapter.configuration(request)
     selected=selected_profile(task['N'])
@@ -849,6 +860,8 @@ def validate_operation(adapter,request,*,recovery=False):
     expected=dict(schema=SCHEMA,operation=selected.OPERATION,reentry=False,hud=False,grant=request['grant'],
         task=grant['task'],N=task['N'],E=None,A=task['A'],admission=None,prior_terminal=None,usb_reconnect=False)
     require(request==expected,'mainline operation differs from its original finite task')
+    if session_image(task['N']):
+        check_session_claim(adapter.root,request,grant,live=not recovery and not completed)
     if not recovery and not completed and 'goal_claim' in grant:
         from s22plus_mainline_goal_v1 import guard
         guard(adapter.root,request['task'],grant)
@@ -910,9 +923,18 @@ def preflight(adapter,request,guard):
     adapter.native_host(request).holders()
     folder=adapter.folder('preflight',create=True)
     ready=host_ready(task,folder)
-    adapter.android(request,folder,guard).health()
+    android=adapter.android(request,folder,guard)
+    android.health()
+    extra={}
+    if task.get('recovery_mode')=='automatic':
+        properties=android.session_properties()
+        previous=read(verify(read(verify(request['grant']))['preapproval']))
+        require(properties['boot_id_sha256']==read(verify(previous['health']))['boot_id_sha256'] and
+                target.session_precondition(properties),'last session health changed boot or failed LOW/temperature')
+        extra['session_properties']=pin(folder/'session-properties.json')
+        guard()
     publish(folder/'complete.json',dict(task=request['task'],host_configuration_verified=True,
-        network_permissions=ready,health=pin(folder/'health.json')))
+        network_permissions=ready,health=pin(folder/'health.json'),**extra))
 
 
 def readiness(root,task_path):

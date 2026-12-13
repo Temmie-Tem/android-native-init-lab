@@ -199,6 +199,26 @@ def observe(session,receipt,folder):
         return dict(status='DOWNLOAD_NOT_OBSERVED',observed_ns=clock())
 
 
+def require_session_return(session,receipt):
+    # A consumed owner retains only its original bounded A or raw A proof.
+    from consumed_candidate_registry_v1 import require_f1_owner
+    from s22plus_mainline_task_v1 import check_session_claim
+    session.check(recovery=True)
+    require_f1_owner(session.root,session.directory,session.binding)
+    check_session_claim(session.root,session.request,session.grant,live=False)
+    android=[r for r in session.rows() if r['event']=='effect-intent' and
+             r['data']['action']=='transfer' and r['data']['role']=='A']
+    if android:
+        require(len(android)==1 and receipt is None,'existing A is raw rederivation only')
+        return
+    folder=session.directory/FOLDER
+    require(receipt is not None and receipt==pin(folder/'window.json'),'missing original session return window')
+    observation=read(folder/'observation.json')
+    require(observation['window']==receipt and observation['status']=='EXACT_DOWNLOAD_OBSERVED' and
+            read(verify(receipt))['opened_ns']<=observation['observed_ns']<=clock()<deadline(
+                session.adapter,session.request,receipt),'original session Download absent or expired')
+
+
 def attempt(session):
     """Called once on stop, while execute() still owns the target lease."""
     adapter=session.adapter;request=session.request
@@ -206,12 +226,13 @@ def attempt(session):
     session.check(recovery=True)
     from consumed_candidate_registry_v1 import require_f1_owner
     require_f1_owner(session.root,session.directory,session.binding)
+    attended=session.grant['recovery_mode']=='attended'
     android=[r for r in session.rows() if r['event']=='effect-intent' and
              r['data']['action']=='transfer' and r['data']['role']=='A']
     require(len(android)<=1,'automatic recovery has multiple A intents')
     if android:
         # _recover_android rederives the intended A. It cannot dispatch again.
-        return session._recover_android(attended=True)
+        return session._recover_android(attended=attended)
     if profile.timed_return(request.get('N', {})) and not profile.m4_image(request.get('N', {})) and not any(
             row['event']=='effect-intent' and row['data']['action']=='transfer' and row['data']['role']=='N'
             for row in session.rows()):
@@ -225,6 +246,6 @@ def attempt(session):
     if outcome['status']!='EXACT_DOWNLOAD_OBSERVED':return None
     # The observation lease ended. The transfer reobserves under its own lease
     # and retains every artifact/target/recovery/no-replay check at the effect.
-    result=session._recover_android(attended=True,recovery_window=receipt)
+    result=session._recover_android(attended=attended,recovery_window=receipt)
     publish(folder/'complete.json',dict(window=receipt,result=result,finished_ns=clock()))
     return result

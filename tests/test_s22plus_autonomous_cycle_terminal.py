@@ -58,6 +58,128 @@ class SessionTerminalTests(terminal_fixture.TerminalTests):
                                                        task=self.task['path'], opened_unix=time.time()))
         self.cycle.log('dispatch', 'STARTED', driver='claude', run_id='cyc-fixture', detail=dict(task=self.task['path']))
 
+    def test_actual_entry_uses_unattended_session_only(self):
+        import s22plus_native_session_v3 as session
+        from s22plus_native_adapter_v3 import Adapter
+        entry = terminal_fixture.entry
+        self.ready_for_f1()
+        bound = self.controller.bundle(str(self.base), current=True, approval=True)
+        save(self.base / backend.DISPATCH / 'intent.json', dict(
+            task=bound['task'], entry=bound['entry'], approval=bound['approval'], entry_review=bound['review'],
+            bridge_review={'fixture':'bridge'}, command=['/usr/bin/python3', str(self.root/entry.ENTRY),
+                                                         'start', str(self.directory/'task.json')]))
+        with mock.patch.object(backend, 'verify_bridge'), \
+                mock.patch.object(mainline, 'open_grant', return_value=dict(path=str(self.directory/'grant.json'))) as opened, \
+                mock.patch.object(session, 'prepare_operation', return_value=self.directory/'operation-0001'), \
+                mock.patch.object(Adapter, '__init__', return_value=None), \
+                mock.patch.object(session.Session, '__init__', return_value=None), \
+                mock.patch.object(session.Session, 'execute') as execute:
+            entry.start(self.root, self.directory/'task.json')
+            self.assertEqual(opened.call_args.kwargs['session_approval'], self.approval)
+            execute.assert_called_once_with(attended=False)
+
+    def session_owner(self):
+        from s22plus_mainline_m4_v1 import SESSION_SCHEMA
+        line = records.read(self.base/'session-approval.json')['grant_line']
+        session = mock.Mock(root=self.root, directory=self.directory/'operation-0001')
+        session.request = dict(task=self.task, operation='mainline-ram', N=dict(schema=SESSION_SCHEMA))
+        session.grant = dict(task=self.task, session_claim=self.approval, recovery_mode='automatic',
+                             returned_approval=line, operator_statement=line)
+        session.rows.return_value = []
+        return session
+
+    def test_session_entry_and_claim_are_exclusive_live_and_bound(self):
+        from s22plus_mainline_session_v1 import Coordinator
+        from s22plus_debian_handoff_session_v1 import Coordinator as Debian
+        session = self.session_owner()
+        Coordinator(session).require_start(False)
+        with self.assertRaises(ValueError):
+            Debian(session).require_start(False)
+        with self.assertRaises(ValueError):
+            Coordinator(session).require_start(True)
+        mainline.check_session_claim(self.root, session.request, session.grant, live=True)
+        with self.assertRaises(ValueError):
+            mainline.check_session_claim(self.root, session.request, dict(session.grant, session_claim={}), live=False)
+        self.cycle.set_effect('claude', 'fixture', None)
+        with self.assertRaises(ValueError):
+            mainline.check_session_claim(self.root, session.request, session.grant, live=True)
+        mainline.check_session_claim(self.root, session.request, session.grant, live=False)
+        session.request['N'] = dict(schema='another')
+        with self.assertRaises(ValueError):
+            Coordinator(session).require_start(False)
+        with self.assertRaises(ValueError):
+            mainline.check_session_claim(self.root, session.request, session.grant, live=False)
+
+    def test_session_return_requires_original_window_or_existing_A(self):
+        import s22plus_mainline_auto_recovery_v1 as auto
+        import consumed_candidate_registry_v1 as registry
+        from s22plus_native_session_v3 import Session
+        session = self.session_owner()
+        with self.assertRaises(ValueError):
+            Session._recover(session, attended=False)
+        folder = session.directory/auto.FOLDER
+        folder.mkdir(parents=True)
+        receipt = save(folder/'window.json', dict(opened_ns=1))
+        save(folder/'observation.json', dict(window=receipt, status='EXACT_DOWNLOAD_OBSERVED', observed_ns=3))
+        with mock.patch.object(registry, 'require_f1_owner') as owner, mock.patch.object(auto, 'clock', return_value=4), \
+                mock.patch.object(auto, 'deadline', return_value=5) as deadline:
+            auto.require_session_return(session, receipt)
+            owner.assert_called_once_with(session.root, session.directory, session.binding)
+            deadline.return_value = 4
+            with self.assertRaises(ValueError):
+                auto.require_session_return(session, receipt)
+            with self.assertRaises(ValueError):
+                auto.require_session_return(session, None)
+            android = dict(event='effect-intent', data=dict(action='transfer',role='A'))
+            session.rows.return_value = [android]
+            auto.require_session_return(session, None)
+            with self.assertRaises(ValueError):
+                auto.require_session_return(session, receipt)
+            with mock.patch.object(auto, 'selected', return_value=True):
+                auto.attempt(session)
+                session._recover_android.assert_called_once_with(attended=False)
+            session.rows.return_value = [android, android]
+            with self.assertRaises(ValueError):
+                auto.require_session_return(session, None)
+
+    def test_final_preflight_checks_session_before_download(self):
+        from contextlib import nullcontext
+        adapter = mock.Mock(root=self.root, directory=self.directory)
+        adapter.original_android.return_value = nullcontext()
+        previous = save(self.directory/'previous.json', dict(boot_id_sha256='boot'))
+        ready = save(self.directory/'previous-ready.json', dict(health=previous))
+        grant = save(self.directory/'fixture-grant.json', dict(preapproval=ready))
+        request = dict(task=self.task, N={}, grant=grant)
+        save(self.directory/'operation.json', {})
+        phone = adapter.android.return_value
+        with mock.patch.object(mainline, 'selected_profile'), mock.patch.object(mainline.profile, 'backup_image', return_value=False), \
+                mock.patch.object(mainline.registry, 'preflight_candidate'), mock.patch.object(mainline.target.lane, 'revalidate_binding'), \
+                mock.patch.object(mainline, 'host_ready', return_value=None), mock.patch('s22plus_native_adapter_v3.image_identity'):
+            for name, boot, level, temp in [('success','boot','0x4f4c',450), ('hot','boot','0x4f4c',451),
+                                             ('other','new','0x4f4c',350), ('debug','boot','0x4948',350),
+                                             ('attended','boot','0x4f4c',350)]:
+                folder = self.directory/name
+                folder.mkdir()
+                adapter.folder.return_value = folder
+                adapter.configuration.return_value = dict(N={},lane={},recovery_mode='attended' if name=='attended' else 'automatic')
+                save(folder/'health.json', dict(boot_id_sha256=boot))
+                phone.session_properties.reset_mock()
+                props = dict(debug_level=level, battery_temp_decic=temp, boot_id_sha256=boot)
+                phone.session_properties.return_value = props
+                receipt = save(folder/'session-properties.json', props)
+                if name in ['success','attended']:
+                    mainline.preflight(adapter, request, mock.Mock())
+                    complete = records.read(folder/'complete.json')
+                    if name=='attended':
+                        phone.session_properties.assert_not_called()
+                        self.assertNotIn('session_properties', complete)
+                    else:
+                        self.assertEqual(complete['session_properties'], receipt)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'last session health'):
+                        mainline.preflight(adapter, request, mock.Mock())
+                    self.assertFalse((folder/'complete.json').exists())
+
     def test_session_approval_dispatches_without_attended_record(self):
         self.ready_for_f1()
         bound = self.controller.bundle(str(self.base), approval=True)

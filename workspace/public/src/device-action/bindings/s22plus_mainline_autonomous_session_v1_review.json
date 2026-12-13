@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex session_review PASS_GO, zero blocking findings. Patch 379db9c70e2757a2e82aec9c4a9732cbb39d83e95598ac6238dbc09300fc57ce against bd4157b279. Exact W3 lifecycle registrar, session Wi-Fi preflight, 173 passing tests. Checked seven changed sources since 6c528bb752 across 149 session sources. No session grant or candidate authorization.",
+  "reviewer": "Independent Codex session_review PASS_GO. Patch b66f092c80c8c45a57c993edf878848d7b24cd45302b40e487bfa9776a92e774 against 0de582849c. Six changes in 149 session sources. Automatic start and original-owner A, readiness and last-health temperature, LOW and boot continuity. No operator grant or candidate authorization.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -381,8 +381,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_debian_handoff_session_v1.py",
-      "sha256": "4353505b1e081b383b8537a7a0fe33025cfe495b2d96028510b29ec0f2ce5d7c",
-      "size": 10292
+      "sha256": "e0b49c399f5f4dc8e1008867f9e9c22f8ae64e1be0b938dc01c5f2ef70113867",
+      "size": 10368
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_debian_integrated_profile_v1.py",
@@ -446,8 +446,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_auto_recovery_v1.py",
-      "sha256": "ea8161769356097f9e6e1e6a882d7ca3afaf74b3c5e062c35faa0cf526fcd679",
-      "size": 12724
+      "sha256": "3f85fc833a3b85bb930eacd3232d651df84f4ec5565317811fac9d91af1842d9",
+      "size": 13980
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_backup_v1.py",
@@ -486,8 +486,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_session_v1.py",
-      "sha256": "c990cf983edf4d5f336eedf3ba818a111a55f1512eef91b844bb3213174e90d3",
-      "size": 30540
+      "sha256": "e94a88fc442152701a4a8c2df2430182a1c3c5353431ace8dca4dae064d6e137",
+      "size": 31199
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_smp_v1.py",
@@ -496,8 +496,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py",
-      "sha256": "7c2ec29f0bef3b1c35a9e995e8e59c315557442ae9b6cfeb62cf63dfded6857b",
-      "size": 80570
+      "sha256": "2c4fb6fd11020f83eaf1a84b9c51c1761356b1e4bb5825b3a91888fa3ca5c014",
+      "size": 81903
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_access_v1.py",
@@ -646,8 +646,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_session_v3.py",
-      "sha256": "31f7071e3bf40124f34852f542aa761de098e091c0e3f9b5a55c6e9a62fe08bd",
-      "size": 32964
+      "sha256": "561cd5e9473cc9e576356d11a8318e8d7a658d34124e4e64c8447a668af9ad69",
+      "size": 33334
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_source_v1.py",
@@ -666,8 +666,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_target_io_v3.py",
-      "sha256": "03ee55e62981156a063f934c0645b3c9212e2a82b91aa0df40cf104c5c4cd7e8",
-      "size": 26666
+      "sha256": "75cdf65b0b237867df798205d69cabe35a24bcf93d662bbbc51107eb5bd06f9d",
+      "size": 26674
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_task_v3.py",

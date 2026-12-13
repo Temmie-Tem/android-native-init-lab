@@ -143,7 +143,7 @@ def start(root,task_path):
         directory=prepare_operation(root,Path(grant['path']),operation=bound['operation'],
             adapter=Adapter(root,task_path.parent))
         # The reviewed runner's original-A path; a physical-recovery request is a session stop condition.
-        return Session(root,directory,Adapter(root,directory)).execute(attended=True)
+        return Session(root,directory,Adapter(root,directory)).execute(attended=False)
     goal_claim=None
     if 'goal' in approved:
         import s22plus_mainline_goal_v1 as goal

@@ -537,7 +537,7 @@ class FakeAdapter:
     def any_running(self, base):
         return list(self.busy)
 
-    def recover(self, base, state, tick=None):
+    def recover(self, base, state, tick=None, *, attended=False):
         if not self.wired_recover:
             raise NotWired('fake not wired')
         self.recovered.append(base)
@@ -839,7 +839,7 @@ class RunTests(CandidateMixin, Base):
         return c, adapter
 
     def test_gates(self):
-        c = self.cycle(contract=self.root / 'absent.md')
+        c = self.cycle(adapter=FakeAdapter(), contract=self.root / 'absent.md')
         folder = self.candidate()
         with self.assertRaisesRegex(Refused, 'lease'):
             c.run(folder, 'claude', 's1')
@@ -1187,12 +1187,16 @@ class AdapterTests(Base):
         self.assertEqual(path.name, 'session-properties.json')
         self.assertTrue(cycle_mod.Cycle.precondition(path)['ok'])
         adapter.start(base, None)
-        with mock.patch.object(adapter, 'dispatch_state', return_value=dict(state='PROCESS_EXITED')):
-            self.assertEqual(adapter.recover(base, {})['tool'], 'recover_approved_task')
+        with self.assertRaisesRegex(Stop, 'actual attended recovery'):
+            adapter.recover(base, {})
+        self.assertEqual([c[0] for c in controller.calls], ['check_readiness', 'start'])
+        with mock.patch.object(adapter, 'dispatch_state', return_value=dict(state='PROCESS_EXITED')), \
+                mock.patch.object(cycle_mod, 'require_ordinary_terminal'):
+            self.assertEqual(adapter.recover(base, {}, attended=True)['tool'], 'recover_approved_task')
             op = base / 'task-1/operation-0001'
             op.mkdir(parents=True)
             records.Journal(op / 'journal').append('effect-intent', action='transfer', role='A', step='install-android')
-            self.assertEqual(adapter.recover(base, {})['tool'], 'resume_approved_health')
+            self.assertEqual(adapter.recover(base, {}, attended=True)['tool'], 'resume_approved_health')
         self.assertEqual([c[0] for c in controller.calls],
                          ['check_readiness', 'start', 'recover_approved_task', 'resume_approved_health'])
 
@@ -1212,6 +1216,46 @@ class RunnerHookTests(Base):
             self.assertIs(m4.release(dict(schema=version.schema)), version)
         with self.assertRaises(Exception):
             m4.release(dict(schema=m4.SESSION_SCHEMA, qualification=dict(path=str(self.root / 'none/delivery.json'))))
+
+    def test_restricted_terminal_refuses_before_registration(self):
+        c = self.cycle()
+        with mock.patch.object(Path, 'read_text', return_value='NoNewPrivs: 1'), \
+                mock.patch.object(c, 'register') as register, mock.patch.object(c.adapter, 'readiness') as ready:
+            with self.assertRaisesRegex(Refused, 'ordinary user terminal'):
+                c.run(self.root / 'absent', 'codex', 'fixture')
+            register.assert_not_called()
+            ready.assert_not_called()
+        with mock.patch.object(Path, 'read_text', return_value='NoNewPrivs: 0'), \
+                mock.patch.object(os, 'getuid', return_value=1000), mock.patch.object(os, 'geteuid', return_value=1000):
+            cycle_mod.require_ordinary_terminal()
+
+    def test_session_property_command_and_failed_read(self):
+        import shlex
+        import s22plus_native_target_io_v3 as target
+        boot = '12345678-1234-1234-1234-123456789abc'
+        health = dict(boot_id_sha256=hashlib.sha256(boot.encode()).hexdigest())
+        raw = ('boot_id=%s\ndebug_level=0x4f4c\nbattery_temp_decic=' % boot).encode()
+        for name, temp, code, err in [('ok', b'320', 0, b''), ('empty', b'', 0, b''),
+                                      ('reject', b'320', 1, b''), ('diagnostic', b'320', 0, b'denied')]:
+            folder = self.root / name
+            phone = target.Android(None, {'serial':'fixture'}, None, folder, guard=lambda: None)
+            receipt = records.publish(folder / 'health.json', health)
+            handle = target.raw.publish_captured_bytes(folder, 'properties', stdout=raw+temp+b'\n',
+                                                       stderr=err, returncode=code)
+            with mock.patch.object(phone, 'command', return_value=handle) as cmd:
+                if name == 'ok':
+                    value = phone.session_properties()
+                    self.assertEqual(value['health'], receipt)
+                    self.assertEqual(value['battery_temp_decic'], 320)
+                else:
+                    with self.assertRaises((ValueError, target.raw.RawCaptureError)):
+                        phone.session_properties()
+                    self.assertFalse((folder/'session-properties.json').exists())
+            args = cmd.call_args.args[0]
+            self.assertEqual(args[:3], ['-s','fixture','shell'])
+            self.assertEqual(shlex.split(args[3]), ['sh','-c',target.SESSION_PROPERTIES])
+            self.assertEqual(target.SESSION_PROPERTIES.count('su -c'), 1)
+            self.assertTrue(target.SESSION_PROPERTIES.endswith("su -c 'cat /sys/class/power_supply/battery/temp'"))
 
     def test_target_session_properties_projection(self):
         import s22plus_native_target_io_v3 as target

@@ -457,6 +457,17 @@ class Coordinator(PhysicalCoordinator):
             pending['next_action'] = 'Resolve the issued attach cue as completed or cancelled before entering Download.'
         return pending
 
+    def require_start(self,attended):
+        from s22plus_mainline_task_v1 import session_image
+        session=self.session
+        if not session_image(session.request['N']):
+            return super().require_start(attended)
+        # The shared execute path still checks the operation and live claim
+        # under the target lease before preflight and at every effect.
+        require(attended is False and session.request['operation']=='mainline-ram' and
+                session.grant['recovery_mode']=='automatic' and 'session_claim' in session.grant,
+                'a SESSION start needs its own automatic grant without an attendance assertion')
+
     def execute(self,*,attended):
         try:return super().execute(attended=attended)
         finally:

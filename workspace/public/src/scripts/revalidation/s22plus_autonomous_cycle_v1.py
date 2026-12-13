@@ -1147,6 +1147,8 @@ class Cycle:
                     retained_task=Path(read_json(preceding)['task']['path']))
 
     def run(self, candidate, driver, session, *, prepare_only=False):
+        if not prepare_only and isinstance(self.adapter, DeviceAdapter):
+            require_ordinary_terminal()  # before registration, D0, approval or any dispatch intent
         now = self.clock()
         grant = self.run_gates(driver, session, now=now)
         contract = self.session_contract()
@@ -1241,7 +1243,7 @@ class Cycle:
         return dict(run_id=effect['run_id'], closed=str(closed), scientific_status=value.get('scientific_status'),
                     note='commit the run report and GOAL.md update')
 
-    def recover(self, driver, session, *, pid=None):
+    def recover(self, driver, session, *, pid=None, attended=False):
         me = self.owner(driver, session, pid)
         lease = self.read_lease()
         refuse(lease is not None and lease['open_effect'] is not None, 'no open effect to recover')
@@ -1275,7 +1277,7 @@ class Cycle:
             return dict(run_id=effect['run_id'], cleared=True, reason='start raised before any grant; no device effect')
         if state.get('state') != 'CLOSED_BY_ORIGINAL_OWNER' and not (task_dir / 'closed.json').exists():
             # The original owner's recovery route only; never a new run or a replay.
-            self.adapter.recover(base, state, tick=self.ticker(driver, session))
+            self.adapter.recover(base, state, tick=self.ticker(driver, session), attended=attended)
         return self._close_effect(driver, session, effect)
 
 
@@ -1423,6 +1425,12 @@ TERMINAL_PHASES = ('terminal-tool-dispatch-v1', 'terminal-tool-continue-v1', 'te
                    'terminal-tool-health-v1')
 
 
+def require_ordinary_terminal():
+    rows = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
+    refuse(os.getuid() == os.geteuid() == 1000 and rows['NoNewPrivs'].strip() == '0',
+           'use the reviewed ordinary user terminal for the direct device path')
+
+
 class DeviceAdapter:
     """Device-touching steps through the reviewed terminal backend, in-process.
 
@@ -1476,8 +1484,11 @@ class DeviceAdapter:
     def wait(self, base, timeout=3600, tick=None):
         return self._poll(lambda: self.dispatch_state(base), timeout, tick)
 
-    def recover(self, base, state, timeout=3600, tick=None):
+    def recover(self, base, state, timeout=3600, tick=None, *, attended=False):
         """The stopped original owner's route: health-only after a proved A transfer, else its A recovery."""
+        if attended is not True:
+            raise Stop('Automatic return stopped. Retain the original owner for actual attended recovery.')
+        require_ordinary_terminal()
         operation = Path(base) / 'task-1/operation-0001'
         rows = records.Journal(operation / 'journal').rows() if (operation / 'journal').exists() else []
         android = [r for r in rows if r['event'] == 'effect-intent' and r['data'].get('action') == 'transfer'
@@ -1631,8 +1642,11 @@ def main(argv=None):
             p.add_argument('--reviewer', default=os.environ.get('CYCLE_REVIEWER'),
                            help='JSON {"family","model","argv":[..."{prompt}"...]}; default: Gemini via agy')
             p.add_argument('--timeout', type=int, default=3600)
-    for name in ('close', 'recover'):
-        who(sub.add_parser(name))
+    who(sub.add_parser('close'))
+    recovery = sub.add_parser('recover')
+    who(recovery)
+    recovery.add_argument('--attended', action='store_true',
+                          help='operator present for stopped-owner recovery through original Android health')
     args = parser.parse_args(argv)
     cycle = Cycle(args.root, state=args.state, runbook=args.runbook, allowlist=args.allowlist, contract=args.contract)
     try:
@@ -1663,7 +1677,7 @@ def main(argv=None):
         elif args.command == 'close':
             value = cycle.close(args.driver, args.session)
         else:
-            value = cycle.recover(args.driver, args.session, pid=args.pid)
+            value = cycle.recover(args.driver, args.session, pid=args.pid, attended=args.attended)
     except Stop as error:
         print(json.dumps(dict(result='STOP', reason=str(error))))
         return 3
