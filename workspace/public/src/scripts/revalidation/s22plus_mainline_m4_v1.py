@@ -266,17 +266,17 @@ PANEL_OFF_DECODER = {PC_PANEL_OFF: 'v1', PC_PANEL_OFF_DRAIN: True}
 # (mainline/s22plus_wdt_h0/watchdog_owner.py) answers the Wi-Fi switch permission and the USB/TLS
 # experiment permit, both consumed on disk before sending; the M4 runner keeps the candidate transfer,
 # guardian Download return, automatic original-A transfer and rooted health. W3 follows the closed W12.
-# After consumed r5, the sole W12 slot is observation-only. It cannot qualify W3.
+# Only one guest snapshot follows the consumed conduit observation. It cannot qualify W3.
 WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
-                       'd618943026952109b193081b291919ce67827c4888090f7c5f27232dc82c4e11',
-                       '89bbd67b827449466e11f1359968bb9bd21e6c453b99e35b444cd5b7fd665056',
-                       'workspace/private/outputs/s22plus-wdt-conduit-h0-20261213/w12/delivery.json',
+                       'c96857304fc3fa7a67d046b8b4e480e8b3dea7444ece9bfa4e9a91771d7a1238',
+                       '9d3b1fea51e02bcb213fb2c7dbf098afac2f35b953906b3ec62e7c877344c12a',
+                       'workspace/private/outputs/s22plus-wdt-snapshot-h0-20261213/w12/delivery.json',
+                       'workspace/private/outputs/s22plus-wdt-snapshot-attended-h0-20261213-1',
+                       '80e4657aed75b5579563e8422961d00754bdbe6d2cd2126ab7d215011e68083c',
                        'workspace/private/outputs/s22plus-wdt-conduit-attended-h0-20261213-1',
-                       '788a0f0d6e96b980c6e71110b27a0df97703f5ed2808c843ed0b7a9a0e100f8c',
-                       'workspace/private/outputs/s22plus-wdt-status-lan-attended-h0-20261213-1',
-                       'S22PLUS_FYG8_WATCHDOG_W12_CONDUIT_ONLY',
+                       'S22PLUS_FYG8_WATCHDOG_W12_GUEST_SNAPSHOT',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w12_v1_review.json',
-                       'AUTHENTICATED_W12_CONDUIT_ONLY')
+                       'AUTHENTICATED_W12_DISABLED_SNAPSHOT')
 # W3 stays closed pending W12 success and separate review of a corrected, re-sealed W3.
 WATCHDOG_W3 = Release('s22plus-mainline-watchdog-w3-v1',
                       '37c5cd6dbaf51d001c0127b74c8582c266a7e351e63369a7e06afe5d5403c743',
@@ -296,7 +296,7 @@ WATCHDOG_SOURCES = tuple(BASE+'mainline/s22plus_wdt_h0/'+name for name in (
     'watchdog_owner.py', 'g0q_gunyah_wdt_reg.c', 'handset/board.inc', 'handset/station.inc', 'handset/phase_peer.h'))
 WATCHDOG_VARIANT_SOURCES = {
     WATCHDOG_W12: tuple(BASE+'mainline/s22plus_wdt_h0/'+n for n in
-                        ('g0q_smccc_observe.c', 'handset/w12_init.c', 'handset/w12_transport.go')),
+                        ('g0q_wdt_snapshot.c', 'handset/w12_init.c', 'handset/w12_transport.go')),
     WATCHDOG_W3: tuple(BASE+'mainline/s22plus_wdt_h0/'+n for n in ('g0q_wdt_stall.c', 'handset/w3_init.c', 'handset/w3_transport.go')),
 }
 # Autonomous S22+ research session V1 (contract rev135 draft, Edit 3). One data-driven release per
@@ -371,7 +371,7 @@ def watchdog_family(version):
 
 def watchdog_variant(version, value=None):  # value kept for call-site symmetry
     if version in WATCHDOG_RELEASES:
-        return 'CONDUIT' if version == WATCHDOG_W12 else 'W3'
+        return 'SNAPSHOT' if version == WATCHDOG_W12 else 'W3'
     require(is_session(version), 'not a watchdog-family release')
     receipt = pin(Path(version.delivery))
     require(receipt['sha256'] == version.seal, 'session delivery changed')
@@ -626,18 +626,26 @@ def verify_predecessor(root, base, previous, version=WARM):
                          'web_config', 'inspection', 'init_inode', 'restore', 'archive', 'archive_closure', 'power_calibration')),
                 'incorrect display supply predecessor or protected inputs')
     if version == WATCHDOG_W12:
+        from mainline.s22plus_wdt_h0 import watchdog_owner
+        from s22plus_native_adapter_v3 import Adapter
         prior = read(verify(task['N']['qualification']))
         _, current = delivery(root, version)
+        op = verify(closed['operation']).parent
+        proof = watchdog_owner.proof(Adapter(root, op), read(op/'operation.json'), prior, op/'io-mainline-evidence')
         require(task['N']['schema'] == version.schema and
-                task['N']['ap']['sha256'] == '493be8c39557c0a4bc085152210dae412be2fefd0f042ce3752a93a53d0fdebc' and
-                task['N']['qualification']['sha256'] == '09e77a5adc21bd315acf73ff93563f70f64d5b4eacc0bfc146040098db3cbcd5' and
-                closed['scientific_status'] == 'NO_PROOF' and closed['native_admitted'] is False and
+                task['N']['ap']['sha256'] == 'd618943026952109b193081b291919ce67827c4888090f7c5f27232dc82c4e11' and
+                task['N']['qualification']['sha256'] == '89bbd67b827449466e11f1359968bb9bd21e6c453b99e35b444cd5b7fd665056' and
+                closed['scientific_status'] == proof['status'] == 'AUTHENTICATED_W12_CONDUIT_ONLY' and
+                closed['native_admitted'] is False and prior['variant'] == 'CONDUIT' and
+                read(verify(terminal['mainline']['observation']['receipt']))['proof'] == proof and
+                proof['conduit_snapshot'] == dict(smccc_version=65536, conduit=0, psci_method='smc') and
                 terminal['terminal_step'] == 'recovery-health' and terminal['mainline']['original_a_return_proved'] is True and
                 closed['recovered'] is True and closed['automatic_recovery_proved'] is False and
-                current['variant'] == 'CONDUIT' and current['steps'] == 1 and current['predecessor'] == previous and
+                current['variant'] == 'SNAPSHOT' and current['steps'] == 1 and current['predecessor'] == previous and
                 set(current['runtime_sources']) == {'observe.ko', 'kernel', 'dtb', 'init', 'initramfs', 'transport'} and
-                current['lan_plan'] == prior['lan_plan'],
-                'incorrect consumed W12 r5 predecessor or changed LAN scope')
+                all(current['runtime_sources'][k]['sha256'] == prior['runtime_sources'][k]['sha256']
+                    for k in ('kernel', 'dtb')) and current['lan_plan'] == prior['lan_plan'],
+                'incorrect consumed W12 conduit predecessor or changed LAN scope')
     if version == WATCHDOG_W3:
         require(WATCHDOG_W12.status == 'AUTHENTICATED_W12_ARM_PING_DISARM' and
                 task['N'] == image_for(root, WATCHDOG_W12) and closed['scientific_status'] == WATCHDOG_W12.status

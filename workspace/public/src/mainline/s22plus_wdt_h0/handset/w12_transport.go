@@ -122,9 +122,9 @@ func run() error {
         if err=same(sc,grant);err!=nil{return err}
         if err=send(ctl,[]byte{i});err!=nil{return err}
     }
-    // The path-only terminal cannot report W12 arm, ping or disarm.
-    if err=control(ctl,sc,ctx[:],'P');err!=nil{return err}
+    // The snapshot-only terminal cannot report W12 arm, ping or disarm.
+    if err=control(ctl,sc,ctx[:],'S');err!=nil{return err}
     if err=sc.SetWriteDeadline(time.Now().Add(2*time.Second));err!=nil{return err}
-    return send(sc,[]byte("W12PATH1"),ctx[:])
+    return send(sc,[]byte("W12SNAP1"),ctx[:])
 }
 func main(){ if err:=run();err!=nil { os.Exit(1) } }

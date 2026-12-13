@@ -221,6 +221,63 @@ class ConduitProof(unittest.TestCase):
                 owner._conduit_proof(*args)
 
 
+class GuestSnapshot(unittest.TestCase):
+    ctx = bytes(range(32))
+
+    def rows(self, *, omit=(), bad_uid=-1, flags=0, rc=0, label=7, end=12, mask='ff', pad=b''):
+        def row(k, step, payload, t):
+            raw = owner._W12_RECORD.pack(254, k, step, 1, 0, t, t, payload)
+            return dict(raw=(b'W12DIAG1'+self.ctx+raw).hex(), at=t+1)
+        rows = [row(1, 0, b'', 1), row(2, 0, b'', 2),
+                row(3, 0, f'WSNAP1 CLEAN uid=ff status={mask}'.encode(), 3)]
+        for i in range(8):
+            if i in omit:
+                continue
+            first = 0x19bd54bd if i != bad_uid else 0x119bd54bd
+            body = (f'cpu={label if i == 7 else i} uid={first:016x},000000000b37571b,00000000946f609b,0000000054539de6 '
+                    f'status={rc:016x},{flags:016x},{i:016x},0000000000000000')
+            rows.append(row(17, i, body.encode()+pad, i+4 if i != 7 else end))
+        return rows
+
+    def test_complete_disabled_set_only(self):
+        self.assertEqual(owner.STEPS['SNAPSHOT'], 1)
+        self.assertEqual(owner.STATUS['SNAPSHOT'], 'AUTHENTICATED_W12_DISABLED_SNAPSHOT')
+        rows = self.rows()
+        samples = owner._snapshot_check(rows, self.ctx)
+        self.assertEqual([x['status'] for x in samples], [[0, 0, i, 0] for i in range(8)])
+        for invalid in (self.rows(omit=(3,)), rows+rows, rows[:3]+rows[3:][::-1], self.rows(label=6),
+                        self.rows(bad_uid=0), self.rows(bad_uid=7), self.rows(mask='7f'), self.rows(rc=36),
+                        self.rows(flags=1), self.rows(flags=1 << 31), self.rows(flags=2), self.rows(flags=1 << 32),
+                        self.rows(end=9), self.rows(end=780000), self.rows(pad=b'\0x')):
+            with self.assertRaises(ValueError):
+                owner._snapshot_check(invalid, self.ctx)
+        with self.assertRaises(ValueError):
+            owner._snapshot_check(rows, bytes(32))
+
+    def test_snapshot_replay_requires_own_terminal_and_deadline(self):
+        rows = self.rows()
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            publish(folder/'step-00.json', dict(at=1))
+            for i, row in enumerate(rows):
+                publish(folder/f'diag-{i:02d}.json', row)
+            path = folder/'snapshot.json'
+            args = folder, dict(context=self.ctx.hex()), dict(at=1), dict(end_ns=15)
+            for tag in (b'W12DONE1', b'W12PATH1', b'W3STALL1', b'W12SNAP1'):
+                path.unlink(missing_ok=True)
+                publish(path, dict(terminal=(tag+self.ctx).hex(), at=14, samples=owner._snapshot_check(rows, self.ctx)))
+                if tag == b'W12SNAP1':
+                    self.assertEqual(len(owner._snapshot_proof(*args)['guest_snapshot']), 8)
+                else:
+                    with self.assertRaises(ValueError):
+                        owner._snapshot_proof(*args)
+            with self.assertRaises(ValueError):
+                owner._snapshot_proof(*args[:-1], dict(end_ns=14))
+            publish(folder/'path.json', dict(at=14))
+            with self.assertRaises(ValueError):
+                owner._snapshot_proof(*args)
+
+
 class OwnerFixture(unittest.TestCase):
     variant = 'W12'
 
@@ -595,7 +652,7 @@ class RegistrationTest(unittest.TestCase):
         self.root = SRC.parents[2]
 
     def test_watchdog_releases_are_m4_without_service_observers(self):
-        for version, variant in ((m4.WATCHDOG_W12, 'CONDUIT'), (m4.WATCHDOG_W3, 'W3')):
+        for version, variant in ((m4.WATCHDOG_W12, 'SNAPSHOT'), (m4.WATCHDOG_W3, 'W3')):
             image = dict(schema=version.schema, profile=task.profile.PROFILE, runtime_sources={})
             with self.subTest(variant):
                 self.assertIs(m4.release(image), version)
@@ -607,9 +664,9 @@ class RegistrationTest(unittest.TestCase):
                 self.assertEqual(m4.WATCHDOG_MINUTES[version], 10)
                 self.assertEqual(task.task_seconds(image, task.profile), 2100)
                 self.assertIn(str(Path(version.review).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
-        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-status-lan-attended-h0-20261213-1')
+        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-conduit-attended-h0-20261213-1')
         self.assertNotEqual(m4.WATCHDOG_W12.owner, m4.WATCHDOG_W12.previous_owner)
-        self.assertEqual(m4.WATCHDOG_W12.previous, '788a0f0d6e96b980c6e71110b27a0df97703f5ed2808c843ed0b7a9a0e100f8c')
+        self.assertEqual(m4.WATCHDOG_W12.previous, '80e4657aed75b5579563e8422961d00754bdbe6d2cd2126ab7d215011e68083c')
         self.assertEqual(m4.WATCHDOG_W3.previous_owner, m4.WATCHDOG_W12.owner)
         self.assertIsNone(m4.WATCHDOG_W3.previous)
 
@@ -627,7 +684,8 @@ class RegistrationTest(unittest.TestCase):
             self.assertIn(base / name, w12)
             self.assertIn(base / name, w3)
         self.assertIn(base / 'handset/w12_init.c', w12)
-        self.assertIn(base / 'g0q_smccc_observe.c', w12)
+        self.assertIn(base / 'g0q_wdt_snapshot.c', w12)
+        self.assertNotIn(base / 'g0q_smccc_observe.c', w12)
         self.assertNotIn(base / 'g0q_wdt_stall.c', w12)
         self.assertEqual(set(w3) - set(w12), {base / 'g0q_wdt_stall.c', base / 'handset/w3_init.c', base / 'handset/w3_transport.go'})
         for path in (*w12, *w3):

@@ -12,7 +12,8 @@ transfer and health. This owner only answers the candidate's own requests inside
    boot may open the watchdog.
 3. Progress: one host acknowledgement per guest ping step (W12: 14 steps; W3: 3 steps). A stop or the
    end of the window turns the next acknowledgement into STOP; the guest then magic-closes.
-4. CONDUIT has just step 00, three observations and W12PATH1. It never arms the watchdog.
+4. SNAPSHOT has step 00, eleven records and W12SNAP1. It only checks UID and disabled state.
+   CONDUIT has just step 00, three observations and W12PATH1. It never arms the watchdog.
    W12 ends with W12DONE1 (guest verified magic close, disabled STATUS, 33 s unpetted, disabled again).
    W3 ends with the fault-entry marker (stall-marker.json published BEFORE W3STACK1 is sent); the owner
    then keeps refusing the Wi-Fi permission and records the re-entry boot's refusal.
@@ -41,8 +42,9 @@ from s22plus_native_records_v3 import clock, host_boot, pin, publish, read, requ
 WIFI_PORT = 48479
 PORT = 47649
 PURPOSE = hashlib.sha256(b'W12/USB-route/1').digest()
-STEPS = {'CONDUIT': 1, 'W12': 14, 'W3': 3, 'SESSION': None}     # SESSION: dynamic, see SERVICE_END
-STATUS = {'CONDUIT': 'AUTHENTICATED_W12_CONDUIT_ONLY',
+STEPS = {'SNAPSHOT': 1, 'CONDUIT': 1, 'W12': 14, 'W3': 3, 'SESSION': None}     # SESSION: dynamic, see SERVICE_END
+STATUS = {'SNAPSHOT': 'AUTHENTICATED_W12_DISABLED_SNAPSHOT',
+          'CONDUIT': 'AUTHENTICATED_W12_CONDUIT_ONLY',
           'W12': 'AUTHENTICATED_W12_ARM_PING_DISARM', 'W3': 'AUTHENTICATED_W3_STALL_ENTERED',
           'SESSION': 'AUTHENTICATED_SESSION_CANDIDATE'}
 SESSION_MAX_STEPS = 256
@@ -334,6 +336,67 @@ def _conduit_proof(folder, permit, step, meta):
     return dict(conduit_snapshot=sample, observations=[pin(p) for p in paths], path_receipt=pin(folder/'path.json'))
 
 
+def _snapshot_check(rows, ctx):
+    """Accept only one ordered 8-CPU disabled snapshot. No watchdog operation follows."""
+    require(len(rows) == 11 and len(ctx) == 32, 'incomplete snapshot')
+    last = 0
+    samples = []
+    for i, row in enumerate(rows):
+        packet = bytes.fromhex(row['raw'])
+        require(packet[:40] == b'W12DIAG1'+ctx and len(packet) == 40+_W12_RECORD.size,
+                'foreign snapshot observation')
+        marker, kind, step, ok, error, start, end, body = _W12_RECORD.unpack(packet[40:])
+        stage, cpu = (i+1, 0) if i < 3 else (17, i-3)
+        require((marker, kind, step, ok, error) == (254, stage, cpu, 1, 0) and last <= start <= end < 780000,
+                'failed or unordered snapshot observation')
+        last = end
+        if i < 3:
+            expected = b'' if i < 2 else b'WSNAP1 CLEAN uid=ff status=ff'
+            require(body == expected.ljust(168, b'\0'), 'incomplete or negative snapshot header')
+            continue
+        match = re.fullmatch(rb'cpu=([0-7]) uid=([0-9a-f]{16}(?:,[0-9a-f]{16}){3}) '
+                             rb'status=([0-9a-f]{16}(?:,[0-9a-f]{16}){3})\0+', body)
+        require(match and int(match[1]) == cpu, 'invalid CPU record')
+        uid, status = ([int(x, 16) for x in group.split(b',')] for group in match.groups()[1:])
+        require(uid == [0x19bd54bd, 0x0b37571b, 0x946f609b, 0x54539de6] and status[:2] == [0, 0],
+                'unverified guest UID or disabled state')
+        samples.append(dict(cpu=cpu, uid=uid, status=status))
+    return samples
+
+
+def _snapshot_receive(tls, folder, ctx, meta, valid):
+    rows = []
+    for i in range(11):
+        packet = _exact(tls, 40+_W12_RECORD.size)
+        require(packet[:40] == b'W12DIAG1'+ctx, 'foreign snapshot packet')
+        row = dict(raw=packet.hex(), at=clock())
+        publish(folder/f'diag-{i:02d}.json', row)
+        rows.append(row)
+    samples = _snapshot_check(rows, ctx)
+    end = _exact(tls, 40)
+    with _lock(folder):
+        require(end == b'W12SNAP1'+ctx and valid(meta['end_ns']), 'missing or late snapshot terminal')
+        publish(folder/'snapshot.json', dict(at=clock(), terminal=end.hex(), samples=samples))
+    return 'observed'
+
+
+def _snapshot_proof(folder, permit, step, meta):
+    paths = sorted(folder.glob('diag-*.json'))
+    require([p.name for p in paths] == [f'diag-{i:02d}.json' for i in range(11)]
+            and list(folder.glob('step-*.json')) == [folder/'step-00.json']
+            and not any((folder/name).exists() for name in ('path.json', 'done.json', 'stall-marker.json')),
+            'snapshot transcript differs')
+    ctx = bytes.fromhex(permit['context'])
+    rows = [read(p) for p in paths]
+    samples = _snapshot_check(rows, ctx)
+    result = read(folder/'snapshot.json')
+    times = [step['at'], *(row['at'] for row in rows), result['at']]
+    require(result['terminal'] == (b'W12SNAP1'+ctx).hex() and result['samples'] == samples and
+            times == sorted(times) and times[-1] < meta['end_ns'], 'unbound snapshot result')
+    return dict(guest_snapshot=samples, observations=[pin(p) for p in paths],
+                snapshot_receipt=pin(folder/'snapshot.json'))
+
+
 def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind, value: None):
     """One mutual-TLS experiment permit for the switch-permitted boot."""
     import secrets
@@ -402,6 +465,8 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
             tls.sendall((b'W12CONT1' if go else b'W12STOP1')+ctx+bytes([i]))
         if not go:
             return 'stopped'
+    if meta['variant'] == 'SNAPSHOT':
+        return _snapshot_receive(tls, folder, ctx, meta, valid)
     if meta['variant'] == 'CONDUIT':
         return _conduit_receive(tls, folder, ctx, meta, valid)
     if meta['variant'] == 'W12':
@@ -657,6 +722,8 @@ def proof(adapter, request, value, root):
     facts = dict(status=STATUS[variant], variant=variant, permitted_boot=permit['boot'], switch_grants=1,
                  experiment_permits=1, progress_acknowledgements=[s['at'] for s in steps],
                  denials=denials, route_writes=_route_writes(route), switch_rejections=rejected)
+    if variant == 'SNAPSHOT':
+        return dict(facts, **_snapshot_proof(folder, permit, steps[0], meta))
     if variant == 'CONDUIT':
         return dict(facts, **_conduit_proof(folder, permit, steps[0], meta))
     if variant == 'W12':

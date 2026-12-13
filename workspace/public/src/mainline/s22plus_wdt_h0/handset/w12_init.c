@@ -168,7 +168,7 @@ static int acquire_route(void)
  * connection. Never wait for logging while armed. There is no diagnostic ACK. */
 enum stage { PERMIT=1, REG_LOAD, REG_RESULT, BEFORE_DRIVER, DRIVER_LOAD, DEVICE,
              BEFORE_OPEN, OPENED, IDENTITY, TIMEOUT32, PING, ACTIVE, MAGIC,
-             CLOSED, DISABLED, STABLE };
+             CLOSED, DISABLED, STABLE, SNAPSHOT_ROW };
 struct observation {
     unsigned char type,stage,step,ok;
     uint32_t error;
@@ -198,7 +198,7 @@ static int parameter(const char *path, char *buf, size_t size)
     buf[n-1]=0;
     return 0;
 }
-#ifndef W12_CONDUIT_ONLY
+#if !defined(W12_CONDUIT_ONLY) && !defined(W12_SNAPSHOT_ONLY)
 #define REG_PARAM "/sys/module/g0q_gunyah_wdt_reg/parameters/"
 static int registration(int ctl)
 {
@@ -238,7 +238,7 @@ static int load_once(const char *name)
     if(f<0)return -1;
     int rc=syscall(SYS_finit_module,f,"",0),err=errno;close(f);errno=err;return rc;
 }
-#ifndef W12_CONDUIT_ONLY
+#if !defined(W12_CONDUIT_ONLY) && !defined(W12_SNAPSHOT_ONLY)
 static int same_inode(const char *left,const char *right)
 {
     struct stat a,b;
@@ -261,7 +261,32 @@ static int continued(int fd,unsigned char step)
     struct pollfd p={fd,POLLIN,0};
     return send(fd,&step,1,MSG_NOSIGNAL)==1 && poll(&p,1,6000)>0 && !nextbyte(fd,step);
 }
-#ifdef W12_CONDUIT_ONLY
+#ifdef W12_SNAPSHOT_ONLY
+/* The module samples once under the step-00 permit. Forward even negative
+ * observations for diagnosis. Only a full clean set can send the terminal. */
+static int exercise(int ctl)
+{
+    struct pollfd p={ctl,POLLIN,0};
+    if(poll(&p,1,16000)<=0 || nextbyte(ctl,'A') || !continued(ctl,0))return 1;
+    uint64_t t=now_ms();
+    if(t>=SERVICE_END || !observe(ctl,PERMIT,0,1,0,t,t,NULL))return 1;
+    int rc=load_once("/observe.ko"),err=errno;
+    if(!observe(ctl,REG_LOAD,0,!rc,rc?err:0,t,now_ms(),NULL))return 2;
+    char raw[2048]={0},*cursor=raw;
+    t=now_ms();
+    err=parameter("/sys/module/g0q_wdt_snapshot/parameters/result",raw,sizeof raw);
+    int clean=0;
+    for(int i=0;i<=8;i++){
+        char *line=strsep(&cursor,"\n");
+        if(!line || !*line || strlen(line)>=sizeof(((struct observation *)0)->raw))err=EIO;
+        if(!observe(ctl,i?SNAPSHOT_ROW:REG_RESULT,i?i-1:0,!err,err,t,now_ms(),err?NULL:line))return 3;
+        if(!i)clean=!strcmp(line,"WSNAP1 CLEAN uid=ff status=ff");
+        t=now_ms();
+    }
+    if(cursor || !clean || t>=SERVICE_END)return 3;
+    return send(ctl,"S",1,MSG_NOSIGNAL)==1 ? 0 : 4;
+}
+#elif defined(W12_CONDUIT_ONLY)
 /* One read-only snapshot after the same two permits and first CONT.
  * No watchdog module or arm path is compiled into this coordinator. */
 static int exercise(int ctl)
