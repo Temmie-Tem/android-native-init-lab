@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
-from build import R4, session_kernel, DISK, OUT, checked, sha
+from build import LONG, R4, session_kernel, DISK, OUT, checked, sha
 from mainline.s22plus_wdt_h0 import watchdog_owner as owner
 
 QROOT = OUT.parent / 'tools/qemu-arm64-10.2.1/root'
@@ -134,6 +134,8 @@ def run(x,folder,case):
     meta=dict(variant='SESSION',task=(x/'keys/binding').read_bytes().hex(),image=manifest['initramfs'],
               wifi=dict(network='192.168.73.0/24',local='192.168.73.1'),host_boot=owner.host_boot(),
               last_permit_ns=owner.clock()+110_000_000_000,end_ns=owner.clock()+270_000_000_000)
+    if manifest.get('cpu') in LONG:
+        meta.update(lan_seconds=LONG[manifest['cpu']],end_ns=owner.clock()+780_000_000_000)
     if manifest.get('panel_window'):
         meta['panel_r4']=True
     if 'idle_mode' in manifest:
@@ -146,6 +148,10 @@ def run(x,folder,case):
         udp.bind(('192.168.73.1',48479))
         udp.settimeout(.5)
         cmd=command(x,7 if case=='few' else 8,kernel)
+        if manifest.get('cpu')=='lan610':
+            # Model finite LAN latency independently of USB. Instantaneous
+            # host taps can exhaust the fixed GET budget in under ten minutes.
+            cmd+=['-object','filter-buffer,id=delay,netdev=lan,queue=rx,interval=5000']
         proc=subprocess.Popen(cmd,env=dict(LD_LIBRARY_PATH=str(QROOT/'usr/lib/x86_64-linux-gnu'),LANG='C'),
                               stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
         try:

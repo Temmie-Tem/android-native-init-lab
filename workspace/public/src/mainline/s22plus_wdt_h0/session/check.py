@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from build import DTB, session_kernel, METER, checked, sha
+from build import LONG, TEN_METER, TEN_UFS, DTB, session_kernel, METER, checked, sha
 from mainline.s22plus_wdt_h0 import watchdog_owner as owner
 import s22plus_autonomous_cycle_v1 as cycle
 import s22plus_autonomous_inspect_v1 as inspect
@@ -31,7 +31,7 @@ def board_check(base):
     assert cpu==model.get('cpu')
     if cpu is not None:
         import cpu_report
-        assert cpu in cpu_report.CASES and build['performance']=='current' and not build.get('panel_power')
+        assert (cpu in cpu_report.CASES or cpu in LONG) and build['performance']=='current' and not build.get('panel_power')
     power = build.get('panel_power')
     assert power == model.get('panel_power')
     if power is not None:
@@ -64,12 +64,12 @@ def board_check(base):
         expected = owner.PANEL_POWER[power] if power else owner.PANEL_R4
         assert modules['g0q_dsi0_panel_off'] == expected and 'model-panel-result' not in members
         if 'idle_mode' in build:
-            assert build['panel_window']==82 and config['CONFIG_CPU_IDLE']=='y'
+            assert build['panel_window']==(LONG[cpu]+32 if cpu in LONG else 82) and config['CONFIG_CPU_IDLE']=='y'
             assert config['CONFIG_ARM_PSCI_CPUIDLE']=='y' and 'cpuidle.off=' not in config['CONFIG_CMDLINE']
-            assert all(sha(members['pc-power/'+k])==v for k,v in METER.items())
+            assert all(sha(members['pc-power/'+k])==v for k,v in (TEN_METER if cpu in LONG else METER).items())
         else:
             assert build['panel_window'] in (30,45)
-    assert modules['g0q_ml030'] in cycle.UFS_ADMISSION_SHA256
+    assert modules['g0q_ml030'] in ({TEN_UFS} if cpu in LONG else cycle.UFS_ADMISSION_SHA256)
     assert modules['gunyah_wdt'] in cycle.WATCHDOG_MODULES['gunyah_wdt']
     assert modules['g0q_wdt_lifecycle'] == build['components']['reg.ko']
     missing = sorted(k for k, pins in cycle.WATCHDOG_MODULES.items() if modules.get(k) not in pins)
@@ -91,6 +91,7 @@ def verify_run(base, case, image):
         if i:
             assert 4000<=int(ms)-int(active[i-1][1])<15000
     assert row['done']==(case=='normal')==((folder/'done.json').is_file())
+    long_case = read(base/'board/build.json').get('cpu') in LONG
     mode = read(base/'board/build.json').get('idle_mode')
     panel = 'g0q_dsi0_panel_off' in image['modules']
     if case in ('normal','disconnect'):
@@ -101,7 +102,7 @@ def verify_run(base, case, image):
         # The runner sees a synthetic route in QEMU. Exercise only the
         # step/terminal decoder, never the handset route acceptance rule.
         try:
-            facts = owner._session_proof(folder,dict(end_ns=grant['at']+240_000_000_000,panel_r4=panel,idle_mode=mode),
+            facts = owner._session_proof(folder,dict(end_ns=grant['at']+(780 if long_case else 240)*10**9,panel_r4=panel,idle_mode=mode),
                                          permit,grant,[],permit['route'])
         except SessionError as error:
             assert case=='disconnect' and str(error)=='session loss record differs'
@@ -134,17 +135,23 @@ def verify_run(base, case, image):
                         measured=cpu_report.measurement(bytes.fromhex(record['raw']),cpu,len(active))
                     else:
                         measured=decode_performance(bytes.fromhex(record['raw']),profile,len(active))
-                    assert measured['status']=='MEASURED' and len(measured['rows'])==5
-                    assert all(r['read_errno']==0 for r in measured['rows'])
-                    result=measured['idle']
-                    assert read(folder/'perf-start.json')['step']==result['first_step']+1
+                    assert measured['status']=='MEASURED'
+                    if long_case:
+                        import sustain
+                        row['lan']=sustain.lan(folder, measured)
+                        result=None
+                    else:
+                        assert len(measured['rows'])==5 and all(r['read_errno']==0 for r in measured['rows'])
+                        result=measured['idle']
+                    assert read(folder/'perf-start.json')['step']==(measured['first_step'] if long_case else result['first_step'])+1
                     probes=sorted(folder.glob('perf-ssh-*/result.json'))
                     assert len(probes)==5 and all(read(p)['status']=='VERIFIED' for p in probes)
                     row['performance']=measured
                 else:
                     result = decode(bytes.fromhex(record['raw']),mode,len(active))
-                assert result['deep_cpus']==(8 if mode=='deep' else 0)
-                row['modeled_idle']=result
+                if not long_case:
+                    assert result['deep_cpus']==(8 if mode=='deep' else 0)
+                    row['modeled_idle']=result
             row['proof']='VM_DISARMED'
     return row
 

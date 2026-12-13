@@ -122,6 +122,7 @@ def variant_of(value):
     _panel_slot(value)
     _idle_mode(value)
     _performance(value)
+    _lan_profile(value)
     return value['variant']
 
 
@@ -156,6 +157,7 @@ def open_owner(folder, *, request, value, cert, grant, bound):
         meta['idle_mode'] = value['idle_mode']
     if _performance(value):
         meta['performance'] = value['performance']
+    if _lan_profile(value):meta['lan_seconds']=value['lan_seconds']
     publish(folder/'owner.json', meta)
     return meta
 
@@ -723,11 +725,145 @@ def _service_probe(folder, meta, ctx, step, end, valid):
     publish(out/'result.json',facts)
 
 
+# The optional fixed-response load is subordinate to the TLS owner. No
+# caller-supplied path, address, duration, redirects or external executable.
+LAN_BYTES = 1 << 20
+LAN_ROW = struct.Struct('>QQQH32s')
+LAN_LIMIT = 65536
+LONG_UFS = 'da8a41d093dd77d085f437ba5b33add788d18fb3f272b0ec6f9b510c437964ec'
+LONG_METER = '5c560d560d77d37bd539803a361d23b0707e485cd537033d52241751526061f8'
+
+
+def _lan_profile(value):
+    from s22plus_autonomous_cycle_v1 import SUSTAIN_INIT, SUSTAIN_MEMBERS
+    runtime=value.get('runtime_sources',{})
+    duration=SUSTAIN_INIT.get(runtime.get('init',{}).get('sha256'))
+    if 'lan_seconds' not in value:
+        require(not duration and runtime.get('g0q_ml030.ko',{}).get('sha256')!=LONG_UFS,
+                'missing sustained profile')
+        return None
+    require(value['lan_seconds']==duration and
+            runtime['transport']['sha256']==SUSTAIN_MEMBERS['transport'], 'wrong sustained init')
+    duration = value['lan_seconds']
+    runtime = value['runtime_sources']
+    require(type(duration) is int and duration in (180,360,610) and _panel_r4(value) and
+            _performance(value)=='current' and runtime['g0q_ml030.ko']['sha256']==LONG_UFS and
+            runtime['pc-power/pc_service_power.ko']['sha256']==LONG_METER,
+            'unqualified sustained LAN profile')
+    return duration
+
+
+def _fixed_web(address, local, interface, index, expected, check):
+    """One on-link connection and one fixed GET. Timeout applies to the whole exchange."""
+    start=clock()
+    until=start+2*SECOND
+    def guard(sock):
+        check()
+        left=until-clock()
+        require(left>0 and socket.if_nametoindex(interface)==index,'LAN request expired or link changed')
+        sock.settimeout(left/SECOND)
+    peer=(address,8080)
+    with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as tcp:
+        tcp.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,interface.encode()+bytes(1))
+        tcp.setsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE,1)
+        tcp.bind((local,0))
+        guard(tcp)
+        tcp.connect(peer)
+        connected=clock()
+        port=tcp.getsockname()[1]
+        require(tcp.getpeername()==peer and tcp.getsockname()==(local,port) and port>0 and
+                tcp.getsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,32).rstrip(bytes(1))==interface.encode()
+                and tcp.getsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE)==1,'LAN endpoint changed')
+        guard(tcp)
+        tcp.sendall(b'GET /sustain.bin HTTP/1.0\r\nHost: '+address.encode()+b'\r\nConnection: close\r\n\r\n')
+        data=bytearray()
+        while len(data)<LAN_BYTES+4097:
+            guard(tcp)
+            block=tcp.recv(min(131072,LAN_BYTES+4097-len(data)))
+            if not block:
+                break
+            data.extend(block)
+        ended=clock()
+    header,sep,body=data.partition(b'\r\n\r\n')
+    digest=hashlib.sha256(body).digest()
+    require(ended<until and sep and len(header)<4093 and
+            header.startswith((b'HTTP/1.0 200 ',b'HTTP/1.1 200 ')) and
+            len(body)==LAN_BYTES and digest==expected,'wrong LAN response')
+    return LAN_ROW.pack(start,connected,ended,port,digest)
+
+
+def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
+    """After the first SSH identity check only. No feedback into the watchdog."""
+    import os
+    path=folder/'lan-samples.bin'
+    details=dict(step=step,context=ctx.hex(),count=0,status='INCOMPLETE')
+    try:
+        ssh=read(folder/f'perf-ssh-{step:02d}'/'result.json')
+        permit=read(folder/'consumed.json')
+        switch=read(folder/'switch-consumed.json')
+        address=read(verify(switch['received']))['station']
+        require(ssh['status']=='VERIFIED' and ssh['context']==permit['context']==ctx.hex() and
+                ssh['step']==step and permit['boot']==switch['boot'] and
+                permit['task']==switch['task']==meta['task'] and
+                permit['image']==switch['image']==meta['image'] and _station_ok(meta,address),
+                'LAN service identity differs')
+        expected=hashlib.sha256(permit['boot'].encode()+b'\n'+b'Z'*(LAN_BYTES-37)).digest()
+        wifi=meta['wifi']
+        duration=meta['lan_seconds']
+        require(duration in (180,360,610),'unsupported window')
+        ack=read(folder/f'step-{step:02x}.json')['at']
+        deadline=min(ack+(duration+18)*SECOND,end-25*SECOND)
+        def guard():
+            require(not cancel.is_set() and valid(deadline) and clock()-heartbeat[0]<8*SECOND,
+                    'lost active LAN owner')
+        guard()
+        publish(folder/'lan-intent.json',dict(context=ctx.hex(),image=permit['image'],step=step,
+                local=wifi['local'],interface=wifi['interface'],ifindex=wifi['ifindex'],
+                peer=[address,8080],deadline=deadline,expected=expected.hex(),seconds=duration))
+        with path.open('xb',buffering=0) as out:
+            sync=clock()
+            while clock()+2*SECOND<deadline:
+                require(details['count']<LAN_LIMIT,'request ceiling')
+                row=_fixed_web(address,wifi['local'],wifi['interface'],wifi['ifindex'],expected,guard)
+                require(out.write(row)==len(row),'LAN evidence write')
+                details['count']+=1
+                if clock()-sync>=5*SECOND:
+                    os.fsync(out.fileno())
+                    sync=clock()
+            os.fsync(out.fileno())
+        guard()
+        details.update(status='ENDED',samples=pin(path,maximum=LAN_ROW.size*LAN_LIMIT))
+    except Exception as error:
+        details['error']=type(error).__name__
+    publish(folder/'lan-result.json',dict(details,ended=clock()))
+
+
+def _panel_completed(folder):
+    # A long display handoff cannot continue on unavailable, skipped or
+    # malformed observations. Raw bytes have already been published.
+    try:
+        from pathlib import Path
+        path=Path(__file__).resolve().parent.parent/'s22plus_root_handoff_h0/panel_off.py'
+        receipt=pin(path)
+        if receipt['sha256']!='182500bd21e739a9974a3964294e95bfca7e9378222b5915d3fc5be651a2c901':
+            return False
+        from mainline.s22plus_root_handoff_h0 import panel_off
+        if Path(panel_off.__file__).resolve()!=verify(receipt):
+            return False
+        return panel_off.decode(bytes.fromhex(read(folder/'panel-r4.json')['raw']),1).get('outcome')=='DONE'
+    except Exception:
+        return False
+
+
 def _session_steps(tls, folder, meta, ctx, valid, on_event):
     """SESSION: acknowledge W12STEP1 dynamically until W12DONE1 (post-experiment disarm)."""
     end = min(meta['end_ns'], service_end(folder))
     i = 0
     first_probe = None
+    worker=None
+    cancel=threading.Event()
+    heartbeat=[0]
+    panel_ok=True
     try:
         while True:
             head = _exact(tls, 8)
@@ -750,19 +886,30 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event):
                     'wrong progress step')
             on_event('step', i)
             with _lock(folder):
-                go = valid(end)
+                go = valid(end) and panel_ok
                 publish(folder/f'step-{i:02x}.json', dict(step=i, at=clock(), decision='CONT' if go else 'STOP'))
                 tls.sendall((b'W12CONT1' if go else b'W12STOP1')+ctx+bytes([i]))
             if not go:
                 return 'stopped'
+            heartbeat[0]=clock()
             if first_probe is not None and i-first_probe in (0,2,4,6,8):
                 _service_probe(folder,meta,ctx,i,end,valid)
+                if 'lan_seconds' in meta and i==first_probe:
+                    worker=threading.Thread(target=_web_load,daemon=True,
+                        args=(folder,meta,ctx,i,end,valid,cancel,heartbeat))
+                    worker.start()
             i += 1
             if i == 1 and meta.get('panel_r4') is True:
                 _panel_read(tls, folder, ctx, end, valid)
+                if 'lan_seconds' in meta:
+                    panel_ok=_panel_completed(folder)
     except (EOFError, OSError) as error:   # socket.timeout is an OSError: a hang, a bite or a lost link
         publish(folder/'session-lost.json', dict(at=clock(), steps=i, reason=type(error).__name__))
         return 'session-lost'
+    finally:
+        cancel.set()
+        if worker is not None and worker.ident is not None:
+            worker.join(3)
 
 
 # Optional, one-way W3 evidence from the original boot. These packets are
@@ -1016,6 +1163,7 @@ def proof(adapter, request, value, root):
         require(meta.get('panel_r4', False) is _panel_slot(value), 'panel carrier differs')
         require(meta.get('idle_mode') == _idle_mode(value), 'idle carrier differs')
         require(meta.get('performance') == _performance(value), 'performance carrier differs')
+        require(meta.get('lan_seconds')==_lan_profile(value),'sustained profile differs')
         return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
     last = permit['at']
@@ -1116,6 +1264,11 @@ def _session_proof(folder, meta, permit, consumed, denials, route):
             facts['panel_report'] = _panel_receipt(folder, permit, steps, end)
         if meta.get('idle_mode'):
             facts['idle_report'] = _idle_receipt(folder, permit, steps, value, meta['idle_mode'])
+        if 'lan_seconds' in meta:
+            # These are observations only. A missing or failed HTTP series
+            # is never an instruction to replay, re-arm or delay recovery.
+            facts['lan_observations']={k:pin(folder/k) for k in
+                ('lan-intent.json','lan-result.json') if (folder/k).is_file()}
         facts.update(session_end='DISARMED', disarm_verified_at=value['at'])
         return facts
     value = read(folder/'session-lost.json')

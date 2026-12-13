@@ -63,6 +63,64 @@ FORBIDDEN_REVIEWER_WORDS = frozenset(w for words in DRIVER_FAMILIES.values() for
 # Reviewed protected B-only UFS admission (g0q_ml030.ko of the closed UFS V13 route, r4 board).
 UFS_ADMISSION_MODULE = 'g0q_ml030'
 UFS_ADMISSION_SHA256 = frozenset({'43cd65448c6f203bb9c8543d8c4d27c4ca7f5ad9b5740be404ddde89285bed4c'})
+# Closed PC_USB_SERVICE_POWER_600S board. The timer and B-only seal decoder
+# are linked into each exact init. Do not add these hashes to the general
+# exception or known list. Both modules still require a recorded review.
+SUSTAIN_INIT = {
+    '48eeee4919dc5cccacd4e3e829b6ae0abc0a0782ea3af190b4ea07f4c26bc3bd':180,
+    'd1156fef547042d3509657bab43b178c7615a8643ee696bb5ed87e2688951db7':360,
+    '392535da03c9a0215d2f078b5002d11d0dca4d9e385e027a4c7462c246058e3f':610,
+}
+SUSTAIN_MEMBERS = {
+    'transport':'1c4c4fd088c77a4fbad578e99e7441cd7f69bde152beedf7d0138ab6e3794f6f',
+    'g0q_ml030.ko':'da8a41d093dd77d085f437ba5b33add788d18fb3f272b0ec6f9b510c437964ec',
+    'pc-power/pc_service_power.ko':'5c560d560d77d37bd539803a361d23b0707e485cd537033d52241751526061f8',
+    'network/lease':'901dd3ec46af185b2b25fe56e1f00fcd96a303b45dfd2b8814597e6054648301',
+    'g0q_dsi0_panel_off.ko':'b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6',
+}
+
+
+def sustained_profile(entries):
+    """None for legacy, zero for an incomplete long carrier, else its duration."""
+    def digest(row):
+        return hashlib.sha256(row['data']).hexdigest()
+    if not any(digest(e) in SUSTAIN_INIT or digest(e) in (
+            SUSTAIN_MEMBERS['g0q_ml030.ko'],SUSTAIN_MEMBERS['pc-power/pc_service_power.ko']) for e in entries):
+        return None
+    # The long carrier uses a canonical initramfs and the retained base
+    # ramdisk only. Reject shadow entries, including directories or links.
+    members={}
+    for e in entries:
+        name=e['name']
+        if (e['origin']!='initramfs' or name in members or '\0' in name or
+                any(part in ('','.','..') for part in name.split('/'))):
+            return 0
+        members[name]=e
+    if not all(n in members and stat.S_ISDIR(members[n]['mode']) for n in ('network','pc-power')):
+        return 0
+    for name in ('init',*SUSTAIN_MEMBERS):
+        if name not in members or not stat.S_ISREG(members[name]['mode']):
+            return 0
+    if any(digest(members[name])!=sha for name,sha in SUSTAIN_MEMBERS.items()):
+        return 0
+    return SUSTAIN_INIT.get(digest(members['init']),0)
+
+
+def admission_consistent(identities, duration, entries):
+    if duration==0:
+        return False
+    storage = [(digest,paths) for (name,digest),paths in identities.items() if name==UFS_ADMISSION_MODULE]
+    meter = [(digest,paths) for (name,digest),paths in identities.items() if name=='pc_service_power']
+    if duration is not None:
+        return (storage==[(SUSTAIN_MEMBERS['g0q_ml030.ko'],['g0q_ml030.ko'])] and
+                meter==[(SUSTAIN_MEMBERS['pc-power/pc_service_power.ko'],['pc-power/pc_service_power.ko'])])
+    return (not storage or (len(storage)==1 and storage[0][0] in UFS_ADMISSION_SHA256 and
+                            len(storage[0][1])==1 and
+                            [hashlib.sha256(e['data']).hexdigest() for e in entries
+                             if e['name']==storage[0][1][0] and stat.S_ISREG(e['mode'])]==[storage[0][0]])) and all(
+        digest!=SUSTAIN_MEMBERS['pc-power/pc_service_power.ko'] for digest,_ in meter)
+
+
 # Every session candidate is watchdog-armed through these exact modules (sealed WATCHDOG_W12/W3 bytes).
 WATCHDOG_MODULES = {
     'g0q_wdt_lifecycle': frozenset({'a70a96a4a3bbca77b18c0fb3b46f14252bc80e05ceeba3b3e962139d87025295'}),
@@ -778,13 +836,16 @@ class Cycle:
                                                                        ('boot', 'layout', 'boot_ramdisk')})]
         # block_references: the reviewed UFS admission is pinned in code, never taken from the manifest.
         reviewed = manifest.get('reviewed_files') or {}
+        duration = sustained_profile(insp['entries'])
         findings, exempt = [], []
         for name, data in files:
             hits = sorted({hit.decode('latin-1') for hit in BLOCK_REFERENCE.findall(data)})
             if not hits:
                 continue
             digest = hashlib.sha256(data).hexdigest()
-            if digest in UFS_ADMISSION_SHA256:
+            if duration and name=='g0q_ml030.ko' and digest==SUSTAIN_MEMBERS[name]:
+                exempt.append(dict(file=name,reason='exact sustained B-only PC_TEN profile',hits=hits))
+            elif digest in UFS_ADMISSION_SHA256:
                 exempt.append(dict(file=name, reason='pinned reviewed UFS admission', hits=hits))
             elif type(reviewed.get(name)) is dict and reviewed[name].get('sha256') == digest:
                 exempt.append(dict(file=name, reason='manifest reviewed_files (storage_partitions review)', hits=hits))
@@ -814,9 +875,8 @@ class Cycle:
         for module, pins in WATCHDOG_MODULES.items():
             if not any(n == module and s in pins for n, s in identities):
                 findings.append(dict(module=module, reason='session candidates carry the pinned watchdog module'))
-        if any(n == UFS_ADMISSION_MODULE for n, _ in identities) and not any(
-                hashlib.sha256(data).hexdigest() in UFS_ADMISSION_SHA256 for _, data in files):
-            findings.append(dict(module=UFS_ADMISSION_MODULE, reason='UFS admission module is not the pinned file'))
+        if not admission_consistent(identities, duration, insp['entries']):
+            findings.append(dict(module=UFS_ADMISSION_MODULE, reason='mismatched or duplicate UFS admission'))
         classes.append(self._class('module_allowlist', findings,
                                    modules=sorted('%s@%s' % key for key in identities), unknown_modules=unknown))
         review_classes = [name for name, mode, _ in DENYLIST_CLASSES if mode == 'NEEDS_REVIEW']
@@ -1054,11 +1114,28 @@ class Cycle:
     def _seal_binding(self, manifest):
         path = manifest.get('_seal_result')
         try:
-            ok = read_json(path)['ap']['sha256'] == manifest['ap_sha256']
-        except (TypeError, ValueError, KeyError, OSError):
-            ok = False
+            receipt=records.pin(path)
+            value=read_json(path)
+            ok=value['ap']['sha256']==manifest['ap_sha256']
+            runtime=value.get('runtime_sources',{})
+            if ('lan_seconds' in value or
+                    runtime.get('init',{}).get('sha256') in SUSTAIN_INIT or
+                    runtime.get('g0q_ml030.ko',{}).get('sha256')==SUSTAIN_MEMBERS['g0q_ml030.ko'] or
+                    sha256_file(manifest['_init']) in SUSTAIN_INIT):
+                inspected=self.inspect(manifest)
+                duration=sustained_profile(inspected['entries'])
+                ok=(ok and not inspected['payload'] and not inspected['binding'] and
+                    type(value.get('lan_seconds')) is int and duration in (180,360,610) and
+                    duration==value['lan_seconds'] and value['variant']=='SESSION' and
+                    all(runtime[key]['sha256']==hashlib.sha256(inspected['blobs'][key]).hexdigest()
+                        for key in ('init','initramfs','kernel','dtb')) and
+                    all(runtime[key]['sha256']==sha for key,sha in SUSTAIN_MEMBERS.items()
+                        if key!='network/lease'))
+            ok=ok and receipt==records.pin(path)
+        except (AttributeError,TypeError,ValueError,KeyError,OSError,records.SessionError):
+            ok=False
         return dict(name='seal-binding', cls='seal', result='PASS' if ok else 'FAIL', path=str(path),
-                    sha256=sha256_file(path) if ok else None)
+                    sha256=receipt['sha256'] if ok else None)
 
     def latest_qualification(self, manifest):
         attempts = sorted((manifest['_dir'] / 'cycle-qualify').glob('attempt-*.json'))
@@ -1119,6 +1196,10 @@ class Cycle:
         seal = manifest.get('_seal_result')
         refuse(seal is not None and seal.is_file(), 'candidate has no sealed delivery')
         delivery = records.pin(seal)
+        checked_seal=self._seal_binding(manifest)
+        refuse(checked_seal['result']=='PASS' and checked_seal['sha256']==delivery['sha256'] and
+               qualification['steps'][-1]==checked_seal and records.pin(seal)==delivery,
+               'delivery or its binding changed since qualification')
         path = seal.parent / m4.SESSION_REGISTRATION
         if not path.exists():
             closed = self.last_healthy_closed()

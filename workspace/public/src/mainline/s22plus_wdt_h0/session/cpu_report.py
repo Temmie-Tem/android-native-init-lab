@@ -89,6 +89,12 @@ def trace(tail, case):
 
 
 def measurement(raw, case, steps):
+    if case in ('lan180','lan360','lan610'):
+        if __package__:
+            from .sustain import measurement as sustained
+        else:
+            from sustain import measurement as sustained
+        return sustained(raw,case,steps)
     require(0<len(raw)<3072 and raw.count(b' D1 ')==1 and raw.count(b'\n')==1,'D1 framing')
     body,tail=raw.split(b' D1 ')
     facts=trace(tail,case)

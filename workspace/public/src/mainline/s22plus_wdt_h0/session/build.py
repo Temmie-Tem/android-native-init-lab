@@ -138,10 +138,79 @@ def performance_owner(s, profile):
     return s
 
 
-CPU_TESTS = ('auto', 'burst', 'soak', 'little', 'paced', 'service48', 'service52', 'little52')
+CPU_TESTS = ('auto', 'burst', 'soak', 'little', 'paced', 'service48', 'service52', 'little52', 'lan180', 'lan360', 'lan610')
+
+# The sustained service uses the exact PC_TEN readback-only timer, meter and
+# read-only admission. No new initial admission or writable window.
+TEN = OUT/'s22plus-pc-ten-h0-20261207'
+LONG = {'lan180':180, 'lan360':360, 'lan610':610}
+TEN_UFS = 'da8a41d093dd77d085f437ba5b33add788d18fb3f272b0ec6f9b510c437964ec'
+TEN_METER = {**METER,'pc_service_power.ko':'5c560d560d77d37bd539803a361d23b0707e485cd537033d52241751526061f8'}
+
+
+def sustained(s, cpu, vm, owner):
+    seconds = LONG[cpu]
+    packet=(HERE/'perf_packet.inc').read_text()
+    common=(HERE/'cpu_packet.inc').read_text()
+    common=(HERE/'sustain_packet.inc').read_text()+common[common.index('static const unsigned domains'):]
+    s=replace(s,packet,common+replace(packet,'    struct perf_row rows[5];','    struct cpu_trace trace;'))
+    s=f'#define CPU_CASE {CPU_TESTS.index(cpu)}U\n#define SUSTAIN_SECONDS {seconds}U\n'+s
+    if owner:
+        s=replace(s,'#define RUN_LIMIT 240000U','#define RUN_LIMIT 760000U')
+        s=replace(s,'#define MAX_STEPS 50','#define MAX_STEPS 154')
+        s=replace(s,'static int request(int *release)', 'static int cpu_command(char);\nstatic int request(int *release)')
+        s=replace(s,"    if(peer.pid==1 && tag=='B'){","""    if(peer.pid>1 && peer.pid==perf_observer && !perf_seen && tag=='H'){
+        int ok=cpu_command(tag);
+        int sent=send(c,ok?"Y":"N",1,MSG_NOSIGNAL)==1;
+        close(c);return sent?0:-1;
+    }
+    if(peer.pid==1 && tag=='B'){""")
+        s=replace(s,'#define IDLE_SAMPLE_GAP 12','#define IDLE_SAMPLE_GAP 12\nstatic unsigned readings;')
+        assert s.count('experiment.count+1')==2
+        s=s.replace('experiment.count+1','readings+1')
+        s=replace(s,'static int idle_publish(int ctl)',(HERE/'sustain_owner.inc').read_text()+'\nstatic int idle_publish(int ctl)')
+        s=replace(s,'idle_tick(step,t) ||','idle_tick(step,t) || long_power(step,t) ||')
+        old=section(s,'    APPEND("I1 %d','    APPEND("\\n");')
+        encoded=(HERE/'cpu_publish.inc').read_text()
+        encoded=encoded[encoded.index('    const unsigned char *src='):]
+        return replace(s,old,'''    perf.trace.meters=readings;
+    perf.trace.meter_error=power_fault || experiment.error || !perf_seen || perf_status!=3;
+    perf.trace.first=experiment.first;
+    perf.trace.health_checks=health_checks;
+    memcpy(perf.trace.battery,history,sizeof history);
+    APPEND("I1 1 L1 ");
+'''+encoded)
+
+    if vm:s='#define BACKUP_VM\n'+s
+    s=replace(s,section(s,'static void perf_sample(unsigned n)','static int notify_owner(const char *path'),'')
+    actor=(HERE/'cpu_actor.inc').read_text().split('static void cpu_sample(int fast)')[0]
+    actor=replace(actor,'static unsigned last_work[3];','')
+    actor=replace(actor,'#define CPU_SECONDS (CPU_EXTENDED?52U:48U)','#define CPU_SECONDS SUSTAIN_SECONDS')
+    actor=replace(actor,'TRACE.busy_ms[j]=47800;','TRACE.busy_ms[j]=SUSTAIN_SECONDS*1000-200;')
+    # Start only after service, watchdog and battery. Preserve the independent
+    # fault seal on any early CPU stop and never count it as a completed run.
+    mark='static int service_window(pid_t pid)'
+    s=replace(s,mark,actor+(HERE/'sustain_actor.inc').read_text()+'\n'+mark)
+    loop=section(s,'    for(unsigned i=0;i<82;i++){','    uint64_t end=uptime_ms();')
+    s=replace(s,loop,'    if(!cpu_window(pid,start))return 0;\n')
+    s=replace(s,'if(start>=140000 || !notify_owner','if(start>=105000 || !notify_owner')
+    s=replace(s,'end-start<82000 || end>=225000','(!TRACE.error && end-start<1000*(SUSTAIN_SECONDS+32)) || end>=749000')
+    # Existing one-host restriction is unchanged. One non-secret volatile
+    # file, restricted to one URL. The original document root is read-only.
+    mark='    const char *dirs[]={"old","sys","dev","control","trial"};'
+    s=replace(s,mark,'''    must(mkdir("/newroot/run/lan",0755),"LAN fixture");
+    static unsigned char payload[1U<<20];
+    memset(payload,0x5a,sizeof payload);
+    read_exact_file("/proc/sys/kernel/random/boot_id",payload,37);
+    store_file("/newroot/run/lan/sustain.bin",payload,sizeof payload,0444);
+'''+mark)
+    s=replace(s,'size=1m,mode=0755"),"RAM log"', 'size=16m,mode=0755"),"RAM log"')
+    return replace(s,r'url.access-deny = (\"\") }\n",ip,APT_HOST_IP);',
+                   r'url.access-deny = (\"\") }\n$HTTP[\"url\"] == \"/sustain.bin\" { server.document-root = \"/run/lan\" }\n",ip,APT_HOST_IP);')
 
 
 def cpu_source(s, cpu, vm, owner):
+    if cpu in LONG:return sustained(s,cpu,vm,owner)
     level=CPU_TESTS.index(cpu)
     s='#define CPU_CASE '+str(level)+'U\n'+s
     packet=(HERE/'perf_packet.inc').read_text()
@@ -288,6 +357,7 @@ def owner(x, vm, panel_window=None, idle_mode=None, performance=None, cpu=None):
             if err=sc.SetDeadline(time.Now().Add(6*time.Second));err!=nil{return err}
         }
 '''+mark)
+    if cpu in LONG:go=replace(go,'step<50','step<154')
     (x/'transport.go').write_text(go)
     subprocess.run(['gofmt', '-w', x/'transport.go'], check=True)
     subprocess.run(['go', 'build', '-buildvcs=false', '-trimpath', '-ldflags=-s -w -buildid=',
@@ -382,8 +452,10 @@ static void require_owner(void)""")
     (y/'service.c').write_text(s)
     objs = []
     if not vm:
-        checked(R4/'io/io.o','ae6da9fdc77509a45ac7cc872930c23a67e536ee25e7d139509a5c8c4c7e9b14')
-        objs.append(R4/'io/io.o')
+        if cpu in LONG:
+            checked(TEN/'io/io.o','6e4e7a78582cc07ea26245a25d75bd09098ba6fba82fb0845cf16431ee80c2f8')
+        else:checked(R4/'io/io.o','ae6da9fdc77509a45ac7cc872930c23a67e536ee25e7d139509a5c8c4c7e9b14')
+        objs.append((TEN if cpu in LONG else R4)/'io/io.o')
     subprocess.run(['aarch64-linux-gnu-gcc','-std=gnu11','-O2','-static','-s','-ffunction-sections',
                     '-fdata-sections','-Wl,--gc-sections','-Wall','-Werror','-Wno-unused-function',
                     '-Wno-misleading-indentation','-I',ROOT/'resident','-I',SRC/'native-init',
@@ -450,6 +522,15 @@ def build(x, vm, panel_window=None, idle_mode=None, performance=None, panel_powe
             add(PANEL_MODULE,checked(module,PANEL_POWER[panel_power]))
         else:
             add(PANEL_MODULE,checked(R4/'module'/PANEL_MODULE,PANEL_SHA))
+    if cpu in LONG:
+        panel_window=LONG[cpu]+32
+        if not vm:
+            lease='network/lease'
+            raw,mode,uid,gid,dev=rows[lease]
+            assert sha(raw)=='44d68f2a0c82a9f7be2aad3e0d4e2caf8b8750c3113e1cbb904e83cb9840267e'
+            rows[lease]=(checked(HERE/'sustain-dhcp.sh','901dd3ec46af185b2b25fe56e1f00fcd96a303b45dfd2b8814597e6054648301'),mode,uid,gid,dev)
+            add('g0q_ml030.ko',checked(TEN/'storage/g0q_ml030.ko',TEN_UFS))
+            add('pc-power/pc_service_power.ko',checked(TEN/'modules/pc_service_power.ko',TEN_METER['pc_service_power.ko']))
     image = cp.archive(rows)
     (x/'init.cpio.gz').write_bytes(image)
     kernel=PERF_KERNEL if performance else IDLE_KERNEL if idle_mode else KERNEL
@@ -466,7 +547,7 @@ def build(x, vm, panel_window=None, idle_mode=None, performance=None, panel_powe
     if idle_mode:
         manifest['idle_mode']=idle_mode
         if not vm:
-            for name,digest in METER.items():
+            for name,digest in (TEN_METER if cpu in LONG else METER).items():
                 assert sha(rows['pc-power/'+name][0])==digest
                 manifest['components']['pc-power/'+name]=digest
     if cpu:manifest['cpu']=cpu
