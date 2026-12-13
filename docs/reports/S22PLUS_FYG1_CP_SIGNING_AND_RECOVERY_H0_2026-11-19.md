@@ -41,6 +41,21 @@
 
 위 보관본 비교기의 해시와 실행 결과를 재확인했다. 각 빌드에서 인증서 세 장의 발급 관계 아홉 쌍을 모두 대조했다. 서명용 인증서를 중간 인증서가, 중간 인증서를 루트가, 루트는 자체 키로 서명한 관계만 검증됐다. 세 빌드의 검증된 체인에 등장한 고유 루트는 하나였다. 이 관측은 예비 루트가 없는 경우와 예비 루트가 아직 쓰이지 않은 경우 모두에 부합한다. 출고 시 등록된 루트 수, 제조 후 전환·폐기 가능 여부와 실제 전환 이력은 이 자료로 판정할 수 없다. 사전 승인된 후속 키를 쓸 수 있더라도 사용자가 임의로 새 루트를 등록할 수 있다는 뜻은 아니다.
 
+### SM8450 공개 인증 범위와 국내 CP의 서명 형식
+
+**2026-12-14 · SM8450의 모뎀용 복수 루트 지원 여부는 미확인이다.** 칩 수준의 지원, 삼성의 예비 루트 등록, 배포된 이미지에서 실제로 사용한 루트는 각각 별개의 질문이다.
+
+| 근거 | 확인한 범위 |
+| --- | --- |
+| [Qualcomm Snapdragon 8 Gen 1 제품 자료 2쪽](https://www.qualcomm.com/content/dam/qcomm-martech/dm-assets/documents/snapdragon-8-gen-1-mobile-platform-product-brief.pdf#page=2) | 부품 번호 SM8450과 Snapdragon X65 모뎀을 명시한다. 모뎀 서명 루트의 개수나 폐기 기능은 명시하지 않는다. |
+| [SM8450 Common Criteria 인증 보고서 5쪽](https://www.commoncriteriaportal.org/nfs/ccpfiles/files/epfiles/NSCIB-CC-0436062-CR%20v1.0.pdf#page=5) | 평가 구성은 SPU260 5.0과 TME 1.0.1이다. TME는 플랫폼 전반의 보안 부팅에 참여하지만 이 평가에서는 SPU 부팅을 지원하는 활동만 범위에 포함됐다. |
+| [Qualcomm 보안목표명세서 20쪽](https://www.commoncriteriaportal.org/nfs/ccpfiles/files/epfiles/NSCIB-CC-0436062-STLite_revAC.pdf#page=20) 및 [63쪽](https://www.commoncriteriaportal.org/nfs/ccpfiles/files/epfiles/NSCIB-CC-0436062-STLite_revAC.pdf#page=63) | 모뎀은 SPU와 통신하는 외부 주체로 나온다. 보안 업데이트 항목은 SPU 소프트웨어의 검증과 버전 관리를 설명한다. 이 내용으로 모뎀 루트 폐기를 입증할 수 없다. |
+| [Qualcomm 이미지 인증 문서 6쪽](https://www.qualcomm.com/content/dam/qcomm-martech/dm-assets/documents/secure-boot-and-image-authentication.pdf#page=6) 및 [9쪽](https://www.qualcomm.com/content/dam/qcomm-martech/dm-assets/documents/secure-boot-and-image-authentication.pdf#page=9) | 이중 서명 요구 사항은 제품군의 인증 정책에 달려 있다. MBNv7은 이미지 서명 형식이다. 형식만으로는 기기가 신뢰하는 루트 목록이나 전환 정책을 알 수 없다. |
+
+**보관본 재검증.** FYG1·GYI7·GZE4 모두 MBNv7이었다. 서명 대상 데이터와 서명값은 빌드마다 달랐고, 검증된 Samsung 서명용 공개키와 루트 인증서는 각각 한 종류였다. 세 순정 서명과 세 서명 대상의 아홉 조합을 호스트에서 교차 검증한 결과 같은 빌드의 세 조합만 통과했다. 이는 서로 다른 세 배포본이 같은 서명 키를 사용했다는 근거다. 기기의 예비 루트나 다른 루트의 수락·거부 동작은 시험하지 않았다.
+
+[보안목표명세서 14쪽](https://www.commoncriteriaportal.org/nfs/ccpfiles/files/epfiles/NSCIB-CC-0436062-STLite_revAC.pdf#page=14)에는 별도 문서인 `SM8450/SM8475 Secure Boot Enablement`의 제목이 나온다. 검토한 공개 자료에서는 해당 문서 본문의 모뎀 인증 정책까지 확인하지 못했다. 보관본 대조 결과와 검사기 해시는 로컬 `workspace/private/analysis/s22plus-cp-signed-metadata-comparison.WcgvdTfW/`에 있다. 기기 연결, 퓨즈 접근, 펌웨어 변경은 수행하지 않았다.
+
 ## 순정 서명과 부팅 기록
 
 - 정식 배포 ZIP 안의 CP와 별도로 보관한 CP 아카이브가 바이트 해시로 일치한다. 아카이브의 유일한 멤버인 `modem.bin.lz4`를 호스트에서 풀어 대조했다. 내부 FAT16에서 읽은 모뎀 메타데이터·서명 세그먼트와 파일 데이터가 있는 ELF 항목 28개(ELF 헤더 포함)가 모두 보관 사본과 일치했다. 각 항목의 SHA-384 값도 서명된 해시표와 일치했다. [순정 배포본의 기준 해시](../operations/S22PLUS_FYG8_STOCK_FIRMWARE_EVIDENCE_POLICY_2026-07-08.md)
