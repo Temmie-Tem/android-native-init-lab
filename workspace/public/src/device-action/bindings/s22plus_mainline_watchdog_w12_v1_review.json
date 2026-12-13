@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex w12_r4_review PASS_GO, zero findings, patch 3db31d794c6a3b4dbc7490c295eecf46246e7c450d235404895195ae11920fb0 against c5412a17eb. Revision 140 one attended W12 r5 status successor only. Same source membership for W12 and terminal v148. W3 stays offline and no autonomous grant is issued.",
+  "reviewer": "Independent Codex w12_r4_review PASS_GO, zero findings, patch 954bf644f67fd3b9f95d557c289ff2d1dd25fe2a87724965db70243083b08fcd against 8bb4fa829c. Revision 141 one attended W12 r5 only, replacement host index and sole owner, same untransferred BOOT. Same source membership for W12 and terminal v149. W3 stays offline and no autonomous grant is issued.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "48e3f0d995938d107a971f56353c8e503bd3a17e74c48adc017ca55df1b51fac",
+      "sha256": "2e55c142aee4ee63cde1c2e611e2aa6a067f8ab99b51a4bc75724a1f5f0502f5",
       "size": 33862
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "ee4109dd2de1b4ed17e5b60a7651bf23329656976b69c31a0d723778cf3f5b60",
-      "size": 309492
+      "sha256": "f310642f745c52f37883c47b2fd6500c2c02a6f161b4149279d6532bd4711a5d",
+      "size": 310021
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "c3f9b5cbf4431ecd5f6842f2d330a1da2adb03818b443af07390cc1f831a6bf2",
-      "size": 256178
+      "sha256": "07b0bf5775901b3777cc1c96850d3ee5696717c1f17cd05fece3a32495d38490",
+      "size": 256300
     },
     {
       "path": "workspace/public/src/device-action/profiles/s22plus_fyg8.json",
@@ -501,8 +501,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "876dee2669b253c506fd222ce3cfdfe14f334fc03b66890603d24b41f016e814",
-      "size": 66139
+      "sha256": "50ffcac11b53bedb018308956ae984660d13169350a85d38e3b1c43c2a6fd556",
+      "size": 66195
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",

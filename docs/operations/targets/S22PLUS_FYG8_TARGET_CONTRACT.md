@@ -26,7 +26,7 @@ The [single attended W12 r3 host-interface successor](../DEVICE_ACTION_CONTRACT_
 
 The [single attended W12 r4 station loader successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-r4-station-loader-successor) enrolls only the new one-operation owner after r3 closure under the exact common scope. Physical Download recovery and attendance through healthy original-A return remain required.
 
-The [single attended W12 r5 status successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-r5-status-successor) enrolls only the new one-operation owner after r4 closure under the exact common scope. Physical Download recovery and attendance through healthy original-A return remain required.
+The [single attended W12 r5 status successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-r5-status-successor) enrolls only the December 13 replacement owner for the same single operation after r4 closure. The December 12 readiness-only r5 task is retired. The exact common scope binds the remeasured PC interface index. Physical Download recovery and attendance through healthy original-A return remain required.
 
 ### Autonomous S22+ research session V1
 

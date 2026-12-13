@@ -269,9 +269,9 @@ PANEL_OFF_DECODER = {PC_PANEL_OFF: 'v1', PC_PANEL_OFF_DRAIN: True}
 # W12 r5 checks fresh FYG8 STATUS with authenticated observations. Its r4 predecessor is consumed.
 WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
                        '493be8c39557c0a4bc085152210dae412be2fefd0f042ce3752a93a53d0fdebc',
-                       '20b5f26b294f9184d7f10b19a4b6125164baa6d44d72eab08a561249409c0099',
-                       'workspace/private/outputs/s22plus-wdt-status-h0-20261212/w12/delivery.json',
-                       'workspace/private/outputs/s22plus-wdt-status-r5-attended-h0-20261212-1',
+                       '09e77a5adc21bd315acf73ff93563f70f64d5b4eacc0bfc146040098db3cbcd5',
+                       'workspace/private/outputs/s22plus-wdt-status-lan-h0-20261213/delivery.json',
+                       'workspace/private/outputs/s22plus-wdt-status-lan-attended-h0-20261213-1',
                        '84ddfb8848a3dacbabd823875e52a5104bd87b2ffc5fa84be82d26594c6720f3',
                        'workspace/private/outputs/s22plus-wdt-station-r4-attended-h0-20261212-1',
                        'S22PLUS_FYG8_WATCHDOG_W12_ARM_PING_DISARM',
@@ -634,7 +634,7 @@ def verify_predecessor(root, base, previous, version=WARM):
                 terminal['terminal_step'] == 'recovery-health' and terminal['mainline']['original_a_return_proved'] is True and
                 closed['recovered'] is True and closed['automatic_recovery_proved'] is False and
                 current.get('diagnostics') == 'W12DIAG1' and current['predecessor'] == previous and
-                current['lan_plan'] == prior['lan_plan'],
+                prior['lan_plan']['ifindex'] == 2 and current['lan_plan'] == dict(prior['lan_plan'], ifindex=5),
                 'incorrect consumed W12 r4 predecessor or changed LAN scope')
     if version == WATCHDOG_W3:
         require(task['N'] == image_for(root, WATCHDOG_W12) and closed['scientific_status'] == WATCHDOG_W12.status
