@@ -33,6 +33,14 @@
 
 보관된 검증기와 입력 메타데이터의 해시를 확인하고 인증서 체인을 다시 검증했다. 비교기와 결과는 로컬 `workspace/private/analysis/s22plus-cp-certificate-continuity.IS3Sk3DJ/`에 있다. 기기 연결, 퓨즈 접근, 펌웨어 변경은 수행하지 않았다.
 
+### 제조 후 루트 전환과 폐기
+
+**2026-12-14 · 설계 선례 확인, 국내형 S22+ 모뎀의 채택 여부 미확인.** Qualcomm의 [공개 특허 출원 US 2018/0091315 A1, 문단 0030](https://patentimages.storage.googleapis.com/64/f4/7d/66888804b33254/US20180091315A1.pdf#page=11)은 제조 시 여러 루트 인증서에 대응하는 검증값을 보관한 뒤, 기존 루트의 신뢰를 폐기하고 후속 루트를 활성화하는 설계를 설명한다. 이 구조에서는 제조 시 기록한 기준값이 영구적이어도 어느 루트를 인정할지는 달라질 수 있다. 출원 문헌은 SM8450이나 국내형 `SM-S906N` 모뎀의 구현 명세를 제공하지 않는다.
+
+[Qualcomm의 이미지 인증 문서 11쪽](https://www.qualcomm.com/content/dam/qcomm-martech/dm-assets/documents/secure-boot-and-image-authentication.pdf#page=11)에 나온 이중 서명은 적용 시 Qualcomm과 제조사 양쪽의 승인을 모두 요구한다. 이 설명에서는 한쪽 루트를 폐기하고 다른 루트로 대체할 수 있다는 결론이 나오지 않는다. [삼성 Knox 백서](https://docs.samsungknox.com/admin/fundamentals/whitepaper/samsung-knox-mobile-security/system-security/hw-backed-security/)도 모뎀의 예비 루트 수나 폐기 정책을 명시하지 않는다.
+
+위 보관본 비교기의 해시와 실행 결과를 재확인했다. 각 빌드에서 인증서 세 장의 발급 관계 아홉 쌍을 모두 대조했다. 서명용 인증서를 중간 인증서가, 중간 인증서를 루트가, 루트는 자체 키로 서명한 관계만 검증됐다. 세 빌드의 검증된 체인에 등장한 고유 루트는 하나였다. 이 관측은 예비 루트가 없는 경우와 예비 루트가 아직 쓰이지 않은 경우 모두에 부합한다. 출고 시 등록된 루트 수, 제조 후 전환·폐기 가능 여부와 실제 전환 이력은 이 자료로 판정할 수 없다. 사전 승인된 후속 키를 쓸 수 있더라도 사용자가 임의로 새 루트를 등록할 수 있다는 뜻은 아니다.
+
 ## 순정 서명과 부팅 기록
 
 - 정식 배포 ZIP 안의 CP와 별도로 보관한 CP 아카이브가 바이트 해시로 일치한다. 아카이브의 유일한 멤버인 `modem.bin.lz4`를 호스트에서 풀어 대조했다. 내부 FAT16에서 읽은 모뎀 메타데이터·서명 세그먼트와 파일 데이터가 있는 ELF 항목 28개(ELF 헤더 포함)가 모두 보관 사본과 일치했다. 각 항목의 SHA-384 값도 서명된 해시표와 일치했다. [순정 배포본의 기준 해시](../operations/S22PLUS_FYG8_STOCK_FIRMWARE_EVIDENCE_POLICY_2026-07-08.md)
