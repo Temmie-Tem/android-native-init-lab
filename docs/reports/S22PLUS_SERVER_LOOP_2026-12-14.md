@@ -31,12 +31,14 @@ All times are KST. Every row represents one new candidate and one original BOOT 
 | Arm | Owner | Start–close | Acks | Captures checked | Review | VM and seal |
 |---|---|---|---:|---:|---|---|
 | A, staggered 48 s | [19](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-19/task-1/closed.json) | 06:10:14–06:14:28 | 27 | 748 | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-1/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-1/delivery.json) |
+| B, staggered 52 s | [20](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-20/task-1/closed.json) | 06:16:17–06:20:32 | 25 | 784 | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-2/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-2/delivery.json) |
 
 ## CPU comparisons
 
 | Arm | Seconds | Mean M/s | First / last 8 s M/s | Change | Entry / peak °C | Late °C per 10 s | Sweeps / max gap ms |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | A | 48.008 | 1511.732 | 1524.812 / 1498.662 | -1.72% | 36.2 / 48.2 | -0.660 | 271 / 204 |
+| B | 52.003 | 1506.850 | 1522.780 / 1491.809 | -2.03% | 38.3 / 49.2 | -0.827 | 291 / 205 |
 
 ## Application observations
 
@@ -45,11 +47,15 @@ Each boot completed all 78 verified local HTTP reads and all five authenticated 
 | Arm | HTTP before median | HTTP during median / p95 / max | HTTP after median | SSH median / max | TCP median | Battery start / end °C |
 |---|---:|---:|---:|---:|---:|---:|
 | A | 2.530 | 0.805 / 3.580 / 7.730 | 0.110 | 271.880 / 437.803 | 115.597 | 29.1 / 29.8 |
+| B | 1.720 | 0.380 / 3.940 / 4.640 | 0.230 | 258.836 / 323.139 | 92.987 | 30.8 / 31.4 |
 
 ## Observation pins
 
 - A AP SHA-256 `13838f626886c58add7ebc47b91d9c090b84454ae5ce292fd7d1fb90c3332ca4`, closure SHA-256 `c9d0bd67e8918ce9dcbd2eb1d4fbd528a84f4ad3128cc0a3377f960ef518be41`. Worker CPU times in ms `[47824, 47900, 47898, 47908, 18402, 17720, 17399, 13267]`. Policy ceiling decreases `[0, 0, 0]`. DCVSH IRQ deltas `[0, 15, 0]`.
+- B AP SHA-256 `1ce7c5881802e1a43cae9e3da810887e2716186bbf6ef6e2ef3d547cedb5877a`, closure SHA-256 `b65bc2ff7e198ad83b9320d442b891491ed002a8460b3b7a37d1437cb9232f83`. Worker CPU times in ms `[51801, 51890, 51901, 51903, 19785, 19198, 18788, 14346]`. Policy ceiling decreases `[0, 0, 0]`. DCVSH IRQ deltas `[0, 4, 0]`.
 
 ## Decisions
 
 A met the predeclared comparison criteria. Proceed to B with the same staggered workload, service cadence and recovery limits. The first launch of C's host-only socket plan check found A's port occupied. It stopped before any candidate review or device effect for C. After A's durable closure the same no-packet check passed. Serialize host port checks with live sessions.
+
+B completed 52.003 s with no drop in the observed policy ceilings. Mean background throughput differed from A by −0.32%. The last eight seconds were 2.03% below the first eight within B. Its 2.1 °C warmer entry and the different boot prevent attributing the 1.0 °C difference in peak solely to the added four seconds. HTTP median improved while p95 rose slightly, so the single observations do not rank response times. The next comparison uses fewer worker CPUs at the same 52 s, to test whether extra compute work coincides with worse service latency.
