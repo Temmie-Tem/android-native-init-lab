@@ -32,6 +32,7 @@ All times are KST. Every row represents one new candidate and one original BOOT 
 |---|---|---|---:|---:|---|---|
 | A, staggered 48 s | [19](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-19/task-1/closed.json) | 06:10:14–06:14:28 | 27 | 748 | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-1/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-1/delivery.json) |
 | B, staggered 52 s | [20](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-20/task-1/closed.json) | 06:16:17–06:20:32 | 25 | 784 | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-2/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-2/delivery.json) |
+| C, CPUs 0–3 for 52 s | [21](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-21/task-1/closed.json) | 06:21:54–06:26:07 | 25 | 691 | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-3/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-3/delivery.json) |
 
 ## CPU comparisons
 
@@ -39,6 +40,7 @@ All times are KST. Every row represents one new candidate and one original BOOT 
 |---|---:|---:|---:|---:|---:|---:|---:|
 | A | 48.008 | 1511.732 | 1524.812 / 1498.662 | -1.72% | 36.2 / 48.2 | -0.660 | 271 / 204 |
 | B | 52.003 | 1506.850 | 1522.780 / 1491.809 | -2.03% | 38.3 / 49.2 | -0.827 | 291 / 205 |
+| C | 51.996 | 1185.998 | 1185.158 / 1186.560 | +0.12% | 39.0 / 47.0 | +0.137 | 291 / 201 |
 
 ## Application observations
 
@@ -48,14 +50,30 @@ Each boot completed all 78 verified local HTTP reads and all five authenticated 
 |---|---:|---:|---:|---:|---:|---:|
 | A | 2.530 | 0.805 / 3.580 / 7.730 | 0.110 | 271.880 / 437.803 | 115.597 | 29.1 / 29.8 |
 | B | 1.720 | 0.380 / 3.940 / 4.640 | 0.230 | 258.836 / 323.139 | 92.987 | 30.8 / 31.4 |
+| C | 2.560 | 1.465 / 1.750 / 1.820 | 0.220 | 255.902 / 291.805 | 68.031 | 32.0 / 32.3 |
 
 ## Observation pins
 
 - A AP SHA-256 `13838f626886c58add7ebc47b91d9c090b84454ae5ce292fd7d1fb90c3332ca4`, closure SHA-256 `c9d0bd67e8918ce9dcbd2eb1d4fbd528a84f4ad3128cc0a3377f960ef518be41`. Worker CPU times in ms `[47824, 47900, 47898, 47908, 18402, 17720, 17399, 13267]`. Policy ceiling decreases `[0, 0, 0]`. DCVSH IRQ deltas `[0, 15, 0]`.
 - B AP SHA-256 `1ce7c5881802e1a43cae9e3da810887e2716186bbf6ef6e2ef3d547cedb5877a`, closure SHA-256 `b65bc2ff7e198ad83b9320d442b891491ed002a8460b3b7a37d1437cb9232f83`. Worker CPU times in ms `[51801, 51890, 51901, 51903, 19785, 19198, 18788, 14346]`. Policy ceiling decreases `[0, 0, 0]`. DCVSH IRQ deltas `[0, 4, 0]`.
+- C AP SHA-256 `92f0d51bb33aca1c1309eacf4af572a87296337c817d38e011f2e1ce8d880355`, closure SHA-256 `ee7f4063034f1df29ffe65f737c9d967d9e2e178442152fd9b82d0ead2ecaebd`. Worker CPU times in ms `[51826, 51900, 51900, 51910, 0, 0, 0, 0]`. Policy ceiling decreases `[0, 0, 0]`. DCVSH IRQ deltas `[0, 3, 0]`.
 
 ## Decisions
 
 A met the predeclared comparison criteria. Proceed to B with the same staggered workload, service cadence and recovery limits. The first launch of C's host-only socket plan check found A's port occupied. It stopped before any candidate review or device effect for C. After A's durable closure the same no-packet check passed. Serialize host port checks with live sessions.
 
 B completed 52.003 s with no drop in the observed policy ceilings. Mean background throughput differed from A by −0.32%. The last eight seconds were 2.03% below the first eight within B. Its 2.1 °C warmer entry and the different boot prevent attributing the 1.0 °C difference in peak solely to the added four seconds. HTTP median improved while p95 rose slightly, so the single observations do not rank response times. The next comparison uses fewer worker CPUs at the same 52 s, to test whether extra compute work coincides with worse service latency.
+
+C completed 51.996 s. Its workers on CPU 0–3 used 51.826–51.910 s each and the remaining four workers were absent. In B the same four workers used 51.801–51.903 s and the four extra workers used 14.346–19.785 s each. Compared at the same nominal duration, B completed 27.05% more background iterations per second. This ratio compares aggregate work across the selected CPUs. It is not a per-core speedup or an HTTP throughput measurement.
+
+The faster CPU workload had a faster median local HTTP read but a longer tail. Over 52 loaded requests B had six above 2 ms and C had none. A had seven of 48. The 2 ms count is descriptive, chosen after observing the data. The reported p95 is the third slowest loaded request in each boot. B and C had SSH medians only 2.934 ms apart, with TCP medians 24.956 ms apart. Five exchanges per boot over variable Wi-Fi cannot establish an SSH benefit. Each condition ran once, with the battery warmer in each successive boot. There is no causal attribution for the tails.
+
+The policy limits stayed at the recorded values. A small decline in work rate, individual driver frequency readings and DCVSH interrupt counts alone do not establish a thermal throttle. A brief event between samples cannot be excluded. The two negative late temperature slopes include isolated earlier peaks in their fitting windows. They do not establish equilibrium or sustained cooling. No 70 °C experiment stop occurred in these three runs.
+
+## Operating recommendation and limit
+
+Keep schedutil. For a latency-sensitive headless service, start by limiting **background computation** to CPU 0–3 at low priority. Keep all eight CPUs online and leave service threads eligible for normal scheduling. Consider staggered work on 4–7 for bounded compute jobs when the extra aggregate work justifies the measured tail. This is a proposed operating profile. No permanent change was made on Android or to a production service.
+
+The final decision follows four advisory consultations with Claude Opus 5.5 High on summaries only, separate from the three Gemini package reviews. We selected 52 s instead of the proposed 70 s based on the actual meter and service bounds. We used C to distinguish background throughput from request latency and stopped after the three comparisons. The signed session and automated checks controlled execution. There were 513 regression tests and two VM stages per candidate. All 2,223 raw capture receipts and their stdout and stderr artifacts were checked across the three runs.
+
+The second meter reading began 6.915, 5.077 and 2.860 s after the respective sampled load ends. The existing 82 s service window, service completion before 225 s uptime and 240 s coordinator cutoff do not permit a 600 s same-boot test. The longest measured worker interval here was 52.003 s. Neither combining runs nor extrapolating thermal trends validates ten minutes. A longer evaluation needs separate engineering of service duration, thermal observation, evidence width, owner timing and recovery reserve, plus independent VM and recovery qualification before any new live scope. Before adopting the higher-throughput profile, repeat the matched B/C comparison in reverse order at matched initial temperature and measure a representative LAN workload. Additional idle optimization remains paused.
