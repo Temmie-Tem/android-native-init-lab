@@ -20,3 +20,20 @@ Reading the cached parameter issues no further queries. The coordinator loads th
 ## Preflight
 
 The new [task proposal](../../workspace/private/outputs/s22plus-wdt-snapshot-attended-h0-20261213-1/task-1/proposal.json) is bound to AP c96857304fc3fa7a67d046b8b4e480e8b3dea7444ece9bfa4e9a91771d7a1238 and delivery 9d3b1fea51e02bcb213fb2c7dbf098afac2f35b953906b3ec62e7c877344c12a. The fixed D0 check verified seven rooted Android health captures with zero controls and zero transfers. This preflight did not observe a physical guest UID or STATUS. The one-operation, 2100-second attended grant requires the exact new approval and operator availability for physical Download through verified original Android return. W3 and unattended sessions remain closed.
+
+## Attended guest snapshot result
+
+**Closed on December 13.** The one approved operation produced AUTHENTICATED_W12_DISABLED_SNAPSHOT and ANDROID_CLOSED_HEALTHY. The exact task and its approval are consumed. The observation cannot be reused as permission for registration or control. [Task closure](../../workspace/private/outputs/s22plus-wdt-snapshot-attended-h0-20261213-1/task-1/closed.json) · [Re-derived result](../../workspace/private/outputs/s22plus-wdt-snapshot-analysis-h0-20261213/result.json)
+
+The earlier D0 check had expired. The fresh check used seven healthy captures, no controls and no transfers. The candidate transfer completed at +17.40 s. One switch permission, one route write, one same-boot TLS permit and one progress acknowledgement preceded the result. All eleven context-bound records and the dedicated terminal were available by +58.66 s. The single original BOOT transfer completed at +66.80 s. A different Android boot passed all seven final rooted health checks at +120.87 s. The original owner closed with one candidate and one original transfer. Closure indexed 825 raw captures and performed zero device actions. [Timeline](../../workspace/private/outputs/s22plus-wdt-snapshot-attended-h0-20261213-1/task-1/timeline.json) · [Verification](../../workspace/private/outputs/s22plus-wdt-snapshot-analysis-h0-20261213/verify.py)
+
+The preflight and final projection, source-bound owner, observation receipt and recorded proof agreed on replay. The same kernel and DTB as the conduit observation returned the exact FYG8 UID on all eight CPUs. The module reported WSNAP1 CLEAN with both masks equal to ff. These are serialized reads from one boot. The last two STATUS words are retained without inferring object identity or counter units.
+
+| CPUs | UID matches | STATUS return | Flags | Third word | Fourth word |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 through 4 | 5 | 0 | 0 | 39485 | 0 |
+| 5 through 7 | 3 | 0 | 0 | 39486 | 0 |
+
+[Comparison with the retained FYG8 models](../../workspace/private/outputs/s22plus-wdt-snapshot-analysis-h0-20261213/comparison.json) found identical UID, return and flags in both full-attachment models. The model lacking the CPU 5 attachment differed on CPU 5, and the absent-object model differed on all eight CPUs. No physical query returned 36. This establishes service access and a disabled response in each sampled context. Allocation path, shared object identity, timer operation and fault recovery remain unproven.
+
+The [retained r5 module](../../workspace/private/outputs/s22plus-wdt-h0-20261208/w12-usb-first/hw-module/gunyah_wdt.c) was absent from this diagnostic. The [source and disassembly check](../../workspace/private/outputs/s22plus-wdt-snapshot-analysis-h0-20261213/compare.py) confirmed that the older driver's probe issues a stop request before device registration. Treat that request as control in a subsequent design, even before open. The next W12 step is an offline check of registration and the normal arm, ping and disarm lifecycle with the proven identity gate. A future handset trial requires a separate scope, review and fresh attended approval. No W3 or autonomous session was started.
