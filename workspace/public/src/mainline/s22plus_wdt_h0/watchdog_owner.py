@@ -15,8 +15,8 @@ transfer and health. This owner only answers the candidate's own requests inside
 4. SNAPSHOT has step 00, eleven records and W12SNAP1. It only checks UID and disabled state.
    CONDUIT has just step 00, three observations and W12PATH1. It never arms the watchdog.
    W12 ends with W12DONE1 (guest verified magic close, disabled STATUS, 33 s unpetted, disabled again).
-   W3 ends with the fault-entry marker (stall-marker.json published BEFORE W3STACK1 is sent); the owner
-   then keeps refusing the Wi-Fi permission and records the re-entry boot's refusal.
+   W3 requires a durable marker before W3STACK1, a fresh post-ACK status, child readiness on CPU 7,
+   a pending-child report and denial of a distinct subsequent boot. This does not identify the reset cause.
 5. SESSION (autonomous session candidates): the guest keeps the watchdog armed across its experiment and
    pings W12STEP1 as long as it runs; each step is acknowledged dynamically until the guest's own boot
    time SERVICE_END. W12DONE1 is the post-experiment disarm (done.json). If the connection ends or times
@@ -45,7 +45,7 @@ PURPOSE = hashlib.sha256(b'W12/USB-route/1').digest()
 STEPS = {'SNAPSHOT': 1, 'CONDUIT': 1, 'W12': 14, 'W3': 3, 'SESSION': None}     # SESSION: dynamic, see SERVICE_END
 STATUS = {'SNAPSHOT': 'AUTHENTICATED_W12_DISABLED_SNAPSHOT',
           'CONDUIT': 'AUTHENTICATED_W12_CONDUIT_ONLY',
-          'W12': 'AUTHENTICATED_W12_ARM_PING_DISARM', 'W3': 'AUTHENTICATED_W3_STALL_ENTERED',
+          'W12': 'AUTHENTICATED_W12_ARM_PING_DISARM', 'W3': 'AUTHENTICATED_W3_PENDING_REENTRY_REFUSED',
           'SESSION': 'AUTHENTICATED_SESSION_CANDIDATE'}
 SESSION_MAX_STEPS = 256
 SECOND = 1_000_000_000
@@ -82,6 +82,8 @@ def variant_of(value):
     require(value.get('schema') == 's22plus-mainline-watchdog-delivery-v1' and value['variant'] in STEPS and
             value['steps'] == STEPS[value['variant']] and value['port'] == PORT and value['control_port'] == WIFI_PORT,
             'watchdog delivery differs')
+    if value['variant'] == 'W3':
+        require(value.get('diagnostics') == 'W3DIAG1', 'missing W3 diagnostic binding')
     return value['variant']
 
 
@@ -108,6 +110,8 @@ def open_owner(folder, *, request, value, cert, grant, bound):
     if value.get('diagnostics') == 'W12DIAG1':
         require(meta['variant'] == 'W12', 'W12 records on foreign variant')
         meta['diagnostics'] = 'W12DIAG1'
+    if meta['variant'] == 'W3':
+        meta['diagnostics'] = 'W3DIAG1'
     publish(folder/'owner.json', meta)
     return meta
 
@@ -284,6 +288,54 @@ def _w12_rederive(folder, permit, steps, done):
     return [pin(p) for p in paths]
 
 
+def _w3_check(rows, ctx):
+    """Three W12 timing-checked pings, fresh status after the ACK, child and parent witnesses."""
+    require(len(rows) == 19, 'incomplete W3 observations')
+    _w12_check(rows[:16], ctx, 3)
+    ping = _W12_RECORD.unpack(bytes.fromhex(rows[14]['raw'])[40:])[5]
+    last = _W12_RECORD.unpack(bytes.fromhex(rows[15]['raw'])[40:])[6]
+    for row, expected in zip(rows[16:], ((12, 2), (17, 7), (18, 7))):
+        packet = bytes.fromhex(row['raw'])
+        require(row['before'] == 4 and packet[:40] == b'W12DIAG1'+ctx and len(packet) == 40+_W12_RECORD.size,
+                'foreign W3 entry observation')
+        tag, kind, step, ok, error, start, end, body = _W12_RECORD.unpack(packet[40:])
+        require((tag, kind, step, ok, error) == (254, *expected, 1, 0) and last <= start <= end < 780000,
+                'failed or unordered W3 entry observation')
+        if kind == 12:
+            raw = body.rstrip(b'\0')
+            require(len(raw) < len(body) and re.fullmatch(rb'0 (1|2147483649) \d{1,3} \d{1,20}', raw)
+                    and int(raw.split()[3]) < 2**64 and end-ping < 1000, 'stale or unsafe W3 handoff')
+        else:
+            require(not any(body) and start == end, 'unexpected W3 entry data')
+            if kind == 17:
+                require(end-ping < 1000, 'late W3 child')
+            else:
+                require(start-ping >= 2000 and start-last >= 1000, 'premature W3 pending report')
+        last = end
+
+
+def _w3_rederive(folder, permit, steps, marker, meta):
+    paths = sorted(folder.glob('diag-*.json'))
+    require([p.name for p in paths] == [f'diag-{i:02d}.json' for i in range(19)] and
+            sorted(folder.glob('step-*.json')) == [folder/f'step-{i:02d}.json' for i in range(3)] and
+            not any((folder/name).exists() for name in ('done.json', 'snapshot.json', 'path.json')),
+            'W3 transcript differs')
+    ctx = bytes.fromhex(permit['context'])
+    rows = [read(p) for p in paths]
+    _w3_check(rows, ctx)
+    entry = read(folder/'stall-pending.json')
+    require(entry['terminal'] == (b'W3ENTRY1'+ctx).hex() and entry['boot'] == permit['boot'] and
+            marker['at'] <= entry['at'] < meta['end_ns'], 'unbound W3 entry')
+    times = [s['at'] for s in steps] + [marker['at'], entry['at']]
+    last = times[0]
+    for row in rows:
+        i = row['before']
+        require(max(last, times[i-1]) <= row['at'] <= times[i], 'W3 observation outside progress interval')
+        last = row['at']
+    return dict(observations=[pin(p) for p in paths], pending_at=entry['at'],
+                pending_receipt=pin(folder/'stall-pending.json'))
+
+
 def _conduit_check(rows, ctx):
     """The read-only path is separate from W12DONE1 and the 14-ping proof."""
     require(len(rows) == 3, 'incomplete conduit observations')
@@ -455,6 +507,9 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
         return _session_steps(tls, folder, meta, ctx, valid, on_event)
     steps = STEPS[meta['variant']]
     diagnostics = meta['variant'] == 'W12' and meta.get('diagnostics') == 'W12DIAG1'
+    if meta['variant'] == 'W3':
+        require(meta.get('diagnostics') == 'W3DIAG1', 'W3 diagnostics missing')
+        diagnostics = True
     rows = []
     for i in range(steps):
         packet = _w12_next(tls, folder, ctx, rows, i) + _exact(tls, 33) if diagnostics else _exact(tls, 41)
@@ -476,13 +531,27 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
         require(packet == b'W12DONE1'+ctx and valid(meta['end_ns']), 'no verified disarm')
         publish(folder/'done.json', dict(at=clock()))
         return 'completed'
-    require(_exact(tls, 40) == b'W3STALL1'+ctx, 'no fault-entry marker')
+    require(meta['variant'] == 'W3' and _w12_next(tls, folder, ctx, rows, 3) + _exact(tls, 32) ==
+            b'W3STALL1'+ctx, 'no fault-entry marker')
     on_event('before-marker', boot)
     with _lock(folder):
         if not valid(meta['end_ns']):
             return 'stopped-before-stall'
         publish(folder/'stall-marker.json', dict(boot=boot, last_step=steps-1, at=clock()))
         tls.sendall(b'W3STACK1'+ctx)
+    # A sent ACK alone cannot establish reception or a pending stall child.
+    tls.settimeout(7)
+    for i in range(16, 19):
+        packet = _exact(tls, 40+_W12_RECORD.size)
+        require(packet[:40] == b'W12DIAG1'+ctx, 'foreign W3 packet')
+        row = dict(raw=packet.hex(), at=clock(), before=4)
+        publish(folder/f'diag-{i:02d}.json', row)
+        rows.append(row)
+    _w3_check(rows, ctx)
+    end = _exact(tls, 40)
+    with _lock(folder):
+        require(end == b'W3ENTRY1'+ctx and valid(meta['end_ns']), 'missing or late W3 entry')
+        publish(folder/'stall-pending.json', dict(at=clock(), boot=boot, terminal=end.hex()))
     return 'stalled'
 
 
@@ -738,7 +807,18 @@ def proof(adapter, request, value, root):
     marker = read(folder/'stall-marker.json')
     require(marker['boot'] == permit['boot'] and marker['last_step'] == STEPS[variant]-1 and
             last <= marker['at'] < meta['end_ns'], 'fault-entry marker differs')
-    reentry = [d for d in denials if d['boot'] != permit['boot'] and d['at'] > marker['at']]
+    require(variant == 'W3' and meta.get('diagnostics') == value['diagnostics'] == 'W3DIAG1',
+            'W3 observation version differs')
+    facts.update(_w3_rederive(folder, permit, steps, marker, meta))
+    reentry = [d for d in denials if d['boot'] != permit['boot'] and facts['pending_at'] < d['at'] < meta['end_ns']]
+    require(reentry and len({d['boot'] for d in reentry}) == 1, 'missing or ambiguous W3 re-entry refusal')
+    for path in sorted(folder.glob('switch-*-denied.json')):
+        denial = read(path)
+        if denial['boot'] == permit['boot']:
+            continue
+        arrival = received[path.name[len('switch-'):-len('-denied.json')]]
+        require(facts['pending_at'] < arrival['at'] <= denial['at'] < meta['end_ns'] and
+                0 < arrival['guest_ms'] < 110000, 'invalid W3 re-entry timing')
     facts.update(stall_marker_at=marker['at'], reentry_refused=bool(reentry),
                  reentry_boots=sorted({d['boot'] for d in reentry}))
     return facts

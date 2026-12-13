@@ -89,15 +89,30 @@ def guest(sock, *, variant, boot, image_task, key, peer, steps):
         answer = exact(sock, 40)
         if answer != b'W12ALLOW' + ctx:
             return answer[:8].decode()
+        if variant == 'W3':
+            sample = W12Observations()
+            sample.setUp()
+            def evidence(lo, hi):
+                for row in sample.rows[lo:hi]:
+                    sock.sendall(b'W12DIAG1'+ctx+bytes.fromhex(row['raw'])[40:])
         for i in range(steps):
+            if variant == 'W3' and i:
+                evidence(0 if i == 1 else 12, 10+2*i)
             sock.sendall(b'W12STEP1' + ctx + bytes([i]))
             if exact(sock, 41)[:8] != b'W12CONT1':
                 return 'stopped'
         if variant == 'W12':
             sock.sendall(b'W12DONE1' + ctx)
             return 'done'
+        evidence(14, 16)
         sock.sendall(b'W3STALL1' + ctx)
-        return 'stall' if exact(sock, 40) == b'W3STACK1' + ctx else 'no-ack'
+        if exact(sock, 40) != b'W3STACK1' + ctx:
+            return 'no-ack'
+        evidence(15, 16)
+        for k, t in ((17, 40020), (18, 42030)):
+            sock.sendall(b'W12DIAG1'+ctx+owner._W12_RECORD.pack(254, k, 7, 1, 0, t, t, b''))
+        sock.sendall(b'W3ENTRY1'+ctx)
+        return 'stall'
     except (EOFError, OSError):
         return 'closed'
 
@@ -310,6 +325,8 @@ class OwnerFixture(unittest.TestCase):
                           runtime_sources=dict(initramfs=pin(files / 'initramfs'), kernel=pin(files / 'kernel')),
                           lan_plan=dict(host='192.168.0.8/24', interface='lan0', ifindex=4))
         now = clock()
+        if self.variant == 'W3':
+            self.value['diagnostics'] = 'W3DIAG1'
         self.grant = publish(files / 'grant.json', dict(host_boot=host_boot(), deadline_ns=now + 2100 * 10**9))
         self.request = dict(task=publish(files / 'task.json', dict(N={})), grant=self.grant)
         bound = dict(operation=self.request['task'], from_ns=now - 10**9, end_ns=now + 900 * 10**9)
@@ -647,14 +664,39 @@ class W3ExchangeTest(OwnerFixture):
         with self.assertRaisesRegex(ValueError, 'fault-entry marker'):
             self.proof()
 
-    def test_reentry_absent_is_reported_not_invented(self):
+    def test_reentry_requires_a_distinct_boot_after_entry(self):
         import uuid
         boot = uuid.uuid4()
         self.switch(boot)
         self.session(boot)
-        facts = self.proof()
-        self.assertFalse(facts['reentry_refused'])
-        self.assertEqual(facts['reentry_boots'], [])
+        with self.assertRaisesRegex(ValueError, 're-entry refusal'):
+            self.proof()
+        self.assertEqual(self.switch(boot)[0], 'deny')
+        with self.assertRaisesRegex(ValueError, 're-entry refusal'):
+            self.proof()
+
+    def test_w3_replay_needs_child_and_pending_evidence(self):
+        import uuid
+        boot = uuid.uuid4()
+        self.switch(boot)
+        self.session(boot)
+        self.assertEqual(self.switch(uuid.uuid4())[0], 'deny')
+        self.assertEqual(len(self.proof()['observations']), 19)
+        for i, field, replacement in ((16, -1, b'0 2147483649 1000 0'), (17, 2, 6), (18, 5, 40020)):
+            path = self.folder / f'diag-{i:02d}.json'
+            saved = read(path)
+            packet = bytes.fromhex(saved['raw'])
+            fields = list(owner._W12_RECORD.unpack(packet[40:]))
+            fields[field] = replacement
+            path.unlink()
+            publish(path, dict(saved, raw=(packet[:40]+owner._W12_RECORD.pack(*fields)).hex()))
+            with self.assertRaises(ValueError):
+                self.proof()
+            path.unlink()
+            publish(path, saved)
+        (self.folder/'stall-pending.json').unlink()
+        with self.assertRaises((ValueError, OSError)):
+            self.proof()
 
 
 class RegistrationTest(unittest.TestCase):
@@ -678,7 +720,7 @@ class RegistrationTest(unittest.TestCase):
         self.assertNotEqual(m4.WATCHDOG_W12.owner, m4.WATCHDOG_W12.previous_owner)
         self.assertEqual(m4.WATCHDOG_W12.previous, 'de7bce5768122f90785e8764bb636b49b7d8f112bcd5c6c25236949f43191e6b')
         self.assertEqual(m4.WATCHDOG_W3.previous_owner, m4.WATCHDOG_W12.owner)
-        self.assertIsNone(m4.WATCHDOG_W3.previous)
+        self.assertEqual(m4.WATCHDOG_W3.previous, '1ad6931fd9510476ece93f51f2c34d904f558d01e1867b0d3ac175840d015577')
 
     def test_ten_minute_guardian_needs_the_2100_second_grant(self):
         now = 10**12
@@ -698,12 +740,13 @@ class RegistrationTest(unittest.TestCase):
         self.assertNotIn(base / 'g0q_wdt_snapshot.c', w12)
         self.assertNotIn(base / 'g0q_smccc_observe.c', w12)
         self.assertNotIn(base / 'g0q_wdt_stall.c', w12)
+        self.assertIn(base / 'g0q_wdt_lifecycle.c', w3)
         self.assertEqual(set(w3) - set(w12), {base / 'g0q_wdt_stall.c', base / 'handset/w3_init.c', base / 'handset/w3_transport.go'})
         for path in (*w12, *w3):
             if 's22plus_wdt_h0' in str(path):
                 self.assertTrue(path.is_file(), path)
 
-    def test_open_grant_refuses_w3_until_w12_closed(self):
+    def test_open_grant_refuses_foreign_w3_owner(self):
         image = dict(schema=m4.WATCHDOG_W3.schema, profile=task.profile.PROFILE, runtime_sources={})
         with ExitStack() as stack:
             stack.enter_context(mock.patch.object(task, 'private_path', side_effect=lambda root, p: Path(p)))
@@ -711,7 +754,7 @@ class RegistrationTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(task, 'read', return_value=dict(N=image)))
             stack.enter_context(mock.patch.object(task, 'validate_task'))
             stack.enter_context(mock.patch.object(task.tasks, 'approval_text', return_value='a'))
-            with self.assertRaisesRegex(Exception, 'W3 waits for the closed W12 run'):
+            with self.assertRaisesRegex(Exception, 'M4 requires its one exact attended owner'):
                 task.open_grant(self.root, self.root / 'x/task-1/task.json', returned_approval='a', operator_statement='a')
 
     def test_terminal_reports_watchdog_facts_without_a_service_file(self):

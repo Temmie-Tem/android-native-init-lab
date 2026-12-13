@@ -947,7 +947,9 @@ class SessionGateTests(CandidateMixin, Base):
         folder = self.root / owner / 'task-1'
         folder.mkdir(parents=True, exist_ok=True)
         terminal = dict(terminal_state='ANDROID_CLOSED_HEALTHY', research_closed=True,
-                        mainline=dict(original_a_return_proved=True, automatic_original_a_dispatched=True))
+                        mainline=dict(original_a_return_proved=True, automatic_original_a_dispatched=True,
+                                      status=m4.WATCHDOG_W3.status, automatic_download_arrival_observed=True,
+                                      watchdog_variant='W3', watchdog_reentry_refused=True))
         terminal.update(changes.pop('terminal', {}))
         for name in ('terminal.json', 'closed.json'):
             (folder / name).unlink(missing_ok=True)
@@ -955,18 +957,29 @@ class SessionGateTests(CandidateMixin, Base):
         closed = dict(terminal_state='ANDROID_CLOSED_HEALTHY', scientific_status=m4.WATCHDOG_W3.status,
                       original_A_transfers_total=1, original_N_transfers_total=1, current_android_terminal=receipt)
         closed.update(changes)
-        records.publish(folder / 'closed.json', closed)
+        closure = records.publish(folder / 'closed.json', closed)
+        confirmation = folder.parent / 'operator-hands-off.json'
+        confirmation.unlink(missing_ok=True)
+        records.publish(confirmation, dict(closed=closure, actual_user_text=cycle_mod.W3_HANDS_OFF))
         return m4.WATCHDOG_W3._replace(owner=owner, previous='1' * 64)
 
     def test_w3_qualification_gates_session_authority(self):
         import s22plus_mainline_m4_v1 as m4
-        self.assertIsNone(m4.WATCHDOG_W3.previous)
-        with self.assertRaisesRegex(Refused, 'W3 has not qualified'):
+        self.assertEqual(m4.WATCHDOG_W3.previous, '1ad6931fd9510476ece93f51f2c34d904f558d01e1867b0d3ac175840d015577')
+        with self.assertRaisesRegex(Refused, 'W3 has not closed'):
             REAL_W3_QUALIFIED(self.root)
         version = self.w3_fixture()
         with mock.patch.object(m4, 'WATCHDOG_W3', version):
             self.assertEqual(REAL_W3_QUALIFIED(self.root)['path'],
                              str(self.root / version.owner / 'task-1/closed.json'))
+            confirmation = self.root / version.owner / 'operator-hands-off.json'
+            saved = records.read(confirmation)
+            confirmation.unlink()
+            with self.assertRaises(Refused):
+                REAL_W3_QUALIFIED(self.root)
+            records.publish(confirmation, dict(saved, actual_user_text='unknown'))
+            with self.assertRaises(Refused):
+                REAL_W3_QUALIFIED(self.root)
         for changes in (dict(scientific_status='OTHER'), dict(terminal_state='RECOVERY_REQUIRED'),
                         dict(original_A_transfers_total=2),
                         dict(terminal=dict(mainline=dict(original_a_return_proved=True,
@@ -976,7 +989,7 @@ class SessionGateTests(CandidateMixin, Base):
                     REAL_W3_QUALIFIED(self.root)
         with mock.patch.object(cycle_mod, 'w3_qualified', REAL_W3_QUALIFIED):
             self.cycle().record_grant(self.line())
-            with self.assertRaisesRegex(Refused, 'W3 has not qualified'):
+            with self.assertRaisesRegex(Refused, 'W3 has not closed'):
                 cycle_mod.session_authority(self.root, state=self.state)
 
     def wired(self, **kw):

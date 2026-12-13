@@ -695,11 +695,15 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(b'## S22+ installed lighttpd from official Debian HTTPS' in details and
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
-            from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, is_session
+            from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
             if release(task['N']) == WATCHDOG_W12:
                 require(b'#### One attended W12 lifecycle successor' in details and
                         b'#one-attended-w12-lifecycle-successor' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'W12 lifecycle successor is not enrolled')
+            if release(task['N']) == WATCHDOG_W3:
+                require(b'#### One attended W3 stall and return trial' in details and
+                        b'#one-attended-w3-stall-and-return-trial' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'W3 stall and return trial is not enrolled')
             if is_session(release(task['N'])):
                 require(SESSION_HEADING in read_bytes(root/tasks.TARGET_CONTRACT),
                         'autonomous S22+ research session V1 is not adopted')
@@ -998,8 +1002,8 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     if profile.m4_image(task['N']):
         from s22plus_mainline_m4_v1 import WATCHDOG_W12, WATCHDOG_W3, delivery, release, verify_predecessor, is_session
         version = release(task['N'])
-        require(version != WATCHDOG_W3, 'W3 waits for the closed W12 run and its pinned closure')
-        require(version == WATCHDOG_W12 or automatic and is_session(version), 'earlier M4 owners are consumed')
+        require((not automatic and version == WATCHDOG_W3 and version.previous is not None)
+                or (automatic and is_session(version)), 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)

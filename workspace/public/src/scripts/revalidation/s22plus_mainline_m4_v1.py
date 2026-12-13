@@ -266,7 +266,7 @@ PANEL_OFF_DECODER = {PC_PANEL_OFF: 'v1', PC_PANEL_OFF_DRAIN: True}
 # (mainline/s22plus_wdt_h0/watchdog_owner.py) answers the Wi-Fi switch permission and the USB/TLS
 # experiment permit, both consumed on disk before sending; the M4 runner keeps the candidate transfer,
 # guardian Download return, automatic original-A transfer and rooted health. W3 follows the closed W12.
-# One W12 lifecycle run follows the disabled snapshot. W3 still has no enrolled predecessor.
+# W12 lifecycle is consumed. Its delivery identifies the W3 prerequisite.
 WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
                        '573268c4ddca75a9e7b476fd4093702240128828f0d54838220015001eb9e818',
                        'b165b8afa945716a6f3f9452972b79bbe3570890d6195cebeaac3aded100a511',
@@ -277,16 +277,16 @@ WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
                        'S22PLUS_FYG8_WATCHDOG_W12_LIFECYCLE',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w12_v1_review.json',
                        'AUTHENTICATED_W12_ARM_PING_DISARM')
-# W3 stays closed pending W12 success and separate review of a corrected, re-sealed W3.
+# One attended W3 only. The status describes the pending child and authenticated refusal.
 WATCHDOG_W3 = Release('s22plus-mainline-watchdog-w3-v1',
-                      '37c5cd6dbaf51d001c0127b74c8582c266a7e351e63369a7e06afe5d5403c743',
-                      '66d428c8f2c8b47a57209b5e236e055e01029ef83b948c2f7c329b2ad5d7a257',
-                      'workspace/private/outputs/s22plus-wdt-h0-20261209-retry/release-seal/W3-r2/delivery.json',
-                      'workspace/private/outputs/s22plus-wdt-attended-h0-20261209-2',
-                      None, WATCHDOG_W12.owner,
-                      'S22PLUS_FYG8_WATCHDOG_W3_IRQOFF_STALL',
+                      '2d6c11ac02b41fbbfc4589b973659b87d33933a90ec5e84c4f88f0210c0c4643',
+                      '5888b547d197a85165d626649712fcdcadd199bc2f3a29388278fe5ec7bda3fd',
+                      'workspace/private/outputs/s22plus-wdt-w3-h0-20261213/w3/delivery.json',
+                      'workspace/private/outputs/s22plus-wdt-w3-attended-h0-20261213-1',
+                      '1ad6931fd9510476ece93f51f2c34d904f558d01e1867b0d3ac175840d015577', WATCHDOG_W12.owner,
+                      'S22PLUS_FYG8_WATCHDOG_W3_STALL_REENTRY',
                       'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w3_v1_review.json',
-                      'AUTHENTICATED_W3_STALL_ENTERED')
+                      'AUTHENTICATED_W3_PENDING_REENTRY_REFUSED')
 WATCHDOG_RELEASES = (WATCHDOG_W12, WATCHDOG_W3)
 # Their guardian is the backup timer owner (Download at guest 825 s), the ten-minute guest budget:
 # the departure check needs a 2100 s grant to keep the 680 s original-A reserve.
@@ -297,7 +297,7 @@ WATCHDOG_SOURCES = tuple(BASE+'mainline/s22plus_wdt_h0/'+name for name in (
 WATCHDOG_VARIANT_SOURCES = {
     WATCHDOG_W12: tuple(BASE+'mainline/s22plus_wdt_h0/'+n for n in
                         ('g0q_wdt_lifecycle.c', 'handset/w12_init.c', 'handset/w12_transport.go')),
-    WATCHDOG_W3: tuple(BASE+'mainline/s22plus_wdt_h0/'+n for n in ('g0q_wdt_stall.c', 'handset/w3_init.c', 'handset/w3_transport.go')),
+    WATCHDOG_W3: tuple(BASE+'mainline/s22plus_wdt_h0/'+n for n in ('g0q_wdt_lifecycle.c', 'g0q_wdt_stall.c', 'handset/w3_init.c', 'handset/w3_transport.go')),
 }
 # Autonomous S22+ research session V1 (contract rev135 draft, Edit 3). One data-driven release per
 # sealed session candidate: the cycle registers <delivery dir>/session-release.json after its
@@ -420,7 +420,7 @@ def require_recovery_image(image):
 
 
 def check_w12_wifi_interface(image):
-    if image.get('schema') == WATCHDOG_W12.schema:
+    if image.get('schema') in (WATCHDOG_W12.schema, WATCHDOG_W3.schema):
         from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
         require_recovery_image(image)
         delivery_record = read(verify(image['qualification']))
@@ -651,10 +651,25 @@ def verify_predecessor(root, base, previous, version=WARM):
                     for k in ('kernel', 'dtb')) and current['lan_plan'] == prior['lan_plan'],
                 'incorrect consumed W12 snapshot predecessor or changed LAN scope')
     if version == WATCHDOG_W3:
-        require(WATCHDOG_W12.status == 'AUTHENTICATED_W12_ARM_PING_DISARM' and
-                task['N'] == image_for(root, WATCHDOG_W12) and closed['scientific_status'] == WATCHDOG_W12.status
-                and terminal['mainline']['original_a_return_proved'] is True,
-                'W3 requires the closed, healthy W12 run')
+        from mainline.s22plus_wdt_h0 import watchdog_owner
+        from s22plus_native_adapter_v3 import Adapter
+        _, prior = delivery(root, WATCHDOG_W12)
+        _, current = delivery(root, version)
+        op = verify(closed['operation']).parent
+        proof = watchdog_owner.proof(Adapter(root, op), read(op/'operation.json'), prior, op/'io-mainline-evidence')
+        require(task['N'] == image_for(root, WATCHDOG_W12) and
+                closed['scientific_status'] == proof['status'] == WATCHDOG_W12.status ==
+                'AUTHENTICATED_W12_ARM_PING_DISARM' and len(proof['observations']) == 42 and
+                proof == read(verify(terminal['mainline']['observation']['receipt']))['proof'] and
+                terminal['mainline']['original_a_return_proved'] is True and closed['native_admitted'] is False and
+                current['predecessor'] == previous and current['variant'] == 'W3' and current['steps'] == 3 and
+                current['diagnostics'] == 'W3DIAG1' and current['lan_plan'] == prior['lan_plan'] and
+                set(current['runtime_sources']) == set(prior['runtime_sources']) | {'stall.ko'} and
+                all(current['runtime_sources'][k]['sha256'] == prior['runtime_sources'][k]['sha256']
+                    for k in ('kernel', 'dtb', 'reg.ko', 'driver.ko')) and
+                current['runtime_sources']['stall.ko']['sha256'] ==
+                'ebe75ebd0dfef3b6b7d42a4a2d72a7a1512e64a3e4aca05da81e403eb1477d1d',
+                'W3 requires the bound lifecycle image and its closed healthy W12 run')
     if version == PC_PANEL_OFF_DRAIN:
         from mainline.s22plus_root_handoff_h0 import local_service_reboot
         from s22plus_native_adapter_v3 import Adapter

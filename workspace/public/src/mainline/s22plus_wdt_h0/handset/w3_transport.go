@@ -38,6 +38,21 @@ func send(w io.Writer, parts ...[]byte) error {
 	return nil
 }
 
+// Relay bounded observations only. They never solicit or confer permission.
+// The parent may close after a failure, including before the next step.
+func control(ctl io.Reader, sc *tls.Conn, ctx []byte, expected byte) error {
+    var frame [192]byte
+    for count:=0; ;count++ {
+        if _,err:=io.ReadFull(ctl,frame[:1]);err!=nil{return err}
+        if frame[0]==expected{return nil}
+        if frame[0]!=0xfe || count>=16{return fmt.Errorf("unexpected observation")}
+        if _,err:=io.ReadFull(ctl,frame[1:]);err!=nil{return err}
+        if err:=sc.SetWriteDeadline(time.Now().Add(2*time.Second));err!=nil{return err}
+        packet:=append([]byte("W12DIAG1"),ctx...)
+        if err:=send(sc,append(packet,frame[:]...));err!=nil{return err}
+    }
+}
+
 func run() error {
 	// Accepted USB connection, private parent control socket and worker data pipe.
 	raw := os.NewFile(3, "usb")
@@ -99,7 +114,7 @@ func run() error {
     if err=same(sc,append([]byte("W12ALLOW"),ctx[:]...));err!=nil{return err}
     if err=send(ctl,[]byte("A"));err!=nil{return err}
     for i:=byte(0);i<3;i++{
-        if err=same(ctl,[]byte{i});err!=nil{return err}
+        if err=control(ctl,sc,ctx[:],i);err!=nil{return err}
         if err=sc.SetDeadline(time.Now().Add(8*time.Second));err!=nil{return err}
         if err=send(sc,[]byte("W12STEP1"),ctx[:],[]byte{i});err!=nil{return err}
         grant:=append([]byte("W12CONT1"),ctx[:]...);grant=append(grant,i)
@@ -108,10 +123,13 @@ func run() error {
     }
     // W3: the guest asks for the authenticated fault-entry marker; the stall starts only after
     // the original host owner acknowledged it in this TLS session.
-    if err=same(ctl,[]byte("S"));err!=nil{return err}
+    if err=control(ctl,sc,ctx[:],'S');err!=nil{return err}
     if err=sc.SetDeadline(time.Now().Add(5*time.Second));err!=nil{return err}
     if err=send(sc,[]byte("W3STALL1"),ctx[:]);err!=nil{return err}
     if err=same(sc,append([]byte("W3STACK1"),ctx[:]...));err!=nil{return err}
-    return send(ctl,[]byte("K"))
+    if err=send(ctl,[]byte("K"));err!=nil{return err}
+    if err=control(ctl,sc,ctx[:],'E');err!=nil{return err}
+    if err=sc.SetWriteDeadline(time.Now().Add(2*time.Second));err!=nil{return err}
+    return send(sc,[]byte("W3ENTRY1"),ctx[:])
 }
 func main(){ if err:=run();err!=nil { os.Exit(1) } }

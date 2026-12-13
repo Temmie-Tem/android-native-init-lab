@@ -1530,6 +1530,9 @@ def frozen_session_claim(receipt):
     return value
 
 
+W3_HANDS_OFF = 'W3 실험 중 버튼, 케이블, 전원을 조작하지 않았고 Upload 또는 RDX 화면 없이 원본 Android로 복귀했어'
+
+
 def w3_qualified(root):
     """The WATCHDOG_W3 qualification closed healthy with automatic original-A return (rev135 Edit 3)."""
     import s22plus_mainline_m4_v1 as m4
@@ -1541,13 +1544,18 @@ def w3_qualified(root):
         closed = records.read(path)
         terminal = records.read(records.verify(closed['current_android_terminal']))
         mainline = terminal['mainline']
-        ok = (closed['terminal_state'] == terminal['terminal_state'] == 'ANDROID_CLOSED_HEALTHY' and
+        confirmation = records.read(path.parent.parent / 'operator-hands-off.json')
+        ok = (confirmation == dict(closed=records.pin(path), actual_user_text=W3_HANDS_OFF) and
+              mainline['watchdog_variant'] == 'W3' and mainline['watchdog_reentry_refused'] is True and
+              mainline['automatic_download_arrival_observed'] is True and
+              mainline['status'] == closed['scientific_status'] and
+              closed['terminal_state'] == terminal['terminal_state'] == 'ANDROID_CLOSED_HEALTHY' and
               terminal['research_closed'] is True and closed['scientific_status'] == w3.status and
               closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
               mainline['original_a_return_proved'] is True and mainline['automatic_original_a_dispatched'] is True)
     except (ValueError, KeyError, TypeError, OSError):
         ok = False
-    refuse(ok, 'WATCHDOG_W3 did not close healthy with its status and automatic original-A return')
+    refuse(ok, 'WATCHDOG_W3 did not close healthy with confirmed hands-off return and re-entry refusal')
     return records.pin(path)
 
 
