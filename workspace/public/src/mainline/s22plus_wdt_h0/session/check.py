@@ -27,6 +27,11 @@ def board_check(base):
     image = checked(session_kernel(build), build['kernel'])
     assert build.get('idle_mode') == model.get('idle_mode')
     assert build.get('performance') == model.get('performance')
+    cpu=build.get('cpu')
+    assert cpu==model.get('cpu')
+    if cpu is not None:
+        import cpu_report
+        assert cpu in cpu_report.CASES and build['performance']=='current' and not build.get('panel_power')
     power = build.get('panel_power')
     assert power == model.get('panel_power')
     if power is not None:
@@ -123,7 +128,12 @@ def verify_run(base, case, image):
                 profile=read(base/'board/build.json').get('performance')
                 if profile:
                     from idle_report import decode_performance
-                    measured=decode_performance(bytes.fromhex(record['raw']),profile,len(active))
+                    cpu=read(base/'board/build.json').get('cpu')
+                    if cpu:
+                        import cpu_report
+                        measured=cpu_report.measurement(bytes.fromhex(record['raw']),cpu,len(active))
+                    else:
+                        measured=decode_performance(bytes.fromhex(record['raw']),profile,len(active))
                     assert measured['status']=='MEASURED' and len(measured['rows'])==5
                     assert all(r['read_errno']==0 for r in measured['rows'])
                     result=measured['idle']

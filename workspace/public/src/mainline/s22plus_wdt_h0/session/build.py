@@ -138,7 +138,74 @@ def performance_owner(s, profile):
     return s
 
 
-def owner(x, vm, panel_window=None, idle_mode=None, performance=None):
+CPU_TESTS = ('auto', 'burst', 'soak', 'little')
+
+
+def cpu_source(s, cpu, vm, owner):
+    level=CPU_TESTS.index(cpu)
+    s='#define CPU_CASE '+str(level)+'U\n'+s
+    packet=(HERE/'perf_packet.inc').read_text()
+    common=(HERE/'cpu_packet.inc').read_text()
+    s=replace(s,packet,common+replace(packet,'    struct perf_row rows[5];',
+                                      '    struct perf_row rows[5];\n    struct cpu_trace trace;'))
+    if owner:
+        s=replace(s,'static int request(int *release)', 'static int cpu_command(char tag);\nstatic int request(int *release)')
+        s=replace(s,"    if(peer.pid==1 && tag=='B'){","""    if(peer.pid>1 && peer.pid==perf_observer && !perf_seen &&
+       (tag=='G' || tag=='U' || tag=='H')){
+        int ok=cpu_command(tag);
+        int ret=send(c,ok?"Y":"N",1,MSG_NOSIGNAL)==1;
+        close(c);return ret?0:-1;
+    }
+    if(peer.pid==1 && tag=='B'){""")
+        s=replace(s,'static int idle_publish(int ctl)',(HERE/'cpu_owner.inc').read_text()+'\nstatic int idle_publish(int ctl)')
+        s=replace(s,'            if(now-t>=5000)break;', '''            if(cpu_expiry(now))goto cleanup;
+            if(now-t>=5000)break;''')
+        s=replace(s,'int n=poll(pollers,2,(int)(5000-(now-t)));', '''int wait=(int)(5000-(now-t));
+            if(cpu_pending && cpu_deadline-now<(uint64_t)wait)wait=(int)(cpu_deadline-now);
+            int n=poll(pollers,2,wait);''')
+        if cpu=='burst':
+            # Never enter continued() with a performance request pending. The
+            # local receiver also shares the 1.5 s deadline, including a peer
+            # that connects without sending its command.
+            s=replace(s,'static int cpu_command(char tag);',
+                      'static int cpu_budget(void);\nstatic int cpu_command(char tag);')
+            s=replace(s,'poll(&p,1,1000)!=1 || recv(c,&tag,1,MSG_PEEK)',
+                      'poll(&p,1,cpu_budget())!=1 || recv(c,&tag,1,MSG_PEEK)')
+            s=replace(s,'static int cpu_expiry(uint64_t now)', '''static int cpu_budget(void)
+{
+    uint64_t t=now_ms();
+    if(!cpu_pending)return 1000;
+    if(t>=cpu_deadline)return 0;
+    return cpu_deadline-t<1000?(int)(cpu_deadline-t):1000;
+}
+
+static int cpu_expiry(uint64_t now)''')
+            s=replace(s,'''            if(now-t>=5000)break;
+            struct pollfd pollers[2]={{release_socket,POLLIN,0},{ctl,POLLIN,0}};
+            int wait=(int)(5000-(now-t));
+            if(cpu_pending && cpu_deadline-now<(uint64_t)wait)wait=(int)(cpu_deadline-now);''',
+                      '''            if(!cpu_pending && now-t>=5000)break;
+            struct pollfd pollers[2]={{release_socket,POLLIN,0},{ctl,POLLIN,0}};
+            int wait=cpu_pending?(int)(cpu_deadline-now):(int)(5000-(now-t));''')
+        s=replace(s,'    if(idle_restore()){','    int governor_error=cpu_restore();\n    if(idle_restore() || governor_error){')
+        finish=r'    APPEND("\n");'
+        return replace(s,finish,(HERE/'cpu_publish.inc').read_text()+finish)
+    if vm:s='#define BACKUP_VM\n'+s
+    s=replace(s,'static void perf_sample(unsigned n)','static void cpu_post(unsigned n,unsigned j);\nstatic void perf_sample(unsigned n)')
+    s=replace(s,'    p->big_ns=perf_cpu(7,&d7);','''    cpu_post(n,0);
+    uint64_t d4=0;
+    perf.trace.after[n].mid_ns=perf_cpu(4,&d4);
+    cpu_post(n,1);
+    p->big_ns=perf_cpu(7,&d7);
+    cpu_post(n,2);''')
+    s=replace(s,'if(d0==d7)p->digest=d7;', 'if(d0==d7 && d4==d7)p->digest=d7;')
+    start='static int service_window(pid_t pid)'
+    s=replace(s,start,(HERE/'cpu_actor.inc').read_text()+'\n'+start)
+    loop=section(s,'    for(unsigned i=0;i<82;i++){','    uint64_t end=uptime_ms();')
+    return replace(s,loop,'    if(!cpu_window(pid,start))return 0;\n')
+
+
+def owner(x, vm, panel_window=None, idle_mode=None, performance=None, cpu=None):
     w = checked(HAND/'w12_init.c', '1cd588566aa51f0359df3d937ea997ce54e16aee8d4d57da0358adca8ed351df').decode()
     helpers = section(w, 'static int parameter(', 'static int exercise(')
     # Same registration, device identity and fresh active/disabled checks as W12.
@@ -179,6 +246,7 @@ def owner(x, vm, panel_window=None, idle_mode=None, performance=None):
     int magic=write(f,""")
         s = replace(s,'    struct pollfd ack={ctl,','    if(idle_publish(ctl))return 6;\n    struct pollfd ack={ctl,')
     if performance:s=performance_owner(s,performance)
+    if cpu:s=cpu_source(s,cpu,vm,True)
     (x/'owner.c').write_text(s)
     for name in ('board.inc', 'phase_peer.h'):
         shutil.copyfile(HAND/name, x/name)
@@ -209,7 +277,7 @@ def owner(x, vm, panel_window=None, idle_mode=None, performance=None):
                    env=dict(os.environ, GOOS='linux', GOARCH='arm64', CGO_ENABLED='0', GOPROXY='off'))
 
 
-def service(x, vm, panel_window=None, performance=None):
+def service(x, vm, panel_window=None, performance=None, cpu=None):
     y = x/'debian'
     y.mkdir()
     hdr = checked(BASE/'peer_constants.h', 'c9d867dd5e9d2942a6be53843380581069454e26be7c45c14904e0a7bfc07df8').decode()
@@ -292,6 +360,7 @@ static void require_owner(void)""")
             }
         }
         if(active_lighttpd()!=pid''')
+    if cpu:s=cpu_source(s,cpu,vm,False)
     (y/'service.c').write_text(s)
     objs = []
     if not vm:
@@ -303,7 +372,9 @@ static void require_owner(void)""")
                     y/'service.c',x/'owner.c',*objs,'-o',x/'init'],check=True)
 
 
-def build(x, vm, panel_window=None, idle_mode=None, performance=None, panel_power=None):
+def build(x, vm, panel_window=None, idle_mode=None, performance=None, panel_power=None, cpu=None):
+    if cpu is not None and (cpu not in CPU_TESTS or performance!='current' or panel_power is not None):
+        raise ValueError('CPU comparison uses the unchanged deep service with retained r4')
     from mainline.s22plus_wdt_h0.watchdog_owner import PANEL_POWER
     from panel_power import fixture
     if panel_power is not None and (panel_power not in PANEL_POWER or performance != 'current'):
@@ -320,8 +391,8 @@ def build(x, vm, panel_window=None, idle_mode=None, performance=None, panel_powe
     x.mkdir(parents=True)
     cred = x/'keys'
     credentials(cred)
-    owner(x, vm, panel_window, idle_mode, performance)
-    service(x, vm, panel_window, performance)
+    owner(x, vm, panel_window, idle_mode, performance,cpu)
+    service(x, vm, panel_window, performance,cpu)
     for item in ('init','transport'):
         assert 'ARM aarch64' in subprocess.check_output(['file',x/item],text=True)
     checked(R4/'cpio_model.py','f8a902f9d0883a29dd56bf156bb8a3e1e20c16e6ee4e4c30bd2e85e3fc0cbb1a')
@@ -380,6 +451,7 @@ def build(x, vm, panel_window=None, idle_mode=None, performance=None, panel_powe
             for name,digest in METER.items():
                 assert sha(rows['pc-power/'+name][0])==digest
                 manifest['components']['pc-power/'+name]=digest
+    if cpu:manifest['cpu']=cpu
     if performance:manifest['performance']=performance
     (x/'build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
@@ -392,6 +464,7 @@ if __name__=='__main__':
     parser.add_argument('--idle-mode',choices=('wfi','deep'))
     parser.add_argument('--performance',choices=PROFILES)
     parser.add_argument('--panel-power',choices=('hold','icc','mmcx'))
+    parser.add_argument('--cpu',choices=CPU_TESTS)
     args=parser.parse_args()
     for variant in ('board','vm'):
-        build(args.directory.resolve()/variant,variant=='vm',args.panel_window,args.idle_mode,args.performance,args.panel_power)
+        build(args.directory.resolve()/variant,variant=='vm',args.panel_window,args.idle_mode,args.performance,args.panel_power,args.cpu)
