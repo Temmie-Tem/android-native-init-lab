@@ -1,0 +1,55 @@
+# S22+ headless CPU service comparison, 2026-12-14
+
+## Scope
+
+SM-S906N, FYG8. The [previous CPU trial](S22PLUS_CPU_DVFS_2026-12-14.md) measured working schedutil on three policies. Eight continuously busy workers reached the experimental 70 °C cutoff at 3.594 s. This comparison excludes that load and holds the existing CPU limits, display-off module, deep-idle profile, original storage protections, kernel, DTB and v164 return path fixed. Further power optimization stays on hold.
+
+The question is whether the faster background workload leaves the installed services responsive and whether throughput holds beyond 48 s. The endpoints are one fixed file and one forced SSH command. They measure responsiveness under contention. No client saturation or maximum HTTP requests per second is inferred.
+
+## Loop
+
+1. Verify status, open effects, the previous closed Android record, grant, capacity and single owner under the [session runbook](../operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md). Log the next question before building.
+2. Consult Claude Opus 5.5 High on de-identified summaries. Its suggestions are advisory. Select a bounded comparison, implement and independently review changes. Use fresh artifacts for each candidate.
+3. Check eight isolated VM cases and the real service binaries. The VM models the thermal sensors and worker counts. Run a separate staged Gemini review, denylist verification, independent VM confirmation, isolated Odin parse and sealing for each exact package. Require fresh device readiness and rollback binding.
+4. Submit one prepared task to the reviewed autonomous terminal. Wait for closure. Re-derive the observation, validate all capture receipts and payload hashes, the five SSH bodies, the signed post-disarm record, original BOOT, fresh Android identity and rooted health. Never resubmit a consumed or uncertain candidate. A required physical intervention stops new work.
+5. Record each comparison and its limitations, select a changed question only if justified, commit the closed evidence summary and update the frontier. Release the lease on a clean stopping point. These notes and the offline reductions convey no authority.
+
+## Measurement
+
+The installed lighttpd receives a new fixed GET every second at 1.6 through 78.6 s in the 82 s service window. Each request uses a Unix socket in a root-only temporary directory. No new IP listener is used. The existing host filter remains in effect. A successful trace requires 78 exact HTTP 200 responses with the expected 65-byte body. Times include connect, send, receive and EOF, rounded up to 10 µs. The host independently verifies five SSH reads on the LAN including the login UID, boot ID and file value. SSH timing includes connection setup. Its five-sample nearest-rank p95 is the maximum.
+
+The workload runs from second 12 through 60 or 64. At the earliest second meter sample around second 65, a 52 s load is the longest complete 2 s schedule bracketed by both measurements with clearance. The decoder checks actual timing. The 70 s suggestion would overrun that interval. Every 200 ms the observer reads 17 CPU thermal zones. Entry requires CPU below 45 °C and battery below 35 °C. The load expires within 700 ms without renewal and stops at 70 °C. An HTTP error 107 disqualifies the run. Its 16-bit elapsed field can wrap late in the service and cannot establish the worker stop time.
+
+CPU 0–3 continuously compute low-priority blocks of 131,072 dependent xorshift iterations. The staggered condition adds CPU 4–6 for up to 9 ms and CPU 7 for up to 7 ms in each 23 ms period. Aggregate throughput uses completed intervals and their actual elapsed times. Drift compares the first and last four 2 s intervals. The last 16 s trend is an ordinary least squares fit of eight interval peaks against their end times. Instantaneous clock readings cannot exclude brief throttling.
+
+The offline [reducer](../../workspace/public/src/mainline/s22plus_wdt_h0/session/service_metrics.py) uses service and benchmark JSON from the same checked closure. The measurement patch a64ab54763 passed independent review (diff SHA-256 `50d150c2843e620450ca2657b197c9b7c07f5ba9e96130af9aa675ca5f2a667f`). Descriptive comparisons use 60 °C peak, at most +0.5 °C per 10 s late slope, ±3% throughput drift and unchanged sampled ceilings as screening values. Prior low-load SSH median and maximum were 266.782 and 306.493 ms. A median above that prior maximum or a maximum over 459.740 ms warrants investigation. These small samples cannot establish a service guarantee.
+
+## Closed runs
+
+All times are KST. Every row represents one new candidate and one original BOOT transfer, one permit, verified watchdog disarm and automatic return to a fresh Android boot. Each closure verified seven final health captures and the original boot, dtbo, recovery and vendor_boot hashes. The panel module reported four packets. The physical screen was unobserved. The fault recovery path was not exercised.
+
+| Arm | Owner | Start–close | Acks | Captures checked | Review | VM and seal |
+|---|---|---|---:|---:|---|---|
+| A, staggered 48 s | [19](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-19/task-1/closed.json) | 06:10:14–06:14:28 | 27 | 748 | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-1/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-service-h0-20261214-1/delivery.json) |
+
+## CPU comparisons
+
+| Arm | Seconds | Mean M/s | First / last 8 s M/s | Change | Entry / peak °C | Late °C per 10 s | Sweeps / max gap ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 48.008 | 1511.732 | 1524.812 / 1498.662 | -1.72% | 36.2 / 48.2 | -0.660 | 271 / 204 |
+
+## Application observations
+
+Each boot completed all 78 verified local HTTP reads and all five authenticated LAN SSH reads. Times are ms. The SSH sample cadence is independent of the HTTP load. HTTP p95 uses nearest rank within the worker interval.
+
+| Arm | HTTP before median | HTTP during median / p95 / max | HTTP after median | SSH median / max | TCP median | Battery start / end °C |
+|---|---:|---:|---:|---:|---:|---:|
+| A | 2.530 | 0.805 / 3.580 / 7.730 | 0.110 | 271.880 / 437.803 | 115.597 | 29.1 / 29.8 |
+
+## Observation pins
+
+- A AP SHA-256 `13838f626886c58add7ebc47b91d9c090b84454ae5ce292fd7d1fb90c3332ca4`, closure SHA-256 `c9d0bd67e8918ce9dcbd2eb1d4fbd528a84f4ad3128cc0a3377f960ef518be41`. Worker CPU times in ms `[47824, 47900, 47898, 47908, 18402, 17720, 17399, 13267]`. Policy ceiling decreases `[0, 0, 0]`. DCVSH IRQ deltas `[0, 15, 0]`.
+
+## Decisions
+
+A met the predeclared comparison criteria. Proceed to B with the same staggered workload, service cadence and recovery limits. The first launch of C's host-only socket plan check found A's port occupied. It stopped before any candidate review or device effect for C. After A's durable closure the same no-packet check passed. Serialize host port checks with live sessions.
