@@ -7,14 +7,14 @@ try:
 except ImportError:
     from idle_report import decode, decode_performance, require
 
-CASES = ('auto','burst','soak','little')
+CASES = ('auto','burst','soak','little','paced')
 HEAD = struct.Struct('<I51H')  # begin, 8 scalars, 12 limits, 17 sensors, 8 thread times, 6 IRQ totals
 ROW = struct.Struct('<14H')
 PROBE = struct.Struct('<I6H')
 
 
 def trace(tail, case):
-    match = re.fullmatch(rb'([0-3]) ([0-5]) ([0-5]) ([01]) ([A-Za-z0-9+/]{1259}=)\n',tail)
+    match = re.fullmatch(rb'([0-4]) ([0-5]) ([0-5]) ([01]) ([A-Za-z0-9+/]{1259}=)\n',tail)
     require(match is not None and case in CASES, 'invalid D1 tail')
     mode, calls, restored, refused = map(int,match.groups()[:4])
     packed = base64.b64decode(match[5],validate=True)
@@ -49,7 +49,7 @@ def trace(tail, case):
     require(all(10<=t<700 for t in temps) and max(t['peak_deci_c'] for t in rows)==max(temps)
             and rows[0]['peak_deci_c']<450 and rows[1]['peak_deci_c']<450,'thermal trace differs')
     require(all(1000<=a<=c<=d<=b<=40000 for a,b,c,d in ranges),'bad policy limits')
-    require(mask==(0 if mode<2 else 255 if mode==2 else 15),'unexpected CPU set')
+    require(mask==(0 if mode<2 else 15 if mode==3 else 255),'unexpected CPU set')
     for j,t in enumerate(busy):
         require((0<t<=49000) if mask&(1<<j) else not t,'wrong thread time')
     for i,r in enumerate(rows):
@@ -61,7 +61,7 @@ def trace(tail, case):
             if mode<2 or (mode==3 and j) or i==0:
                 require(not r['chunks'][j],'work outside CPU set')
     if mask:
-        require(all(sum(r['chunks'][j] for r in rows)>0 for j in range(3 if mode==2 else 1)),'missing work')
+        require(all(sum(r['chunks'][j] for r in rows)>0 for j in range(1 if mode==3 else 3)),'missing work')
     for probe in probes:
         require(0<probe['cpu4_ns']<2_000_000_000 and all(100000<=n<=4000000
                 for pair in probe['post_khz'] for n in pair),'bad burst')

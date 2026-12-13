@@ -11,14 +11,14 @@ from mainline.s22plus_wdt_h0.session import cpu_report as cpu
 
 def packet(mode=0, **kwargs):
     data=bytearray(944)
-    header=[78000,mode,0,17,271,220,0,27,255 if mode==2 else 15 if mode==3 else 0]
+    header=[78000,mode,0,17,271,220,0,27,255 if mode in (2,4) else 15 if mode==3 else 0]
     for field,index in (('error',2),('gap',5),('zones',3),('mask',8)):
         if field in kwargs:header[index]=kwargs[field]
     cpu.HEAD.pack_into(data,0,*header,*([4000,20000,4000,20000]*3),*([410]*17),
                        *[47500 if header[8]&(1<<j) else 0 for j in range(8)],0,0,0,0,1,0)
     for i in range(27):
         n=1000 if 1<i<26 and mode>=2 else 0
-        others=n if mode==2 else 0
+        others=n if mode in (2,4) else 0
         cpu.ROW.pack_into(data,106+28*i,54000 if i==26 else 2000*i,410,*([10000,10000,20000]*3),n,others,others)
     for i in range(5):
         cpu.PROBE.pack_into(data,864+i*16,17000000,*([10000,10000]*3))
@@ -68,3 +68,25 @@ class CpuService(unittest.TestCase):
                     Path(__file__).with_name('s22plus_cpu_service_model.c'),'-o',target],check=True)
                 self.assertIn('ARM aarch64',subprocess.check_output(['file',target],text=True))
                 subprocess.run(['qemu-aarch64',target],check=True,timeout=8)
+
+    @unittest.skipUnless(shutil.which('qemu-aarch64') and shutil.which('aarch64-linux-gnu-gcc'),'ARM cross tools')
+    def test_paced_worker_still_expires(self):
+        # Exercise the compiled worker, including its real pacing sleep and
+        # a deliberately stale scan. Host CPU numbers may differ from g0q.
+        import os
+        if not {0,1}.issubset(os.sched_getaffinity(0)):
+            self.skipTest('fixed fixture requires CPUs 0 and 1')
+        folder=Path(cpu.__file__).parent
+        actor=(folder/'cpu_actor.inc').read_text()
+        pivot='        if(now>=until){atomic_store(&halted,1);break;}'
+        self.assertEqual(actor.count(pivot),1)
+        actor=actor.replace(pivot,pivot+'\n'+(folder/'cpu_paced.inc').read_text())
+        actor=actor.replace('if(cpu>=4){','if(cpu<2){').replace('5*(cpu-4)','5*cpu')
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/'paced'
+            (Path(tmp)/'cpu_actor.inc').write_text(actor)
+            subprocess.run(['aarch64-linux-gnu-gcc','-O2','-static','-pthread','-Wall','-Werror',
+                '-Wno-unused-function','-I',tmp,'-I',folder,'-DCPU_CASE=4',
+                Path(__file__).with_name('s22plus_cpu_service_model.c'),'-o',target],check=True)
+            self.assertIn('ARM aarch64',subprocess.check_output(['file',target],text=True))
+            subprocess.run(['qemu-aarch64',target],check=True,timeout=8)

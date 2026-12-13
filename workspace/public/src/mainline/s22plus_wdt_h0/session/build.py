@@ -138,7 +138,7 @@ def performance_owner(s, profile):
     return s
 
 
-CPU_TESTS = ('auto', 'burst', 'soak', 'little')
+CPU_TESTS = ('auto', 'burst', 'soak', 'little', 'paced')
 
 
 def cpu_source(s, cpu, vm, owner):
@@ -201,6 +201,11 @@ static int cpu_expiry(uint64_t now)''')
     s=replace(s,'if(d0==d7)p->digest=d7;', 'if(d0==d7 && d4==d7)p->digest=d7;')
     start='static int service_window(pid_t pid)'
     s=replace(s,start,(HERE/'cpu_actor.inc').read_text()+'\n'+start)
+    if cpu=='paced':
+        s=replace(s,'worker_mask=CPU_CASE==2?255:15;', 'worker_mask=255;')
+        s=replace(s,'        if(now>=until){atomic_store(&halted,1);break;}',
+                  '        if(now>=until){atomic_store(&halted,1);break;}\n'+(HERE/'cpu_paced.inc').read_text())
+        s=replace(s,'TRACE.busy_ms[j]=47800;', 'TRACE.busy_ms[j]=j<4?47800:j<7?18700:14600;')
     loop=section(s,'    for(unsigned i=0;i<82;i++){','    uint64_t end=uptime_ms();')
     return replace(s,loop,'    if(!cpu_window(pid,start))return 0;\n')
 
