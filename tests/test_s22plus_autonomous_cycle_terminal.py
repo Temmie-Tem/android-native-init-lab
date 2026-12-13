@@ -49,7 +49,7 @@ class SessionTerminalTests(terminal_fixture.TerminalTests):
         w3.start()
         self.addCleanup(w3.stop)
         sha = cycle_mod.sha256_file(runbook)
-        self.cycle.record_grant('APPROVE S22PLUS AUTONOMOUS SESSION V1 %s 30d 24/day' % sha)
+        self.cycle.record_grant('APPROVE S22PLUS AUTONOMOUS SESSION V1 %s 30d 96/day' % sha)
         self.cycle.take('claude', 'fixture', pid=1)
         grant = self.cycle.grant_state()['grant']
         self.approval = self.cycle.session_approval(self.base, self.task, self.connector, grant,
@@ -68,6 +68,19 @@ class SessionTerminalTests(terminal_fixture.TerminalTests):
         intent = records.read(self.base / backend.DISPATCH / 'intent.json')
         self.assertEqual(intent['approval'], self.approval)
         self.assertTrue((self.directory / 'fixture-start').exists())
+
+    def test_live_approval_counts_current_task_once_at_96_and_refuses_97(self):
+        # setUp has already logged this task. All records are temporary fixtures.
+        for n in range(95):
+            self.cycle.log('dispatch', 'STARTED', run_id=f'previous-{n}')
+        self.assertEqual(self.cycle.transfers_today()[0], 96)
+        claim = cycle_mod.validate_session_approval(self.root, self.base)
+        self.assertEqual(claim['task'], self.task)
+        self.cycle.log('dispatch', 'STARTED', run_id='over-limit')
+        self.ready_for_f1()
+        with self.assertRaisesRegex(ValueError, 'daily cap exceeded'):
+            self.controller.start(str(self.base))
+        self.assertFalse((self.base / backend.DISPATCH / 'intent.json').exists())
 
     def test_attended_record_is_refused_for_an_automatic_task(self):
         self.approve()

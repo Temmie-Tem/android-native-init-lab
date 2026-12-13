@@ -9,7 +9,7 @@ The runbook is driver-neutral: Claude Code (`/loop`) and Codex (`/goal`) follow 
 
   `APPROVE S22PLUS AUTONOMOUS SESSION V1 <runbook sha256> <days>d <runs>/day`
 
-  It allows at most 30 days and 24 runs per day; the expected line is `30d 24/day`. `<runbook sha256>` is the sha256 of this file as committed.
+  Choose 1 to 30 days and 1 to 96 candidate BOOT transfers per local calendar day. `30d 96/day` selects both upper limits. The runner enforces the number in the operator’s grant. `<runbook sha256>` is the sha256 of this file as committed.
 - **Only the operator records the grant.** The operator runs `cycle grant record` in their own interactive terminal and types the line there. The tool reads the line from `/dev/tty`. It refuses when stdin is not a TTY, and it refuses inside a driver environment (`CYCLE_DRIVER`, `CYCLE_SESSION`, `CLAUDECODE`, `CODEX_SANDBOX`).
 - **An agent never records or renews a grant.** Recording one is forbidden even when the line could be computed from this file. The same holds after expiry: an expired grant stays expired until the operator records a new one.
 - **The daily count.** It is the number of candidate BOOT transfers since local 00:00. It counts by dispatch time, and an unclosed dispatch counts as one, so it errs high.

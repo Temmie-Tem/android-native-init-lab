@@ -88,7 +88,7 @@ SESSION_APPROVAL_SCHEMA = 's22plus-autonomous-session-approval-v1'
 
 GRANT_LINE = re.compile(r'APPROVE S22PLUS AUTONOMOUS SESSION V1 ([0-9a-f]{64}) ([1-9][0-9]?)d ([1-9][0-9]?)/day')
 MAX_DAYS = 30
-MAX_RUNS = 24
+MAX_RUNS = 96
 STALE_SECONDS = 15 * 60
 DRIVERS = ('claude', 'codex')
 SESSION_ID = re.compile(r'[A-Za-z0-9._:-]{1,128}')
@@ -221,10 +221,10 @@ def operator_tty():
 
 
 def read_operator_line():
-    with open('/dev/tty', 'r+') as tty:
-        tty.write('Type the exact session grant line, then Enter:\n')
-        tty.flush()
-        return tty.readline()
+    # Buffered read/write expects a seekable stream. A controlling TTY cannot seek.
+    with open('/dev/tty', 'r+b', buffering=0) as tty:
+        tty.write(b'Type the exact session grant line, then Enter:\n')
+        return tty.readline().decode('ascii', errors='replace')
 
 
 def parse_grant_line(line):

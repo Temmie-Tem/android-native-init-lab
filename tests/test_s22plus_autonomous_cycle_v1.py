@@ -203,11 +203,14 @@ class Base(unittest.TestCase):
 
 class GrantTests(Base):
     def test_parse_valid_and_trailing_newline(self):
-        self.assertEqual(cycle_mod.parse_grant_line(self.line()), (self.sha, 30, 24))
+        for limit in (24, 25, 95, 96):
+            with self.subTest(limit=limit):
+                self.assertEqual(cycle_mod.parse_grant_line(self.line(30, limit)), (self.sha, 30, limit))
         self.assertEqual(cycle_mod.parse_grant_line(self.line(1, 1) + '\n'), (self.sha, 1, 1))
 
     def test_parse_rejects_edge_cases(self):
-        bad = [self.line(31, 24), self.line(30, 25), self.line(0, 1), self.line(1, 0),
+        bad = [self.line(31, 96), self.line(30, 97), self.line(1, 99), self.line(1, 100),
+               self.line(0, 1), self.line(1, 0), self.line().replace('24/day', '024/day'),
                self.line(sha=self.sha.upper()), self.line(sha=self.sha[:63]),
                ' ' + self.line(), self.line() + ' ', self.line() + '\n\n', self.line().replace('V1', 'V2'),
                self.line().replace(' 30d', ' 030d'), self.line().replace('  ', ' ').replace(' 30d', '  30d'),
@@ -215,6 +218,32 @@ class GrantTests(Base):
         for line in bad:
             with self.subTest(line=line), self.assertRaises(Refused):
                 cycle_mod.parse_grant_line(line)
+
+    def test_read_operator_line_on_nonseekable_terminal(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+
+        def test_tty(path, *args, **kwargs):
+            self.assertEqual(path, '/dev/tty')
+            return open(os.ttyname(slave), *args, **kwargs)
+
+        os.write(master, b'fixture only\n')
+        with mock.patch.object(cycle_mod, 'open', test_tty, create=True):
+            self.assertEqual(cycle_mod.read_operator_line(), 'fixture only\n')
+        os.set_blocking(master, False)
+        self.assertIn(b'Type the exact session grant line', os.read(master, 512))
+
+    def test_operator_gate_refuses_non_tty_and_driver_environments(self):
+        with mock.patch.object(sys, 'stdin') as stdin:
+            stdin.isatty.return_value = False
+            with self.assertRaisesRegex(Refused, 'interactive terminal'):
+                cycle_mod.operator_tty()
+            stdin.isatty.return_value = True
+            for key in cycle_mod.DRIVER_ENVIRONMENT:
+                with self.subTest(key=key), mock.patch.dict(os.environ, {key: '1'}, clear=True):
+                    with self.assertRaisesRegex(Refused, 'driver environment'):
+                        cycle_mod.operator_tty()
 
     def test_record_binds_runbook_and_expiry(self):
         c = self.cycle()
@@ -388,6 +417,23 @@ class DailyCapTests(Base):
         c.log('dispatch', 'STARTED', run_id='r1', detail=dict(task=str(task)))
         c.log('dispatch', 'STARTED', run_id='r2', detail=dict(task='/elsewhere/task.json'))
         self.assertEqual(c.transfers_today(self.midnight + 10)[0], 2)
+
+    def test_96th_run_is_last_including_attended_transfers_and_pending_intent(self):
+        self.clock.now = self.midnight + 3600
+        c = self.cycle()
+        c.record_grant(self.line(30, 96))
+        c.take('codex', 'cap', pid=1)
+        self.health(debug_level='0x4f4c', battery_temp_decic=280)
+        for i in range(95):
+            self.dispatch(f's22plus-attended-h0-{i}', self.midnight + i, transfers=1)
+        self.assertEqual(c.status()['remaining_runs_today'], 1)
+        self.assertEqual(c.run_gates('codex', 'cap', now=self.clock.now)['runs_per_day'], 96)
+        task = self.dispatch('s22plus-autonomous-run-h0-last', self.clock.now)
+        c.log('dispatch', 'STARTED', run_id='last', detail=dict(task=str(task)))
+        self.assertEqual(c.transfers_today()[0], 96)
+        self.assertEqual(c.status()['remaining_runs_today'], 0)
+        with self.assertRaisesRegex(Refused, 'daily cap reached'):
+            c.run_gates('codex', 'cap', now=self.clock.now)
 
     def test_run_gate_refuses_at_cap_and_reopens_after_midnight(self):
         self.clock.now = self.midnight - 3600
