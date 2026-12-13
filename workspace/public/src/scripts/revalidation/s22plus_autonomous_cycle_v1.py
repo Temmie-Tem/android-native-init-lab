@@ -67,7 +67,13 @@ UFS_ADMISSION_SHA256 = frozenset({'43cd65448c6f203bb9c8543d8c4d27c4ca7f5ad9b5740
 # are linked into each exact init. Do not add these hashes to the general
 # exception or known list. Both modules still require a recorded review.
 SUSTAIN_USB_INIT = '57141689d09eb264470464da349e31eaa17e19b892aaf755db701d004c5f4810'
+SUSTAIN_DELAYED = {
+    '6fae8d1c4f9f787844c1001fc7f302ec042b1a3605fb9d25c4d5961a939b2855':180,
+    '8ab39d2ec635b31ef30f2c05dab4850bbe9529740a2bcbd5412e2382f0d35f79':360,
+    'f53a0c35a9ff5e7910f073f2e17200ec8f7113431c07402a8bd3e73e26bf3700':610,
+}
 SUSTAIN_INIT = {
+    **SUSTAIN_DELAYED,
     SUSTAIN_USB_INIT:180,
     '48eeee4919dc5cccacd4e3e829b6ae0abc0a0782ea3af190b4ea07f4c26bc3bd':180,
     'd1156fef547042d3509657bab43b178c7615a8643ee696bb5ed87e2688951db7':360,

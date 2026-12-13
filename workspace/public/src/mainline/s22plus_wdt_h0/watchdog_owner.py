@@ -158,8 +158,9 @@ def open_owner(folder, *, request, value, cert, grant, bound):
     if _performance(value):
         meta['performance'] = value['performance']
     if _lan_profile(value):meta['lan_seconds']=value['lan_seconds']
-    if _usb_observer(value):
-        meta['usb_observer'] = 'W3U1'
+    observer = _usb_observer(value)
+    if observer:
+        meta['usb_observer'] = observer
     publish(folder/'owner.json', meta)
     return meta
 
@@ -233,7 +234,7 @@ def switch_request(folder, meta, key, packet, station, port, sock):
 
     def valid():
         return (not (folder/'stop.json').exists() and host_boot() == meta['host_boot'] and
-                clock() < meta['last_permit_ns'] and 0 < ms < 110000)
+                clock() < meta['last_permit_ns'] and _switch_time(meta, ms))
     with _lock(folder):
         grant = False
         if valid():
@@ -607,7 +608,19 @@ def service_end(folder):
     """Host clock of guest boot time SERVICE_END, from the consumed switch request."""
     consumed = read(folder/'switch-consumed.json')
     received = read(verify(consumed['received']))
-    return received['at'] - consumed['guest_ms'] * 1_000_000 + SERVICE_END
+    # The switch listener authenticated this pinned wire record. Derive the
+    # cutoff from its payload, never a separately editable copy of the time.
+    from mainline.s22plus_root_handoff_h0 import apt_wire as wire
+    packet = bytes.fromhex(received['packet'])
+    require(len(packet) == wire.HEADER.size + wire.PROGRESS_BODY.size + 32, 'wrong switch length')
+    magic, verb, boot, nonce, task, size = wire.HEADER.unpack_from(packet)
+    stage, ms, purpose = wire.PROGRESS_BODY.unpack_from(packet, wire.HEADER.size)
+    require(magic == wire.REQ and verb == wire.PROGRESS and size == wire.PROGRESS_BODY.size and
+            stage == 1 and purpose == PURPOSE and task.hex() == consumed['task'] and
+            nonce.hex() == consumed['nonce'] and str(uuid.UUID(bytes=boot)) == consumed['boot'] and
+            type(consumed.get('guest_ms')) is int and consumed['guest_ms'] == ms and 0 < ms < 110000,
+            'switch timestamp or identity differs')
+    return received['at'] - ms * 1_000_000 + SERVICE_END
 
 
 def _panel_read(tls, folder, ctx, end, valid):
@@ -925,15 +938,28 @@ _USB_FIELDS = ('guest_ms', 'code', 'adapter_errno', 'io_errors', 'write_ms',
 
 
 def _usb_observer(value):
-    from s22plus_autonomous_cycle_v1 import SUSTAIN_USB_INIT
-    return (value.get('variant') == 'SESSION' and
-            value.get('runtime_sources', {}).get('init', {}).get('sha256') == SUSTAIN_USB_INIT and
-            _lan_profile(value) == 180)
+    from s22plus_autonomous_cycle_v1 import SUSTAIN_USB_INIT, SUSTAIN_DELAYED
+    digest = value.get('runtime_sources', {}).get('init', {}).get('sha256')
+    if value.get('variant') == 'SESSION':
+        if digest == SUSTAIN_USB_INIT and _lan_profile(value) == 180:
+            return 'W3U1'
+        if digest in SUSTAIN_DELAYED and _lan_profile(value) == SUSTAIN_DELAYED[digest]:
+            return 'W3U1-32'
+    return None
 
 
 def _observes_usb(meta):
-    return meta['variant'] == 'W3' or (meta['variant'] == 'SESSION' and
-            meta.get('lan_seconds') == 180 and meta.get('usb_observer') == 'W3U1')
+    if meta['variant'] == 'SESSION':
+        if meta.get('usb_observer') == 'W3U1-32':
+            return meta.get('lan_seconds') in (180, 360, 610)
+        return meta.get('lan_seconds') == 180 and meta.get('usb_observer') == 'W3U1'
+    return meta['variant'] == 'W3'
+
+
+def _switch_time(meta, ms):
+    if meta.get('usb_observer') == 'W3U1-32':
+        return 32000 <= ms < 105000
+    return 0 < ms < 110000
 
 
 def usb_observation(folder, meta, key, record):
@@ -1150,7 +1176,7 @@ def proof(adapter, request, value, root):
     first = received[consumed['nonce']]
     require(consumed['received'] == first['receipt'] and consumed['boot'] == first['boot'] and
             consumed['task'] == meta['task'] and consumed['image'] == meta['image'] and
-            first['at'] <= consumed['at'] < meta['last_permit_ns'] and 0 < first['guest_ms'] < 110000,
+            first['at'] <= consumed['at'] < meta['last_permit_ns'] and _switch_time(meta, first['guest_ms']),
             'switch permission was not consumed before its reply')
     denials = []
     for path in sorted(folder.glob('switch-*-denied.json')):
@@ -1178,7 +1204,9 @@ def proof(adapter, request, value, root):
         require(meta.get('idle_mode') == _idle_mode(value), 'idle carrier differs')
         require(meta.get('performance') == _performance(value), 'performance carrier differs')
         require(meta.get('lan_seconds')==_lan_profile(value),'sustained profile differs')
-        require(meta.get('usb_observer') == ('W3U1' if _usb_observer(value) else None),
+        require(type(consumed.get('guest_ms')) is int and consumed['guest_ms'] == first['guest_ms'],
+                'switch timestamp differs from authenticated request')
+        require(meta.get('usb_observer') == _usb_observer(value),
                 'USB observer differs')
         return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]

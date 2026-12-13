@@ -148,14 +148,16 @@ def run(x,folder,case):
         udp.bind(('192.168.73.1',48479))
         udp.settimeout(.5)
         cmd=command(x,7 if case=='few' else 8,kernel)
-        if manifest.get('cpu')=='lan610':
+        if manifest.get('cpu') in ('lan360','lan610'):
             # Model finite LAN latency independently of USB. Instantaneous
             # host taps can exhaust the fixed GET budget in under ten minutes.
             cmd+=['-object','filter-buffer,id=delay,netdev=lan,queue=rx,interval=5000']
         proc=subprocess.Popen(cmd,env=dict(LD_LIBRARY_PATH=str(QROOT/'usr/lib/x86_64-linux-gnu'),LANG='C'),
                               stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
         try:
-            while time.monotonic()-t0<42 and proc.poll() is None:
+            # Only the VM launcher counts emulator startup towards this wait.
+            station_limit=65 if manifest.get('cpu') in LONG else 42
+            while time.monotonic()-t0<station_limit and proc.poll() is None:
                 try:
                     packet,(ip,port)=udp.recvfrom(2048)
                     break
@@ -174,6 +176,9 @@ def run(x,folder,case):
                 service=False
             else:
                 assert decision=='grant'
+                if manifest.get('cpu') in LONG:
+                    stamp=json.loads((folder/'switch-consumed.json').read_bytes())['guest_ms']
+                    assert 32000<=stamp<105000
                 with ThreadPoolExecutor(max_workers=1) as pool:
                     pr=pool.submit(probe,proc,folder,case) if case in ('normal','service-stop') else None
                     status=tls(x,folder,meta,case)

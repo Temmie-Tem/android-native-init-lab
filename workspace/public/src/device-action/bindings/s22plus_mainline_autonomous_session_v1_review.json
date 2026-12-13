@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex session_review and sustain_rebuttal PASS_GO. Patch 080408c658dd72590b1145c84e0e04f2d86de44ab8793138c9a36470134c460f against 1b4ac66635. Authenticated one-way W3U1 observations only for the newly pinned SESSION 180s pilot and existing W3. Never a reply, switch, authorization or prerequisite. All permit, load, time, independent review, recovery and no-replay checks remain in force.",
+  "reviewer": "Independent Codex session_review and sustain_rebuttal PASS_GO. Patch a7e15d3e57e83f8a12f978426574ed306bbbb7382da1f400fa165dfd9334249a against 77d5c0acd5. Retain authenticated one-way W3U1 notes on the new delayed carriers. Require their switch timestamp in [32000,105000) ms at grant and rederivation. Existing switch gate, USB permit, deadline, restore and no replay rules intact.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -256,8 +256,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "f74022f204cd46a230e97b9bf2476549184459457797b360baf2f05bfa69cf3f",
-      "size": 67019
+      "sha256": "9737f23cc9590db2372e63ba685c15bd6fe3435737310e20bc1ad65931e9a543",
+      "size": 68577
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",

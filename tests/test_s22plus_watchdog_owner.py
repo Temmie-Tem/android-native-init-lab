@@ -625,6 +625,19 @@ class W12ExchangeTest(OwnerFixture):
 class W3ExchangeTest(OwnerFixture):
     variant = 'W3'
 
+    def test_delayed_service_end_uses_pinned_request_timestamp(self):
+        import uuid
+        self.meta.update(variant='SESSION', lan_seconds=180, usb_observer='W3U1-32')
+        self.assertEqual(self.switch(uuid.uuid4(), ms=104999)[0], 'grant')
+        path = self.folder/'switch-consumed.json'
+        record = read(path)
+        received = read(Path(record['received']['path']))
+        self.assertEqual(owner.service_end(self.folder), received['at'] - 104999 * 10**6 + owner.SERVICE_END)
+        for wrong in (32000, 1, True, 104999.0):
+            with mock.patch.object(owner, 'read', side_effect=lambda p: dict(record, guest_ms=wrong)
+                                   if p == path else read(p)), self.assertRaisesRegex(ValueError, 'timestamp'):
+                owner.service_end(self.folder)
+
     def test_usb_observation_is_bounded_authenticated_and_never_a_switch(self):
         import uuid
         boot = uuid.uuid4()
@@ -651,13 +664,19 @@ class W3ExchangeTest(OwnerFixture):
         row = read(target)
         self.assertEqual(row['packet'], packet.hex())
         self.assertEqual(owner.usb_observation(self.folder, self.meta, self.wifi_key, row)['event'], 'accepted')
-        from s22plus_autonomous_cycle_v1 import SUSTAIN_INIT, SUSTAIN_MEMBERS, SUSTAIN_USB_INIT
+        from s22plus_autonomous_cycle_v1 import SUSTAIN_INIT, SUSTAIN_MEMBERS, SUSTAIN_USB_INIT, SUSTAIN_DELAYED
         src = {k: dict(sha256=v) for k, v in SUSTAIN_MEMBERS.items()}
         for digest, duration in SUSTAIN_INIT.items():
             src['init'] = dict(sha256=digest)
             info = dict(runtime_sources=src, performance='current', idle_mode='deep',
                         variant='SESSION', lan_seconds=duration)
-            self.assertEqual(owner._usb_observer(info), digest == SUSTAIN_USB_INIT)
+            tag = 'W3U1' if digest == SUSTAIN_USB_INIT else 'W3U1-32' if digest in SUSTAIN_DELAYED else None
+            self.assertEqual(owner._usb_observer(info), tag)
+            spec = dict(self.meta, variant='SESSION', lan_seconds=duration, usb_observer=tag)
+            self.assertEqual(owner._observes_usb(spec), tag is not None)
+            for ms in (0, 1, 31999, 32000, 104999, 105000, 109999, 110000):
+                expected = 32000 <= ms < 105000 if digest in SUSTAIN_DELAYED else 0 < ms < 110000
+                self.assertEqual(owner._switch_time(spec, ms), expected)
         probe = dict(self.meta, variant='SESSION', lan_seconds=180, usb_observer='W3U1')
         self.assertTrue(owner._usb_note(self.folder, probe, self.wifi_key, packet, row['station'], row['port']))
         self.assertEqual(owner.usb_observation(self.folder, probe, self.wifi_key, row)['event'], 'accepted')

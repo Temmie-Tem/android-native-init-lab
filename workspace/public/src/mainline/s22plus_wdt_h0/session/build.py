@@ -294,7 +294,7 @@ static int cpu_expiry(uint64_t now)''')
 
 def owner(x, vm, panel_window=None, idle_mode=None, performance=None, cpu=None):
     w = checked(HAND/'w12_init.c', '1cd588566aa51f0359df3d937ea997ce54e16aee8d4d57da0358adca8ed351df').decode()
-    if cpu=='lan180' and not vm:
+    if cpu in LONG and not vm:
         # Reuse only the W3 diagnostic sections before the existing TLS
         # experiment. No W3 stall, reset command or watchdog logic enters
         # the session. Exactly the same mx_tick, write and permit.
@@ -307,12 +307,20 @@ def owner(x, vm, panel_window=None, idle_mode=None, performance=None, cpu=None):
     helpers = section(w, 'static int parameter(', 'static int exercise(')
     # Same registration, device identity and fresh active/disabled checks as W12.
     s = w[:w.index('static void timer_owner(')] + '#include <sys/sysinfo.h>\n'
-    if cpu=='lan180' and not vm:
+    if cpu in LONG and not vm:
         s += 'static void usb_tick(void);\n'
     s += section(w, 'static int accept_peer(', '#ifndef BACKUP_VM\n#include "station.inc"')
     s += section(w, 'static int acquire_route(', 'struct observation {')
     s += replace((HERE/'session.inc').read_text(), '/* W12_HELPERS */', helpers)
     s += replace(section(w, 'static int w12_session(', 'int main(void)'), '    board_station();', '')
+    if cpu in LONG:
+        # Absolute floor before even the first request. Keep the full
+        # acceptance, chip observation and deadline logic after it.
+        s = replace(s, '    if(!acquire_route())', '''    const struct timespec earliest={32,0};
+    if(clock_nanosleep(CLOCK_BOOTTIME,TIMER_ABSTIME,&earliest,NULL))return 10;
+    uint64_t arrived=now_ms();
+    if(arrived<32000 || arrived>=105000)return 10;
+    if(!acquire_route())''')
     s += (HERE/'child.inc').read_text()
     if vm:
         s = '#define BACKUP_VM\n'+replace(s, 'if(ncm_fixture())return 11;', 'if(network("usb0"))return 11;')
