@@ -134,3 +134,28 @@ The [replacement qualification](../../workspace/private/outputs/s22plus-wdt-stat
 All 218 host regression tests passed. The former owner and old delivery fail selection. A simulated return to index 2 blocks the candidate check while preserving the original recovery identity. The scope allows exactly one attended operation through the replacement owner. No approval or authority carries over from the prior task.
 
 Independent review of patch 954bf644f67fd3b9f95d557c289ff2d1dd25fe2a87724965db70243083b08fcd against 8bb4fa829c returned PASS_GO with no findings. Revision 141 and the connected v149 worker use the same source membership as before. The [replacement preparation](../../workspace/private/outputs/s22plus-wdt-status-lan-attended-h0-20261213-1/task-1/proposal.json) was reopened by the actual runner and its new read-only readiness observation passed seven raw health checks with zero controls and zero transfers. This result expires after five minutes. The physical experiment needs a fresh exact attended approval from the operator.
+
+## Attended W12 r5 result
+
+On December 13 the operator returned the exact 2100-second, single-operation attended approval for the replacement owner. The previous D0 had expired. Seven new raw health captures passed before the v149 terminal dispatched the task once. The [original owner closed the run](../../workspace/private/outputs/s22plus-wdt-status-lan-attended-h0-20261213-1/task-1/closed.json) with scientific status `NO_PROOF` and terminal state `ANDROID_CLOSED_HEALTHY`. One candidate BOOT and one original BOOT were transferred. The operator grant is consumed. No continuation or replay was used.
+
+| Seconds since grant | Observed event |
+| ---: | --- |
+| 17.581 | Candidate transfer completed. |
+| 52.534 | The owner consumed the Wi-Fi switch permission. |
+| 58.158 | The owner consumed the same-boot TLS experiment permit with one signed route write. |
+| 58.164 | The owner recorded CONT for step 00. |
+| 58.170 | The coordinator reported receipt of that permission. |
+| 58.174 | Loading the registration module succeeded. |
+| 58.177 | The registration result was [WREG1 SKIP_CONDUIT](../../workspace/private/outputs/s22plus-wdt-status-lan-attended-h0-20261213-1/task-1/operation-0001/io-mainline-evidence/watchdog/diag-02.json). |
+| 58.559 | EOF ended collection before step 01. |
+| 66.444 | The owner completed the original BOOT transfer after observing Download. |
+| 120.458 | A new rooted FYG8 Android boot passed seven raw health captures, including the original partition digests. |
+
+The [offline check](../../workspace/private/outputs/s22plus-wdt-status-r5-analysis-h0-20261213/analyze.py) replayed the host verifier through authentication, the signed route, the permit and the first absent progress record. It separately validated three ordered raw diagnostic packets against the TLS context. No completion packet was recorded. These partial observations explain the stop. They do not confer a successful USB experiment verdict. The close index includes 826 captures. Automatic recovery from a hung kernel remains unproved.
+
+The [registrar](../../workspace/public/src/mainline/s22plus_wdt_h0/g0q_gunyah_wdt_reg.c) emitted this result after the board and kernel-release checks and before the vendor UID query, watchdog STATUS, platform registration or driver load. The W12 coordinator stopped before open. This run therefore sampled neither object availability nor the active flags. The previous r4 failure remains unresolved.
+
+The exact packaged device tree declares `arm,psci-1.0` and method `smc`. The kernel's SMCCC 1.1 discovery helper can still report NONE when the discovered version remains 1.0. The [nine offline cases](../../workspace/private/outputs/s22plus-wdt-status-r5-analysis-h0-20261213/evidence.json) used the transferred Image's own relative exports and registrar branch instructions, with simulated kernel version and conduit fields. All three 1.0 inputs returned NONE. At versions 1.1 and 1.2, both NONE and HVC still produced the skip branch. Only SMC advanced to the UID check. This exercise ended before any vendor query. No numerical conduit or version was captured from the phone.
+
+The next comparison should retain the existing SMC requirement and record the kernel's SMCCC version, reported conduit and PSCI method in a diagnostic-only path that stops before registration or arming. Confirm the observer in a VM first. Any further physical attempt needs separate qualification and its own attended approval. W3 and the autonomous session remain closed.
