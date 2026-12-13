@@ -82,9 +82,25 @@ PANEL_MODULE = 'g0q_dsi0_panel_off.ko'
 PANEL_R4 = 'b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6'
 
 
+# SESSION profiles by exact ELF identity. The historical wire slot and
+# file name stay unchanged. Only the offline decoder interprets PP1.
+PANEL_POWER = {'hold': '9b5cb356c1ac390a4ce7840a1c997527acbe1ec3dc85939b39332e97233f27b5',
+               'icc': 'ad232bb6df5a8a6c4b407aa5dc3c149366b48824de930ba3640d00b71db19c52',
+               'mmcx': '8107bdb72415c070c46adf86334341956e3cf9143afd095adf7f0dbfc17a267a'}
+
+
+def _panel_slot(value):
+    digest = value.get('runtime_sources', {}).get(PANEL_MODULE, {}).get('sha256')
+    if digest in PANEL_POWER.values():
+        require(value.get('variant') == 'SESSION' and value.get('performance') == 'current'
+                and value.get('idle_mode') == 'deep' and 'pc-power/pc_service_power.ko' in value['runtime_sources'],
+                'invalid display consumer carrier')
+        return True
+    return _panel_r4(value)
+
+
 def _panel_r4(value):
-    # Only the SESSION carrier with this exact retained module has a
-    # one-way panel report slot. No other family changes its wire format.
+    # The original retained r4 module.
     return (value.get('variant') == 'SESSION' and
             value.get('runtime_sources', {}).get(PANEL_MODULE, {}).get('sha256') == PANEL_R4)
 
@@ -92,7 +108,7 @@ def _panel_r4(value):
 def _idle_mode(value):
     if 'idle_mode' not in value:
         return None
-    require(_panel_r4(value) and value['idle_mode'] in ('wfi','deep') and
+    require(_panel_slot(value) and value['idle_mode'] in ('wfi','deep') and
             'pc-power/pc_service_power.ko' in value['runtime_sources'], 'invalid idle experiment carrier')
     return value['idle_mode']
 
@@ -103,6 +119,7 @@ def variant_of(value):
             'watchdog delivery differs')
     if value['variant'] == 'W3':
         require(value.get('diagnostics') == 'W3DIAG1', 'missing W3 diagnostic binding')
+    _panel_slot(value)
     _idle_mode(value)
     _performance(value)
     return value['variant']
@@ -133,7 +150,7 @@ def open_owner(folder, *, request, value, cert, grant, bound):
         meta['diagnostics'] = 'W12DIAG1'
     if meta['variant'] == 'W3':
         meta['diagnostics'] = 'W3DIAG1'
-    if _panel_r4(value):
+    if _panel_slot(value):
         meta['panel_r4'] = True
     if _idle_mode(value):
         meta['idle_mode'] = value['idle_mode']
@@ -996,7 +1013,7 @@ def proof(adapter, request, value, root):
             permit['task'] == meta['task'] and permit['image'] == meta['image'] and consumed['at'] <= permit['at'] < meta['end_ns'],
             'experiment permit differs from the switch-permitted boot')
     if variant == 'SESSION':
-        require(meta.get('panel_r4', False) is _panel_r4(value), 'panel carrier differs')
+        require(meta.get('panel_r4', False) is _panel_slot(value), 'panel carrier differs')
         require(meta.get('idle_mode') == _idle_mode(value), 'idle carrier differs')
         require(meta.get('performance') == _performance(value), 'performance carrier differs')
         return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)

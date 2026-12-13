@@ -303,7 +303,11 @@ static void require_owner(void)""")
                     y/'service.c',x/'owner.c',*objs,'-o',x/'init'],check=True)
 
 
-def build(x, vm, panel_window=None, idle_mode=None, performance=None):
+def build(x, vm, panel_window=None, idle_mode=None, performance=None, panel_power=None):
+    from mainline.s22plus_wdt_h0.watchdog_owner import PANEL_POWER
+    from panel_power import fixture
+    if panel_power is not None and (panel_power not in PANEL_POWER or performance != 'current'):
+        raise ValueError('display release requires the unchanged benchmark profile')
     if performance is not None and (performance not in PROFILES or idle_mode!='deep'):
         raise ValueError('performance requires the deep-idle service')
     if idle_mode is not None:
@@ -351,7 +355,10 @@ def build(x, vm, panel_window=None, idle_mode=None, performance=None):
         if vm:
             cases = json.loads(checked(R4/'kernel-result.json',
                 '27531551aa38307511f5f474ba88773f1389826eb2dfe145ce7dfc63a7305ee5'))
-            add('model-panel-result',cases['raw_lines']['live-drain'].encode())
+            add('model-panel-result',fixture(cases['raw_lines']['live-drain'].encode(),panel_power))
+        elif panel_power:
+            module = OUT/'s22plus-panel-power-h0-20261214'/panel_power/PANEL_MODULE
+            add(PANEL_MODULE,checked(module,PANEL_POWER[panel_power]))
         else:
             add(PANEL_MODULE,checked(R4/'module'/PANEL_MODULE,PANEL_SHA))
     image = cp.archive(rows)
@@ -365,7 +372,8 @@ def build(x, vm, panel_window=None, idle_mode=None, performance=None):
     if panel_window:
         manifest['panel_window']=panel_window
         if not vm:
-            manifest['components'][PANEL_MODULE]=PANEL_SHA
+            manifest['components'][PANEL_MODULE]=sha(rows[PANEL_MODULE][0])
+    if panel_power:manifest['panel_power']=panel_power
     if idle_mode:
         manifest['idle_mode']=idle_mode
         if not vm:
@@ -383,6 +391,7 @@ if __name__=='__main__':
     parser.add_argument('--panel-window',type=int,choices=(30,45))
     parser.add_argument('--idle-mode',choices=('wfi','deep'))
     parser.add_argument('--performance',choices=PROFILES)
+    parser.add_argument('--panel-power',choices=('hold','icc','mmcx'))
     args=parser.parse_args()
     for variant in ('board','vm'):
-        build(args.directory.resolve()/variant,variant=='vm',args.panel_window,args.idle_mode,args.performance)
+        build(args.directory.resolve()/variant,variant=='vm',args.panel_window,args.idle_mode,args.performance,args.panel_power)

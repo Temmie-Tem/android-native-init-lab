@@ -27,6 +27,11 @@ def board_check(base):
     image = checked(session_kernel(build), build['kernel'])
     assert build.get('idle_mode') == model.get('idle_mode')
     assert build.get('performance') == model.get('performance')
+    power = build.get('panel_power')
+    assert power == model.get('panel_power')
+    if power is not None:
+        assert power in owner.PANEL_POWER and build['performance']=='current'
+        assert build['idle_mode']=='deep' and build['panel_window']==82
     checked(DTB, build['board_dtb'])
     config = inspect.config_values(inspect.ikconfig(image))
     expect = dict(SMP='y', GUNYAH_WATCHDOG='m', WATCHDOG_CORE='y', WATCHDOG_NOWAYOUT='n',
@@ -51,7 +56,8 @@ def board_check(base):
             modules[module] = sha(blob)
     assert build.get('panel_window') == model.get('panel_window')
     if build.get('panel_window'):
-        assert modules['g0q_dsi0_panel_off'] == owner.PANEL_R4 and 'model-panel-result' not in members
+        expected = owner.PANEL_POWER[power] if power else owner.PANEL_R4
+        assert modules['g0q_dsi0_panel_off'] == expected and 'model-panel-result' not in members
         if 'idle_mode' in build:
             assert build['panel_window']==82 and config['CONFIG_CPU_IDLE']=='y'
             assert config['CONFIG_ARM_PSCI_CPUIDLE']=='y' and 'cpuidle.off=' not in config['CONFIG_CMDLINE']
@@ -103,7 +109,12 @@ def verify_run(base, case, image):
                 from mainline.s22plus_root_handoff_h0 import panel_off
                 frame = read(folder/'panel-r4.json')
                 assert facts['panel_report']['sha256']==sha((folder/'panel-r4.json').read_bytes())
-                assert panel_off.decode(bytes.fromhex(frame['raw']),1)['outcome']=='DONE'
+                power = read(base/'board/build.json').get('panel_power')
+                if power:
+                    import panel_power
+                    assert panel_power.decode(bytes.fromhex(frame['raw']),power)['status']=='VERIFIED'
+                else:
+                    assert panel_off.decode(bytes.fromhex(frame['raw']),1)['outcome']=='DONE'
                 assert row['service_window_ms']>=read(base/'board/build.json')['panel_window']*1000
             if mode:
                 from idle_report import decode

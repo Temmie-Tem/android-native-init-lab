@@ -187,7 +187,9 @@ def run(x,folder,case):
         assert (folder/'panel-r4.json').exists() == expected
         if expected:
             raw = bytes.fromhex(json.loads((folder/'panel-r4.json').read_bytes())['raw'])
-            assert raw == json.loads((R4/'kernel-result.json').read_bytes())['raw_lines']['live-drain'].encode()
+            from panel_power import fixture
+            dcs = json.loads((R4/'kernel-result.json').read_bytes())['raw_lines']['live-drain'].encode()
+            assert raw == fixture(dcs,manifest.get('panel_power'))
             assert serial.count('SESSION_PANEL bytes=') == 1
             assert serial.index('BASE_CHECK stage=12 step=0 ok=1') < serial.index('SESSION_PANEL bytes=')
     if 'idle_mode' in manifest:
