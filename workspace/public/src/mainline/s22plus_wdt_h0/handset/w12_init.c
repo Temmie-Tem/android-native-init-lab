@@ -198,6 +198,7 @@ static int parameter(const char *path, char *buf, size_t size)
     buf[n-1]=0;
     return 0;
 }
+#ifndef W12_CONDUIT_ONLY
 #define REG_PARAM "/sys/module/g0q_gunyah_wdt_reg/parameters/"
 static int registration(int ctl)
 {
@@ -230,12 +231,14 @@ static int read_state(int ctl, int stage, int step, uint64_t previous, uint64_t 
     } else ok=ok && flags==0;
     return observe(ctl,stage,step,ok,err,start,end,raw);
 }
+#endif
 static int load_once(const char *name)
 {
     int f=open(name,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     if(f<0)return -1;
     int rc=syscall(SYS_finit_module,f,"",0),err=errno;close(f);errno=err;return rc;
 }
+#ifndef W12_CONDUIT_ONLY
 static int same_inode(const char *left,const char *right)
 {
     struct stat a,b;
@@ -252,11 +255,31 @@ static int check_device(void)
         same_inode("/sys/class/watchdog/watchdog0/device","/sys/bus/platform/devices/gunyah-wdt") &&
         same_inode("/sys/class/watchdog/watchdog0/device/driver","/sys/bus/platform/drivers/gunyah-wdt");
 }
+#endif
 static int continued(int fd,unsigned char step)
 {
     struct pollfd p={fd,POLLIN,0};
     return send(fd,&step,1,MSG_NOSIGNAL)==1 && poll(&p,1,6000)>0 && !nextbyte(fd,step);
 }
+#ifdef W12_CONDUIT_ONLY
+/* One read-only snapshot after the same two permits and first CONT.
+ * No watchdog module or arm path is compiled into this coordinator. */
+static int exercise(int ctl)
+{
+    struct pollfd p={ctl,POLLIN,0};
+    if(poll(&p,1,16000)<=0 || nextbyte(ctl,'A') || !continued(ctl,0))return 1;
+    uint64_t t=now_ms();
+    if(t>=SERVICE_END || !observe(ctl,PERMIT,0,1,0,t,t,NULL))return 1;
+    int rc=load_once("/observe.ko"),err=errno;
+    if(!observe(ctl,REG_LOAD,0,!rc,rc?err:0,t,now_ms(),NULL))return 2;
+    char raw[168]={0};
+    t=now_ms();
+    err=parameter("/sys/module/g0q_smccc_observe/parameters/result",raw,sizeof raw);
+    int ok=!err && !strncmp(raw,"WPATH1 smccc=",13);
+    if(!observe(ctl,REG_RESULT,0,ok,err,t,now_ms(),raw))return 3;
+    return send(ctl,"P",1,MSG_NOSIGNAL)==1 ? 0 : 4;
+}
+#else
 static int exercise(int ctl)
 {
     struct pollfd p={ctl,POLLIN,0};
@@ -324,6 +347,7 @@ static int exercise(int ctl)
     if(send(ctl,"C",1,MSG_NOSIGNAL)!=1)return 7;
     dprintf(2,"W12_DISARM_STABLE\n");return 0;
 }
+#endif
 static int w12_session(void)
 {
     deadline=120000;

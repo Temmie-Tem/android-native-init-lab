@@ -12,7 +12,8 @@ transfer and health. This owner only answers the candidate's own requests inside
    boot may open the watchdog.
 3. Progress: one host acknowledgement per guest ping step (W12: 14 steps; W3: 3 steps). A stop or the
    end of the window turns the next acknowledgement into STOP; the guest then magic-closes.
-4. W12 ends with W12DONE1 (guest verified magic close, disabled STATUS, 33 s unpetted, disabled again).
+4. CONDUIT has just step 00, three observations and W12PATH1. It never arms the watchdog.
+   W12 ends with W12DONE1 (guest verified magic close, disabled STATUS, 33 s unpetted, disabled again).
    W3 ends with the fault-entry marker (stall-marker.json published BEFORE W3STACK1 is sent); the owner
    then keeps refusing the Wi-Fi permission and records the re-entry boot's refusal.
 5. SESSION (autonomous session candidates): the guest keeps the watchdog armed across its experiment and
@@ -40,8 +41,9 @@ from s22plus_native_records_v3 import clock, host_boot, pin, publish, read, requ
 WIFI_PORT = 48479
 PORT = 47649
 PURPOSE = hashlib.sha256(b'W12/USB-route/1').digest()
-STEPS = {'W12': 14, 'W3': 3, 'SESSION': None}     # SESSION: dynamic, see SERVICE_END
-STATUS = {'W12': 'AUTHENTICATED_W12_ARM_PING_DISARM', 'W3': 'AUTHENTICATED_W3_STALL_ENTERED',
+STEPS = {'CONDUIT': 1, 'W12': 14, 'W3': 3, 'SESSION': None}     # SESSION: dynamic, see SERVICE_END
+STATUS = {'CONDUIT': 'AUTHENTICATED_W12_CONDUIT_ONLY',
+          'W12': 'AUTHENTICATED_W12_ARM_PING_DISARM', 'W3': 'AUTHENTICATED_W3_STALL_ENTERED',
           'SESSION': 'AUTHENTICATED_SESSION_CANDIDATE'}
 SESSION_MAX_STEPS = 256
 SECOND = 1_000_000_000
@@ -279,6 +281,59 @@ def _w12_rederive(folder, permit, steps, done):
     return [pin(p) for p in paths]
 
 
+def _conduit_check(rows, ctx):
+    """The read-only path is separate from W12DONE1 and the 14-ping proof."""
+    require(len(rows) == 3, 'incomplete conduit observations')
+    last = 0
+    for k, row in enumerate(rows, 1):
+        packet = bytes.fromhex(row['raw'])
+        require(packet[:40] == b'W12DIAG1'+ctx and len(packet) == 40+_W12_RECORD.size,
+                'foreign conduit observation')
+        marker, kind, step, ok, error, start, end, body = _W12_RECORD.unpack(packet[40:])
+        require((marker, kind, step, ok, error) == (254, k, 0, 1, 0) and last <= start <= end < 780000,
+                'failed or unordered conduit observation')
+        last = end
+        if k < 3:
+            require(not any(body), 'early conduit payload')
+    m = re.fullmatch(rb'WPATH1 smccc=([0-9a-f]{8}) conduit=([012]) dt=(smc|hvc|disabled|missing|other)\0+', body)
+    require(m, 'invalid conduit snapshot')
+    version, conduit = int(m[1], 16), int(m[2])
+    require(version >= 0x10000 and (version != 0x10000 or conduit == 0), 'inconsistent conduit snapshot')
+    return dict(smccc_version=version, conduit=conduit, psci_method=m[3].decode('ascii'))
+
+
+def _conduit_receive(tls, folder, ctx, meta, valid):
+    rows = []
+    for i in range(3):
+        packet = _exact(tls, 40+_W12_RECORD.size)
+        require(packet[:40] == b'W12DIAG1'+ctx, 'foreign conduit packet')
+        row = dict(raw=packet.hex(), at=clock())
+        publish(folder/f'diag-{i:02d}.json', row)
+        rows.append(row)
+    sample = _conduit_check(rows, ctx)
+    end = _exact(tls, 40)
+    with _lock(folder):
+        require(end == b'W12PATH1'+ctx and valid(meta['end_ns']), 'missing or late conduit terminal')
+        publish(folder/'path.json', dict(at=clock(), terminal=end.hex(), sample=sample))
+    return 'observed'
+
+
+def _conduit_proof(folder, permit, step, meta):
+    paths = sorted(folder.glob('diag-*.json'))
+    require([p.name for p in paths] == [f'diag-{i:02d}.json' for i in range(3)]
+            and list(folder.glob('step-*.json')) == [folder/'step-00.json']
+            and not (folder/'done.json').exists() and not (folder/'stall-marker.json').exists(),
+            'conduit transcript differs')
+    rows = [read(p) for p in paths]
+    ctx = bytes.fromhex(permit['context'])
+    sample = _conduit_check(rows, ctx)
+    result = read(folder/'path.json')
+    times = [step['at'], *(row['at'] for row in rows), result['at']]
+    require(result['terminal'] == (b'W12PATH1'+ctx).hex() and result['sample'] == sample and
+            times == sorted(times) and times[-1] < meta['end_ns'], 'unbound conduit result')
+    return dict(conduit_snapshot=sample, observations=[pin(p) for p in paths], path_receipt=pin(folder/'path.json'))
+
+
 def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind, value: None):
     """One mutual-TLS experiment permit for the switch-permitted boot."""
     import secrets
@@ -347,6 +402,8 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
             tls.sendall((b'W12CONT1' if go else b'W12STOP1')+ctx+bytes([i]))
         if not go:
             return 'stopped'
+    if meta['variant'] == 'CONDUIT':
+        return _conduit_receive(tls, folder, ctx, meta, valid)
     if meta['variant'] == 'W12':
         tls.settimeout(45)
         packet = _w12_next(tls, folder, ctx, rows, steps) + _exact(tls, 32) if diagnostics else _exact(tls, 40)
@@ -600,6 +657,8 @@ def proof(adapter, request, value, root):
     facts = dict(status=STATUS[variant], variant=variant, permitted_boot=permit['boot'], switch_grants=1,
                  experiment_permits=1, progress_acknowledgements=[s['at'] for s in steps],
                  denials=denials, route_writes=_route_writes(route), switch_rejections=rejected)
+    if variant == 'CONDUIT':
+        return dict(facts, **_conduit_proof(folder, permit, steps[0], meta))
     if variant == 'W12':
         done = read(folder/'done.json')
         require(last <= done['at'] < meta['end_ns'], 'disarm completion outside the run')

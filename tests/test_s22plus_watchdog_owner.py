@@ -168,6 +168,59 @@ class W12Observations(unittest.TestCase):
                 owner._w12_check(rows, ctx, 14)
 
 
+class ConduitProof(unittest.TestCase):
+    def setUp(self):
+        self.ctx = os.urandom(32)
+
+    def rows(self, sample):
+        def frame(k):
+            payload = sample if k == 3 else b''
+            raw = owner._W12_RECORD.pack(254, k, 0, 1, 0, k, k, payload)
+            return dict(raw=(b'W12DIAG1'+self.ctx+raw).hex(), at=k+1)
+        return [frame(i) for i in (1, 2, 3)]
+
+    def test_conduit_observation_never_reports_ping_or_disarm(self):
+        self.assertEqual(owner.STEPS['CONDUIT'], 1)
+        self.assertNotEqual(owner.STATUS['CONDUIT'], owner.STATUS['W12'])
+        for version, conduit, method in [(65536, 0, 'smc'), (65536, 0, 'hvc'), (65537, 1, 'smc'),
+                                         (65538, 2, 'hvc'), (65537, 0, 'disabled')]:
+            sample = f'WPATH1 smccc={version:08x} conduit={conduit} dt={method}'.encode()
+            self.assertEqual(owner._conduit_check(self.rows(sample), self.ctx),
+                             dict(smccc_version=version, conduit=conduit, psci_method=method))
+
+    def test_reject_foreign_or_inconsistent_snapshot(self):
+        rows = self.rows(b'WPATH1 smccc=00010000 conduit=0 dt=smc')
+        for invalid in (rows[:-1], rows[::-1], rows+rows, self.rows(b'WREG1 SKIP_CONDUIT'),
+                        self.rows(b'WPATH1 smccc=00010000 conduit=1 dt=smc'),
+                        self.rows(b'WPATH1 smccc=00010001 conduit=3 dt=smc'),
+                        self.rows(b'WPATH1 smccc=00010001 conduit=1 dt=smc\x00x')):
+            with self.assertRaises(ValueError):
+                owner._conduit_check(invalid, self.ctx)
+        with self.assertRaises(ValueError):
+            owner._conduit_check(rows, os.urandom(32))
+
+    def test_path_terminal_required_on_replay(self):
+        rows = self.rows(b'WPATH1 smccc=00010000 conduit=0 dt=smc')
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            publish(folder/'step-00.json', dict(at=1))
+            for i, row in enumerate(rows):
+                publish(folder/f'diag-{i:02d}.json', row)
+            path = folder/'path.json'
+            args = folder, dict(context=self.ctx.hex()), dict(at=1), dict(end_ns=6)
+            for tag in (b'W12DONE1', b'W3STALL1', b'W12PATH1'):
+                path.unlink(missing_ok=True)
+                publish(path, dict(terminal=(tag+self.ctx).hex(), at=5, sample=owner._conduit_check(rows, self.ctx)))
+                if tag == b'W12PATH1':
+                    self.assertEqual(owner._conduit_proof(*args)['conduit_snapshot']['conduit'], 0)
+                else:
+                    with self.assertRaises(ValueError):
+                        owner._conduit_proof(*args)
+            publish(folder/'done.json', dict(at=5))
+            with self.assertRaises(ValueError):
+                owner._conduit_proof(*args)
+
+
 class OwnerFixture(unittest.TestCase):
     variant = 'W12'
 
@@ -405,7 +458,7 @@ class SwitchRejectionTest(OwnerFixture):
                          (5, 1, 4, 0, True))
         self.assertEqual([d[0] for d in udp.sent], [wire.reply(self.wifi_key, good, b'R')])
         facts = self.proof()
-        self.assertEqual(facts['status'], m4.WATCHDOG_W12.status)
+        self.assertEqual(facts['status'], 'AUTHENTICATED_W12_ARM_PING_DISARM')
         self.assertEqual(facts['switch_rejections'], 4)
         self.assertEqual([r['reason'] for r in self.rejected()], ['mac', 'station', 'duplicate', 'stage'])
 
@@ -447,7 +500,7 @@ class W12ExchangeTest(OwnerFixture):
         self.assertEqual((outcome, guest_result), ('completed', 'done'))
         self.assertEqual(seen, [True])
         facts = self.proof()
-        self.assertEqual(facts['status'], m4.WATCHDOG_W12.status)
+        self.assertEqual(facts['status'], 'AUTHENTICATED_W12_ARM_PING_DISARM')
         self.assertEqual(facts['permitted_boot'], str(boot))
         self.assertEqual(len(facts['progress_acknowledgements']), 14)
         self.assertEqual((facts['switch_grants'], facts['experiment_permits']), (1, 1))
@@ -542,7 +595,7 @@ class RegistrationTest(unittest.TestCase):
         self.root = SRC.parents[2]
 
     def test_watchdog_releases_are_m4_without_service_observers(self):
-        for version, variant in ((m4.WATCHDOG_W12, 'W12'), (m4.WATCHDOG_W3, 'W3')):
+        for version, variant in ((m4.WATCHDOG_W12, 'CONDUIT'), (m4.WATCHDOG_W3, 'W3')):
             image = dict(schema=version.schema, profile=task.profile.PROFILE, runtime_sources={})
             with self.subTest(variant):
                 self.assertIs(m4.release(image), version)
@@ -554,9 +607,9 @@ class RegistrationTest(unittest.TestCase):
                 self.assertEqual(m4.WATCHDOG_MINUTES[version], 10)
                 self.assertEqual(task.task_seconds(image, task.profile), 2100)
                 self.assertIn(str(Path(version.review).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
-        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-station-r4-attended-h0-20261212-1')
+        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-status-lan-attended-h0-20261213-1')
         self.assertNotEqual(m4.WATCHDOG_W12.owner, m4.WATCHDOG_W12.previous_owner)
-        self.assertEqual(m4.WATCHDOG_W12.previous, '84ddfb8848a3dacbabd823875e52a5104bd87b2ffc5fa84be82d26594c6720f3')
+        self.assertEqual(m4.WATCHDOG_W12.previous, '788a0f0d6e96b980c6e71110b27a0df97703f5ed2808c843ed0b7a9a0e100f8c')
         self.assertEqual(m4.WATCHDOG_W3.previous_owner, m4.WATCHDOG_W12.owner)
         self.assertIsNone(m4.WATCHDOG_W3.previous)
 
@@ -574,6 +627,7 @@ class RegistrationTest(unittest.TestCase):
             self.assertIn(base / name, w12)
             self.assertIn(base / name, w3)
         self.assertIn(base / 'handset/w12_init.c', w12)
+        self.assertIn(base / 'g0q_smccc_observe.c', w12)
         self.assertNotIn(base / 'g0q_wdt_stall.c', w12)
         self.assertEqual(set(w3) - set(w12), {base / 'g0q_wdt_stall.c', base / 'handset/w3_init.c', base / 'handset/w3_transport.go'})
         for path in (*w12, *w3):
