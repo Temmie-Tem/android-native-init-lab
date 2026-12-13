@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex w12_r4_review PASS_GO, zero findings, patch 76246fe2baa1dc75eb6fb1e7db90fc73de35636ff2bd45c17fd94d1b4ee63b16 against 00a95eaed1. Revision 145 one attended W3 trial only. W3 includes the verified lifecycle registrar, preserves the stall module and shares the previously reviewed W12 adapter. Terminal v153 membership unchanged. Post-run operator confirmation is separate. No autonomous grant.",
+  "reviewer": "Independent Codex w12_r4_review PASS_GO, zero blocking findings. Advisory: the state-change label can include unsampled UDC 0. Interpret have_sample, udc and ic_changed together. Patch ab97282447c218bb57f8bbacdcb1bc082afb253c371b4b928564e96e38752f22 against a942b7668d. Revision 146 one attended W3 successor with optional Wi-Fi observations. Unchanged membership for W3 and terminal v154. No autonomous grant.",
   "schema": "s22plus-mainline-ram-review-v1",
-  "scope": "S22PLUS_FYG8_WATCHDOG_W3_STALL_REENTRY",
+  "scope": "S22PLUS_FYG8_WATCHDOG_W3_USB_OBSERVATION",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "60aaf9ad895396801364015703a6da84e64158294ae18920e346d1f280d0e8e4",
+      "sha256": "dfe29235d1c737a65fadfa8530bf473f8a03829335fa282853bf92b76f2c438b",
       "size": 33862
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "1b6e8e3cbb2d2dd5603be4dd1fb09ba01200b8cbec8eb2c5f5ed25eee7f27473",
-      "size": 318983
+      "sha256": "f9116b2cdb55c0d45de477c8960c2375a2afcada73bc79481a36df9af735d37a",
+      "size": 321021
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "cbce8be2d106097e25c3fa11e3bd82fc4f6df9ffe48884763d17a2220825f258",
-      "size": 257877
+      "sha256": "019f205322cb3780a9584006728216e11bbba008ea898bec7bdc32f0232bc146",
+      "size": 258246
     },
     {
       "path": "workspace/public/src/device-action/profiles/s22plus_fyg8.json",
@@ -286,8 +286,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/handset/w3_init.c",
-      "sha256": "4e6ac49ef77f731b494814e534fc2102cad55f7aeed33f826fe36a9bed52a7cc",
-      "size": 19007
+      "sha256": "ce81909c55e8b4bfd5105cf19300967d3b228c6cae99ff864257c62e2482399e",
+      "size": 20659
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/handset/w3_transport.go",
@@ -296,8 +296,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "3dc726baf608fa07e2614556a5c1ed5d5f8a25cae322e670938b97a6070288f9",
-      "size": 46385
+      "sha256": "46447813145bfdc5f742998607cfae73e92de0dd8155d8f31c057cf1558a5c1a",
+      "size": 49662
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",
@@ -511,8 +511,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "3aa2365ba29e9af57eaa08e959c1a89e4cf74587b5a526966162e0109e75fac4",
-      "size": 68729
+      "sha256": "8b9db04221f490965fc2f6c25a5d3898a12bcf03bc83d5854491d56c1fa1538a",
+      "size": 70603
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -536,8 +536,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py",
-      "sha256": "5d3b8a5f94ce1eadd0819c5df83c3403f4d2ddee1ee187ec001eb2a0a3d95b30",
-      "size": 80564
+      "sha256": "7c2ec29f0bef3b1c35a9e995e8e59c315557442ae9b6cfeb62cf63dfded6857b",
+      "size": 80570
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_access_v1.py",

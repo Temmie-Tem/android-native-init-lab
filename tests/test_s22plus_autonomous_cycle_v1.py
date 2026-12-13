@@ -965,7 +965,7 @@ class SessionGateTests(CandidateMixin, Base):
 
     def test_w3_qualification_gates_session_authority(self):
         import s22plus_mainline_m4_v1 as m4
-        self.assertEqual(m4.WATCHDOG_W3.previous, '1ad6931fd9510476ece93f51f2c34d904f558d01e1867b0d3ac175840d015577')
+        self.assertEqual(m4.WATCHDOG_W3.previous, '87f213c50b02a400c7a98de67ed426907173f88e7c9d7c58d2871a343a974811')
         with self.assertRaisesRegex(Refused, 'W3 has not closed'):
             REAL_W3_QUALIFIED(self.root)
         version = self.w3_fixture()

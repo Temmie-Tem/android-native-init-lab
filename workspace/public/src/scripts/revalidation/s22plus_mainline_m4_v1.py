@@ -277,14 +277,15 @@ WATCHDOG_W12 = Release('s22plus-mainline-watchdog-w12-v1',
                        'S22PLUS_FYG8_WATCHDOG_W12_LIFECYCLE',
                        'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w12_v1_review.json',
                        'AUTHENTICATED_W12_ARM_PING_DISARM')
-# One attended W3 only. The status describes the pending child and authenticated refusal.
+# One attended W3 USB diagnostic successor. Prior W3 and W12 tasks are consumed.
 WATCHDOG_W3 = Release('s22plus-mainline-watchdog-w3-v1',
-                      '2d6c11ac02b41fbbfc4589b973659b87d33933a90ec5e84c4f88f0210c0c4643',
-                      '5888b547d197a85165d626649712fcdcadd199bc2f3a29388278fe5ec7bda3fd',
-                      'workspace/private/outputs/s22plus-wdt-w3-h0-20261213/w3/delivery.json',
+                      '163f816010783f83fe080e8d0eb4d63530fedce4f615a08e188e3ddc8a42c5cd',
+                      '18da282b169048a86c467afd1bbb8f2002c30e317c7a1ecd6400fc92e0c9195d',
+                      'workspace/private/outputs/s22plus-wdt-w3-usb-h0-20261213/w3/delivery.json',
+                      'workspace/private/outputs/s22plus-wdt-w3-usb-attended-h0-20261213-1',
+                      '87f213c50b02a400c7a98de67ed426907173f88e7c9d7c58d2871a343a974811',
                       'workspace/private/outputs/s22plus-wdt-w3-attended-h0-20261213-1',
-                      '1ad6931fd9510476ece93f51f2c34d904f558d01e1867b0d3ac175840d015577', WATCHDOG_W12.owner,
-                      'S22PLUS_FYG8_WATCHDOG_W3_STALL_REENTRY',
+                      'S22PLUS_FYG8_WATCHDOG_W3_USB_OBSERVATION',
                       'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w3_v1_review.json',
                       'AUTHENTICATED_W3_PENDING_REENTRY_REFUSED')
 WATCHDOG_RELEASES = (WATCHDOG_W12, WATCHDOG_W3)
@@ -655,6 +656,25 @@ def verify_predecessor(root, base, previous, version=WARM):
         from s22plus_native_adapter_v3 import Adapter
         _, prior = delivery(root, WATCHDOG_W12)
         _, current = delivery(root, version)
+        first = read(verify(task['N']['qualification']))
+        require(task['N']['schema'] == version.schema and
+                task['N']['ap']['sha256'] == '2d6c11ac02b41fbbfc4589b973659b87d33933a90ec5e84c4f88f0210c0c4643' and
+                task['N']['qualification']['sha256'] == '5888b547d197a85165d626649712fcdcadd199bc2f3a29388278fe5ec7bda3fd' and
+                closed['scientific_status'] == terminal['mainline']['status'] == 'NO_PROOF' and
+                terminal['mainline']['authenticated_usb'] is False and closed['native_admitted'] is False and
+                terminal['mainline']['original_a_return_proved'] is True and current['usb_observations'] == 'W3U1' and
+                current['lifecycle'] == first['predecessor'] == pin(root/WATCHDOG_W12.owner/'task-1/closed.json') and
+                current['lifecycle']['sha256'] == '1ad6931fd9510476ece93f51f2c34d904f558d01e1867b0d3ac175840d015577' and
+                current['runtime_sources']['transport']['sha256'] == first['runtime_sources']['transport']['sha256'],
+                'W3 USB successor requires the consumed W3 timeout and the pinned W12 closure')
+        closed = read(verify(current['lifecycle']))
+        terminal = read(verify(closed['current_android_terminal']))
+        task = read(verify(closed['task']))
+        health = read(verify(read(verify(terminal['terminal_result']))['health']))
+        require(closed['terminal_state'] == terminal['terminal_state'] == 'ANDROID_CLOSED_HEALTHY' and
+                terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
+                health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
+                'W12 lifecycle Android return differs')
         op = verify(closed['operation']).parent
         proof = watchdog_owner.proof(Adapter(root, op), read(op/'operation.json'), prior, op/'io-mainline-evidence')
         require(task['N'] == image_for(root, WATCHDOG_W12) and

@@ -588,6 +588,58 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event):
         return 'session-lost'
 
 
+# Optional, one-way W3 evidence from the original boot. These packets are
+# outside the request/response path and never enter the grant or proof logic.
+_USB_NOTE = struct.Struct('>B4sBQ4I16B')
+USB_EVENTS = ('', 'reply-error', 'not-accepted', 'accepted', 'adapter', 'gadget',
+              'first-tick', 'decision', 'state-change', 'peer')
+_USB_FIELDS = ('guest_ms', 'code', 'adapter_errno', 'io_errors', 'write_ms',
+               'adapter', 'have_sample', 'gate', 'udc', 'ic_changed', 'writes', 'write_status',
+               'echo', 'prewrite', 'bc', 'cc', 'st1', 'begin_bc', 'begin_cc', 'commands', 'rejected')
+
+
+def usb_observation(folder, meta, key, record):
+    """Authenticate a single record. Missing or out-of-order packets imply no other facts."""
+    from mainline.s22plus_root_handoff_h0 import apt_wire as wire
+    packet = bytes.fromhex(record['packet'])
+    # Reuse the fixed one-way 46-byte frame length, with a distinct payload tag.
+    verb, boot, nonce, task, body = wire.request(key, packet, tree_terminal=True)
+    require(meta['variant'] == 'W3' and verb == wire.PROGRESS and len(body) == _USB_NOTE.size and
+            task.hex() == meta['task'] and _station_ok(meta, record['station']) and
+            0 < record['port'] < 65536, 'foreign W3 USB observation')
+    ordinal, magic, index, *fields = _USB_NOTE.unpack(body)
+    require(ordinal == 4 and magic == b'W3U1' and 0 < index < len(USB_EVENTS), 'unknown W3 USB observation')
+    decision = read(folder/'switch-consumed.json')
+    require(decision['task'] == meta['task'] and decision['image'] == meta['image'] and
+            decision['boot'] == str(uuid.UUID(bytes=boot)) and nonce.hex() != decision['nonce'] and
+            meta['from_ns'] <= decision['at'] <= record['at'] < meta['end_ns'], 'unbound W3 USB observation')
+    sample = dict(zip(_USB_FIELDS, fields, strict=True))
+    require(0 < sample['guest_ms'] < 780000 and sample['adapter'] <= 3 and sample['gate'] <= 11 and
+            sample['udc'] in (*range(10), 254, 255) and sample['have_sample'] <= 1 and
+            sample['ic_changed'] <= 1 and sample['writes'] <= 1 and sample['write_status'] <= 5 and
+            sample['commands'] <= 32 and sample['write_ms'] <= sample['guest_ms'], 'invalid W3 USB fields')
+    code = sample['code']
+    require((index == 1 and code > 0) or index in (2, 5) or
+            (index == 3 and code == ord('R')) or (index == 9 and code in (0, 1, 2)) or
+            (index in (4, 6, 7, 8) and code == 0), 'invalid W3 USB event code')
+    return dict(event=USB_EVENTS[index], **sample)
+
+
+def _usb_note(folder, meta, key, packet, station, port):
+    """Never answer, repeat a decision, or interrupt recovery for diagnostic loss."""
+    if meta['variant'] != 'W3' or len(packet) != 169 or packet[91:96] != b'\x04W3U1':
+        return False
+    try:
+        row = dict(packet=packet.hex(), station=station, port=port, at=clock())
+        sample = usb_observation(folder, meta, key, row)
+        target = folder/('usb-note-'+sample['event']+'.json')
+        if not target.exists():
+            publish(target, row)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return True
+
+
 class _Listener:
     def __init__(self, folder, meta, key, sock):
         self.folder, self.meta, self.key, self.sock = folder, meta, key, sock
@@ -609,6 +661,8 @@ class _Listener:
                 return
             if self.finished.is_set():  # no record after the owner stopped listening
                 return
+            if _usb_note(self.folder, self.meta, self.key, packet, station, port):
+                continue
             self.counts['packets'] += 1
             try:
                 outcome = switch_request(self.folder, self.meta, self.key, packet, station, port, self.sock)

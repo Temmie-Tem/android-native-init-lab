@@ -701,9 +701,9 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         b'#one-attended-w12-lifecycle-successor' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'W12 lifecycle successor is not enrolled')
             if release(task['N']) == WATCHDOG_W3:
-                require(b'#### One attended W3 stall and return trial' in details and
-                        b'#one-attended-w3-stall-and-return-trial' in read_bytes(root/tasks.TARGET_CONTRACT),
-                        'W3 stall and return trial is not enrolled')
+                require(b'#### One attended W3 USB diagnostic successor' in details and
+                        b'#one-attended-w3-usb-diagnostic-successor' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'W3 USB diagnostic successor is not enrolled')
             if is_session(release(task['N'])):
                 require(SESSION_HEADING in read_bytes(root/tasks.TARGET_CONTRACT),
                         'autonomous S22+ research session V1 is not adopted')

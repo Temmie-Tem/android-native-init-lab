@@ -625,6 +625,40 @@ class W12ExchangeTest(OwnerFixture):
 class W3ExchangeTest(OwnerFixture):
     variant = 'W3'
 
+    def test_usb_observation_is_bounded_authenticated_and_never_a_switch(self):
+        import uuid
+        boot = uuid.uuid4()
+        fields = bytearray(16)
+        stamp = clock()
+        def frame(identity, stage=3, code=82, key=None):
+            body = owner._USB_NOTE.pack(4, b'W3U1', stage, 10700, code, 0, 0, 0, *fields)
+            return wire.packet(key or self.wifi_key, wire.PROGRESS, identity.bytes, os.urandom(32),
+                               self.image_task, body, tree_terminal=True)
+        def note(packet):
+            return owner._usb_note(self.folder, self.meta, self.wifi_key, packet, '192.168.0.23', 40000)
+        packet = frame(boot)
+        self.assertTrue(note(packet))
+        self.assertFalse((self.folder/'switch-consumed.json').exists())
+        self.assertEqual(self.switch(boot)[0], 'grant')
+        original = pin(self.folder/'switch-consumed.json')
+        for invalid in (frame(uuid.uuid4()), frame(boot, key=os.urandom(32)), frame(boot, stage=12),
+                        frame(boot, code=68), packet[:-1]+bytes([packet[-1]^1])):
+            self.assertTrue(note(invalid))
+        self.assertFalse(list(self.folder.glob('usb-note-*')))
+        self.assertTrue(note(packet))
+        self.assertTrue(note(frame(boot)))
+        target = self.folder/'usb-note-accepted.json'
+        row = read(target)
+        self.assertEqual(row['packet'], packet.hex())
+        self.assertEqual(owner.usb_observation(self.folder, self.meta, self.wifi_key, row)['event'], 'accepted')
+        for bad in [dict(row, at=stamp), dict(row, port=0), dict(row, station='192.0.2.1')]:
+            with self.assertRaises(ValueError):
+                owner.usb_observation(self.folder, self.meta, self.wifi_key, bad)
+        self.assertEqual(len(list(self.folder.glob('usb-note-*'))), 1)
+        self.assertEqual(pin(self.folder/'switch-consumed.json'), original)
+        self.assertFalse((self.folder/'consumed.json').exists())
+        self.assertEqual(self.switch(uuid.uuid4())[0], 'deny')
+
     def test_marker_before_ack_and_reentry_refusal(self):
         import uuid
         boot, reentry = uuid.uuid4(), uuid.uuid4()
@@ -719,8 +753,8 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-snapshot-attended-h0-20261213-1')
         self.assertNotEqual(m4.WATCHDOG_W12.owner, m4.WATCHDOG_W12.previous_owner)
         self.assertEqual(m4.WATCHDOG_W12.previous, 'de7bce5768122f90785e8764bb636b49b7d8f112bcd5c6c25236949f43191e6b')
-        self.assertEqual(m4.WATCHDOG_W3.previous_owner, m4.WATCHDOG_W12.owner)
-        self.assertEqual(m4.WATCHDOG_W3.previous, '1ad6931fd9510476ece93f51f2c34d904f558d01e1867b0d3ac175840d015577')
+        self.assertEqual(m4.WATCHDOG_W3.previous_owner, 'workspace/private/outputs/s22plus-wdt-w3-attended-h0-20261213-1')
+        self.assertEqual(m4.WATCHDOG_W3.previous, '87f213c50b02a400c7a98de67ed426907173f88e7c9d7c58d2871a343a974811')
 
     def test_ten_minute_guardian_needs_the_2100_second_grant(self):
         now = 10**12

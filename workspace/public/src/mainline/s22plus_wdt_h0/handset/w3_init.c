@@ -71,6 +71,9 @@ static void timer_owner(int command)
     _exit(71);
 }
 
+#ifndef BACKUP_VM
+static void usb_tick(void);
+#endif
 static int accept_peer(const char *iface)
 {
     int s=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
@@ -88,7 +91,7 @@ static int accept_peer(const char *iface)
         if(!rc){
 #ifndef BACKUP_VM
             uint64_t tick=now_ms();
-            if(tick<deadline && deadline-tick>=MX_TICK_GUARD_MS)mx_tick();
+            if(tick<deadline && deadline-tick>=MX_TICK_GUARD_MS)usb_tick();
 #endif
             continue;
         }
@@ -106,6 +109,42 @@ static int accept_peer(const char *iface)
 
 #include "s22plus_fyg8_max77705_result_parser.inc.c"
 #include "phase_peer.h"
+#ifndef BACKUP_VM
+/* W3U1 is a bounded one-way observation. Reuse the nonblocking 46-byte
+ * envelope. No new hardware access, ACK, retry, or authorization. */
+static struct apt_peer usb_peer;
+static unsigned usb_sent;
+static void usb_note(unsigned event, unsigned code)
+{
+    if(usb_sent & (1U<<event))return;
+    usb_sent |= 1U<<event;
+    int saved=errno;
+    uint8_t body[46]={4,'W','3','U','1',event};
+    apt_w64(body+6,now_ms());
+    apt_w32(body+14,code);
+    apt_w32(body+18,mx.adapter_errno);
+    apt_w32(body+22,mx.io_errors);
+    apt_w32(body+26,mx.write_ms);
+    body[30]=mx.adapter_status;body[31]=mx.have_last;
+    body[32]=mx.gate;body[33]=mx.udc;body[34]=mx.ic_changed;
+    body[35]=mx.route_writes;body[36]=mx.write_status;body[37]=mx.write_echo;
+    body[38]=mx.prewrite_ctrl1;body[39]=mx.last_bc;body[40]=mx.last_cc0;
+    body[41]=mx.last_st1;body[42]=mx.begin_bc;body[43]=mx.begin_cc0;
+    body[44]=mx.commands;body[45]=mx.writes_rejected;
+    (void)apt_call(&usb_peer,5,body,sizeof body,NULL,0,0);
+    errno=saved;
+}
+
+static void usb_tick(void)
+{
+    mx_tick();
+    usb_note(6,0);
+    if(mx.gate!=MX_GATE_PENDING)usb_note(7,0);
+    if(mx.ic_changed || mx.udc!=MX_UDC_NOT_ATTACHED)usb_note(8,0);
+}
+#endif
+
+
 static void must(int rc,const char *why){if(rc<0){dprintf(2,"W12_STATION_FAIL %s\n",why);_exit(81);}}
 static void syswrite(const char *path,const char *value){
     int fd=open(path,O_WRONLY|O_NOFOLLOW|O_CLOEXEC);must(fd,path);
@@ -155,6 +194,9 @@ static int acquire_route(void)
         peer.boot[j++]=v;i+=2;
     }
     if(j!=16)return 0;
+#ifndef BACKUP_VM
+    usb_peer=peer;
+#endif
     for(unsigned n=1;;n++){
         uint64_t start=now_ms();
         if(start>=105000)return 0;
@@ -163,7 +205,16 @@ static int acquire_route(void)
         int err=apt_call(&peer,5,body,sizeof(body),&reply,1,3);
         dprintf(2,"W12_SWITCH_ATTEMPT n=%u err=%d reply=%c guest_ms=%llu\n",n,err,
                 err?'-':(reply=='R'||reply=='D'?reply:'?'),(unsigned long long)start);
-        if(!err)return reply=='R' && now_ms()<119000;
+        if(!err){
+            int accepted=reply=='R' && now_ms()<119000;
+#ifndef BACKUP_VM
+            usb_note(accepted?3:2,reply);
+#endif
+            return accepted;
+        }
+#ifndef BACKUP_VM
+        usb_note(1,err);
+#endif
         struct timespec pause={1,0};while(nanosleep(&pause,&pause)<0 && errno==EINTR){}
     }
 }
@@ -388,9 +439,16 @@ static int w12_session(void)
     if(ncm_fixture())return 11;
 #else
     if(now_ms()>=119000)return 11;
-    mx_begin();if(usb())return 11;
+    mx_begin();
+    usb_note(4,0);
+    int usb_error=usb();
+    usb_note(5,usb_error);
+    if(usb_error)return 11;
 #endif
     int c=accept_peer("usb0"),pair[2];
+#ifndef BACKUP_VM
+    usb_note(9,c>=0?0:now_ms()>=120000?2:1);
+#endif
     if(c<0 || socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,pair))return 12;
 #ifndef BACKUP_VM
     if(mx.fd>=0 && close(mx.fd))return 12;
