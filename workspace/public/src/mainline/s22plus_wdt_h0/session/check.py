@@ -1,0 +1,98 @@
+"""Validate offline build inputs and replay the limited VM session receipts."""
+import json
+from pathlib import Path
+import re
+import sys
+
+from build import DTB, KERNEL, checked, sha
+from mainline.s22plus_wdt_h0 import watchdog_owner as owner
+import s22plus_autonomous_cycle_v1 as cycle
+import s22plus_autonomous_inspect_v1 as inspect
+from s22plus_native_records_v3 import SessionError
+
+CASES = ('normal', 'deny', 'drop', 'few', 'stop', 'loss', 'disconnect', 'service-stop')
+
+
+def read(p):
+    return json.loads(p.read_bytes())
+
+
+def board_check(base):
+    build = read(base/'board/build.json')
+    model = read(base/'vm/build.json')
+    assert not build['vm'] and model['vm']
+    assert build['components']['transport'] == model['components']['transport']
+    for key in ('kernel', 'board_dtb'):
+        assert build[key] == model[key]
+    image = checked(KERNEL, build['kernel'])
+    checked(DTB, build['board_dtb'])
+    config = inspect.config_values(inspect.ikconfig(image))
+    expect = dict(SMP='y', GUNYAH_WATCHDOG='m', WATCHDOG_CORE='y', WATCHDOG_NOWAYOUT='n',
+                  MODULES='y', EXT4_FS='y')
+    for key, value in expect.items():
+        assert config['CONFIG_'+key] == value
+    entries, _ = inspect.initramfs_entries(checked(base/'board/init.cpio.gz',build['initramfs']))
+    members = {e['name']: e['data'] for e in entries}
+    assert len(members) == len(entries) and not inspect.block_nodes(entries)
+    assert not {'stall.ko','disk.ko','station-fixture','identity/client.key'} & set(members)
+    for name, digest in build['components'].items():
+        assert sha(members[name]) == digest
+    assert members['init'] == (base/'board/init').read_bytes()
+    assert members['transport'] == (base/'board/transport').read_bytes()
+    modules = {}
+    for name, data in members.items():
+        for _, blob in inspect.elf_modules(data):
+            names, unresolved = cycle.modinfo_names(blob)
+            assert len(names)==1 and not unresolved
+            module = names.pop()
+            assert module not in modules and blob == data
+            modules[module] = sha(blob)
+    assert modules['g0q_ml030'] in cycle.UFS_ADMISSION_SHA256
+    assert modules['gunyah_wdt'] in cycle.WATCHDOG_MODULES['gunyah_wdt']
+    assert modules['g0q_wdt_lifecycle'] == build['components']['reg.ko']
+    missing = sorted(k for k, pins in cycle.WATCHDOG_MODULES.items() if modules.get(k) not in pins)
+    return dict(kernel=build['kernel'], board_dtb=build['board_dtb'], initramfs=build['initramfs'],
+                config=expect, entries=len(entries), modules=modules, runner_missing=missing,
+                vm_initramfs=model['initramfs'], transport=build['components']['transport'])
+
+
+def verify_run(base, case, image):
+    folder = base.parent/'vm'/(base.name+'-'+case)
+    row = read(folder/'result.json')
+    assert row['case']==case and row['vm'] and not row['physical']
+    assert row['kernel']==image['kernel'] and row['initramfs']==image['vm_initramfs']
+    serial = checked(folder/'serial.log',row['serial_sha256']).decode(errors='replace')
+    active = re.findall(r'BASE_CHECK stage=12 step=(\d+) ok=1 errno=0 ms=(\d+) value=0 (\d+) (\d+) 0',serial)
+    assert len(active)==row['active_checks']
+    for i, (step, ms, flags, age) in enumerate(active):
+        assert int(step)==i and int(flags) in (1, 0x80000001) and int(age)<1000
+        if i:
+            assert 4000<=int(ms)-int(active[i-1][1])<15000
+    assert row['done']==(case=='normal')==((folder/'done.json').is_file())
+    if case in ('normal','disconnect'):
+        grant = read(folder/'switch-consumed.json')
+        permit = read(folder/'consumed.json')
+        assert grant['boot']==permit['boot'] and grant['task']==permit['task']
+        assert grant['image']==permit['image']==image['vm_initramfs']
+        # The runner sees a synthetic route in QEMU. Exercise only the
+        # step/terminal decoder, never the handset route acceptance rule.
+        try:
+            facts = owner._session_proof(folder,dict(end_ns=grant['at']+240_000_000_000),
+                                         permit,grant,[],permit['route'])
+        except SessionError as error:
+            assert case=='disconnect' and str(error)=='session loss record differs'
+            row['proof']='NO_PROOF'
+        else:
+            assert case=='normal' and facts['session_end']=='DISARMED'
+            assert len(facts['progress_acknowledgements'])==len(active)
+            assert row['service_window_ms']>=30000 and row['read_only_seal'] and row['ssh_http_verified']
+            row['proof']='VM_DISARMED'
+    return row
+
+
+if __name__=='__main__':
+    base = Path(sys.argv[1]).resolve()
+    image = board_check(base)
+    results = [verify_run(base,case,image) for case in CASES]
+    print(json.dumps(dict(scope='H0 only',target='SM-S906N/g0q/FYG8',device_actions=0,
+                          board=image,virtual_cases=results),indent=2))
