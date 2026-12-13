@@ -1,4 +1,4 @@
-# S22+ first autonomous handset preflight, December 14
+# S22+ first autonomous handset run, December 14
 
 The operator registered the current [runbook](../operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md) on December 13 at 23:53 KST. Its 30-day grant allows up to 96 candidate BOOT transfers per local calendar day. The [W3 qualification](S22PLUS_W3_USB_2026-12-13.md#attended-w3-usb-result) and its hands-off confirmation were present.
 
@@ -24,4 +24,22 @@ The [new task](../../workspace/private/outputs/s22plus-autonomous-run-h0-2026121
 
 The direct run requires an ordinary user terminal. The restricted Codex shell has NoNewPrivs set, and the connected terminal transport only starts attended tasks. The named D0 check gives no authority to use that transport for unattended start. The cycle checks fresh readiness again at start. An earlier observation cannot replace an expired one.
 
-At this checkpoint there was no session approval for this task, task grant, control or BOOT transfer. Before any continuation, check the existing owner's dispatch, task grant, journal and closure. An open, consumed or uncertain dispatch must never be repeated. The first physical session result requires the watchdog sequence and healthy original Android closure.
+## First handset result
+
+The operator launched the single cycle from an ordinary terminal. The cycle opened the automatic task at 00:24:11 KST and [closed it healthy](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-1/task-1/closed.json) at 00:27:29, 198.160 seconds later. The session approval recorded `attended=false`. The final preflight repeated all seven reads and observed LOW and 25.2 °C on the readiness boot.
+
+| Evidence | Handset result |
+|---|---|
+| Scientific status | `AUTHENTICATED_SESSION_CANDIDATE` over authenticated USB |
+| Candidate BOOT | One transfer, one switch grant and one experiment permit |
+| Watchdog | 16 consecutive progress acknowledgements, 5.008 to 5.072 s apart |
+| Completion | `DISARMED` at 77.689 s from the first acknowledgement |
+| Return | Exact Download arrival observed, one automatic original BOOT transfer |
+| Fresh Android | Different boot ID, all seven rooted health captures accepted, original boot, vendor_boot, dtbo and recovery hashes matched |
+| Closure | `ANDROID_CLOSED_HEALTHY`, owner released, no remaining dispatch or replay |
+
+The [watchdog evidence](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-1/task-1/operation-0001/io-mainline-evidence/m4-result.json) was independently rederived from retained records. The 16 acknowledgements are host progress observations. The coordinator checks its first keepalive and active state locally. Completion requires the service window and sealed B release from PID 1 followed by verified watchdog disablement. The VM service duration is a separate measurement. The host records neither a direct handset HTTP transaction nor a visual observation in this test.
+
+The normal return used the original owner's bounded automatic A route. The journal has no stopped event. The [terminal](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-1/task-1/operation-0001/terminal.json) records automatic Download arrival, automatic original-A dispatch and proved original-A return. It records `automatic_recovery_trigger_proved=false` and `automatic_recovery_proved=false`. This experiment did not induce a hang or demonstrate another fault recovery. The separate W3 qualification remains the fault evidence.
+
+Offline verification checked all 778 indexed raw captures against their receipts, reconstructed both preflight health observations and the final Android health, and confirmed the one-shot transfer history. The cycle closed and released its lease. This candidate is consumed. Subsequent experiments require a fresh binding, qualification, review and owner. The next frontier item is display output and panel off.
