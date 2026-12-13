@@ -102,3 +102,17 @@
 FYG8·FYG1 두 보고서의 무선 로그 본문 25,110행과 8,328행에서 Android RILJ와 삼성 SEM_RILJ의 일련번호가 있는 요청·응답 이름에 SMS가 들어간 항목을 별도로 집계했다. 앞서 집계한 25개 요청 종류와 범위가 다르다. 09:57에는 해당 항목이 없었고 14:20에는 문자센터 주소 조회 8쌍만 있었으며 모두 오류 응답이었다. 두 보고서 모두 SIM 부재 상태였다. 이 자료에서는 SMS 발신, 실제 NAS·IMS 경로, 사용한 무선 대역을 확정할 수 없다.
 
 보관 ZIP과 본문 해시를 재확인했다. 비공개 검산 자료는 `workspace/private/analysis/s22plus-sms-bounds.ctY964jS/`의 `counts.py`와 `review.json`에 있다. 검사에는 요청 쌍 누락·중복·역순의 모의 자료와 문자 길이 계산을 포함했다. 재계산한 결과가 일치했다. 단말 접속이나 문자 발신은 수행하지 않았다.
+
+## FYG8 개발자 옵션의 가상 모뎀 허용
+
+**국내형 SM-S906N의 FYG8 설정 앱에 ‘가상 모뎀 허용’ 스위치가 있다.** 삼성 설정 앱의 개발자 옵션 화면 정의, 한국어 문구, 화면에 등록하는 코드와 스위치 처리 코드를 대조했다. 전화 프레임워크와 전화 서비스 패키지에도 모의 서비스 관련 참조가 있다. 보관된 실기 기록 두 건에서는 당시 허용 값을 확인하지 못했다.
+
+| 단계 | 달라지는 내용 |
+| --- | --- |
+| 스위치를 켬 | Android 계측 테스트에서 모의 모뎀 서비스를 사용할 수 있도록 허용 값을 저장한다. 스위치 처리부에서 실제 통신망 접속이나 가상 서비스 연결을 시작하지 않는다. |
+| 별도 계측 테스트가 모의 서비스에 연결 | 테스트가 가상 SIM 삽입·제거, 망 서비스 가능·불가 같은 상태를 만들어 Android 전화 기능의 반응을 확인할 수 있다. |
+| 스위치 또는 개발자 옵션 전체를 끔 | 확인한 FYG8 설정 처리부는 허용 값을 끄는 동작을 한다. 일반 사용 시에는 꺼 두는 것이 화면 안내와 일치한다. |
+
+[Android 설정의 스위치 구현](https://android.googlesource.com/platform/packages/apps/Settings/+/refs/heads/main/src/com/android/settings/development/MockModemPreferenceController.java)과 [Android 호환성 시험의 모의 모뎀 관리 코드](https://android.googlesource.com/platform/cts/+/master/tests/tests/telephony/current/mockmodem/src/android/telephony/mockmodem/MockModemManager.java)를 대조했다. 테스트에 표시되는 상태는 실물 모뎀의 대역 능력이나 실제 기지국 접속을 입증하지 않는다. 이 스위치로 새로운 주파수 대역, PC5 직접 통신이나 원시 I/Q 입력 기능이 생기지 않는다.
+
+호스트에서 FYG8 시스템 이미지를 기존 크기와 SHA-256으로 확인하고, 설정 앱의 압축 클러스터를 복원해 ZIP 8,753개 항목의 CRC와 DEX 무결성을 검사했다. 구형 리소스 도구가 전체 리소스 표를 해석하지 못해 원본과 동일한 개발자 옵션 XML을 별도로 판독하고 제목·요약 리소스 번호를 DEX의 이름과 대조했다. 비공개 검증 자료는 `workspace/private/analysis/s22plus-mock-modem-ui.81AWrR6b/`의 `checked.json`, `ui.json`과 검사 코드에 보관했다. 실기 화면 표시, 스위치 조작, 가상 모뎀 연결은 시험하지 않았다.
