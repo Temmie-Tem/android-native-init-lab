@@ -56,6 +56,100 @@ class ChildTests(unittest.TestCase):
                             wire.recovery_arm(frames[1],key,identity,base,b'\3'+bytes(31),boot,late=True)
 
 
+class SessionInventoryTests(unittest.TestCase):
+    def test_initial_departure_opt_in_is_limited_to_post_launch_session_and_station(self):
+        from s22plus_mainline_m4_v1 import SESSION_SCHEMA
+        allow=auto._allow_initial_departure
+        grant=dict(recovery_mode='automatic',session_claim={'sha256':'a'*64})
+        selected=types.SimpleNamespace(grant=grant,request=dict(operation='mainline-ram',N=dict(schema=SESSION_SCHEMA)))
+        self.assertTrue(allow(selected,'N_INTENDED'))
+        self.assertFalse(allow(selected,'PRE_N'))
+
+        for schema in (auto.profile.WIFI_SCHEMA,'other','',None):
+            other=dict(selected.request,N=dict(schema=schema))
+            self.assertFalse(allow(types.SimpleNamespace(grant=grant,request=other),'N_INTENDED'))
+        station=dict(selected.request,N=dict(schema=auto.profile.STATION_SCHEMA))
+        self.assertTrue(allow(types.SimpleNamespace(request=station),'N_INTENDED'))
+        for g in (dict(grant,recovery_mode='attended'),dict(grant,session_claim=None),{}):
+            self.assertFalse(allow(types.SimpleNamespace(grant=g,request=selected.request),'N_INTENDED'))
+
+    def test_session_departure_has_no_snapshot_and_cannot_repeat_or_extend(self):
+        from s22plus_mainline_m4_v1 import SESSION_SCHEMA
+        from test_s22plus_odin_transition_core import FakeClock, SequenceRunner
+        from test_s22plus_odin_usbfs_identity import USB_008
+        m=auto.transition
+        selected=types.SimpleNamespace(grant=dict(recovery_mode='automatic',session_claim={'sha256':'b'*64}),
+            request=dict(operation='mainline-ram',N=dict(schema=SESSION_SCHEMA)))
+        temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
+        directory=Path(temp.name)/'endpoints'
+        fake=FakeClock()
+        runner=SequenceRunner([''])
+        departing=True
+
+        def inventory():
+            if departing:
+                raise m.usbfs_identity.UsbfsEndpointDeparture(USB_008)
+            return {}
+
+        with m.transaction_session(directory) as lease:
+            def wait(limit):
+                return m.wait_for_single_live_endpoint(Path('odin4'),directory,timeout_sec=limit,lease=lease,
+                    runner=runner,poll_sec=1,monotonic=fake.monotonic,sleep=fake.sleep,
+                    endpoint_observer_factory=lambda: m.usbfs_identity.MeasuredUsbfsIdentityObserver(
+                        inventory_reader=inventory),
+                    allow_empty_census_departure=True,
+                    station_initial_departure=auto._allow_initial_departure(selected,'N_INTENDED'))
+            # Exhausting the original deadline preserves the failure, issues no
+            # ticket, spends no sequence, and must not even launch enumeration.
+            result=wait(0.1)
+            self.assertTrue(result.timed_out)
+            self.assertIsNone(result.ticket)
+            self.assertEqual((runner.index,result.next_sequence),(0,0))
+            marker=directory/'station-departure-reobserved.json'
+            original=marker.read_bytes()
+            with self.assertRaisesRegex(m.OdinTransitionError,'already exists'):
+                wait(1)
+            self.assertEqual(marker.read_bytes(),original)
+            self.assertEqual(runner.index,0)
+            departing=False
+            result=wait(1)
+            self.assertIsNone(result.ticket)
+            self.assertEqual(runner.index,1)
+
+    def test_new_census_alone_can_supply_a_fresh_measured_ticket(self):
+        from s22plus_mainline_m4_v1 import SESSION_SCHEMA
+        from test_s22plus_odin_transition_core import FakeClock, SequenceRunner
+        from test_s22plus_odin_usbfs_identity import USB_008, node
+        m=auto.transition
+        selected=types.SimpleNamespace(grant=dict(recovery_mode='automatic',session_claim={'sha256':'c'*64}),
+            request=dict(operation='mainline-ram',N=dict(schema=SESSION_SCHEMA)))
+        fake=FakeClock()
+        runner=SequenceRunner([USB_008,USB_008])
+        usb=m.usbfs_identity
+        fresh=node(usb)
+        reads=[]
+
+        def inventory():
+            reads.append(fake.monotonic())
+            if len(reads)==1:
+                raise usb.UsbfsEndpointDeparture(USB_008)
+            return {USB_008:fresh}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'endpoints'
+            with m.transaction_session(path) as lease:
+                result=m.wait_for_single_live_endpoint(Path('odin4'),path,timeout_sec=5,lease=lease,
+                    runner=runner,poll_sec=1,monotonic=fake.monotonic,sleep=fake.sleep,
+                    endpoint_observer_factory=lambda: usb.MeasuredUsbfsIdentityObserver(inventory_reader=inventory),
+                    allow_empty_census_departure=True,
+                    station_initial_departure=auto._allow_initial_departure(selected,'N_INTENDED'))
+            self.assertTrue((path/'station-departure-reobserved.json').is_file())
+            self.assertGreaterEqual(reads[1],1)
+            self.assertEqual(result.ticket.device_identity,usb.immutable_identity(fresh))
+            self.assertEqual(result.next_sequence,runner.index)
+            self.assertFalse(result.timed_out)
+
+
 class WindowTests(unittest.TestCase):
     report_version=6
     def setUp(self):

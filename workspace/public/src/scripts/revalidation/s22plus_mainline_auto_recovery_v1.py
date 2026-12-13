@@ -159,6 +159,21 @@ def admit_ticket(adapter,request,receipt,ticket):
 cue_settled = attach.cue_settled
 
 
+def _allow_initial_departure(session, phase):
+    """One sealed pre-enumeration reread, never a ticket or transfer retry."""
+    request = session.request
+    if profile.station_board(request['N']):
+        return True
+    from s22plus_mainline_m4_v1 import SESSION_SCHEMA
+    if (phase != 'N_INTENDED' or request.get('operation') != 'mainline-ram'
+            or request['N'].get('schema') != SESSION_SCHEMA):
+        return False
+    # The caller has checked the original operation, grant, owner and N launch.
+    # Only the existing automatic observation window can spend this marker.
+    return (session.grant.get('recovery_mode') == 'automatic'
+            and bool(session.grant.get('session_claim')))
+
+
 def observe(session,receipt,folder):
     adapter=session.adapter;request=session.request
     end=deadline(adapter,request,receipt)
@@ -185,7 +200,7 @@ def observe(session,receipt,folder):
             found=transition.wait_for_single_live_endpoint(odin.path,endpoints,
                 timeout_sec=max(.001,(end-clock())/1e9),lease=lease,endpoint_observer_factory=guard,
                 sequence_start=sequence,monotonic=lambda:clock()/1e9,allow_empty_census_departure=True,
-                station_initial_departure=profile.station_board(request['N']))
+                station_initial_departure=_allow_initial_departure(session,bound['phase']))
             sequence=found.next_sequence
             if found.timed_out or found.ticket is None:break
             if origin is not None and not after_original_generation(origin,found.ticket):

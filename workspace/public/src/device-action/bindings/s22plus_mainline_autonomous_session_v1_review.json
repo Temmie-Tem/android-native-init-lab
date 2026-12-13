@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex session_review PASS_GO. Patch 316d127551d998b99b14cb2250fe136c5fa4e7df61526ea4b8b3abf6e1f4a309 against 356bf906ec. One changed observer in 149 sources. Accept the existing report slot only for three pinned display modules in the deep current-performance SESSION. Late consumer-only ICC and runtime-PM handling is fixed per build. PP1 decoded offline only. No domain power claim. Separate per-candidate qualification and operator session grant required.",
+  "reviewer": "Independent Codex session_review PASS_GO. Patch b4a159b43e4909e5d0a47531577fba6023dd65908d407f226e52160b524ff6e1 against 99a0fb3d4b. One changed recovery observer in 149 sources. For automatic SESSION after the native launch only, permit a single sealed initial USB inventory departure observation again under the original owner and deadline. No new transfer, retries of actions or authority from the failure. Existing fresh generation and target checks required. Separate per-candidate qualification and operator session grant required.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -446,8 +446,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_auto_recovery_v1.py",
-      "sha256": "3f85fc833a3b85bb930eacd3232d651df84f4ec5565317811fac9d91af1842d9",
-      "size": 13980
+      "sha256": "864c3644737d97ed5d8e23baa4f42dd2ee814c5074ac6567a4b8705f8983c260",
+      "size": 14703
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_backup_v1.py",
