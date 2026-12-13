@@ -71,7 +71,11 @@ def credentials(dest):
         (dest/name).write_bytes(secrets.token_bytes(32))
 
 
-def owner(x, vm):
+PANEL_MODULE = 'g0q_dsi0_panel_off.ko'
+PANEL_SHA = 'b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6'
+
+
+def owner(x, vm, panel_window=None):
     w = checked(HAND/'w12_init.c', '1cd588566aa51f0359df3d937ea997ce54e16aee8d4d57da0358adca8ed351df').decode()
     helpers = section(w, 'static int parameter(', 'static int exercise(')
     # Same registration, device identity and fresh active/disabled checks as W12.
@@ -83,6 +87,11 @@ def owner(x, vm):
     s += (HERE/'child.inc').read_text()
     if vm:
         s = '#define BACKUP_VM\n'+replace(s, 'if(ncm_fixture())return 11;', 'if(network("usb0"))return 11;')
+    if panel_window:
+        s = replace(s, 'static int exercise(int ctl)', (HERE/'panel.inc').read_text()+'\nstatic int exercise(int ctl)')
+        s = replace(s, '        previous=t;', """        previous=t;
+        if(!step && (now_ms()>=FIRST_LIMIT || !in_window(t,now_ms()) || panel_once(ctl) ||
+                     !in_window(t,now_ms())))break;""")
     (x/'owner.c').write_text(s)
     for name in ('board.inc', 'phase_peer.h'):
         shutil.copyfile(HAND/name, x/name)
@@ -92,6 +101,9 @@ def owner(x, vm):
     go = checked(HAND/'w12_transport.go', '5096370611e3d2983b54bd6766a0ade1474202ac4445901ef118b590f348efd3').decode()
     go = (go[:go.index('// Relay bounded')] + section(go, 'func run()', '    for i:=byte(0);i<14;') +
           (HERE/'relay.inc').read_text() + go[go.index('func main()'):])
+    if panel_window:
+        ack = '        if err=send(ctl,request[:]);err!=nil{return err}'
+        go = replace(go, ack, ack+'\n'+(HERE/'panel_relay.inc').read_text())
     (x/'transport.go').write_text(go)
     subprocess.run(['gofmt', '-w', x/'transport.go'], check=True)
     subprocess.run(['go', 'build', '-buildvcs=false', '-trimpath', '-ldflags=-s -w -buildid=',
@@ -99,7 +111,7 @@ def owner(x, vm):
                    env=dict(os.environ, GOOS='linux', GOARCH='arm64', CGO_ENABLED='0', GOPROXY='off'))
 
 
-def service(x, vm):
+def service(x, vm, panel_window=None):
     y = x/'debian'
     y.mkdir()
     hdr = checked(BASE/'peer_constants.h', 'c9d867dd5e9d2942a6be53843380581069454e26be7c45c14904e0a7bfc07df8').decode()
@@ -157,6 +169,9 @@ static _Noreturn void fail(const char *why){
         s = replace(s,'if(strcmp(argv[0],"apt-return-actor"))execl',
                     'int con=open("/dev/console",O_RDWR);if(con>=0){dup2(con,2);if(con>2)close(con);}'
                     'if(strcmp(argv[0],"apt-return-actor"))execl')
+    if panel_window:
+        s = replace(s, 'for(unsigned i=0;i<30;i++)', f'for(unsigned i=0;i<{panel_window};i++)')
+        s = replace(s, 'end-start<30000', f'end-start<{panel_window * 1000}')
     (y/'service.c').write_text(s)
     objs = []
     if not vm:
@@ -168,13 +183,15 @@ static _Noreturn void fail(const char *why){
                     y/'service.c',x/'owner.c',*objs,'-o',x/'init'],check=True)
 
 
-def build(x, vm):
+def build(x, vm, panel_window=None):
+    if panel_window not in (None,30,45):
+        raise ValueError('unknown panel service interval')
     os.umask(0o077)
     x.mkdir(parents=True)
     cred = x/'keys'
     credentials(cred)
-    owner(x, vm)
-    service(x, vm)
+    owner(x, vm, panel_window)
+    service(x, vm, panel_window)
     for item in ('init','transport'):
         assert 'ARM aarch64' in subprocess.check_output(['file',x/item],text=True)
     checked(R4/'cpio_model.py','f8a902f9d0883a29dd56bf156bb8a3e1e20c16e6ee4e4c30bd2e85e3fc0cbb1a')
@@ -204,6 +221,13 @@ def build(x, vm):
         add('driver.ko',checked(WDT/'hw-module/gunyah_wdt.ko','3dde355986e45b799119c46e099d41d5bda0547d82edc91db0ed83921c87c24a'))
         assert sha(rows['g0q_ml030.ko'][0])=='43cd65448c6f203bb9c8543d8c4d27c4ca7f5ad9b5740be404ddde89285bed4c'
     assert 'stall.ko' not in rows and 'identity/client.key' not in rows
+    if panel_window:
+        if vm:
+            cases = json.loads(checked(R4/'kernel-result.json',
+                '27531551aa38307511f5f474ba88773f1389826eb2dfe145ce7dfc63a7305ee5'))
+            add('model-panel-result',cases['raw_lines']['live-drain'].encode())
+        else:
+            add(PANEL_MODULE,checked(R4/'module'/PANEL_MODULE,PANEL_SHA))
     image = cp.archive(rows)
     (x/'init.cpio.gz').write_bytes(image)
     checked(KERNEL,'6f6cc159aed5765ab1c267a9e084568d3382539ecd180467bc1c83ecfcabfacc')
@@ -211,9 +235,18 @@ def build(x, vm):
     manifest = dict(target='SM-S906N/g0q/FYG8', vm=vm, device_actions=0, sealed=False,
                     kernel=sha(KERNEL.read_bytes()),board_dtb=sha(DTB.read_bytes()),initramfs=sha(image),
                     components={n:sha(rows[n][0]) for n in ('init','transport','reg.ko','driver.ko','g0q_ml030.ko') if n in rows})
+    if panel_window:
+        manifest['panel_window']=panel_window
+        if not vm:
+            manifest['components'][PANEL_MODULE]=PANEL_SHA
     (x/'build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
 
 if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('directory',type=Path)
+    parser.add_argument('--panel-window',type=int,choices=(30,45))
+    args=parser.parse_args()
     for variant in ('board','vm'):
-        build(Path(sys.argv[1]).resolve()/variant,variant=='vm')
+        build(args.directory.resolve()/variant,variant=='vm',args.panel_window)

@@ -78,6 +78,17 @@ def _lock(folder):
     return held()
 
 
+PANEL_MODULE = 'g0q_dsi0_panel_off.ko'
+PANEL_R4 = 'b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6'
+
+
+def _panel_r4(value):
+    # Only the SESSION carrier with this exact retained module has a
+    # one-way panel report slot. No other family changes its wire format.
+    return (value.get('variant') == 'SESSION' and
+            value.get('runtime_sources', {}).get(PANEL_MODULE, {}).get('sha256') == PANEL_R4)
+
+
 def variant_of(value):
     require(value.get('schema') == 's22plus-mainline-watchdog-delivery-v1' and value['variant'] in STEPS and
             value['steps'] == STEPS[value['variant']] and value['port'] == PORT and value['control_port'] == WIFI_PORT,
@@ -112,6 +123,8 @@ def open_owner(folder, *, request, value, cert, grant, bound):
         meta['diagnostics'] = 'W12DIAG1'
     if meta['variant'] == 'W3':
         meta['diagnostics'] = 'W3DIAG1'
+    if _panel_r4(value):
+        meta['panel_r4'] = True
     publish(folder/'owner.json', meta)
     return meta
 
@@ -562,6 +575,28 @@ def service_end(folder):
     return received['at'] - consumed['guest_ms'] * 1_000_000 + SERVICE_END
 
 
+def _panel_read(tls, folder, ctx, end, valid):
+    """One raw sysfs line under the existing mutual TLS session. No acknowledgement."""
+    require(_exact(tls, 40) == b'W12PNL01'+ctx, 'panel report context differs')
+    size = int.from_bytes(_exact(tls, 2), 'big')
+    require(0 < size < 1536, 'panel report size differs')
+    raw = _exact(tls, size)
+    require(raw.endswith(b'\n') and raw.count(b'\n') == 1 and valid(end), 'invalid or late panel report')
+    publish(folder/'panel-r4.json', dict(context=ctx.hex(), at=clock(), raw=raw.hex()))
+
+
+def _panel_receipt(folder, permit, steps, end):
+    """Bind bytes to their slot. Offline panel_off.decode decides the DSI outcome."""
+    receipt = pin(folder/'panel-r4.json')
+    record = read(verify(receipt))
+    raw = bytes.fromhex(record['raw'])
+    require(len(steps) >= 2 and steps[0]['at'] <= record['at'] <= steps[1]['at'] < end and
+            record['context'] == permit['context'] and 0 < len(raw) < 1536 and
+            raw.endswith(b'\n') and raw.count(b'\n') == 1 and record['raw'] == raw.hex(),
+            'panel report does not match active session')
+    return receipt
+
+
 def _session_steps(tls, folder, meta, ctx, valid, on_event):
     """SESSION: acknowledge W12STEP1 dynamically until W12DONE1 (post-experiment disarm)."""
     end = min(meta['end_ns'], service_end(folder))
@@ -583,6 +618,8 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event):
             if not go:
                 return 'stopped'
             i += 1
+            if i == 1 and meta.get('panel_r4') is True:
+                _panel_read(tls, folder, ctx, end, valid)
     except (EOFError, OSError) as error:   # socket.timeout is an OSError: a hang, a bite or a lost link
         publish(folder/'session-lost.json', dict(at=clock(), steps=i, reason=type(error).__name__))
         return 'session-lost'
@@ -836,6 +873,7 @@ def proof(adapter, request, value, root):
             permit['task'] == meta['task'] and permit['image'] == meta['image'] and consumed['at'] <= permit['at'] < meta['end_ns'],
             'experiment permit differs from the switch-permitted boot')
     if variant == 'SESSION':
+        require(meta.get('panel_r4', False) is _panel_r4(value), 'panel carrier differs')
         return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
     last = permit['at']
@@ -932,6 +970,8 @@ def _session_proof(folder, meta, permit, consumed, denials, route):
     if done:
         value = read(folder/'done.json')
         require(last <= value['at'] < meta['end_ns'] and value['steps'] == len(steps), 'session disarm differs')
+        if meta.get('panel_r4') is True:
+            facts['panel_report'] = _panel_receipt(folder, permit, steps, end)
         facts.update(session_end='DISARMED', disarm_verified_at=value['at'])
         return facts
     value = read(folder/'session-lost.json')

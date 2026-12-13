@@ -47,6 +47,10 @@ def board_check(base):
             module = names.pop()
             assert module not in modules and blob == data
             modules[module] = sha(blob)
+    assert build.get('panel_window') == model.get('panel_window')
+    if build.get('panel_window'):
+        assert modules['g0q_dsi0_panel_off'] == owner.PANEL_R4 and 'model-panel-result' not in members
+        assert build['panel_window'] in (30,45)
     assert modules['g0q_ml030'] in cycle.UFS_ADMISSION_SHA256
     assert modules['gunyah_wdt'] in cycle.WATCHDOG_MODULES['gunyah_wdt']
     assert modules['g0q_wdt_lifecycle'] == build['components']['reg.ko']
@@ -69,6 +73,7 @@ def verify_run(base, case, image):
         if i:
             assert 4000<=int(ms)-int(active[i-1][1])<15000
     assert row['done']==(case=='normal')==((folder/'done.json').is_file())
+    panel = 'g0q_dsi0_panel_off' in image['modules']
     if case in ('normal','disconnect'):
         grant = read(folder/'switch-consumed.json')
         permit = read(folder/'consumed.json')
@@ -77,7 +82,7 @@ def verify_run(base, case, image):
         # The runner sees a synthetic route in QEMU. Exercise only the
         # step/terminal decoder, never the handset route acceptance rule.
         try:
-            facts = owner._session_proof(folder,dict(end_ns=grant['at']+240_000_000_000),
+            facts = owner._session_proof(folder,dict(end_ns=grant['at']+240_000_000_000,panel_r4=panel),
                                          permit,grant,[],permit['route'])
         except SessionError as error:
             assert case=='disconnect' and str(error)=='session loss record differs'
@@ -86,6 +91,12 @@ def verify_run(base, case, image):
             assert case=='normal' and facts['session_end']=='DISARMED'
             assert len(facts['progress_acknowledgements'])==len(active)
             assert row['service_window_ms']>=30000 and row['read_only_seal'] and row['ssh_http_verified']
+            if panel:
+                from mainline.s22plus_root_handoff_h0 import panel_off
+                frame = read(folder/'panel-r4.json')
+                assert facts['panel_report']['sha256']==sha((folder/'panel-r4.json').read_bytes())
+                assert panel_off.decode(bytes.fromhex(frame['raw']),1)['outcome']=='DONE'
+                assert row['service_window_ms']>=read(base/'board/build.json')['panel_window']*1000
             row['proof']='VM_DISARMED'
     return row
 

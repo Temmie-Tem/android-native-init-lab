@@ -133,6 +133,8 @@ def run(x,folder,case):
     meta=dict(variant='SESSION',task=(x/'keys/binding').read_bytes().hex(),image=manifest['initramfs'],
               wifi=dict(network='192.168.73.0/24',local='192.168.73.1'),host_boot=owner.host_boot(),
               last_permit_ns=owner.clock()+110_000_000_000,end_ns=owner.clock()+270_000_000_000)
+    if manifest.get('panel_window'):
+        meta['panel_r4']=True
     t0=time.monotonic()
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, (folder/'serial.log').open('xb') as log:
         udp.bind(('192.168.73.1',48479))
@@ -174,8 +176,16 @@ def run(x,folder,case):
     steps=sorted(folder.glob('step-*.json'))
     done=(folder/'done.json').exists()
     held=re.findall(r'BASE_WINDOW complete_ms=(\d+)',serial)
+    if manifest.get('panel_window'):
+        expected = case in ('normal','service-stop','disconnect','loss')
+        assert (folder/'panel-r4.json').exists() == expected
+        if expected:
+            raw = bytes.fromhex(json.loads((folder/'panel-r4.json').read_bytes())['raw'])
+            assert raw == json.loads((R4/'kernel-result.json').read_bytes())['raw_lines']['live-drain'].encode()
+            assert serial.count('SESSION_PANEL bytes=') == 1
+            assert serial.index('BASE_CHECK stage=12 step=0 ok=1') < serial.index('SESSION_PANEL bytes=')
     if case=='normal':
-        assert len(held)==1 and int(held[0])>=30000
+        assert len(held)==1 and int(held[0])>=manifest.get('panel_window',30)*1000
         assert service and status=='completed' and len(steps)>=6 and done
         order=['BASE_CHECK stage=12 step=0 ok=1','BASE_READY before_media=1','BASE_SERVICE ',
                'BASE_WINDOW complete_ms=', 'VM_RELEASE B 0 0','BASE_DISARMED release=1','BASE_SEALED disarm_received=1']
