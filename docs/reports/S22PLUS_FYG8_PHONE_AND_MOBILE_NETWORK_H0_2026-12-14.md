@@ -66,3 +66,39 @@
 4. 이전 조사에서 [모뎀 기동 전후의 AP 매핑](S22PLUS_FYG1_CP_N78_TX_STATIC_H0_2026-11-18.md#2026-12-14--모뎀-인증-이후의-ap-접근-권한)과 [실행 중 재생 버퍼](S22PLUS_FYG1_CP_N78_TX_STATIC_H0_2026-11-18.md#2026-12-14--재생-버퍼의-무결성과-ap-권한)를 구분했다. AP의 펌웨어 적재 이력은 기동 이후 모뎀 내부 버퍼를 읽고 쓸 수 있다는 증거가 아니다. [앱 데이터를 바꾼 고정 조건의 모의실험](S22PLUS_FYG1_CP_N78_TX_STATIC_H0_2026-11-18.md#2026-12-14--목표-파형에-맞춘-udp-본문-최적화)의 오차를 루트나 커널의 실제 성능으로 환산할 근거도 없다.
 
 비공개 근거는 `workspace/private/analysis/s22plus-telephony-scope.tVucgoHV/`의 `check.py`와 `totals.json`이다. 누락·역순·중복·일련번호 및 종류 불일치를 검증하고 기존 14:20 망 등록 대조 결과와 응답 행을 맞췄다. 재계산한 집계가 바이트 단위로 일치했다. 단말 연결, 설정 변경, 통화, 녹음, RF 송수신 실험은 수행하지 않았다.
+
+## NAS 문자와 일반 데이터의 상향 물리 채널
+
+**LTE와 5G NR에서 연결 상태의 일반적인 NAS SMS와 인터넷 데이터는 모두 상향 공유 물리 채널(PUSCH)에 실릴 수 있다.** NAS의 제어 메시지와 무선 물리계층의 제어 정보(UCI)는 계층과 용도가 다르다. 자원 요청이나 수신 확인에 PUCCH를 쓰더라도 SMS 본문이 그곳에 실린다는 뜻은 아니다.
+
+| 단계 | NAS를 쓰는 SMS | 일반 모바일 인터넷 |
+| --- | --- | --- |
+| 앱이 정하는 내용 | 수신자, 문자 본문 또는 지원되는 데이터 문자 본문과 목적지 포트 | 목적지, 전송할 앱 데이터 |
+| 통신망으로 전달하는 형태 | SMS를 담은 NAS 메시지가 RRC를 통해 전달됨 | 일반적인 IP 패킷으로 전달됨 |
+| 무선 베어러와 논리 채널 | 통상 SRB2와 DCCH. 일반적인 상향 정보 전달에서 SRB2 설정 전에는 SRB1 사용 가능 | DRB와 DTCH |
+| 전송 채널과 물리 채널 | UL-SCH → PUSCH | UL-SCH → PUSCH |
+
+- [LTE NAS](https://www.etsi.org/deliver/etsi_ts/124300_124399/124301/10.11.00_60/ts_124301v101100p.pdf#page=139)와 [5GS NAS](https://www.etsi.org/deliver/etsi_ts/124500_124599/124501/15.07.00_60/ts_124501v150700p.pdf#page=133)의 SMS 운반 절차를 [LTE RRC](https://www.etsi.org/deliver/etsi_ts/136300_136399/136331/09.18.00_60/ts_136331v091800p.pdf#page=128)와 [NR RRC](https://www.etsi.org/deliver/etsi_ts/138300_138399/138331/18.08.00_60/ts_138331v180800p.pdf#page=613)의 ULInformationTransfer 정의와 대조했다. IMS로 전송하는 SMS와 RCS는 이 표의 NAS SMS에서 제외했다.
+- [LTE 논리 채널](https://www.etsi.org/deliver/etsi_ts/136300_136399/136300/16.04.00_60/ts_136300v160400p.pdf#page=85)과 [NR 논리 채널](https://www.etsi.org/deliver/etsi_ts/138300_138399/138300/17.10.00_60/ts_138300v171000p.pdf#page=50)은 모두 DCCH와 DTCH를 UL-SCH에 매핑할 수 있다. [LTE 물리 채널](https://www.etsi.org/deliver/etsi_ts/136200_136299/136212/16.04.00_60/ts_136212v160400p.pdf#page=10)과 [NR 물리 채널](https://www.etsi.org/deliver/etsi_ts/138200_138299/138212/17.08.00_60/ts_138212v170800p.pdf#page=10)에서 UL-SCH는 PUSCH로 이어진다. 일반 UL-SCH의 부호화는 [LTE 터보 부호](https://www.etsi.org/deliver/etsi_ts/136200_136299/136212/13.11.00_60/ts_136212v131100p.pdf#page=135)와 [NR LDPC](https://www.etsi.org/deliver/etsi_ts/138200_138299/138212/16.15.00_60/ts_138212v161500p.pdf#page=14)로 구분된다.
+- 같은 채널 종류를 사용해도 전송 블록 크기, 전송 시각, 변조와 자원 배치는 달라질 수 있다. [LTE·NR 이중 연결](https://www.etsi.org/deliver/etsi_ts/137300_137399/137340/17.07.00_60/ts_137340v170700p.pdf#page=23)에서 5G 표시만 보고 특정 문자가 n78로 나갔다고 판정할 수 없다. 일반 IP 연결이 없어도 NAS 문자 전송은 가능한 경우가 있지만 망의 SMS 지원과 가입자 서비스 조건은 충족해야 한다. [SMS 경로 선택](https://www.etsi.org/deliver/etsi_ts/123500_123599/123501/16.14.00_60/ts_123501v161400p.pdf#page=220)
+
+### 한 건에서 직접 지정할 수 있는 데이터
+
+[3GPP 형식의 문자 인코딩](https://www.etsi.org/deliver/etsi_TS/123000_123099/123038/03.03.00_60/ts_123038v030300p.pdf#page=8)과 [Android의 SMS 상한](https://developer.android.com/reference/android/telephony/SmsMessage#MAX_USER_DATA_BYTES)에 따르면 한 조각의 사용자 데이터 영역은 최대 140바이트다. 이 안에 사용자 데이터 헤더가 포함된다.
+
+| 조건 | 헤더 | 본문 상한 |
+| --- | ---: | --- |
+| GSM 7비트 기본 문자 | 없음 | 160개 기본 문자. 확장 문자는 두 자리 사용 가능 |
+| UCS-2 완성형 한글 | 없음 | 70자 |
+| 8비트 연결 번호를 쓰는 분할 문자 | 6바이트 | 조각당 기본 문자 153자 또는 UCS-2 67자 |
+| 16비트 포트 주소만 넣은 3GPP 데이터 SMS | 7바이트 | 바이너리 133바이트, 1,064비트 |
+
+[Android 데이터 문자 API](https://developer.android.com/reference/android/telephony/SmsManager#sendDataMessage(java.lang.String,%20java.lang.String,%20short,%20byte%5B%5D,%20android.app.PendingIntent,%20android.app.PendingIntent))는 문자 전송 권한이 필요하다. [AOSP의 3GPP 데이터 문자 처리](https://android.googlesource.com/platform/frameworks/opt/telephony/+/f1b97fc/src/java/com/android/internal/telephony/gsm/SmsMessage.java#401)와 [포트 헤더 구성](https://android.googlesource.com/platform/frameworks/base/+/master/telephony/java/com/android/internal/telephony/SmsHeader.java#342)에 따른 계산이다. 140바이트에서 헤더 길이 표시 1바이트, 항목 정보 2바이트, 포트 정보 4바이트를 뺀다. 국내 메시지 앱의 장문 전환 기준, 사업자 지원과 상대방 도달 여부는 검증하지 않았다.
+
+앱이 제출하는 본문은 NAS 전체, 무선 프레임 또는 I/Q 버퍼의 직접 입력이 아니다. 본문 길이를 물리 신호에서 직접 정할 수 있는 비율로 환산할 수 없다. 동일한 이유로 앞선 UDP 모의실험 결과를 SMS에 대입할 수 없다.
+
+### S22+ 보고서 대조
+
+FYG8·FYG1 두 보고서의 무선 로그 본문 25,110행과 8,328행에서 Android RILJ와 삼성 SEM_RILJ의 일련번호가 있는 요청·응답 이름에 SMS가 들어간 항목을 별도로 집계했다. 앞서 집계한 25개 요청 종류와 범위가 다르다. 09:57에는 해당 항목이 없었고 14:20에는 문자센터 주소 조회 8쌍만 있었으며 모두 오류 응답이었다. 두 보고서 모두 SIM 부재 상태였다. 이 자료에서는 SMS 발신, 실제 NAS·IMS 경로, 사용한 무선 대역을 확정할 수 없다.
+
+보관 ZIP과 본문 해시를 재확인했다. 비공개 검산 자료는 `workspace/private/analysis/s22plus-sms-bounds.ctY964jS/`의 `counts.py`와 `review.json`에 있다. 검사에는 요청 쌍 누락·중복·역순의 모의 자료와 문자 길이 계산을 포함했다. 재계산한 결과가 일치했다. 단말 접속이나 문자 발신은 수행하지 않았다.
