@@ -24,3 +24,27 @@ The [offline firmware replay](../../workspace/private/outputs/s22plus-wdt-lifecy
 ## Review and preflight
 
 Independent review of patch b6e70660c4a2d759a082e5fd81e29b1cecf0b30d365fe2f589c4441d6507653a returned PASS_GO without findings. The 156 W12 and 238 terminal source records matched after adoption. [Six host suites](../../workspace/private/outputs/s22plus-wdt-lifecycle-h0-20261213/tests.log) passed 224 tests. The fixed D0 profile verified seven captures with zero controls and transfers. The [one-operation task](../../workspace/private/outputs/s22plus-wdt-lifecycle-attended-h0-20261213-1/task-1/proposal.json) binds the exact BOOT and its fresh credentials. Only the specific 2100-second attended approval can authorize it.
+
+## Attended lifecycle result
+
+**W12 passed.** The [owner closure](../../workspace/private/outputs/s22plus-wdt-lifecycle-attended-h0-20261213-1/task-1/closed.json) records AUTHENTICATED_W12_ARM_PING_DISARM and ANDROID_CLOSED_HEALTHY for one approved operation. One candidate and one original BOOT were transferred. The new Android boot passed all seven rooted health checks. The operation, task and approval are consumed. [Re-derived observations](../../workspace/private/outputs/s22plus-wdt-lifecycle-analysis-h0-20261213/result.json) · [Verification](../../workspace/private/outputs/s22plus-wdt-lifecycle-analysis-h0-20261213/verify.py)
+
+| Event | Seconds from grant |
+| --- | ---: |
+| Candidate BOOT transferred | 16.38 |
+| Switch permission consumed | 51.20 |
+| Same-boot TLS permit consumed | 56.88 |
+| First and last of 14 progress acknowledgements | 56.88 and 122.10 |
+| Authenticated completion after dwell | 155.13 |
+| Original BOOT transferred | 163.36 |
+| Original Android health verified | 217.46 |
+
+The registrar reported WREG2 REGISTERED with both masks ff and the exact FYG8 UID. Disabled status passed before driver load and before open. Device identity, magic-close support and the 32-second timeout passed. The 14 scheduled keepalives all returned success. Each immediate STATUS tuple was (0, 2147483649, 0, 0), matching the equal-duration firmware replay. The 13 intervals were 5009 to 5080 ms with median 5012 ms. Each ping through status completion took at most 1 ms at guest millisecond resolution. The implicit keepalive of the magic write is a source-level expectation and was not separately counted by the guest.
+
+The magic write and close both succeeded. Immediate STATUS was (0, 0, 0, 0). A second disabled sample after 33000 ms of guest time was (0, 0, 32999, 0). The third return word and guest dwell are distinct measurements. The 42 authenticated records covered 98.225 s of guest time. Replay verified all 42, the same-boot permits, the 14 host acknowledgements, successful completion and the two seven-capture health projections. The closure indexed 745 raw captures. No reset was induced. Object sharing, watchdog expiry, an unattended return and the cause of any future reset remain unproved.
+
+## W3 comparison and next decision
+
+An [offline comparison](../../workspace/private/outputs/s22plus-wdt-lifecycle-analysis-h0-20261213/old-compare.json) replayed these 14 physical observations through the [retained W3 comparison instructions](../../workspace/private/outputs/s22plus-wdt-lifecycle-analysis-h0-20261213/check_active.py). All 14 observations had the same active value. The old comparison accepted zero, while both disabled observations passed and its synthetic flags-equal-one control passed. The [existing W3 coordinator](../../workspace/public/src/mainline/s22plus_wdt_h0/handset/w3_init.c) compares the entire flags field to one. It would classify the measured active tuple as a failure before the stall marker.
+
+Keep that W3 image closed. The next offline work is to port the fresh eight-CPU gate and W12 timing, flag and evidence checks to a separate W3 candidate, then qualify re-entry refusal and original-A return. Preserve the freshness limits and reject unknown flags. A future physical stall needs its own review, exact W12 predecessor binding and separate attended approval. W12 alone does not activate unattended repetition.
