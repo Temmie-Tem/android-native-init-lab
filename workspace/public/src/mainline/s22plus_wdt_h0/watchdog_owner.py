@@ -209,7 +209,7 @@ def _exact(stream, n):
     return bytes(data)
 
 
-# W12 r5 on the existing same-boot TLS connection. No new request or response.
+# W12 lifecycle on the existing same-boot TLS connection. Require the complete two-pass gate.
 _W12_RECORD = struct.Struct('<4BIQQ168s')
 _W12_SEQUENCE = ([(k, 0) for k in range(1, 11)] +
                  [(k, i) for i in range(14) for k in (11, 12)] +
@@ -232,7 +232,8 @@ def _w12_check(rows, ctx, before):
         raw = body.rstrip(b'\0')
         require(len(raw) < len(body), 'unterminated W12 datum')
         if stage == 3:
-            require(re.fullmatch(rb'WREG1 REGISTERED uid=19bd54bd,b37571b,946f609b,54539de6 pre=0,0,\d+,\d+', raw),
+            require(re.fullmatch(rb'WREG2 REGISTERED uids=ff states=ff uid=19bd54bd,b37571b,946f609b,54539de6 pre=0,0,\d{1,20},\d{1,20}', raw) and
+                    all(int(v) < 2**64 for v in raw.split(b"pre=")[1].split(b",")),
                     'W12 registration failed')
         elif stage in (4, 7, 12, 15, 16):
             require(re.fullmatch(rb'0 \d+ \d+ \d+', raw), 'invalid W12 status')

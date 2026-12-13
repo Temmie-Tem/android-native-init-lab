@@ -113,8 +113,7 @@ func run() error {
     ctx:=sha256.Sum256(hello)
     if err=same(sc,append([]byte("W12ALLOW"),ctx[:]...));err!=nil{return err}
     if err=send(ctl,[]byte("A"));err!=nil{return err}
-    // This relay is paired only with the observation-only W12 coordinator.
-    for i:=byte(0);i<1;i++{
+    for i:=byte(0);i<14;i++{
         if err=control(ctl,sc,ctx[:],i);err!=nil{return err}
         if err=sc.SetDeadline(time.Now().Add(8*time.Second));err!=nil{return err}
         if err=send(sc,[]byte("W12STEP1"),ctx[:],[]byte{i});err!=nil{return err}
@@ -122,9 +121,9 @@ func run() error {
         if err=same(sc,grant);err!=nil{return err}
         if err=send(ctl,[]byte{i});err!=nil{return err}
     }
-    // The snapshot-only terminal cannot report W12 arm, ping or disarm.
-    if err=control(ctl,sc,ctx[:],'S');err!=nil{return err}
+    // Guest confirms actual magic close / status before reporting completion.
+    if err=control(ctl,sc,ctx[:],'C');err!=nil{return err}
     if err=sc.SetWriteDeadline(time.Now().Add(2*time.Second));err!=nil{return err}
-    return send(sc,[]byte("W12SNAP1"),ctx[:])
+    return send(sc,[]byte("W12DONE1"),ctx[:])
 }
 func main(){ if err:=run();err!=nil { os.Exit(1) } }

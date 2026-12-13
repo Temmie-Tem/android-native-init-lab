@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex w12_r4_review PASS_GO, zero findings, patch 0d55010cb3594ad983f1dd87a1346c3681f563a5e2ffeba10d825275fce4ba59 against 5163f562e5. Revision 143 one attended guest snapshot only. W12 replaces the cached observation source member with g0q_wdt_snapshot.c. Unchanged terminal v151 source membership. W3 stays offline and no autonomous grant is issued.",
+  "reviewer": "Independent Codex w12_r4_review PASS_GO, zero findings, patch b6e70660c4a2d759a082e5fd81e29b1cecf0b30d365fe2f589c4441d6507653a against e1d8ed7214. Revision 144 one attended W12 arm, ping and disarm trial only. W12 replaces the snapshot source member with g0q_wdt_lifecycle.c. Unchanged terminal v152 source membership. W3 stays offline and no autonomous grant is issued.",
   "schema": "s22plus-mainline-ram-review-v1",
-  "scope": "S22PLUS_FYG8_WATCHDOG_W12_GUEST_SNAPSHOT",
+  "scope": "S22PLUS_FYG8_WATCHDOG_W12_LIFECYCLE",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "949f37c3c84659e0f655c26fc62b08ff27cbe672882323e3305976c7db1a1313",
+      "sha256": "37a247b1692733524b1b3371ef2290b3ec08bd93497685227f6a3dc5637e6f6c",
       "size": 33862
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "a16406bf6b4c539416816b2b097513167123abcddc4d938c37e1a27a278b83e3",
-      "size": 313663
+      "sha256": "4730522cb844ccb6803d868a6779df27f549a954ae03ec4e0ba499a17ed83d2e",
+      "size": 316237
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "176eefd4cb2acca1c38e648a9f883949059c2671af4b712248d07ef6ee2a822f",
-      "size": 257036
+      "sha256": "b3ef70cf01ac5754a910b92e1905df4c4e2e7401b9e7ad3cc80f8a4a87689759",
+      "size": 257494
     },
     {
       "path": "workspace/public/src/device-action/profiles/s22plus_fyg8.json",
@@ -260,9 +260,9 @@
       "size": 6628
     },
     {
-      "path": "workspace/public/src/mainline/s22plus_wdt_h0/g0q_wdt_snapshot.c",
-      "sha256": "0ccb21cd296eed27c86cf1590ca534938f70959c9195a46af8d2bdcf4120a80d",
-      "size": 3822
+      "path": "workspace/public/src/mainline/s22plus_wdt_h0/g0q_wdt_lifecycle.c",
+      "sha256": "669b8956cafaf5dd75cbef5d9e284dcf02c2c12a8a115602b41b306658d3ed9d",
+      "size": 4844
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/handset/board.inc",
@@ -281,18 +281,18 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/handset/w12_init.c",
-      "sha256": "69df171fb35b470e6d41777f094b860caf7a5f6dfe6ecd20f7f975866bb64267",
-      "size": 18856
+      "sha256": "1cd588566aa51f0359df3d937ea997ce54e16aee8d4d57da0358adca8ed351df",
+      "size": 16774
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/handset/w12_transport.go",
-      "sha256": "e4284988475d2d14d3d383cdefe2f1cad3a2740a2ab0fde12fa64a56951d3d5f",
-      "size": 4791
+      "sha256": "5096370611e3d2983b54bd6766a0ade1474202ac4445901ef118b590f348efd3",
+      "size": 4722
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "b884f7385293c1fe35945517008143052b4e5799ff13f2b8c12fa7a98b516e9e",
-      "size": 41807
+      "sha256": "7d5192ccc263c990dfbb61fce1a7f641d351f003560c8fe0ca07a7ccd7d6b4ef",
+      "size": 41937
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",
@@ -506,8 +506,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "f3e0b53bb327e2c5681210291e03401c25c46c321a5efb5ce08eb3f4db753a79",
-      "size": 67121
+      "sha256": "667fb71e4905df4005ac2d410fb0b172ebd4c7fa08e8dbfa80b3027fc53b16fc",
+      "size": 67414
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -531,8 +531,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py",
-      "sha256": "004e452249f1247aea78d25094a46fcac11ef0a8a4e5e73430fd919748189483",
-      "size": 80249
+      "sha256": "5697f76e0aee18c256e5ab5c1e6015a03bb1d74d60e540598fe792905e66a649",
+      "size": 80264
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_access_v1.py",

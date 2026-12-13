@@ -1129,7 +1129,7 @@ class RunnerHookTests(Base):
             self.assertTrue(m4.watchdog_family(version) and not m4.is_session(version))
             self.assertEqual(m4.watchdog_sources(version), (*m4.WATCHDOG_SOURCES, *m4.WATCHDOG_VARIANT_SOURCES[version]))
             self.assertEqual(m4.watchdog_minutes(version), m4.WATCHDOG_MINUTES[version])
-            self.assertEqual(m4.watchdog_variant(version), 'SNAPSHOT' if version == m4.WATCHDOG_W12 else 'W3')
+            self.assertEqual(m4.watchdog_variant(version), 'W12' if version == m4.WATCHDOG_W12 else 'W3')
         for version in (m4.WARM, m4.COLD, *m4.LAN_RELEASES, *m4.HTTP_RELEASES):
             self.assertFalse(m4.watchdog_family(version))
             self.assertIsNone(m4.watchdog_minutes(version))

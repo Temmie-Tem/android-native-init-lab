@@ -697,9 +697,9 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         'official Debian APT trial scope is not adopted')
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, is_session
             if release(task['N']) == WATCHDOG_W12:
-                require(b'#### One attended W12 guest snapshot' in details and
-                        b'#one-attended-w12-guest-snapshot' in read_bytes(root/tasks.TARGET_CONTRACT),
-                        'W12 guest snapshot is not enrolled')
+                require(b'#### One attended W12 lifecycle successor' in details and
+                        b'#one-attended-w12-lifecycle-successor' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'W12 lifecycle successor is not enrolled')
             if is_session(release(task['N'])):
                 require(SESSION_HEADING in read_bytes(root/tasks.TARGET_CONTRACT),
                         'autonomous S22+ research session V1 is not adopted')

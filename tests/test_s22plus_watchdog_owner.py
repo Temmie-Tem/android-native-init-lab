@@ -114,7 +114,7 @@ class W12Observations(unittest.TestCase):
 
         add(1)
         add(2)
-        add(3, body=b'WREG1 REGISTERED uid=19bd54bd,b37571b,946f609b,54539de6 pre=0,0,0,0')
+        add(3, body=b'WREG2 REGISTERED uids=ff states=ff uid=19bd54bd,b37571b,946f609b,54539de6 pre=0,0,0,0')
         for kind in range(4, 10):
             add(kind, body=b'0 0 0 0' if kind in (4, 7) else b'')
         add(10, body=b'32')
@@ -136,6 +136,16 @@ class W12Observations(unittest.TestCase):
         fields[field] = value
         rows[index] = dict(rows[index], raw=(data[:40]+owner._W12_RECORD.pack(*fields)).hex())
         return rows
+
+    def test_registration_requires_both_complete_masks_and_fyg8(self):
+        tail = b'uid=19bd54bd,b37571b,946f609b,54539de6 pre=0,0,0,0'
+        head = b'WREG2 REGISTERED uids=ff states=ff '
+        for bad in (b'WREG1 REGISTERED '+tail, head.replace(b'uids=ff', b'uids=7f')+tail,
+                    head.replace(b'states=ff', b'states=fe')+tail, head+tail.replace(b'19bd', b'19be'),
+                    head+tail.replace(b'pre=0,0', b'pre=0,2'), head+tail.replace(b'pre=0', b'pre=36'),
+                    head+tail[:-1]+b'18446744073709551616'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                owner._w12_check(self.change(2, -1, bad)[:12], self.ctx, 1)
 
     def test_paired_timers_and_status_boundaries(self):
         owner._w12_check(self.rows, self.ctx, 14)
@@ -652,7 +662,7 @@ class RegistrationTest(unittest.TestCase):
         self.root = SRC.parents[2]
 
     def test_watchdog_releases_are_m4_without_service_observers(self):
-        for version, variant in ((m4.WATCHDOG_W12, 'SNAPSHOT'), (m4.WATCHDOG_W3, 'W3')):
+        for version, variant in ((m4.WATCHDOG_W12, 'W12'), (m4.WATCHDOG_W3, 'W3')):
             image = dict(schema=version.schema, profile=task.profile.PROFILE, runtime_sources={})
             with self.subTest(variant):
                 self.assertIs(m4.release(image), version)
@@ -664,9 +674,9 @@ class RegistrationTest(unittest.TestCase):
                 self.assertEqual(m4.WATCHDOG_MINUTES[version], 10)
                 self.assertEqual(task.task_seconds(image, task.profile), 2100)
                 self.assertIn(str(Path(version.review).relative_to('workspace/public/src')), backend.BACKEND_RUNTIME_IMPORTS)
-        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-conduit-attended-h0-20261213-1')
+        self.assertEqual(m4.WATCHDOG_W12.previous_owner, 'workspace/private/outputs/s22plus-wdt-snapshot-attended-h0-20261213-1')
         self.assertNotEqual(m4.WATCHDOG_W12.owner, m4.WATCHDOG_W12.previous_owner)
-        self.assertEqual(m4.WATCHDOG_W12.previous, '80e4657aed75b5579563e8422961d00754bdbe6d2cd2126ab7d215011e68083c')
+        self.assertEqual(m4.WATCHDOG_W12.previous, 'de7bce5768122f90785e8764bb636b49b7d8f112bcd5c6c25236949f43191e6b')
         self.assertEqual(m4.WATCHDOG_W3.previous_owner, m4.WATCHDOG_W12.owner)
         self.assertIsNone(m4.WATCHDOG_W3.previous)
 
@@ -684,7 +694,8 @@ class RegistrationTest(unittest.TestCase):
             self.assertIn(base / name, w12)
             self.assertIn(base / name, w3)
         self.assertIn(base / 'handset/w12_init.c', w12)
-        self.assertIn(base / 'g0q_wdt_snapshot.c', w12)
+        self.assertIn(base / 'g0q_wdt_lifecycle.c', w12)
+        self.assertNotIn(base / 'g0q_wdt_snapshot.c', w12)
         self.assertNotIn(base / 'g0q_smccc_observe.c', w12)
         self.assertNotIn(base / 'g0q_wdt_stall.c', w12)
         self.assertEqual(set(w3) - set(w12), {base / 'g0q_wdt_stall.c', base / 'handset/w3_init.c', base / 'handset/w3_transport.go'})
