@@ -26,6 +26,7 @@ def board_check(base):
         assert build[key] == model[key]
     image = checked(session_kernel(build), build['kernel'])
     assert build.get('idle_mode') == model.get('idle_mode')
+    assert build.get('performance') == model.get('performance')
     checked(DTB, build['board_dtb'])
     config = inspect.config_values(inspect.ikconfig(image))
     expect = dict(SMP='y', GUNYAH_WATCHDOG='m', WATCHDOG_CORE='y', WATCHDOG_NOWAYOUT='n',
@@ -108,7 +109,19 @@ def verify_run(base, case, image):
                 from idle_report import decode
                 record = read(folder/'idle.json')
                 assert facts['idle_report']['sha256']==sha((folder/'idle.json').read_bytes())
-                result = decode(bytes.fromhex(record['raw']),mode,len(active))
+                profile=read(base/'board/build.json').get('performance')
+                if profile:
+                    from idle_report import decode_performance
+                    measured=decode_performance(bytes.fromhex(record['raw']),profile,len(active))
+                    assert measured['status']=='MEASURED' and len(measured['rows'])==5
+                    assert all(r['read_errno']==0 for r in measured['rows'])
+                    result=measured['idle']
+                    assert read(folder/'perf-start.json')['step']==result['first_step']+1
+                    probes=sorted(folder.glob('perf-ssh-*/result.json'))
+                    assert len(probes)==5 and all(read(p)['status']=='VERIFIED' for p in probes)
+                    row['performance']=measured
+                else:
+                    result = decode(bytes.fromhex(record['raw']),mode,len(active))
                 assert result['deep_cpus']==(8 if mode=='deep' else 0)
                 row['modeled_idle']=result
             row['proof']='VM_DISARMED'

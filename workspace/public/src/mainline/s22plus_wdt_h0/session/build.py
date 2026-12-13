@@ -83,7 +83,17 @@ METER = {'pc_service_power.ko':'0674d450c0486f888ea92186d9e233909a7c14ecdccc13f1
          'qcom-spmi-adc5.ko':'f4b8213e45097d533d689a505552df8a0e23143bccff54e05e5b5e4ca88c0d88'}
 
 
+PERF_KERNEL = OUT/'s22plus-performance-h0-20261214/kernel/arch/arm64/boot/Image'
+PERF_SHA = '3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c'
+PROFILES = ('current','clocks','domains')
+
+
 def session_kernel(manifest):
+    if 'performance' in manifest:
+        if (manifest['performance'] not in PROFILES or manifest.get('idle_mode')!='deep' or
+                manifest['kernel']!=PERF_SHA):
+            raise ValueError('performance carrier differs')
+        return PERF_KERNEL
     if 'idle_mode' in manifest:
         if manifest['idle_mode'] not in ('wfi','deep') or manifest['kernel']!=IDLE_SHA:
             raise ValueError('idle kernel identity')
@@ -91,7 +101,44 @@ def session_kernel(manifest):
     return KERNEL
 
 
-def owner(x, vm, panel_window=None, idle_mode=None):
+def performance_owner(s, profile):
+    packet=(HERE/'perf_packet.inc').read_text()
+    devices=(HERE/'perf_owner.inc').read_text()
+    split=devices.index('static int perf_snapshot')
+    s='#define PERF_MODE '+str(PROFILES.index(profile))+'\n'+s
+    s=replace(s,'static int idle_service;', packet+devices[:split]+'static int idle_service;')
+    s=replace(s,'static int idle_publish(int ctl)',devices[split:]+'\nstatic int idle_publish(int ctl)')
+    s=replace(s,'recv(c,&tag,1,MSG_TRUNC)!=1','recv(c,&tag,1,MSG_PEEK)!=1')
+    s=replace(s,"    if(peer.pid==1 && tag=='B'){",'''    if(tag=='P' && peer.pid>1 && peer.pid==perf_observer && !perf_seen){
+        struct perf_packet incoming={0};
+        if(recv(c,&incoming,sizeof incoming,MSG_TRUNC)!=sizeof incoming || incoming.tag!='P'){
+            close(c);return -1;
+        }
+        perf=incoming;perf_seen=1;tag='?';
+    }else if(recv(c,&tag,1,MSG_TRUNC)!=1){close(c);return -1;}
+    if(peer.pid==1 && tag=='B'){''')
+    s=replace(s,'        idle_service=1;', '        perf_observer=peer.pid;idle_service=1;')
+    s=replace(s,'        if(!step && (now_ms()>=FIRST_LIMIT || send(ready_fd,', '''        if(step && experiment.first==step && !experiment.error && perf_apply(ctl,t))break;
+        if(perf_status==2 && experiment.count==2){
+            perf_status=perf_snapshot(2,PERF_MODE)?4:3;
+        }
+        if(!step && (now_ms()>=FIRST_LIMIT || send(ready_fd,''')
+    finish=r'    APPEND("\n");'
+    s=replace(s,finish,'''    APPEND(" P1 %d %d %d",PERF_MODE,perf_status,perf_seen);
+    for(int j=0;j<3;j++){
+        const struct perf_masks *m=&perf_snap[j];
+        APPEND(" %u %u %u %u %u %u %u",m->mode,m->cs,m->co,m->ca,m->ds,m->don,m->da);
+    }
+    for(int j=0;j<5;j++){
+        const struct perf_row *v=&perf.rows[j];
+        APPEND(" %"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64" %"PRIu64" %d",
+               v->at_ms,v->little_ns,v->big_ns,v->copy_ns,v->read_ns,v->digest,v->io_error);
+    }
+'''+finish)
+    return s
+
+
+def owner(x, vm, panel_window=None, idle_mode=None, performance=None):
     w = checked(HAND/'w12_init.c', '1cd588566aa51f0359df3d937ea997ce54e16aee8d4d57da0358adca8ed351df').decode()
     helpers = section(w, 'static int parameter(', 'static int exercise(')
     # Same registration, device identity and fresh active/disabled checks as W12.
@@ -131,6 +178,7 @@ def owner(x, vm, panel_window=None, idle_mode=None):
     }
     int magic=write(f,""")
         s = replace(s,'    struct pollfd ack={ctl,','    if(idle_publish(ctl))return 6;\n    struct pollfd ack={ctl,')
+    if performance:s=performance_owner(s,performance)
     (x/'owner.c').write_text(s)
     for name in ('board.inc', 'phase_peer.h'):
         shutil.copyfile(HAND/name, x/name)
@@ -146,6 +194,14 @@ def owner(x, vm, panel_window=None, idle_mode=None):
     if idle_mode:
         done='            if err=send(sc,[]byte("W12DONE1"),ctx[:]);err!=nil{return err}'
         go=replace(go,done,(HERE/'idle_relay.inc').read_text()+done)
+    if performance:
+        mark='        if request[0]==255 && step>0 {'
+        go=replace(go,mark,'''        if request[0]==254 && step>1 {
+            if err=send(sc,[]byte("W12PERF1"),ctx[:]);err!=nil{return err}
+            if _,err=io.ReadFull(ctl,request[:]);err!=nil{return err}
+            if err=sc.SetDeadline(time.Now().Add(6*time.Second));err!=nil{return err}
+        }
+'''+mark)
     (x/'transport.go').write_text(go)
     subprocess.run(['gofmt', '-w', x/'transport.go'], check=True)
     subprocess.run(['go', 'build', '-buildvcs=false', '-trimpath', '-ldflags=-s -w -buildid=',
@@ -153,7 +209,7 @@ def owner(x, vm, panel_window=None, idle_mode=None):
                    env=dict(os.environ, GOOS='linux', GOARCH='arm64', CGO_ENABLED='0', GOPROXY='off'))
 
 
-def service(x, vm, panel_window=None):
+def service(x, vm, panel_window=None, performance=None):
     y = x/'debian'
     y.mkdir()
     hdr = checked(BASE/'peer_constants.h', 'c9d867dd5e9d2942a6be53843380581069454e26be7c45c14904e0a7bfc07df8').decode()
@@ -224,6 +280,18 @@ static _Noreturn void fail(const char *why){
 static void require_owner(void)""")
         s = replace(s,'if(start>=190000 || !supervising("/run/control/session-release"))',
                     """if(start>=140000 || !notify_owner("/run/control/session-release",'I'))""")
+    if performance:
+        s=replace(s,'static int notify_owner(const char *path', (HERE/'perf_packet.inc').read_text()+
+                  (HERE/'perf_actor.inc').read_text()+'\nstatic int notify_owner(const char *path')
+        s=replace(s,'send(c,&tag,1,MSG_NOSIGNAL)==1', '''(tag=='P'?send(c,&perf,sizeof perf,MSG_NOSIGNAL)==sizeof perf:send(c,&tag,1,MSG_NOSIGNAL)==1)''')
+        s=replace(s,'        if(active_lighttpd()!=pid', '''        if(i>=11 && i<=51 && (i-11)%10==0){
+            perf_sample((i-11)/10);
+            if(i==51){
+                perf.tag='P';
+                if(!notify_owner("/run/control/session-release",'P'))return 0;
+            }
+        }
+        if(active_lighttpd()!=pid''')
     (y/'service.c').write_text(s)
     objs = []
     if not vm:
@@ -235,7 +303,9 @@ static void require_owner(void)""")
                     y/'service.c',x/'owner.c',*objs,'-o',x/'init'],check=True)
 
 
-def build(x, vm, panel_window=None, idle_mode=None):
+def build(x, vm, panel_window=None, idle_mode=None, performance=None):
+    if performance is not None and (performance not in PROFILES or idle_mode!='deep'):
+        raise ValueError('performance requires the deep-idle service')
     if idle_mode is not None:
         if idle_mode not in ('wfi','deep') or panel_window is not None:
             raise ValueError('use the fixed idle service window')
@@ -246,8 +316,8 @@ def build(x, vm, panel_window=None, idle_mode=None):
     x.mkdir(parents=True)
     cred = x/'keys'
     credentials(cred)
-    owner(x, vm, panel_window, idle_mode)
-    service(x, vm, panel_window)
+    owner(x, vm, panel_window, idle_mode, performance)
+    service(x, vm, panel_window, performance)
     for item in ('init','transport'):
         assert 'ARM aarch64' in subprocess.check_output(['file',x/item],text=True)
     checked(R4/'cpio_model.py','f8a902f9d0883a29dd56bf156bb8a3e1e20c16e6ee4e4c30bd2e85e3fc0cbb1a')
@@ -286,8 +356,8 @@ def build(x, vm, panel_window=None, idle_mode=None):
             add(PANEL_MODULE,checked(R4/'module'/PANEL_MODULE,PANEL_SHA))
     image = cp.archive(rows)
     (x/'init.cpio.gz').write_bytes(image)
-    kernel=IDLE_KERNEL if idle_mode else KERNEL
-    checked(kernel,IDLE_SHA if idle_mode else '6f6cc159aed5765ab1c267a9e084568d3382539ecd180467bc1c83ecfcabfacc')
+    kernel=PERF_KERNEL if performance else IDLE_KERNEL if idle_mode else KERNEL
+    checked(kernel,PERF_SHA if performance else IDLE_SHA if idle_mode else '6f6cc159aed5765ab1c267a9e084568d3382539ecd180467bc1c83ecfcabfacc')
     checked(DTB,'2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19')
     manifest = dict(target='SM-S906N/g0q/FYG8', vm=vm, device_actions=0, sealed=False,
                     kernel=sha(kernel.read_bytes()),board_dtb=sha(DTB.read_bytes()),initramfs=sha(image),
@@ -302,6 +372,7 @@ def build(x, vm, panel_window=None, idle_mode=None):
             for name,digest in METER.items():
                 assert sha(rows['pc-power/'+name][0])==digest
                 manifest['components']['pc-power/'+name]=digest
+    if performance:manifest['performance']=performance
     (x/'build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
 
@@ -311,6 +382,7 @@ if __name__=='__main__':
     parser.add_argument('directory',type=Path)
     parser.add_argument('--panel-window',type=int,choices=(30,45))
     parser.add_argument('--idle-mode',choices=('wfi','deep'))
+    parser.add_argument('--performance',choices=PROFILES)
     args=parser.parse_args()
     for variant in ('board','vm'):
-        build(args.directory.resolve()/variant,variant=='vm',args.panel_window,args.idle_mode)
+        build(args.directory.resolve()/variant,variant=='vm',args.panel_window,args.idle_mode,args.performance)

@@ -64,3 +64,41 @@ def decode(raw, mode, steps):
                 deep_core_time_percent=round(sum(c['deep_us'] for c in cpus)/(8*10*dt),3),
                 rejected=sum(c['rejected'] for c in cpus),cpus=cpus,
                 battery=[s['battery'] for s in samples])
+
+
+def decode_performance(raw, profile, steps):
+    """Versioned tail on the existing, context-bound, post-disarm idle frame."""
+    profiles=('current','clocks','domains')
+    require(profile in profiles and 0<len(raw)<3072 and raw.count(b' P1 ')==1,'performance framing')
+    start,tail=raw.split(b' P1 ')
+    idle=decode(start+b'\n','deep',steps)
+    require(re.fullmatch(rb'(?:0|[1-9][0-9]{0,19})(?: (?:0|[1-9][0-9]{0,19})){58}\n',tail),
+            'bad P1 field count or syntax')
+    numbers=list(map(int,tail.split()))
+    mode,status,received=numbers[:3]
+    require(mode==profiles.index(profile) and 0<=status<=4 and received in (0,1),'wrong profile or status')
+    if status!=3 or not received or idle['status']!='MEASURED':
+        return dict(status='UNAVAILABLE',profile=profile,stage=status,received=received,idle=idle)
+    records=[]
+    for index,offset in enumerate((3,10,17)):
+        level,cs,co,ca,ds,don,da=numbers[offset:offset+7]
+        require(level==(mode if index else 0) and cs<1<<20 and ds<1<<14 and
+                not co&~cs and not don&~ds and ca<1<<20 and da<1<<14,'invalid snapshot')
+        require((level>0 or not ca) and (level==2 or not da),'action outside profile')
+        records.append(dict(level=level,clocks_seen=cs,clocks_on=co,clocks_tried=ca,
+                            domains_seen=ds,domains_on=don,domains_tried=da))
+    a,b,c=records
+    for kind in ('clocks','domains'):
+        require(b[kind+'_tried']==c[kind+'_tried'],'cleanup attempted again')
+    rows=[]
+    for offset in range(24,59,7):
+        at,little,big,copy,io,digest,err=numbers[offset:offset+7]
+        require(60000<at<225000 and (not rows or 9500<=at-rows[-1]['at_ms']<=15000),'sample cadence')
+        require(0<little<2_000_000_000 and 0<big<2_000_000_000 and digest==4114340655706921973,
+                'invalid CPU measurement')
+        require(0<copy<2_000_000_000 and 0<=io<3_000_000_000 and err<=4095 and
+                bool(io)!=bool(err),'invalid data movement sample')
+        rows.append(dict(at_ms=at,cpu0_ns=little,cpu7_ns=big,copy_ns=copy,read_ns=io,read_errno=err))
+    begin,end=[s['started_ms'] for s in idle['battery']]
+    require(begin<=rows[0]['at_ms']<rows[-1]['at_ms']<=end,'work outside meter interval')
+    return dict(status='MEASURED',profile=profile,idle=idle,masks=records,rows=rows)

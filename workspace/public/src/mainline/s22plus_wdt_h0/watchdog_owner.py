@@ -104,6 +104,7 @@ def variant_of(value):
     if value['variant'] == 'W3':
         require(value.get('diagnostics') == 'W3DIAG1', 'missing W3 diagnostic binding')
     _idle_mode(value)
+    _performance(value)
     return value['variant']
 
 
@@ -136,6 +137,8 @@ def open_owner(folder, *, request, value, cert, grant, bound):
         meta['panel_r4'] = True
     if _idle_mode(value):
         meta['idle_mode'] = value['idle_mode']
+    if _performance(value):
+        meta['performance'] = value['performance']
     publish(folder/'owner.json', meta)
     return meta
 
@@ -636,13 +639,86 @@ def _idle_receipt(folder, permit, steps, done, mode):
     return receipt
 
 
+def _performance(value):
+    mode = value.get('performance')
+    if mode is not None:
+        require(mode in ('current', 'clocks', 'domains') and _idle_mode(value) == 'deep',
+                'performance requires the deep SESSION')
+    return mode
+
+
+def _service_probe(folder, meta, ctx, step, end, valid):
+    """One fixed, read-only service operation after a progress ACK. No retries or control decisions."""
+    from pathlib import Path
+    import device_action_raw_capture_v1 as raw
+    import s22plus_installed_lan_observation_v1 as installed
+    from mainline.s22plus_installed_network_h0 import lan
+
+    start = clock()
+    deadline = min(start + 3 * SECOND, end)
+    def guard():
+        require(valid(deadline), 'performance observation expired')
+
+    root = Path(__file__).resolve().parents[5]
+    r4 = root/'workspace/private/outputs/s22plus-oled-off-h0-20261207/r4'
+    out = folder/f'perf-ssh-{step:02d}'
+    out.mkdir(mode=0o700)
+    facts = dict(step=step, started=start, context=ctx.hex(), status='UNAVAILABLE')
+    try:
+        guard()
+        permit = read(folder/'consumed.json')
+        switch = read(folder/'switch-consumed.json')
+        address = read(verify(switch['received']))['station']
+        require(permit['boot'] == switch['boot'] and permit['context'] == ctx.hex() and
+                permit['task'] == switch['task'] == meta['task'] and
+                permit['image'] == switch['image'] == meta['image'] and _station_ok(meta,address),
+                'service identity differs')
+        wifi = meta['wifi']
+        network = ipaddress.IPv4Network(wifi['network'])
+        plan = dict(interface=wifi['interface'],ifindex=wifi['ifindex'],
+                    host=wifi['local']+'/'+str(network.prefixlen))
+        def fixed(name,digest):
+            receipt = pin((r4/name).resolve(strict=True))
+            require(receipt['sha256']==digest,'retained service fixture changed')
+            return read(verify(receipt))
+        keys = fixed('ssh.json','1b4da927f0ebe7abb03327f5c07440c3716e4d2ada5baf642f3308c4877da642')
+        body = fixed('service-input.json','23e4ef50b8a82e4d63d90baad19a00c826c596ddb30391097c5aae5a7764143b')['token']
+        session = dict(station=address, challenge=hashlib.sha256(uuid.uuid4().bytes).hexdigest())
+        options = dict(plan,client=str(verify(keys['client'])),known=str(verify(keys['known'])))
+        argv = lan.command(session,options)[:-2]+['-o','HostKeyAlgorithms=ssh-ed25519','lab@'+address,'read-service']
+        publish(out/'intent.json',dict(task=permit['task'],step=step,boot=permit['boot'],argv=argv,deadline=deadline))
+        guard()
+        facts['connect_start'] = clock()
+        tcp,details = installed.bound_tcp(session,plan,deadline)
+        with tcp:
+            facts['connected'] = clock()
+            publish(out/'connected.json',details)
+            handle,passed = installed.ssh_over_socket(tcp,session['challenge'],argv,out,deadline,guard,bounded_proxy=True)
+        facts['finished'] = clock()
+        facts['capture'] = pin(handle.receipt_path)
+        raw.require_success(handle)
+        expected = ('1000\n1000\n'+permit['boot']+'\n'+body+'\n').encode()
+        require(passed and raw.read_stdout(handle,maximum=2048)==expected,'wrong installed service response')
+        guard()
+        facts['status'] = 'VERIFIED'
+    except Exception as error:
+        facts['error'] = type(error).__name__
+    publish(out/'result.json',facts)
+
+
 def _session_steps(tls, folder, meta, ctx, valid, on_event):
     """SESSION: acknowledge W12STEP1 dynamically until W12DONE1 (post-experiment disarm)."""
     end = min(meta['end_ns'], service_end(folder))
     i = 0
+    first_probe = None
     try:
         while True:
             head = _exact(tls, 8)
+            if meta.get('performance') and head == b'W12PERF1':
+                require(first_probe is None and i >= 2 and _exact(tls,32)==ctx, 'service marker differs')
+                first_probe = i
+                publish(folder/'perf-start.json',dict(step=i,context=ctx.hex(),at=clock()))
+                head = _exact(tls,8)
             if meta.get('idle_mode') and head == b'W12IDL01':
                 _idle_read(tls, folder, ctx, meta['idle_mode'], i)
                 head = _exact(tls, 8)
@@ -662,6 +738,8 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event):
                 tls.sendall((b'W12CONT1' if go else b'W12STOP1')+ctx+bytes([i]))
             if not go:
                 return 'stopped'
+            if first_probe is not None and i-first_probe in (0,2,4,6,8):
+                _service_probe(folder,meta,ctx,i,end,valid)
             i += 1
             if i == 1 and meta.get('panel_r4') is True:
                 _panel_read(tls, folder, ctx, end, valid)
@@ -920,6 +998,7 @@ def proof(adapter, request, value, root):
     if variant == 'SESSION':
         require(meta.get('panel_r4', False) is _panel_r4(value), 'panel carrier differs')
         require(meta.get('idle_mode') == _idle_mode(value), 'idle carrier differs')
+        require(meta.get('performance') == _performance(value), 'performance carrier differs')
         return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
     last = permit['at']

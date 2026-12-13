@@ -1,0 +1,164 @@
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -5584,3 +5584,106 @@
+ 	}
+ }
+ #endif
++
++/* G0Q guarded service trial. No changes to late_initcall or the boot defaults.
++ * Use only leaf branch gates, never sources, PLLs, parent ops or consumers
++ * belonging to storage, transport, display, audio, CPUs or recovery. */
++#include <linux/kobject.h>
++#include <linux/capability.h>
++#include <linux/sysfs.h>
++static const char *const g0q_leaves[] = {
++	"gcc_camera_hf_axi_clk", "gcc_camera_sf_axi_clk",
++	"gcc_qmip_camera_nrt_ahb_clk", "gcc_qmip_camera_rt_ahb_clk",
++	"gcc_video_axi0_clk", "gcc_video_axi1_clk",
++	"gcc_qmip_video_cv_cpu_ahb_clk", "gcc_qmip_video_cvp_ahb_clk",
++	"gcc_qmip_video_v_cpu_ahb_clk", "gcc_qmip_video_vcodec_ahb_clk",
++	"gcc_sdcc2_ahb_clk", "gcc_sdcc2_apps_clk", "gcc_sdcc2_at_clk",
++	"gcc_sdcc4_ahb_clk", "gcc_sdcc4_apps_clk", "gcc_sdcc4_at_clk",
++	"gcc_qmip_gpu_ahb_clk", "gcc_ddrss_gpu_axi_clk",
++	"gcc_gpu_memnoc_gfx_clk", "gcc_gpu_snoc_dvm_gfx_clk",
++};
++extern void g0q_idle_domains(bool apply, u32 *seen, u32 *on, u32 *tried);
++static DEFINE_MUTEX(g0q_test_lock);
++static u32 g0q_mode, g0q_clock_attempts, g0q_domain_attempts;
++
++static void g0q_idle_clocks(bool apply, u32 *seen, u32 *on)
++{
++	unsigned int i;
++
++	*seen = *on = 0;
++	clk_prepare_lock();
++	for (i = 0; i < ARRAY_SIZE(g0q_leaves); i++) {
++		struct clk_core *c = clk_core_lookup(g0q_leaves[i]);
++		unsigned long flags;
++		int enabled;
++
++		if (!c || !c->dev || !of_device_is_compatible(c->dev->of_node, "qcom,gcc-sm8450") ||
++		    !c->ops->is_enabled || !c->ops->disable ||
++		    (c->flags & (CLK_IGNORE_UNUSED | CLK_IS_CRITICAL | CLK_OPS_PARENT_ENABLE)))
++			continue;
++		if (c->rpm_enabled && pm_runtime_get_if_active(c->dev) <= 0)
++			continue;
++
++		flags = clk_enable_lock();
++		enabled = c->ops->is_enabled(c->hw);
++		if (enabled >= 0)
++			*seen |= BIT(i);
++		if (enabled > 0) {
++			*on |= BIT(i);
++			if (apply && !c->enable_count && !c->prepare_count && !c->protect_count &&
++			    hlist_empty(&c->children)) {
++				g0q_clock_attempts |= BIT(i);
++				if (c->ops->disable_unused)
++					c->ops->disable_unused(c->hw);
++				else
++					c->ops->disable(c->hw);
++			}
++		}
++		clk_enable_unlock(flags);
++		if (c->rpm_enabled)
++			pm_runtime_put(c->dev);
++	}
++	clk_prepare_unlock();
++}
++
++static ssize_t g0q_unused_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
++{
++	u32 cs, co, ds, don;
++	ssize_t size;
++
++	mutex_lock(&g0q_test_lock);
++	g0q_idle_clocks(false, &cs, &co);
++	g0q_idle_domains(false, &ds, &don, &g0q_domain_attempts);
++	size = sysfs_emit(buf, "%u %u %u %u %u %u %u\n", g0q_mode, cs, co, g0q_clock_attempts,
++			  ds, don, g0q_domain_attempts);
++	mutex_unlock(&g0q_test_lock);
++	return size;
++}
++
++static ssize_t g0q_unused_store(struct kobject *kobj, struct kobj_attribute *attr,
++				const char *buf, size_t count)
++{
++	u32 seen, on;
++	ssize_t result = -EINVAL;
++
++	if (!capable(CAP_SYS_ADMIN) || count != 2 || buf[1] != '\n')
++		return -EPERM;
++	mutex_lock(&g0q_test_lock);
++	if (!g0q_mode && buf[0] == '1') {
++		g0q_idle_clocks(true, &seen, &on);
++		g0q_mode = 1;
++		result = count;
++	} else if (g0q_mode == 1 && buf[0] == '2') {
++		g0q_idle_domains(true, &seen, &on, &g0q_domain_attempts);
++		g0q_mode = 2;
++		result = count;
++	}
++	mutex_unlock(&g0q_test_lock);
++	return result;
++}
++static struct kobj_attribute g0q_unused_attr = __ATTR(g0q_unused, 0600, g0q_unused_show, g0q_unused_store);
++static int __init g0q_unused_init(void)
++{
++	return sysfs_create_file(kernel_kobj, &g0q_unused_attr.attr);
++}
++late_initcall_sync(g0q_unused_init);
+--- a/drivers/pmdomain/core.c
++++ b/drivers/pmdomain/core.c
+@@ -4158,3 +4158,52 @@
+ }
+ __exitcall(genpd_debug_exit);
+ #endif /* CONFIG_DEBUG_FS */
++
++/* G0Q: only the named media GDSCs. Respect the framework locks,
++ * attached devices, subdomains and power-off governor. */
++static const char *const g0q_media[] = {
++	"bps_gdsc", "ipe_0_gdsc", "sbi_gdsc", "ife_0_gdsc", "ife_1_gdsc",
++	"ife_2_gdsc", "sfe_0_gdsc", "sfe_1_gdsc", "titan_top_gdsc",
++	"video_cc_mvs0_gdsc", "video_cc_mvs0c_gdsc",
++	"video_cc_mvs1_gdsc", "video_cc_mvs1c_gdsc", "gpu_cx_gdsc",
++};
++
++static bool g0q_eligible_tree(struct generic_pm_domain *g, unsigned int depth)
++{
++	struct gpd_link *link;
++
++	if (depth > 1 || !g->name || match_string(g0q_media, ARRAY_SIZE(g0q_media), g->name) < 0)
++		return false;
++	list_for_each_entry(link, &g->child_links, child_node)
++		if (!g0q_eligible_tree(link->parent, depth + 1))
++			return false;
++	return true;
++}
++
++void g0q_idle_domains(bool apply, u32 *seen, u32 *on, u32 *tried);
++void g0q_idle_domains(bool apply, u32 *seen, u32 *on, u32 *tried)
++{
++	struct generic_pm_domain *g;
++	int i;
++
++	*seen = *on = 0;
++	mutex_lock(&gpd_list_lock);
++	list_for_each_entry(g, &gpd_list, gpd_list_node) {
++		if (!g0q_eligible_tree(g, 0))
++			continue;
++		i = match_string(g0q_media, ARRAY_SIZE(g0q_media), g->name);
++		if (i < 0)
++			continue;
++		genpd_lock(g);
++		*seen |= BIT(i);
++		if (genpd_status_on(g)) {
++			*on |= BIT(i);
++			if (apply && !g->device_count && !atomic_read(&g->sd_count)) {
++				*tried |= BIT(i);
++				genpd_power_off(g, false, 0);
++			}
++		}
++		genpd_unlock(g);
++	}
++	mutex_unlock(&gpd_list_lock);
++}

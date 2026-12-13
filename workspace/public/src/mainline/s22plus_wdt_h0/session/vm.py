@@ -138,6 +138,9 @@ def run(x,folder,case):
         meta['panel_r4']=True
     if 'idle_mode' in manifest:
         meta['idle_mode']=manifest['idle_mode']
+    if 'performance' in manifest:
+        meta['performance']=manifest['performance']
+        meta['wifi'].update(interface='aptlan0',ifindex=socket.if_nametoindex('aptlan0'))
     t0=time.monotonic()
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, (folder/'serial.log').open('xb') as log:
         udp.bind(('192.168.73.1',48479))
