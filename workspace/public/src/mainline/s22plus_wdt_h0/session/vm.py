@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
-from build import R4, KERNEL, DISK, OUT, checked, sha
+from build import R4, session_kernel, DISK, OUT, checked, sha
 from mainline.s22plus_wdt_h0 import watchdog_owner as owner
 
 QROOT = OUT.parent / 'tools/qemu-arm64-10.2.1/root'
@@ -34,11 +34,11 @@ def isolated_network():
     assert Path('/proc/sys/net/ipv4/ip_forward').read_text().strip()=='0'
 
 
-def command(x, n):
+def command(x, n, kernel):
     checked(QEMU,'15d18809121fe6237c9170a5d820cc44196942d1df2df0dad0c5d8cd6154b35e')
     return [QEMU,'-machine','virt,gic-version=3,virtualization=on','-cpu','cortex-a76','-smp',str(n),
             '-m','768','-nodefaults','-display','none','-monitor','none','-no-reboot','-serial','stdio',
-            '-kernel',KERNEL,'-initrd',x/'init.cpio.gz','-device','virtio-rng-device',
+            '-kernel',kernel,'-initrd',x/'init.cpio.gz','-device','virtio-rng-device',
             '-drive',f'if=none,id=d,file={DISK},format=raw,readonly=on',
             '-device','virtio-blk-device,drive=d,logical_block_size=4096,physical_block_size=4096',
             '-netdev','tap,id=lan,ifname=aptlan0,script=no,downscript=no',
@@ -127,7 +127,8 @@ def run(x,folder,case):
     folder.mkdir(mode=0o700)
     manifest=json.loads((x/'build.json').read_bytes())
     assert manifest['vm'] and not manifest['sealed']
-    checked(KERNEL,manifest['kernel'])
+    kernel=session_kernel(manifest)
+    checked(kernel,manifest['kernel'])
     checked(x/'init.cpio.gz',manifest['initramfs'])
     key=(x/'keys/wifi.key').read_bytes()
     meta=dict(variant='SESSION',task=(x/'keys/binding').read_bytes().hex(),image=manifest['initramfs'],
@@ -135,11 +136,13 @@ def run(x,folder,case):
               last_permit_ns=owner.clock()+110_000_000_000,end_ns=owner.clock()+270_000_000_000)
     if manifest.get('panel_window'):
         meta['panel_r4']=True
+    if 'idle_mode' in manifest:
+        meta['idle_mode']=manifest['idle_mode']
     t0=time.monotonic()
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, (folder/'serial.log').open('xb') as log:
         udp.bind(('192.168.73.1',48479))
         udp.settimeout(.5)
-        cmd=command(x,7 if case=='few' else 8)
+        cmd=command(x,7 if case=='few' else 8,kernel)
         proc=subprocess.Popen(cmd,env=dict(LD_LIBRARY_PATH=str(QROOT/'usr/lib/x86_64-linux-gnu'),LANG='C'),
                               stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT)
         try:
@@ -184,6 +187,11 @@ def run(x,folder,case):
             assert raw == json.loads((R4/'kernel-result.json').read_bytes())['raw_lines']['live-drain'].encode()
             assert serial.count('SESSION_PANEL bytes=') == 1
             assert serial.index('BASE_CHECK stage=12 step=0 ok=1') < serial.index('SESSION_PANEL bytes=')
+    if 'idle_mode' in manifest:
+        assert (folder/'idle.json').is_file()==(case=='normal')
+        if case=='normal':
+            assert serial.count('IDLE_SAMPLE n=')==2
+            assert serial.index('BASE_SERVICE ') < serial.index('IDLE_SAMPLE n=1') < serial.index('IDLE_SAMPLE n=2') < serial.index('BASE_WINDOW complete_ms=')
     if case=='normal':
         assert len(held)==1 and int(held[0])>=manifest.get('panel_window',30)*1000
         assert service and status=='completed' and len(steps)>=6 and done

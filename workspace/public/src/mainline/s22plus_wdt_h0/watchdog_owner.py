@@ -89,12 +89,21 @@ def _panel_r4(value):
             value.get('runtime_sources', {}).get(PANEL_MODULE, {}).get('sha256') == PANEL_R4)
 
 
+def _idle_mode(value):
+    if 'idle_mode' not in value:
+        return None
+    require(_panel_r4(value) and value['idle_mode'] in ('wfi','deep') and
+            'pc-power/pc_service_power.ko' in value['runtime_sources'], 'invalid idle experiment carrier')
+    return value['idle_mode']
+
+
 def variant_of(value):
     require(value.get('schema') == 's22plus-mainline-watchdog-delivery-v1' and value['variant'] in STEPS and
             value['steps'] == STEPS[value['variant']] and value['port'] == PORT and value['control_port'] == WIFI_PORT,
             'watchdog delivery differs')
     if value['variant'] == 'W3':
         require(value.get('diagnostics') == 'W3DIAG1', 'missing W3 diagnostic binding')
+    _idle_mode(value)
     return value['variant']
 
 
@@ -125,6 +134,8 @@ def open_owner(folder, *, request, value, cert, grant, bound):
         meta['diagnostics'] = 'W3DIAG1'
     if _panel_r4(value):
         meta['panel_r4'] = True
+    if _idle_mode(value):
+        meta['idle_mode'] = value['idle_mode']
     publish(folder/'owner.json', meta)
     return meta
 
@@ -597,6 +608,34 @@ def _panel_receipt(folder, permit, steps, end):
     return receipt
 
 
+def _idle_read(tls, folder, ctx, mode, steps):
+    # One-way evidence between the last progress reply and mandatory DONE.
+    # It cannot cause a grant, adjust deadlines or authorize another ping.
+    require(steps > 1 and _exact(tls, 32) == ctx, 'idle report context differs')
+    size = int.from_bytes(_exact(tls, 2), 'big')
+    require(0 < size < 3072, 'idle report length differs')
+    raw = _exact(tls, size)
+    require(_idle_frame(raw, mode), 'idle report mode or framing differs')
+    publish(folder/'idle.json', dict(context=ctx.hex(), steps=steps, at=clock(), raw=raw.hex()))
+
+
+def _idle_frame(raw, mode):
+    return (mode in ('wfi','deep') and raw.startswith(b'I1 1 ' if mode=='deep' else b'I1 0 ') and
+            raw.endswith(b'\n') and raw.count(b'\n') == 1 and 0 < len(raw) < 3072)
+
+
+def _idle_receipt(folder, permit, steps, done, mode):
+    # The offline decoder verifies the measurements. An attached report by
+    # itself is not proof of deep-state entry or a power reduction.
+    receipt = pin(folder/'idle.json')
+    record = read(verify(receipt))
+    raw = bytes.fromhex(record['raw'])
+    require(_idle_frame(raw, mode) and record['raw'] == raw.hex() and record['context'] == permit['context']
+            and record['steps'] == len(steps) > 1 and steps[-1]['at'] <= record['at'] <= done['at'],
+            'idle report does not belong to the completed session')
+    return receipt
+
+
 def _session_steps(tls, folder, meta, ctx, valid, on_event):
     """SESSION: acknowledge W12STEP1 dynamically until W12DONE1 (post-experiment disarm)."""
     end = min(meta['end_ns'], service_end(folder))
@@ -604,6 +643,12 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event):
     try:
         while True:
             head = _exact(tls, 8)
+            if meta.get('idle_mode') and head == b'W12IDL01':
+                _idle_read(tls, folder, ctx, meta['idle_mode'], i)
+                head = _exact(tls, 8)
+                require(head == b'W12DONE1', 'idle report must be final')
+            elif meta.get('idle_mode'):
+                require(head != b'W12DONE1', 'missing idle report')
             if head == b'W12DONE1':
                 require(_exact(tls, 32) == ctx, 'wrong disarm context')
                 publish(folder/'done.json', dict(at=clock(), steps=i))
@@ -874,6 +919,7 @@ def proof(adapter, request, value, root):
             'experiment permit differs from the switch-permitted boot')
     if variant == 'SESSION':
         require(meta.get('panel_r4', False) is _panel_r4(value), 'panel carrier differs')
+        require(meta.get('idle_mode') == _idle_mode(value), 'idle carrier differs')
         return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
     last = permit['at']
@@ -972,6 +1018,8 @@ def _session_proof(folder, meta, permit, consumed, denials, route):
         require(last <= value['at'] < meta['end_ns'] and value['steps'] == len(steps), 'session disarm differs')
         if meta.get('panel_r4') is True:
             facts['panel_report'] = _panel_receipt(folder, permit, steps, end)
+        if meta.get('idle_mode'):
+            facts['idle_report'] = _idle_receipt(folder, permit, steps, value, meta['idle_mode'])
         facts.update(session_end='DISARMED', disarm_verified_at=value['at'])
         return facts
     value = read(folder/'session-lost.json')

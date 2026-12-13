@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from build import DTB, KERNEL, checked, sha
+from build import DTB, session_kernel, METER, checked, sha
 from mainline.s22plus_wdt_h0 import watchdog_owner as owner
 import s22plus_autonomous_cycle_v1 as cycle
 import s22plus_autonomous_inspect_v1 as inspect
@@ -24,7 +24,8 @@ def board_check(base):
     assert build['components']['transport'] == model['components']['transport']
     for key in ('kernel', 'board_dtb'):
         assert build[key] == model[key]
-    image = checked(KERNEL, build['kernel'])
+    image = checked(session_kernel(build), build['kernel'])
+    assert build.get('idle_mode') == model.get('idle_mode')
     checked(DTB, build['board_dtb'])
     config = inspect.config_values(inspect.ikconfig(image))
     expect = dict(SMP='y', GUNYAH_WATCHDOG='m', WATCHDOG_CORE='y', WATCHDOG_NOWAYOUT='n',
@@ -50,7 +51,12 @@ def board_check(base):
     assert build.get('panel_window') == model.get('panel_window')
     if build.get('panel_window'):
         assert modules['g0q_dsi0_panel_off'] == owner.PANEL_R4 and 'model-panel-result' not in members
-        assert build['panel_window'] in (30,45)
+        if 'idle_mode' in build:
+            assert build['panel_window']==82 and config['CONFIG_CPU_IDLE']=='y'
+            assert config['CONFIG_ARM_PSCI_CPUIDLE']=='y' and 'cpuidle.off=' not in config['CONFIG_CMDLINE']
+            assert all(sha(members['pc-power/'+k])==v for k,v in METER.items())
+        else:
+            assert build['panel_window'] in (30,45)
     assert modules['g0q_ml030'] in cycle.UFS_ADMISSION_SHA256
     assert modules['gunyah_wdt'] in cycle.WATCHDOG_MODULES['gunyah_wdt']
     assert modules['g0q_wdt_lifecycle'] == build['components']['reg.ko']
@@ -73,6 +79,7 @@ def verify_run(base, case, image):
         if i:
             assert 4000<=int(ms)-int(active[i-1][1])<15000
     assert row['done']==(case=='normal')==((folder/'done.json').is_file())
+    mode = read(base/'board/build.json').get('idle_mode')
     panel = 'g0q_dsi0_panel_off' in image['modules']
     if case in ('normal','disconnect'):
         grant = read(folder/'switch-consumed.json')
@@ -82,7 +89,7 @@ def verify_run(base, case, image):
         # The runner sees a synthetic route in QEMU. Exercise only the
         # step/terminal decoder, never the handset route acceptance rule.
         try:
-            facts = owner._session_proof(folder,dict(end_ns=grant['at']+240_000_000_000,panel_r4=panel),
+            facts = owner._session_proof(folder,dict(end_ns=grant['at']+240_000_000_000,panel_r4=panel,idle_mode=mode),
                                          permit,grant,[],permit['route'])
         except SessionError as error:
             assert case=='disconnect' and str(error)=='session loss record differs'
@@ -97,6 +104,13 @@ def verify_run(base, case, image):
                 assert facts['panel_report']['sha256']==sha((folder/'panel-r4.json').read_bytes())
                 assert panel_off.decode(bytes.fromhex(frame['raw']),1)['outcome']=='DONE'
                 assert row['service_window_ms']>=read(base/'board/build.json')['panel_window']*1000
+            if mode:
+                from idle_report import decode
+                record = read(folder/'idle.json')
+                assert facts['idle_report']['sha256']==sha((folder/'idle.json').read_bytes())
+                result = decode(bytes.fromhex(record['raw']),mode,len(active))
+                assert result['deep_cpus']==(8 if mode=='deep' else 0)
+                row['modeled_idle']=result
             row['proof']='VM_DISARMED'
     return row
 

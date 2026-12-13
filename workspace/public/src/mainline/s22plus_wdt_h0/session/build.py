@@ -75,7 +75,23 @@ PANEL_MODULE = 'g0q_dsi0_panel_off.ko'
 PANEL_SHA = 'b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6'
 
 
-def owner(x, vm, panel_window=None):
+IDLE_BASE = OUT/'s22plus-idle-comparison-h0-20261214'
+IDLE_KERNEL = IDLE_BASE/'kernel/arch/arm64/boot/Image'
+IDLE_SHA = 'c623b267d76594f593f8ab4a5fb8888dc47526a3ddcb3bbb1da595e39cded5e9'
+METER = {'pc_service_power.ko':'0674d450c0486f888ea92186d9e233909a7c14ecdccc13f177ee8b60767217a1',
+         'qcom-vadc-common.ko':'fce95fe9a3dc8b119d12801fceb8bc419d7f438e9f7501d36ee0867fdcb762c2',
+         'qcom-spmi-adc5.ko':'f4b8213e45097d533d689a505552df8a0e23143bccff54e05e5b5e4ca88c0d88'}
+
+
+def session_kernel(manifest):
+    if 'idle_mode' in manifest:
+        if manifest['idle_mode'] not in ('wfi','deep') or manifest['kernel']!=IDLE_SHA:
+            raise ValueError('idle kernel identity')
+        return IDLE_KERNEL
+    return KERNEL
+
+
+def owner(x, vm, panel_window=None, idle_mode=None):
     w = checked(HAND/'w12_init.c', '1cd588566aa51f0359df3d937ea997ce54e16aee8d4d57da0358adca8ed351df').decode()
     helpers = section(w, 'static int parameter(', 'static int exercise(')
     # Same registration, device identity and fresh active/disabled checks as W12.
@@ -92,6 +108,29 @@ def owner(x, vm, panel_window=None):
         s = replace(s, '        previous=t;', """        previous=t;
         if(!step && (now_ms()>=FIRST_LIMIT || !in_window(t,now_ms()) || panel_once(ctl) ||
                      !in_window(t,now_ms())))break;""")
+    if idle_mode:
+        (x/'pc_power_calibration.h').write_bytes(checked(R4/'pc_power_calibration.h',
+            '4596230590d7827d39938643f89e4a9f13212870af9874a2e357dc1ce20f35e8'))
+        s = '#define IDLE_DEEP '+str(int(idle_mode=='deep'))+'\n'+s
+        s = replace(s,'static int request(int *release)', 'static int idle_service;\nstatic int request(int *release)')
+        s = replace(s, "    int ok=tag=='?'", """    if(tag=='I' && peer.pid>1 && !idle_service){
+        idle_service=1;
+        tag='?';
+    }
+    int ok=tag=='?'""")
+        s = replace(s,'static int exercise(int ctl)',(HERE/'idle.inc').read_text()+'\nstatic int exercise(int ctl)')
+        s = replace(s,'        if(!step && (now_ms()>=FIRST_LIMIT || send(ready_fd,',
+                    """        if(!step)experiment.power_setup=meter_load();
+        if(!in_window(t,now_ms()) || idle_tick(step,t) || !in_window(t,now_ms()))break;
+        if(!step && (now_ms()>=FIRST_LIMIT || send(ready_fd,""")
+        s = replace(s,'    int magic=write(f,', """    if(idle_restore()){
+        /* No further pings, DONE, explicit close or implicit release ping.
+         * Keep the fd open for the already-armed watchdog and RAM guardian. */
+        shutdown(ctl,SHUT_RDWR);
+        for(;;)pause();
+    }
+    int magic=write(f,""")
+        s = replace(s,'    struct pollfd ack={ctl,','    if(idle_publish(ctl))return 6;\n    struct pollfd ack={ctl,')
     (x/'owner.c').write_text(s)
     for name in ('board.inc', 'phase_peer.h'):
         shutil.copyfile(HAND/name, x/name)
@@ -104,6 +143,9 @@ def owner(x, vm, panel_window=None):
     if panel_window:
         ack = '        if err=send(ctl,request[:]);err!=nil{return err}'
         go = replace(go, ack, ack+'\n'+(HERE/'panel_relay.inc').read_text())
+    if idle_mode:
+        done='            if err=send(sc,[]byte("W12DONE1"),ctx[:]);err!=nil{return err}'
+        go=replace(go,done,(HERE/'idle_relay.inc').read_text()+done)
     (x/'transport.go').write_text(go)
     subprocess.run(['gofmt', '-w', x/'transport.go'], check=True)
     subprocess.run(['go', 'build', '-buildvcs=false', '-trimpath', '-ldflags=-s -w -buildid=',
@@ -172,6 +214,16 @@ static _Noreturn void fail(const char *why){
     if panel_window:
         s = replace(s, 'for(unsigned i=0;i<30;i++)', f'for(unsigned i=0;i<{panel_window};i++)')
         s = replace(s, 'end-start<30000', f'end-start<{panel_window * 1000}')
+    if panel_window==82:
+        s = replace(s,'static int supervising(const char *path)','static int notify_owner(const char *path,char tag)')
+        s = replace(s,'send(c,"?",1,MSG_NOSIGNAL)','send(c,&tag,1,MSG_NOSIGNAL)')
+        s = replace(s,'static void require_owner(void)',"""static int supervising(const char *path)
+{
+    return notify_owner(path,'?');
+}
+static void require_owner(void)""")
+        s = replace(s,'if(start>=190000 || !supervising("/run/control/session-release"))',
+                    """if(start>=140000 || !notify_owner("/run/control/session-release",'I'))""")
     (y/'service.c').write_text(s)
     objs = []
     if not vm:
@@ -183,14 +235,18 @@ static _Noreturn void fail(const char *why){
                     y/'service.c',x/'owner.c',*objs,'-o',x/'init'],check=True)
 
 
-def build(x, vm, panel_window=None):
-    if panel_window not in (None,30,45):
+def build(x, vm, panel_window=None, idle_mode=None):
+    if idle_mode is not None:
+        if idle_mode not in ('wfi','deep') or panel_window is not None:
+            raise ValueError('use the fixed idle service window')
+        panel_window=82
+    elif panel_window not in (None,30,45):
         raise ValueError('unknown panel service interval')
     os.umask(0o077)
     x.mkdir(parents=True)
     cred = x/'keys'
     credentials(cred)
-    owner(x, vm, panel_window)
+    owner(x, vm, panel_window, idle_mode)
     service(x, vm, panel_window)
     for item in ('init','transport'):
         assert 'ARM aarch64' in subprocess.check_output(['file',x/item],text=True)
@@ -198,7 +254,7 @@ def build(x, vm, panel_window=None):
     sys.path.insert(0,str(R4))
     import cpio_model as cp
     rows = cp.unpack(checked(BASE/'apt-board.cpio.gz','1a9bb428143393e877b64f6f08a512833b742df579ebca218f94b30f0ed68af9'))
-    rows = {k:v for k,v in rows.items() if not k.startswith('pc-power') and
+    rows = {k:v for k,v in rows.items() if (not k.startswith('pc-power') or (idle_mode and not vm)) and
             (not vm or (not k.startswith('network/') and k!='g0q_ml030.ko') or k=='network/busybox')}
     for n in ('identity','config'):
         rows[n]=(b'',stat.S_IFDIR|0o755,0,0,0)
@@ -230,15 +286,22 @@ def build(x, vm, panel_window=None):
             add(PANEL_MODULE,checked(R4/'module'/PANEL_MODULE,PANEL_SHA))
     image = cp.archive(rows)
     (x/'init.cpio.gz').write_bytes(image)
-    checked(KERNEL,'6f6cc159aed5765ab1c267a9e084568d3382539ecd180467bc1c83ecfcabfacc')
+    kernel=IDLE_KERNEL if idle_mode else KERNEL
+    checked(kernel,IDLE_SHA if idle_mode else '6f6cc159aed5765ab1c267a9e084568d3382539ecd180467bc1c83ecfcabfacc')
     checked(DTB,'2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19')
     manifest = dict(target='SM-S906N/g0q/FYG8', vm=vm, device_actions=0, sealed=False,
-                    kernel=sha(KERNEL.read_bytes()),board_dtb=sha(DTB.read_bytes()),initramfs=sha(image),
+                    kernel=sha(kernel.read_bytes()),board_dtb=sha(DTB.read_bytes()),initramfs=sha(image),
                     components={n:sha(rows[n][0]) for n in ('init','transport','reg.ko','driver.ko','g0q_ml030.ko') if n in rows})
     if panel_window:
         manifest['panel_window']=panel_window
         if not vm:
             manifest['components'][PANEL_MODULE]=PANEL_SHA
+    if idle_mode:
+        manifest['idle_mode']=idle_mode
+        if not vm:
+            for name,digest in METER.items():
+                assert sha(rows['pc-power/'+name][0])==digest
+                manifest['components']['pc-power/'+name]=digest
     (x/'build.json').write_text(json.dumps(manifest,indent=2)+'\n')
 
 
@@ -247,6 +310,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('directory',type=Path)
     parser.add_argument('--panel-window',type=int,choices=(30,45))
+    parser.add_argument('--idle-mode',choices=('wfi','deep'))
     args=parser.parse_args()
     for variant in ('board','vm'):
-        build(args.directory.resolve()/variant,variant=='vm',args.panel_window)
+        build(args.directory.resolve()/variant,variant=='vm',args.panel_window,args.idle_mode)

@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex session_review PASS_GO. Patch a0bb524d4c7fac24a4919f83a7285e8f0c389304d405bad213c2697962640908 against df6311ed18. One changed observer in 149 sources. One bounded context-bound r4 panel report after first continuation. No new permission, no visual claim. Separate per-candidate qualification and operator session grant required.",
+  "reviewer": "Independent Codex session_review PASS_GO. Patch 2c9d108fa458c3c2348326ce73711a0502998cf2bf47cd5fffed1e78db956e0b against d4324c645f. One changed observer in 149 sources. One optional idle report tied to the current TLS exchange at disarm. No new permission or power claim. Separate per-candidate qualification and operator session grant required.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -256,8 +256,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "ccecf2234d99d9ef948930a09df42f9fa0f947424944d172db7cc4b681622ffc",
-      "size": 51608
+      "sha256": "80cc6379111d3f44107b4ab3e759b2a44878197a890b8287a19ff0338ed34e15",
+      "size": 53964
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",

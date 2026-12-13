@@ -1,0 +1,14 @@
+--- a/drivers/cpuidle/cpuidle-psci.c
++++ b/drivers/cpuidle/cpuidle-psci.c
+@@ -409,6 +409,11 @@
+ 		return ret;
+ 	}
+ 
++	/* Keep architectural WFI only at boot. The guarded session can
++	 * opt into the stock PSCI states via their normal disable attributes. */
++	for (int i = 1; i < drv->state_count; i++)
++		drv->states[i].flags |= CPUIDLE_FLAG_OFF;
++
+ 	ret = cpuidle_register(drv, NULL);
+ 	if (ret)
+ 		goto deinit;
