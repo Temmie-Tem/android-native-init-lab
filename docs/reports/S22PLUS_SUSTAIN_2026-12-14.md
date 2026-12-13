@@ -72,6 +72,14 @@ Review originally found that a different local copy of the switch timestamp coul
 
 QEMU only gets an extra 23 s of emulator startup tolerance for the long profiles. The longer two profiles use 5 ms of virtual receive buffering to avoid saturating the host recording budget on a local tap. Neither change affects the handset, host LAN transport or device deadline. The second VM run uses the same boot image inputs with another isolated network namespace. Each fresh AP has its own recorded independent source and denylist review.
 
+## Incomplete service interval
+
+[Owner 26](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-26/task-1/closed.json) used [candidate 9](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-9/denylist-review.json) under the same 32 s first-request floor. It passed the USB gate, screen-off check and initial SSH identity. Four complete matching bodies appear in an unsealed fragment. The HTTP collector recorded a timeout 2.855 s after the service marker ACK, or 2.488 s after the first SSH completion. The request that timed out has no separate connect-stage receipt. The subsequent four scheduled SSH checks timed out before recording a TCP connection. The host network manager and kernel journal window from 70 s before to 55 s after the HTTP timeout contained no entries naming the test interface. The device-side link state and the reason for loss remain unknown.
+
+The conservative overlap calculation places the HTTP timeout at least 7.0 s before the CPU load. Independent USB acknowledgements continued 84 times with a maximum gap of 5.103 s. The 359.996 s CPU interval alone reached 48.0 °C with battery readings 30.9–32.5 °C. The watchdog disarmed and the original owner restored a fresh Android boot with all four matching hashes, seven health checks, 759 rechecked captures and no manual recovery request. No service throughput, simultaneous work comparison or longer trial qualifies from that boot.
+
+For the next 360 s comparison require a separate AP, independent review, at least 15 min in original Android after closure and a preflight battery reading below 29 °C. Keep the same service, 2 s HTTP deadline, no failed-request retry and identical CPU mode. Initial temperature is a comparison condition. This result does not identify heat as the cause.
+
 ## Sustained observations
 
 Every row below uses a separate AP and an authenticated, continuously running boot. The power series covers only the quoted span. All five fixed SSH read responses per listed boot matched the UID, boot and expected body. Each returned to a new original Android boot automatically with one original BOOT transfer and seven verified rooted health observations. All four tracked partition hashes matched. The earlier USB discovery failures are excluded from these rates.
