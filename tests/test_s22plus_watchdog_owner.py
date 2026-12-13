@@ -651,6 +651,20 @@ class W3ExchangeTest(OwnerFixture):
         row = read(target)
         self.assertEqual(row['packet'], packet.hex())
         self.assertEqual(owner.usb_observation(self.folder, self.meta, self.wifi_key, row)['event'], 'accepted')
+        from s22plus_autonomous_cycle_v1 import SUSTAIN_INIT, SUSTAIN_MEMBERS, SUSTAIN_USB_INIT
+        src = {k: dict(sha256=v) for k, v in SUSTAIN_MEMBERS.items()}
+        for digest, duration in SUSTAIN_INIT.items():
+            src['init'] = dict(sha256=digest)
+            info = dict(runtime_sources=src, performance='current', idle_mode='deep',
+                        variant='SESSION', lan_seconds=duration)
+            self.assertEqual(owner._usb_observer(info), digest == SUSTAIN_USB_INIT)
+        probe = dict(self.meta, variant='SESSION', lan_seconds=180, usb_observer='W3U1')
+        self.assertTrue(owner._usb_note(self.folder, probe, self.wifi_key, packet, row['station'], row['port']))
+        self.assertEqual(owner.usb_observation(self.folder, probe, self.wifi_key, row)['event'], 'accepted')
+        for foreign in [dict(probe, lan_seconds=610), dict(probe, usb_observer=None), dict(probe, variant='W12')]:
+            self.assertFalse(owner._usb_note(self.folder, foreign, self.wifi_key, packet, row['station'], row['port']))
+            with self.assertRaises(ValueError):
+                owner.usb_observation(self.folder, foreign, self.wifi_key, row)
         for bad in [dict(row, at=stamp), dict(row, port=0), dict(row, station='192.0.2.1')]:
             with self.assertRaises(ValueError):
                 owner.usb_observation(self.folder, self.meta, self.wifi_key, bad)

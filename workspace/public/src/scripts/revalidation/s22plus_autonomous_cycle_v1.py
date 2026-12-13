@@ -66,7 +66,9 @@ UFS_ADMISSION_SHA256 = frozenset({'43cd65448c6f203bb9c8543d8c4d27c4ca7f5ad9b5740
 # Closed PC_USB_SERVICE_POWER_600S board. The timer and B-only seal decoder
 # are linked into each exact init. Do not add these hashes to the general
 # exception or known list. Both modules still require a recorded review.
+SUSTAIN_USB_INIT = '57141689d09eb264470464da349e31eaa17e19b892aaf755db701d004c5f4810'
 SUSTAIN_INIT = {
+    SUSTAIN_USB_INIT:180,
     '48eeee4919dc5cccacd4e3e829b6ae0abc0a0782ea3af190b4ea07f4c26bc3bd':180,
     'd1156fef547042d3509657bab43b178c7615a8643ee696bb5ed87e2688951db7':360,
     '392535da03c9a0215d2f078b5002d11d0dca4d9e385e027a4c7462c246058e3f':610,

@@ -158,6 +158,8 @@ def open_owner(folder, *, request, value, cert, grant, bound):
     if _performance(value):
         meta['performance'] = value['performance']
     if _lan_profile(value):meta['lan_seconds']=value['lan_seconds']
+    if _usb_observer(value):
+        meta['usb_observer'] = 'W3U1'
     publish(folder/'owner.json', meta)
     return meta
 
@@ -922,13 +924,25 @@ _USB_FIELDS = ('guest_ms', 'code', 'adapter_errno', 'io_errors', 'write_ms',
                'echo', 'prewrite', 'bc', 'cc', 'st1', 'begin_bc', 'begin_cc', 'commands', 'rejected')
 
 
+def _usb_observer(value):
+    from s22plus_autonomous_cycle_v1 import SUSTAIN_USB_INIT
+    return (value.get('variant') == 'SESSION' and
+            value.get('runtime_sources', {}).get('init', {}).get('sha256') == SUSTAIN_USB_INIT and
+            _lan_profile(value) == 180)
+
+
+def _observes_usb(meta):
+    return meta['variant'] == 'W3' or (meta['variant'] == 'SESSION' and
+            meta.get('lan_seconds') == 180 and meta.get('usb_observer') == 'W3U1')
+
+
 def usb_observation(folder, meta, key, record):
     """Authenticate a single record. Missing or out-of-order packets imply no other facts."""
     from mainline.s22plus_root_handoff_h0 import apt_wire as wire
     packet = bytes.fromhex(record['packet'])
     # Reuse the fixed one-way 46-byte frame length, with a distinct payload tag.
     verb, boot, nonce, task, body = wire.request(key, packet, tree_terminal=True)
-    require(meta['variant'] == 'W3' and verb == wire.PROGRESS and len(body) == _USB_NOTE.size and
+    require(_observes_usb(meta) and verb == wire.PROGRESS and len(body) == _USB_NOTE.size and
             task.hex() == meta['task'] and _station_ok(meta, record['station']) and
             0 < record['port'] < 65536, 'foreign W3 USB observation')
     ordinal, magic, index, *fields = _USB_NOTE.unpack(body)
@@ -951,7 +965,7 @@ def usb_observation(folder, meta, key, record):
 
 def _usb_note(folder, meta, key, packet, station, port):
     """Never answer, repeat a decision, or interrupt recovery for diagnostic loss."""
-    if meta['variant'] != 'W3' or len(packet) != 169 or packet[91:96] != b'\x04W3U1':
+    if not _observes_usb(meta) or len(packet) != 169 or packet[91:96] != b'\x04W3U1':
         return False
     try:
         row = dict(packet=packet.hex(), station=station, port=port, at=clock())
@@ -1164,6 +1178,8 @@ def proof(adapter, request, value, root):
         require(meta.get('idle_mode') == _idle_mode(value), 'idle carrier differs')
         require(meta.get('performance') == _performance(value), 'performance carrier differs')
         require(meta.get('lan_seconds')==_lan_profile(value),'sustained profile differs')
+        require(meta.get('usb_observer') == ('W3U1' if _usb_observer(value) else None),
+                'USB observer differs')
         return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
     last = permit['at']

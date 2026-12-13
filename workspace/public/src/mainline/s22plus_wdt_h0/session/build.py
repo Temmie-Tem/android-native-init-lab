@@ -294,9 +294,21 @@ static int cpu_expiry(uint64_t now)''')
 
 def owner(x, vm, panel_window=None, idle_mode=None, performance=None, cpu=None):
     w = checked(HAND/'w12_init.c', '1cd588566aa51f0359df3d937ea997ce54e16aee8d4d57da0358adca8ed351df').decode()
+    if cpu=='lan180' and not vm:
+        # Reuse only the W3 diagnostic sections before the existing TLS
+        # experiment. No W3 stall, reset command or watchdog logic enters
+        # the session. Exactly the same mx_tick, write and permit.
+        obs=checked(HAND/'w3_init.c','ce81909c55e8b4bfd5105cf19300967d3b228c6cae99ff864257c62e2482399e').decode()
+        for start,end in (('static int accept_peer(', '#ifndef BACKUP_VM\n#include "station.inc"'),
+                          ('static int acquire_route(', '/* W12DIAG1'),
+                          ('    mx_begin();if(usb())return 11;', '    if(c<0 || socketpair(')):
+            new_start = '    mx_begin();\n    usb_note(4,0);' if start.startswith('    mx_begin') else start
+            w=replace(w,section(w,start,end),section(obs,new_start,end))
     helpers = section(w, 'static int parameter(', 'static int exercise(')
     # Same registration, device identity and fresh active/disabled checks as W12.
     s = w[:w.index('static void timer_owner(')] + '#include <sys/sysinfo.h>\n'
+    if cpu=='lan180' and not vm:
+        s += 'static void usb_tick(void);\n'
     s += section(w, 'static int accept_peer(', '#ifndef BACKUP_VM\n#include "station.inc"')
     s += section(w, 'static int acquire_route(', 'struct observation {')
     s += replace((HERE/'session.inc').read_text(), '/* W12_HELPERS */', helpers)

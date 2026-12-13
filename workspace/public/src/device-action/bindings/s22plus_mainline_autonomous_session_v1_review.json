@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex session_review and sustain_rebuttal PASS_GO. Patch b3e4af2cc3b2014997cf8bd60df2f54c48409e738457f4eb169aed3427520f5c against 794237a910. One host observer change. Only for qualified exact sustained carriers, require panel DONE at first report using pinned decoder before continuing. After a verified fixed SSH read, one in-scope stream of fixed on-link GETs with its own time and count limits. No new authority or recovery operation. Original one-use session grant, denylist review, watchdog and return reserve still required.",
+  "reviewer": "Independent Codex session_review and sustain_rebuttal PASS_GO. Patch 080408c658dd72590b1145c84e0e04f2d86de44ab8793138c9a36470134c460f against 1b4ac66635. Authenticated one-way W3U1 observations only for the newly pinned SESSION 180s pilot and existing W3. Never a reply, switch, authorization or prerequisite. All permit, load, time, independent review, recovery and no-replay checks remain in force.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -256,8 +256,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "1d1de0e12f928e41a485698b15ef6772cee1d89f1cea7673d0ffa928bdc36e9b",
-      "size": 66368
+      "sha256": "f74022f204cd46a230e97b9bf2476549184459457797b360baf2f05bfa69cf3f",
+      "size": 67019
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",
