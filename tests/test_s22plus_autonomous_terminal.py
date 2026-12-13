@@ -241,3 +241,61 @@ class RemoteCycleTests(fixtures.CandidateMixin, fixtures.Base):
         with self.assertRaises(ValueError):
             self.submit()
         self.assertFalse(self.folder.exists())
+
+
+class BackendLifetimeTests(fixtures.unittest.TestCase):
+    def test_detached_cycle_finishes_after_backend_reply(self):
+        """A real fresh interpreter must keep running after the client receives its frame."""
+        import subprocess
+        import tempfile
+        source = r"""
+import json, pathlib, sys, time
+import test_s22plus_autonomous_terminal as test
+folder = pathlib.Path(sys.argv[1])
+case = test.RemoteCycleTests()
+case.setUp()
+backend = test.backend
+publish = backend.records.publish
+def record(path, value, *args, **kwargs):
+    result = publish(path, value, *args, **kwargs)
+    if path == case.folder/'result.json':
+        (folder/'outcome').write_text(value['state']+' '+value.get('detail','') if value['state']!='CLOSED_HEALTHY' else value['state'])
+    return result
+backend.records.publish = record
+def delayed_readiness():
+    deadline = time.monotonic()+10
+    while not (folder/'continue').exists():
+        if time.monotonic()>deadline: raise TimeoutError('client saw no reply')
+        time.sleep(.02)
+    # Exercise a lazy import that registers a shutdown callback and starts a waiter.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        assert pool.submit(int,'1').result()==1
+case.on_ready = delayed_readiness
+backend.Controller = lambda *a,**kw: case.controller
+(folder/'request').write_text(json.dumps(dict(tool=test.TOOL,arguments=case.request,review={})))
+(folder/'path').write_text(str(case.folder))
+backend._serve_request()
+"""
+        with tempfile.TemporaryDirectory() as td:
+            folder = Path(td)
+            with subprocess.Popen([sys.executable,'-B','-c',source,td], cwd=Path(__file__).parent,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+                limit = time.monotonic()+10
+                while not (folder/'path').exists() and p.poll() is None and time.monotonic()<limit:
+                    time.sleep(.02)
+                if not (folder/'path').exists():
+                    self.fail(p.communicate(timeout=15)[1].decode()[-500:])
+                intent_dir = Path((folder/'path').read_text())
+                p.stdin.write((folder/'request').read_bytes()+b'\n')
+                p.stdin.flush()
+                import json
+                reply = json.loads(p.stdout.readline())
+                self.assertTrue(reply['value']['accepted'],reply)
+                self.assertFalse((intent_dir/'result.json').exists())
+                time.sleep(.1)
+                (folder/'continue').touch()
+                _,errors = p.communicate(timeout=15)
+                self.assertEqual(p.returncode,0,errors.decode())
+                # The temporary fixture is cleaned on process exit. Retain only its verdict.
+                self.assertEqual((folder/'outcome').read_text(),'CLOSED_HEALTHY')

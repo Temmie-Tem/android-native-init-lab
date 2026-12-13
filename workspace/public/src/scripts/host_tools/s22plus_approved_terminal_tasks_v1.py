@@ -419,6 +419,7 @@ class Controller:
         self.bridge_check = bridge_check
         self.bridge_identity = bridge_check(self.root)
         self.lock = AdmissionLock(self.root)
+        self.autonomous_owner = None
 
     def bundle(self, name, *, current=False, approval=False, recovery=False):
         require(type(name) is str and len(name) <= 512, 'invalid preparation directory')
@@ -918,7 +919,9 @@ class Controller:
                 result = dict(state='STOPPED', error_type=type(error).__name__, detail=str(error)[:512])
             records.publish(folder/'result.json', dict(intent=intent, boottime_ns=records.clock(), **result))
 
-        threading.Thread(target=finish, daemon=False).start()
+        owner = threading.Thread(target=finish, daemon=False)
+        owner.start()
+        self.autonomous_owner = owner
         return dict(accepted=True, task_sha256=request['task_sha256'], intent_sha256=intent['sha256'])
 
     def call(self, name, arguments):
@@ -947,6 +950,11 @@ class Controller:
 def main():
     require(os.getuid() == os.geteuid() == UID and nnp() == 0,
         'backend must inherit the ordinary-terminal worker identity')
+    _serve_request()
+
+
+def _serve_request():
+    controller = None
     try:
         line = sys.stdin.buffer.readline(MAX_REQUEST + 1)
         require(0 < len(line) <= MAX_REQUEST and line.endswith(b'\n'), 'backend request framing differs')
@@ -968,8 +976,10 @@ def main():
     finally:
         try: sys.stdout.close()
         except (BrokenPipeError, OSError): pass
-    # Non-daemon result owners keep this fresh process alive until the existing
-    # entry exits and its durable result is published; RPC stdout is closed.
+        # A cycle still needs lazy imports and child waiters after the RPC reply.
+        # Joining during interpreter shutdown would already be too late for both.
+        if controller is not None and controller.autonomous_owner is not None:
+            controller.autonomous_owner.join()
 
 
 if __name__ == '__main__': main()
