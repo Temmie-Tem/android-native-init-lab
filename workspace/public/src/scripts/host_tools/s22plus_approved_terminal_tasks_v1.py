@@ -135,6 +135,7 @@ BACKEND_RUNTIME_IMPORTS = (
     'mainline/s22plus_wdt_h0/watchdog_owner.py',
     'device-action/bindings/s22plus_mainline_autonomous_session_v1_review.json',
     'scripts/revalidation/s22plus_autonomous_cycle_v1.py',
+    'scripts/revalidation/s22plus_autonomous_inspect_v1.py',
     'scripts/revalidation/s22plus_autonomous_module_allowlist_v1.json',
     'device-action/bindings/s22plus_mainline_pair_service_v1_review.json',
     'device-action/bindings/s22plus_apt_cold_inspection_v1_review.json',
@@ -313,6 +314,104 @@ def process_alive(value):
     return value is not None and process_identity(value['pid']) == value
 
 
+REMOTE = 'terminal-tool-autonomous-v1'
+
+
+def remote_inputs(arguments):
+    """No caller-selected executable, candidate path, approval text or recovery verb."""
+    require(type(arguments) is dict and set(arguments) == {
+        'preparation_directory', 'task_sha256', 'grant_sha256', 'driver', 'session', 'generation'
+    }, 'expected one exact prepared task and lease')
+    import s22plus_autonomous_cycle_v1 as cycle
+    require(arguments['driver'] in cycle.DRIVERS and type(arguments['session']) is str and
+            cycle.SESSION_ID.fullmatch(arguments['session']) and type(arguments['generation']) is int and
+            arguments['generation'] > 0, 'invalid driver lease')
+    require(all(type(arguments[k]) is str and re.fullmatch('[a-f0-9]{64}', arguments[k])
+                for k in ('task_sha256','grant_sha256')), 'invalid task or grant digest')
+    name = arguments['preparation_directory']
+    require(type(name) is str and len(name) <= 512 and str(Path(name)) == name and
+            re.fullmatch(r's22plus-autonomous-run-h0-[0-9]{8}-[1-9][0-9]*', Path(name).name),
+            'expected one autonomous preparation directory')
+    return name
+
+
+def remote_binding(controller, cycle, request):
+    """Recheck the same live authority and prepared release at each admission edge."""
+    import s22plus_mainline_m4_v1 as m4
+    driver, session = request['driver'], request['session']
+    require(controller.bridge_check(controller.root) == controller.bridge_identity, 'backend review changed')
+    grant = records.pin(cycle.state/'grant.json')
+    require(grant['sha256'] == request['grant_sha256'], 'operator grant changed')
+    cycle.run_gates(driver, session, now=cycle.clock())
+    lease = cycle.require_holder(driver, session)
+    require(lease['generation'] == request['generation'] and lease['owner']['host_boot'] == records.host_boot()
+            and lease['open_effect'] is None, 'lease changed')
+    bound = controller.bundle(request['preparation_directory'])
+    base, task = bound['base'], bound['task_value']
+    require(bound['operation'] == 'mainline-ram' and task['recovery_mode'] == 'automatic' and
+            task['N']['schema'] == m4.SESSION_SCHEMA and bound['task']['sha256'] == request['task_sha256'],
+            'only the exact prepared automatic SESSION task is eligible')
+    require(not any((base/f).exists() for f in (DISPATCH, 'operator-approval.json', 'session-approval.json',
+            'task-1/grant.json', 'task-1/closed.json', 'execute-1.log')) and
+            not list(bound['directory'].glob('operation-*')), 'prepared owner already attempted')
+    delivery = task['N']['qualification']
+    candidate = checked_file(controller.root, delivery).parent
+    require(candidate.parent == controller.outputs and Path(delivery['path']) == candidate/'delivery.json' and
+            re.fullmatch(r's22plus-[a-z0-9-]+-h0-[0-9]{8}-[0-9]+', candidate.name), 'not a direct S22+ delivery')
+    registration = m4.registration(delivery)
+    require(controller.root/registration['owner'] == base and registration['ap'] == task['N']['ap']['sha256'] and
+            records.pin(cycle.last_healthy_closed()) == bound['preceding_closed'] and
+            registration['previous'] == bound['preceding_closed']['sha256'], 'owner, AP or predecessor changed')
+    return dict(task=bound['task'], connector=records.pin(base/'connector-preparation.json'),
+                grant=grant, registration=records.pin(candidate/m4.SESSION_REGISTRATION), delivery=delivery,
+                candidate=str(candidate), previous=bound['preceding_closed'])
+
+
+def remote_run(controller, request, pins, intent):
+    """Run only the normal cycle, never reacquire a lease or initiate recovery."""
+    import s22plus_autonomous_cycle_v1 as cycle
+    base = Path(request['preparation_directory'])
+    driver, session = request['driver'], request['session']
+
+    class PreparedCycle(cycle.Cycle):
+        def check_request(self):
+            require(records.read(records.verify(intent))['pins'] == pins and
+                    remote_binding(controller, self, request) == pins, 'prepared session binding changed')
+
+        def register(self, manifest, qualification, now):
+            self.check_request()
+            registration = records.read(records.verify(pins['registration']))
+            require(manifest['_dir'] == Path(pins['candidate']) and
+                    manifest['_seal_result'] == Path(pins['delivery']['path']) and
+                    manifest['ap_sha256'] == registration['ap'] and qualification['receipt'] == registration['qualification']
+                    and records.pin(manifest['_dir']/cycle.DENYLIST_REVIEW) == registration['denylist_review'],
+                    'qualification or reviewed release changed')
+            result = super().register(manifest, qualification, now)
+            require(result['base'] == base and result['registration'] == registration, 'prepared owner changed')
+            return result
+
+        def session_approval(self, owner, task_pin, connector, grant, contract, run_id):
+            self.check_request()
+            require(owner == base and task_pin == pins['task'] and connector == pins['connector'] and
+                    records.read(records.verify(pins['grant'])) == grant, 'readiness changed session identity')
+            approval = super().session_approval(owner, task_pin, connector, grant, contract, run_id)
+            value = cycle.frozen_session_claim(approval)
+            require(value['grant'] == pins['grant'] and value['lease_generation'] == request['generation'],
+                    'session authority changed before dispatch')
+            return approval
+
+    job = PreparedCycle(controller.root, adapter=cycle.DeviceAdapter(controller.root, controller=controller))
+    job.check_request()
+    run = job.run(Path(pins['candidate']), driver, session)
+    lease = job.require_holder(driver, session)
+    effect = lease['open_effect']
+    require(lease['generation'] == request['generation'] and effect and effect['run_id'] == run['run_id']
+            and effect['base'] == str(base) and effect['task'] == pins['task']['path'],
+            'not the requested run, preserve its original owner')
+    job._close_effect(driver, session, effect)
+    return run['run_id']
+
+
 class Controller:
     def __init__(self, root, *, bridge_check=verify_bridge):
         self.root = Path(root).resolve(strict=True)
@@ -440,6 +539,16 @@ class Controller:
             approval_record_present=(base / 'operator-approval.json').exists(),
             grant_opened=(directory / 'grant.json').exists(),
             closed=(directory / 'closed.json').exists(), terminal_state=None)
+        if (base/REMOTE).exists():
+            folder = base/REMOTE
+            request = records.read(folder/'intent.json')
+            require(request['task'] == bound['task'], 'request does not name this prepared task')
+            if (folder/'result.json').is_file():
+                result = records.read(folder/'result.json')
+                require(result['intent'] == records.pin(folder/'intent.json'), 'request result binding differs')
+                value['autonomous_request'] = {k:result[k] for k in ('state','run_id','error_type') if k in result}
+            else:
+                value['autonomous_request'] = dict(state='RUNNING' if process_alive(request['process']) else 'UNCERTAIN')
         value['continuations'] = {name: self.dispatch_state(base, phase)
             for name, (phase, _) in CONTINUATIONS.items()}
         terminal_paths = sorted(directory.glob('operation-*/terminal.json'))
@@ -510,11 +619,14 @@ class Controller:
             threading.Thread(target=finish,daemon=False).start()
             return dict(dispatched=True,readiness=self.readiness_status(bound))
 
-    def start(self, name):
+    def start(self, name, *, attended_only=False):
         with self.lock:
             bridge = self.bridge_check(self.root)
             require(bridge == self.bridge_identity, 'bridge review changed; restart the worker before dispatch')
             bound = self.bundle(name, current=True, approval=True)
+            if attended_only:
+                require(bound['task_value']['recovery_mode'] == 'attended',
+                        'use the dedicated automatic session request')
             base, directory = bound['base'], bound['directory']
             state = self.dispatch_state(base)
             if state['state'] != 'NOT_DISPATCHED':
@@ -689,12 +801,15 @@ class Controller:
             evidence['stop_reconciliation']=evidence['journal_tail']
         return operation, evidence
 
-    def continue_task(self, name, tool):
+    def continue_task(self, name, tool, *, attended_only=False):
         phase, command = CONTINUATIONS[tool]
         with self.lock:
             bridge = self.bridge_check(self.root)
             require(bridge == self.bridge_identity, 'bridge review changed; restart the worker before dispatch')
             bound = self.bundle(name, current=True, approval=True,recovery=tool in ('recover_approved_task','resume_approved_health'))
+            if attended_only:
+                require(bound['task_value']['recovery_mode'] == 'attended',
+                        'automatic owners require the original attended cycle recovery route')
             base = bound['base']
             if self.dispatch_state(base, phase)['state'] != 'NOT_DISPATCHED':
                 return dict(dispatched=False, repeated_request=True, **self.status(name))
@@ -757,6 +872,55 @@ class Controller:
         return dict(exists=True, stream=stream, observed_size=info.st_size, offset=start,
             returned_bytes=len(data), text=data.decode('utf-8', errors='replace'))
 
+    def submit_autonomous(self, arguments):
+        import s22plus_autonomous_cycle_v1 as cycle
+        name = remote_inputs(arguments)
+        cycle.require_ordinary_terminal()
+        base = Path(name)
+        require(base.parent == self.outputs and base.resolve(strict=True) == base, 'indirect autonomous owner')
+        request = dict(arguments)
+        folder = base/REMOTE
+        with self.lock:
+            require(not folder.exists(), 'autonomous request already recorded, inspect task_status')
+            for other in self.outputs.glob('*/'+REMOTE+'/intent.json'):
+                finished = other.parent/'result.json'
+                if finished.exists():
+                    require(records.read(finished)['intent'] == records.pin(other), 'other request result differs')
+                    continue
+                # A cut can leave the outer result missing after original-owner closure.
+                # The original request stays consumed even after healthy resolution.
+                prior_base = other.parents[1]
+                prior = records.read(other)
+                require(prior_base != base and prior.get('schema') == 's22plus-terminal-autonomous-v1' and
+                        prior['task'] == records.pin(prior_base/'task-1/task.json') and
+                        prior['task'] == prior['pins']['task'] and prior['process'] is not None and
+                        not process_alive(prior['process']) and
+                        self.dispatch_state(prior_base, REMOTE)['state'] == 'CLOSED_BY_ORIGINAL_OWNER',
+                        'another autonomous request is running or uncertain')
+            job = cycle.Cycle(self.root)
+            job.session_contract()
+            cycle.w3_qualified(self.root)
+            pins = remote_binding(self, job, request)
+            identity = process_identity(os.getpid())
+            require(identity is not None, 'cannot establish original result owner')
+            direct_directory(folder, create=True)
+            intent = records.publish(folder/'intent.json', dict(schema='s22plus-terminal-autonomous-v1',
+                task=pins['task'], request=request, pins=pins, bridge_review=self.bridge_identity,
+                process=identity, boottime_ns=records.clock()))
+            records.publish(folder/'spawned.json', dict(intent=intent, process=identity))
+
+        def finish():
+            try:
+                run_id = remote_run(self, request, pins, intent)
+                result = dict(state='CLOSED_HEALTHY', run_id=run_id)
+            except Exception as error:
+                # Never retry, take a new lease, or clear an open effect on failure.
+                result = dict(state='STOPPED', error_type=type(error).__name__, detail=str(error)[:512])
+            records.publish(folder/'result.json', dict(intent=intent, boottime_ns=records.clock(), **result))
+
+        threading.Thread(target=finish, daemon=False).start()
+        return dict(accepted=True, task_sha256=request['task_sha256'], intent_sha256=intent['sha256'])
+
     def call(self, name, arguments):
         require(type(arguments) is dict, 'arguments must be an object')
         if name == 'bridge_status':
@@ -764,6 +928,8 @@ class Controller:
             return dict(worker_connected=True, uid=os.getuid(), euid=os.geteuid(),
                 no_new_privileges=nnp(), root=str(self.root), device_authority=False,
                 bridge_review=self.bridge_identity)
+        if name == 'run_autonomous_candidate':
+            return self.submit_autonomous(arguments)
         allowed = {'preparation_directory'} | ({'stream', 'bytes'} if name == 'task_log' else set())
         require(name in ('task_status', 'start_approved_task', 'task_log', 'check_task_readiness', *CONTINUATIONS) and
             set(arguments) <= allowed and 'preparation_directory' in arguments, 'unsupported tool or arguments')
@@ -772,9 +938,9 @@ class Controller:
             return self.status(directory)
         if name == 'check_task_readiness':return self.check_readiness(directory)
         if name == 'start_approved_task':
-            return self.start(directory)
+            return self.start(directory, attended_only=True)
         if name in CONTINUATIONS:
-            return self.continue_task(directory, name)
+            return self.continue_task(directory, name, attended_only=True)
         return self.log(directory, arguments.get('stream', 'launcher'), arguments.get('bytes', 8192))
 
 

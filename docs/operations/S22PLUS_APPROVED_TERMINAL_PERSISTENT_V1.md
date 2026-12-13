@@ -9,9 +9,10 @@ S22+ contract and its existing exact approved tasks; A90 and S20+ are excluded.
 The ordinary-terminal worker remains unprivileged uid/euid 1000, NoNewPrivs=0,
 with the same mode-0700 runtime directory, mode-0600 same-UID Unix socket and
 exclusive worker lock. No service, setuid helper, polkit/sandbox change, TCP
-listener, live module reload or restart API is added. The eight fixed MCP tool
+listener, live module reload or restart API is added. The nine fixed MCP tool
 names expose only bounded status/logs, exact start, normal return, stopped-owner
-recovery, raw-proved health continuation and the named mainline preapproval D0.
+recovery, raw-proved health continuation and the named mainline preapproval D0. One separate tool accepts a single
+prepared autonomous SESSION request as specified below.
 The worker has no device descriptor.
 
 The stable transport imports only Python's standard library. Each request
@@ -61,7 +62,7 @@ continue to govern device effects. Lock contention rejects before admission;
 it neither renews a budget nor makes a failed request retryable after intent.
 
 The backend keeps the existing one-shot dispatch, normal automatic-boot return
-and raw-proved post-A health semantics. Start requires the saved actual human
+and raw-proved post-A health semantics. The attended start tool requires the saved actual human
 approval and unchanged reviewed task/entry. Normal continuation requires the
 existing automatic-boot or mainline ready record and original live window. The separate
 `recover_approved_task` requires the same stopped, consumed owner and original
@@ -80,11 +81,38 @@ The mainline task uses the independently reviewed fixed common entry
 prepared task path. It reuses the original mainline grant opener and Session.
 Its declaration joins the task, proposal, capability and preceding healthy
 Android closure; current task validation and global exclusion remain required.
-Start also requires the saved actual returned finite approval and explicit
+The attended tool also requires the saved actual returned finite approval and explicit
 attendance. A mainline interrupted owner with durable effects may use the
 original-A recovery tool after the original launcher has settled even when
 the host cut prevented a `stopped` row. This never repeats a candidate or an
 uncertain A. Other profiles retain their existing stopped-row requirement.
+
+## One prepared autonomous candidate
+
+Only `run_autonomous_candidate` requests this path. The operator's existing finite
+[session grant](S22PLUS_AUTONOMOUS_CYCLE_V1.md), the exact driver lease and
+the [target contract](targets/S22PLUS_FYG8_TARGET_CONTRACT.md) remain binding.
+Prepare one reviewed and qualified SESSION candidate with the ordinary cycle
+workflow through `run --prepare-only`. Supply its exact preparation directory,
+task and active grant SHA-256 digests, driver, session and lease generation.
+The caller cannot supply an approval line, image path, command or recovery
+action. This API cannot record or renew permission or acquire the lease.
+
+A private durable intent names the exact prepared owner before one non-daemon
+result owner starts. Acceptance means the request was recorded. Follow
+`task_status` for the request, readiness and dispatch separately. The ordinary
+cycle revalidates eligibility, qualification and recorded review, performs
+the same D0 and preflight checks, and owns one run and its normal close.
+Only the original healthy closure plus a cleared effect proves return. Release
+the driver lease through the usual cycle workflow after closure. No loop,
+fallback transfer, physical recovery, cancel or resend is available here.
+An uncertain request remains consumed. If the outer process dies before its
+result is published, only its settled, exact healthy original-owner closure
+can unblock a different prepared owner. The three legacy continuation RPCs
+accept only attended tasks. Physical recovery for an automatic owner
+requires the attended original-owner cycle route. Preserve its records and use the
+existing original-owner procedure if stopped. A new candidate requires its
+own preparation and request. The other eight tools retain their existing scope.
 
 ## Fixed mainline readiness
 
@@ -141,7 +169,7 @@ python3 /home/temmie/dev/android-native-init-lab/workspace/public/src/scripts/ho
 ```
 
 Its MCP registration uses the same script with `mcp`. A fresh MCP connection
-loads the eight-tool schema. The additive readiness API requires one normal
+loads the nine-tool schema. The additive autonomous API requires one normal
 worker startup and MCP reconnection: the previously loaded allowlist cannot
 accept a new tool through a backend-only review update. This change does not
 restart the resident or change process privileges. Future candidate changes and reviewed backend
