@@ -316,6 +316,39 @@ FYG1 적재 기록에서 파일 데이터가 없는 세 항목은 모두 파일 
 
 [SM8450 모뎀을 포함한 Linux PAS 기기 트리 명세](https://www.kernel.org/doc/Documentation/devicetree/bindings/remoteproc/qcom%2Csm8350-pas.yaml)는 코어용 예약 메모리를 기술한다. [Linux 주소 공간 설명](https://docs.kernel.org/core-api/dma-api-howto.html)에 따르면 장치가 쓰는 주소와 CPU 물리 주소는 서로 다를 수 있다. 따라서 CP가 여러 주소를 관리한다는 사실만으로 AP와의 물리적 공유 여부가 결정되지 않는다. 이번 대조는 보관된 집계와 공개 명세에 한정했다. 실기 접근 시험은 수행하지 않았다.
 
+## 2026-12-14 · 공개 송신 사례와 표준 상향링크의 한계
+
+**상용 휴대폰에서 송신 데이터를 골라 특정 파형을 근사한 선례가 있다.** 국내형 `SM-S906N`의 순정 CP가 사용자 지정 복소 샘플열을 받아 n78로 송신한 공개 사례는 이번에도 찾지 못했다. FYG1·GYI7·GZE4의 기존 정적 분석과 공개 논문·프로젝트·표준·시험 장비 문서를 대조했다. 제조사 비공개 시험 환경은 조사 범위 밖이며 실기 송신은 수행하지 않았다.
+
+### 입력 데이터와 실제 송신 장치
+
+[LTE2B 논문 §6 및 그림 18](https://liux4189.github.io/files/LTE2B_Sensys_CameraReady.pdf#page=8)에서 연구진은 하드웨어와 펌웨어를 변경하지 않은 LG Nexus 5X가 LTE 상향링크로 보낸 신호를 ZigBee·BLE 수신기가 복조하도록 했다. 앱이 정한 것은 IP 패킷의 내용이다. 연구진은 실험용 OpenAirInterface 기지국을 사용했고 수신기의 주파수 범위를 LTE 신호와 겹치게 했다. 성공 기준은 수신기가 해당 메시지를 읽는 것이었다. 이 결과로 임의의 복소 샘플열을 그대로 출력하거나 같은 방법이 NR n78에서도 동작한다고 판단할 수는 없다.
+
+| 공개 자료 | 확인한 기능 | 국내형 S22+에 적용할 때의 한계 |
+| --- | --- | --- |
+| [D325f-SDR](https://github.com/loganzarov-alt/D325f-SDR) · [HaxaWave](https://www.rtl-sdr.com/haxawave-turning-the-modem-in-an-old-qualcomm-msm8916-phone-into-a-14-8-ms-s-soapysdr-receiver/) | LG D325와 Wileyfox Swift의 내장 셀룰러 모뎀에서 수신 I/Q를 추출했다. | 셀룰러 송신부에 외부 I/Q를 공급했다는 결과는 없다. |
+| [Pair-Fi](https://dspace.networks.imdea.org/handle/20.500.12761/2047?locale-attribute=en&show=full) · [BCMSDR](https://dspace.networks.imdea.org/handle/20.500.12761/2110?locale-attribute=en) | Pair-Fi는 Pixel 7의 Wi-Fi 칩에서 원시 I/Q 송수신을 실증했다. BCMSDR는 일부 BCM43 계열 Wi-Fi 장치에서 20 MS/s 연속 송신 또는 수신을 보고했다. | 두 프로젝트 모두 Wi-Fi 무선부를 사용했다. 셀룰러 CP나 n78에서의 실증은 없다. |
+| [3GPP TS 38.509 §5.3.4.2.3 및 §5.3.4.3](https://www.etsi.org/deliver/etsi_ts/138500_138599/138509/17.03.00_60/ts_138509v170300p.pdf#page=21) | 단독 모드 NR의 시험 루프 B는 수신 데이터를 되돌린다. 사이드링크 시험 모드 E도 송수신 단위가 SDAP 계층의 데이터다. | 두 시험의 입력 단위에 시간영역 I/Q가 없다. 이 단말의 모드 E 지원 여부는 별도 문제다. |
+| [Qualcomm FTTL 파형](https://www.keysight.com/zz/en/lib/software-detail/computer-software/qualcomm-fttl-waveforms-2089973.html) · [Keysight 5G NR 파형 재생](https://helpfiles.keysight.com/csg/m9384/Content/5GNR/Waveform.htm) | FTTL 배포 문서의 설치 대상은 PC·계측기다. Keysight의 재생 문서에는 VXG 신호 발생기가 명시돼 있다. | 상향링크용 파형 파일의 존재만으로 단말에서 그 파일을 불러올 수 있다고 판단할 수 없다. |
+
+### 송신 데이터만 바꿀 때의 정량적 한계
+
+기존 [삼성 연결 예제](#삼성-연결-예제의-상향링크-dmrs-실측-대조)의 n78 수신 기록에서 **각 할당의 무선 설정을 고정하고 전송 블록의 모든 비트를 자유롭게 고를 수 있다고 가정**했다. 입력 조합의 상한을 구하기 위해 앱이 실제로 제어하기 어려운 헤더까지 포함했다. [TS 38.212 §6.2](https://www.etsi.org/deliver/etsi_ts/138200_138299/138212/16.12.00_60/ts_138212v161200p.pdf#page=35)와 [TS 38.211 §6.3.1](https://www.etsi.org/deliver/etsi_ts/138200_138299/138211/16.10.00_60/ts_138211v161000p.pdf#page=33)에 따라 입력 비트 수와 모든 변조 심볼을 독립적으로 고르는 데 필요한 비트 수를 비교했다.
+
+기지국 로그 78건에서 CRC 실패 1건과 응답 비트가 함께 실린 2건을 제외했다. 나머지 75건은 모두 단일 레이어이며, 각 자원 블록의 부반송파 12개에 데이터용 OFDM 심볼 11개가 배정됐다. 아래 표의 비트 수는 할당 한 건 기준이다.
+
+| 변조 | 자원 블록 | 건수 | 변조 심볼 수 | 전송 블록 전체 비트 | 심볼을 각각 고를 때 필요한 비트 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 64QAM | 6 | 65 | 792 | 4,352 | 4,752 |
+| 64QAM | 12 | 7 | 1,584 | 8,712 | 9,504 |
+| 64QAM | 5 | 1 | 660 | 3,496 | 3,960 |
+| QPSK | 3 | 1 | 396 | 88 | 792 |
+| QPSK | 24 | 1 | 3,168 | 4,224 | 6,336 |
+
+가장 흔한 조건에서 전송 블록은 544바이트로 입력 조합이 최대 `2^4352`개다. 64QAM 심볼 792개를 각각 고르면 `64^792 = 2^4752`개 조합이 생긴다. **75건 모두 입력 조합 수가 부족해 전송 데이터만으로는 그 할당의 모든 변조 심볼열을 만들 수 없다.** 이 계산은 특정 신호의 일부 특징을 근사할 때의 오차나 성공 확률을 말해 주지 않는다. 다른 시험 모드와 국내형 FYG1의 실행 결과에도 일반화하지 않는다.
+
+기존 입력과 분석 파일의 SHA-256을 대조했다. 녹음 내 프레임 번호와 시스템 프레임 번호·슬롯을 함께 사용해 번호가 한 바퀴 돈 뒤의 중복을 구별하고, 로그 시각과 수신 기록의 상대 시각도 검산했다. 로컬 `workspace/private/analysis/s22plus-public-pusch-limits.smq63K1Q/`에 집계 코드와 `counts.json`, `check.sha256`을 보관했다.
+
 ## 지정한 I/Q 샘플과 n78 송신 측정의 대조
 
 **모뎀 코드가 지정한 I/Q 샘플열이 그대로 n78 RF 출력에 반영됐는지는 미확인이다.** 보관된 FYG1 CP 아카이브의 SHA-256을 아래 기준값과 다시 대조했다. 기존 H0 기록(`sample-return-h0.9ij7zs43/result.json`)에서 조사한 순정 함수는 유효한 입력 레코드에서도 반환값과 출력 샘플 길이가 모두 0이며, 호출자는 복사 전에 종료한다. 따라서 이 경로에서 실제 송신에 쓰였다고 식별할 입력 샘플열이 없다. 이 결과의 범위는 해당 순정 함수와 호출자까지다.
