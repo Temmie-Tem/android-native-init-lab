@@ -171,3 +171,22 @@ The [new RAM-only observation](../../workspace/private/outputs/s22plus-wdt-condu
 The ABI, semantics and artifact checks included five ARM64 system boots using the candidate kernel. Two virtual board fixtures differed from the observation module only in the board match. Both reported version 1.0 and NONE while the method followed the virtual machine configuration (smc or hvc). The packaged module rejected the virtual board. Missing module and lost acknowledgement also withheld completion. I/O, wire and persistence tests replayed the captured records through the actual ARM64 TLS relay and host verifier. Only the two valid cases passed among 16. Reopening with a missing record failed. Packaging checks covered station tools, loader and entry, identical dual builds, single BOOT member, isolated Odin parsing and fresh credentials. No display change is involved.
 
 Independent review of patch 59d1ed804a929660befd6fa10754cf061b2597aa7997690381511656e88392ab against d4c18073c2 returned PASS_GO with zero findings. Revision 142 and terminal v150 scope the [sole new preparation](../../workspace/private/outputs/s22plus-wdt-conduit-attended-h0-20261213-1/task-1/proposal.json) to the observation. All 221 host regression tests passed. Route, host and return checks reopened the actual preparation, revalidated the r5 closure, and verified seven preapproval health captures with zero controls and transfers. The previous approval remains consumed. This preparation requires its own one-operation attended approval.
+
+## Attended W12 conduit result
+
+The [December 13 observation](../../workspace/private/outputs/s22plus-wdt-conduit-attended-h0-20261213-1/task-1/closed.json) closed with `AUTHENTICATED_W12_CONDUIT_ONLY` and `ANDROID_CLOSED_HEALTHY`. The prior readiness had expired. The original owner verified seven new raw health captures before using the exact one-operation approval. The v150 terminal dispatched once. It completed one diagnostic BOOT transfer and one original BOOT transfer. The approval is consumed.
+
+| Grant time in seconds | Observation |
+| ---: | --- |
+| 16.608 | Diagnostic BOOT transfer completed. |
+| 51.249 | The host consumed the Wi-Fi switch permit. |
+| 55.797 | The owner consumed the same-boot TLS permit after the signed route report. |
+| 55.804 | The single progress acknowledgement was recorded. |
+| 55.817 | The third [raw record](../../workspace/private/outputs/s22plus-wdt-conduit-attended-h0-20261213-1/task-1/operation-0001/io-mainline-evidence/watchdog/diag-02.json) reported `WPATH1 smccc=00010000 conduit=0 dt=smc`. |
+| 55.821 | The authenticated W12PATH1 terminal completed the observation. |
+| 64.311 | The owner restored the original BOOT after observing Download. |
+| 117.766 | A new Android boot passed all seven final health captures, including root and the expected partition digests. |
+
+The [closed-record verifier](../../workspace/private/outputs/s22plus-wdt-conduit-analysis-h0-20261213/verify.py) rederived the signed route, both permits, all three context-bound records and completion through the original proof reader. It also checked the previous and final Android boots, the 754-capture index and identical r5 kernel and DTB. The independently rerun firmware model agreed on all three values. This boot measured cached SMCCC 1.0, conduit NONE and PSCI method smc. The earlier r5 boot recorded the skip, without numeric values. The raw PSCI feature reply remains a modeled explanation. No watchdog object, UID, arm, ping, disarm or reset outcome was measured here.
+
+[Offline execution of the r5 registrar](../../workspace/private/outputs/s22plus-wdt-conduit-analysis-h0-20261213/compare_branch.py) with the observed conduit reproduces SKIP_CONDUIT. The separate UID dispatch decision given the same value returns NOT_SUPPORTED locally without invoking firmware. That second branch was never reached on the handset. A change to the first comparison alone would leave the same incompatibility. The next step is an offline review of the supported guest discovery interface, keeping the target and vendor identity and disabled-state requirements. No repeated transfer, W3 or session is authorized.
