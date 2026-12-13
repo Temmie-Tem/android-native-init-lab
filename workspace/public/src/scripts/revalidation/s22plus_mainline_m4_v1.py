@@ -421,7 +421,7 @@ def require_recovery_image(image):
 
 
 def check_w12_wifi_interface(image):
-    if image.get('schema') in (WATCHDOG_W12.schema, WATCHDOG_W3.schema):
+    if watchdog_image(image):
         from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
         require_recovery_image(image)
         delivery_record = read(verify(image['qualification']))

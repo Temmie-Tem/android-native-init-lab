@@ -137,10 +137,10 @@ class Base(unittest.TestCase):
         self.state = self.root / 'workspace/private/outputs/s22plus-autonomous-session-v1'
         self.allowlist = self.root / 'allow.json'
         known = {name: dict(role='fixture', sha256=[hashlib.sha256(ko(name)).hexdigest()])
-                 for name in ('good_mod', 'g0q_gunyah_wdt_reg', 'gunyah_wdt')}
+                 for name in ('good_mod', 'g0q_wdt_lifecycle', 'gunyah_wdt')}
         self.allowlist.write_text(json.dumps(dict(schema='s22plus-autonomous-module-allowlist-v1', modules=known)))
         patches = [mock.patch.object(cycle_mod, 'WATCHDOG_MODULES', {
-            name: frozenset({hashlib.sha256(ko(name)).hexdigest()}) for name in ('g0q_gunyah_wdt_reg', 'gunyah_wdt')}),
+            name: frozenset({hashlib.sha256(ko(name)).hexdigest()}) for name in ('g0q_wdt_lifecycle', 'gunyah_wdt')}),
                    mock.patch.object(cycle_mod, 'w3_qualified', return_value=dict(path='w3', sha256='0' * 64, size=1))]
         for patch in patches:
             patch.start()
@@ -199,6 +199,18 @@ class Base(unittest.TestCase):
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps(dict(props, schema='s22plus-session-properties-v1')))
         return path
+
+
+class ProductionModuleTests(unittest.TestCase):
+    def test_session_pins_use_the_closed_lifecycle_registrar(self):
+        modules = cycle_mod.WATCHDOG_MODULES
+        known = cycle_mod.Cycle(ROOT).known_modules()
+        self.assertEqual(set(modules), {'g0q_wdt_lifecycle', 'gunyah_wdt'})
+        self.assertEqual(modules['g0q_wdt_lifecycle'],
+                         {'a70a96a4a3bbca77b18c0fb3b46f14252bc80e05ceeba3b3e962139d87025295'})
+        for name, pins in modules.items():
+            self.assertEqual(set(known[name]), pins)
+        self.assertNotIn('g0q_gunyah_wdt_reg', known)
 
 
 class GrantTests(Base):
@@ -572,7 +584,7 @@ class CandidateMixin:
         folder = self.root / 'workspace/private/outputs/cand'
         folder.mkdir(parents=True, exist_ok=True)
         if modules is None:
-            modules = (('m/good.ko', ko('good_mod')), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')),
+            modules = (('m/good.ko', ko('good_mod')), ('wdt/reg.ko', ko('g0q_wdt_lifecycle')),
                        ('wdt/driver.ko', ko('gunyah_wdt')))
         if initramfs is None:
             initramfs = cpio([('init', init), *modules])
@@ -691,7 +703,7 @@ class DenyQualifyTests(CandidateMixin, Base):
         self.assertEqual(self.cycle().denycheck(folder)['status'], 'PASS')
 
     def test_known_name_with_changed_bytes_is_unknown(self):
-        modules = (('m/good.ko', ko('good_mod', b'patched')), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')),
+        modules = (('m/good.ko', ko('good_mod', b'patched')), ('wdt/reg.ko', ko('g0q_wdt_lifecycle')),
                    ('wdt/driver.ko', ko('gunyah_wdt')))
         deny = self.cycle().denycheck(self.candidate(modules=modules, review=False))
         self.assertEqual(deny['unknown_modules'], ['good_mod@' + hashlib.sha256(ko('good_mod', b'patched')).hexdigest()])
@@ -699,7 +711,12 @@ class DenyQualifyTests(CandidateMixin, Base):
     def test_watchdog_modules_are_required(self):
         deny = self.cycle().denycheck(self.candidate(modules=(('m/good.ko', ko('good_mod')),), review=False))
         self.assertEqual(deny['failed'], ['module_allowlist'])
-        modules = (('wdt/reg.ko', ko('g0q_gunyah_wdt_reg', b'x')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        modules = (('wdt/reg.ko', ko('g0q_wdt_lifecycle', b'x')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        deny = self.cycle().denycheck(self.candidate(modules=modules, review=False))
+        self.assertEqual(deny['failed'], ['module_allowlist'])
+
+    def test_legacy_registrar_does_not_satisfy_the_session_requirement(self):
+        modules = (('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt')))
         deny = self.cycle().denycheck(self.candidate(modules=modules, review=False))
         self.assertEqual(deny['failed'], ['module_allowlist'])
 
@@ -718,7 +735,7 @@ class DenyQualifyTests(CandidateMixin, Base):
         self.assertIn('boot_binding', deny['failed'])
 
     def test_concatenated_initramfs_is_parsed_to_eof(self):
-        first = cpio([('init', b'init'), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt'))])
+        first = cpio([('init', b'init'), ('wdt/reg.ko', ko('g0q_wdt_lifecycle')), ('wdt/driver.ko', ko('gunyah_wdt'))])
         second = cpio_raw([('lib/evil.ko', ko('evil_mod'))])
         deny = self.cycle().denycheck(self.candidate(initramfs=first + second, review=False))
         self.assertEqual(deny['failed'], [])
@@ -730,7 +747,7 @@ class DenyQualifyTests(CandidateMixin, Base):
 
     def test_compressed_members_are_opened_or_refused(self):
         import lzma
-        base = (('init', b'init'), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        base = (('init', b'init'), ('wdt/reg.ko', ko('g0q_wdt_lifecycle')), ('wdt/driver.ko', ko('gunyah_wdt')))
         deny = self.cycle().denycheck(self.candidate(
             initramfs=cpio([*base, ('lib/x.ko.xz', lzma.compress(ko('xz_mod')))]), review=False))
         self.assertEqual([m.split('@')[0] for m in deny['unknown_modules']], ['xz_mod'])
@@ -754,13 +771,13 @@ class DenyQualifyTests(CandidateMixin, Base):
         self.assertEqual(storage['facts']['reviewed_files'], reviewed)
         # The manifest cannot declare a UFS admission any more: only the pinned digest exempts.
         module = ko('g0q_ml030', b'rpmb_rw_size')
-        modules = (('ml030.ko', module), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        modules = (('ml030.ko', module), ('wdt/reg.ko', ko('g0q_wdt_lifecycle')), ('wdt/driver.ko', ko('gunyah_wdt')))
         self.assertIn('block_references', self.cycle().denycheck(self.candidate(modules=modules, review=False))['failed'])
         with mock.patch.object(cycle_mod, 'UFS_ADMISSION_SHA256', frozenset({hashlib.sha256(module).hexdigest()})):
             self.assertEqual(self.cycle().denycheck(self.candidate(modules=modules, review=False))['failed'], [])
 
     def test_storage_facts_list_block_nodes_and_ufs_mmio(self):
-        base = (('init', b'init'), ('wdt/reg.ko', ko('g0q_gunyah_wdt_reg')), ('wdt/driver.ko', ko('gunyah_wdt')))
+        base = (('init', b'init'), ('wdt/reg.ko', ko('g0q_wdt_lifecycle')), ('wdt/driver.ko', ko('gunyah_wdt')))
         initramfs = cpio([*base, ('dev/sda', b'', 0o060600, (8, 0)), ('bin/poke', b'ioremap(0x1d84000)')])
         deny = self.cycle().denycheck(self.candidate(initramfs=initramfs, review=False))
         storage = next(c for c in deny['classes'] if c['name'] == 'storage_partitions')['facts']

@@ -1,7 +1,7 @@
 {
   "schema": "s22plus-autonomous-module-allowlist-v1",
   "status": "KNOWN_MODULE_LIST_NOT_A_GATE",
-  "source": "modules (relocatable AArch64 ELF extents, embedded ones included) of the closed DSI0 panel-off drain candidate (AP 85ff3382..., r4) and the sealed WATCHDOG_W12/W3 deliveries (AP 61a59453..., 27baee3e...)",
+  "source": "modules (relocatable AArch64 ELF extents, embedded ones included) of the closed DSI0 panel-off drain candidate (AP 85ff3382..., r4) and the sealed WATCHDOG_W12/W3 deliveries and the W3 USB lifecycle registrar (AP 163f8160...)",
   "role": "A module is known only by name AND sha256 of its ELF bytes. Any other module, or a known name with other bytes, is unknown: it needs a PASS entry under unknown_modules of the candidate denylist-review.json written by `cycle review`.",
   "modules": {
     "brcmfmac": {
@@ -34,10 +34,10 @@
         "b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6"
       ]
     },
-    "g0q_gunyah_wdt_reg": {
-      "role": "reviewed Gunyah watchdog platform registration (W12/W3)",
+    "g0q_wdt_lifecycle": {
+      "role": "eight-CPU FYG8 registration verified on the closed W12 lifecycle and W3 USB trials",
       "sha256": [
-        "5c9bf57c76d1d52202d2aa775d58aef6e39c19805a0fc633c1151c07ca9f8294"
+        "a70a96a4a3bbca77b18c0fb3b46f14252bc80e05ceeba3b3e962139d87025295"
       ]
     },
     "g0q_ml030": {

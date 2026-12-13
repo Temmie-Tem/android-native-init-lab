@@ -103,6 +103,17 @@ class SessionExchangeTest(wo.OwnerFixture):
 
 
 class RegistrationVariantTest(unittest.TestCase):
+    def test_session_rechecks_interface_before_departure(self):
+        image = dict(schema=m4.SESSION_SCHEMA, qualification={'fixture': 'seal'})
+        plan = dict(interface='fixture', ifindex=17)
+        with mock.patch.object(m4, 'require_recovery_image') as recovery, \
+                mock.patch.object(m4, 'verify', return_value='fixture'), \
+                mock.patch.object(m4, 'read', return_value=dict(lan_plan=plan)), \
+                mock.patch.object(owner.socket, 'if_nametoindex', return_value=18):
+            with self.assertRaisesRegex(ValueError, 'Wi-Fi peer link changed'):
+                m4.check_w12_wifi_interface(image)
+            recovery.assert_called_once_with(image)
+
     def test_registration_requires_the_session_variant(self):
         import inspect
         self.assertIn("value['variant'] == 'SESSION'", inspect.getsource(m4.registration))

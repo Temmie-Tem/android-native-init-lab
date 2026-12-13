@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "gemini-4-carbon-medium PASS_GO 2026-12-09 on the switch retry + owner rejection records (round 1 PASS_GO, 4 minor; 3 applied; round 2 PASS_GO, 0 findings), on top of round-2 PASS_GO 2026-12-08 for stack fb963e5397 + revision 135 (applied unchanged as 1f267a4d7b) (orchestrated by claude-opus-5-5)",
+  "reviewer": "Independent Codex session_review PASS_GO, zero blocking findings. Patch 379db9c70e2757a2e82aec9c4a9732cbb39d83e95598ac6238dbc09300fc57ce against bd4157b279. Exact W3 lifecycle registrar, session Wi-Fi preflight, 173 passing tests. Checked seven changed sources since 6c528bb752 across 149 session sources. No session grant or candidate authorization.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "9796c44b503dd072fc60bcf61d15ff46127869dfee6e698937095a42ac59ded3",
+      "sha256": "dfe29235d1c737a65fadfa8530bf473f8a03829335fa282853bf92b76f2c438b",
       "size": 33862
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "c3bb410fc27da8fe420dbb35859f030474e2d7e43340e6d7161f100d9e61cb1d",
-      "size": 302698
+      "sha256": "f9116b2cdb55c0d45de477c8960c2375a2afcada73bc79481a36df9af735d37a",
+      "size": 321021
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "ebd013d96f9521eec979623b6e525a75e4e659a830b2ea923f44c93abd7bda49",
-      "size": 254952
+      "sha256": "456adf4a28c25dc11b469f53b741345fd167fdf76486a86bbcb34b4758788615",
+      "size": 258244
     },
     {
       "path": "workspace/public/src/device-action/profiles/s22plus_fyg8.json",
@@ -256,8 +256,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "0cd9c893a87aa1bcf1b99a029fde28697eaa7fd7cd88baac5c4263f50cd67f1c",
-      "size": 30811
+      "sha256": "46447813145bfdc5f742998607cfae73e92de0dd8155d8f31c057cf1558a5c1a",
+      "size": 49662
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",
@@ -471,8 +471,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "c97204f4a0c7315b710af37f1c26b004ddb0e57dfc3c67cb54591c1dc8f98d99",
-      "size": 65642
+      "sha256": "31599018356699a3e9e2531ac8aac84f8b26ad189872e3cf931068d1db2abb74",
+      "size": 70560
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -496,8 +496,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py",
-      "sha256": "0b120af6c15d7d813c27093c16785166df1093983b0b33d5b4ab8f0861e2df44",
-      "size": 79786
+      "sha256": "7c2ec29f0bef3b1c35a9e995e8e59c315557442ae9b6cfeb62cf63dfded6857b",
+      "size": 80570
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_access_v1.py",
@@ -511,8 +511,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_adapter_v3.py",
-      "sha256": "58c647caec9698315c4708b592c2877c517da5bffb57fbdc0404fe1285536b29",
-      "size": 73502
+      "sha256": "89b79651ae2d3151f5c5d67978edbce42576aa69822a2ebaf10ace165af14814",
+      "size": 73572
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_android_storage_v1.py",

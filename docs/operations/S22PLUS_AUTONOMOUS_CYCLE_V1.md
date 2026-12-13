@@ -117,7 +117,7 @@ Start from the WATCHDOG_W3 recipe. Copy each template into the candidate directo
 Base inputs:
 - **Kernel:** the WATCHDOG_W12 Image `workspace/private/outputs/s22plus-wdt-h0-20261208/w12-usb-first/kernel/arch/arm64/boot/Image` (sha `6f6cc159…`). It is built from the base1 tree `workspace/private/analysis/s22plus-base1-tree` with the SMP v1 config. It is also the diff base for the kernel config.
 - **DTB:** `workspace/private/outputs/s22plus-smp-v1-20261203/candidate/loader/source/blob/dtb` (sha `2c9f4152…`). It is also the diff base for DT.
-- **Watchdog modules:** `w12-usb-first/hw-module/{g0q_gunyah_wdt_reg,gunyah_wdt}.ko`. These exact bytes are required.
+- **Watchdog modules.** Use the exact eight-CPU registrar and driver from the [qualified W3 USB trial](../reports/S22PLUS_W3_USB_2026-12-13.md#attended-w3-usb-result). Under `workspace/private/outputs/` these are `s22plus-wdt-lifecycle-h0-20261213/mod/g0q_wdt_lifecycle.ko` and `s22plus-wdt-h0-20261208/w12-usb-first/hw-module/gunyah_wdt.ko`. The runner requires the exact module names and SHA-256 digests.
 - **Station tree and LAN plan:** those of the closed panel-off drain run, `workspace/private/outputs/s22plus-oled-off-h0-20261207/r4/delivery.json`.
 - **Host owner:** `workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py`, variant `SESSION`.
 
@@ -175,7 +175,7 @@ Mechanical classes:
 - **module_allowlist:**
   - Modules are relocatable AArch64 ELF objects, embedded ones included, identified by `name@sha256` of their ELF bytes.
   - A module is known only if both the name and the sha are in `s22plus_autonomous_module_allowlist_v1.json`. A known name with other bytes is unknown.
-  - The pinned `g0q_gunyah_wdt_reg` and `gunyah_wdt` modules are required.
+  - The pinned `g0q_wdt_lifecycle` and `gunyah_wdt` modules are required.
   - Modinfo outside a module ELF fails.
 
 The known list is not a gate. Each unknown module, and every `NEEDS_REVIEW` class, needs a PASS in the recorded review. The `NEEDS_REVIEW` classes are:

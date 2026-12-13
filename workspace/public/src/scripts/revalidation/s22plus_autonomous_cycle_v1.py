@@ -65,7 +65,7 @@ UFS_ADMISSION_MODULE = 'g0q_ml030'
 UFS_ADMISSION_SHA256 = frozenset({'43cd65448c6f203bb9c8543d8c4d27c4ca7f5ad9b5740be404ddde89285bed4c'})
 # Every session candidate is watchdog-armed through these exact modules (sealed WATCHDOG_W12/W3 bytes).
 WATCHDOG_MODULES = {
-    'g0q_gunyah_wdt_reg': frozenset({'5c9bf57c76d1d52202d2aa775d58aef6e39c19805a0fc633c1151c07ca9f8294'}),
+    'g0q_wdt_lifecycle': frozenset({'a70a96a4a3bbca77b18c0fb3b46f14252bc80e05ceeba3b3e962139d87025295'}),
     'gunyah_wdt': frozenset({'3dde355986e45b799119c46e099d41d5bda0547d82edc91db0ed83921c87c24a'}),
 }
 # Diff base for kernel config and DT: the WATCHDOG_W12 Image and the SMP v1 DTB; the retained
