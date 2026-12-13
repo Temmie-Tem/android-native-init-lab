@@ -1,5 +1,11 @@
 # S22+ FYG8 CPU clocks, DVFS and bounded throughput, December 14, 2026
 
+## Interpretation
+
+DVFS is active and the policy ranges match the CPUFreq ranges exposed by this kernel. The short-test speedup is consistent with removing clock ramp latency. It does not justify a permanent high-frequency setting. Keep schedutil. A controlled burst is a candidate for latency-sensitive jobs if an end-to-end test including transitions also benefits.
+
+The four continuously busy little cores averaged 1,185.9 million iterations/s. Pacing the four larger cores in addition raised throughput to 1,507.5 million/s (+27.12%) and raised the peak reading from 45.5 to 50.6 °C. Neither completed run showed a sampled drop in the policy ceilings. The last eight seconds differed from the first by +0.11% and −1.58%, respectively. A single brief 8-worker interval under full load is not a sustainable throughput result. Longer service, repeated runs at matched initial temperature and an application benchmark are still open. No factory thermal throttle threshold or trigger was established.
+
 ## Baseline
 
 The [current-policy run](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-14/task-1/closed.json) verified all eight CPUs and three qcom-cpufreq-hw policies running schedutil. CPUFreq and TSENS were already enabled in the retained kernel, so the next comparison tests a transient governor choice. No broken frequency table was observed. Additional idle-power tuning is on hold.
@@ -14,11 +20,11 @@ The 27 periodic driver samples in this boot were at the minima. Separate reads i
 
 ## Verification
 
-The [service observer](../../workspace/public/src/mainline/s22plus_wdt_h0/session/cpu_actor.inc), [guarded governor selection](../../workspace/public/src/mainline/s22plus_wdt_h0/session/cpu_owner.inc) and [trace decoder](../../workspace/public/src/mainline/s22plus_wdt_h0/session/cpu_report.py) were reviewed as patch `cee9eecdab85ebb09528fa0d36130e344d9512b389b6c9c34ae0621e1650f82d` against `a4aee20629`. The implementation is in `c7d3185732`. The v164 host binding, recovery, watchdog and guardian are unchanged. Only qualified native SESSION images on the existing deep-idle service with retained r4 panel shutdown and current clock profile are used. Neither the clock cleanup operation nor panel reference release was selected.
+The [service observer](../../workspace/public/src/mainline/s22plus_wdt_h0/session/cpu_actor.inc), [guarded governor selection](../../workspace/public/src/mainline/s22plus_wdt_h0/session/cpu_owner.inc) and [trace decoder](../../workspace/public/src/mainline/s22plus_wdt_h0/session/cpu_report.py) were reviewed as patch `cee9eecdab85ebb09528fa0d36130e344d9512b389b6c9c34ae0621e1650f82d` against `a4aee20629`. The implementation is in `c7d3185732`. The v164 host binding, recovery, watchdog and guardian are unchanged. Only qualified native SESSION images on the existing deep-idle service with retained r4 panel shutdown and current clock profile are used. Both the unused clock cleanup and optional panel-reference release remained inactive. The display-off sequence and deep-idle measurement stayed the same for all five boots.
 
 ## Short governor comparison
 
-[Owner 15](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-15/task-1/closed.json) applied the built-in performance governor to all three policies around each of five probes and restored schedutil five times. The read-back verifier saw all three governors match during the probes and return to schedutil. The timing starts after the governor request. It excludes the cost of changing governors and does not measure an application-wide speedup.
+[Owner 15](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-15/task-1/closed.json) applied the built-in performance governor to all three policies around each of five probes and restored schedutil five times. The read-back verifier saw all three governors match during the probes and return to schedutil. The timing starts after the governor request. It excludes the cost of changing governors and does not measure an application-wide speedup. The median fresh SSH transaction took 266.782 ms in the baseline and 282.837 ms in the burst trial. Those network probes ran on a separate schedule.
 
 The CPU 0, 4 and 7 medians were 14.286, 5.101 and 4.453 ms, down 79.21%, 61.78% and 54.97% respectively from the hold control. Post-work driver readings reached 1785.6 and 2841.6 MHz in all five measurements on groups 0 and 7. Group 4 reached 2496 MHz four times and 2419.2 MHz once. The five pre-work request samples were already at the upper limits, although some driver readings still lagged. The group 4 dcvsh interrupt count rose by 14. Neither an interrupt nor a mismatch at the transition identifies the cause. The highest TSENS reading was 38.5 °C. Five authenticated SSH requests, 27 watchdog acknowledgements and the original boot return completed successfully.
 
@@ -40,6 +46,7 @@ The first and last eight seconds below use four complete intervals at each end o
 |---|---:|---:|---:|---|---:|---:|
 | Full | 3.594 | 99.71% | 70.1 | stopped | — | — |
 | Little | 48.000 | 99.78% | 45.5 | 1184.7 / 1186.1 | +0.11% | 1185.9 |
+| Paced | 48.000 | 67.21% | 50.6 | 1521.4 / 1497.3 | -1.58% | 1507.5 |
 
 | Trial | Thread CPU times 0–7 (seconds) | dcvsh IRQ deltas 0/4/7 | Scans | Largest scan gap ms |
 |---|---|---|---:|---:|
@@ -47,6 +54,7 @@ The first and last eight seconds below use four complete intervals at each end o
 | Burst | 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000, 0.000 | 0 / 14 / 0 | 271 | 202 |
 | Full | 3.564, 3.587, 3.588, 3.588, 3.585, 3.590, 3.590, 3.577 | 0 / 1 / 0 | 29 | 202 |
 | Little | 47.824, 47.914, 47.924, 47.921, 0.000, 0.000, 0.000, 0.000 | 0 / 5 / 0 | 271 | 201 |
+| Paced | 47.825, 47.886, 47.910, 47.909, 18.287, 17.689, 17.347, 13.221 | 0 / 11 / 0 | 271 | 205 |
 
 ### Frequency interpretation
 
@@ -58,6 +66,7 @@ The following counts use in-load interval endpoints, excluding onset and idle co
 |---|---|---|---|
 | Full | 0 / 0 / 1 | 1 / 0 / 1 | 0 / 0 / 1 |
 | Little | 0 / 0 / 24 | 0 / 0 / 24 | 0 / 0 / 24 |
+| Paced | 0 / 0 / 24 | 0 / 0 / 24 | 0 / 0 / 24 |
 
 ### Foreground measurements
 
@@ -68,10 +77,11 @@ Median of five probes per completed condition. Lower times are faster. CPU 0, 4 
 | Control | 68.713 | 13.344 | 9.888 | 10600.870 | 36.820 | 39.872 | 266.782 |
 | Burst | 14.286 | 5.101 | 4.453 | 11241.630 | 43.470 | 42.491 | 282.837 |
 | Little | 18.143 | 11.475 | 8.594 | 10741.260 | 106.780 | 67.877 | 266.079 |
+| Paced | 14.146 | 9.165 | 6.209 | 11025.180 | 207.760 | 74.974 | 223.700 |
 
 ## Recovery and provenance
 
-All times are KST. Each closed run used fresh keys, a different package and one original owner, one experimental BOOT transfer, a verified watchdog disarm, one automatic original BOOT transfer and a fresh Android boot. The seven rooted health captures and four partition hashes matched on each return. Each run had five authenticated SSH responses including the early-stop case. The workload stop did not end the read-only service. No physical panel observation or fault injection was needed.
+Across the five boots the verifier rechecked 3,777 raw captures, 130 acknowledged watchdog steps and 25 authenticated SSH reads. All times are KST. Each closed run used fresh keys, a different package and one original owner, one experimental BOOT transfer, a verified watchdog disarm, one automatic original BOOT transfer and a fresh Android boot. The seven rooted health captures and four partition hashes matched on each return. Each run had five authenticated SSH responses including the early-stop case. The workload stop did not end the read-only service. No physical panel observation or fault injection was needed.
 
 | Trial | Candidate review | Qualification | Closed owner | Time | Battery °C | Watchdog ACKs | Captures |
 |---|---|---|---|---|---|---:|---:|
@@ -79,6 +89,7 @@ All times are KST. Each closed run used fresh keys, a different package and one 
 | Burst | [PASS](../../workspace/private/outputs/s22plus-session-dvfs-h0-20261214-6/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-dvfs-h0-20261214-6/cycle-qualify/attempt-0001.json) | [15](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-15/task-1/closed.json) | 05:23:14–05:27:27 | 30.3 → 30.3 | 27 | 742 |
 | Full | [PASS](../../workspace/private/outputs/s22plus-session-dvfs-h0-20261214-4/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-dvfs-h0-20261214-4/cycle-qualify/attempt-0001.json) | [16](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-16/task-1/closed.json) | 05:28:43–05:32:58 | 31.3 → 31.4 | 26 | 748 |
 | Little | [PASS](../../workspace/private/outputs/s22plus-session-dvfs-h0-20261214-7/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-dvfs-h0-20261214-7/cycle-qualify/attempt-0001.json) | [17](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-17/task-1/closed.json) | 05:40:47–05:45:03 | 30.2 → 30.8 | 26 | 714 |
+| Paced | [PASS](../../workspace/private/outputs/s22plus-session-dvfs-h0-20261214-9/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-dvfs-h0-20261214-9/cycle-qualify/attempt-0001.json) | [18](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-18/task-1/closed.json) | 05:46:01–05:50:17 | 31.8 → 32.2 | 26 | 785 |
 
 The FYG8 checklist covered ARM64 ABI, host paths, service timing, framing, observer identity, packaging, restoration and recovery. The AArch64 fixtures checked late commands, governor rollback, battery admission below 35 °C for non-control work, worker self-expiry, the 45 °C CPU entry guard and 70 °C stop. Each active worker checks the 48-second cap and a 700 ms monitoring lease between blocks. The scheduled monitoring cadence is 200 ms. Battery readings bracket the service interval and are not continuous.
 
