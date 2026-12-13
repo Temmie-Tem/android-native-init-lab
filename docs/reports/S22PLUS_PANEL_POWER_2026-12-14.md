@@ -16,7 +16,7 @@ In the tested 7.2.11 tree, drivers/interconnect/core.c restores previous constra
 
 The independent code review covered patch `316d127551d998b99b14cb2250fe136c5fa4e7df61526ea4b8b3abf6e1f4a309` against `356bf906ec`. [v163](../../workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_v163_review.json) changed only the watchdog observer and session receipt. The resident worker sources stayed fixed. The historical panel frame records the lease at DCS completion. [PP1](../../workspace/public/src/mainline/s22plus_wdt_h0/session/panel_power.py) records the subsequent device observations in the same bounded authenticated message. It makes no control decisions.
 
-FYG8 checklist coverage included ARM64 ABI, display sequence, framing and timing, proof, recording, registration, source and artifact checks, host paths and return. Three separate module builds were byte reproducible. The AArch64 model exercised 16 conditions per level including a mapping still present, excess references, an ICC failure, a failed PM put and a missing saved vote. The first three guest suites failed the five-read check because the temporary host layout could not resolve the two retained fixture files. Those records remain under vm-incomplete-host-root. Recreating the expected layout with matching fixture hashes yielded all 24 VM cases and 15 verified reads. The first two qualification attempts could not create a result directory under the read-only verification mount. Each exact AP received its separate no-device Odin capture before read-only verification. The first two qualifications ran again with no manifest or payload changes. Each sealed candidate also had a fresh normal guest run, dual package match, isolated Odin acceptance, four mechanical checks and an independent Gemini PASS for eight classes plus its specific new ELF over 35 reviewed files. No handset data or keys were sent. QEMU models panel state, idle and the meter. A host response fixture took 0.917 s under concurrent load against 0.6 s. The isolated test and the full 378-test rerun passed without changing limits.
+FYG8 checklist coverage included ARM64 ABI, display sequence, framing and timing, proof, recording, registration, source and artifact checks, host paths and return. Three separate module builds were byte reproducible. The AArch64 model exercised 16 conditions per level including a mapping still present, excess references, an ICC failure, a failed PM put and a missing saved vote. The first three guest suites failed the five-read check because the temporary host layout could not resolve the two retained fixture files. Those records remain under vm-incomplete-host-root. Recreating the expected layout with matching fixture hashes yielded all 24 VM cases and 15 verified reads. The first attempts for the hold and ICC candidates could not create a result directory under the read-only verification mount. Each exact AP received its separate no-device Odin capture before read-only verification. The first two qualifications ran again with no manifest or payload changes. Each sealed candidate also had a fresh normal guest run, dual package match, isolated Odin acceptance, four mechanical checks and an independent Gemini PASS for eight classes plus its specific new ELF over 35 reviewed files. No handset data or keys were sent. QEMU models panel state, idle and the meter. A host response fixture took 0.917 s under concurrent load against 0.6 s. The isolated test and the full 378-test rerun passed without changing limits.
 
 ## Interrupted control return
 
@@ -30,4 +30,42 @@ The independent host review returned PASS_GO for `b4a159b43e4909e5d0a47531577fba
 
 ## Hardware results
 
-The hold control verified one active PM reference and a performance request of 256 before and after the hold. The five samples gave median times of 68.65 ms on CPU 0 and 12.12 ms on CPU 7, 10,500.86 MiB/s memory copy, 36.29 MiB/s repeated direct application reads, 30.96 ms TCP and 267.61 ms SSH. All eight cores entered deep idle, with 98.107% pooled residency. The 606 raw captures were rechecked. [Owner 12](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-12/task-1/closed.json) reported a zero ICC result and retained one active reference at NOM (256). Five verified SSH responses and the identical microbenchmarks yielded medians of 69.04 ms, 12.05 ms, 10,506.78 MiB/s, 37.19 MiB/s, 62.26 ms TCP and 294.86 ms SSH. Deep residency was 97.848% across eight entering cores. The first v164 automatic return had no initial departure marker. It ended healthy with one original transfer, seven checks, four matching hashes and 782 rechecked raw captures. The combined trial is pending.
+All times are KST. Each owner closed once with one candidate and one original BOOT transfer. Seven rooted health captures proved the fresh Android return with matching boot, vendor_boot, dtbo and recovery hashes. No watchdog fault was forced. The display state at panel shutdown was not visually confirmed.
+
+| Profile | Review | Qualification | Closed owner | Time | D0 / preflight °C | ACKs | Raw captures |
+|---|---|---|---|---|---|---:|---:|
+| Hold both | [PASS](../../workspace/private/outputs/s22plus-session-display-h0-20261214-1/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-display-h0-20261214-1/cycle-qualify/attempt-0002.json) | [11](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-11/task-1/closed.json) | 04:31:32–04:37:04 | 26.6 / 26.6 | 27 | 606 |
+| Drop ICC | [PASS](../../workspace/private/outputs/s22plus-session-display-h0-20261214-2/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-display-h0-20261214-2/cycle-qualify/attempt-0002.json) | [12](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-12/task-1/closed.json) | 04:44:24–04:48:36 | 28.0 / 28.0 | 27 | 782 |
+| Drop ICC and put MMCX | [PASS](../../workspace/private/outputs/s22plus-session-display-h0-20261214-3/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-display-h0-20261214-3/cycle-qualify/attempt-0001.json) | [13](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-13/task-1/closed.json) | 04:49:42–04:53:55 | 30.8 / 30.4 | 27 | 780 |
+
+| Profile | ICC return | PM return | Usage | Active → suspended | Device vote | Saved resume vote |
+|---|---|---|---|---|---|---|
+| Hold both | unrequested | unrequested | 1 → 1 | remained active | 256 → 256 | 0 → 0 |
+| Drop ICC | 0 | unrequested | 1 → 1 | remained active | 256 → 256 | 0 → 0 |
+| Drop ICC and put MMCX | 0 | 0 | 1 → 0 | yes | 256 → 0 | 0 → 256 |
+
+The control retained the original state. The second boot withdrew only the ICC request. The combined boot reported an accepted zero-bandwidth request, a successful runtime put, active to suspended, and the NOM request saved for a later resume. No resume or display wake was tested. All 15 authenticated SSH requests succeeded. The two later boots returned automatically without using the new initial-inventory marker. The failure branch was exercised offline only. Verification rechecked 2,168 raw captures across the three boots.
+
+## Performance and idle
+
+The [workload](S22PLUS_SERVICE_PERF_2026-12-14.md#measurements) ran five times per boot. The values below are medians with ranges. Direct reads repeat a 128 KiB region of an existing executable. SSH includes a new TCP connection and a verified read-service response. The last row subtracts TCP per request before taking the median.
+
+| Metric | Hold both | Drop ICC | Drop ICC and put MMCX | Last vs first |
+|---|---:|---:|---:|---:|
+| CPU 0 ms | 68.649 (66.239–69.138) | 69.039 (67.648–69.819) | 68.764 (67.505–70.802) | +0.17% |
+| CPU 7 ms | 12.118 (11.583–12.219) | 12.050 (11.852–12.488) | 12.075 (11.898–12.511) | -0.36% |
+| Memory MiB/s | 10,500.860 (10,312.790–10,666.480) | 10,506.780 (10,484.100–10,668.700) | 10,473.030 (10,426.550–10,505.260) | -0.27% |
+| File MiB/s | 36.290 (35.390–69.550) | 37.190 (36.340–45.350) | 36.240 (34.990–37.860) | -0.14% |
+| TCP ms | 30.961 (21.416–51.653) | 62.264 (59.485–119.406) | 86.696 (81.161–118.289) | +180.02% |
+| SSH ms | 267.611 (237.311–452.784) | 294.864 (284.086–356.012) | 322.978 (315.771–359.145) | +20.69% |
+| After TCP ms | 237.595 (185.658–431.368) | 234.854 (224.601–237.314) | 234.610 (232.982–272.449) | -1.26% |
+
+| Profile | Duration ms | Deep core time | Entries | Rejected | Battery °C | Net battery mA |
+|---|---:|---:|---:|---:|---|---|
+| Hold both | 60322 | 98.107% | 2169 | 15 | 27.8 → 28.1 | 350.8 → 335.2 |
+| Drop ICC | 60271 | 97.848% | 2219 | 11 | 29.0 → 29.2 | 384.4 → 337.5 |
+| Drop ICC and put MMCX | 60278 | 97.825% | 2170 | 16 | 30.6 → 30.6 | 353.1 → 327.3 |
+
+With both requests released, CPU, memory copy and direct-read medians differed from the hold boot by at most 0.36%. Fresh SSH latency rose 55.367 ms (+20.69%). TCP connection latency rose 55.735 ms while the median of paired post-connect intervals fell 2.985 ms. These measurements show connection variability and do not isolate a slowdown in server work. Deep core residency fell 0.282 percentage points. No improvement in deep residency was observed.
+
+All eight CPUs entered deep idle in each observation. The denominator includes benchmark time. Two USB-connected battery endpoints include charging and do not measure input energy. The comparison has one sequential boot per profile, with different starting temperatures. Within-boot repetitions cannot distinguish a small effect from boot order or temperature. The release remains an opt-in profile. Removing either boot flag or assuming an entire shared domain can be gated would exceed this evidence.
