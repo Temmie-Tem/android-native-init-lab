@@ -63,3 +63,33 @@ Two independent read-only reviewers accepted patch `080408c658dd72590b1145c84e0e
 In twenty earlier successful session records (owners 1–21 with a consumed permit), the first sampled controller state was also not attached, as required before the single route change. First requests occurred at uptime 9.907–19.328 s. Recorded CC values were 0xa1 throughout each retained trace. Writes followed adapter start by 3.297–3.317 s. The first recorded configured state followed at 4.116–4.338 s. All twenty had the same three initial auxiliary read errors as the diagnostic with no corresponding increase at its CC transition. This selected sample establishes neither a success probability nor a specific electrical cause.
 
 Change the approach after the three USB misses. Test a single fixed delay before the first switch request, without extra probes or changes to an existing observation. Keep the full three-second stability test, any prior refusal, the 105/120 s admission boundaries and the entire original recovery reserve. A successful later request cannot prove causality.
+
+## Later first request
+
+Revision `2e64357cbb` adds exactly four statements before acquisition on the instrumented 180 s build. Sleep on absolute CLOCK_BOOTTIME until uptime 32 s. Reject sleep failure, an early wake, clock failure or a wake at or after 105 s. The original per-attempt cutoff still applies. The 360 s and 610 s versions use the same sequence, including the one-way diagnostics. They supersede the previously qualified, unused early-start versions for this comparison. No new hardware access, extra permit, new request retry or shortened stability requirement. A status transition during the three-second decision still prohibits a write. The clock floor targets a timing hypothesis and is independent of reported USB state.
+
+Review originally found that a different local copy of the switch timestamp could shift the host cutoff. The corrected code calculates the deadline from the verified request frame and checks identity and exact integer equality against the copy. Proof also compares with the authenticated packet. Both reviewers accepted patch `a7e15d3e57e83f8a12f978426574ed306bbbb7382da1f400fa165dfd9334249a` versus `77d5c0acd5`. Replay preserved 23 handset and 70 VM deadlines and refused 372 timestamp mismatches. Live admission requires 32,000–104,999 ms for the three new exact images and preserves the legacy window for old images. The VM checks the guest timestamp after the fixture switch. Model tests separately exercised the live switch decision.
+
+QEMU only gets an extra 23 s of emulator startup tolerance for the long profiles. The longer two profiles use 5 ms of virtual receive buffering to avoid saturating the host recording budget on a local tap. Neither change affects the handset, host LAN transport or device deadline. The second VM run uses the same boot image inputs with another isolated network namespace. Each fresh AP has its own recorded independent source and denylist review.
+
+## Sustained observations
+
+Every row below uses a separate AP and an authenticated, continuously running boot. The power series covers only the quoted span. All five fixed SSH read responses per listed boot matched the UID, boot and expected body. Each returned to a new original Android boot automatically with one original BOOT transfer and seven verified rooted health observations. All four tracked partition hashes matched. The earlier USB discovery failures are excluded from these rates.
+
+| Owner | Start–close KST | Work s | Sweeps / max gap ms | CPU M/s | First / last 60 s M/s | Change | CPU peak °C |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 25 | 08:26:33–08:32:57 | 179.998 | 931 / 202 | 1148.601 | 1145.544 / 1150.092 | +0.40% | 48.4 |
+
+| Owner | Concurrent s | Complete MiB bodies | Mean Mbps | First / last 60 s Mbps | Min / max 10 s Mbps | HTTP median / p95 ms | SSH median ms |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 25 | 170 | 1,662 | 82.011 | 80.111 / 83.187 | 78.014 / 83.886 | 100.516 / 112.466 | 240.936 |
+
+| Owner | Battery first / last / max °C | Readings / span s | ACKs / max gap s | Captures | Review | Qualification |
+|---|---:|---:|---:|---:|---|---|
+| [25](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-25/task-1/closed.json) | 27.6 / 30.6 / 30.6 | 4 / 180.684 | 48 / 5.109 | 713 | [PASS](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-8/denylist-review.json) | [PASS](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-8/delivery.json) |
+
+- Owner 25 had [0, 0, 0] sampled ceiling decreases on the three policies, worker CPU times [179679, 158574, 179657, 179731] ms, 1,907 complete responses across the full stream and a 8.108 ms maximum idle gap between counted requests. AP SHA-256 `f5f3c5ddae585e7e6b981fb89ea731d2f1969feb6bbcae6f2a0bf6a91c98a32e` and closure SHA-256 `7e081aaed7e0de0257717d43fad5854d9878dc571861a347b0c333a648aa2a66`.
+
+## Interpretation
+
+At first request uptime 32.000 s the pilot observed a stable decision and one route change at 35.345 s, followed by a configured controller and an authenticated peer at 36.838 s. The first 179.998 s run kept the CPUs 0–3 frequency at 1785.6 MHz at the interior samples. There was no sampled ceiling decrease. Other work can preempt the low-priority workers. The second worker accumulated 88.1% of elapsed time while the other three exceeded 99%. All time, heat, service, closure and recheck conditions for the six-minute test passed. This is a concurrent workload, with no isolated unloaded control.
