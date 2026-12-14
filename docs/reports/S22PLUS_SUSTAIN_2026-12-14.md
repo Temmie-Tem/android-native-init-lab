@@ -160,6 +160,23 @@ Each had 1,831 sweeps of 17 thermal zones with a maximum inter-sweep gap of 202 
 
 [Candidate 20](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-20/delivery.json) has two completed guest simulations at the 610 s setting. The CPU timer lengths were 609.998 and 609.999 s. Two central 600 s windows contained 2,397 and 2,396 verified 64 KiB responses at 2.0945 and 2.0937 Mbps. CPU work, clocks, thermals and the hardware watchdog are modeled in QEMU. These validate accounting, timing, guest service and control flow. They do not supply handset throughput or thermal data. Candidate 20 remains unregistered.
 
+## Host link correlation
+
+The Android transfer and the host LAN adapter use the SuperSpeed branch below the same host Type-C connector. The guest USB NCM control channel uses the companion high-speed branch, on a different logical USB root. All four service runs used the same recorded host interface index. The Linux kernel journal and the retained USB captures agreed on which four runs acquired NCM. The five pre-permit misses had no matching guest NCM enumeration. They supply no evidence about LAN throughput.
+
+| Owner | HTTP collector end to verified disarm | HTTP collector end to USB disconnect |
+|---|---:|---:|
+| 25, complete | 7.174 s | 7.516 s |
+| 26, timeout | 384.239 s | 384.615 s |
+| 27, timeout | 380.465 s | 380.842 s |
+| 28, timeout | 379.436 s | 379.700 s |
+
+Owners 26, 27 and 28 recorded 77, 76 and 76 more CONT acknowledgements after the timeout. The respective last acknowledgements were 384.074, 378.206 and 376.861 s after that timeout. The longest gap between these acknowledgements was 5.103 s.
+
+The end of the collector is a host timestamp. It does not identify the instant of radio failure. In all three incomplete streams the watchdog channel continued normally for more than six minutes after the HTTP timeout. Each observed NCM disconnect came after the verified disarm. No matching hub or host Ethernet disconnect, reset or link transition was found in the filtered kernel journal during these nine operations. A shared upstream USB reset is therefore a poor explanation for those three HTTP failures. Packet loss, wireless association, address resolution, and service availability remain unresolved. The next comparison should retain the exact approved topology and record the LAN and control timelines separately.
+
+The host clock comparison used the same boot as all nine original owners. CLOCK_BOOTTIME and CLOCK_MONOTONIC differed by 1.7 microseconds at collection. The offline export contains only filtered event categories and timestamps. Its `host-link-events.json` SHA-256 is `68c3acac3bd8ef8582ccee6545792e970ea2bbfd0d1f7d1e6ae514544d31fbe8`. The derived `host-link.csv` SHA-256 is `23c9cced47ec8d844e9b2314818e2d84da4bad9f47f0071cbea47a2a60982ab8`. The local `recheck.sh` compares these to the original task windows, USB captures, HTTP collector ends and disarm records without communicating with the handset.
+
 ## Decision and reproducibility
 
 The host recorded three desktop crashes and the default temporary filesystem was full. A separate disk-backed scratch location allowed compilation. Regression tests ran in an isolated temporary filesystem. No unrelated crash files were removed or processes stopped. Neither the desktop failures nor the source-current transitions can be assigned as the cause of the network losses. The first network loss predates the three observed desktop crashes.
