@@ -150,7 +150,7 @@ class LongControls(unittest.TestCase):
                     with self.assertRaises(SessionError):
                         get()
             tcp.connect.assert_called_once_with((peer, 8080))
-            tcp.sendall.assert_called_once_with(b'GET /sustain.bin HTTP/1.0\r\nHost: 192.0.2.2\r\n'
+            tcp.sendall.assert_called_once_with(b'GET /sustain.bin HTTP/1.1\r\nHost: 192.0.2.2\r\n'
                                                 b'Range: bytes=0-65535\r\nConnection: close\r\n\r\n')
 
     def test_prefix_ledger_binding(self):

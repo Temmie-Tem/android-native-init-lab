@@ -810,7 +810,11 @@ def _fixed_web(address, local, interface, index, expected, check, *, prefix=Fals
         guard(tcp)
         size = LAN_PREFIX if prefix else LAN_BYTES
         part = b'Range: bytes=0-65535\r\n' if prefix else b''
-        tcp.sendall(b'GET /sustain.bin HTTP/1.0\r\nHost: '+address.encode()+b'\r\n'+part+b'Connection: close\r\n\r\n')
+        # The installed server ignores Range with HTTP/1.0. A full response
+        # cannot count as a prefix, and a failed request has no fallback.
+        version = b'1.1' if prefix else b'1.0'
+        tcp.sendall(b'GET /sustain.bin HTTP/'+version+b'\r\nHost: '+address.encode()+
+                    b'\r\n'+part+b'Connection: close\r\n\r\n')
         data=bytearray()
         while len(data)<size+4097:
             guard(tcp)
