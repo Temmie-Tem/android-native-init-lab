@@ -4,7 +4,7 @@ SM-S906N / g0q / FYG8 · 14 December 2026 · KST
 
 ## Result at last healthy closure
 
-Nine distinct AP transfers returned automatically to the original Android system. Each had one original BOOT transfer, four matching partition hashes and seven final health checks. Five runs never acquired USB, three completed CPU work after LAN loss, and one completed the combined test. The maximum verified CPU interval was 359.996 s and the longest verified simultaneous service interval was 170 s. The 600 s simultaneous target remains open.
+Ten distinct AP transfers returned automatically to original Android, each with a single original BOOT transfer, four partition hashes and seven final checks. Five runs stopped before USB admission. Three had CPU measurements with incomplete LAN service. Owners 25 and 31 completed their joint measurements. The longest simultaneous handset interval is 350 s. The 600 s target remains open.
 
 ## Experiment
 
@@ -177,14 +177,28 @@ The end of the collector is a host timestamp. It does not identify the instant o
 
 The host clock comparison used the same boot as all nine original owners. CLOCK_BOOTTIME and CLOCK_MONOTONIC differed by 1.7 microseconds at collection. The offline export contains only filtered event categories and timestamps. Its `host-link-events.json` SHA-256 is `68c3acac3bd8ef8582ccee6545792e970ea2bbfd0d1f7d1e6ae514544d31fbe8`. The derived `host-link.csv` SHA-256 is `23c9cced47ec8d844e9b2314818e2d84da4bad9f47f0071cbea47a2a60982ab8`. The local `recheck.sh` compares these to the original task windows, USB captures, HTTP collector ends and disarm records without communicating with the handset.
 
-## Decision and reproducibility
+## Decision after owner 30
 
 The host recorded three desktop crashes and the default temporary filesystem was full. A separate disk-backed scratch location allowed compilation. Regression tests ran in an isolated temporary filesystem. No unrelated crash files were removed or processes stopped. Neither the desktop failures nor the source-current transitions can be assigned as the cause of the network losses. The first network loss predates the three observed desktop crashes.
 
-No additional device action pending. The next qualifying comparison requires a stable host and USB power path. Use a fresh reviewed candidate for a complete 360 s effort and 350 s same-boot verified LAN interval before considering 610 s. Do not adjust the stability gate, delay an already refused operation, restore a spent authorization or infer approval from the H0 delivery. If host identity, grant or binding changes, recheck the current conditions before any launch.
+At that point the next qualifying comparison required a stable host and USB power path. Use a fresh reviewed candidate for a complete 360 s effort and 350 s same-boot verified LAN interval before considering 610 s. Do not adjust the stability gate, delay an already refused operation, restore a spent authorization or infer approval from the H0 delivery. If host identity, grant or binding changes, recheck the current conditions before any launch.
 
 For each linked registration, verify the original task and release, the unique AP hash, predecessor closure, independent verdict and VM receipts. Re-derive the USB proof, raw health projections, closed original transfer, partition digests, thermal trace, service identity and checksums. In the local evidence export, `recheck.sh` reads the original private receipts without opening a device or network session. It compares all nine closures and 6,610 captures, replays the two 600 s virtual intervals and checks the FYG8 bit definitions. It cannot regenerate the private evidence from a public checkout alone.
 
-### Ready offline candidates
+### Snapshot before the host cleanup
 
-The final H0-only [360 s candidate 22](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-22/delivery.json) is distinct from autonomous owner 22. It passed both 350 s VM intervals with 1,398 complete 64 KiB bodies each. The longer H0-only [610 s candidate 20](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-20/delivery.json) is not eligible for live use on the strength of those simulated intervals. Both are unregistered, independently reviewed and sealed, with zero device actions. The lease was released after healthy original closure, with no open effect. The user decision on host recovery is pending.
+The final H0-only [360 s candidate 22](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-22/delivery.json) is distinct from autonomous owner 22. It passed both 350 s VM intervals with 1,398 complete 64 KiB bodies each. The longer H0-only [610 s candidate 20](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-20/delivery.json) is not eligible for live use on the strength of those simulated intervals. Both were unregistered and independently reviewed at that point. The lease was released after healthy original closure, with no open effect.
+
+## Host and USB recheck
+
+After the operator requested dump cleanup, nine core files were preserved in a private archive with checked hashes. The host temporary filesystem was 1% used. No new desktop crash or USB transition was observed in the preflight interval. The phone enumerated on the expected host link at 5 Gbit/s under Android. This is a negotiated USB link speed. The separately checked wired interface was up on the approved route. The reviewed v170 worker, same host boot, previous healthy closure, current grant and untouched safety gates were verified before resuming. These checks cannot identify a cause for the earlier LAN losses.
+
+## First complete paced run
+
+[Owner 31](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-31/task-1/closed.json) ran [candidate 22](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-22/delivery.json) once, 13:21:59–13:31:20 KST. Host records show the new USB control interface after the switch and its disconnect 0.298 s after disarm. There was no recorded hub or wired link event in the operation. The readiness battery was 25.3 °C and the preflight sample was 25.4 °C.
+
+The 359.993 s workload averaged 1185.058 million iterations per second. First and last minute rates were 1184.562 and 1185.170, a change of +0.051%. All four workers accumulated at least 99.29% of elapsed time, rounded to two decimals. Interior small-core samples were 1785.6 MHz. No policy showed a sampled ceiling reduction. The 1,831 thermal sweeps peaked at 45.3 °C with a maximum gap of 203 ms. Seven battery readings over 361.710 s ranged from 26.7 to 29.8 °C.
+
+Of 1,501 verified 64 KiB responses, 1,398 fell entirely in the central 350 s, giving 91,619,328 bytes at 2.0942 Mbps. The 35 ten-second bins ranged from 2.0447 to 2.0972 Mbps. Median, p95 and maximum HTTP times were 13.240, 17.442 and 32.821 ms. All five SSH identity reads matched, with median 150.834 ms. There were 84 acknowledgements, maximum gap 5.082 s, and a normal disarm. The single automatic return, fresh Android boot, hashes, health checks and 750 original captures were reverified. The local offline replay covered 7,360 captures across ten closures.
+
+A deidentified Opus 5.5 High consultation concurred on proceeding only after these checks. The peak met the 60 °C progression limit and all battery samples were below 35 °C. The next comparison retains the same 64 KiB read and minimum 250 ms start spacing. The maximum nominal offered payload is 2.097152 Mbps. This test measures continuity under that limit. A single passing trial cannot establish reliability or explain the previous failures.
