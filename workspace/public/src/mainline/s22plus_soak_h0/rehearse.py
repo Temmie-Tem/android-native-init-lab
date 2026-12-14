@@ -48,13 +48,17 @@ def compile_arm(source, output, strict=True):
     print(result.strip())
 
 
-def initrd(binary):
+def initrd(binary, *, fixture_module=None):
     # This kernel forces tty0. Open the emulator's PL011 explicitly.
     # No host device node is created. The archive includes no storage drivers.
     archive = bytearray()
     entries = [("fixture-console", 0o20600, 204, 64, b""),
                ("init", 0o100755, 0, 0, binary),
                ("TRAILER!!!", 0, 0, 0, b"")]
+    if fixture_module is not None:
+        entries[-1:-1] = [("sys", 0o40755, 0, 0, b""),
+                          ("control", 0o40700, 0, 0, b""),
+                          ("fixture.ko", 0o100400, 0, 0, fixture_module)]
     for i, (name, mode, major, minor, data) in enumerate(entries, 1):
         header = (i, mode, 0, 0, 1, 0, len(data), 0, 0, major, minor, len(name)+1, 0)
         archive.extend(b"070701" + b"".join(b"%08x" % x for x in header))
@@ -65,11 +69,11 @@ def initrd(binary):
     return gzip.compress(bytes(archive), mtime=0)
 
 
-def system_vm(tmp, binary):
+def system_vm(tmp, binary, *, fixture_module=None):
     checked(KERNEL, "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c")
     checked(EMULATOR, "15d18809121fe6237c9170a5d820cc44196942d1df2df0dad0c5d8cd6154b35e")
     ram = tmp / "fixture.cpio.gz"
-    ram.write_bytes(initrd(binary.read_bytes()))
+    ram.write_bytes(initrd(binary.read_bytes(), fixture_module=fixture_module))
     output = tmp / "vm.log"
     argv = [EMULATOR, "-machine", "virt,gic-version=3,virtualization=on",
             "-cpu", "cortex-a76", "-smp", "2", "-m", "512", "-nodefaults",
@@ -80,7 +84,7 @@ def system_vm(tmp, binary):
         proc = subprocess.Popen(argv, stdout=stream, stderr=subprocess.STDOUT,
                                 env=env, stdin=subprocess.DEVNULL)
         try:
-            until = time.monotonic() + 40
+            until = time.monotonic() + (145 if fixture_module is not None else 40)
             while time.monotonic() < until and proc.poll() is None:
                 lines = output.read_bytes().splitlines()
                 if lines and lines[-1] == b"N9 end":
