@@ -223,5 +223,37 @@ class ActiveStop(unittest.TestCase):
                     check(bad)
 
 
+class Reentry(unittest.TestCase):
+    def test_refused_boot_cannot_activate(self):
+        from mainline.s22plus_soak_h0.twelve import reentry
+        trace="W12_SWITCH_ATTEMPT n=1 err=0 reply=D guest_ms=32004\nW12_SWITCH_PERMISSION_DENIED\nVM_GUARD intercepted ms=32051\n"
+        self.assertEqual(reentry.evaluate(trace,32004),32051)
+        with self.assertRaises(ValueError):
+            reentry.evaluate(trace,32005)
+        for bad in ("BASE_CHECK stage=3 ","S12 timers switched","BASE_SERVICE ",
+                    "VM_GAUGE","W12_SWITCH_PERMISSION_ACCEPTED","VM_RELEASE B 0 0",
+                    "W12_SWITCH_PERMISSION_DENIED","VM_GUARD intercepted ms=32100"):
+            with self.subTest(marker=bad), self.assertRaises(ValueError):
+                reentry.evaluate(trace+bad+"\n",32004)
+        with self.assertRaises(ValueError):
+            reentry.evaluate(trace.replace("32051","120000"),32004)
+
+    def test_reply_guard_never_forwards_an_allow(self):
+        from mainline.s22plus_soak_h0.twelve import reentry
+        from mainline.s22plus_root_handoff_h0 import apt_wire
+        from unittest.mock import Mock
+        sock=Mock()
+        with patch.object(apt_wire,"reply",return_value=b"deny"):
+            gate=reentry.DenyOnly(sock,b"fixture",b"mock")
+        with self.assertRaises(ValueError):
+            gate.sendto(b"allow",None)
+        sock.sendto.assert_not_called()
+        sock.sendto.return_value=4
+        self.assertEqual(gate.sendto(b"deny",None),4)
+        with self.assertRaises(ValueError):
+            gate.sendto(b"deny",None)
+        sock.sendto.assert_called_once()
+
+
 if __name__=="__main__":
     unittest.main()
