@@ -110,6 +110,61 @@ class LongControls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mod._period(r, r, seconds, [(0,), (period-1,)])
 
+    def test_prefix_response_is_unambiguous(self):
+        line = b'HTTP/1.0 206 Partial Content\r\n'
+        span = b'Content-Range: bytes 0-65535/1048576'
+        length = b'Content-Length: 65536'
+        raw = line + span + b'\r\n' + length
+        self.assertTrue(owner._prefix_headers(raw))
+        self.assertTrue(owner._prefix_headers(bytearray(raw)))
+        self.assertTrue(owner._prefix_headers(raw.replace(b'1.0', b'1.1').replace(span, span.lower())))
+        for bad in [raw.replace(b'206', b'200'), raw.replace(b'65535', b'65536'), raw.replace(b'1048576', b'*'),
+                    raw.replace(length, b''), raw.replace(span, b''), raw+b'\r\n'+span, raw+b'\r\n'+length,
+                    raw+b'\r\n Content-Range: bad', raw+b'\r\nTransfer-Encoding: chunked',
+                    raw+b'\r\nContent-Encoding: gzip']:
+            self.assertFalse(owner._prefix_headers(bad))
+
+    def test_fixed_prefix_fragmented_receive_and_digest(self):
+        from unittest.mock import MagicMock
+        peer, local = '192.0.2.2', '192.0.2.1'
+        payload = b'0'*36+b'\n'+b'Z'*(65536-37)
+        header = (b'HTTP/1.1 206 Partial Content\r\nContent-Length: 65536\r\n'
+                  b'Content-Range: bytes 0-65535/1048576\r\n\r\n')
+        expected = hashlib.sha256(payload).digest()
+        for data, ok in [(header+payload, True), (header+payload[:-1], False),
+                         (header+payload+b'X', False), (header+b'1'+payload[1:], False),
+                         (header.replace(b'206', b'200')+payload, False)]:
+            sock = MagicMock()
+            tcp = sock.__enter__.return_value
+            tcp.getpeername.return_value = (peer, 8080)
+            tcp.getsockname.return_value = (local, 65500)
+            tcp.getsockopt.side_effect = [b'test0\x00', 1]
+            tcp.recv.side_effect = [data[:15], data[15:117], data[117:], b'']
+            with patch.object(owner.socket, 'socket', return_value=sock), \
+                    patch.object(owner.socket, 'if_nametoindex', return_value=3):
+                def get():
+                    return owner._fixed_web(peer, local, 'test0', 3, expected, lambda: None, prefix=True)
+                if ok:
+                    self.assertEqual(owner.LAN_ROW.unpack(get())[-1], expected)
+                else:
+                    with self.assertRaises(SessionError):
+                        get()
+            tcp.connect.assert_called_once_with((peer, 8080))
+            tcp.sendall.assert_called_once_with(b'GET /sustain.bin HTTP/1.0\r\nHost: 192.0.2.2\r\n'
+                                                b'Range: bytes=0-65535\r\nConnection: close\r\n\r\n')
+
+    def test_prefix_ledger_binding(self):
+        req = dict(response_bytes=65536, min_period_ns=250000000)
+        self.assertEqual(mod._body_bytes({}, {}, 360), 1048576)
+        for duration in (360, 610):
+            self.assertEqual(mod._body_bytes(req, req, duration), owner.LAN_PREFIX)
+            for bad in [dict(response_bytes=65536), {}, dict(req, response_bytes=65536.0),
+                        dict(req, response_bytes=1048576)]:
+                with self.assertRaises(ValueError):
+                    mod._body_bytes(req, bad, duration)
+        with self.assertRaises(ValueError):
+            mod._body_bytes(req, req, 180)
+
     def test_no_get_after_expiry(self):
         from unittest.mock import MagicMock
         sock=MagicMock()

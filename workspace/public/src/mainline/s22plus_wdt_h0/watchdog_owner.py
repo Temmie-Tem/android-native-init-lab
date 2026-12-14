@@ -768,7 +768,25 @@ def _lan_profile(value):
     return duration
 
 
-def _fixed_web(address, local, interface, index, expected, check):
+LAN_PREFIX = 65536
+
+
+def _prefix_headers(header):
+    lines = bytes(header).split(b'\r\n')
+    if not lines[0].startswith((b'HTTP/1.0 206 ', b'HTTP/1.1 206 ')):
+        return False
+    fields = {}
+    for line in lines[1:]:
+        key, sep, value = line.partition(b':')
+        if not sep or not key or key.strip() != key or b' ' in key or b'\t' in key:
+            return False
+        fields.setdefault(key.lower(), []).append(value.strip(b' \t'))
+    return (fields.get(b'content-range') == [b'bytes 0-65535/1048576'] and
+            fields.get(b'content-length') == [b'65536'] and
+            b'transfer-encoding' not in fields and b'content-encoding' not in fields)
+
+
+def _fixed_web(address, local, interface, index, expected, check, *, prefix=False):
     """One on-link connection and one fixed GET. Timeout applies to the whole exchange."""
     start=clock()
     until=start+2*SECOND
@@ -790,11 +808,13 @@ def _fixed_web(address, local, interface, index, expected, check):
                 tcp.getsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,32).rstrip(bytes(1))==interface.encode()
                 and tcp.getsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE)==1,'LAN endpoint changed')
         guard(tcp)
-        tcp.sendall(b'GET /sustain.bin HTTP/1.0\r\nHost: '+address.encode()+b'\r\nConnection: close\r\n\r\n')
+        size = LAN_PREFIX if prefix else LAN_BYTES
+        part = b'Range: bytes=0-65535\r\n' if prefix else b''
+        tcp.sendall(b'GET /sustain.bin HTTP/1.0\r\nHost: '+address.encode()+b'\r\n'+part+b'Connection: close\r\n\r\n')
         data=bytearray()
-        while len(data)<LAN_BYTES+4097:
+        while len(data)<size+4097:
             guard(tcp)
-            block=tcp.recv(min(131072,LAN_BYTES+4097-len(data)))
+            block=tcp.recv(min(131072,size+4097-len(data)))
             if not block:
                 break
             data.extend(block)
@@ -802,8 +822,9 @@ def _fixed_web(address, local, interface, index, expected, check):
     header,sep,body=data.partition(b'\r\n\r\n')
     digest=hashlib.sha256(body).digest()
     require(ended<until and sep and len(header)<4093 and
-            header.startswith((b'HTTP/1.0 200 ',b'HTTP/1.1 200 ')) and
-            len(body)==LAN_BYTES and digest==expected,'wrong LAN response')
+            (_prefix_headers(header) if prefix else
+             header.startswith((b'HTTP/1.0 200 ',b'HTTP/1.1 200 '))) and
+            len(body)==size and digest==expected,'wrong LAN response')
     return LAN_ROW.pack(start,connected,ended,port,digest)
 
 
@@ -836,10 +857,12 @@ def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
                 permit['task']==switch['task']==meta['task'] and
                 permit['image']==switch['image']==meta['image'] and _station_ok(meta,address),
                 'LAN service identity differs')
-        expected=hashlib.sha256(permit['boot'].encode()+b'\n'+b'Z'*(LAN_BYTES-37)).digest()
         wifi=meta['wifi']
         duration=meta['lan_seconds']
         require(duration in (180,360,610),'unsupported window')
+        prefix = duration in (360, 610)
+        size = LAN_PREFIX if prefix else LAN_BYTES
+        expected=hashlib.sha256(permit['boot'].encode()+b'\n'+b'Z'*(size-37)).digest()
         ack=read(folder/f'step-{step:02x}.json')['at']
         deadline=min(ack+(duration+18)*SECOND,end-25*SECOND)
         def guard():
@@ -848,16 +871,18 @@ def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
         guard()
         # Fixed offered-load comparison. Waiting adds no requests or permits.
         interval = SECOND // 4 if duration in (360, 610) else 0
-        details['min_period_ns'] = interval
+        details.update(min_period_ns=interval, response_bytes=size)
         publish(folder/'lan-intent.json',dict(context=ctx.hex(),image=permit['image'],step=step,
                 local=wifi['local'],interface=wifi['interface'],ifindex=wifi['ifindex'],
-                peer=[address,8080],deadline=deadline,expected=expected.hex(),seconds=duration,min_period_ns=interval))
+                peer=[address,8080],deadline=deadline,expected=expected.hex(),seconds=duration,min_period_ns=interval,
+                response_bytes=size))
         with path.open('xb',buffering=0) as out:
             sync=clock()
             earliest = 0
             while _web_slot(earliest, deadline, cancel, guard):
                 require(details['count']<LAN_LIMIT,'request ceiling')
-                row=_fixed_web(address,wifi['local'],wifi['interface'],wifi['ifindex'],expected,guard)
+                row=_fixed_web(address,wifi['local'],wifi['interface'],wifi['ifindex'],expected,guard,
+                               prefix=prefix)
                 earliest = LAN_ROW.unpack(row)[0] + interval
                 require(out.write(row)==len(row),'LAN evidence write')
                 details['count']+=1

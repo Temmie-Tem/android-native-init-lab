@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex session_review and sustain_rebuttal PASS_GO. Patch 40472e25d3fe09f5b85fcd4942a0ad76f0baa321b2b540c2678795dc7b0bc4ef against f1564c4c9c. Add bounded 250 ms minimum spacing between fixed HTTP request starts on 360 s and 610 s profiles, independently recorded in intent and result, same one connection, endpoint, check, timeout and count. No retry or extension.",
+  "reviewer": "Independent Codex session_review and sustain_rebuttal PASS_GO. Patch eb226d9e5c1eb1bd9fa9d66e3826e39bb6a51851cba20413ebf4d1f6ebc868d2 against c7705728ff. Only on 360/610 s, request the fixed first 64 KiB of the same 1 MiB boot-tagged RAM file. Require HTTP 206, exact range and length, matching SHA-256. Same endpoint, 250 ms spacing, single request, timeout and count. No retry or extension.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -256,8 +256,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "4fd1d744681a6ba2509d95e4c0d7f5cc2746738f8395da2ec2ad44ea848dfeee",
-      "size": 69351
+      "sha256": "380114617933eb38d2a107130e879f190a2855f3f8a424cb8d84c3f3e266223f",
+      "size": 70397
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",

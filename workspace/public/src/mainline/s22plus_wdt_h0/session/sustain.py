@@ -102,6 +102,16 @@ def _period(req, res, duration, rows):
     return expected
 
 
+def _body_bytes(req, res, duration):
+    if 'response_bytes' not in req and 'response_bytes' not in res:
+        return SIZE  # previous unpaced and paced whole-body records
+    expected = 65536 if duration in (360, 610) else SIZE
+    for obj in (req, res):
+        require(type(obj.get('response_bytes')) is int and obj['response_bytes'] == expected and
+                'min_period_ns' in obj, 'wrong LAN response length')
+    return expected
+
+
 def lan(folder, cpu):
     """Work backwards from the two ACKs bounding the first gauge read.
     Use only complete response bodies wholly inside the central window.
@@ -119,7 +129,8 @@ def lan(folder, cpu):
     res=get('lan-result')
     frame=get('idle')
     done=get('done')
-    expected=hashlib.sha256(permit['boot'].encode()+b'\n'+b'Z'*(SIZE-37)).digest()
+    size = _body_bytes(req, res, duration)
+    expected=hashlib.sha256(permit['boot'].encode()+b'\n'+b'Z'*(size-37)).digest()
     require(res['status']=='ENDED' and req['context']==res['context']==permit['context']==frame['context']
             and permit['boot']==switch['boot'] and permit['task']==switch['task']
             and req['image']==permit['image']==switch['image'] and req['expected']==expected.hex()
@@ -164,9 +175,11 @@ def lan(folder, cpu):
         bins[(row[2]-start)//(10*NS) if row[2]<finish else -1]+=1
     require(min(bins)>0,'LAN outage')
     fields = {} if period is None else dict(min_period_ns=period)
-    return dict(**fields,seconds=seconds,requests=len(selected),bytes=len(selected)*SIZE,
-                mbps=round(len(selected)*SIZE*8/seconds/1e6,4),total_requests=len(rows),
-                mbps_per_10s=[round(x*SIZE*.8/1e6,4) for x in bins],
+    if 'response_bytes' in req:
+        fields['response_bytes'] = size
+    return dict(**fields,seconds=seconds,requests=len(selected),bytes=len(selected)*size,
+                mbps=round(len(selected)*size*8/seconds/1e6,4),total_requests=len(rows),
+                mbps_per_10s=[round(x*size*.8/1e6,4) for x in bins],
                 median_ms=round(statistics.median(latencies),3),
                 p95_ms=round(latencies[math.ceil(.95*len(selected))-1],3),
                 max_ms=round(max(latencies),3),
