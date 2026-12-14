@@ -2,6 +2,10 @@
 
 SM-S906N / g0q / FYG8 · 14 December 2026 · KST
 
+## Result at last healthy closure
+
+Nine distinct AP transfers returned automatically to the original Android system. Each had one original BOOT transfer, four matching partition hashes and seven final health checks. Five runs never acquired USB, three completed CPU work after LAN loss, and one completed the combined test. The maximum verified CPU interval was 359.996 s and the longest verified simultaneous service interval was 170 s. The 600 s simultaneous target remains open.
+
 ## Experiment
 
 The [short service comparison](S22PLUS_SERVER_LOOP_2026-12-14.md) favored low-priority background work on CPUs 0–3 to limit slow local HTTP responses. This series keeps schedutil, all eight CPUs online and unmodified thermal protection. It runs four pinned integer workers concurrently with downloads from the installed lighttpd. It does not exercise eight continuously busy cores, uploads, a public server, storage writes or additional idle tuning.
@@ -30,7 +34,7 @@ Implementation [17d8785da0](../../workspace/public/src/mainline/s22plus_wdt_h0/s
 
 ## Measurement method
 
-The approved host first verifies an authenticated SSH identity and current boot over the lab LAN. It then reads one 1 MiB temporary object at a time from the phone over Wi-Fi, with a new on-link TCP connection for every request. Each completed HTTP 200 body must match the expected size and SHA-256 including the same boot ID. There is no redirect or retry. The host records monotonic times, local port and digest for each response. The offer ends at the fixed time, an error, late heartbeat, cancellation or 65,536 completed responses. Five SSH reads are verified independently of the series.
+The approved host first verifies an authenticated SSH identity and current boot over the lab LAN. The initial trial then reads one 1 MiB temporary object at a time from the phone over Wi-Fi, with a new on-link TCP connection for every request. Each completed HTTP 200 body must match the expected size and SHA-256 including the same boot ID. There is no redirect or retry. The host records monotonic times, local port and digest for each response. The offer ends at the fixed time, an error, late heartbeat, cancellation or 65,536 completed responses. Five SSH reads are verified independently of the series.
 
 The [offline reducer](../../workspace/public/src/mainline/s22plus_wdt_h0/session/sustain.py) uses the adjacent host watchdog acknowledgements that bracket the first gauge sample to conservatively align clocks. It selects the central interval with additional clearance and counts only whole verified bodies inside it. Mbps means decimal application payload megabits per second. Latency includes TCP setup through EOF. This measures one sequential download workload with a RAM file under concurrent compute. It does not measure Wi-Fi PHY capacity, concurrent clients, upstream traffic, disk speed, or a production SLA.
 
@@ -108,9 +112,9 @@ The corrected 64 KiB request uses HTTP/1.1 and requires that exact 206, Content-
 
 Revision `a2478fdbf8` passed 528 checks in an isolated environment with its own tmpfs. The initial host runs encountered exhausted temporary storage, then the same timing-sensitive 600 ms mock response test under concurrent CPU load. The eventual full pass used the original time bound. [Candidate 19](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-19/denylist-review.json) passed the two virtual 350 s overlap tests. On [owner 29](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-29/task-1/closed.json) it reached USB initialization and latched another 0xa1 to 0xb1 and back transition at 33.293–33.702 s. Gate 10, zero writes, no USB permit or LAN test. The 32 s request floor did not eliminate this intermittent refusal. Automatic return, seven health checks, all four hashes and 759 captures were rechecked. For the next control, finish both local VM suites before the next device operation. Leave the USB stability gate, trigger timing and all limits unchanged.
 
-## Sustained observations
+## Verified concurrent pilot
 
-Every row below uses a separate AP and an authenticated, continuously running boot. The power series covers only the quoted span. All five fixed SSH read responses per listed boot matched the UID, boot and expected body. Each returned to a new original Android boot automatically with one original BOOT transfer and seven verified rooted health observations. All four tracked partition hashes matched. The earlier USB discovery failures are excluded from these rates.
+Every row below uses a separate AP and an authenticated, continuously running boot. The power series covers only the quoted span. All five fixed SSH read responses per listed boot matched the UID, boot and expected body. Each returned to a new original Android boot automatically with one original BOOT transfer and seven verified rooted health observations. All four tracked partition hashes matched. USB refusals and incomplete service streams are excluded from these rates.
 
 | Owner | Start–close KST | Work s | Sweeps / max gap ms | CPU M/s | First / last 60 s M/s | Change | CPU peak °C |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -129,3 +133,37 @@ Every row below uses a separate AP and an authenticated, continuously running bo
 ## Interpretation
 
 At first request uptime 32.000 s the pilot observed a stable decision and one route change at 35.345 s, followed by a configured controller and an authenticated peer at 36.838 s. The first 179.998 s run kept the CPUs 0–3 frequency at 1785.6 MHz at the interior samples. There was no sampled ceiling decrease. Other work can preempt the low-priority workers. The second worker accumulated 88.1% of elapsed time while the other three exceeded 99%. All time, heat, service, closure and recheck conditions for the six-minute test passed. This is a concurrent workload, with no isolated unloaded control.
+
+## Repeat refusal with VMs stopped
+
+[Owner 30](../../workspace/private/outputs/s22plus-autonomous-run-h0-20261214-30/task-1/closed.json) used [candidate 21](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-21/denylist-review.json) after both QEMU suites had exited and original Android had run for over 15 minutes. Readiness battery temperature was 26.8 °C. The first switch request occurred at 32.000 s. Guest receipt of the permission, adapter identification and gadget preparation were confirmed. This was followed by a latched change and refusal. The 120.167 s peer timeout had zero writes. There was no USB experiment permit, service launch or CPU measurement. The original owner returned to a different Android boot and verified all four hashes and seven checks. All 694 capture receipts were rechecked. Concurrent QEMU execution is unnecessary for this symptom.
+
+| Owner | CC field change at guest uptime | Refusal at guest uptime | Gate | Observed route writes |
+|---|---:|---:|---:|---:|
+| 24 | 22.676 s | 23.083 s | 10 | 0 |
+| 29 | 33.293 s | 33.702 s | 10 | 0 |
+| 30 | 33.889 s | 34.295 s | 10 | 0 |
+
+The retained FYG8 kernel tree defines BIT_CCIStat as bits 5 and 4 in [max77705.h](../../workspace/private/work/s22plus_fyg8_kernel_build_p290_2ec2bbae/kernel_platform/msm-kernel/include/linux/usb/typec/maxim/max77705.h#L155). Its [interrupt handler](../../workspace/private/work/s22plus_fyg8_kernel_build_p290_2ec2bbae/kernel_platform/msm-kernel/drivers/usb/typec/maxim/max77705_cc.c#L471) decodes register 0x0a. The observed 0xa1 to 0xb1 and back changes CCIStat from 2 to 3 to 2, the 1.5 A and 3 A source advertisement levels. The sampled pin and sink state did not change. BC_STATUS was 0x82 and USBC_STATUS1 was 0x27 throughout those three sampled milestones in each trial. These are advertised levels, with no current measurement or determination of cable condition. Other changes between reports cannot be ruled out. The first two discovery misses had no equivalent device telemetry. Gating and recovery remain unchanged.
+
+## CPU-only evidence and limitations
+
+All three 360 s loads completed after LAN had already failed. We retained the CPU data and rejected the network intervals. No bytes from incomplete fragments count. Each row refers to one boot.
+
+| Owner | Work s | Mean million iterations/s | First to last 60 s | CPU peak °C | Battery peak °C | Sampled ceiling decreases | Watchdog ACKs / max gap s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 26 | 359.996 | 1187.010 | +0.045% | 48.0 | 32.5 | 0 | 84 / 5.103 |
+| 27 | 359.994 | 1187.032 | +0.035% | 46.3 | 31.1 | 0 | 84 / 5.033 |
+| 28 | 359.994 | 1186.990 | +0.033% | 46.3 | 30.9 | 0 | 84 / 5.031 |
+
+Each had 1,831 sweeps of 17 thermal zones with a maximum inter-sweep gap of 202 ms. The sampled policy maximum for the small cores remained 1785.6 MHz. The sampled current clock agreed at the interior samples. These results support stable performance at this specific four-worker load over approximately six minutes. They cannot exclude sub-sample limits or establish maximum all-core performance. Different worker scheduling and network activity prevent attributing the lower concurrent pilot rate to any single cause.
+
+[Candidate 20](../../workspace/private/outputs/s22plus-session-sustain-h0-20261214-20/delivery.json) has two completed guest simulations at the 610 s setting. The CPU timer lengths were 609.998 and 609.999 s. Two central 600 s windows contained 2,397 and 2,396 verified 64 KiB responses at 2.0945 and 2.0937 Mbps. CPU work, clocks, thermals and the hardware watchdog are modeled in QEMU. These validate accounting, timing, guest service and control flow. They do not supply handset throughput or thermal data. Candidate 20 remains unregistered.
+
+## Decision and reproducibility
+
+The host recorded three desktop crashes and the default temporary filesystem was full. A separate disk-backed scratch location allowed compilation. Regression tests ran in an isolated temporary filesystem. No unrelated crash files were removed or processes stopped. Neither the desktop failures nor the source-current transitions can be assigned as the cause of the network losses. The first network loss predates the three observed desktop crashes.
+
+No additional device action pending. The next qualifying comparison requires a stable host and USB power path. Use a fresh reviewed candidate for a complete 360 s effort and 350 s same-boot verified LAN interval before considering 610 s. Do not adjust the stability gate, delay an already refused operation, restore a spent authorization or infer approval from the H0 delivery. If host identity, grant or binding changes, recheck the current conditions before any launch.
+
+For each linked registration, verify the original task and release, the unique AP hash, predecessor closure, independent verdict and VM receipts. Re-derive the USB proof, raw health projections, closed original transfer, partition digests, thermal trace, service identity and checksums. In the local evidence export, `recheck.sh` reads the original private receipts without opening a device or network session. It compares all nine closures and 6,610 captures, replays the two 600 s virtual intervals and checks the FYG8 bit definitions. It cannot regenerate the private evidence from a public checkout alone.
