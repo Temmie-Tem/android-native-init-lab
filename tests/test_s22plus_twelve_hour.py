@@ -447,5 +447,91 @@ class RecoveryWindow(unittest.TestCase):
                 r.observe(recv*ns,age,permit*ns)
 
 
+class GuestTimeAlignment(unittest.TestCase):
+    def test_drift_and_false_overlap(self):
+        ns=plan.NS
+        origin=20*ns
+        n=8660
+        serial="".join(f"BASE_CHECK stage=12 step={i} ok=1 errno=0 ms={33000+i*5000} value=0 1 0 0\n"
+                       for i in range(n))
+        steps=[dict(at=origin+(33+5*i)*ns) for i in range(n)]
+        load=dict(start=86000,end=43296000,first=8,meters=[[78000,78005,245]])
+        lan=dict(first_request=origin+79*ns,last_end=origin+43305*ns)
+        def measure():
+            return replay.check_clock(origin,steps,serial,load,lan,plan.Plan("full"))
+        result=measure()
+        self.assertEqual(result["pairs"],8660)
+        self.assertEqual(result["end_margin_ns"],2500000000)
+        for index in (0,4000,n-1):
+            steps[index]["at"]+=ns
+            with self.assertRaisesRegex(ValueError,"inconsistent host"):
+                measure()
+            steps[index]["at"]-=ns
+        steps[10]["at"]+=600000000
+        steps[-2]["at"]-=600000000
+        with self.assertRaises(ValueError):
+            measure()
+        steps[10]["at"]-=600000000
+        steps[-2]["at"]+=600000000
+        load["meters"][0][0]-=2000
+        with self.assertRaisesRegex(ValueError,"central interval"):
+            measure()
+
+
+class AddressContinuity(unittest.TestCase):
+    def setUp(self):
+        from mainline.s22plus_soak_h0.twelve import dhcp_vm
+        self.events=dhcp_vm.events
+        self.line="DHCPACK(aptlan0) 192.168.73.51 52:54:00:22:07:01 \n"
+        self.generations=[f"H0_DHCP generation={n+1} start={t} end={t+120} now={t}\n"
+                          for n,t in enumerate((1,61,121,181,241))]
+        self.early="".join(self.generations[:2])+"S12 timers switched\n"
+        self.loss=self.early+"H0_DHCP revoked now=151 expires=181\nMETER_PARK quiet=1\n"
+
+    def test_real_time_coverage(self):
+        normal="".join(self.generations)
+        parse=lambda s,r=283000:self.events(s,self.line*5,"normal",r)
+        self.assertEqual(parse(normal)["renewals"],4)
+        for bad in (normal.replace("generation=4","generation=3"),normal.replace("now=121","now=124"),
+                    normal.replace("end=361","end=362"),normal+self.generations[-1],self.loss):
+            with self.assertRaises(ValueError):
+                parse(bad)
+        with self.assertRaises(ValueError):
+            parse(normal,331000)
+
+    def test_no_loss_without_withdrawal(self):
+        parse=lambda s,t=154783:self.events(s,self.line*2+"exiting on receipt of SIGTERM\n","silent",t)
+        self.assertEqual(parse(self.loss)["return_margin_ms"],26217)
+        for bad in (self.early,self.loss.replace("now=151","now=152"),self.loss+self.loss,
+                    self.loss.replace("expires=181","expires=190")):
+            with self.assertRaises(ValueError):
+                parse(bad)
+        for when in (150000,181000):
+            with self.assertRaises(ValueError):
+                parse(self.loss,when)
+
+    def test_http_prefix_and_revocation(self):
+        from mainline.s22plus_soak_h0.twelve import dhcp_vm
+        def sample(t,duration):
+            return evidence.LAN.pack(t,t+1,t+duration,8000,bytes(32))
+        ns=plan.NS
+        first=sample(ns,ns//2)
+        def trace(second):
+            return dhcp_vm.prior_responses(first+second,bytes(32),ns,3*ns)
+        self.assertEqual(trace(sample(2*ns,10)),2*ns+10)
+        for bad in (sample(ns+ns*4//10,10),sample(5*ns//2,10),sample(2*ns,ns+1)):
+            with self.assertRaises(ValueError):
+                trace(bad)
+        for error,t in (("OSError",154),("TimeoutError",150),("TimeoutError",181)):
+            with self.assertRaises(ValueError):
+                dhcp_vm.withdrawal_order(0,151,181,70*ns,t*ns,t*ns,error)
+        dhcp_vm.withdrawal_order(0,151,181,70*ns,153*ns,154*ns,"TimeoutError")
+
+    def test_unrelated_or_missing_server_evidence(self):
+        for data in (self.line,self.line*3,self.line.replace(".51 ",".52 ")*2,self.line.replace("07:01","07:02")*2):
+            with self.assertRaises(ValueError):
+                self.events(self.loss,data,"silent",154783)
+
+
 if __name__=="__main__":
     unittest.main()

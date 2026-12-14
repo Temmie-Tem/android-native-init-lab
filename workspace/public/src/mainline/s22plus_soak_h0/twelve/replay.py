@@ -86,7 +86,7 @@ def actions(d,serial,row,permit,end,case):
     active=re.findall(r"BASE_CHECK stage=12 step=(\d+) ok=1 errno=0 ms=(\d+) value=0 (\d+) (\d+) 0\r?\n",serial)
     disabled=re.findall(r"BASE_CHECK stage=15 step=0 ok=1 errno=0 ms=(\d+) value=0 0 0 0\r?\n",serial)
     n=len(active)
-    parked=case=="late-stop"
+    parked=case in ("late-stop","silent")
     require(1<n<plan.MAX_STEPS and row["active_checks"]==n==serial.count("BASE_CHECK stage=12 ")
             and len(disabled)==serial.count("BASE_CHECK stage=15 ")==int(not parked) and
             row["disabled_verified"] is (not parked),
@@ -115,7 +115,7 @@ def actions(d,serial,row,permit,end,case):
     if not normal:
         event=read(d/"stop.json")
         stop=event["at"]
-        require(event["reason"]=="VM stop" and permit["at"]<=stop<end,"wrong stop")
+        require(event["reason"]==("LAN failure" if case=="silent" else "VM stop") and permit["at"]<=stop<end,"wrong stop")
     last=permit["at"]
     steps=[]
     for i,path in enumerate(paths):
@@ -138,7 +138,7 @@ def shutdown(serial,case,p,row):
     normal=case=="normal"
     items=["BASE_SERVICE ","VM_RELEASE B 0 0","BASE_DISARMED release="+str(int(normal)),
            "BASE_SEALED disarm_received="+str(int(normal)),"VM_GUARD intercepted ms="]
-    if case=="late-stop":
+    if case in ("late-stop","silent"):
         items[1:3]=["METER_PARK quiet=1 pending=0 fault=0","VM_RELEASE B 0 0"]
     elif not normal:
         items[1],items[2]=items[2],items[1]
@@ -150,7 +150,7 @@ def shutdown(serial,case,p,row):
     marks=[int(t) for t in re.findall(r"BASE_CHECK stage=(?:12|15) step=\d+ ok=1 errno=0 ms=(\d+) ",serial)]
     require(marks and 60000<=guard<1000*limits["fallback"] and max(marks)<=guard and
             serial.count("VM_GUARD ")==serial.count("BASE_SEALED ")==serial.count("VM_RELEASE ")==1 and
-            serial.count("BASE_DISARMED ")==int(case!="late-stop"),"guardian time or duplicate receipt")
+            serial.count("BASE_DISARMED ")==int(case not in ("late-stop","silent")),"guardian time or duplicate receipt")
     window=re.findall(r"BASE_WINDOW complete_ms=(\d+)\r?\n",serial)
     require(len(window)==serial.count("BASE_WINDOW ")==int(normal),"unexpected window marker")
     if normal:
@@ -193,6 +193,34 @@ def ssh_proof(d,first,permit,steps):
         require(raw.read_stdout(handle,maximum=2048)==
                 ("1000\n1000\n"+permit["boot"]+"\n"+expected+"\n").encode(),"SSH binding")
     return read(found[0])["finished"]
+
+
+def check_clock(origin,steps,serial,load,lan,p):
+    """VM-only corroboration of the host interval with the guest boot clock.
+
+    Allow one second for handshakes, scheduling and rounding, the same
+    margin used at both HTTP boundaries. Neither a shifted final report
+    nor a temporary drift may be repaired by fitting a fresh time offset.
+    """
+    timestamps=[int(x) for x in re.findall(
+        r"BASE_CHECK stage=12 step=\d+ ok=1 errno=0 ms=(\d+) ",serial)]
+    require(len(timestamps)==len(steps)>1 and type(origin) is int and origin>0,"missing clock samples")
+    offsets=[s["at"]-ms*1_000_000 for s,ms in zip(steps,timestamps,strict=True)]
+    high=max(origin,max(offsets))
+    low=min(origin,min(offsets))
+    require(high-low<plan.NS,"inconsistent host and guest elapsed time")
+    # Reconstruct the precise central interval reduced by http_summary.
+    first=load["first"]+1
+    offset=load["meters"][0][0]
+    lower=max(lan["first_request"],steps[first+1]["at"]+(load["start"]-offset)*1_000_000+plan.NS)
+    upper=min(lan["last_end"],steps[first]["at"]+(load["end"]-offset)*1_000_000-plan.NS)
+    width=p.overlap*plan.NS
+    start=lower+(upper-lower-width)//2
+    require(upper-lower>=width and high+load["start"]*1_000_000+plan.NS<=start and
+            start+width<=low+load["end"]*1_000_000-plan.NS,"central interval outside observed CPU bounds")
+    return dict(pairs=len(steps),offset_span_ns=high-low,
+                start_margin_ns=start-(high+load["start"]*1_000_000),
+                end_margin_ns=low+load["end"]*1_000_000-start-width)
 
 
 def verify_case(root,case):
@@ -269,7 +297,9 @@ def verify_case(root,case):
     require(lan["raw_count"]==summary["count"] and ack<=sent<=lan["first_request"] and
             lan["last_end"]<=summary["ended"]<intent["deadline"]<=ack+(p.seconds+18)*plan.NS and
             summary["ended"]<done["at"] and 0<following-ack<8*plan.NS,"LAN period")
-    result.update(cpu=load,lan=lan,pages=plan.PAGES,interval_ns=spacing)
+    origin=read(verify(grant["received"]))["at"]-grant["guest_ms"]*1_000_000
+    clocks=check_clock(origin,steps,serial,load,lan,p)
+    result.update(cpu=load,lan=lan,pages=plan.PAGES,interval_ns=spacing,clocks=clocks)
     return result
 
 

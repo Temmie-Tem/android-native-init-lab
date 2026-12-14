@@ -174,15 +174,20 @@ def progress(tls,folder,meta,ctx,valid,event):
             worker.join(3)
 
 
-def late_vm(root,info):
+def late_vm(root,info,*,interrupt=None):
     """A stop after CPU admission keeps the watchdog armed until guest return.
     Use a dedicated oracle. The pre-admission stop still requires DISABLED.
     """
-    import time
     from concurrent.futures import ThreadPoolExecutor
+    loss=interrupt is not None
+    case="silent" if loss else "late-stop"
+    p=plan.Plan("check" if loss else "full")
+    require(info["profile"]==p.name and info["vm"] is True and not info["physical"] and
+            not info["authority"] and not info["sealed"] and not info["device_actions"] and
+            (not loss or info.get("dhcp_test") is True),"wrong interruption profile")
     vm.isolated_network()
     start=w.clock()
-    x,d=root/"vm",root/"late-stop"
+    x,d=root/"vm",root/case
     d.mkdir(mode=0o700)
     vm.checked(x/"init.cpio.gz",info["initramfs"])
     kernel=vm.session_kernel(info)
@@ -191,8 +196,8 @@ def late_vm(root,info):
     meta=dict(variant="SESSION",task=(x/"keys/binding").read_bytes().hex(),image=info["initramfs"],
               wifi=dict(network="192.168.73.0/24",local="192.168.73.1",interface="aptlan0",
                         ifindex=socket.if_nametoindex("aptlan0")),host_boot=w.host_boot(),
-              last_permit_ns=start+110*plan.NS,end_ns=start+plan.HOST_STOP*plan.NS,
-              lan_seconds=plan.FULL,panel_r4=True,idle_mode="deep",performance="current")
+              last_permit_ns=start+110*plan.NS,end_ns=start+p.limits()["host"]*plan.NS,
+              profile=p.name,vm_only=True,lan_seconds=p.seconds,panel_r4=True,idle_mode="deep",performance="current")
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp,(d/"serial.log").open("xb") as log:
         udp.bind(("192.168.73.1",48479))
         udp.settimeout(65)
@@ -204,8 +209,8 @@ def late_vm(root,info):
             require(ip=="192.168.73.51" and w.switch_request(d,meta,key,packet,ip,port,udp)=="grant",
                     "wrong station")
             with ThreadPoolExecutor(max_workers=1) as pool:
-                test=pool.submit(vm.probe,proc,d,"service-stop")
-                status=vm.tls(x,d,meta,"service-stop")
+                test=(pool.submit(interrupt,proc,d) if loss else pool.submit(vm.probe,proc,d,"service-stop"))
+                status=vm.tls(x,d,meta,"normal" if loss else "service-stop")
                 require(test.result() and status=="stopped","late stop control")
             require(proc.wait(timeout=22)==0,"guest shutdown failed")
         finally:
@@ -218,12 +223,13 @@ def late_vm(root,info):
             "BASE_SEALED disarm_received=0" in serial and "VM_RELEASE B 0 0" in serial and
             "VM_GUARD intercepted ms=" in serial and not (d/"done.json").exists() and
             (d/"service-verified").is_file() and (d/"stop.json").is_file(),"unsafe or unsealed stop")
-    result=dict(case="late-stop",vm=True,physical=False,watchdog="modeled",tls=status,
+    result=dict(case=case,vm=True,physical=False,watchdog="modeled",tls=status,
                 kernel=info["kernel"],initramfs=info["initramfs"],done=False,
                 active_checks=serial.count("BASE_CHECK stage=12 "),disabled_verified=False,
                 permit_count=int((d/"consumed.json").is_file()),steps=len(list(d.glob("step-*.json"))),
                 read_only_seal=True,ssh_http_verified=True,serial_sha256=build.old.digest(d/"serial.log"))
-    require(result["active_checks"]==161 and result["steps"]==162,"wrong stop point")
+    n=result["active_checks"]
+    require((20<=n<29 if loss else n==161) and result["steps"]==n+1,"wrong stop point")
     publish(d/"result.json",result)
     print("Protected late stop observed, require receipt replay")
 
