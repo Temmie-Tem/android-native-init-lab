@@ -117,11 +117,11 @@ def synthetic_lan(p):
     digest=hashlib.sha256(FAKE_BOOT.encode()+b"\n"+b"Z"*(65536-37)).digest()
     raw=bytearray()
     for i in range(p.counts()["raw_get_ceiling"]):
-        t=plan.NS+i*250000000
+        t=plan.NS+i*plan.GET_NS
         raw.extend(evidence.LAN.pack(t,t+1000000,t+2000000,8080,digest))
     data=evidence.http_summary(raw,FAKE_BOOT,p,plan.NS,plan.NS*(p.seconds+18))
-    wire.require(len(data["windows"])==4320 and data["bytes"]>2**33,"HTTP count overflow")
-    return dict(records=data["raw_count"],central_count=data["requests"],bytes=data["bytes"],
+    wire.require(len(data["windows"])==4320 and data["bytes"]==p.counts()["central_max_bytes"]>2**32,"HTTP count overflow")
+    return dict(interval_ns=plan.GET_NS,records=data["raw_count"],central_count=data["requests"],bytes=data["bytes"],
                 intervals=len(data["windows"]),digest=hashlib.sha256(raw).hexdigest())
 
 

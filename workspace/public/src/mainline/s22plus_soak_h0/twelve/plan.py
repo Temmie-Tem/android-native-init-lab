@@ -16,7 +16,14 @@ PAGE = 2048
 PAGES = (TRACE+PAGE-1)//PAGE
 NS = 10**9
 MAX_STEPS = 8700
-LAN_LIMIT = (FULL+18)*4
+# Older short VM receipts used 250 ms. A full run at that rate can
+# exhaust the 16 MiB lighttpd log mount before the last CPU sample.
+LEGACY_NS = NS//4
+GET_NS = 400_000_000
+LOG_BYTES = 16<<20
+LOG_ROW_BUDGET = 112
+LOG_RESERVE = 4<<20
+LAN_LIMIT = (FULL+18)*NS//GET_NS
 BUDGET = 45900
 RECOVERY = 680
 LAST_RESET = 43425
@@ -53,8 +60,9 @@ class Plan:
     def counts(self):
         n = self.seconds
         return dict(rows=1+n//10, scans=5*(n+6)+1, battery=1+n//60,
-                    worker_checks=n, central_get_ceiling=4*self.overlap,
-                    raw_get_ceiling=4*(n+18), central_max_bytes=4*self.overlap*65536,
+                    worker_checks=n, central_get_ceiling=self.overlap*NS//GET_NS,
+                    raw_get_ceiling=(n+18)*NS//GET_NS, central_max_bytes=self.overlap*NS//GET_NS*65536,
+                    request_interval_ns=GET_NS, access_log_budget=(n+18)*NS//GET_NS*LOG_ROW_BUDGET,
                     pages=PAGES, trace_bytes=TRACE, max_steps=MAX_STEPS)
 
 

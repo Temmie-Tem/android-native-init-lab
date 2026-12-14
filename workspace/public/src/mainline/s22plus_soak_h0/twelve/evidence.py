@@ -66,15 +66,18 @@ def trace(raw,p,steps,calibration):
                 lower_ceilings=[sum(row[3][j]<policies[j][3] for row in samples) for j in range(3)])
 
 
-def http_summary(raw,boot,p,lower,upper):
-    require(0<len(raw)<=p.counts()["raw_get_ceiling"]*LAN.size and len(raw)%LAN.size==0,"HTTP capacity")
+def http_summary(raw,boot,p,lower,upper,*,spacing=plan.GET_NS):
+    require(type(spacing) is int and (spacing==plan.GET_NS or
+            (p.name in ("check","edge") and spacing==plan.LEGACY_NS)),"invalid request interval")
+    raw_limit=(p.seconds+18)*NS//spacing
+    require(0<len(raw)<=raw_limit*LAN.size and len(raw)%LAN.size==0,"HTTP capacity")
     expected=hashlib.sha256(boot.encode()+b"\n"+b"Z"*(65536-37)).digest()
     last=None
     rows=[]
     for start,connected,end,port,digest in LAN.iter_unpack(raw):
         require(0<start<connected<end<start+2*NS and port>0 and digest==expected,"HTTP receipt")
         if last:
-            require(start>=last[0]+NS//4 and last[1]<=start<last[1]+NS,"HTTP interruption")
+            require(start>=last[0]+spacing and last[1]<=start<last[1]+NS,"HTTP interruption")
         rows.append((start,end))
         last=rows[-1]
     lo=max(lower,rows[0][0])

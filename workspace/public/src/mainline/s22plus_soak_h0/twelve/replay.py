@@ -25,6 +25,27 @@ import s22plus_autonomous_inspect_v1 as inspect
 require=wire.require
 
 
+# Pre-log-budget VM images, never valid for a full trial.
+EARLIER=frozenset((
+    "e25568bef2a529cdddaecba97b8e27e5e38baae077b603b3853860d7d6d8df78",
+    "af50f88b523891c3645a4f27a2236ab234987ff34e100d793b5ba1278cf9ae07",
+    "0df9ede9fa1aef2c79082c04655700a76ae87a007c350a196e3f75dfc8edf479",
+    "4f43dc1bc431d2d6ab9f6cef37f093ce50d5cde6e7238aaa1ee0ca0be82252c0",
+    "aa9881d546b80ba6052f5e1c4d233251d80b56b907fedb4a5d06bfe9e969e89d",
+    "68ab5f1bf9e8b5d6e510aae050bfa2090b416f15a7b03da0256e9d101eecb108",
+    "92611fd1fad081343e9b50e521d4c478d7b669c7e4b32122a848dba51f95378a",
+))
+
+
+def receipt_spacing(profile,image,intent):
+    if image in EARLIER:
+        require(profile.name in ("check","edge") and "interval_ns" not in intent,"wrong earlier receipt")
+        return plan.LEGACY_NS
+    require(type(intent.get("interval_ns")) is int and intent["interval_ns"]==plan.GET_NS,
+            "missing or incorrect pacing")
+    return plan.GET_NS
+
+
 def auth(root,d,info,members):
     from mainline.s22plus_root_handoff_h0 import apt_wire
     permit=read(d/"consumed.json")
@@ -230,6 +251,7 @@ def verify_case(root,case):
             row["service_window_ms"]>=(p.seconds+32)*1000,"load timing")
     sent=ssh_proof(d,first,permit,steps)
     intent,summary=read(d/"lan-intent.json"),read(d/"lan-result.json")
+    spacing=receipt_spacing(p,info["initramfs"],intent)
     path=verify(summary["samples"],maximum=plan.LAN_LIMIT*evidence.LAN.size)
     require(path==d/"lan-samples.bin" and summary["status"]=="ENDED" and
             intent["step"]==summary["step"]==first and intent["seconds"]==p.seconds and
@@ -242,11 +264,12 @@ def verify_case(root,case):
     following=steps[first+1]["at"]
     offset=load["meters"][0][0]
     lan=evidence.http_summary(path.read_bytes(),permit["boot"],p,
-        following+(load["start"]-offset)*10**6+plan.NS,ack+(load["end"]-offset)*10**6-plan.NS)
+        following+(load["start"]-offset)*10**6+plan.NS,ack+(load["end"]-offset)*10**6-plan.NS,
+        spacing=spacing)
     require(lan["raw_count"]==summary["count"] and ack<=sent<=lan["first_request"] and
             lan["last_end"]<=summary["ended"]<intent["deadline"]<=ack+(p.seconds+18)*plan.NS and
             summary["ended"]<done["at"] and 0<following-ack<8*plan.NS,"LAN period")
-    result.update(cpu=load,lan=lan,pages=plan.PAGES)
+    result.update(cpu=load,lan=lan,pages=plan.PAGES,interval_ns=spacing)
     return result
 
 

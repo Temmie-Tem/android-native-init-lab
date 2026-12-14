@@ -1,5 +1,6 @@
 """Offline-only boundary, negative and regression controls for the S22+ long fixture."""
 import hashlib
+import io
 import json
 from pathlib import Path
 import struct
@@ -10,7 +11,7 @@ from unittest.mock import patch
 
 SRC=Path(__file__).resolve().parents[1]/"workspace/public/src"
 sys.path.insert(0,str(SRC))
-from mainline.s22plus_soak_h0.twelve import plan, wire, evidence, replay, timing, accelerate
+from mainline.s22plus_soak_h0.twelve import plan, wire, evidence, replay, timing, accelerate, receiver
 
 
 def sample_body():
@@ -34,10 +35,30 @@ class Limits(unittest.TestCase):
         self.assertEqual((p.seconds,p.overlap),(43210,43200))
         self.assertEqual(p.limits(),dict(service=43349,meter=43350,owner=43360,
                                           host=43380,seal=43405,fallback=43420,reset=43425))
-        self.assertEqual(p.counts()["central_max_bytes"],11324620800)
-        self.assertEqual((plan.TRACE,plan.PAGES,plan.LAN_LIMIT),(149984,74,172912))
+        self.assertEqual(p.counts()["central_max_bytes"],7077888000)
+        self.assertEqual((plan.TRACE,plan.PAGES,plan.LAN_LIMIT),(149984,74,108070))
         with self.assertRaises(ValueError):
             plan.Plan("custom")
+
+    def test_log_capacity(self):
+        full=plan.Plan("full")
+        bounds=full.counts()
+        self.assertEqual((bounds["raw_get_ceiling"],bounds["central_get_ceiling"]),(108070,108000))
+        self.assertEqual(bounds["access_log_budget"],12103840)
+        self.assertLess(bounds["access_log_budget"]+plan.LOG_RESERVE,plan.LOG_BYTES)
+        self.assertGreater((full.seconds+18)*4*104,plan.LOG_BYTES)
+
+    def test_legacy_pacing_cannot_extend_to_full(self):
+        full=plan.Plan("full")
+        prior=next(iter(replay.EARLIER))
+        self.assertEqual(replay.receipt_spacing(plan.Plan("edge"),prior,{}),250000000)
+        self.assertEqual(replay.receipt_spacing(full,"new",dict(interval_ns=400000000)),400000000)
+        for image,fields in [(prior,{}),(prior,dict(interval_ns=400000000)),("new",{}),
+                             ("new",dict(interval_ns=250000000)),("new",dict(interval_ns=400000000.0))]:
+            with self.assertRaises(ValueError):
+                replay.receipt_spacing(full,image,fields)
+        with self.assertRaisesRegex(ValueError,"invalid request interval"):
+            evidence.http_summary(b"",accelerate.FAKE_BOOT,full,0,1,spacing=250000000)
 
     def test_dual_budget(self):
         for grant,elapsed,lease,ok in [(45900,352,43425,True),(45900,353,43425,False),
@@ -114,11 +135,11 @@ class Framing(unittest.TestCase):
         digest=hashlib.sha256(boot.encode()+b"\n"+b"Z"*(65536-37)).digest()
         def row(n):
             return evidence.LAN.pack(n,n+1000,n+2000,8080,digest)
-        body=[row(10**9+i*250000000) for i in range(700)]
+        body=[row(10**9+i*400000000) for i in range(440)]
         def reduce(parts,who=boot):
             return evidence.http_summary(b"".join(parts),who,p,10**9,176*10**9)
         self.assertEqual(len(reduce(body)["windows"]),17)
-        for bad in (body[:670],body[:30]+body[36:],body[:30]+body[29:],body+[b"x"]):
+        for bad in (body[:410],body[:30]+body[36:],body[:30]+body[29:],body+[b"x"]):
             with self.assertRaises(ValueError):
                 reduce(bad)
         with self.assertRaises(ValueError):
@@ -253,6 +274,177 @@ class Reentry(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.sendto(b"deny",None)
         sock.sendto.assert_called_once()
+
+
+class HostSequence(unittest.TestCase):
+    NS=plan.NS
+    profile=plan.Plan("full")
+    ctx=accelerate.CTX
+
+    def setUp(self):
+        self.sent=[]
+        self.intents=[]
+        self.s=receiver.Sequence(self.ctx,self.profile,0,plan.HOST_STOP*self.NS)
+
+    def pending(self,at):
+        self.s.request(wire.STEP,self.ctx+wire.u32(self.s.count),at)
+
+    def decide(self,at,clock,healthy=True,valid=lambda:True,save=None):
+        return self.s.decision(at,healthy,save or self.save,self.sent.append,clock,valid)
+
+    def save(self,i,at,decision):
+        self.intents.append((i,at,decision))
+
+    def advance(self,n):
+        for i in range(n):
+            t=5*self.NS*i
+            if i==9:
+                self.s.marker(self.ctx)
+            self.pending(t)
+            self.assertTrue(self.decide(t,lambda:t))
+        self.assertEqual(self.s.count,n)
+        self.sent.clear()
+        return t+5*self.NS
+
+    def finish(self,at,clock=None):
+        payload=accelerate.record(sample_body())
+        return self.s.finish(io.BytesIO(payload).read,clock or (lambda:at),lambda:True,{25762:245},at)
+
+    def test_no_slow_progress_reply(self):
+        self.advance(1)
+        t=5*self.NS
+        self.pending(t)
+        now=[t]
+        def stall():
+            now[0]+=6*self.NS
+            return True
+        with self.assertRaisesRegex(ValueError,"expired progress reply"):
+            self.decide(t,lambda:now[0],valid=stall)
+        self.assertEqual(self.intents[-1],(1,t,"CONT"))
+        self.assertEqual(self.sent,[])
+        with self.assertRaises(ValueError):
+            self.pending(now[0])
+
+    def test_expired_body_before_intent(self):
+        self.pending(0)
+        with self.assertRaisesRegex(ValueError,"expired progress request"):
+            self.decide(6*self.NS,lambda:6*self.NS)
+        self.assertFalse(self.sent or self.intents)
+
+    def test_stop_never_reissues(self):
+        self.pending(0)
+        self.assertFalse(self.decide(0,lambda:1,healthy=False))
+        self.assertEqual(self.sent,[wire.STOP+self.ctx+wire.u32(0)])
+        with self.assertRaises(ValueError):
+            self.pending(self.NS)
+
+    def test_stop_during_save_or_failed_save(self):
+        self.pending(0)
+        with self.assertRaises(ValueError):
+            self.decide(0,lambda:1,valid=lambda:False)
+        self.assertEqual(self.sent,[])
+        self.assertEqual(self.s.phase,"failed")
+        self.setUp()
+        self.pending(0)
+        def fail(*args):
+            raise OSError("write stalled")
+        with self.assertRaises(OSError):
+            self.decide(0,lambda:1,save=fail)
+        self.assertFalse(self.sent)
+        with self.assertRaises(ValueError):
+            self.pending(1)
+
+    def test_clock_reversal_and_ping_boundary(self):
+        for start,finish in [(5,4),(12,15),(6,12)]:
+            self.setUp()
+            self.advance(1)
+            self.pending(start*self.NS)
+            with self.assertRaises(ValueError):
+                self.decide(start*self.NS,lambda:finish*self.NS)
+            self.assertFalse(self.sent)
+
+    def test_wrong_or_duplicate_frame(self):
+        for tag,payload in [(b"W12STEP1",self.ctx+bytes(4)),(wire.STEP,bytes(36)),
+                            (wire.STEP,self.ctx+wire.u32(1))]:
+            self.setUp()
+            with self.assertRaises(ValueError):
+                self.s.request(tag,payload,0)
+            with self.assertRaises(ValueError):
+                self.pending(0)
+        self.setUp()
+        self.pending(0)
+        with self.assertRaises(ValueError):
+            self.pending(1)
+
+    def test_early_report_rejected_before_reading(self):
+        self.advance(15)
+        with self.assertRaisesRegex(ValueError,"implausible service span"):
+            self.finish(70*self.NS)
+        self.assertEqual(self.s.phase,"failed")
+        with self.assertRaises(ValueError):
+            self.s.acknowledge(self.sent.append,lambda:70*self.NS,lambda:True)
+        self.assertFalse(self.sent)
+
+    def test_late_report_and_receipt_timeout(self):
+        self.advance(8660)
+        with self.assertRaisesRegex(ValueError,"incomplete service"):
+            self.finish(self.s.last+15*self.NS)
+        self.setUp()
+        at=self.advance(8660)
+        with self.assertRaisesRegex(ValueError,"expired terminal"):
+            self.finish(at,lambda:at+5*self.NS)
+        self.assertEqual(self.s.phase,"failed")
+
+    def test_terminal_stall_after_save(self):
+        at=self.advance(8660)
+        self.finish(at)
+        now=[at]
+        def stalled():
+            now[0]+=5*self.NS
+            return True
+        with self.assertRaisesRegex(ValueError,"expired terminal"):
+            self.s.acknowledge(self.sent.append,lambda:now[0],stalled)
+        self.assertFalse(self.sent)
+        with self.assertRaises(ValueError):
+            self.s.acknowledge(self.sent.append,lambda:at,lambda:True)
+
+    def test_complete_once(self):
+        at=self.advance(8660)
+        proof=self.finish(at)
+        self.assertEqual(proof["steps"],8660)
+        self.s.acknowledge(self.sent.append,lambda:at+5*self.NS-1,lambda:True)
+        self.assertEqual(self.sent,[wire.SAVED+accelerate.record(sample_body())[-68:]])
+        with self.assertRaises(ValueError):
+            self.s.acknowledge(self.sent.append,lambda:at,lambda:True)
+        self.assertEqual(len(self.sent),1)
+
+
+class RecoveryWindow(unittest.TestCase):
+    def test_no_sliding_or_partial_tail(self):
+        ns=plan.NS
+        expiry=45900*ns
+        check=receiver.Recovery.departure_check
+        for bounds in [(0,2100*ns,expiry),(0,expiry,45547*ns),(353*ns,expiry,expiry),
+                       (-1,expiry,expiry),(True,expiry,expiry)]:
+            with self.assertRaises(ValueError):
+                check(0,*bounds)
+        self.assertEqual(check(0,353*ns-1,expiry,expiry).margins()["spare_ns"],1)
+        r=check(0,0,expiry,expiry)
+        self.assertEqual(r.margins()["spare_ns"],353*ns)
+        observed=r.observe(132*ns,32000,133*ns)
+        self.assertEqual(observed.end,43480*ns)
+        for t in [observed.permit,observed.end,observed.reset]:
+            self.assertEqual(observed.after_loss(t),observed.reset+(32+120+825)*ns)
+        with self.assertRaises(ValueError):
+            observed.after_loss(observed.permit-1)
+
+    def test_switch_expiry(self):
+        ns=plan.NS
+        r=receiver.Recovery.departure_check(0,0,45900*ns,45900*ns)
+        for recv,age,permit in [(132,31999,133),(132,105000,133),(330,32000,331),
+                                (132,32000,240),(132,32000,131),(31,32000,32)]:
+            with self.assertRaises(ValueError):
+                r.observe(recv*ns,age,permit*ns)
 
 
 if __name__=="__main__":

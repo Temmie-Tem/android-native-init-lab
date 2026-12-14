@@ -9,13 +9,15 @@ import sys
 import threading
 
 if __package__:
-    from . import build_long as build, plan, wire
+    from . import build_long as build, plan, wire, receiver
 else:
     import build_long as build
     import plan
     import wire
+    import receiver
 
 import vm
+from mainline.s22plus_wdt_h0.session.idle_report import calibration
 from mainline.s22plus_wdt_h0 import watchdog_owner as w
 from s22plus_native_records_v3 import pin, publish, read, verify
 require=wire.require
@@ -37,6 +39,8 @@ def web(folder,meta,ctx,first,limit,valid,cancel,heartbeat,failed):
                 permit["task"]==grant["task"]==meta["task"] and
                 permit["image"]==grant["image"]==meta["image"] and
                 wifi["interface"]=="aptlan0" and w._station_ok(meta,peer),"VM service identity")
+        budget=plan.Plan(meta["profile"]).counts()
+        require(budget["access_log_budget"]+plan.LOG_RESERVE<=plan.LOG_BYTES,"access log exposure")
         start=read(folder/f"step-{first:08x}.json")["at"]
         expected=hashlib.sha256(permit["boot"].encode()+b"\n"+b"Z"*(65536-37)).digest()
         deadline=min(start+(meta["lan_seconds"]+18)*plan.NS,limit-25*plan.NS)
@@ -47,13 +51,13 @@ def web(folder,meta,ctx,first,limit,valid,cancel,heartbeat,failed):
 
         guard()
         publish(folder/"lan-intent.json",dict(context=ctx.hex(),step=first,image=permit["image"],
-                seconds=meta["lan_seconds"],expected=expected.hex(),deadline=deadline,
+                seconds=meta["lan_seconds"],interval_ns=plan.GET_NS,expected=expected.hex(),deadline=deadline,
                 interface=wifi["interface"],ifindex=wifi["ifindex"],local=wifi["local"],peer=[peer,8080]))
         earliest=prior=0
         with path.open("xb",buffering=0) as stream:
             synced=w.clock()
             while w._web_slot(earliest,deadline,cancel,guard):
-                require(count<plan.LAN_LIMIT,"HTTP capacity")
+                require(count<budget["raw_get_ceiling"],"HTTP capacity")
                 guard()
                 require(not prior or w.clock()<prior+plan.NS,"HTTP start gap")
                 raw=w._fixed_web(peer,wifi["local"],"aptlan0",wifi["ifindex"],expected,guard,prefix=True)
@@ -61,7 +65,7 @@ def web(folder,meta,ctx,first,limit,valid,cancel,heartbeat,failed):
                 begin,_,end,_,_=w.LAN_ROW.unpack(raw)
                 count+=1
                 require(begin>=earliest and (not prior or prior<=begin<prior+plan.NS),"HTTP interruption")
-                earliest,prior=begin+plan.NS//4,end
+                earliest,prior=begin+plan.GET_NS,end
                 if w.clock()-synced>=5*plan.NS:
                     os.fsync(stream.fileno())
                     synced=w.clock()
@@ -80,7 +84,7 @@ def web(folder,meta,ctx,first,limit,valid,cancel,heartbeat,failed):
         raise
 
 
-def terminal(tls,folder,ctx,count,valid,end):
+def terminal(tls,folder,sequence,healthy,arrived):
     path=folder/"terminal.bin"
     with path.open("xb",buffering=0) as stream:
         prefix=wire.PAGE
@@ -90,13 +94,12 @@ def terminal(tls,folder,ctx,count,valid,end):
             prefix=b""
             require(stream.write(payload)==len(payload),"short receipt")
             return payload
-        body,receipt=wire.read_frame(take,ctx,count)
+        record=sequence.finish(take,w.clock,healthy,calibration(),arrived)
         os.fsync(stream.fileno())
-    require(valid(end) and path.stat().st_size==wire.TOTAL,"late completion")
-    publish(folder/"idle.json",dict(raw_sha256=hashlib.sha256(body).hexdigest(),
-                                    steps=count,frame=pin(path),context=ctx.hex()))
-    publish(folder/"done.json",dict(at=w.clock(),steps=count))
-    tls.sendall(receipt)
+    require(healthy() and path.stat().st_size==wire.TOTAL,"late completion")
+    publish(folder/"idle.json",dict(record,frame=pin(path)))
+    sequence.acknowledge(tls.sendall,w.clock,healthy)
+    publish(folder/"done.json",dict(at=w.clock(),steps=sequence.count))
 
 
 def progress(tls,folder,meta,ctx,valid,event):
@@ -104,37 +107,45 @@ def progress(tls,folder,meta,ctx,valid,event):
             "isolated guest required")
     p=plan.Plan(meta["profile"])
     end=min(meta["end_ns"],w.service_end(folder)+p.delta*plan.NS)
+    permit=read(folder/"consumed.json")
+    require(permit["context"]==ctx.hex() and permit["image"]==meta["image"] and
+            permit["task"]==meta["task"],"wrong owner or context")
+    sequence=receiver.Sequence(ctx,p,permit["at"],end)
     cancel=threading.Event()
     failed=threading.Event()
     heartbeat=[0]
     worker=None
     first=None
     i=0
+
+    def healthy():
+        return not failed.is_set() and not cancel.is_set() and valid(end)
+
+    def save(step,at,choice):
+        publish(folder/f"step-{step:08x}.json",dict(step=step,at=at,decision=choice,context=ctx.hex()))
+
     try:
         while i<plan.MAX_STEPS:
             head=w._exact(tls,8)
             if head==wire.PERF:
-                require(first is None and 2<=i<24 and w._exact(tls,32)==ctx,"performance marker")
+                sequence.marker(w._exact(tls,32))
                 first=i
                 publish(folder/"perf-start.json",dict(step=i,context=ctx.hex(),at=w.clock()))
                 head=w._exact(tls,8)
+            arrived=w.clock()
             if head==wire.PAGE:
                 require(worker and not worker.is_alive() and not failed.is_set() and
                         read(folder/"lan-result.json")["status"]=="ENDED","no finished LAN proof")
-                terminal(tls,folder,ctx,i,valid,end)
+                terminal(tls,folder,sequence,healthy,arrived)
                 return "completed"
-            seq=wire.u32(i)
-            require(head==wire.STEP and w._exact(tls,36)==ctx+seq,"wrong progress frame")
-            # Late-stop is a VM fault injection using the same service-stop oracle.
+            sequence.request(head,w._exact(tls,36),arrived)
+            # The active-stop fixture delays the operator STOP until after the short alarm.
             if not meta.get("late_stop") or i>=161:
                 event("step",i)
             with w._lock(folder):
                 if failed.is_set() and not (folder/"stop.json").exists():
                     publish(folder/"stop.json",dict(at=w.clock(),reason="LAN failure"))
-                go=valid(end) and not failed.is_set()
-                publish(folder/f"step-{i:08x}.json",dict(step=i,at=w.clock(),
-                        decision="CONT" if go else "STOP",context=ctx.hex()))
-                tls.sendall((wire.CONT if go else wire.STOP)+ctx+seq)
+                go=sequence.decision(w.clock(),healthy(),save,tls.sendall,w.clock,healthy)
             if not go:
                 return "stopped"
             heartbeat[0]=w.clock()
@@ -149,7 +160,7 @@ def progress(tls,folder,meta,ctx,valid,event):
                     worker=threading.Thread(target=web,daemon=True,
                         args=(folder,meta,ctx,first,end,valid,cancel,heartbeat,failed))
                     worker.start()
-            i+=1
+            i=sequence.count
             if i==1:
                 w._panel_read(tls,folder,ctx,end,valid)
                 require(w._panel_completed(folder),"panel observation incomplete")
