@@ -807,6 +807,20 @@ def _fixed_web(address, local, interface, index, expected, check):
     return LAN_ROW.pack(start,connected,ended,port,digest)
 
 
+def _web_slot(earliest, deadline, cancel, guard):
+    # Waiting consumes the existing budget. No catch-up burst after a delay.
+    guard()
+    now = clock()
+    if max(now, earliest) + 2 * SECOND >= deadline:
+        return False
+    if now < earliest:
+        require(not cancel.wait((earliest - now) / SECOND), 'LAN cancelled')
+        guard()
+        now = clock()
+        require(now >= earliest, 'short LAN wait')
+    return now + 2 * SECOND < deadline
+
+
 def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
     """After the first SSH identity check only. No feedback into the watchdog."""
     import os
@@ -832,14 +846,19 @@ def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
             require(not cancel.is_set() and valid(deadline) and clock()-heartbeat[0]<8*SECOND,
                     'lost active LAN owner')
         guard()
+        # Fixed offered-load comparison. Waiting adds no requests or permits.
+        interval = SECOND // 4 if duration in (360, 610) else 0
+        details['min_period_ns'] = interval
         publish(folder/'lan-intent.json',dict(context=ctx.hex(),image=permit['image'],step=step,
                 local=wifi['local'],interface=wifi['interface'],ifindex=wifi['ifindex'],
-                peer=[address,8080],deadline=deadline,expected=expected.hex(),seconds=duration))
+                peer=[address,8080],deadline=deadline,expected=expected.hex(),seconds=duration,min_period_ns=interval))
         with path.open('xb',buffering=0) as out:
             sync=clock()
-            while clock()+2*SECOND<deadline:
+            earliest = 0
+            while _web_slot(earliest, deadline, cancel, guard):
                 require(details['count']<LAN_LIMIT,'request ceiling')
                 row=_fixed_web(address,wifi['local'],wifi['interface'],wifi['ifindex'],expected,guard)
+                earliest = LAN_ROW.unpack(row)[0] + interval
                 require(out.write(row)==len(row),'LAN evidence write')
                 details['count']+=1
                 if clock()-sync>=5*SECOND:

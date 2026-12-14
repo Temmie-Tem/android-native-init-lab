@@ -68,6 +68,48 @@ class LongControls(unittest.TestCase):
         self.assertEqual(owner._lan_profile(dict(info,lan_seconds=610)),610)
         self.assertIsNone(owner._lan_profile({}))
 
+    def test_cadence_has_no_deadline_extension_or_catchup(self):
+        from unittest.mock import Mock
+        event = Mock()
+        event.wait.return_value = False
+        guard = Mock()
+        now = 60 * mod.NS
+        earliest = now + mod.NS // 4
+        with patch.object(owner, 'clock', side_effect=[now, earliest]):
+            self.assertTrue(owner._web_slot(earliest, now+3*mod.NS, event, guard))
+        event.wait.assert_called_once_with(.25)
+        self.assertEqual(guard.call_count, 2)
+        event.wait.reset_mock()
+        with patch.object(owner, 'clock', return_value=now):
+            self.assertFalse(owner._web_slot(earliest, earliest+2*mod.NS, event, guard))
+            self.assertTrue(owner._web_slot(now-1, now+3*mod.NS, event, guard))
+        event.wait.assert_not_called()
+        with patch.object(owner, 'clock', side_effect=[now, now+mod.NS]):
+            self.assertFalse(owner._web_slot(earliest, now+3*mod.NS, event, guard))
+        with patch.object(owner, 'clock', return_value=now):
+            with self.assertRaises(SessionError):
+                owner._web_slot(earliest, now+3*mod.NS, event, guard)
+            event.wait.return_value = True
+            with self.assertRaises(SessionError):
+                owner._web_slot(earliest, now+3*mod.NS, event, guard)
+            event.wait.return_value = False
+            with self.assertRaises(SessionError):
+                owner._web_slot(earliest, now+3*mod.NS, event,
+                                Mock(side_effect=[None, SessionError('expired')]))
+
+    def test_raw_period_is_validated_without_relabeling_old_results(self):
+        period = mod.NS // 4
+        r = dict(min_period_ns=period)
+        values = [(0,), (period,), (2*period+1,)]
+        self.assertIsNone(mod._period({}, {}, 360, values))
+        for seconds in (360, 610):
+            self.assertEqual(mod._period(r, r, seconds, values), period)
+            for bad in ({}, dict(min_period_ns=0), dict(min_period_ns=float(period))):
+                with self.assertRaises(ValueError):
+                    mod._period(r, bad, seconds, values)
+            with self.assertRaises(ValueError):
+                mod._period(r, r, seconds, [(0,), (period-1,)])
+
     def test_no_get_after_expiry(self):
         from unittest.mock import MagicMock
         sock=MagicMock()

@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex session_review and sustain_rebuttal PASS_GO. Patch a7e15d3e57e83f8a12f978426574ed306bbbb7382da1f400fa165dfd9334249a against 77d5c0acd5. Retain authenticated one-way W3U1 notes on the new delayed carriers. Require their switch timestamp in [32000,105000) ms at grant and rederivation. Existing switch gate, USB permit, deadline, restore and no replay rules intact.",
+  "reviewer": "Independent Codex session_review and sustain_rebuttal PASS_GO. Patch 40472e25d3fe09f5b85fcd4942a0ad76f0baa321b2b540c2678795dc7b0bc4ef against f1564c4c9c. Add bounded 250 ms minimum spacing between fixed HTTP request starts on 360 s and 610 s profiles, independently recorded in intent and result, same one connection, endpoint, check, timeout and count. No retry or extension.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -256,8 +256,8 @@
     },
     {
       "path": "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py",
-      "sha256": "9737f23cc9590db2372e63ba685c15bd6fe3435737310e20bc1ad65931e9a543",
-      "size": 68577
+      "sha256": "4fd1d744681a6ba2509d95e4c0d7f5cc2746738f8395da2ec2ad44ea848dfeee",
+      "size": 69351
     },
     {
       "path": "workspace/public/src/native-init/s22plus_fyg8_max77705_result_parser.inc.c",

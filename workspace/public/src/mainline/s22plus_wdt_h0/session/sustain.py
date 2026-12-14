@@ -89,6 +89,19 @@ def measurement(raw,case,steps):
                 last60_mps=round(tail,3),drift_pct=round(100*(tail/head-1),3))
 
 
+def _period(req, res, duration, rows):
+    # Historical unpaced captures predate the two fields. Recheck the
+    # declared cadence independently using the raw timestamps.
+    if 'min_period_ns' not in req and 'min_period_ns' not in res:
+        return None
+    expected = NS // 4 if duration in (360, 610) else 0
+    for obj in (req, res):
+        require(type(obj.get('min_period_ns')) is int and obj['min_period_ns'] == expected,
+                'wrong LAN request period')
+    require(all(b[0] - a[0] >= expected for a, b in zip(rows, rows[1:])), 'LAN burst')
+    return expected
+
+
 def lan(folder, cpu):
     """Work backwards from the two ACKs bounding the first gauge read.
     Use only complete response bodies wholly inside the central window.
@@ -122,6 +135,7 @@ def lan(folder, cpu):
                 all(wifi[k]==req[k] for k in ('interface','ifindex','local')), 'LAN route differs')
     rows=list(WIRE.iter_unpack(path.read_bytes()))
     require(rows and len(rows)==res['count'], 'missing LAN results')
+    period = _period(req, res, duration, rows)
     ack=get(f'step-{step:02x}')['at']
     after=get(f'step-{step+1:02x}')['at']
     ssh=get(f'perf-ssh-{step:02d}/result')
@@ -149,7 +163,8 @@ def lan(folder, cpu):
     for row in selected:
         bins[(row[2]-start)//(10*NS) if row[2]<finish else -1]+=1
     require(min(bins)>0,'LAN outage')
-    return dict(seconds=seconds,requests=len(selected),bytes=len(selected)*SIZE,
+    fields = {} if period is None else dict(min_period_ns=period)
+    return dict(**fields,seconds=seconds,requests=len(selected),bytes=len(selected)*SIZE,
                 mbps=round(len(selected)*SIZE*8/seconds/1e6,4),total_requests=len(rows),
                 mbps_per_10s=[round(x*SIZE*.8/1e6,4) for x in bins],
                 median_ms=round(statistics.median(latencies),3),
