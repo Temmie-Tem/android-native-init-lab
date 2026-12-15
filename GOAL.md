@@ -370,9 +370,11 @@ endurance tools. The [offline catalog and VM owner](docs/reports/S22PLUS_ENDURAN
 are available. Keep the physical queue on hold. No historical action list,
 test result or proposal selects a new handset trial.
 
-**Next decision.** Review how to adopt the exact 180 s pilot tuple and
-its evidence consumer in a separately versioned device path. Its init
-and meter differ from V1. Do this before building another handset candidate.
+**Next design milestone.** The [general experiment design](docs/operations/S22PLUS_EXPERIMENT_PLATFORM_DESIGN.md)
+covers the past 31 dispatches and future workloads. Before another handset
+build, compare a single read-only resolver with the historical consumers,
+including their host workload and per-claim evidence. Adoption of the
+180 s pilot, whose init and meter differ from V1, remains open.
 The 12-hour single-boot target remains open. Shorter trials cannot be summed
 to close it. See the [preparation report](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md)
 and [procedure audit](docs/reports/EXPERIMENT_PROCESS_AUDIT_2026-12-15.md).

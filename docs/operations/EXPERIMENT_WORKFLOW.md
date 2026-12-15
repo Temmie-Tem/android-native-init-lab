@@ -34,6 +34,8 @@ A good prompt names the missing decision, its source, the effect and exclusions,
 | A90 | [Goal](../../GOAL_A90.md), [validation](targets/A90_TARGET_CONTRACT.md#a90-validation-discipline), [resident D1](targets/A90_TARGET_CONTRACT.md#a90-d1-resident-session), [F1](targets/A90_TARGET_CONTRACT.md#a90-f1-resident-install) | Re-derive the working tree and split instrument failure from device evidence. An exact resident D1 exception cannot authorize an installation. |
 | S20+ G986N | [Goal](../../GOAL_S20PLUS.md), [target](targets/S20PLUS_G986N_TARGET_CONTRACT.md), [fixed D0](targets/S20PLUS_G986N_TARGET_CONTRACT.md#foreground-research-authorization-for-fixed-d0), [attended root health](targets/S20PLUS_G986N_TARGET_CONTRACT.md#s20-attended-root-health-d0) | Confirm the exact lane. Even some reads require attendance. A terminal-only historical owner provides evidence and cannot become a fresh trial. |
 
+For S22+ experiments, the [platform design](S22PLUS_EXPERIMENT_PLATFORM_DESIGN.md) maps historical examples and future topics to the smallest change needed. It is advisory and has no live execution role.
+
 ## Validate the change that matters
 
 | Change | First useful check | Reuse boundary |
