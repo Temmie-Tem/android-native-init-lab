@@ -415,12 +415,16 @@ cases cover normal completion, observation loss, three partial responses, a firs
 and recovery behavior. The reviewed v174 backend retains the resident
 worker and all previous receipts.
 
-**Next question.** If the 1 MiB response stalls on the handset, is the
-matching TCP socket still sending, receiving ACKs or retransmitting?
-Correlate the measurements with WLAN and actor progress, then verify
-orderly shutdown, original return and health. Count early termination
-as a partial result. One new exact attended approval is required.
-No automatic dispatch or unattended repetition.
+The [observed service 02 run](docs/reports/S22PLUS_V2_OBSERVED_02_RUN_2026-12-16.md)
+closed NO_PROOF after 404.734 s. The host received no Wi-Fi switch request.
+USB observation, CPU and HTTP measurements were never established.
+The original owner observed Download, restored BOOT and verified seven
+health checks. The physical trigger remains unknown. No replay.
+
+**Next question.** How can we distinguish station setup, address assignment
+and first request delivery before USB is available? Reproduce a missing
+switch request offline and test which early progress evidence survives.
+The earlier HTTP stall remains open. No new device authority.
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 

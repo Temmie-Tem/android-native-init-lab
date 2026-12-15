@@ -188,7 +188,7 @@ export PATH="$GOROOT/bin:$PATH"
 
 [v174 준비 기록](../reports/S22PLUS_V2_OBSERVED_02_READY_2026-12-16.md)은 [등록된 서비스](../../workspace/public/src/device-action/bindings/s22plus_v2_observed_catalog.json) 한 건에만 적용된다. [기기별 입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-observed-service)과 [공통 운용 조건](DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-observed-service)을 따른다. 이전 작업이나 무인 세션의 승인을 사용할 수 없다.
 
-기존 준비 상태와 이미 끝난 읽기 전용 검사의 유효성은 다음 명령으로 각각 확인한다. 두 명령은 단말을 조작하거나 승인과 실행을 등록하지 않는다.
+[02 실기 결과](../reports/S22PLUS_V2_OBSERVED_02_RUN_2026-12-16.md)는 첫 전환 요청 미수신으로 NO_PROOF다. 원본 Android 복구와 건강 검사를 마쳤고 후보와 승인은 소비됐다. 아래 명령은 당시 실행 전의 준비 상태와 읽기 전용 검사 유효성을 확인하는 용도였다. 두 명령은 단말을 조작하거나 승인과 실행을 등록하지 않는다.
 
 ```bash
 v2ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
