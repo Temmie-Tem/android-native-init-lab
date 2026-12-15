@@ -408,11 +408,19 @@ distinguished an application stall from injected packet loss after the same
 The 17 VM cases also distinguished a silent worker from a silent observer
 and a missing host receipt. The handset cause remains open.
 
-**Next question.** Which sender and WLAN counters can the installed
-service report without extra privileges or blocking its return path?
-Verify the service integration and the real cleanup order offline before
-proposing a separate attended scope. Keep the v173 worker, closed tasks,
-and original recovery path unchanged. No live or unattended authority.
+[Observed service 02](docs/reports/S22PLUS_V2_OBSERVED_02_READY_2026-12-16.md)
+integrates sender TCP counters, WLAN state, sensor copies, kernel error
+counts and a separate USB request to stop the workload. Thirteen ARM64 VM
+cases cover normal completion, observation loss, three partial responses, a first-byte timeout
+and recovery behavior. The reviewed v174 backend retains the resident
+worker and all previous receipts.
+
+**Next question.** If the 1 MiB response stalls on the handset, is the
+matching TCP socket still sending, receiving ACKs or retransmitting?
+Correlate the measurements with WLAN and actor progress, then verify
+orderly shutdown, original return and health. Count early termination
+as a partial result. One new exact attended approval is required.
+No automatic dispatch or unattended repetition.
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 

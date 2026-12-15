@@ -119,6 +119,12 @@ def variant_of(value):
             'watchdog delivery differs')
     if value['variant'] == 'W3':
         require(value.get('diagnostics') == 'W3DIAG1', 'missing W3 diagnostic binding')
+    if 'service_observer' in value or 'observed_keys' in value:
+        from s22plus_mainline_m4_v1 import v2_wire_release
+        from s22plus_v2_attended_registry import OBS_SCOPE
+        enrolled=v2_wire_release(value)
+        require(enrolled is not None and enrolled.scope==OBS_SCOPE and value.get('service_observer')=='SVO1',
+                'observer outside its attended scope')
     _panel_slot(value)
     _idle_mode(value)
     _performance(value)
@@ -163,6 +169,8 @@ def open_owner(folder, *, request, value, cert, grant, bound):
         require(registered_v2(v2_wire_release(value)) and meta.get('lan_seconds') == 180,
                 'LAN diagnostics require registered attended V2')
         meta['lan_diagnostics'] = 'stages-1'
+        if value.get('service_observer')=='SVO1':
+            meta['service_observer']='SVO1'
     observer = _usb_observer(value)
     if observer:
         meta['usb_observer'] = observer
@@ -504,7 +512,7 @@ def _snapshot_proof(folder, permit, step, meta):
                 snapshot_receipt=pin(folder/'snapshot.json'))
 
 
-def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind, value: None):
+def tls_exchange(tls, folder, meta, cert, *, virtual=False, channels=None, on_event=lambda kind, value: None):
     """One mutual-TLS experiment permit for the switch-permitted boot."""
     import secrets
     from cryptography.hazmat.primitives import hashes
@@ -558,7 +566,13 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, on_event=lambda kind
             return 'stopped'
         tls.sendall(b'W12ALLOW'+ctx)
     if meta['variant'] == 'SESSION':
-        return _session_steps(tls, folder, meta, ctx, valid, on_event)
+        if channels is not None:
+            channels.start(folder,meta,ctx)
+        try:
+            return _session_steps(tls, folder, meta, ctx, valid, on_event, channels)
+        finally:
+            if channels is not None:
+                channels.close()
     steps = STEPS[meta['variant']]
     diagnostics = meta['variant'] == 'W12' and meta.get('diagnostics') == 'W12DIAG1'
     if meta['variant'] == 'W3':
@@ -659,6 +673,7 @@ def _idle_read(tls, folder, ctx, mode, steps):
     raw = _exact(tls, size)
     require(_idle_frame(raw, mode), 'idle report mode or framing differs')
     publish(folder/'idle.json', dict(context=ctx.hex(), steps=steps, at=clock(), raw=raw.hex()))
+    return raw
 
 
 def _idle_frame(raw, mode):
@@ -823,6 +838,7 @@ def _fixed_web(address, local, interface, index, expected, check, *, prefix=Fals
         connected=clock()
         if trace is not None:trace.update(phase='peer', connected=connected)
         port=tcp.getsockname()[1]
+        if trace is not None:trace['port']=port
         require(tcp.getpeername()==peer and tcp.getsockname()==(local,port) and port>0 and
                 tcp.getsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,32).rstrip(bytes(1))==interface.encode()
                 and tcp.getsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE)==1,'LAN endpoint changed')
@@ -878,7 +894,7 @@ def _web_slot(earliest, deadline, cancel, guard):
     return now + 2 * SECOND < deadline
 
 
-def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
+def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat,channels=None):
     """After the first SSH identity check only. No feedback into the watchdog."""
     import os
     path=folder/'lan-samples.bin'
@@ -943,6 +959,8 @@ def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
         if observe:guard()
         details.update(status='ENDED',samples=receipt)
     except Exception as error:
+        if channels is not None and isinstance(error,TimeoutError) and observe:
+            channels.timeout(progress)
         details['error']=type(error).__name__
         if observe:
             details['failure']=dict(progress, at=clock(), errno=getattr(error,'errno',None))
@@ -967,7 +985,7 @@ def _panel_completed(folder):
         return False
 
 
-def _session_steps(tls, folder, meta, ctx, valid, on_event):
+def _session_steps(tls, folder, meta, ctx, valid, on_event, channels=None):
     """SESSION: acknowledge W12STEP1 dynamically until W12DONE1 (post-experiment disarm)."""
     end = min(meta['end_ns'], service_end(folder))
     i = 0
@@ -985,12 +1003,20 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event):
                 publish(folder/'perf-start.json',dict(step=i,context=ctx.hex(),at=clock()))
                 head = _exact(tls,8)
             if meta.get('idle_mode') and head == b'W12IDL01':
-                _idle_read(tls, folder, ctx, meta['idle_mode'], i)
+                raw = _idle_read(tls, folder, ctx, meta['idle_mode'], i)
                 head = _exact(tls, 8)
-                require(head == b'W12DONE1', 'idle report must be final')
+                if channels is not None:
+                    from s22plus_observed_usb import terminal
+                    early=terminal(raw)
+                    require((early and channels.used.is_set() and head==b'W12HALT1') or
+                            (raw.startswith(b'I1 1 L1 ') and head==b'W12DONE1'),'observer terminal mismatch')
+                    if early:
+                        publish(folder/'early-report.json',dict(steps=i,context=ctx.hex(),raw=raw.hex()))
+                else:
+                    require(head == b'W12DONE1', 'idle report must be final')
             elif meta.get('idle_mode'):
                 require(head != b'W12DONE1', 'missing idle report')
-            if head == b'W12DONE1':
+            if head==b'W12DONE1' or (channels is not None and head==b'W12HALT1' and (folder/'early-report.json').is_file()):
                 require(_exact(tls, 32) == ctx, 'wrong disarm context')
                 publish(folder/'done.json', dict(at=clock(), steps=i))
                 return 'completed'
@@ -1004,11 +1030,11 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event):
             if not go:
                 return 'stopped'
             heartbeat[0]=clock()
-            if first_probe is not None and i-first_probe in (0,2,4,6,8):
+            if (channels is None or not channels.used.is_set()) and first_probe is not None and i-first_probe in (0,2,4,6,8):
                 _service_probe(folder,meta,ctx,i,end,valid)
                 if 'lan_seconds' in meta and i==first_probe:
                     worker=threading.Thread(target=_web_load,daemon=True,
-                        args=(folder,meta,ctx,i,end,valid,cancel,heartbeat))
+                        args=(folder,meta,ctx,i,end,valid,cancel,heartbeat,channels))
                     worker.start()
             i += 1
             if i == 1 and meta.get('panel_r4') is True:
@@ -1219,7 +1245,12 @@ def collect(adapter, request, value, root, guard):
                     timer.daemon = True
                     timer.start()
                     try:
-                        outcome = tls_exchange(tls, folder, meta, cert)
+                        channels=None
+                        if value.get('service_observer')=='SVO1':
+                            from s22plus_observed_usb import Channels
+                            channels=Channels(value['observed_keys'],found['interface'],socket.if_nametoindex(found['interface']),
+                                              manifest['network']['host_ip'],manifest['network']['device_ip'])
+                        outcome = tls_exchange(tls, folder, meta, cert, channels=channels)
                     finally:
                         timer.cancel()
         finally:
@@ -1306,6 +1337,7 @@ def proof(adapter, request, value, root):
         require(meta.get('idle_mode') == _idle_mode(value), 'idle carrier differs')
         require(meta.get('performance') == _performance(value), 'performance carrier differs')
         require(meta.get('lan_seconds')==_lan_profile(value),'sustained profile differs')
+        require(meta.get('service_observer')==value.get('service_observer'),'observer profile differs')
         require(type(consumed.get('guest_ms')) is int and consumed['guest_ms'] == first['guest_ms'],
                 'switch timestamp differs from authenticated request')
         require(meta.get('usb_observer') == _usb_observer(value),
@@ -1416,6 +1448,9 @@ def _session_proof(folder, meta, permit, consumed, denials, route):
             facts['lan_observations']={k:pin(folder/k) for k in
                 ('lan-intent.json','lan-result.json') if (folder/k).is_file()}
         facts.update(session_end='DISARMED', disarm_verified_at=value['at'])
+        if meta.get('service_observer')=='SVO1':
+            from s22plus_observed_usb import receipt
+            facts['service_observer']=receipt(folder,permit,facts)
         return facts
     value = read(folder/'session-lost.json')
     require(last <= value['at'] < meta['end_ns'] and value['steps'] == len(steps), 'session loss record differs')

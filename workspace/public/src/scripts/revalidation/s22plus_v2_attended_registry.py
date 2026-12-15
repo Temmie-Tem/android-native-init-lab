@@ -84,6 +84,9 @@ def observe(access_plan, folder, plan, peer, mac, *, remeasure=False):
 
 
 def validate(value, version, *, artifacts):
+    if version.scope==OBS_SCOPE:
+        return validate_observed(value,version,artifacts)
+    require('service_observer' not in value and 'observed_keys' not in value,'unexpected observer')
     require(value['ap']['sha256']==version.ap and value['variant']=='SESSION' and
             value['runtime_sources']['init']['sha256']==INIT and value['device_actions']==0 and
             value['authority'] is False and value['lan_seconds']==180 and value['performance']=='current'
@@ -103,5 +106,62 @@ def validate(value, version, *, artifacts):
             and proof['virtual']['lan-cut']['lan']['status']=='INCOMPLETE'
             and proof['virtual']['lan-cut']['status']=='DISARMED'
             and proof['virtual']['service-stop']['stop'] is True, 'LAN qualification differs')
+    for ref in [link['address'],link['route'],*proof['loader'],*proof['input_sources']]:
+        verify(ref)
+
+
+OBS_SCOPE='S22PLUS_FYG8_V2_OBSERVED_LAN180'
+OBS_CATALOG='workspace/public/src/device-action/bindings/s22plus_v2_observed_catalog.json'
+OBS_HOST='workspace/public/src/scripts/revalidation/s22plus_observed_usb.py'
+OBS_PREVIOUS='2dcebb12991b91789964d6afb648b4bdb5a0c013611bfa1f7c82d82f42d91020'
+OBS_CASES={'normal','early','under-load','meter-edge','first-byte','observe-loss','service-stop','disconnect','loss','stop','deny','drop','few'}
+
+
+def load_observed(release, predecessor):
+    receipt=pin(ROOT/OBS_CATALOG)
+    row=read(verify(receipt))
+    require(set(row)=={'target','family','id','previous','after','ap','seal','init','transport'} and
+            row['family']=='SVO1' and row['target']==TARGET and row['after']==predecessor.ap
+            and row['previous']==OBS_PREVIOUS and predecessor.scope==SCOPE,'wrong observer predecessor')
+    fields=[row[k] for k in ('previous','after','ap','seal','init','transport')]
+    require(all(type(k) is str and re.fullmatch('[0-9a-f]{64}',k) for k in fields) and
+            len(set(fields))==len(fields) and row['init']!=INIT,'bad observer identity')
+    name=row['id']
+    require(type(name) is str and re.fullmatch(r'observed-[0-9]{8}-[1-9][0-9]?',name),'invalid observed id')
+    _,date,seq=name.split('-')
+    base='workspace/private/outputs/s22plus-v2-observed-'
+    review='workspace/public/src/device-action/bindings/s22plus_v2_observed_'+receipt['sha256']+'_review.json'
+    version=release('s22plus-mainline-v2-attended-'+name,row['ap'],row['seal'],
+        base+'qualification-'+date+'/'+seq.zfill(2)+'/delivery.json',
+        base+'attended-h0-'+date+'-'+seq,row['previous'],predecessor.owner,OBS_SCOPE,review,
+        'AUTHENTICATED_SESSION_CANDIDATE')
+    return {name:version},receipt['sha256']
+
+
+def validate_observed(value,version,artifacts):
+    row=read(ROOT/OBS_CATALOG)
+    require(value['ap']['sha256']==row['ap']==version.ap and value['variant']=='SESSION'
+            and value['service_observer']=='SVO1' and value['authority'] is False and value['device_actions']==0
+            and value['lan_seconds']==180 and value['performance']=='current' and value['idle_mode']=='deep'
+            and value['lan_diagnostics']=='stages-1' and value['predecessor']['sha256']==version.previous==OBS_PREVIOUS
+            and all(row[k]==value['runtime_sources'][k]['sha256'] for k in ('init','transport')),
+            'observer scope differs')
+    if not artifacts:
+        return
+    from s22plus_observed_usb import contexts
+    contexts(value['observed_keys'])
+    refs=[value['credentials'],*value['observed_keys'].values()]
+    require(len({v['sha256'] for r in refs for v in r.values()})==9,'role key reuse')
+    proof=read(verify(value['qualification']))
+    link=read(verify(value['lan_identity']))
+    require(proof['schema']=='SVO1' and proof['status']=='H0_ONLY' and proof['authority'] is False
+            and proof['device_actions']==0 and proof['ap']==value['ap'] and proof['predecessor']==value['predecessor']
+            and link['plan']==value['lan_plan'] and value['lan_identity']==proof['lan_identity']
+            and proof['owner_source']==pin(ROOT/'workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py')
+            and proof['observer_source']==pin(ROOT/OBS_HOST)
+            and set(proof['records'])==OBS_CASES and list(proof['records'].values())==value['qemu']
+            and proof['results']['normal']['seconds']==170 and proof['results']['observe-loss']['seconds']==170
+            and all(proof['results'][k]['kind']=='EARLY_DISARMED' for k in ('early','under-load','meter-edge','first-byte'))
+            and proof['results']['service-stop']['stop'] is True,'observer qualification differs')
     for ref in [link['address'],link['route'],*proof['loader'],*proof['input_sources']]:
         verify(ref)

@@ -3736,6 +3736,58 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 observed service
+
+The closed, disarmed LAN180 run with closure digest
+`2dcebb12991b91789964d6afb648b4bdb5a0c013611bfa1f7c82d82f42d91020`
+is the only predecessor. The [SVO1 registration](../../workspace/public/src/device-action/bindings/s22plus_v2_observed_catalog.json)
+binds a separate FYG8 SM-S906N/g0q/S906NKSS7FYG8 attended capability.
+Inherit the [registered LAN conditions](#registered-fyg8-v2-attended-lan-diagnostics)
+for admission, fresh seven-read D0, LOW, temperature, fixed host route,
+protected B service, expiry, ownership, recovery, original-A health and
+no replay. Require independent review of this exact new apparatus,
+two identical packages, entry and placement checks, isolated parser, VM
+service qualification, live binding and a fresh exact 2,100-second
+one-operation attended approval. Require physical Download availability
+and attendance through original Android health. Never use a session grant.
+
+The following changes apply only to this registered member. Permit the
+specified RAM-only init, transport and host observer changes in place of
+identical pilot executables. Keep the original service binary, B validation,
+deep mode, display-off, CPU 0–3, thermal and battery rules, 5-second
+control steps, 32-second watchdog, guardian, 780-second service limit and
+680-second return reserve. Keep the 180-second comparison, 1 MiB single
+GET schedule, 2-second deadline and five existing SSH checks unless
+stopped early. No additional query to the LAN or change on installed B.
+
+Permit two single-use mutually authenticated USB connections on this
+owner's exact NCM path. Bind each to separate new credentials, role and
+the same admitted boot. One delivers at most 1,200 numeric 224-byte
+frames, normally at 1 Hz plus up to four events per ten seconds.
+Permit only the fixed service's local TCP counters for the expected
+IPv4 peer and UID 33 on port 8080, connection correlation, wlan0 link
+and counter observations, copies of existing temperature and battery
+measurements, and counts of kernel errors and cursor overruns. Keep
+private evidence bounded. No raw kernel text, packet content or keys
+in reports. No watchdog permissions, writes or recovery commands from
+the observer. Unavailable samples confer no evidence of success.
+
+After a post-send HTTP timeout on the verified workload, stop new requests
+and allow at most one authenticated work cancellation on the second
+connection. No retry, extra watchdog ping, power action or deadline
+extension. The one service coordinator may accept it only from that
+channel while the original actor is active, after a valid first battery
+read, with no sample pending and before the actor summary. Start no
+further battery samples after cancellation is accepted. The actor
+stops CPU work and joins workers. Keep the same orderly shutdown,
+read-only B seal and checked watchdog disablement. A distinct early
+record and HALT acknowledgement prove a partial result only. Silence,
+an incomplete or rejected cancellation or a host send alone never prove
+shutdown. Diagnostic availability cannot delay or gate the original
+return. Preserve the independent fallback. Revisit this scope before
+any different apparatus, owner, effect or expansion. This entry ends
+with consumption of the single operation and its recovery obligations.
+
 ### Registered FYG8 V2 attended LAN diagnostics
 
 Only SM-S906N/g0q/S906NKSS7FYG8 and the fixed 180-second pilot family

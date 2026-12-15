@@ -1,0 +1,11 @@
+{
+  "after": "e3db64c324859f246df89216a7c412f518b5bec068ef6c9dd1ef82f51fcc7115",
+  "ap": "f6b0e7cf4d7e1274ba8bc9f0b024952e5826b589b00184a990f4317abaa24dc1",
+  "family": "SVO1",
+  "id": "observed-20261216-2",
+  "init": "96c8ddffbd69ecd6811ac976c7b2cf66c126d9afc19407624069ae31d9cfd575",
+  "previous": "2dcebb12991b91789964d6afb648b4bdb5a0c013611bfa1f7c82d82f42d91020",
+  "seal": "3bc8a08d8543e9eb6aadeecc89d6bb1a078fbcc58cef3b66aed799f560b1a673",
+  "target": "SM-S906N/g0q/S906NKSS7FYG8",
+  "transport": "857bacce96c5d77063d9622935c2b39ca78e6ccacc1355342bdd986286a3298b"
+}

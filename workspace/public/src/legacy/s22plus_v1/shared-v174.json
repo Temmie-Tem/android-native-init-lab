@@ -1,0 +1,7 @@
+{
+  "workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_current.json": "2b339f7e3aa5056c8da844da0429b6698f6be70cd3cf56ebb5a34500ec0cb900",
+  "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py": "5a7a26a652e7aa7dd6a9f6302906a20e92f66afaba3bbe7531e8308db6d3cdd2",
+  "workspace/public/src/scripts/host_tools/s22plus_approved_terminal_tasks_v1.py": "1507958f4eade32b61d67764baabfa697dedc7bcc5347b691b1623b9296d7e9e",
+  "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py": "28f1519ea25c4fc995ae138d0cc6c600af87d5ef76219904fe06168729d0f222",
+  "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py": "c8c9f2681315e6c5d30f68721db83dd5aad2f47e2986d72cb1ba191f6e33f54d"
+}

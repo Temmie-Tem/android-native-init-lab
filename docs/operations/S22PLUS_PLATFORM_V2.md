@@ -182,4 +182,18 @@ export PATH="$GOROOT/bin:$PATH"
 
 이 VM은 가상 NIC 두 개로 LAN과 USB NCM 경로를 모사한다. 관측 전용 연결은 실험을 중단하거나 워치독을 갱신할 수 없다. 호스트에서 확인한 HTTP 시간 초과가 별도 작업 취소 연결을 통해 부하 종료를 요청한다. 진단 자료를 받거나 디스크 저장을 마칠 때까지 기다리지 않는다.
 
-현재 실기에 등록된 LAN180은 새로운 관측 통신이나 장애 기반 취소를 포함하지 않는다. 실기 전환에는 별도 기능 검토, 실기용 서비스와 워치독 연동, 원본 복구 검증, 새 후보 등록 및 해당 작업의 입회 승인이 필요하다. 기존 실험의 승인이나 H0 검증으로 이 단계가 생략되지 않는다.
+기존 LAN180 실험은 원본 Android 복귀까지 마쳤으며 당시 후보와 승인은 소비됐다. 이 절의 VM 관측기는 독립 연구용으로 유지한다.
+
+### 설치 서비스 관측과 USB 조기 종료
+
+[v174 준비 기록](../reports/S22PLUS_V2_OBSERVED_02_READY_2026-12-16.md)은 [등록된 서비스](../../workspace/public/src/device-action/bindings/s22plus_v2_observed_catalog.json) 한 건에만 적용된다. [기기별 입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-observed-service)과 [공통 운용 조건](DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-observed-service)을 따른다. 이전 작업이나 무인 세션의 승인을 사용할 수 없다.
+
+기존 준비 상태와 이미 끝난 읽기 전용 검사의 유효성은 다음 명령으로 각각 확인한다. 두 명령은 단말을 조작하거나 승인과 실행을 등록하지 않는다.
+
+```bash
+v2ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
+python3 -I -B "$v2ctl" inspect --study observed-20261216-2
+python3 -I -B "$v2ctl" verify-readiness --study observed-20261216-2
+```
+
+호스트는 전송 후 대기 중인 HTTP 소켓이 시간 초과를 반환할 때 전용 채널로 부하 중단을 한 번 요청할 수 있다. USB 관측, 취소 전송, 실제 부하 종료, 원본 복귀는 각각 별도의 증거로 판단한다. 제어 연결이 끊기거나 온도 검사가 실패할 때에는 기존 복구 경로와 시간 제한을 유지한다.

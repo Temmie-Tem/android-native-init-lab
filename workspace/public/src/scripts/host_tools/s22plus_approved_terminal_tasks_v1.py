@@ -220,6 +220,8 @@ def review_sources(root):
         'workspace/public/src/scripts/revalidation/s22plus_d0_receipt.py',
         'workspace/public/src/scripts/revalidation/s22plus_v2_attended_registry.py',
         'workspace/public/src/device-action/bindings/s22plus_v2_attended_catalog.json',
+        'workspace/public/src/device-action/bindings/s22plus_v2_observed_catalog.json',
+        'workspace/public/src/scripts/revalidation/s22plus_observed_usb.py',
         'workspace/public/src/scripts/revalidation/device_action_read_dependencies_v1.py',
         'workspace/public/src/scripts/revalidation/device_action_raw_capture_v1.py',
         'workspace/public/src/scripts/revalidation/s22plus_boot_only_f1_transport.py',

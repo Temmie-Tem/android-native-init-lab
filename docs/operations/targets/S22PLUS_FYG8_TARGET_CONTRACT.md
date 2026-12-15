@@ -59,6 +59,15 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 observed service
+
+The [one attended SVO1 operation](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-observed-service)
+requires original LAN180 closure and separate apparatus review. Require
+a new exact attended approval, 2,100 seconds for one operation including
+original BOOT restore and final health. Keep physical Download available.
+A timeout may cancel only workload execution. A verified early return
+never counts as 170 seconds of throughput or automatic qualification.
+
 ### FYG8 V2 registered LAN observation
 
 Use only the [reviewed LAN180 family](../DEVICE_ACTION_CONTRACT_DETAILS.md#registered-fyg8-v2-attended-lan-diagnostics).

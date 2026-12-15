@@ -313,6 +313,8 @@ V2_LOSS = Release('s22plus-mainline-v2-attended-loss-1',
 import s22plus_v2_attended_registry as attended_registry
 
 V2_DATA, V2_CATALOG_SHA = attended_registry.load(Release, (V2_PILOT,V2_LOSS))
+OBSERVED, OBS_SHA = attended_registry.load_observed(Release, list(V2_DATA.values())[-1])
+V2_DATA.update(OBSERVED)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
 
 
@@ -321,6 +323,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.OBS_CATALOG)['sha256']==OBS_SHA,
+            'observed service registration changed')
     require(pin(attended_registry.ROOT/attended_registry.CATALOG)['sha256']==V2_CATALOG_SHA,
             'V2 registration changed since load')
 
@@ -439,6 +443,8 @@ def watchdog_sources(version):
     if version in WATCHDOG_RELEASES:
         return (*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[version])
     sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+    if version in OBSERVED.values():
+        return (*sources,*attended_registry.SOURCES,attended_registry.OBS_CATALOG,attended_registry.OBS_HOST)
     return (*sources,*attended_registry.SOURCES) if registered_v2(version) else sources
 
 
