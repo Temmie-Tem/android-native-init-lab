@@ -258,6 +258,7 @@ def main():
     parser.add_argument("--change", choices=CHECKS, default="handoff")
     parser.add_argument("--sustain-seconds", type=int, help="proposed V1 CPU duration")
     parser.add_argument("--board", type=Path, help="S22+ sustained build/board under private outputs")
+    parser.add_argument("--campaign", help="read a local archived S22+ campaign checkpoint")
     parser.add_argument("--endurance", action="store_true", help="S22+ offline registry and VM handoff")
     parser.add_argument("--history", action="store_true", help="aggregate local S22+ cycle events")
     parser.add_argument("--impact", nargs="+", help="repository paths to check for direct S22+ bindings")
@@ -268,7 +269,8 @@ def main():
     try:
         require((ROOT / goal).is_file() and (ROOT / info["contract"]).is_file(), "missing target routing")
         if args.target != "s22plus":
-            require(not (args.endurance or args.history or args.impact or args.board or args.sustain_seconds is not None),
+            require(not (args.campaign is not None or args.endurance or args.history or args.impact or
+                         args.board or args.sustain_seconds is not None),
                     "S22+ options on another target")
             info.update(scope="document routing only, no target state inspected", next_check=CHECKS[args.change])
         else:
@@ -291,6 +293,19 @@ def main():
                 info["direct_bindings"] = pin_impact(cycle, args.impact)
                 if not issue and any(item["references"] for item in info["direct_bindings"]):
                     issue = "Assess the listed bindings before editing. Preserve the current grant and worker."
+            if args.campaign is not None:
+                require(not (args.endurance or args.board or args.sustain_seconds is not None), "one profile view")
+                sys.path[:0] = [str(SRC / "scripts/host_tools"),
+                                str(SRC.parents[1] / "private/outputs/s22plus-mainline-loader-h0-20261028-1/python-deps")]
+                from s22plus_platform import campaign
+                view = campaign.status(args.campaign)
+                info["campaign"] = view
+                issue = issue or {
+                    "RUNNING": "Observe the existing host analysis.",
+                    "STOP_REQUESTED": "Keep this host campaign stopped until explicitly resumed.",
+                    "CHECKPOINT": "Resume only this host analysis from its saved prefix.",
+                    "RECORDED": "Verify the archived evidence before using the results. Keep the handset held."
+                }[view["state"]]
             if args.endurance:
                 require(not args.board and args.sustain_seconds is None, "use one profile view")
                 sys.path.extend([str(SRC / "scripts/host_tools"),

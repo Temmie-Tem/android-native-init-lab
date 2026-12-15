@@ -55,9 +55,12 @@ From the repository root, use only the command applicable to the selected target
 tool=workspace/public/src/scripts/analysis/experiment_workflow.py
 python3 "$tool" --target s22plus --change candidate --sustain-seconds 43210
 python3 "$tool" --target s22plus --endurance
+python3 "$tool" --target s22plus --campaign research-01-interrupted
 python3 "$tool" --target s22plus --history
 python3 "$tool" --target s22plus --impact GOAL.md AGENTS.md docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md
 ```
+
+Use `--campaign NAME` only for a [local host analysis](../reports/S22PLUS_PLATFORM_2026-12-16.md) that already exists. The name above identifies the December 16 interruption test on the original host. This query reads recorded progress. The separate campaign tool verifies original evidence and supports finite analysis, stop and resume. Its optional VM builder never starts a guest.
 
 For an existing S22+ sustained candidate add `--board` with its direct private `build/board` directory. The helper compares local initramfs members using the existing sustained profile. It does not validate the flashed package, allow an unknown module, decide consumption or establish authority. For the other targets use `--target a90` or `--target s20plus` with a change type. Missing private evidence limits local checks. Never copy it from a different target.
 

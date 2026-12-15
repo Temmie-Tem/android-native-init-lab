@@ -1,0 +1,86 @@
+{
+  "4c8a8f57d3bbe45e745f4aec2a9924b6d23637774501b7fafb939868b01c5670": {
+    "stable_members": "7ed6bc52ae59540469d015e669c8d047d7e482dbe53b78981dbc3c0f0eaabe8d",
+    "init": "0f2cadf4c645fd06a37d6c633ca67507d904d39b0db54df7fa24a4ec70830e43",
+    "transport": "29881154bfe2c082fc9041266d53c5a20d8ecaef8b94840aba7dff65b5d23cc1",
+    "panel": "ad59402aa99fd98463b659f6f92433f27d1b52587a4631b95242a690a9b9caef",
+    "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+    "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+    "options": {
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82,
+      "panel_power": "hold"
+    }
+  },
+  "2cd5ea1aa16ac7369a273645a2dc2e815b98ca84cbfe5b77e42188a3a662a1a5": {
+    "stable_members": "63b21e4d4c1f8f335a5f47e9fbf2e79a79a4f47bf3dfda515c116c0d50222a5e",
+    "init": "0f2cadf4c645fd06a37d6c633ca67507d904d39b0db54df7fa24a4ec70830e43",
+    "transport": "29881154bfe2c082fc9041266d53c5a20d8ecaef8b94840aba7dff65b5d23cc1",
+    "panel": "b03fb507b20c4ed319651b478a86008a017fa1ae19fd711662c854cf091069d2",
+    "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+    "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+    "options": {
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82,
+      "panel_power": "icc"
+    }
+  },
+  "750e3dea4a7399c8831779054b097f183183a06495bcf87d5af34f1c484a3ada": {
+    "stable_members": "c86305a2e4d831b93976e8bed57f9c526345958eff77b2d3611016c3388f8f6e",
+    "init": "0f2cadf4c645fd06a37d6c633ca67507d904d39b0db54df7fa24a4ec70830e43",
+    "transport": "29881154bfe2c082fc9041266d53c5a20d8ecaef8b94840aba7dff65b5d23cc1",
+    "panel": "f60dc6cdd0cdad2cf71a44b2c0927f2eef16ab5022dddd466196c731724186d3",
+    "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+    "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+    "options": {
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82,
+      "panel_power": "mmcx"
+    }
+  },
+  "ee237ef24bbfc2379954c04edbcf9b98610e28aaad2bc1b327e09fe94230dea5": {
+    "stable_members": "c576d2f23b58f3c1e1f325dbb2e3fee261580fec7614b1feb3b975d5bff4f947",
+    "init": "be6d3ef3f9f63eb2b2f53d7d6df881bf2ba8b8d4ab03ce3818cda2ff1c519efb",
+    "transport": "29881154bfe2c082fc9041266d53c5a20d8ecaef8b94840aba7dff65b5d23cc1",
+    "panel": "ec8169a53462453909f241afb16f3b95b07296c77eb50cf426e1d0c0da5825a1",
+    "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+    "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+    "options": {
+      "idle_mode": "deep",
+      "performance": "current",
+      "cpu": "service52",
+      "panel_window": 82
+    }
+  },
+  "041a59b92497f4e64bc95a0dd8509b766bf32f973642df6cac41e6b19df7a4a6": {
+    "stable_members": "042dcc1bf6f6a8e4cfb795de9eeb95e6f20612d3f815e802bfafee943553e574",
+    "init": "fffb64e50637ef6aeeba14e2890a5283c7c67a334e09930952b258ffb58c28f5",
+    "transport": "29881154bfe2c082fc9041266d53c5a20d8ecaef8b94840aba7dff65b5d23cc1",
+    "panel": "ec8169a53462453909f241afb16f3b95b07296c77eb50cf426e1d0c0da5825a1",
+    "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+    "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+    "options": {
+      "idle_mode": "deep",
+      "performance": "current",
+      "cpu": "little52",
+      "panel_window": 82
+    }
+  },
+  "9e9ff0c596f7c089a5ee88a5343ba8b642fe6584f444fdc87aea3a01e440e9b4": {
+    "stable_members": "5b8a7c00cc7cf2b9f59ab50906766ec16e3d045be0cde1fb8ba5750211e7d265",
+    "init": "7567376693634ac54cd1bc2f176855e38d3648e8844090224ebfbf72d1afd2b5",
+    "transport": "1c4c4fd088c77a4fbad578e99e7441cd7f69bde152beedf7d0138ab6e3794f6f",
+    "panel": "ec8169a53462453909f241afb16f3b95b07296c77eb50cf426e1d0c0da5825a1",
+    "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+    "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+    "options": {
+      "idle_mode": "deep",
+      "performance": "current",
+      "cpu": "lan610",
+      "panel_window": 642
+    }
+  }
+}

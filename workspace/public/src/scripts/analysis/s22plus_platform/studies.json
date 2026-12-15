@@ -1,0 +1,25 @@
+{
+  "schema": "s22plus-host-study-v1",
+  "target": "SM-S906N/g0q/FYG8",
+  "studies": [
+    {"id": "service", "family": "service", "axis": "cpu",
+     "arms": ["little52", "service52"], "metrics": ["work", "http_p95"]},
+    {"id": "service-tail", "family": "service", "axis": "cpu",
+     "arms": ["little52", "service52"], "metrics": ["http_max", "http_median"],
+     "when": {"id": "service", "state": "MIXED"}},
+    {"id": "tail-window", "family": "service", "axis": "cpu",
+     "arms": ["little52", "service52"], "metrics": ["tail_span", "omit5_min", "omit5_max"],
+     "when": {"id": "service-tail", "state": "MIXED"}},
+    {"id": "continuity", "family": "sustain", "axis": "cpu",
+     "arms": ["lan180", "lan360", "lan610"], "metrics": ["work", "lan_rate"]},
+    {"id": "long-windows", "family": "sustain", "axis": "cpu",
+     "arms": ["lan360", "lan610"], "metrics": ["lan_worst_10s", "lan_first_60s", "lan_last_60s", "cpu_drift"],
+     "when": {"id": "continuity", "state": "PARTIAL"}},
+    {"id": "idle", "family": "idle", "axis": "idle_mode",
+     "arms": ["wfi", "deep"], "metrics": ["residency", "idle_rejections"]},
+    {"id": "display", "family": "display", "axis": "panel_power",
+     "arms": ["hold", "icc", "mmcx"], "metrics": ["release"]},
+    {"id": "thermal", "family": "dvfs", "axis": "cpu",
+     "arms": ["soak", "little", "paced"], "metrics": ["cpu_completion", "stop_time"]}
+  ]
+}

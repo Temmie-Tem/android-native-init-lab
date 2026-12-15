@@ -40,7 +40,7 @@ class Advisory(unittest.TestCase):
 
     def test_targets_do_not_inherit_session(self):
         for name in ("s20plus", "a90"):
-            for args in ([], ["--endurance"], ["--history"], ["--sustain-seconds", "180"], ["--impact", "GOAL.md"]):
+            for args in ([], ["--campaign", "archive"], ["--endurance"], ["--history"], ["--sustain-seconds", "180"], ["--impact", "GOAL.md"]):
                 with patch.object(sys, "argv", ["helper", "--target", name, *args]):
                     with contextlib.redirect_stdout(io.StringIO()) as output:
                         code = workflow.main()

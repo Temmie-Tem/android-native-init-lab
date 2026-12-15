@@ -1,0 +1,176 @@
+{
+  "schema": "s22plus-offline-reference-v1",
+  "target": "SM-S906N/g0q/FYG8",
+  "consumers": {
+    "46447813145bfdc5f742998607cfae73e92de0dd8155d8f31c057cf1558a5c1a": "local",
+    "ccecf2234d99d9ef948930a09df42f9fa0f947424944d172db7cc4b681622ffc": "local",
+    "80cc6379111d3f44107b4ab3e759b2a44878197a890b8287a19ff0338ed34e15": "local",
+    "e67543db4942f72d001ea482859110841ea7336852aa578902900f9976e92f48": "local",
+    "b510f3abf13dd4737140eb6fb458df5fe5314153f1d7727b246c2a17385e922b": "local",
+    "1d1de0e12f928e41a485698b15ef6772cee1d89f1cea7673d0ffa928bdc36e9b": "legacy",
+    "f74022f204cd46a230e97b9bf2476549184459457797b360baf2f05bfa69cf3f": "legacy",
+    "9737f23cc9590db2372e63ba685c15bd6fe3435737310e20bc1ad65931e9a543": "legacy",
+    "4fd1d744681a6ba2509d95e4c0d7f5cc2746738f8395da2ec2ad44ea848dfeee": "paced",
+    "08da804c6a294c895f53099e3b219f21cf1865b2ecc31ba57ea8ebae20000821": "prefix"
+  },
+  "guests": {
+    "36a4eca47329367e118135b233196a6f9f96f2d9a9b99018d4dac1b3da461f4a": {
+      "family": "base"
+    },
+    "657395fc4a0a0453e1883cbcc8d1e98c737b568254fd42085804f277df35ef96": {
+      "family": "oled",
+      "panel_window": 30
+    },
+    "1d6df2c428605de18735c86e2d0aa2868bbad40076ac555404587bf1914ed3a2": {
+      "family": "oled",
+      "panel_window": 45
+    },
+    "0d9a0457a71d6855a96d1cfd05e0c097e082c0508e1061a83841eb20b77e1dd1": {
+      "family": "idle",
+      "idle_mode": "wfi",
+      "panel_window": 82
+    },
+    "7cf6653620bccd2aaa7673c409a928ebd295c907758f5d0eb7a807259f8de2ce": {
+      "family": "idle",
+      "idle_mode": "deep",
+      "panel_window": 82
+    },
+    "416d0456036d68b9fb0998c3973681d640a33e3183b374e2846825558a0aca96": {
+      "family": "perf",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "5f275472b852f1d20e07f877f4a440bda74f6c0617f3d378a4c9f992b9bbaf0c": {
+      "family": "perf",
+      "idle_mode": "deep",
+      "performance": "clocks",
+      "panel_window": 82
+    },
+    "c108ac00928a3581fd00a5bbb9b7d945a56019db3804d7dc3f6290d83a7a1530": {
+      "family": "perf",
+      "idle_mode": "deep",
+      "performance": "domains",
+      "panel_window": 82
+    },
+    "4c8a8f57d3bbe45e745f4aec2a9924b6d23637774501b7fafb939868b01c5670": {
+      "family": "display",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82,
+      "panel_power": "hold"
+    },
+    "2cd5ea1aa16ac7369a273645a2dc2e815b98ca84cbfe5b77e42188a3a662a1a5": {
+      "family": "display",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82,
+      "panel_power": "icc"
+    },
+    "750e3dea4a7399c8831779054b097f183183a06495bcf87d5af34f1c484a3ada": {
+      "family": "display",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82,
+      "panel_power": "mmcx"
+    },
+    "0bfbdfd3d0914ef2d62012cb9b0cea52d308e1c07d554f6fdc34451207c061cc": {
+      "family": "dvfs",
+      "cpu": "auto",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "b7ec9f2409b2aa40c899666e395bd9b05bce8c7543957e4a8f7116ccc7c79444": {
+      "family": "dvfs",
+      "cpu": "burst",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "0abafefa4449c93b6a64c64628d1925e311e3b414376de692b7ecc5962888784": {
+      "family": "dvfs",
+      "cpu": "soak",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "adf135b366f44edca6feb59fb296d5c305260eff11c43a32c80e20cc56452d63": {
+      "family": "dvfs",
+      "cpu": "little",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "1d7427034330a420d3c51d5eccaf2d412db1bd03a51b3dad0d533203b683174d": {
+      "family": "dvfs",
+      "cpu": "paced",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "8d71bc643170566965fbfe0d1fe1dc6696989f66078d4de1fc65f8336a986548": {
+      "family": "service",
+      "cpu": "service48",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "ee237ef24bbfc2379954c04edbcf9b98610e28aaad2bc1b327e09fe94230dea5": {
+      "family": "service",
+      "cpu": "service52",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "041a59b92497f4e64bc95a0dd8509b766bf32f973642df6cac41e6b19df7a4a6": {
+      "family": "service",
+      "cpu": "little52",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 82
+    },
+    "e448e449c75a83c948c2b0e884ddc401528ce5d446c3c7801e5c30c7b625bf00": {
+      "family": "sustain",
+      "cpu": "lan180",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 212
+    },
+    "8e13296c92264f1c030ac18848c860fe486c37af26bf4aa255f0150914727660": {
+      "family": "sustain",
+      "cpu": "lan180",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 212
+    },
+    "10ab61a378584b277a55cfaf814ff8efb1d368bcfb8ba10e31d0eb24933a3c34": {
+      "family": "sustain",
+      "cpu": "lan180",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 212
+    },
+    "6c10a3eeff69a4c6d07770ac51f90fee9e14aaf6eeef46ad9d82db490a4e55ce": {
+      "family": "sustain",
+      "cpu": "lan360",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 392
+    },
+    "9e9ff0c596f7c089a5ee88a5343ba8b642fe6584f444fdc87aea3a01e440e9b4": {
+      "family": "sustain",
+      "cpu": "lan610",
+      "idle_mode": "deep",
+      "performance": "current",
+      "panel_window": 642
+    }
+  },
+  "archive": {
+    "first": 1797175450.7088678,
+    "last": 1797222799.4079592,
+    "closures_sha256": "925dccb776702531bf7639c0848eb892231b4d376b9c19e92db14978cfe8e974",
+    "lifecycle_sha256": "710592655de61235eb9e430e42388bda9ada2ee5a42b8a8520affda44e44c595",
+    "registrations_sha256": "34fc94ef42dff0681d9e758f6b219db1f09ab948b3e3c2a8e7900d8c64b5f332"
+  }
+}
