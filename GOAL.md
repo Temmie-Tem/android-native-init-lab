@@ -402,10 +402,17 @@ later SSH probes failed. USB control continued for 41 more responses and
 disarmed. CPU ran 179.994 s. No 170 s LAN rate. The candidate and attended
 grant are consumed.
 
-**Next question.** Can an isolated VM distinguish sender-side stalls from
-path loss after a partial HTTP body? Compare both endpoints at the observed
-cut point and preserve the independent USB path. Stop at offline evidence.
-The physical cause is open. No replay, unattended or longer operation follows.
+[Observer H0](docs/reports/S22PLUS_V2_OBSERVER_H0_2026-12-16.md)
+distinguished an application stall from injected packet loss after the same
+327,017 received body bytes. Separate work cancellation preserved control.
+The 17 VM cases also distinguished a silent worker from a silent observer
+and a missing host receipt. The handset cause remains open.
+
+**Next question.** Which sender and WLAN counters can the installed
+service report without extra privileges or blocking its return path?
+Verify the service integration and the real cleanup order offline before
+proposing a separate attended scope. Keep the v173 worker, closed tasks,
+and original recovery path unchanged. No live or unattended authority.
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 

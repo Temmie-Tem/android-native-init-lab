@@ -1,0 +1,22 @@
+{
+  "schema": "v2-observer-lab-1",
+  "cases": [
+    {"id":"off","case":"disabled","seconds":12},
+    {"id":"steady","case":"normal","seconds":12},
+    {"id":"ring","case":"normal","seconds":35},
+    {"id":"sender","case":"sender","cut":327017},
+    {"id":"path","case":"blackhole","cut":327017},
+    {"id":"empty","case":"sender","cut":0},
+    {"id":"full","case":"eof"},
+    {"id":"earlier","case":"sender","request":5,"cut":98304},
+    {"id":"turn","case":"collision","cut":327017},
+    {"id":"skew","case":"invalid"},
+    {"id":"quiet","case":"observer-loss"},
+    {"id":"burst","case":"flood"},
+    {"id":"no-final","case":"missing-final"},
+    {"id":"late","case":"late-close","seconds":8},
+    {"id":"frozen","case":"frozen","cut":327017},
+    {"id":"control","case":"control-loss"},
+    {"id":"common","case":"common-loss"}
+  ]
+}
