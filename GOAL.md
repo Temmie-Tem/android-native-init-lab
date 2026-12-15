@@ -394,17 +394,18 @@ confirmed the omission through authenticated L1 and DONE, saw Download
 and returned to healthy original Android in 382.044 s. The exact physical
 trigger remains unknown. One grant and candidate consumed. No replay.
 
-[LAN diagnostic 01](docs/reports/S22PLUS_V2_LAN_01_READY_2026-12-16.md)
-separated USB watchdog control from the host Ethernet to Wi-Fi path. In an
-isolated VM, interrupting LAN after seven GETs stalled both existing and new
-LAN connections while 40 USB replies followed. The physical cause is open.
-The v173 catalog has one prepared, unapproved attended candidate.
+[LAN diagnostic 01](docs/reports/S22PLUS_V2_LAN_01_RUN_2026-12-16.md)
+returned to healthy original Android in 383.421 s. With the normal pilot
+guardian, GET 8 connected but stalled after 327,017 body bytes. This preceded
+CPU load by about 3.98 s or more under the retained timing estimate. Four
+later SSH probes failed. USB control continued for 41 more responses and
+disarmed. CPU ran 179.994 s. No 170 s LAN rate. The candidate and attended
+grant are consumed.
 
-**Next question.** Does LAN survive the unchanged pilot workload without
-intentional reply loss? Measure the central 170 seconds or identify the
-first failed stage. Recover the original BOOT and verify Android health
-even with incomplete LAN data. Stop before dispatch without the exact
-attended grant. No replay, unattended or longer operation follows.
+**Next question.** Can an isolated VM distinguish sender-side stalls from
+path loss after a partial HTTP body? Compare both endpoints at the observed
+cut point and preserve the independent USB path. Stop at offline evidence.
+The physical cause is open. No replay, unattended or longer operation follows.
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 
