@@ -104,3 +104,17 @@ python3 -I -B "$ctl/attended.py" verify-readiness
 ```
 
 검사 결과의 유효 기간은 300초다. 지난 검사가 끝났고 승인이나 실행이 시작되지 않은 상태에서 유효 기간이 지났다면 동일 작업의 전용 D0 검사로 갱신한다. 진행 중이거나 불확실한 시도는 재요청하지 않는다. 원본 Android 건강 확인까지 운영자가 입회하고 필요시 직접 Download 모드로 복구할 수 있어야 한다.
+
+## 계측 응답 누락 시험 01
+
+v172의 [새 입회 작업](../reports/S22PLUS_V2_GUARDIAN_LOSS_01_READY_2026-12-16.md)은 종료된 첫 실험의 검증 기록을 사용한다. [등록 범위](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-attended-completion-loss)는 부하 종료 후 가디언에 전달할 응답을 한 번 보류하는 시험으로 제한된다. 아래 명령은 보관된 증거를 확인한다. 기기 제어나 새 작업 생성은 하지 않는다.
+
+```bash
+ctl=workspace/public/src/platform/controllers/fyg8_attended
+python3 -I -B "$ctl/loss/verify.py" --vm
+python3 -I -B "$ctl/loss/check_loss.py"
+python3 -I -B "$ctl/attended.py" inspect --study loss
+python3 -I -B "$ctl/attended.py" verify-readiness --study loss
+```
+
+마지막 명령은 동일한 작업과 부팅에 연결된 300초 이내 준비 결과만 받는다. 완료된 검사가 만료되면 기존 작업의 전용 읽기 검사만 갱신한다. 이력에 진행 중이거나 불확실한 요청이 있으면 재요청하지 않는다. 승인은 입회 1회로 제한하며 앞선 승인과 무인 세션은 사용할 수 없다.

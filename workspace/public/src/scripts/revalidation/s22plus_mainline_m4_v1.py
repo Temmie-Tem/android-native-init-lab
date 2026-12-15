@@ -301,6 +301,23 @@ V2_PILOT = Release('s22plus-mainline-v2-attended-pilot-1',
     'S22PLUS_FYG8_V2_ATTENDED_PILOT_01',
     'workspace/public/src/device-action/bindings/s22plus_v2_attended_pilot_01_review.json',
     'AUTHENTICATED_SESSION_CANDIDATE')
+V2_LOSS = Release('s22plus-mainline-v2-attended-loss-1',
+    'fa616b3c6b20549f85f330a87c824052445b249748b58c7a74f0a7bcd6650b66',
+    '8cceb6c78d6748abfff33b2e86893dbe39f992f58ad2993c884026c3d12800dd',
+    'workspace/private/outputs/s22plus-fyg8-v2-loss-20261216/a2/delivery.json',
+    'workspace/private/outputs/s22plus-v2-loss-attended-h0-20261216-1',
+    '83352ea68f40d4d6e148fd27a91bd0476b7119c02da7e7e7cc326da87fe528f5',
+    V2_PILOT.owner, 'S22PLUS_FYG8_V2_ATTENDED_LOSS_01',
+    'workspace/public/src/device-action/bindings/s22plus_v2_attended_loss_01_review.json',
+    'AUTHENTICATED_SESSION_CANDIDATE')
+V2_ATTENDED = (V2_PILOT, V2_LOSS)
+
+
+def v2_wire_release(value):
+    # The same SESSION wire is used by different authority classes.
+    return next((v for v in V2_ATTENDED if value.get('ap', {}).get('sha256') == v.ap), None)
+
+
 # Their guardian is the backup timer owner (Download at guest 825 s), the ten-minute guest budget:
 # the departure check needs a 2100 s grant to keep the 680 s original-A reserve.
 WATCHDOG_MINUTES = {WATCHDOG_W12: 10, WATCHDOG_W3: 10}
@@ -338,7 +355,7 @@ LAN_RELEASES = (LOCAL, REPLY)
 
 
 def release(image):
-    for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES, *WATCHDOG_RELEASES, V2_PILOT):
+    for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES, *WATCHDOG_RELEASES, *V2_ATTENDED):
         if image.get('schema') == version.schema:
             return version
     if image.get('schema') == SESSION_SCHEMA:
@@ -367,6 +384,7 @@ def registration(delivery_receipt):
 
 
 def session_release(image):
+    require(v2_wire_release(image) is None, 'attended V2 cannot be an automatic release')
     value = registration(image['qualification'])
     require(image['ap']['sha256'] == value['ap'], 'session image AP differs from its registration')
     return Release(SESSION_SCHEMA, value['ap'], value['delivery']['sha256'], value['delivery']['path'],
@@ -379,13 +397,13 @@ def is_session(version):
 
 
 def watchdog_family(version):
-    return version == V2_PILOT or version in WATCHDOG_RELEASES or is_session(version)
+    return version in V2_ATTENDED or version in WATCHDOG_RELEASES or is_session(version)
 
 
 def watchdog_variant(version, value=None):  # value kept for call-site symmetry
     if version in WATCHDOG_RELEASES:
         return 'W12' if version == WATCHDOG_W12 else 'W3'
-    if version == V2_PILOT:
+    if version in V2_ATTENDED:
         return 'SESSION'
     require(is_session(version), 'not a watchdog-family release')
     receipt = pin(Path(version.delivery))
@@ -396,7 +414,7 @@ def watchdog_variant(version, value=None):  # value kept for call-site symmetry
 def watchdog_minutes(version):
     if version in WATCHDOG_MINUTES:
         return WATCHDOG_MINUTES[version]
-    return 10 if version == V2_PILOT or is_session(version) else None
+    return 10 if version in V2_ATTENDED or is_session(version) else None
 
 
 def watchdog_sources(version):
@@ -407,7 +425,7 @@ def watchdog_sources(version):
 
 
 def watchdog_image(image):
-    return (image.get('schema') == V2_PILOT.schema or
+    return (any(image.get('schema') == v.schema for v in V2_ATTENDED) or
             any(image.get('schema') == version.schema for version in WATCHDOG_RELEASES) or
             image.get('schema') == SESSION_SCHEMA)
 
@@ -626,12 +644,17 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
-    if version == V2_PILOT:
+    if version in V2_ATTENDED:
         _, value = delivery(root, version)
         require(value['predecessor'] == previous and closed['task'] == pin(root/version.previous_owner/'task-1/task.json')
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
+        if version == V2_LOSS:
+            require(task['N']['schema'] == V2_PILOT.schema and task['N']['ap']['sha256'] == V2_PILOT.ap and
+                    closed['scientific_status'] == V2_PILOT.status and
+                    terminal['mainline']['observation']['proof']['session_end'] == 'DISARMED',
+                    'loss study requires a measured, disarmed pilot')
     if version == PC_PANEL_OFF:
         from mainline.s22plus_root_handoff_h0 import local_service_reboot
         from s22plus_native_adapter_v3 import Adapter

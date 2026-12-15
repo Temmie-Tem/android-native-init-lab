@@ -386,9 +386,17 @@ The V2 host decoded the physical L1 evidence. One candidate and one original
 BOOT transfer ended in verified healthy Android at 380.786 s. This attended
 grant and candidate are consumed. No replay or new unattended scope follows.
 
-**Next question.** Can a short, separately qualified loss rehearsal verify
-the guardian's return on missing measurement completion? Start with offline
-evidence. Keep new device effects and unattended operation on hold. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
+[Guardian loss 01](docs/reports/S22PLUS_V2_GUARDIAN_LOSS_01_READY_2026-12-16.md)
+reached the return request in ARM64 VMs with and without the ordinary D
+signal. The full service VM recorded a 1,002 ms poll and a request 2 ms
+later. A final worker error prevented the omission. The v172 attended
+task passed foreground checks. No grant or physical transfer has occurred.
+
+**Next question.** With a fresh attended approval and current health,
+does the exact post-seal omission produce authenticated L1 and DONE,
+followed by Download and a healthy original BOOT return? Judge each
+separately. Keep ordinary D and protect original recovery even on missing
+evidence. No unattended scope or replay. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 
 For a resumed cycle, take the first unmet in-scope question. State the

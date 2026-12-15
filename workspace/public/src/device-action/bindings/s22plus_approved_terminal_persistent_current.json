@@ -1,8 +1,8 @@
 {
   "review": {
-    "path": "/home/temmie/dev/android-native-init-lab/workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_v171_review.json",
-    "sha256": "cb98cc55dcb5768a5032d3aa8b300c93047590d445fa5d71fd3ce0ae3e7f15cc",
-    "size": 60710
+    "path": "/home/temmie/dev/android-native-init-lab/workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_v172_review.json",
+    "sha256": "f33e60ae3e10b15f11cf208372546949447430faebdfcc48816f9695635e5399",
+    "size": 60686
   },
   "schema": "s22plus-approved-terminal-current-review-v1"
 }

@@ -3693,3 +3693,45 @@ A permits health-only continuation. Preserve the attended physical Download
 fallback. Separate missing scientific evidence from restoration and final
 health. This scope ends after the single operation and excludes unattended
 runs, any longer workload and any new image.
+
+### One attended FYG8 V2 completion loss
+
+For SM-S906N/g0q/S906NKSS7FYG8 only, one fresh 2,100-second attended
+mainline RAM operation follows the consumed and healthy V2 pilot.
+Its sole owner is `s22plus-v2-loss-attended-h0-20261216-1`.
+Bind these exact SHA-256 digests.
+
+- Candidate BOOT-only AP `fa616b3c6b20549f85f330a87c824052445b249748b58c7a74f0a7bcd6650b66`
+- Delivery `8cceb6c78d6748abfff33b2e86893dbe39f992f58ad2993c884026c3d12800dd`
+- Pilot 01 closure `83352ea68f40d4d6e148fd27a91bd0476b7119c02da7e7e7cc326da87fe528f5`
+
+Carry forward the pilot's exact target, single-use permits, boot-only
+scope, B-only read-only service admission and seal, OLED off, W3U1-32,
+180 s CPU load, four real battery observations and bounded HTTP and SSH
+conditions including the 170 s comparison interval. Retain its independent
+review and qualification requirements, new exact one-operation grant,
+foreground preapproval health and fresh preflight with LOW and 0 through
+45 degrees C, 780 s service cutoff, absolute guardian limits, 680 s
+original-A reserve and same-owner attended physical recovery through
+seven-read rooted health. Never reuse a session, series, old grant or
+consumed candidate. The previous pilot remains closed.
+
+The only injected fault is withholding one fresh completed-measurement
+reply from the existing private read-only observer to the guardian.
+Use a single-use anonymous shared flag, armed only after complete service,
+sealed B release, four samples, 180 health checks, an error-free CPU
+trace through the final sample and worker join, and verified watchdog
+disarm. The coordinator may wait less than 1,800 ms for the commitment
+within the existing limits. Neither the guardian nor its absolute timer
+waits on this flag. Retain the 1,000 ms reply deadline, 90,000 ms stale
+threshold and existing normal return signal. No live sensor, protection,
+watchdog, storage or network failure may be induced. No new switch,
+measurement, panel, partition, clock, remote command or persistent effect.
+
+Only the exact authenticated final L1 and DONE on this image can establish
+the committed omission with normal evidence checks. Download observation
+and original-A transfer plus health are independent. Do not infer the
+precise physical return cause, reset latency or hands-off recovery from
+these records. Even missing evidence must lead to the original bounded
+return attempt. Unknown transfers never repeat. This grants no unattended
+operation and no second experiment.

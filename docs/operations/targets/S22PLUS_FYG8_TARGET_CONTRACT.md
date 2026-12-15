@@ -49,6 +49,16 @@ battery and LOW check at foreground D0 and preflight, a new exact 2,100-second
 one-operation attended grant and physical recovery availability through final
 health. This pilot has no automatic-session authority.
 
+### FYG8 V2 attended completion loss
+
+The [one attended FYG8 V2 completion loss](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-completion-loss)
+is the only new operation after closed pilot 01. Require the exact member
+and source review, a fresh LOW and battery health check, a fresh attended
+2,100-second approval, and physical Download recovery availability through
+verified original-A return. Withhold only one private observer reply after
+B seal and watchdog disarm. Real measurement and protection remain active.
+No automatic-session enrollment or reuse follows.
+
 ### Autonomous S22+ research session V1
 
 After W3 qualifies, one operator grant `APPROVE S22PLUS AUTONOMOUS SESSION V1 <runbook sha256> <days>d <runs>/day` (1 to 30 days, 1 to 96 candidate BOOT transfers per local calendar day) opens a session on this exact handset, driven per [the autonomous cycle runbook](../S22PLUS_AUTONOMOUS_CYCLE_V1.md). Within it the agent may design, build and qualify candidates and run them through the existing mainline RAM-v1 runner — candidate BOOT transfer, observation, release, Download, original-A transfer and fresh rooted health — without another approval per run, up to the daily run limit. No minimum interval between runs is set; the previous run must be durably closed with healthy original-A Android before the next candidate transfer. Each candidate must use a kernel with the qualified Gunyah watchdog driver, arm the watchdog from the coordinator before its experiment through the qualified one-shot permit owner, and keep the guardian and the standard return route, and pass its H0 tests, VM qualification, isolated Odin parse and the mechanical denylist check before its transfer. The agent may vary modules, overlays, kernel source and configuration, PID1/coordinator code and MMIO, DCS and memory access within the candidate. The adopted single MAX77705 `COM_USB` route write and the reviewed protected B-only UFS admission are permitted fixed effects.

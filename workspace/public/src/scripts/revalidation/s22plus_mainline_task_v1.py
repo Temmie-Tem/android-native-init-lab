@@ -255,8 +255,9 @@ def session_image(image):
 
 
 def needs_properties(task):
-    from s22plus_mainline_m4_v1 import V2_PILOT
-    return task.get('recovery_mode') == 'automatic' or task.get('N', {}).get('schema') == V2_PILOT.schema
+    from s22plus_mainline_m4_v1 import V2_ATTENDED
+    return task.get('recovery_mode') == 'automatic' or any(
+        task.get('N', {}).get('schema') == v.schema for v in V2_ATTENDED)
 
 
 def session_authority(root):
@@ -701,7 +702,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
-            from s22plus_mainline_m4_v1 import V2_PILOT
+            from s22plus_mainline_m4_v1 import V2_PILOT, V2_LOSS
+            if release(task['N']) == V2_LOSS:
+                require(b'### One attended FYG8 V2 completion loss' in details and
+                        b'#one-attended-fyg8-v2-completion-loss' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'loss candidate has no attended adoption')
             if release(task['N']) == V2_PILOT:
                 require(b'### One attended FYG8 V2 pilot' in details and
                         b'#one-attended-fyg8-v2-pilot' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -970,7 +975,7 @@ def readiness(root,task_path):
         android.health()
         extra={}
         if needs_properties(task):
-            # Both session and attended V2 pilot require the same device precondition.
+            # Both session and attended V2 tasks require the same device precondition.
             android.session_properties()
             extra['session_properties']=pin(folder/'session-properties.json')
         guard()
@@ -1034,18 +1039,18 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     if profile.m4_image(task['N']):
         from s22plus_mainline_m4_v1 import WATCHDOG_W12, WATCHDOG_W3, delivery, release, verify_predecessor, is_session
         version = release(task['N'])
-        from s22plus_mainline_m4_v1 import V2_PILOT
-        require((not automatic and version in (WATCHDOG_W3, V2_PILOT) and version.previous is not None)
+        from s22plus_mainline_m4_v1 import V2_ATTENDED
+        require((not automatic and version in (WATCHDOG_W3, *V2_ATTENDED) and version.previous is not None)
                 or (automatic and is_session(version)), 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)
-        if version == V2_PILOT:
+        if version in V2_ATTENDED:
             previous = read(verify(value['predecessor']))
             prior = read(verify(previous['task']))
             require(task['recovery_mode'] == 'attended' and goal_claim is None and session_approval is None and
                     task['target'] == prior['target'] and task['lane'] == prior['lane'] and task['A'] == prior['A'],
-                    'V2 pilot requires the exact attended predecessor and original A')
+                    'V2 study requires the exact attended predecessor and original A')
         if automatic:
             # A session candidate's predecessor is the closed run its registration names.
             verify_predecessor(root, task_path.parent.parent, pin(root/version.previous_owner/'task-1/closed.json'), version)
