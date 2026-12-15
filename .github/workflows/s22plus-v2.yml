@@ -18,6 +18,9 @@ jobs:
           clean=$(mktemp -d)
           mkdir -p "$clean/workspace/public/src/platform" "$clean/tests"
           cp -R workspace/public/src/platform/v2 "$clean/workspace/public/src/platform/"
-          cp tests/test_s22plus_platform_v2.py "$clean/tests/"
+          mkdir -p "$clean/workspace/public/src/platform/targets"
+          cp -R workspace/public/src/platform/targets/s22plus_fyg8 "$clean/workspace/public/src/platform/targets/"
+          cp tests/test_s22plus_platform_v2.py tests/test_s22plus_v2_fyg8.py "$clean/tests/"
           cd "$clean"
           python3 -I -B tests/test_s22plus_platform_v2.py
+          python3 -I -B tests/test_s22plus_v2_fyg8.py

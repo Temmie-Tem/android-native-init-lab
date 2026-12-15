@@ -71,3 +71,20 @@ python3 -I -B "$v2" --home "$V2_HOME" start trial-02 "$v2/recipes/survey.json"
 호스트 실행기가 사라지면 부모 사망 신호로 해당 VM을 종료한다. 이미 시작 기록을 남긴 경우 단위가 완전히 기록되지 않았다면 `INTERRUPTED`로 보존하며 같은 실행의 재전송은 없다. 기록 무결성은 신뢰된 로컬 파일시스템과 보존된 소스에 의존한다. 해시는 악의적인 호스트 관리자에 대한 외부 서명이나 물리 장치의 인증을 제공하지 않는다.
 
 [검증 보고서](../reports/S22PLUS_PLATFORM_V2_2026-12-16.md)에서 실제 격리 부팅과 합성 자료 시험을 구분한다.
+
+## FYG8 실기 준비와 센서 검증
+
+[기기별 확장](../../workspace/public/src/platform/targets/s22plus_fyg8/)은 기존 V2의 파일 처리와 ARM64 VM 전송 코드를 사용한다. 이전 V2 실험의 소스 해시는 유지된다. 이 확장은 FYG8 전용이며 기기 전송 명령은 제공하지 않는다. [첫 180초 후보 보고서](../reports/S22PLUS_V2_FYG8_PREPARATION_2026-12-16.md)에 검증 범위와 실기 전 조건을 기록했다.
+
+원본 연구 호스트에서 다음 명령으로 첫 패킷을 다시 검증한다. 검증에는 기존 비공개 자료, 호스트의 ARM64 교차 컴파일러, lz4가 필요하다. 임시 폴더에서 리더를 재빌드하고 원자료를 재판독한다. 기존 패킷이나 기기는 변경하지 않는다.
+
+```bash
+target=workspace/public/src/platform/targets/s22plus_fyg8
+python3 -I -B "$target" verify pilot-01
+python3 -I -B "$target" report pilot-01
+```
+
+- `vm NAME`은 디스크와 NIC가 없는 QEMU에서 새 8회 시험을 수행한다. 이름은 새로 정한다. 모의 sysfs를 읽는 정적 ARM64 게스트를 사용한다.
+- `stage NAME --vm VM_NAME`은 확인한 VM과 보관 자료를 대조하고 전용 비공개 폴더에 BOOT 두 개, 근거와 계획을 한 번만 저장한다. 상태는 `PREPARED_UNAUTHORIZED`다. 동일 경로를 다시 사용하지 않는다.
+- `verify NAME`은 소스, 계측 모듈, 패키지 전체, VM 원자료, 이전 실기 복구 기록과 과거 워커 관측을 함께 확인한다. `report NAME`은 검증 후 VM과 실기 이력을 구분해 요약한다. 과거 기록은 현재 기기 상태를 보증하지 않는다.
+- `python3 -I -B tests/test_s22plus_v2_fyg8.py`는 비공개 입력 없이 실행 가능하다. 실제 전송 담당자는 연결하지 않는다.

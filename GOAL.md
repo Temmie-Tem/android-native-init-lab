@@ -376,10 +376,16 @@ silence, pause and recovery from completed checkpoints, and refusal after
 uncertain starts. The 43,210 s envelope is modeled. No 12-hour observation
 or handset recovery is claimed.
 
-**Next question.** Can V2 represent and check real sensor units, calibration
-and sampling gaps independently of the synthetic heartbeat, using offline
-fixtures first? The original 180 s handset candidate and physical endurance
-target remain unqualified. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
+[FYG8 V2 preparation](docs/reports/S22PLUS_V2_FYG8_PREPARATION_2026-12-16.md)
+covers a separate ARM64 reader on synthetic sysfs, calibrated native L1
+replay and original-owner recovery evidence. The private 180 s study uses
+the retained native L1 producer. The new reader object is a separate VM
+artifact. No live endpoint or approval was registered.
+
+**Next question.** Can the existing native 180 s producer and recovery path
+qualify as an attended target for the V2 host consumer, with a separately
+reviewed controller binding and same-owner recovery evidence? Keep the
+physical hold through qualification. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 
 For a resumed cycle, take the first unmet in-scope question. State the
