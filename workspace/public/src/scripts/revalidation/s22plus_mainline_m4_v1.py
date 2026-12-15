@@ -315,6 +315,8 @@ import s22plus_v2_attended_registry as attended_registry
 V2_DATA, V2_CATALOG_SHA = attended_registry.load(Release, (V2_PILOT,V2_LOSS))
 OBSERVED, OBS_SHA = attended_registry.load_observed(Release, list(V2_DATA.values())[-1])
 V2_DATA.update(OBSERVED)
+EARLY, EARLY_SHA = attended_registry.load_early(Release, OBSERVED)
+V2_DATA.update(EARLY)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
 
 
@@ -323,6 +325,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.EARLY_CATALOG)['sha256']==EARLY_SHA,
+            'early USB catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.OBS_CATALOG)['sha256']==OBS_SHA,
             'observed service registration changed')
     require(pin(attended_registry.ROOT/attended_registry.CATALOG)['sha256']==V2_CATALOG_SHA,
@@ -443,6 +447,8 @@ def watchdog_sources(version):
     if version in WATCHDOG_RELEASES:
         return (*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[version])
     sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+    if version in EARLY.values():
+        return (*sources,*attended_registry.SOURCES,attended_registry.EARLY_CATALOG,attended_registry.EARLY_HOST)
     if version in OBSERVED.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.OBS_CATALOG,attended_registry.OBS_HOST)
     return (*sources,*attended_registry.SOURCES) if registered_v2(version) else sources
@@ -525,7 +531,8 @@ def binding(root, image, *, artifact_bytes=False):
         attended_registry.validate(value,version,artifacts=artifact_bytes)
     if watchdog_family(version):
         from mainline.s22plus_wdt_h0 import watchdog_owner
-        require(watchdog_owner.variant_of(value) == watchdog_variant(version, value), 'watchdog variant differs')
+        if version not in EARLY.values():
+            require(watchdog_owner.variant_of(value) == watchdog_variant(version, value), 'watchdog variant differs')
         if artifact_bytes:
             for receipt in value['runtime_sources'].values():
                 verify(receipt, maximum=128 << 20)
@@ -676,9 +683,15 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
-        if registered_v2(version):
+        if version in EARLY.values():
             parent=release(task['N'])
-            require(parent in (V2_LOSS,*V2_DATA.values()) and parent.owner==version.previous_owner
+            require(parent in OBSERVED.values() and parent.owner==version.previous_owner and
+                    closed['scientific_status']==terminal['mainline']['status']=='NO_PROOF'
+                    and closed['recovered'] is True and terminal['mainline']['authenticated_usb'] is False,
+                    'station diagnosis requires the exact recovered negative')
+        elif registered_v2(version):
+            parent=release(task['N'])
+            require(parent not in EARLY.values() and parent in (V2_LOSS,*V2_DATA.values()) and parent.owner==version.previous_owner
                     and task['N']['ap']['sha256']==parent.ap and task['N']['qualification']['sha256']==parent.seal
                     and closed['scientific_status']==parent.status
                     and terminal['mainline']['observation']['proof']['session_end']=='DISARMED',
@@ -1014,6 +1027,9 @@ def observe(adapter, request, guard):
     elif version in LAN_RELEASES:
         from mainline.s22plus_installed_network_h0 import local_readback_owner
         result = local_readback_owner.collect(adapter,request,value,root,guard)
+    elif version in EARLY.values():
+        import s22plus_early_station_v1 as station
+        result = station.collect(adapter,request,value,root,guard)
     elif watchdog_family(version):
         from mainline.s22plus_wdt_h0 import watchdog_owner
         result = watchdog_owner.collect(adapter, request, value, root, guard)
@@ -1035,7 +1051,10 @@ def rederive(adapter, request):
     _, value = delivery(adapter.root, version)
     try:
         binding = None if watchdog_family(version) else owner_binding(request, value)
-        if watchdog_family(version):
+        if version in EARLY.values():
+            import s22plus_early_station_v1 as station
+            proof=station.proof(adapter,request,value,root)
+        elif watchdog_family(version):
             from mainline.s22plus_wdt_h0 import watchdog_owner
             proof = watchdog_owner.proof(adapter, request, value, root)
         elif version in (LOCAL_REBOOT, *PC_MINUTES):

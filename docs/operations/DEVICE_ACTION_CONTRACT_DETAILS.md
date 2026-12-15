@@ -3736,6 +3736,63 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 USB-first station diagnosis
+
+Only for the operator's SM-S906N/g0q/S906NKSS7FYG8, register the
+[STA1 observation](../../workspace/public/src/device-action/bindings/s22plus_v2_early_usb_catalog.json)
+as a separate diagnostic after the healthy NO_PROOF closure
+`ba8c260ce714f5405284a7144d3eb909ba66b35688236b6a590620c7e417dc96`.
+This record does not qualify that predecessor's service or authorize
+another service attempt. The Wi-Fi-gated switch, watchdog, service
+and unattended profiles retain their requirements.
+
+Use one new exact 2,100-second attended mainline operation with the
+same target, lane, original A and original-owner recovery rules as the
+[observed operation](#one-attended-fyg8-v2-observed-service). Require
+attendance through full original Android recovery, usable physical
+Download, connection on the same USB port without replug, fresh seven-read
+D0 within 300 seconds on this host boot, LOW, battery 0 through 45 C and
+the same preflight conditions. Revalidate the frozen LAN adapter and route.
+An approved capability, observation or VM result grants no device
+authority. Bind the newly reviewed apparatus, unique keys, AP, delivery,
+entry and placement checks, identical dual builds, isolated parser and
+station VM evidence. No session, series or automatic substitution.
+
+Use the retained kernel and DTB, RAM-only PID 1 and independent return
+owner. Only this separate diagnostic may reuse the pre-authentication
+USB-first path of the [routed backup](S22PLUS_MAINLINE_RAM_BACKUP_V1.md#single-routed-successor)
+without the storage or export path. After arming recovery, begin NCM
+setup between guest seconds 32 and 60. Preserve that exact adapter
+identity, physical gates, single conditional COM_USB attempt per boot,
+32-command limit, 120-second bound, no retry and signed 832-byte
+report. No fallback to Wi-Fi before USB. Require the bound NCM endpoint,
+mutual TLS 1.3, fresh challenges, exact certificate pins and accepted
+route report before the host durably consumes the one station permit for
+this task and boot. Only then may this boot begin station setup. No
+repeat permit, reconnect, later boot admission or remote shell.
+
+Record numeric, signed USB stages before acknowledging them. Use only
+the existing seven radio modules in order, firmware and authenticated
+station, link, association, one-shot DHCP, lease, address and gateway
+checks. Keep the minimum 825-second lease. Send at most one new
+purpose-bound authenticated datagram to the fixed on-link host over
+wlan0. The listener never replies. A local send and matching packet
+receipt are separate observations. Preserve incomplete evidence without
+inferring later stages. No SSID, hardware addresses, secrets or packet
+contents in public reports. No installed media, UFS, hardware watchdog,
+panel operations, SSH, HTTP, CPU load or fault injection on the handset.
+
+On exit, error or the 150-second guest limit PID 1 requests Download.
+The independent guardian retains its first freshness check from 165 s
+and its existing 820-second fallback. Physical recovery can be needed
+even before the guardian starts. Stop accepting observation events at 240 s
+from the candidate launch and preserve the original 680-second return
+reserve. Keep the original single automatic Download observation and
+verified original-A recovery path regardless of evidence. Require fresh
+Download identity, exactly one original BOOT restore, final seven-read
+health and no replay after consumption or uncertainty. This scope ends
+with the one operation and its recovery obligations.
+
 ### One attended FYG8 V2 observed service
 
 The closed, disarmed LAN180 run with closure digest

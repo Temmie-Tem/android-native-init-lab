@@ -1,0 +1,223 @@
+"""FYG8 attended station trace. Fixed NCM observation and receive-only LAN socket."""
+import hashlib
+import hmac
+import ipaddress
+import os
+from pathlib import Path
+import secrets
+import socket
+import uuid
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from s22plus_native_records_v3 import clock, host_boot, read, require, verify, pin, publish
+from s22plus_mainline_backup_v1 import tls_context
+from mainline.s22plus_native_data_backup_h0.receive_tls import verify_route_signature, admit_route
+
+NS=10**9
+ORDER=b'+0A1B2C3D4E5F6Gwrapdolights'
+MODULES=('rfkill','cfg80211','brcmutil','brcmfmac','brcmfmac-wcc','g0q_wlan_gate','phy-qcom-qmp-pcie')
+STAGES=['authorized']+[m+'-'+phase for m in MODULES for phase in ('start','loaded')]+[
+    'interface-start','interface-configured','association-start','associated','dhcp-start','lease-hook','lease-valid',
+    'address-readback','gateway-start','gateway-and-ap-confirmed','request-start','send-accepted']
+STATUS='AUTHENTICATED_STATION_TRACE'
+PORT=47649
+LAN_PORT=48479
+
+def digest(b):
+    return hashlib.sha256(b).digest()
+
+def exact(stream,n):
+    buf=bytearray()
+    while len(buf)<n:
+        chunk=stream.recv(n-len(buf))
+        require(chunk,'short early trace')
+        buf.extend(chunk)
+    return bytes(buf)
+
+def hello_info(value,cert,nonce,hello,*,virtual=False):
+    from cryptography.exceptions import InvalidSignature
+    peer=cert.fingerprint(hashes.SHA256())
+    task=verify(value['binding']).read_bytes()
+    require(len(task)==32 and len(nonce)==32 and any(nonce) and
+            973<len(hello)<=1053 and len(hello)==973+hello[972] and
+            hello[:72]==b'STAHEL01'+task+nonce and any(hello[72:104]),'station hello')
+    boot=hello[104:140].decode('ascii')
+    require(boot==str(uuid.UUID(boot)),'station boot')
+    route=dict(raw=hello[140:972].hex(),signature=hello[973:].hex(),boot_id=boot,
+               nonce=nonce.hex(),peer=peer.hex())
+    try:verify_route_signature(cert,route)
+    except InvalidSignature as exc:raise ValueError('route signature') from exc
+    if virtual:
+        require(hello[140:972]==b'\2\0\0\0\1'+bytes(827),'unexpected VM device')
+    else:
+        admit_route(route)
+    return boot,digest(hello)
+
+def stage(cert,chain,i,prior,body,sig):
+    from cryptography.exceptions import InvalidSignature
+    require(i<len(ORDER) and len(body)==42 and body[0]==i+1 and
+            body[1] in (ORDER[i],33) and 0<len(sig)<=80,'stage order')
+    stamp=int.from_bytes(body[2:10],'big')
+    require(prior<=stamp<150000 and any(body[10:])==(body[1]==ord('s')),'station fields')
+    message=b'S22-STATION-EVENT-v1'+chain+body
+    try:cert.public_key().verify(sig,message,ec.ECDSA(hashes.SHA256()))
+    except InvalidSignature as exc:raise ValueError('stage signature') from exc
+    return digest(message),stamp
+
+def check_packet(value,boot,raw,source,expected):
+    key=verify(value['wifi_key']).read_bytes()
+    plan=value['lan_plan']
+    net=ipaddress.IPv4Interface(plan['host'])
+    addr=ipaddress.IPv4Address(source)
+    require(addr in net.network and addr not in (net.ip,net.network.network_address,net.network.broadcast_address)
+            and len(raw)==164 and digest(raw)==expected and raw[:9]==b'S22APTQ1\5' and
+            raw[9:25]==uuid.UUID(boot).bytes and any(raw[25:57]) and
+            raw[57:89]==verify(value['binding']).read_bytes() and raw[89:92]==bytes([0,41,1])
+            and 0<int.from_bytes(raw[92:100],'big')<150000 and raw[100:132]==digest(b'FYG8-STATION-1')
+            and hmac.compare_digest(hmac.digest(key,raw[:132],'sha256'),raw[132:]),'unbound station packet')
+
+def receiver(plan):
+    name=plan['interface']
+    require(socket.if_nametoindex(name)==plan['ifindex'],'LAN adapter changed')
+    s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+    try:
+        s.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,name.encode()+b'\0')
+        s.bind((str(ipaddress.IPv4Interface(plan['host']).ip),LAN_PORT))
+        return s
+    except BaseException:
+        s.close()
+        raise
+
+def listen(s,value,boot,expected,guard,folder):
+    until=clock()+2*NS
+    for _ in range(32):
+        guard()
+        left=until-clock()
+        if left<=0:break
+        s.settimeout(left/NS)
+        try:raw,(source,port)=s.recvfrom(165)
+        except TimeoutError:break
+        at=clock()
+        if len(raw)!=164 or digest(raw)!=expected:continue
+        check_packet(value,boot,raw,source,expected)
+        require(socket.if_nametoindex(value['lan_plan']['interface'])==value['lan_plan']['ifindex'],
+                'LAN changed at receipt')
+        publish(folder/'received.json',dict(source=source,port=port,packet=raw.hex(),at=at))
+        break
+
+def exchange(tls,udp,cert,value,folder,guard,bound,*,virtual=False):
+    require(tls.version()=='TLSv1.3' and not tls.session_reused and
+            digest(tls.getpeercert(True))==cert.fingerprint(hashes.SHA256()),'unverified USB')
+    nonce=secrets.token_bytes(32)
+    tls.sendall(b'STAREQ01'+nonce)
+    prefix=exact(tls,973)
+    hello=prefix+exact(tls,prefix[-1])
+    boot,chain=hello_info(value,cert,nonce,hello,virtual=virtual)
+    guard()
+    permit=dict(boot=boot,context=chain.hex(),nonce=nonce.hex(),hello=hello.hex(),
+                at=clock(),owner=bound,virtual=virtual)
+    publish(folder/'consumed.json',permit)
+    guard()
+    tls.sendall(b'STAGO001'+chain)
+    prior=0
+    for i in range(len(ORDER)):
+        tls.settimeout(52)
+        b=exact(tls,42)
+        sig=exact(tls,exact(tls,1)[0])
+        chain,prior=stage(cert,chain,i,prior,b,sig)
+        guard()
+        publish(folder/f'event-{i:02}.json',dict(body=b.hex(),signature=sig.hex(),at=clock()))
+        guard()
+        tls.sendall(chain)
+        if b[1]==ord('s'):
+            listen(udp,value,boot,b[10:],guard,folder)
+            break
+        if b[1]==33:break
+    publish(folder/'finished.json',dict(chain=chain.hex(),at=clock()))
+
+def decode(folder,value,bound,*,virtual=False):
+    _,cert=tls_context(value)
+    p=read(folder/'consumed.json')
+    boot,chain=hello_info(value,cert,bytes.fromhex(p['nonce']),bytes.fromhex(p['hello']),virtual=virtual)
+    require(p['context']==chain.hex() and boot==p['boot'] and p['owner']==bound and
+            p['virtual'] is virtual and bound['from_ns']<=p['at']<bound['end_ns'],'wrong study context')
+    last=p['at']
+    prior=0
+    rows=[]
+    files=sorted(folder.glob('event-*.json'))
+    require(0<len(files)<=len(ORDER),'empty or excessive station trace')
+    for i,f in enumerate(files):
+        row=read(f)
+        b=bytes.fromhex(row['body'])
+        chain,prior=stage(cert,chain,i,prior,b,bytes.fromhex(row['signature']))
+        require(f.name==f'event-{i:02}.json' and last<=row['at']<bound['end_ns'] and
+                (b[1]!=33 or i==len(files)-1),'bad trace extent')
+        last=row['at']
+        rows.append(dict(stage=STAGES[i] if b[1]!=33 else 'stopped',ms=prior,ref=pin(f)))
+    sent=b[1]==ord('s')
+    require(sent or b[1]==33,'no terminal event')
+    received=folder/'received.json'
+    endpoint=None
+    if received.exists():
+        r=read(received)
+        require(sent and last<=r['at']<bound['end_ns'] and 0<r['port']<65536,'unexpected LAN receipt')
+        check_packet(value,boot,bytes.fromhex(r['packet']),r['source'],b[10:])
+        last=r['at']
+        endpoint=pin(received)
+    done=read(folder/'finished.json')
+    require(done['chain']==chain.hex() and last<=done['at']<bound['end_ns'],'incorrect final chain')
+    return dict(status=STATUS,boot=boot,events=rows,send_accepted=sent,packet_received=endpoint,
+                consumed=pin(folder/'consumed.json'),finished=pin(folder/'finished.json'),
+                next_unconfirmed=None if sent else STAGES[i],virtual=virtual)
+
+def owner(adapter,request,value):
+    from mainline.s22plus_root_handoff_h0 import apt_release_owner
+    grant,b=apt_release_owner.binding(adapter,request,value)
+    require(grant['recovery_mode']=='attended' and grant['operation_budget']==1 and
+            request['N']['ap']==value['ap'] and value['variant']=='STA1','not the station owner')
+    return dict(b,end_ns=min(b['end_ns'],b['from_ns']+240*NS))
+
+def collect(adapter,request,value,root,guard):
+    import s22plus_mainline_access_v1 as access
+    from mainline.s22plus_root_handoff_h0 import m4_collect
+    bound=owner(adapter,request,value)
+    folder=root/'station'
+    folder.mkdir(mode=0o700)
+    plan=adapter.configuration(request)['mainline_access']
+    net=folder/'network'
+    net.mkdir(mode=0o700)
+    manifest=dict(candidate_id=value['ap']['sha256'],network=value['network'],port=PORT)
+    ctx,cert=tls_context(value)
+    def live():
+        guard()
+        require(bound['host_boot']==host_boot() and clock()<bound['end_ns'],'expired observation')
+    arrival=min(bound['from_ns']+145*NS,bound['end_ns'])
+    with receiver(value['lan_plan']) as udp:
+        try:
+            # Let the outgoing Download generation depart. The guest cannot
+            # start its independent NCM probe until guest time +32 seconds.
+            import time
+            while clock()<bound['from_ns']+10*NS:
+                live()
+                time.sleep(.2)
+            found=m4_collect.wait_endpoint(net,manifest,arrival,live)
+            found=access.configure(plan,manifest,found,net,live,deadline_ns=arrival)
+            def check(label):
+                live()
+                require(access.endpoint(access.capture_endpoint(net,'usb-'+label),manifest)==found,'station USB changed')
+            check('before')
+            with socket.socket() as s:
+                s.settimeout(5)
+                s.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,found['interface'].encode()+b'\0')
+                s.bind((value['network']['host_ip'],0))
+                s.connect((value['network']['device_ip'],PORT))
+                with ctx.wrap_socket(s) as tls:
+                    check('tls')
+                    exchange(tls,udp,cert,value,folder,live,bound)
+        finally:
+            access.cleanup(m4_collect._PhaseNetwork(adapter,net),request)
+    return decode(folder,value,bound)
+
+def proof(adapter,request,value,root):
+    return decode(root/'station',value,owner(adapter,request,value))

@@ -100,6 +100,14 @@ def terminal(adapter,request,*,recovered):
             try:
                 observation = access.rederive(adapter, request)
                 proof = observation['proof']
+                from s22plus_mainline_m4_v1 import EARLY
+                if release(request['N']) in EARLY.values():
+                    require(proof['status']==release(request['N']).status and proof['virtual'] is False,
+                            'not physical station evidence')
+                    result.update(status=proof['status'],mainline_pid1=True,authenticated_usb=True,
+                                  observation=observation,station_send_accepted=proof['send_accepted'],
+                                  station_host_received=bool(proof['packet_received']))
+                    return link_fact(adapter,request,result)
                 result.update(status=proof['status'], mainline_pid1=True, authenticated_usb=True, observation=observation,
                               watchdog_variant=proof['variant'], watchdog_permitted_boot=proof['permitted_boot'],
                               watchdog_permits_consumed=proof['experiment_permits'],

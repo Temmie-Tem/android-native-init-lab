@@ -59,6 +59,15 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 USB-first station diagnosis
+
+The [single attended STA1 diagnostic](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis)
+is separate from the Wi-Fi-gated service. It requires the exact healthy
+NO_PROOF parent, fresh review, seven-read preflight, physical Download
+availability, one new 2,100-second attended operation and original BOOT
+return with final health. The sole station permit follows USB authentication.
+No installed media, unattended grant, service qualification or replay.
+
 ### FYG8 V2 observed service
 
 The [one attended SVO1 operation](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-observed-service)

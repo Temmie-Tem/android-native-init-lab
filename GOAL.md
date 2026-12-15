@@ -421,10 +421,17 @@ USB observation, CPU and HTTP measurements were never established.
 The original owner observed Download, restored BOOT and verified seven
 health checks. The physical trigger remains unknown. No replay.
 
-**Next question.** How can we distinguish station setup, address assignment
-and first request delivery before USB is available? Reproduce a missing
-switch request offline and test which early progress evidence survives.
-The earlier HTTP stall remains open. No new device authority.
+[USB-first station 02](docs/reports/S22PLUS_V2_EARLY_USB_02_READY_2026-12-16.md)
+separates the first wireless request from USB access. The isolated RAM
+diagnostic distinguishes seven module insertions, interface setup, AP
+association, DHCP, address readback, gateway and local send from host
+receipt. Thirteen station cases and three return controls ran in ARM64 VMs.
+
+**Next question.** Does this device establish the authenticated USB
+observer before radio startup, and what is its last confirmed station
+stage? Stop after one diagnostic or on failure and verify original return.
+The previous HTTP stall remains open. One new exact attended approval is
+required. No autonomous substitution or replay.
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 

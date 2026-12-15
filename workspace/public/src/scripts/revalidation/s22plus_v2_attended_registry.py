@@ -84,6 +84,8 @@ def observe(access_plan, folder, plan, peer, mac, *, remeasure=False):
 
 
 def validate(value, version, *, artifacts):
+    if version.scope==EARLY_SCOPE:
+        return validate_early(value,version,artifacts)
     if version.scope==OBS_SCOPE:
         return validate_observed(value,version,artifacts)
     require('service_observer' not in value and 'observed_keys' not in value,'unexpected observer')
@@ -165,3 +167,57 @@ def validate_observed(value,version,artifacts):
             and proof['results']['service-stop']['stop'] is True,'observer qualification differs')
     for ref in [link['address'],link['route'],*proof['loader'],*proof['input_sources']]:
         verify(ref)
+
+
+EARLY_SCOPE='S22PLUS_FYG8_V2_ATTENDED_EARLY_STATION'
+EARLY_CATALOG='workspace/public/src/device-action/bindings/s22plus_v2_early_usb_catalog.json'
+EARLY_HOST='workspace/public/src/scripts/revalidation/s22plus_early_station_v1.py'
+EARLY_PARENT='ba8c260ce714f5405284a7144d3eb909ba66b35688236b6a590620c7e417dc96'
+EARLY_CASES={'sent','module-error','no-interface','no-ap','no-dhcp','short-lease','mismatch',
+             'no-gateway','send-error','lost-packet','disconnect','deny','hang'}
+
+
+def load_early(release,parents):
+    ref=pin(ROOT/EARLY_CATALOG)
+    row=read(verify(ref))
+    parent=parents['observed-20261216-2']
+    require(set(row)=={'id','family','target','previous','after','seal','ap','init','transport'} and
+            row['id']=='station-20261216-2' and row['family']=='STA1' and row['target']==TARGET and
+            row['previous']==EARLY_PARENT and row['after']==parent.ap and parent.scope==OBS_SCOPE,
+            'wrong early station chain')
+    fields=[row[k] for k in ('previous','after','ap','seal','init','transport')]
+    require(len(set(fields))==len(fields) and all(type(k) is str and re.fullmatch('[0-9a-f]{64}',k)
+            for k in fields),'bad station binding')
+    prefix='workspace/private/outputs/s22plus-v2-station-'
+    version=release('s22plus-mainline-v2-attended-'+row['id'],row['ap'],row['seal'],
+        prefix+'qualification-20261216/02/delivery.json',prefix+'attended-h0-20261216-2',
+        EARLY_PARENT,parent.owner,EARLY_SCOPE,
+        'workspace/public/src/device-action/bindings/s22plus_v2_early_usb_'+ref['sha256']+'_review.json',
+        'AUTHENTICATED_STATION_TRACE')
+    return {row['id']:version},ref['sha256']
+
+
+def validate_early(value,version,artifacts):
+    row=read(ROOT/EARLY_CATALOG)
+    require(value['schema']=='s22plus-attended-station-v1' and value['variant']=='STA1' and
+            value['ap']['sha256']==version.ap==row['ap'] and value['predecessor']['sha256']==EARLY_PARENT and
+            value['authority'] is False and value['device_actions']==0 and value['port']==47649 and
+            value['control_port']==48479 and set(value['runtime_sources'])=={'kernel','dtb','init','initramfs','transport'}
+            and all(row[k]==value['runtime_sources'][k]['sha256'] for k in ('init','transport')),
+            'station profile drift')
+    if not artifacts:return
+    proof=read(verify(value['qualification']))
+    link=read(verify(value['lan_identity']))
+    require(proof['status']=='H0_ONLY' and proof['authority'] is False and proof['device_actions']==0
+            and proof['schema']=='STA1' and proof['predecessor']==value['predecessor'] and proof['ap']==value['ap']
+            and link['plan']==value['lan_plan'] and proof['lan_identity']==value['lan_identity']
+            and proof['observer']==pin(ROOT/EARLY_HOST) and set(proof['records'])==EARLY_CASES
+            and list(proof['records'].values())==value['qemu'],'station qualification drift')
+    for name,ref in proof['records'].items():
+        case=read(verify(ref))
+        require(case['case']==name and case['physical'] is False,'wrong VM case')
+        if name in ('sent','lost-packet'):
+            require(case['proof']['send_accepted'] and bool(case['proof']['packet_received'])==(name=='sent'),
+                    'station send and delivery differ')
+    for ref in [link['address'],link['route'],*proof['loader'],*proof['sources']]:
+        verify(ref,maximum=128<<20)

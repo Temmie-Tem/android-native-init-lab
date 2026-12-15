@@ -197,3 +197,17 @@ python3 -I -B "$v2ctl" verify-readiness --study observed-20261216-2
 ```
 
 호스트는 전송 후 대기 중인 HTTP 소켓이 시간 초과를 반환할 때 전용 채널로 부하 중단을 한 번 요청할 수 있다. USB 관측, 취소 전송, 실제 부하 종료, 원본 복귀는 각각 별도의 증거로 판단한다. 제어 연결이 끊기거나 온도 검사가 실패할 때에는 기존 복구 경로와 시간 제한을 유지한다.
+
+### Wi-Fi보다 먼저 시작하는 USB 진단
+
+[초기 USB 진단 준비](../reports/S22PLUS_V2_EARLY_USB_02_READY_2026-12-16.md)는 [해당 입회 범위](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-usb-first-station-diagnosis)로 한정된다. v175는 기존 서비스의 허가 순서를 유지하고, 무선 초기화만 관찰하는 별도 후보를 선택한다. 기존 무인 세션의 승인과 하루 한도는 그대로이며 이 진단을 실행할 권한을 주지 않는다.
+
+준비된 작업의 상태와 이미 완료된 건강 검사의 유효성은 다음 명령으로 확인할 수 있다.
+
+```bash
+v2ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
+python3 -I -B "$v2ctl" inspect --study station-20261216-2
+python3 -I -B "$v2ctl" verify-readiness --study station-20261216-2
+```
+
+출력에서 단말 송신 성공, 호스트 수신, 원본 복귀와 최종 건강 검사를 각각 구분한다. 진단 결과가 없어도 원본 복구는 기존 작업에서 계속한다.
