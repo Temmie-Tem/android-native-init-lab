@@ -48,7 +48,10 @@ os.execv('/usr/bin/qemu-aarch64',['qemu-aarch64','/transport'])
 
 
 def snapshot(name):
-    fact=boards.check(name)
+    from mainline.s22plus_soak_h0.twelve import registry
+    item=registry.match(name)
+    require(item["kind"]=="board" and item["cpu"] in ("lan180","soak12-full"),"unsupported relay")
+    fact=dict(package=name,ap=item["ap"],image=item["image"],cpu=item["cpu"],transport=item["roles"]["transport"])
     board=ROOT/name/"build/board"
     members,_=boards.inspect.initramfs_entries(boards.b.checked(board/"init.cpio.gz",fact["image"]))
     files={e["name"]:e["data"] for e in members}
@@ -131,7 +134,8 @@ def checked_close(ctl,proc):
 def exercise(board,kind,case,previous=None):
     fact,material,ctx,cert=board
     boot=str(uuid.uuid4())
-    long=kind=="envelope1"
+    require(fact["package"]==kind,"wrong relay")
+    long=fact["cpu"]=="soak12-full"
     pilot=ROOT/"pilot/build/normal"
     panel=bytes.fromhex(read(pilot/"panel-r4.json")["raw"])
     first=14 if long else read(pilot/"perf-start.json")["step"]
@@ -246,19 +250,21 @@ def cross_client(board,other):
             checked_close(ctl,proc)
 
 
+def rehearse(kind):
+    # Fixed negative-control donors and synthetic traces are never device inputs.
+    board=snapshot(kind)
+    long=board[0]["cpu"]=="soak12-full"
+    cross_client(board,"pilot" if long else "envelope1")
+    checks=[dict(package=kind,ap=board[0]["ap"],case="other-client",acknowledged=0,completed=False)]
+    previous=None
+    for case in (["normal","old-context","wrong-ack"]+(["late-stop","bad-final"] if long else [])):
+        previous,n=exercise(board,kind,case,previous)
+        checks.append(dict(package=kind,ap=board[0]["ap"],case=case,acknowledged=n,completed=case=="normal"))
+    return checks
+
+
 def suite():
-    checks=[]
-    for kind in boards.EXPECTED:
-        board=snapshot(kind)
-        cross_client(board,"pilot" if kind=="envelope1" else "envelope1")
-        checks.append(dict(package=kind,ap=board[0]["ap"],case="other-client",acknowledged=0,
-                           completed=False))
-        previous=None
-        for case in (["normal","old-context","wrong-ack"]+(["late-stop","bad-final"] if kind=="envelope1" else [])):
-            previous,n=exercise(board,kind,case,previous)
-            checks.append(dict(package=kind,ap=board[0]["ap"],case=case,acknowledged=n,
-                               completed=case=="normal"))
-            print(kind,case,n,file=sys.stderr,flush=True)
+    checks=[row for kind in boards.EXPECTED for row in rehearse(kind)]
     return dict(physical=False,authority=False,device_actions=0,real_time=False,transport="socketpair",tests=checks)
 
 

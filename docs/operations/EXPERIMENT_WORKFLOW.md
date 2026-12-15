@@ -52,11 +52,14 @@ From the repository root, use only the command applicable to the selected target
 ```bash
 tool=workspace/public/src/scripts/analysis/experiment_workflow.py
 python3 "$tool" --target s22plus --change candidate --sustain-seconds 43210
+python3 "$tool" --target s22plus --endurance
 python3 "$tool" --target s22plus --history
 python3 "$tool" --target s22plus --impact GOAL.md AGENTS.md docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md
 ```
 
 For an existing S22+ sustained candidate add `--board` with its direct private `build/board` directory. The helper compares local initramfs members using the existing sustained profile. It does not validate the flashed package, allow an unknown module, decide consumption or establish authority. For the other targets use `--target a90` or `--target s20plus` with a change type. Missing private evidence limits local checks. Never copy it from a different target.
+
+For the [S22+ endurance study](../reports/S22PLUS_ENDURANCE_WORKFLOW_2026-12-15.md), `--endurance` compares local package hashes, lists V1 differences separately and selects one next check from recorded VM states. Reconcile interrupted or conflicting records first. A recorded VM result needs raw replay before reuse. The separate H0 supervisor has explicit commands for checks, rehearsals and one isolated guest. None of these commands can launch a handset. The device queue stays subject to the operator direction in the goal.
 
 The status view cannot see an operator hold or establish worker liveness, consumption or closure identity. The existing status source selects a recent closure by modification time across task directories. A matching directory name and a null `session_issue` are only hints. Always follow the selected owner and the current operator request. The history view counts events and qualification attempts. Verifying a return, attributing an error or proving a scientific outcome requires its separate private records.
 

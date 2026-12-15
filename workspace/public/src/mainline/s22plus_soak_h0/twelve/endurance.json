@@ -1,0 +1,300 @@
+{
+  "schema": "s22plus-endurance-h0-v1",
+  "target": "SM-S906N/g0q/FYG8",
+  "packages": {
+    "pilot": {
+      "kind": "board",
+      "profile": "check",
+      "seconds": 180,
+      "cpu": "lan180",
+      "build": "10d605cc331867ea9741fcc9e0f6ee51999d7b7f8a7b533248ff2a46e97e14d1",
+      "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+      "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+      "image": "996a187ea76c49f601b1ed75843fdc6013d0dc22dd49c3ad3d225075922fbba2",
+      "modules": {
+        "network/modules/brcmfmac-wcc.ko": {
+          "name": "brcmfmac_wcc",
+          "sha256": "4d1c30a40f62784a90291ff22890acbfe083b09ca6f254966eb93ba81e0e1569"
+        },
+        "network/modules/brcmfmac.ko": {
+          "name": "brcmfmac",
+          "sha256": "2bdde2fb8c49e5d478006f0477d8b826ff9ae962d40239316d5ca0334945a335"
+        },
+        "network/modules/brcmutil.ko": {
+          "name": "brcmutil",
+          "sha256": "1012a5668e1ab91c98ca3e8a080d259b0db5988cfdbece8c43cbec19002c0273"
+        },
+        "network/modules/cfg80211.ko": {
+          "name": "cfg80211",
+          "sha256": "38fce0d1ab81bb0bdd07b3feb301d08b75e0e9963658670eea5e79e9318d764d"
+        },
+        "network/modules/g0q_wlan_gate.ko": {
+          "name": "g0q_wlan_gate",
+          "sha256": "02e34a6f77fff7e98fd0977127ef4be2cb7e20a27c1fac4d16715cd4357de2d9"
+        },
+        "network/modules/phy-qcom-qmp-pcie.ko": {
+          "name": "phy_qcom_qmp_pcie",
+          "sha256": "49692a437700c769bd5c0058804b6fefa380739a451c81ddc10738a25e6987e5"
+        },
+        "network/modules/rfkill.ko": {
+          "name": "rfkill",
+          "sha256": "7ef781443e927f895176bfdb339df020706d7d909c801eda38f66b2c0901711e"
+        },
+        "g0q_ml030.ko": {
+          "name": "g0q_ml030",
+          "sha256": "da8a41d093dd77d085f437ba5b33add788d18fb3f272b0ec6f9b510c437964ec"
+        },
+        "pc-power/pc_service_power.ko": {
+          "name": "pc_service_power",
+          "sha256": "7fcf75a8d92157b82a602e061eae2e7987619c29ccd3d4feffa9e6593c64bad2"
+        },
+        "pc-power/qcom-vadc-common.ko": {
+          "name": "qcom_vadc_common",
+          "sha256": "fce95fe9a3dc8b119d12801fceb8bc419d7f438e9f7501d36ee0867fdcb762c2"
+        },
+        "pc-power/qcom-spmi-adc5.ko": {
+          "name": "qcom_spmi_adc5",
+          "sha256": "f4b8213e45097d533d689a505552df8a0e23143bccff54e05e5b5e4ca88c0d88"
+        },
+        "reg.ko": {
+          "name": "g0q_wdt_lifecycle",
+          "sha256": "a70a96a4a3bbca77b18c0fb3b46f14252bc80e05ceeba3b3e962139d87025295"
+        },
+        "driver.ko": {
+          "name": "gunyah_wdt",
+          "sha256": "3dde355986e45b799119c46e099d41d5bda0547d82edc91db0ed83921c87c24a"
+        },
+        "g0q_dsi0_panel_off.ko": {
+          "name": "g0q_dsi0_panel_off",
+          "sha256": "b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6"
+        }
+      },
+      "roles": {
+        "init": "96d4e5f54400525afe2a8a7dbadd196d241633e5ad0eb8980e6c003a06560edf",
+        "transport": "1c4c4fd088c77a4fbad578e99e7441cd7f69bde152beedf7d0138ab6e3794f6f",
+        "network/lease": "901dd3ec46af185b2b25fe56e1f00fcd96a303b45dfd2b8814597e6054648301",
+        "network/check_lease": "3f2ef8ac0bb986fe6988ea49a24c775c1d12a5b5b2790a999c42ae7359ece853"
+      },
+      "ap": "1651d9e3cdf196ceb5f63466e78531974cadef8f91e001d5414cade3eaa88433"
+    },
+    "envelope1": {
+      "kind": "board",
+      "profile": "full",
+      "seconds": 43210,
+      "cpu": "soak12-full",
+      "build": "a25d155221b467d802f238d27d2e37af4727e3307fc8c3ac1a729bdcb33e386f",
+      "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+      "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+      "image": "9c1c8c82836d4de4e8b46cfbe8bf8810a067f3253dded82c0bbe2daee8db81b4",
+      "modules": {
+        "network/modules/brcmfmac-wcc.ko": {
+          "name": "brcmfmac_wcc",
+          "sha256": "4d1c30a40f62784a90291ff22890acbfe083b09ca6f254966eb93ba81e0e1569"
+        },
+        "network/modules/brcmfmac.ko": {
+          "name": "brcmfmac",
+          "sha256": "2bdde2fb8c49e5d478006f0477d8b826ff9ae962d40239316d5ca0334945a335"
+        },
+        "network/modules/brcmutil.ko": {
+          "name": "brcmutil",
+          "sha256": "1012a5668e1ab91c98ca3e8a080d259b0db5988cfdbece8c43cbec19002c0273"
+        },
+        "network/modules/cfg80211.ko": {
+          "name": "cfg80211",
+          "sha256": "38fce0d1ab81bb0bdd07b3feb301d08b75e0e9963658670eea5e79e9318d764d"
+        },
+        "network/modules/g0q_wlan_gate.ko": {
+          "name": "g0q_wlan_gate",
+          "sha256": "02e34a6f77fff7e98fd0977127ef4be2cb7e20a27c1fac4d16715cd4357de2d9"
+        },
+        "network/modules/phy-qcom-qmp-pcie.ko": {
+          "name": "phy_qcom_qmp_pcie",
+          "sha256": "49692a437700c769bd5c0058804b6fefa380739a451c81ddc10738a25e6987e5"
+        },
+        "network/modules/rfkill.ko": {
+          "name": "rfkill",
+          "sha256": "7ef781443e927f895176bfdb339df020706d7d909c801eda38f66b2c0901711e"
+        },
+        "g0q_ml030.ko": {
+          "name": "g0q_ml030",
+          "sha256": "8d240605544fa0b87760f5fb65e80ddb5a449891ce2bda1a68ec848c03929f02"
+        },
+        "pc-power/pc_service_power.ko": {
+          "name": "pc_service_power",
+          "sha256": "f279fe7a26e6f3d087d7b5b2c6115e74a284ef7cac7b7dcd5c343db3c3cf208d"
+        },
+        "pc-power/qcom-vadc-common.ko": {
+          "name": "qcom_vadc_common",
+          "sha256": "fce95fe9a3dc8b119d12801fceb8bc419d7f438e9f7501d36ee0867fdcb762c2"
+        },
+        "pc-power/qcom-spmi-adc5.ko": {
+          "name": "qcom_spmi_adc5",
+          "sha256": "f4b8213e45097d533d689a505552df8a0e23143bccff54e05e5b5e4ca88c0d88"
+        },
+        "reg.ko": {
+          "name": "g0q_wdt_lifecycle",
+          "sha256": "a70a96a4a3bbca77b18c0fb3b46f14252bc80e05ceeba3b3e962139d87025295"
+        },
+        "driver.ko": {
+          "name": "gunyah_wdt",
+          "sha256": "3dde355986e45b799119c46e099d41d5bda0547d82edc91db0ed83921c87c24a"
+        },
+        "g0q_dsi0_panel_off.ko": {
+          "name": "g0q_dsi0_panel_off",
+          "sha256": "b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6"
+        }
+      },
+      "roles": {
+        "init": "52a1eaae65396c9b6245d972d41ae3a7a2312af579cda4d549ff75e8d0321e95",
+        "transport": "dbd2749f7d9aec90f4a02a2b88b29740f60443613849fd06f741abd91e2f8471",
+        "network/lease": "04bd8de6e23d3fef7c47fa9b63dbb51fe91c42f3aeadd7d89250fe819a30f0c5",
+        "network/check_lease": "3f2ef8ac0bb986fe6988ea49a24c775c1d12a5b5b2790a999c42ae7359ece853"
+      },
+      "ap": "1eea2617310f13fd4d8c47ea53414c2aaed81058ba112ced189180c9e6b85769"
+    },
+    "runcheck1": {
+      "kind": "vm",
+      "profile": "check",
+      "seconds": 180,
+      "cpu": "soak12-check",
+      "build": "b9f2d990bcf7cf7719cfb901a2648d45b9d23f47ec450a29561e735fd1a933b5",
+      "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+      "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+      "image": "5504798ba6407342787f7a2534745cf9162d039c64bbfd40ce1239697fa4e7ad",
+      "modules": {
+        "disk.ko": {
+          "name": "virtio_blk",
+          "sha256": "d6f030d0f5dcf19a094a3fd39dbe29996267b985c2e2f296fed5a803a1101838"
+        },
+        "reg.ko": {
+          "name": "g0q_wdt_lifecycle",
+          "sha256": "93780e3b79058babbddef3f9d1d84f5030c0e5b9b57be220862bf18423f70e71"
+        },
+        "driver.ko": {
+          "name": "gunyah_wdt",
+          "sha256": "b98011c53c3628c2486c7b78c8479fb49f04ce2a053b360d600a5fb48db34fb9"
+        },
+        "fixture.ko": {
+          "name": "pc_service_power",
+          "sha256": "bbe3978f4aef6f4541e735b33bcf96f1ff572ebcac2cd4159d22ae10dfb21492"
+        }
+      },
+      "roles": {
+        "init": "8623c67698af5a791fc3d61766582a4a40609b780e8f8f79d097a454efb13b93",
+        "transport": "dbd2749f7d9aec90f4a02a2b88b29740f60443613849fd06f741abd91e2f8471",
+        "station-fixture": "f77999376d2caf12d5b676c955cf523eb8ffdcf01d785032f6cb248d34f7fbe6",
+        "network/check_lease": "3f2ef8ac0bb986fe6988ea49a24c775c1d12a5b5b2790a999c42ae7359ece853",
+        "network/observe": "dfbb3092cf583d3018eba7e41046c842a0a7d22b8e983412190caf1e3929a556"
+      },
+      "case": "normal"
+    },
+    "runsilent1": {
+      "kind": "vm",
+      "profile": "check",
+      "seconds": 180,
+      "cpu": "soak12-check",
+      "build": "5325a395fc946216b03d2025c9bdb6e60f43d0af14dbd5cf472ee6a050bae3ed",
+      "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+      "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+      "image": "f67327f80481a684e7bbfe5dfe8d6ab1b114fd7c056b4f8afd2c950cbdc4ca19",
+      "modules": {
+        "disk.ko": {
+          "name": "virtio_blk",
+          "sha256": "d6f030d0f5dcf19a094a3fd39dbe29996267b985c2e2f296fed5a803a1101838"
+        },
+        "reg.ko": {
+          "name": "g0q_wdt_lifecycle",
+          "sha256": "93780e3b79058babbddef3f9d1d84f5030c0e5b9b57be220862bf18423f70e71"
+        },
+        "driver.ko": {
+          "name": "gunyah_wdt",
+          "sha256": "b98011c53c3628c2486c7b78c8479fb49f04ce2a053b360d600a5fb48db34fb9"
+        },
+        "fixture.ko": {
+          "name": "pc_service_power",
+          "sha256": "bbe3978f4aef6f4541e735b33bcf96f1ff572ebcac2cd4159d22ae10dfb21492"
+        }
+      },
+      "roles": {
+        "init": "8623c67698af5a791fc3d61766582a4a40609b780e8f8f79d097a454efb13b93",
+        "transport": "dbd2749f7d9aec90f4a02a2b88b29740f60443613849fd06f741abd91e2f8471",
+        "station-fixture": "f77999376d2caf12d5b676c955cf523eb8ffdcf01d785032f6cb248d34f7fbe6",
+        "network/check_lease": "3f2ef8ac0bb986fe6988ea49a24c775c1d12a5b5b2790a999c42ae7359ece853",
+        "network/observe": "dfbb3092cf583d3018eba7e41046c842a0a7d22b8e983412190caf1e3929a556"
+      },
+      "case": "silent"
+    },
+    "runfull1": {
+      "kind": "vm",
+      "profile": "full",
+      "seconds": 43210,
+      "cpu": "soak12-full",
+      "build": "282fe691394d5150302026545cab8dbe15b3ed63bb9913695846c7cac08c1eca",
+      "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+      "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+      "image": "e87fab74503feb52853d3369fed97600cc9c04ee28db13b67ab82bb1225404c7",
+      "modules": {
+        "disk.ko": {
+          "name": "virtio_blk",
+          "sha256": "d6f030d0f5dcf19a094a3fd39dbe29996267b985c2e2f296fed5a803a1101838"
+        },
+        "reg.ko": {
+          "name": "g0q_wdt_lifecycle",
+          "sha256": "93780e3b79058babbddef3f9d1d84f5030c0e5b9b57be220862bf18423f70e71"
+        },
+        "driver.ko": {
+          "name": "gunyah_wdt",
+          "sha256": "b98011c53c3628c2486c7b78c8479fb49f04ce2a053b360d600a5fb48db34fb9"
+        },
+        "fixture.ko": {
+          "name": "pc_service_power",
+          "sha256": "16739ac566d99f3e9ed9847e70a7903e04379442cb7b22788c4fc96a48428de9"
+        }
+      },
+      "roles": {
+        "init": "000849b1e7195419da4c6e32c63e962a3d34c4da6cec1a5e7c690d7c4aad7b0d",
+        "transport": "dbd2749f7d9aec90f4a02a2b88b29740f60443613849fd06f741abd91e2f8471",
+        "station-fixture": "f77999376d2caf12d5b676c955cf523eb8ffdcf01d785032f6cb248d34f7fbe6",
+        "network/check_lease": "3f2ef8ac0bb986fe6988ea49a24c775c1d12a5b5b2790a999c42ae7359ece853",
+        "network/observe": "dfbb3092cf583d3018eba7e41046c842a0a7d22b8e983412190caf1e3929a556"
+      },
+      "case": "normal"
+    },
+    "runfinal1": {
+      "kind": "vm",
+      "profile": "check",
+      "seconds": 180,
+      "cpu": "soak12-check",
+      "build": "83e646414c0191ef19642206af76b0ace36fff3e50c63f4897aabcb127a09db7",
+      "kernel": "3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c",
+      "dtb": "2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19",
+      "image": "a3c6772fb98141198f53edc0213d94f801edc797c954b14db2cda3389ad49f71",
+      "modules": {
+        "disk.ko": {
+          "name": "virtio_blk",
+          "sha256": "d6f030d0f5dcf19a094a3fd39dbe29996267b985c2e2f296fed5a803a1101838"
+        },
+        "reg.ko": {
+          "name": "g0q_wdt_lifecycle",
+          "sha256": "93780e3b79058babbddef3f9d1d84f5030c0e5b9b57be220862bf18423f70e71"
+        },
+        "driver.ko": {
+          "name": "gunyah_wdt",
+          "sha256": "b98011c53c3628c2486c7b78c8479fb49f04ce2a053b360d600a5fb48db34fb9"
+        },
+        "fixture.ko": {
+          "name": "pc_service_power",
+          "sha256": "bbe3978f4aef6f4541e735b33bcf96f1ff572ebcac2cd4159d22ae10dfb21492"
+        }
+      },
+      "roles": {
+        "init": "8623c67698af5a791fc3d61766582a4a40609b780e8f8f79d097a454efb13b93",
+        "transport": "dbd2749f7d9aec90f4a02a2b88b29740f60443613849fd06f741abd91e2f8471",
+        "station-fixture": "f77999376d2caf12d5b676c955cf523eb8ffdcf01d785032f6cb248d34f7fbe6",
+        "network/check_lease": "3f2ef8ac0bb986fe6988ea49a24c775c1d12a5b5b2790a999c42ae7359ece853",
+        "network/observe": "dfbb3092cf583d3018eba7e41046c842a0a7d22b8e983412190caf1e3929a556"
+      },
+      "case": "normal"
+    }
+  }
+}

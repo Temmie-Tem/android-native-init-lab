@@ -364,17 +364,17 @@ Use the [shared experiment workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
 for planning. This queue supplies topics to the [autonomous runbook](docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md).
 Neither a topic nor a completed host check creates authority.
 
-**Operator direction, December 15.** Procedure review only. Preserve the
-existing module, guardian, candidate and handset work. The device queue
-is on hold. Do not advance to another trial from a historical list.
+**Operator direction, December 15.** The workflow overhaul is complete and
+the operator requested implementation and preparation of the remaining
+endurance tools. The [offline catalog and VM owner](docs/reports/S22PLUS_ENDURANCE_WORKFLOW_2026-12-15.md)
+are available. Keep the physical queue on hold. No historical action list,
+test result or proposal selects a new handset trial.
 
-**First unresolved question if the operator resumes the endurance work.**
-Can the 180 s pilot be qualified under a reviewed, exact combination of
-its init, power meter, storage, transport and return path? The retained pilot
-differed from the supported set in init and meter. Resolve this before any
-additional candidate build. The 12-hour single-boot target remains open.
-Shorter trials cannot be summed to close it. See the
-[preparation report](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md)
+**Next decision.** Review how to adopt the exact 180 s pilot tuple and
+its evidence consumer in a separately versioned device path. Its init
+and meter differ from V1. Do this before building another handset candidate.
+The 12-hour single-boot target remains open. Shorter trials cannot be summed
+to close it. See the [preparation report](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md)
 and [procedure audit](docs/reports/EXPERIMENT_PROCESS_AUDIT_2026-12-15.md).
 
 For a resumed cycle, take the first unmet in-scope question. State the

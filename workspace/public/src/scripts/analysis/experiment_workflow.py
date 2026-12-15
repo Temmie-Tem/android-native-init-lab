@@ -218,12 +218,47 @@ def history(cycle, instance):
     return summarize(rows, attempts)
 
 
+def endurance_next(rows):
+    """VM bookkeeping is never a device qualification or a recovery signal."""
+    guests = [r for r in rows if r["kind"] == "vm"]
+    require(guests and any(r["kind"] == "board" for r in rows), "empty endurance inventory")
+    for row in guests:
+        if row["state"] not in {"RUNNING", "UNUSED", "VERIFIED"}:
+            return "Reconcile the existing VM records for " + row["name"] + ". Never reissue."
+    if any(row["state"] == "RUNNING" for row in guests):
+        return "Observe the existing isolated VM. Preserve its owner and original evidence."
+    for row in sorted(guests, key=lambda item: item["seconds"]):
+        if row["state"] == "UNUSED":
+            return "Check the isolated VM inputs for " + row["name"] + ". Keep physical execution separate."
+    return "Replay the VM evidence and review the unresolved live owner and recovery requirements."
+
+
+def endurance_inventory(cycle):
+    from mainline.s22plus_soak_h0.twelve import endurance, registry
+    import s22plus_mainline_m4_v1 as m4
+    from mainline.s22plus_wdt_h0 import watchdog_owner as owner
+    rows = []
+    for name in registry.catalog():
+        data = registry.match(name, inspect_ap=False)
+        kind, seconds = data["kind"], data["seconds"]
+        row = dict(name=name, kind=kind, seconds=seconds, modules=len(data["modules"]))
+        if kind == "vm":
+            row.update(endurance.status(name), case=data["case"])
+        else:
+            screen = profile(cycle, owner, m4, seconds, registry.location(name, kind))
+            row.update(state="H0_TUPLE_ONLY", v1_differences=screen["differences"], v1_issues=screen["issues"])
+        rows.append(row)
+    return dict(packages=rows, next_check=endurance_next(rows),
+                checked="Local tuple hashes and recorded VM state only. No AP unpack, proof replay or live admission.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, choices=TARGETS)
     parser.add_argument("--change", choices=CHECKS, default="handoff")
     parser.add_argument("--sustain-seconds", type=int, help="proposed V1 CPU duration")
     parser.add_argument("--board", type=Path, help="S22+ sustained build/board under private outputs")
+    parser.add_argument("--endurance", action="store_true", help="S22+ offline registry and VM handoff")
     parser.add_argument("--history", action="store_true", help="aggregate local S22+ cycle events")
     parser.add_argument("--impact", nargs="+", help="repository paths to check for direct S22+ bindings")
     args = parser.parse_args()
@@ -233,7 +268,7 @@ def main():
     try:
         require((ROOT / goal).is_file() and (ROOT / info["contract"]).is_file(), "missing target routing")
         if args.target != "s22plus":
-            require(not (args.history or args.impact or args.board or args.sustain_seconds is not None),
+            require(not (args.endurance or args.history or args.impact or args.board or args.sustain_seconds is not None),
                     "S22+ options on another target")
             info.update(scope="document routing only, no target state inspected", next_check=CHECKS[args.change])
         else:
@@ -256,6 +291,12 @@ def main():
                 info["direct_bindings"] = pin_impact(cycle, args.impact)
                 if not issue and any(item["references"] for item in info["direct_bindings"]):
                     issue = "Assess the listed bindings before editing. Preserve the current grant and worker."
+            if args.endurance:
+                require(not args.board and args.sustain_seconds is None, "use one profile view")
+                sys.path.extend([str(SRC / "scripts/host_tools"),
+                                 str(SRC.parents[1] / "private/outputs/s22plus-mainline-loader-h0-20261028-1/python-deps")])
+                info["endurance"] = endurance_inventory(cycle)
+                issue = issue or info["endurance"]["next_check"]
             if args.history:
                 info["events"] = history(cycle, instance)
             if args.board or args.sustain_seconds is not None:

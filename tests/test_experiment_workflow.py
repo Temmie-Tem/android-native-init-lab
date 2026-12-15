@@ -40,7 +40,7 @@ class Advisory(unittest.TestCase):
 
     def test_targets_do_not_inherit_session(self):
         for name in ("s20plus", "a90"):
-            for args in ([], ["--history"], ["--sustain-seconds", "180"], ["--impact", "GOAL.md"]):
+            for args in ([], ["--endurance"], ["--history"], ["--sustain-seconds", "180"], ["--impact", "GOAL.md"]):
                 with patch.object(sys, "argv", ["helper", "--target", name, *args]):
                     with contextlib.redirect_stdout(io.StringIO()) as output:
                         code = workflow.main()
@@ -51,6 +51,16 @@ class Advisory(unittest.TestCase):
                 self.assertEqual(result["device_actions"], 0)
                 self.assertNotIn("events", result)
                 self.assertNotIn("as_of", result)
+
+    def test_endurance_handoff(self):
+        def choose(state):
+            return workflow.endurance_next([dict(kind="board"), dict(name="long", kind="vm", state="UNUSED",
+                seconds=43210), dict(name="short", kind="vm", state=state, seconds=180)])
+        self.assertIn("short", choose("UNUSED"))
+        self.assertIn("long", choose("VERIFIED"))
+        self.assertIn("Observe", choose("RUNNING"))
+        for state in ("INTERRUPTED", "STOP_REQUESTED", "INCOMPLETE", "UNKNOWN"):
+            self.assertIn("Never reissue", choose(state))
 
     def test_prebuild_comparison(self):
         cycle = SimpleNamespace(SUSTAIN_INIT={"example": 180})
