@@ -702,7 +702,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
-            from s22plus_mainline_m4_v1 import V2_PILOT, V2_LOSS
+            from s22plus_mainline_m4_v1 import V2_PILOT, V2_LOSS, registered_v2
+            if registered_v2(release(task['N'])):
+                require(b'### Registered FYG8 V2 attended LAN diagnostics' in details and
+                        b'#registered-fyg8-v2-attended-lan-diagnostics' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'registered study is not adopted')
             if release(task['N']) == V2_LOSS:
                 require(b'### One attended FYG8 V2 completion loss' in details and
                         b'#one-attended-fyg8-v2-completion-loss' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -891,6 +895,13 @@ def host_ready(task,folder):
     if profile.watchdog_image(task['N']):
         from s22plus_mainline_m4_v1 import check_w12_wifi_interface
         check_w12_wifi_interface(task['N'])
+        from s22plus_mainline_m4_v1 import release, registered_v2
+        if registered_v2(release(task['N'])):
+            from s22plus_v2_attended_registry import observe
+            value=read(verify(task['N']['qualification']))
+            link=read(verify(value['lan_identity']))
+            require(link['plan']==value['lan_plan'],'unbound LAN identity')
+            observe(plan,folder,link['plan'],link['station'],link['mac'])
     validate_access(plan,ssh=profile.codec.has_ssh(manifest))
     if profile.lan_service_image(task['N']):
         from mainline.s22plus_installed_network_h0.local_readback_owner import preflight_socket
@@ -995,6 +1006,9 @@ def validate_readiness(task,receipt,task_receipt,*,fresh):
         value['task']==task_receipt and
         value['device_controls']==value['partition_transfers']==0,'preapproval readiness differs')
     require(Path(receipt['path']).parent.parent==Path(task_receipt['path']).parent,'readiness belongs elsewhere')
+    if fresh:
+        from s22plus_d0_receipt import require_returned
+        require_returned(task_receipt,receipt)
     if fresh:require(value['host_boot']==host_boot() and
         0<=clock()-value['observed_ns']<=300_000_000_000,'preapproval health is stale or from another host boot')
     health=read(verify(value['health']))
@@ -1232,10 +1246,16 @@ def main():
     prep=sub.add_parser('prepare');prep.add_argument('image',type=Path);prep.add_argument('retained_task',type=Path)
     prep.add_argument('output',type=Path)
     ready=sub.add_parser('ready');ready.add_argument('task',type=Path)
+    ready.add_argument('--attempt')
     close=sub.add_parser('close');close.add_argument('task',type=Path)
     grant=sub.add_parser('grant');grant.add_argument('task',type=Path)
     grant.add_argument('--returned-approval',required=True);grant.add_argument('--operator-statement',required=True)
     args=parser.parse_args()
+    if args.command=='ready' and args.attempt is not None:
+        from s22plus_d0_receipt import run
+        result=run(args.root,args.task,args.attempt,readiness)
+        print(canonical(result).decode(),end='')
+        return
     result=(prepare(args.root,args.output,args.image,args.retained_task) if args.command=='prepare' else
         readiness(args.root,args.task) if args.command=='ready' else
         close_task(args.root,args.task) if args.command=='close' else open_grant(

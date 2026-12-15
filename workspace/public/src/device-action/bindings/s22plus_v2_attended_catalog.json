@@ -1,0 +1,13 @@
+{
+  "schema": "fyg8-attended-lan180-1",
+  "target": "SM-S906N/g0q/S906NKSS7FYG8",
+  "entries": [
+    {
+      "id": "lan-20261216-1",
+      "after": "fa616b3c6b20549f85f330a87c824052445b249748b58c7a74f0a7bcd6650b66",
+      "previous": "87fb32a4e3790975a3ca0bcdfceac8a223ff9ea7313545732d8410b3d970e624",
+      "ap": "e3db64c324859f246df89216a7c412f518b5bec068ef6c9dd1ef82f51fcc7115",
+      "seal": "62f0923ed382caf93543ce3f84ad136134e8462412b00513675c4bc019a80356"
+    }
+  ]
+}

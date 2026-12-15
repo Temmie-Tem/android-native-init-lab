@@ -16,8 +16,7 @@ from s22plus_approved_terminal_tasks_v1 import verify_bridge
 from s22plus_native_records_v3 import Journal, pin, publish, read, require, verify
 
 def registration(study):
-    name = {"pilot": "V2_PILOT", "loss": "V2_LOSS"}[study]
-    version = getattr(m4, name, None)
+    version = {"pilot":m4.V2_PILOT,"loss":m4.V2_LOSS,**m4.V2_DATA}.get(study)
     require(version is not None and version in m4.V2_ATTENDED, "unregistered V2 study")
     verify_bridge(ROOT)
     base = ROOT/version.owner
@@ -76,7 +75,7 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("prepare", "inspect", "verify-readiness"))
-    parser.add_argument("--study", choices=("pilot","loss"), default="pilot")
+    parser.add_argument("--study", choices=("pilot","loss",*m4.V2_DATA), default="pilot")
     args = parser.parse_args()
     mode = args.mode
     result = prepare(args.study) if mode == "prepare" else inspect(args.study, readiness=mode == "verify-readiness")

@@ -310,7 +310,19 @@ V2_LOSS = Release('s22plus-mainline-v2-attended-loss-1',
     V2_PILOT.owner, 'S22PLUS_FYG8_V2_ATTENDED_LOSS_01',
     'workspace/public/src/device-action/bindings/s22plus_v2_attended_loss_01_review.json',
     'AUTHENTICATED_SESSION_CANDIDATE')
-V2_ATTENDED = (V2_PILOT, V2_LOSS)
+import s22plus_v2_attended_registry as attended_registry
+
+V2_DATA, V2_CATALOG_SHA = attended_registry.load(Release, (V2_PILOT,V2_LOSS))
+V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
+
+
+def registered_v2(version):
+    return version in V2_DATA.values()
+
+
+def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.CATALOG)['sha256']==V2_CATALOG_SHA,
+            'V2 registration changed since load')
 
 
 def v2_wire_release(value):
@@ -357,6 +369,11 @@ LAN_RELEASES = (LOCAL, REPLY)
 def release(image):
     for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES, *WATCHDOG_RELEASES, *V2_ATTENDED):
         if image.get('schema') == version.schema:
+            if registered_v2(version):
+                catalog_current()
+                require(image.get('ap',{}).get('sha256')==version.ap and
+                        image.get('qualification',{}).get('sha256')==version.seal,
+                        'wrong registered V2 identity')
             return version
     if image.get('schema') == SESSION_SCHEMA:
         return session_release(image)
@@ -421,7 +438,8 @@ def watchdog_sources(version):
     """Host-owner sources; a session candidate's handset sources are candidate inputs, not runner review."""
     if version in WATCHDOG_RELEASES:
         return (*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[version])
-    return (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+    sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+    return (*sources,*attended_registry.SOURCES) if registered_v2(version) else sources
 
 
 def watchdog_image(image):
@@ -497,6 +515,8 @@ def binding(root, image, *, artifact_bytes=False):
     version = release(image)
     _, value = delivery(root, version)
     require(image == image_for(root, version), 'unqualified M4 image')
+    if registered_v2(version):
+        attended_registry.validate(value,version,artifacts=artifact_bytes)
     if watchdog_family(version):
         from mainline.s22plus_wdt_h0 import watchdog_owner
         require(watchdog_owner.variant_of(value) == watchdog_variant(version, value), 'watchdog variant differs')
@@ -650,6 +670,13 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
+        if registered_v2(version):
+            parent=release(task['N'])
+            require(parent in (V2_LOSS,*V2_DATA.values()) and parent.owner==version.previous_owner
+                    and task['N']['ap']['sha256']==parent.ap and task['N']['qualification']['sha256']==parent.seal
+                    and closed['scientific_status']==parent.status
+                    and terminal['mainline']['observation']['proof']['session_end']=='DISARMED',
+                    'unmeasured or wrong registered predecessor')
         if version == V2_LOSS:
             require(task['N']['schema'] == V2_PILOT.schema and task['N']['ap']['sha256'] == V2_PILOT.ap and
                     closed['scientific_status'] == V2_PILOT.status and

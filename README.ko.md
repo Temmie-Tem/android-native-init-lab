@@ -172,7 +172,7 @@ vendor bootloader
 ## 작업 검증 방식
 
 S22+의 새 호스트 실험은 [독립 V2 플랫폼](docs/operations/S22PLUS_PLATFORM_V2.md)에서 시작합니다.
-[V1 기준본](workspace/public/src/legacy/s22plus_v1/README.md)의 원본 105개를 보존했습니다. V2 입회 등록 때 바뀐 공용 파일 4개의 원본은 별도 보관합니다.
+[V1 기준본](workspace/public/src/legacy/s22plus_v1/README.md)의 원본 105개를 보존했습니다. v173까지 V2 입회 등록 과정에서 바뀐 공용 파일 5개의 원본은 별도 보관합니다.
 
 [사용자와 에이전트의 실험 절차](docs/operations/EXPERIMENT_WORKFLOW.md)는 질문 선택부터
 외부 전송 동의, 기기별 승인, 복귀 확인, 결과 판정과 인계까지 다룹니다.

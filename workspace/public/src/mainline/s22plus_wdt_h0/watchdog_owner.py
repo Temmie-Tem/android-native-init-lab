@@ -158,6 +158,11 @@ def open_owner(folder, *, request, value, cert, grant, bound):
     if _performance(value):
         meta['performance'] = value['performance']
     if _lan_profile(value):meta['lan_seconds']=value['lan_seconds']
+    if value.get('lan_diagnostics') == 'stages-1':
+        from s22plus_mainline_m4_v1 import registered_v2, v2_wire_release
+        require(registered_v2(v2_wire_release(value)) and meta.get('lan_seconds') == 180,
+                'LAN diagnostics require registered attended V2')
+        meta['lan_diagnostics'] = 'stages-1'
     observer = _usb_observer(value)
     if observer:
         meta['usb_observer'] = observer
@@ -794,10 +799,14 @@ def _prefix_headers(header):
             b'transfer-encoding' not in fields and b'content-encoding' not in fields)
 
 
-def _fixed_web(address, local, interface, index, expected, check, *, prefix=False):
+def _fixed_web(address, local, interface, index, expected, check, *, prefix=False, trace=None):
     """One on-link connection and one fixed GET. Timeout applies to the whole exchange."""
     start=clock()
     until=start+2*SECOND
+    # Update only the current request. No packet bodies, extra sockets or disk
+    # writes in the progress path. This never extends the exchange deadline.
+    if trace is not None:
+        trace.update(start=start, phase='bind', wire_bytes=0, body_bytes=0)
     def guard(sock):
         check()
         left=until-clock()
@@ -809,8 +818,10 @@ def _fixed_web(address, local, interface, index, expected, check, *, prefix=Fals
         tcp.setsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE,1)
         tcp.bind((local,0))
         guard(tcp)
+        if trace is not None:trace['phase']='connect'
         tcp.connect(peer)
         connected=clock()
+        if trace is not None:trace.update(phase='peer', connected=connected)
         port=tcp.getsockname()[1]
         require(tcp.getpeername()==peer and tcp.getsockname()==(local,port) and port>0 and
                 tcp.getsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,32).rstrip(bytes(1))==interface.encode()
@@ -821,16 +832,29 @@ def _fixed_web(address, local, interface, index, expected, check, *, prefix=Fals
         # The installed server ignores Range with HTTP/1.0. A full response
         # cannot count as a prefix, and a failed request has no fallback.
         version = b'1.1' if prefix else b'1.0'
+        if trace is not None:trace['phase']='send'
         tcp.sendall(b'GET /sustain.bin HTTP/'+version+b'\r\nHost: '+address.encode()+
                     b'\r\n'+part+b'Connection: close\r\n\r\n')
+        if trace is not None:trace.update(phase='first-byte',sent=clock())
         data=bytearray()
+        offset=None
         while len(data)<size+4097:
             guard(tcp)
             block=tcp.recv(min(131072,size+4097-len(data)))
             if not block:
                 break
             data.extend(block)
+            if trace is not None:
+                now=clock()
+                trace.setdefault('first_byte',now)
+                if offset is None:
+                    sep=data.find(b'\r\n\r\n',0,4097)
+                    if sep>=0:offset=sep+4
+                body_bytes=0 if offset is None else len(data)-offset
+                phase='headers' if offset is None else 'body' if body_bytes<size else 'eof'
+                trace.update(phase=phase,last_byte=now,wire_bytes=len(data),body_bytes=body_bytes)
         ended=clock()
+        if trace is not None:trace.update(phase='validate',ended=ended)
     header,sep,body=data.partition(b'\r\n\r\n')
     digest=hashlib.sha256(body).digest()
     require(ended<until and sep and len(header)<4093 and
@@ -859,6 +883,10 @@ def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
     import os
     path=folder/'lan-samples.bin'
     details=dict(step=step,context=ctx.hex(),count=0,status='INCOMPLETE')
+    observe=meta.get('lan_diagnostics')=='stages-1'
+    if observe:
+        progress=dict(phase='first-ssh')
+        series=hashlib.sha256()
     try:
         ssh=read(folder/f'perf-ssh-{step:02d}'/'result.json')
         permit=read(folder/'consumed.json')
@@ -869,6 +897,7 @@ def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
                 permit['task']==switch['task']==meta['task'] and
                 permit['image']==switch['image']==meta['image'] and _station_ok(meta,address),
                 'LAN service identity differs')
+        if observe:progress=dict(phase='prepare')
         wifi=meta['wifi']
         duration=meta['lan_seconds']
         require(duration in (180,360,610),'unsupported window')
@@ -893,19 +922,31 @@ def _web_load(folder,meta,ctx,step,end,valid,cancel,heartbeat):
             earliest = 0
             while _web_slot(earliest, deadline, cancel, guard):
                 require(details['count']<LAN_LIMIT,'request ceiling')
+                if observe:progress=dict(sequence=details['count']+1)
                 row=_fixed_web(address,wifi['local'],wifi['interface'],wifi['ifindex'],expected,guard,
-                               prefix=prefix)
+                               prefix=prefix,**({'trace':progress} if observe else {}))
+                if observe:progress['phase']='record'
                 earliest = LAN_ROW.unpack(row)[0] + interval
                 require(out.write(row)==len(row),'LAN evidence write')
                 details['count']+=1
+                if observe:
+                    series.update(row)
+                    progress=dict(phase='between')
                 if clock()-sync>=5*SECOND:
                     os.fsync(out.fileno())
                     sync=clock()
+            if observe:progress=dict(phase='flush',started=clock())
             os.fsync(out.fileno())
         guard()
-        details.update(status='ENDED',samples=pin(path,maximum=LAN_ROW.size*LAN_LIMIT))
+        if observe:progress=dict(phase='finalize',started=clock())
+        receipt=pin(path,maximum=LAN_ROW.size*LAN_LIMIT)
+        if observe:guard()
+        details.update(status='ENDED',samples=receipt)
     except Exception as error:
         details['error']=type(error).__name__
+        if observe:
+            details['failure']=dict(progress, at=clock(), errno=getattr(error,'errno',None))
+            details['completed_sha256']=series.hexdigest()
     publish(folder/'lan-result.json',dict(details,ended=clock()))
 
 

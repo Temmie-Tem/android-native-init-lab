@@ -3735,3 +3735,68 @@ precise physical return cause, reset latency or hands-off recovery from
 these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
+
+### Registered FYG8 V2 attended LAN diagnostics
+
+Only SM-S906N/g0q/S906NKSS7FYG8 and the fixed 180-second pilot family
+are eligible. An entry in the [reviewed catalog](../../workspace/public/src/device-action/bindings/s22plus_v2_attended_catalog.json)
+identifies an AP and delivery. It never grants operation authority.
+The first predecessor is the closed, disarmed completion-loss study with
+SHA-256 `87fb32a4e3790975a3ca0bcdfceac8a223ff9ea7313545732d8410b3d970e624`.
+Require a linear sequence of exact previous owners, healthy original Android
+closures, disarmed authenticated results and non-reused digests. Refuse
+gaps, alternate parents, duplicate entries, unregistered schemas and any
+automatic, series or goal substitution. Preserve all earlier receipts.
+
+Only append new entries after the previous owner has closed and all earlier
+dispatches and foreground checks have settled. Rebind the full catalog
+digest in the fixed owner and worker reviews before activation. Preserve the
+original reviewed catalog, code and bindings while a prepared, active,
+stopped or uncertain owner needs them. No recovery may depend on private
+candidate packages, keys or LAN availability. Keep the public reviewed
+registration, task, original A and current recovery evidence available.
+A worker restart or new entry cannot change an existing task's identity.
+
+Carry forward the [attended pilot](#one-attended-fyg8-v2-pilot) limits,
+source review and original-A recovery requirements. Use the identical
+no-omission pilot init, kernel, DTB, modules, service and RAM disk members
+except the five freshly generated identity and authentication members.
+Require each candidate's own qualification, two identical packages,
+member-bound entry and placement tests, isolated parser and TLS checks,
+and service VM success including the independent LAN interruption in a
+private namespace. Recheck the exact AP, delivery and qualification at
+admission. New apparatus, fault injection or wider effects require a new
+independent review. A changed comparison outside this scope is not data.
+
+Each owner requires a new, returned exact 2,100-second one-operation
+attended grant, physical Download availability and continuous attendance
+through full original BOOT return and seven-read rooted Android health.
+The foreground check must be fresh within 300 seconds of the same host
+boot. Require LOW and battery temperature from 0 through 45 degrees C
+at readiness and preflight. Re-measure a re-enumerated host LAN index only
+during fresh preparation after matching prior adapter, hardware address,
+host prefix and direct local route. Seal that plan and verify it at
+readiness and preflight. Never silently retarget a sealed plan.
+
+Retain the single switch and experiment permits, W3U1-32, 32-second
+watchdog, independent guardian, normal D, OLED off, B-only read-only
+service and seal, CPU 0–3 for 180 seconds, four battery observations,
+170-second central LAN interval, 780-second service limit and 680-second
+return reserve. Keep the original SSH and single-stream 1 MiB GET schedule,
+two-second whole-request bound, existing workload cutoff and request cap.
+Permit bounded failure timing and byte counts only. No added probe, retry,
+payload retention, post-deadline success, or notification to a watchdog
+from these diagnostics. USB control and LAN results are independent.
+Missing measurements never delay original-A recovery. No replay or
+unattended authority follows.
+
+For new fixed read-only S22+ foreground checks only, use an exclusive
+child entry or no-start claim and a separate post-lease settlement receipt.
+Require the exact task, slot, host epoch, process and command. A parent
+exit record alone cannot settle a v2 check. A prior boot may establish
+only historical settlement. A live or ambiguous check blocks launch.
+A settled failed read permits only a new authorized read. Preserve legacy
+attempts. Never infer health from exit, clear an effect owner or replay a
+control. This interlock is scoped to concurrent or uncertain D0 readers.
+It retires per attempt on exact settlement or original healthy closure and
+requires review on another change of owner or dispatch API.

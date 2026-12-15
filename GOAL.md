@@ -394,12 +394,18 @@ confirmed the omission through authenticated L1 and DONE, saw Download
 and returned to healthy original Android in 382.044 s. The exact physical
 trigger remains unknown. One grant and candidate consumed. No replay.
 
-**Next question.** Why did HTTP stop after seven responses and four
-subsequent SSH connections time out while 40 further watchdog replies
-arrived on the existing connection? The LAN failure preceded the planned
-omission. Compare retained evidence with pilot 01, then reproduce new
-connection versus existing connection behavior offline before any fresh
-proposal. No unattended or longer operation follows. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
+[LAN diagnostic 01](docs/reports/S22PLUS_V2_LAN_01_READY_2026-12-16.md)
+separated USB watchdog control from the host Ethernet to Wi-Fi path. In an
+isolated VM, interrupting LAN after seven GETs stalled both existing and new
+LAN connections while 40 USB replies followed. The physical cause is open.
+The v173 catalog has one prepared, unapproved attended candidate.
+
+**Next question.** Does LAN survive the unchanged pilot workload without
+intentional reply loss? Measure the central 170 seconds or identify the
+first failed stage. Recover the original BOOT and verify Android health
+even with incomplete LAN data. Stop before dispatch without the exact
+attended grant. No replay, unattended or longer operation follows.
+See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 
 For a resumed cycle, take the first unmet in-scope question. State the

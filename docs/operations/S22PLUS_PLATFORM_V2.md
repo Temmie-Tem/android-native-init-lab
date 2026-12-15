@@ -118,3 +118,19 @@ python3 -I -B "$ctl/loss/check_loss.py"
 ```
 
 실행 전의 `inspect --study loss`와 `verify-readiness --study loss`는 승인 전 작업에만 적용된다. 종료한 작업의 준비 검사를 갱신하거나 재실행하지 않는다. 새 실기에는 별도 후보와 해당 승인이 필요하다.
+
+## LAN 진단 01
+
+[v173 준비 기록](../reports/S22PLUS_V2_LAN_01_READY_2026-12-16.md)과 [입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-registered-lan-observation)을 적용한다. [등록부](../../workspace/public/src/device-action/bindings/s22plus_v2_attended_catalog.json)는 이전 실험의 원본 복귀와 워치독 해제를 확인한 뒤 같은 LAN180 구성의 후속 후보만 추가할 수 있다. 같은 구성의 추가 등록에는 새 데이터와 독립 검토 결과 및 해시 갱신이 필요하다. 실행기 소스에 후보별 분기를 추가하지 않는다. 부하 시간이나 가디언 동작 변경은 이 등록 범위를 벗어난다.
+
+아래 두 명령은 승인 전 작업과 보관된 D0 결과만 검사한다. 새 작업을 만들거나 건강 검사를 시작하지 않는다.
+
+```bash
+ctl=workspace/public/src/platform/controllers/fyg8_attended
+python3 -I -B "$ctl/attended.py" inspect --study lan-20261216-1
+python3 -I -B "$ctl/attended.py" verify-readiness --study lan-20261216-1
+```
+
+워커의 부모 프로세스가 종료됐더라도 자식이 점유를 반납하고 기록한 결과와 실제 종료 상태를 확인한다. 종료가 불확실하면 새 검사를 요청하거나 실험을 시작하지 않는다. 확정된 검사 실패 또는 유효 기간 만료 시에는 승인과 실행이 시작되지 않은 상태에서 같은 작업의 전용 D0만 갱신한다. LAN 인덱스나 경로가 달라지면 고정된 후보를 임의로 변경하지 않는다.
+
+LAN은 HTTP 연결과 응답 중 실패 지점을 따로 기록한다. 완료 표본이 없거나 일부만 남았으면 처리량을 발표하지 않는다. LAN 중단과 USB 제어 상태, 원본 복귀 결과를 각각 판정한다.

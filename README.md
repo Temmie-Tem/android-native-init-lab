@@ -144,7 +144,7 @@ action on another.
 ## How work is validated
 
 For new S22+ host research, start with the [standalone V2 platform](docs/operations/S22PLUS_PLATFORM_V2.md).
-The [V1 baseline](workspace/public/src/legacy/s22plus_v1/README.md) preserves all 105 original digests, including four shared files archived at V2 adoption.
+The [V1 baseline](workspace/public/src/legacy/s22plus_v1/README.md) preserves all 105 original digests, including five shared files archived through the v173 adoption.
 
 The [operator and agent workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
 covers experiment selection, approval requests, evidence reuse, recovery

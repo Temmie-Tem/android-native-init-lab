@@ -37,7 +37,23 @@ def fixture(root,ordinal=1,selected=None):
     helper=root/entry.ENTRY;helper.parent.mkdir(parents=True,exist_ok=True)
     helper.write_text("from pathlib import Path\nimport sys,time\nassert sys.argv[1]=='start' and len(sys.argv)==3\np=Path(sys.argv[2]).parent\n(p/'fixture-start').write_text('once')\ntime.sleep(.2)\n")
     cli=root/'workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py';cli.parent.mkdir(parents=True,exist_ok=True)
-    cli.write_text("from pathlib import Path\nimport sys,time\nassert sys.argv[1]=='--root' and sys.argv[3]=='ready' and len(sys.argv)==5\np=Path(sys.argv[4]).parent\n(p/'fixture-ready').write_text('read only')\ntime.sleep(.35)\nprint('fixture D0 complete')\n")
+    cli.write_text(f"""from pathlib import Path
+import sys,time
+sys.path.insert(0, {str(Path(mainline.__file__).parent)!r})
+import s22plus_d0_receipt as d0
+import s22plus_native_records_v3 as records
+assert sys.argv[1]=='--root' and sys.argv[3]=='ready' and len(sys.argv)==7 and sys.argv[5]=='--attempt'
+def fixture_check(root,task):
+    p=task.parent
+    (p/'fixture-ready').write_text('read only')
+    time.sleep(.35)
+    print('fixture D0 complete')
+    folder=p/sys.argv[6]
+    folder.mkdir()
+    return records.publish(folder/'fixture.json',dict(schema='s22plus-mainline-ready-v1',
+        task=records.pin(task),host_boot=records.host_boot(),device_controls=0,partition_transfers=0))
+d0.run(Path(sys.argv[2]),Path(sys.argv[4]),sys.argv[6],fixture_check)
+""")
     return base
 
 
@@ -113,6 +129,8 @@ class TerminalTests(unittest.TestCase):
         self.approve();self.controller.check_readiness(str(self.base))
         with self.assertRaises(ValueError):self.controller.start(str(self.base))
         self.settle();attempt=next((self.base/backend.READINESS).glob('attempt-*'));(attempt/'result.json').unlink()
+        self.assertEqual(self.controller.status(str(self.base))['readiness']['state'],'D0_SETTLED')
+        (attempt/'settled.json').unlink()
         self.assertEqual(self.controller.status(str(self.base))['readiness']['state'],'DISPATCH_UNCERTAIN')
         self.assertFalse(self.controller.check_readiness(str(self.base))['dispatched'])
         with self.assertRaises(ValueError):self.controller.start(str(self.base))

@@ -1,4 +1,4 @@
-"""Read-only inventory of the frozen V1 snapshot and its four shared successors."""
+"""Read-only inventory of the frozen V1 snapshot and its five shared successors."""
 import hashlib
 import json
 from pathlib import Path
@@ -19,7 +19,7 @@ def differences(root, files):
 def inventory(record, shared):
     files = record["files"]
     if (record["schema"] != "s22plus-legacy-baseline-1" or len(files) != 105
-            or len(shared) != 4 or not shared.keys() <= files.keys()
+            or len(shared) != 5 or not shared.keys() <= files.keys()
             or len({Path(name).name for name in shared}) != len(shared)):
         raise ValueError("invalid V1 baseline or shared file list")
     # Never substitute a successor digest for the original digest.
@@ -32,7 +32,7 @@ def inventory(record, shared):
 
 def main():
     record = json.loads((HERE / "baseline.json").read_text())
-    shared = json.loads((HERE / "shared-v172.json").read_text())
+    shared = json.loads((HERE / "shared-v173.json").read_text())
     originals = inventory(record, shared)
     changed = list(differences(ROOT, originals))
     current = list(differences(ROOT, shared))

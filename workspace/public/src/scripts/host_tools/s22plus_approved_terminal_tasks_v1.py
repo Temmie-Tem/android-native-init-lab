@@ -18,6 +18,7 @@ REVALIDATION = ROOT / 'workspace/public/src/scripts/revalidation'
 sys.path.insert(0, str(REVALIDATION))
 import consumed_candidate_registry_v1 as registry
 import s22plus_native_records_v3 as records
+import s22plus_d0_receipt as d0
 
 UID = 1000
 REVIEW = 'workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_current.json'
@@ -216,6 +217,9 @@ def review_sources(root):
         'workspace/public/src/scripts/host_tools/s22plus_approved_terminal_tasks_v1.py',
         'workspace/public/src/scripts/host_tools/s22plus_approved_terminal_persistent_v1.py',
         'workspace/public/src/scripts/revalidation/s22plus_native_records_v3.py',
+        'workspace/public/src/scripts/revalidation/s22plus_d0_receipt.py',
+        'workspace/public/src/scripts/revalidation/s22plus_v2_attended_registry.py',
+        'workspace/public/src/device-action/bindings/s22plus_v2_attended_catalog.json',
         'workspace/public/src/scripts/revalidation/device_action_read_dependencies_v1.py',
         'workspace/public/src/scripts/revalidation/device_action_raw_capture_v1.py',
         'workspace/public/src/scripts/revalidation/s22plus_boot_only_f1_transport.py',
@@ -526,6 +530,14 @@ class Controller:
             if closed['task'] == intent['task'] and closed['terminal_state'] == 'ANDROID_CLOSED_HEALTHY' and \
                     terminal['terminal_state'] == 'ANDROID_CLOSED_HEALTHY' and terminal['research_closed'] is True:
                 return dict(state='CLOSED_BY_ORIGINAL_OWNER', returncode=None)
+        if folder.parent == base/READINESS and intent.get('schema')==d0.SCHEMA:
+            settled=d0.settlement(self.root, folder, intent, process_identity)
+            if not settled:
+                return dict(state='DISPATCH_UNCERTAIN', returncode=None)
+            if settled=='D0_NOT_STARTED' or result is None or result.get('state')=='SPAWN_ERROR':
+                return dict(state=settled, returncode=None)
+            require(result['state']=='PROCESS_EXITED' and result['process']==records.read(folder/'claim.json')['process'],
+                    'D0 result identity mismatch')
         if result is not None:
             return dict(state=result['state'], returncode=result.get('returncode'),
                 detail='Process exit is not device closure; this dispatch remains unresolved.')
@@ -582,7 +594,7 @@ class Controller:
                 require(self.dispatch_state(other.parent.parent)['state']=='CLOSED_BY_ORIGINAL_OWNER',
                     'another F1 dispatch is active or unresolved')
             state=self.readiness_status(bound)
-            if state['state'] not in ('NOT_REQUESTED','PROCESS_EXITED'):
+            if state['state'] not in ('NOT_REQUESTED','PROCESS_EXITED','D0_SETTLED','D0_NOT_STARTED'):
                 return dict(dispatched=False,repeated_request=True,readiness=state)
             # A current completed D0 is reusable; neither observation nor its
             # host dispatch is repeated merely because the client asks again.
@@ -596,11 +608,11 @@ class Controller:
             parent=direct_directory(base/READINESS,create=True)
             ordinal=len(list(parent.glob('attempt-*')))+1
             folder=direct_directory(parent/(f'attempt-{ordinal:05d}-'+uuid.uuid4().hex),create=True)
-            argv=['/usr/bin/python3',str(self.root/'workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py'),
-                '--root',str(self.root),'ready',str(directory/'task.json')]
-            intent=records.publish(folder/'intent.json',dict(schema='s22plus-terminal-readiness-v1',
+            argv=d0.command(self.root,directory/'task.json',folder.name)
+            intent=records.publish(folder/'intent.json',dict(schema=d0.SCHEMA,
                 task=bound['task'],bridge_review=bridge,host_boot=records.host_boot(),
                 boottime_ns=records.clock(),command=argv,device_controls=0,partition_transfers=0))
+            process=None
             try:
                 with (folder/'launcher.log').open('xb') as output:
                     os.chmod(folder/'launcher.log',0o600)
@@ -610,6 +622,12 @@ class Controller:
                     require(identity is not None,'readiness spawn identity unavailable; preserve original attempt')
                     records.publish(folder/'spawned.json',dict(intent=intent,process=identity))
             except BaseException as error:
+                try:
+                    if not (folder/'spawned.json').exists():
+                        d0.prevent_start(folder,intent)
+                finally:
+                    if process is not None:
+                        process.wait()
                 records.publish(folder/'result.json',dict(intent=intent,state='SPAWN_ERROR',
                     error_type=type(error).__name__,returncode=None))
                 raise
@@ -617,7 +635,11 @@ class Controller:
                 code=process.wait()
                 records.publish(folder/'result.json',dict(intent=intent,state='PROCESS_EXITED',
                     process=identity,returncode=code,boottime_ns=records.clock()))
-            threading.Thread(target=finish,daemon=False).start()
+            try:
+                threading.Thread(target=finish,daemon=False).start()
+            except BaseException:
+                process.wait()
+                raise
             return dict(dispatched=True,readiness=self.readiness_status(bound))
 
     def start(self, name, *, attended_only=False):
@@ -634,7 +656,7 @@ class Controller:
                 return dict(dispatched=False, repeated_request=True, **self.status(name))
             if bound['operation'] in ('mainline-ram','loader-android'):
                 ready=self.readiness_status(bound)
-                require(ready['state'] in ('NOT_REQUESTED','PROCESS_EXITED'),
+                require(ready['state'] in ('NOT_REQUESTED','PROCESS_EXITED','D0_SETTLED','D0_NOT_STARTED'),
                     'readiness dispatcher is still active or uncertain')
                 from s22plus_mainline_task_v1 import validate_readiness
                 rows=records.Journal(directory/'journal').rows()
@@ -645,7 +667,7 @@ class Controller:
             for attempt in self.outputs.glob('*/'+READINESS+'/attempt-*/intent.json'):
                 other_base=attempt.parents[2]
                 ready_state=self.dispatch_state(other_base,str(attempt.parent.relative_to(other_base)))
-                require(ready_state['state'] in ('PROCESS_EXITED','CLOSED_BY_ORIGINAL_OWNER'),
+                require(ready_state['state'] in ('PROCESS_EXITED','CLOSED_BY_ORIGINAL_OWNER','D0_SETTLED','D0_NOT_STARTED'),
                     'a readiness dispatcher is active or uncertain')
             for other in self.outputs.glob('*/' + DISPATCH + '/intent.json'):
                 require(self.dispatch_state(other.parent.parent)['state'] == 'CLOSED_BY_ORIGINAL_OWNER',
