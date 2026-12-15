@@ -202,7 +202,7 @@ python3 -I -B "$v2ctl" verify-readiness --study observed-20261216-2
 
 [초기 USB 진단 준비](../reports/S22PLUS_V2_EARLY_USB_02_READY_2026-12-16.md)는 [해당 입회 범위](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-usb-first-station-diagnosis)로 한정된다. v175는 기존 서비스의 허가 순서를 유지하고, 무선 초기화만 관찰하는 별도 후보를 선택한다. 기존 무인 세션의 승인과 하루 한도는 그대로이며 이 진단을 실행할 권한을 주지 않는다.
 
-준비된 작업의 상태와 이미 완료된 건강 검사의 유효성은 다음 명령으로 확인할 수 있다.
+[02 실기 결과](../reports/S22PLUS_V2_EARLY_USB_02_RUN_2026-12-16.md)에서 27단계와 첫 패킷 수신, 원본 복귀를 확인했다. 이 작업의 1회 승인은 소진됐다. 아래 명령은 준비 당시의 상태와 건강 검사 유효성을 확인하는 데 사용했다.
 
 ```bash
 v2ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py

@@ -427,11 +427,17 @@ diagnostic distinguishes seven module insertions, interface setup, AP
 association, DHCP, address readback, gateway and local send from host
 receipt. Thirteen station cases and three return controls ran in ARM64 VMs.
 
-**Next question.** Does this device establish the authenticated USB
-observer before radio startup, and what is its last confirmed station
-stage? Stop after one diagnostic or on failure and verify original return.
-The previous HTTP stall remains open. One new exact attended approval is
-required. No autonomous substitution or replay.
+The [station 02 run](docs/reports/S22PLUS_V2_EARLY_USB_02_RUN_2026-12-16.md)
+authenticated USB before the first wireless module. All 27 signed stages
+and one matching 164-byte UDP packet reached the host. Original Android
+passed seven health checks in 151.573 s from start. The single attended
+approval is consumed. Both earlier service failures remain unexplained.
+
+**Next question.** Can the early USB trace cover normal service startup
+and a partial 1 MiB GET while preserving the single switch and workload
+permissions, watchdog and original recovery? Compare sender TCP counters
+with host receipts in a VM first. No replay or new device authority.
+
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 
