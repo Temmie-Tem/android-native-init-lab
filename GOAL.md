@@ -28,6 +28,10 @@ continue to govern actual effects. This selection changes no active lane,
 permanent boundary, source review, grant or recovery owner. A90 and S20+
 identities, goals, artifacts and authority remain separate.
 
+For the current operator priority and the next decision, start at the
+[autonomous frontier](#autonomous-frontier). The dated sections below retain
+earlier evidence and do not restart a held task.
+
 ## Current route to a usable server (December 6)
 
 Installed Debian retained its service file on native_data across separate physical boots and read it before network startup. The PC verified the file over Wi-Fi SSH and received the authenticated clean-release record. Official HTTPS acquisition and the resulting installed package on native_data now have physical evidence. The installed service has now served the saved file over the physical LAN on a separate read-only boot. Local read-only startup and LAN HTTP/SSH passed on both sides of one ordinary handset reboot. Three-, ten- and thirty-minute service trials passed on the same PC USB supply. Operation beyond thirty minutes remains open. The ARM64 two-boot trial already covers signed acquisition, package installation, SysV startup and the exact HTTP response. Reuse that evidence and the verified off-device data copy. [Handset file readback](workspace/private/outputs/s22plus-lan-reply-attended-h0-20261205-1/task-1/closed.json) · [Two-boot APT result](workspace/private/outputs/s22plus-apt-handset-h0-flip0CGm/board-vm-s0xcpp1x/result.json)
@@ -356,10 +360,35 @@ partition identity. See the [phase-one report](docs/reports/S22PLUS_MAINLINE_PHA
 
 ## Autonomous frontier
 
-This list is the topic queue for the [autonomous cycle runbook](docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md). It records state and grants no authority. Items are worked in order.
-- Mark an item `DONE` only when its done-when condition holds on a closed run, and link the report.
-- An item blocked by three equal failures moves to the end with a `PARKED` note and its reason.
-- Insert new items with their reason, at the position the evidence justifies.
+Use the [shared experiment workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
+for planning. This queue supplies topics to the [autonomous runbook](docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md).
+Neither a topic nor a completed host check creates authority.
+
+**Operator direction, December 15.** Procedure review only. Preserve the
+existing module, guardian, candidate and handset work. The device queue
+is on hold. Do not advance to another trial from a historical list.
+
+**First unresolved question if the operator resumes the endurance work.**
+Can the 180 s pilot be qualified under a reviewed, exact combination of
+its init, power meter, storage, transport and return path? The retained pilot
+differed from the supported set in init and meter. Resolve this before any
+additional candidate build. The 12-hour single-boot target remains open.
+Shorter trials cannot be summed to close it. See the
+[preparation report](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md)
+and [procedure audit](docs/reports/EXPERIMENT_PROCESS_AUDIT_2026-12-15.md).
+
+For a resumed cycle, take the first unmet in-scope question. State the
+changed comparison and stopping condition in the existing topic note.
+A healthy negative calls for a changed comparison. After three equal failures,
+move the approach to the end with a `PARKED` note and its reason. Insert new
+items with their reason where the evidence warrants. Respect earlier stop conditions.
+Mark a device item done only on a matching closed run and link its report.
+Keep one next decision here and move extended history to the reports.
+
+### Evidence and deferred topics
+
+The original numbers below identify prior roadmap items. Their order does
+not override an operator hold, a newer priority or an unresolved recovery.
 
 1. **Watchdog qualification (attended).** **DONE.** [W12 r5](docs/reports/S22PLUS_W12_R2_PREFLIGHT_2026-12-12.md#attended-w12-r5-result) closed NO_PROOF on December 13. The three same-boot records confirm receipt of step 00, successful module load and WREG1 SKIP_CONDUIT before the UID or watchdog status query. One candidate and one original BOOT transfer ended with healthy rooted FYG8 at +120.46 s. W12 through r5 are consumed. [FYG8 discovery replay](docs/reports/S22PLUS_W12_R2_PREFLIGHT_2026-12-12.md#fyg8-version-discovery-and-w12-conduit-observation) reproduced the skip through a failed SMCCC version feature query. The [attended conduit observation](docs/reports/S22PLUS_W12_R2_PREFLIGHT_2026-12-12.md#attended-w12-conduit-result) is consumed. It confirmed cached SMCCC 1.0, conduit NONE and PSCI method smc on the same kernel and DTB, then restored healthy original Android at +117.77 s. No watchdog was opened. Both the registrar and the subsequent UID dispatch depend on the same conduit. [Offline discovery comparison](docs/reports/S22PLUS_W12_DISCOVERY_H0_2026-12-13.md) confirmed two separate checks and reproduced UID and STATUS delivery in a synthetic FYG8 guest. P437 provides historical status evidence only. The [attended W12 guest snapshot](docs/reports/S22PLUS_W12_GUEST_SNAPSHOT_2026-12-13.md#attended-guest-snapshot-result) is consumed. All eight CPU contexts matched the FYG8 UID and returned zero STATUS result and flags. One original BOOT transfer and seven final checks restored healthy Android at +120.87 s. Shared object identity and timer behavior remain unproved. The [attended W12 lifecycle](docs/reports/S22PLUS_W12_LIFECYCLE_2026-12-13.md#attended-lifecycle-result) passed and is consumed. All 14 acknowledged keepalives returned fresh active status with flags 0x80000001. Both disabled checks passed across the 33-second dwell. One candidate and one original BOOT transfer ended in healthy rooted Android at +217.46 s. [Retained W3 comparison](docs/reports/S22PLUS_W12_LIFECYCLE_2026-12-13.md#w3-comparison-and-next-decision) rejected all 14 active samples offline. The [attended W3 trial](docs/reports/S22PLUS_W3_2026-12-13.md#attended-w3-result) is consumed. It closed NO_PROOF after the authenticated Wi-Fi switch decision. All 118 checks found no USB network device. No TLS permit or stall followed. The original owner restored BOOT once and verified healthy rooted Android at +230.46 s. The [W3 USB diagnostic successor](docs/reports/S22PLUS_W3_USB_2026-12-13.md#attended-w3-usb-result) is consumed. Three keepalives and a pending CPU 7 stall attempt preceded an authenticated request from a different boot. The host refused re-entry, observed Download and restored the original BOOT once. Healthy rooted Android returned at +218.18 s. The operator confirmed hands-off return without Upload or RDX. The session runner reports W3 QUALIFIED. The physical reset cause remains unproved. No session grant was recorded.
 2. **Autonomous base candidate.** **DONE.** The [first unattended handset run](docs/reports/S22PLUS_SESSION_FIRST_PREFLIGHT_2026-12-14.md#first-handset-result) closed ANDROID_CLOSED_HEALTHY on December 14 after 16 progress acknowledgements and verified watchdog disarm. The original BOOT returned automatically and all seven final health captures passed. The [base VM](docs/reports/S22PLUS_SESSION_BASE_VM_2026-12-13.md) and [initial qualification](docs/reports/S22PLUS_SESSION_BASE_QUALIFICATION_2026-12-13.md) provide the build lineage. Use the successful base for fresh candidates. The first handset owner is consumed.

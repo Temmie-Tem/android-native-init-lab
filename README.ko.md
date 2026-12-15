@@ -72,13 +72,15 @@ userspace**. 벤더 드라이버는 계속 동작하고, Android 프레임워크
 프론티어, 미증명 경계를 같은 증거 taxonomy로 비교할 수 있습니다.
 
 - **Galaxy A90 5G (`SM-A908N`)**: custom native PID 1, ACM/NCM, native Wi-Fi와
-  audio, 그리고 bounded Debian PID 1/SSH/display 결과가 있습니다. 현재 작업은
-  H41 rollback/health 종결이며 isolated-Debian 서버 작업은 일시 중지돼 있습니다.
+  audio, 그리고 bounded Debian PID 1/SSH/display 결과가 있습니다. [H41 복구](GOAL_A90.md#selected-bounded-unit-h41-rollback-recovery-dormant)와
+  격리된 Debian 서버 작업은 보류 중입니다.
   이 기기 SM8150의 메모리 경계 연구는 별도 파생 프로젝트
   [soc-memory-boundary-lab](https://github.com/Temmie-Tem/soc-memory-boundary-lab)에서
   진행합니다.
-- **Galaxy S22+ (`SM-S906N`, FYG8)**: 인증된 native-PID1 USB 경로는 P348까지
-  제한된 읽기 전용 셸 작업을 뒷받침합니다. 이어진 P353~P361 디스플레이 시리즈는
+- **Galaxy S22+ (`SM-S906N`, FYG8)**: [메인라인 서버 연구](GOAL.md#autonomous-frontier)에서
+  [CPU 부하와 LAN을 함께 10분간 측정](docs/reports/S22PLUS_SUSTAIN_2026-12-14.md)했습니다.
+  [12시간 시험](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md)은 호스트에서 준비한 단계입니다.
+  이전 native-PID1 USB 경로는 P348까지 제한된 읽기 전용 셸 작업을 지원했습니다. 이어진 P353~P361 디스플레이 시리즈는
   cached 버퍼의 반복 framebuffer 선택에 도달했고, 깨끗한 출력은 운영자가 관측하고
   사진·클립이 보강했습니다. 인증된 dispatch와 정확한 rollback은 그 시각 관측과
   분리해 증명됩니다. P363과 P364는 네이티브 Download 제어에 닿기 전에
@@ -145,9 +147,9 @@ vendor bootloader
 
 ### 현재 frontier의 정본
 
-이 README는 확립된 결과와 기능 버전만 요약합니다. **자주 바뀌는 정확한 현재
-frontier, 다음 bounded unit, live authorization 여부는 각 GOAL 문서가 정본이며**
-이 문서에 복제하지 않습니다.
+현재 연구 상태와 다음 작업은 각 GOAL 문서에서 확인합니다. **GOAL 문서는
+기기 실행 권한을 부여하지 않습니다.** 실제 실행 직전에는 대상별 계약, 현재
+승인과 점유 상태, 실행기의 최신 판정을 함께 확인합니다.
 
 - [`GOAL.md`](GOAL.md) — S22+ 현재 상태와 다음 bounded unit
 - [`GOAL_A90.md`](GOAL_A90.md) — A90 현재 상태와 다음 bounded unit
@@ -169,9 +171,14 @@ frontier, 다음 bounded unit, live authorization 여부는 각 GOAL 문서가 �
 
 ## 작업 검증 방식
 
+[사용자와 에이전트의 실험 절차](docs/operations/EXPERIMENT_WORKFLOW.md)는 질문 선택부터
+외부 전송 동의, 기기별 승인, 복귀 확인, 결과 판정과 인계까지 다룹니다.
+이전 작업의 종료 여부와 현재 실행기가 측정할 수 있는 범위를 먼저 확인합니다.
+[절차 점검 결과](docs/reports/EXPERIMENT_PROCESS_AUDIT_2026-12-15.md)에 실제 기록과 적용 사례가 있습니다.
+
 작업은 완료 기준이 명시된 bounded unit 단위로 진행합니다. 확보한 증거와 집중된
 host 검사에서 시작하고, 변경되지 않은 빌드·검증 결과는 재사용합니다. 독립 검토는
-[`AGENTS.md`](AGENTS.md#development-and-commit-discipline)가 지정한 계약·실행·안전
+[`AGENTS.md`](AGENTS.md#review-rules)가 지정한 계약·실행·안전
 변경에 적용합니다. 기기 검증은 질문이 그것을 요구할 때, 선택된 대상의 복구·승인
 규칙 아래에서만 사용합니다. 결과와 근거는 `docs/operations/`의 대상별 원장에
 기록합니다.

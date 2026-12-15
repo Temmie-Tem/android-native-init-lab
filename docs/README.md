@@ -17,6 +17,7 @@ byte at
 | Question | Authoritative source |
 | --- | --- |
 | What is the current frontier, active bounded unit and functional version for a target? | [`GOAL.md`](../GOAL.md) (S22+), [`GOAL_A90.md`](../GOAL_A90.md), [`GOAL_S20PLUS.md`](../GOAL_S20PLUS.md) |
+| Who should decide, what can be reused, and when should work pause? | [Experiment workflow](operations/EXPERIMENT_WORKFLOW.md) and [process audit](reports/EXPERIMENT_PROCESS_AUDIT_2026-12-15.md) |
 | What is a device allowed to do, and under what approval? | [`AGENTS.md`](../AGENTS.md) and the [target contracts](operations/targets/) |
 | What did one run actually establish? | that run's report in [`reports/`](reports/) |
 | What has a target established overall, and what is still unproved? | [`devices/README.md`](devices/README.md) and the per-device pages |

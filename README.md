@@ -88,12 +88,14 @@ practical. See the [device progress guide](docs/devices/README.md) for the
 evidence-bounded overview.
 
 - **Galaxy A90 5G (`SM-A908N`)** — custom native PID 1, ACM/NCM, native Wi-Fi
-  and audio, plus bounded Debian PID 1/SSH/display results. The current unit is
-  H41 rollback/health closure; the isolated-Debian server work is paused.
+  and audio, plus bounded Debian PID 1/SSH/display results. The [H41 recovery work](GOAL_A90.md#selected-bounded-unit-h41-rollback-recovery-dormant)
+  is dormant. Isolated Debian server work remains paused.
   Memory-boundary research on its SM8150 runs as a separate derived project,
   [soc-memory-boundary-lab](https://github.com/Temmie-Tem/soc-memory-boundary-lab).
-- **Galaxy S22+ (`SM-S906N`, FYG8)** — the authenticated native-PID1 USB path
-  now supports bounded read-only shell work through P348. The P353-P361 display
+- **Galaxy S22+ (`SM-S906N`, FYG8)** — the [mainline server goal](GOAL.md#autonomous-frontier)
+  now has a [ten-minute CPU and LAN measurement](docs/reports/S22PLUS_SUSTAIN_2026-12-14.md).
+  The [twelve-hour study](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md) is host-only.
+  On the earlier native-PID1 path, P348 supported bounded read-only shell work. The P353-P361 display
   series then reached repeated cached-buffer framebuffer selection with clean
   output observed by the operator and corroborated by photographs and clips;
   authenticated dispatch and exact rollback are proved separately from the
@@ -140,6 +142,11 @@ action on another.
   for reaching devices, services, accounts, or networks belonging to anyone else.
 
 ## How work is validated
+
+The [operator and agent workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
+covers experiment selection, approval requests, evidence reuse, recovery
+handoff and post-run review. Start by checking what the current path can
+actually observe and whether an earlier owner still has work to finish.
 
 Changes move through bounded units with an explicit completion criterion.
 Start with available evidence and focused host checks; reuse unchanged build

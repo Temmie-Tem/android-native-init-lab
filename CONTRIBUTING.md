@@ -30,17 +30,24 @@ existing analyzer is always welcome.
 Anything that touches real hardware is only acceptable on a device **you
 personally own and can recover**, and must follow the tier rules:
 
-| Tier | What it is | Requirement |
-| --- | --- | --- |
-| `D0` | Connected, read-only observation | Exact target resolution; no writes |
-| `D1` | One transient, no-payload control action | Pre-declared recovery; operator present |
-| `F1` | Boot-only image transfer | Mandatory exact rollback; attended; never replayed |
+Start with the [experiment workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
+and select exactly one [target contract](AGENTS.md#binding-target-registry).
+The tier alone does not determine attendance or permission. For example, the
+S20+ attended root check differs from a routine public-property read. The A90
+resident exception covers only its qualified actions. S22+ autonomous work
+requires the activated path and a matching finite operator grant. The
+[common details](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#proportional-device-actions)
+and current target owner decide the exact requirements.
 
-Device-backed work must arrive with its evidence: what was run, what was
-observed, the rollback that was performed, and the verified final health of the
-device. Please open an issue to discuss before doing device work — the contract
-requires the target and the recovery path to be settled *before* anything is
-sent to hardware.
+Before touching hardware, settle the target, authorized scope and recovery
+path. For proposed changes to those boundaries, discuss the change with the
+maintainer first. An issue is optional for coordination. Never post private
+records, credentials or approval text. A public discussion cannot grant
+device permission.
+
+Include evidence of what ran, which effects were consumed, the measured
+outcome, the return path and final health. State any missing evidence.
+A healthy return can coexist with an inconclusive experiment.
 
 Adding a **new device target** additionally requires a target contract and a
 rollback identity of its own; the existing ones under

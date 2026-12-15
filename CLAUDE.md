@@ -9,6 +9,11 @@ Select exactly one target contract and its GOAL through the root registry.
 Goals describe progress; they grant no device authority. Reuse authorized work,
 valid reviews and unchanged checks under the root's autonomy/development rules.
 
+For experiment planning and handoff, use the
+[shared workflow](docs/operations/EXPERIMENT_WORKFLOW.md) after selecting the
+target. Check the original owner and the first unsupported capability before
+building. Keep user decisions, outbound data consent and device grants distinct.
+
 The retained trial text is historical and grants no current standing D0, procedural autonomy, or override.
 Archived or draft instructions never activate a lane. Existing target attendance,
 source binding, no-replay, recovery and final-health requirements still apply.
