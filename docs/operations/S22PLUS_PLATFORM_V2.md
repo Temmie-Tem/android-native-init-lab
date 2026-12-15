@@ -2,7 +2,7 @@
 
 2026-12-16 · 독립 실행 가능한 호스트용 ARM64 가상 실험판
 
-**새 실험은 [V2](../../workspace/public/src/platform/v2/)에서 개발한다.** [V1 기준본](../../workspace/public/src/legacy/s22plus_v1/README.md)은 기존 위치에서 동결했다. 진행 중인 실기 작업과 복귀는 그 작업을 시작한 기존 책임자가 계속 담당한다. V2에는 휴대폰 전송, 실기 승인, USB 조작, 영구 저장장치 연결 기능이 없다. [기기 계약](targets/S22PLUS_FYG8_TARGET_CONTRACT.md)의 범위와 실기 대기열 보류는 그대로다.
+**새 실험은 [V2](../../workspace/public/src/platform/v2/)에서 개발한다.** [V1 기준본](../../workspace/public/src/legacy/s22plus_v1/README.md)의 원본 105개와 기존 작업의 복귀 책임은 그대로 유지한다. 독립 VM 실행기는 기기를 제어하지 않는다. FYG8의 첫 실기는 [입회 전용 등록](../reports/S22PLUS_V2_ATTENDED_READY_2026-12-16.md)을 통해 별도 실행기가 담당한다.
 
 ## 빠른 시작
 
@@ -88,3 +88,17 @@ python3 -I -B "$target" report pilot-01
 - `stage NAME --vm VM_NAME`은 확인한 VM과 보관 자료를 대조하고 전용 비공개 폴더에 BOOT 두 개, 근거와 계획을 한 번만 저장한다. 상태는 `PREPARED_UNAUTHORIZED`다. 동일 경로를 다시 사용하지 않는다.
 - `verify NAME`은 소스, 계측 모듈, 패키지 전체, VM 원자료, 이전 실기 복구 기록과 과거 워커 관측을 함께 확인한다. `report NAME`은 검증 후 VM과 실기 이력을 구분해 요약한다. 과거 기록은 현재 기기 상태를 보증하지 않는다.
 - `python3 -I -B tests/test_s22plus_v2_fyg8.py`는 비공개 입력 없이 실행 가능하다. 실제 전송 담당자는 연결하지 않는다.
+
+## FYG8 입회 작업
+
+원격 워커 v171에 등록된 입회 전용 작업은 180초 후보 하나뿐이다. [공통 범위](DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-pilot)와 [기기별 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-attended-pilot)을 따른다. 보관된 패킷의 `PREPARED_UNAUTHORIZED`와 기존 무인 승인에는 이번 실기 권한이 없다.
+
+이미 준비한 작업은 새로 생성하지 않는다. 아래 명령은 상태와 기존 D0 결과를 검증하며 기기에 명령을 보내지 않는다. 유효한 준비 검사 뒤 승인문에 표시되는 `MAINLINE RAM V1`은 공통 실행 프로토콜 이름이다.
+
+```bash
+ctl=workspace/public/src/platform/controllers/fyg8_attended
+python3 -I -B "$ctl/attended.py" inspect
+python3 -I -B "$ctl/attended.py" verify-readiness
+```
+
+검사 결과의 유효 기간은 300초다. 지난 검사가 끝났고 승인이나 실행이 시작되지 않은 상태에서 유효 기간이 지났다면 동일 작업의 전용 D0 검사로 갱신한다. 진행 중이거나 불확실한 시도는 재요청하지 않는다. 원본 Android 건강 확인까지 운영자가 입회하고 필요시 직접 Download 모드로 복구할 수 있어야 한다.

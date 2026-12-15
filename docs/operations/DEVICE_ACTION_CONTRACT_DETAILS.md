@@ -3648,3 +3648,48 @@ AUTHENTICATED_W3_PENDING_REENTRY_REFUSED requires 19 context-bound records inclu
 The first attended W3 closed NO_PROOF at USB enumeration without the TLS permit, followed by one verified original BOOT return and healthy rooted Android. Its task, AP, owner and approval are consumed. After that exact closure 87f213c50b02a400c7a98de67ed426907173f88e7c9d7c58d2871a343a974811, only workspace/private/outputs/s22plus-wdt-w3-usb-attended-h0-20261213-1 may run AP 163f816010783f83fe080e8d0eb4d63530fedce4f615a08e188e3ddc8a42c5cd, delivery 18da282b169048a86c467afd1bbb8f2002c30e317c7a1ecd6400fc92e0c9195d, on SM-S906N/g0q/FYG8 once. Bind the same verified W12 lifecycle 1ad6931fd9510476ece93f51f2c34d904f558d01e1867b0d3ac175840d015577 and all 42 observations. Require a fresh exact 2100-second, one-operation attended approval for the new task. The operator stays present and able to enter physical Download through verified original Android return. Expire on consumption or deadline. No replay of prior or uncertain effects.
 
 Keep the entire attended W3 stall and return procedure above including its kernel, DTB, station, LAN plan and interface checks, single authenticated switch permit and at most one route write, same-boot TLS permit, CPU and freshness gates, three pings, one CPU 7 stall attempt, child and re-entry evidence, guardian, deadlines, original-A recovery and final health. Keep the probe stop, magic close abort and 120-second fallback. Only the RAM coordinator and fresh binding and credentials change in the archive. The coordinator may send up to nine distinct, fixed, nonblocking authenticated W3U1 observations per boot to the existing Wi-Fi owner before USB authentication. These report reply disposition, adapter, gadget, cached controller and route state, and peer outcome. No added hardware read, write, retry, response or authorization is permitted. Accept records only for the switch-consumed boot, never use them as a permission or upgrade missing evidence. Retain the post-run operator confirmation requirement. No autonomous session is granted.
+
+### One attended FYG8 V2 pilot
+
+For SM-S906N/g0q/S906NKSS7FYG8 only, admit one new attended mainline RAM
+operation under a separate reviewed V2 pilot schema. The only eligible
+owner is `s22plus-v2-pilot-attended-h0-20261216-1` with the following
+immutable inputs, identified by SHA-256.
+
+- Candidate BOOT-only AP `1651d9e3cdf196ceb5f63466e78531974cadef8f91e001d5414cade3eaa88433`
+- Delivery `ee5dea22ebdf6c78824b46ba4bcaa5b2effb263de3de734f092756006c9b66cb`
+- Previous healthy closure `e5e5c30cf6a8cef2388a527171bfb854b9428101bf0fa8835960f770f7447f08`
+
+Use the same serial, lane, full original-A BOOT and physical-key Download
+recovery as that closure. Require a fresh exact returned 2,100-second
+one-operation attended approval and actual attendance through original-A
+transfer and seven-read rooted Android health. Require the independent
+source and artifact review, current controller registration, foreground
+preapproval D0 and fresh preflight. Include the existing fixed same-boot
+debug level LOW and 0 through 45 degrees C battery checks at both D0 and
+preflight. No session, goal, series or prior approval can start this pilot.
+
+The exact image retains the standard one-use switch and experiment permits,
+single adopted USB route, Gunyah watchdog, standard guardian Download,
+protected service B-only admission and read-only installed service access
+of the preceding sustained candidate. Allow only the existing boot-cycle
+screen off, fixed LAN and USB observations, CPU 0 through 3 load for 180 s,
+four battery observations and a 170 s central LAN comparison interval.
+The existing one-at-a-time 1 MiB HTTP worker ends by the earlier of
+its triggering acknowledgement plus 198 s and the service deadline
+minus 25 s, capped at 65,536 requests. Preserve W3U1-32 diagnostics and
+the 32,000 ms inclusive to 105,000 ms exclusive switch window. The changed guardian
+also requires the kernel record of completed measurements, fails closed
+on stale or absent progress, and keeps the original absolute timer. No
+fault injection, persistent service change, new write, rail change or new
+partition scope. Keep the original 780 s service limit and the 680 s
+host return reserve. The producer's SESSION wire format confers no grant.
+
+The attended owner keeps the standard bounded return attempt. An incomplete
+experiment must not delay the original-A return. Only the existing owner
+may continue or recover under the original host, journal, consumption and
+recovery rules. An uncertain transfer never repeats. Raw-proved completed
+A permits health-only continuation. Preserve the attended physical Download
+fallback. Separate missing scientific evidence from restoration and final
+health. This scope ends after the single operation and excludes unattended
+runs, any longer workload and any new image.

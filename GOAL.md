@@ -366,9 +366,8 @@ Neither a topic nor a completed host check creates authority.
 
 **December 16, V2 is the development path.** The [independent ARM64 VM platform](docs/operations/S22PLUS_PLATFORM_V2.md)
 owns new host experiments. The [V1 baseline](workspace/public/src/legacy/s22plus_v1/README.md)
-is frozen in place at `26d6880cce`. The old worker, approvals, closed records
-and any recovery ownership remain on their original path. Keep physical
-execution on hold. V2 does not inherit device access or authority.
+preserves the 105 originals at `26d6880cce` with four archived shared files.
+Existing grants, closed records and recovery owners retain their original scope.
 
 [Standalone validation](docs/reports/S22PLUS_PLATFORM_V2_2026-12-16.md)
 covers a conditional CPU and RAM study, an isolated 180 s run, synthetic meter
@@ -380,12 +379,13 @@ or handset recovery is claimed.
 covers a separate ARM64 reader on synthetic sysfs, calibrated native L1
 replay and original-owner recovery evidence. The private 180 s study uses
 the retained native L1 producer. The new reader object is a separate VM
-artifact. No live endpoint or approval was registered.
+artifact. The [attended registration and foreground checks](docs/reports/S22PLUS_V2_ATTENDED_READY_2026-12-16.md)
+passed under the v171 worker. No grant or device control was issued.
 
-**Next question.** Can the existing native 180 s producer and recovery path
-qualify as an attended target for the V2 host consumer, with a separately
-reviewed controller binding and same-owner recovery evidence? Keep the
-physical hold through qualification. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
+**Next question.** Does pilot 01 produce complete L1 measurements and a
+healthy original-A return on the same owner? Await exact one-operation
+approval and actual attendance. Revalidate the existing task's D0 receipt
+before dispatch. Keep unattended execution on hold. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 
 For a resumed cycle, take the first unmet in-scope question. State the

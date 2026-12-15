@@ -38,6 +38,17 @@ The [single attended W3 stall and return trial](../DEVICE_ACTION_CONTRACT_DETAIL
 
 The [one attended W3 USB diagnostic successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w3-usb-diagnostic-successor) follows the first W3 USB timeout and its healthy closure. Retain all prior W3 prerequisites, attendance and recovery. The additional one-way Wi-Fi records confer no permission. Require the exact new grant and separate hands-off confirmation.
 
+### FYG8 V2 attended pilot
+
+Only the [one attended FYG8 V2 pilot](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-pilot)
+is selected for a new 180-second L1 observation. The independent review
+must bind the exact pilot image and its new guardian and meter, the current
+controller, host receiver, same-owner recovery and its common scope. The
+previous original-A closure is a prerequisite. Require the additional fixed
+battery and LOW check at foreground D0 and preflight, a new exact 2,100-second
+one-operation attended grant and physical recovery availability through final
+health. This pilot has no automatic-session authority.
+
 ### Autonomous S22+ research session V1
 
 After W3 qualifies, one operator grant `APPROVE S22PLUS AUTONOMOUS SESSION V1 <runbook sha256> <days>d <runs>/day` (1 to 30 days, 1 to 96 candidate BOOT transfers per local calendar day) opens a session on this exact handset, driven per [the autonomous cycle runbook](../S22PLUS_AUTONOMOUS_CYCLE_V1.md). Within it the agent may design, build and qualify candidates and run them through the existing mainline RAM-v1 runner — candidate BOOT transfer, observation, release, Download, original-A transfer and fresh rooted health — without another approval per run, up to the daily run limit. No minimum interval between runs is set; the previous run must be durably closed with healthy original-A Android before the next candidate transfer. Each candidate must use a kernel with the qualified Gunyah watchdog driver, arm the watchdog from the coordinator before its experiment through the qualified one-shot permit owner, and keep the guardian and the standard return route, and pass its H0 tests, VM qualification, isolated Odin parse and the mechanical denylist check before its transfer. The agent may vary modules, overlays, kernel source and configuration, PID1/coordinator code and MMIO, DCS and memory access within the candidate. The adopted single MAX77705 `COM_USB` route write and the reviewed protected B-only UFS admission are permitted fixed effects.

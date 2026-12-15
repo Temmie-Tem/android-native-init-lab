@@ -1,0 +1,8 @@
+{
+  "review": {
+    "path": "/home/temmie/dev/android-native-init-lab/workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_v170_review.json",
+    "sha256": "eb9ea2df3e63f8a40207da5a210e1416bb118f5af150d179e1e06d722acbcd7e",
+    "size": 60644
+  },
+  "schema": "s22plus-approved-terminal-current-review-v1"
+}

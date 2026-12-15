@@ -254,6 +254,11 @@ def session_image(image):
     return type(image) is dict and image.get('schema') == SESSION_SCHEMA
 
 
+def needs_properties(task):
+    from s22plus_mainline_m4_v1 import V2_PILOT
+    return task.get('recovery_mode') == 'automatic' or task.get('N', {}).get('schema') == V2_PILOT.schema
+
+
 def session_authority(root):
     """A live session effect needs the adopted contract heading, the closed W3 qualification and a valid session grant."""
     import s22plus_autonomous_cycle_v1 as cycle
@@ -696,6 +701,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         b'#s22-installed-lighttpd-from-official-debian-https' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'official Debian APT trial scope is not adopted')
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
+            from s22plus_mainline_m4_v1 import V2_PILOT
+            if release(task['N']) == V2_PILOT:
+                require(b'### One attended FYG8 V2 pilot' in details and
+                        b'#one-attended-fyg8-v2-pilot' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'V2 pilot has no attended adoption')
             if release(task['N']) == WATCHDOG_W12:
                 require(b'#### One attended W12 lifecycle successor' in details and
                         b'#one-attended-w12-lifecycle-successor' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -926,7 +936,7 @@ def preflight(adapter,request,guard):
     android=adapter.android(request,folder,guard)
     android.health()
     extra={}
-    if task.get('recovery_mode')=='automatic':
+    if needs_properties(task):
         properties=android.session_properties()
         previous=read(verify(read(verify(request['grant']))['preapproval']))
         require(properties['boot_id_sha256']==read(verify(previous['health']))['boot_id_sha256'] and
@@ -959,8 +969,8 @@ def readiness(root,task_path):
         android=target.Android(task['adb'],task['target'],task['A'],folder,guard=guard)
         android.health()
         extra={}
-        if task.get('recovery_mode')=='automatic':
-            # Session runs only: the recorded device precondition (debug level, battery temperature).
+        if needs_properties(task):
+            # Both session and attended V2 pilot require the same device precondition.
             android.session_properties()
             extra['session_properties']=pin(folder/'session-properties.json')
         guard()
@@ -973,9 +983,9 @@ def readiness(root,task_path):
 
 def validate_readiness(task,receipt,task_receipt,*,fresh):
     value=read(verify(receipt))
-    automatic=task.get('recovery_mode')=='automatic'
+    properties_required=needs_properties(task)
     require(set(value)=={'schema','task','host_boot','observed_ns','health','network_permissions',
-        'device_controls','partition_transfers'}|({'session_properties'} if automatic else set()) and
+        'device_controls','partition_transfers'}|({'session_properties'} if properties_required else set()) and
         value['schema']=='s22plus-mainline-ready-v1' and
         value['task']==task_receipt and
         value['device_controls']==value['partition_transfers']==0,'preapproval readiness differs')
@@ -984,7 +994,7 @@ def validate_readiness(task,receipt,task_receipt,*,fresh):
         0<=clock()-value['observed_ns']<=300_000_000_000,'preapproval health is stale or from another host boot')
     health=read(verify(value['health']))
     require(target.health_projection(health['captures'],task['target'],task['A'])==health,'preapproval raw health differs')
-    if automatic:
+    if properties_required:
         properties=read(verify(value['session_properties']))
         require(target.session_projection(properties['capture'],health,value['health'])==properties and
                 target.session_precondition(properties),'session device precondition is not met')
@@ -1024,11 +1034,18 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
     if profile.m4_image(task['N']):
         from s22plus_mainline_m4_v1 import WATCHDOG_W12, WATCHDOG_W3, delivery, release, verify_predecessor, is_session
         version = release(task['N'])
-        require((not automatic and version == WATCHDOG_W3 and version.previous is not None)
+        from s22plus_mainline_m4_v1 import V2_PILOT
+        require((not automatic and version in (WATCHDOG_W3, V2_PILOT) and version.previous is not None)
                 or (automatic and is_session(version)), 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)
+        if version == V2_PILOT:
+            previous = read(verify(value['predecessor']))
+            prior = read(verify(previous['task']))
+            require(task['recovery_mode'] == 'attended' and goal_claim is None and session_approval is None and
+                    task['target'] == prior['target'] and task['lane'] == prior['lane'] and task['A'] == prior['A'],
+                    'V2 pilot requires the exact attended predecessor and original A')
         if automatic:
             # A session candidate's predecessor is the closed run its registration names.
             verify_predecessor(root, task_path.parent.parent, pin(root/version.previous_owner/'task-1/closed.json'), version)

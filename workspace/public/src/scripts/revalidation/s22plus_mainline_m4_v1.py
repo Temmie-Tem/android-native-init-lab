@@ -289,6 +289,18 @@ WATCHDOG_W3 = Release('s22plus-mainline-watchdog-w3-v1',
                       'workspace/public/src/device-action/bindings/s22plus_mainline_watchdog_w3_v1_review.json',
                       'AUTHENTICATED_W3_PENDING_REENTRY_REFUSED')
 WATCHDOG_RELEASES = (WATCHDOG_W12, WATCHDOG_W3)
+
+# Separate attended policy. SESSION identifies only the pilot's wire protocol.
+V2_PILOT = Release('s22plus-mainline-v2-attended-pilot-1',
+    '1651d9e3cdf196ceb5f63466e78531974cadef8f91e001d5414cade3eaa88433',
+    'ee5dea22ebdf6c78824b46ba4bcaa5b2effb263de3de734f092756006c9b66cb',
+    'workspace/private/outputs/s22plus-fyg8-v2-enroll-20261216/delivery.json',
+    'workspace/private/outputs/s22plus-v2-pilot-attended-h0-20261216-1',
+    'e5e5c30cf6a8cef2388a527171bfb854b9428101bf0fa8835960f770f7447f08',
+    'workspace/private/outputs/s22plus-autonomous-run-h0-20261214-32',
+    'S22PLUS_FYG8_V2_ATTENDED_PILOT_01',
+    'workspace/public/src/device-action/bindings/s22plus_v2_attended_pilot_01_review.json',
+    'AUTHENTICATED_SESSION_CANDIDATE')
 # Their guardian is the backup timer owner (Download at guest 825 s), the ten-minute guest budget:
 # the departure check needs a 2100 s grant to keep the 680 s original-A reserve.
 WATCHDOG_MINUTES = {WATCHDOG_W12: 10, WATCHDOG_W3: 10}
@@ -326,7 +338,7 @@ LAN_RELEASES = (LOCAL, REPLY)
 
 
 def release(image):
-    for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES, *WATCHDOG_RELEASES):
+    for version in (WARM, COLD, *LAN_RELEASES, *HTTP_RELEASES, *WATCHDOG_RELEASES, V2_PILOT):
         if image.get('schema') == version.schema:
             return version
     if image.get('schema') == SESSION_SCHEMA:
@@ -367,12 +379,14 @@ def is_session(version):
 
 
 def watchdog_family(version):
-    return version in WATCHDOG_RELEASES or is_session(version)
+    return version == V2_PILOT or version in WATCHDOG_RELEASES or is_session(version)
 
 
 def watchdog_variant(version, value=None):  # value kept for call-site symmetry
     if version in WATCHDOG_RELEASES:
         return 'W12' if version == WATCHDOG_W12 else 'W3'
+    if version == V2_PILOT:
+        return 'SESSION'
     require(is_session(version), 'not a watchdog-family release')
     receipt = pin(Path(version.delivery))
     require(receipt['sha256'] == version.seal, 'session delivery changed')
@@ -382,7 +396,7 @@ def watchdog_variant(version, value=None):  # value kept for call-site symmetry
 def watchdog_minutes(version):
     if version in WATCHDOG_MINUTES:
         return WATCHDOG_MINUTES[version]
-    return 10 if is_session(version) else None
+    return 10 if version == V2_PILOT or is_session(version) else None
 
 
 def watchdog_sources(version):
@@ -393,7 +407,8 @@ def watchdog_sources(version):
 
 
 def watchdog_image(image):
-    return (any(image.get('schema') == version.schema for version in WATCHDOG_RELEASES) or
+    return (image.get('schema') == V2_PILOT.schema or
+            any(image.get('schema') == version.schema for version in WATCHDOG_RELEASES) or
             image.get('schema') == SESSION_SCHEMA)
 
 
@@ -611,6 +626,12 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    if version == V2_PILOT:
+        _, value = delivery(root, version)
+        require(value['predecessor'] == previous and closed['task'] == pin(root/version.previous_owner/'task-1/task.json')
+                and terminal['mainline']['original_a_return_proved'] is True and
+                terminal['mainline']['replay_authorized'] is False and
+                task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
     if version == PC_PANEL_OFF:
         from mainline.s22plus_root_handoff_h0 import local_service_reboot
         from s22plus_native_adapter_v3 import Adapter

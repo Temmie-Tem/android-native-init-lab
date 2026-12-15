@@ -750,6 +750,13 @@ LONG_METER = '5c560d560d77d37bd539803a361d23b0707e485cd537033d52241751526061f8'
 
 
 def _lan_profile(value):
+    from s22plus_mainline_m4_v1 import V2_PILOT
+    if value.get('ap', {}).get('sha256') == V2_PILOT.ap:
+        from s22plus_native_records_v3 import canonical
+        require(hashlib.sha256(canonical(value)).hexdigest() == V2_PILOT.seal and
+                value['variant'] == 'SESSION' and value['lan_seconds'] == 180 and
+                _panel_r4(value) and _performance(value) == 'current', 'wrong V2 pilot delivery')
+        return 180
     from s22plus_autonomous_cycle_v1 import SUSTAIN_INIT, SUSTAIN_MEMBERS
     runtime=value.get('runtime_sources',{})
     duration=SUSTAIN_INIT.get(runtime.get('init',{}).get('sha256'))
@@ -986,6 +993,10 @@ _USB_FIELDS = ('guest_ms', 'code', 'adapter_errno', 'io_errors', 'write_ms',
 
 
 def _usb_observer(value):
+    from s22plus_mainline_m4_v1 import V2_PILOT
+    if value.get('ap', {}).get('sha256') == V2_PILOT.ap:
+        require(_lan_profile(value) == 180, 'wrong delayed pilot')
+        return 'W3U1-32'
     from s22plus_autonomous_cycle_v1 import SUSTAIN_USB_INIT, SUSTAIN_DELAYED
     digest = value.get('runtime_sources', {}).get('init', {}).get('sha256')
     if value.get('variant') == 'SESSION':
