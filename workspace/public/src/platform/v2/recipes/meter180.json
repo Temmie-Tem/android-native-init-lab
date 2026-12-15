@@ -1,0 +1,10 @@
+{
+  "schema": "study-v2",
+  "target": "s22plus-fyg8-virt",
+  "question": "Does the V2 virtual heartbeat remain fresh through 180 seconds, then stop a separate short fault trial?",
+  "steps": [
+    {"id":"steady", "workload":"integer-mix", "duty":25, "seconds":180},
+    {"id":"meter-loss", "workload":"integer-mix", "duty":25, "seconds":5, "fixture":"meter-silence",
+     "when":{"step":"steady", "outcome":"observed"}}
+  ]
+}

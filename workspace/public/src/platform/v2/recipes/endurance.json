@@ -1,0 +1,7 @@
+{
+  "schema": "study-v2",
+  "target": "s22plus-fyg8-virt",
+  "class": "endurance",
+  "question": "Can a single isolated guest sustain a 43210-second workload with continuous virtual heartbeat?",
+  "steps": [{"id":"single-guest","workload":"integer-mix","duty":25,"seconds":43210}]
+}

@@ -143,6 +143,9 @@ action on another.
 
 ## How work is validated
 
+For new S22+ host research, start with the [standalone V2 platform](docs/operations/S22PLUS_PLATFORM_V2.md).
+The [V1 baseline](workspace/public/src/legacy/s22plus_v1/README.md) stays in place for historical evidence and existing device ownership.
+
 The [operator and agent workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
 covers experiment selection, approval requests, evidence reuse, recovery
 handoff and post-run review. Start by checking what the current path can

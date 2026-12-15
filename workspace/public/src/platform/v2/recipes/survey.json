@@ -1,0 +1,17 @@
+{
+  "schema": "study-v2",
+  "target": "s22plus-fyg8-virt",
+  "question": "Does more scheduled work increase block throughput in this virtual guest?",
+  "steps": [
+    {"id":"baseline", "workload":"integer-mix", "duty":25, "seconds":5},
+    {"id":"higher-duty", "workload":"integer-mix", "duty":75, "seconds":5,
+     "when":{"step":"baseline", "outcome":"observed"}},
+    {"id":"repeat-high", "workload":"integer-mix", "duty":75, "seconds":5,
+     "when":{"step":"higher-duty", "faster_than":"baseline"}},
+    {"id":"repeat-low", "workload":"integer-mix", "duty":25, "seconds":5,
+     "when":{"step":"higher-duty", "not_faster_than":"baseline"}},
+    {"id":"copy", "workload":"ram-copy", "duty":25, "seconds":5},
+    {"id":"meter-loss", "workload":"ram-copy", "duty":25, "seconds":5, "fixture":"meter-silence",
+     "when":{"step":"copy", "outcome":"observed"}}
+  ]
+}

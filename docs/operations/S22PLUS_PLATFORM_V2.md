@@ -1,0 +1,73 @@
+# S22+ 연구 플랫폼 V2
+
+2026-12-16 · 독립 실행 가능한 호스트용 ARM64 가상 실험판
+
+**새 실험은 [V2](../../workspace/public/src/platform/v2/)에서 개발한다.** [V1 기준본](../../workspace/public/src/legacy/s22plus_v1/README.md)은 기존 위치에서 동결했다. 진행 중인 실기 작업과 복귀는 그 작업을 시작한 기존 책임자가 계속 담당한다. V2에는 휴대폰 전송, 실기 승인, USB 조작, 영구 저장장치 연결 기능이 없다. [기기 계약](targets/S22PLUS_FYG8_TARGET_CONTRACT.md)의 범위와 실기 대기열 보류는 그대로다.
+
+## 빠른 시작
+
+원본 연구 호스트에는 V2 전용 입력이 준비돼 있다. 저장소 루트에서 아래 명령으로 기존 결과를 읽을 수 있다. 별도 Python 패키지나 V1의 환경 변수는 필요하지 않다.
+
+```bash
+v2=workspace/public/src/platform/v2
+python3 -I -B "$v2" plan "$v2/recipes/survey.json"
+python3 -I -B "$v2" verify isolated-survey-02
+python3 -I -B "$v2" verify isolated-heartbeat-02
+```
+
+새 실험을 시작할 때는 새 이름을 사용한다. 아래 예시의 첫 명령은 VM을 한 번 부팅한다. 다음 명령들은 저장된 상태를 확인하고 남은 분기를 실행한 뒤 처음부터 증거를 검증한다.
+
+```bash
+python3 -I -B "$v2" start trial-01 "$v2/recipes/survey.json" --units 1
+python3 -I -B "$v2" status trial-01
+python3 -I -B "$v2" resume trial-01
+python3 -I -B "$v2" verify trial-01
+```
+
+- `start NAME RECIPE`는 새 연구를 전용 디렉터리에 한 번 생성한다. `--units`를 생략하면 선택한 단계들을 끝까지 처리한다. 건너뛴 분기도 한 단계다.
+- `pause NAME`은 현재 단위가 끝난 뒤 멈춘다. `resume NAME`은 완료 단위의 원자료와 분기 결정을 다시 확인하고 다음 단위부터 계속한다.
+- `cancel NAME`은 현재 VM의 종료를 요청하며 연구 종료 후 다시 시작하지 않는다. 이미 종료한 결과는 덮어쓰지 않는다.
+- `status NAME`은 저장된 결과를 읽는다. `boots`는 완료 기록을 가진 부팅 횟수다. 실행기 강제 종료로 마지막 단계가 미확정이면 이 수치가 0이어도 시작하지 않았다는 뜻이 아니다.
+- `verify NAME`은 끝난 연구에 한해 원자료를 재판독한다. `verified`는 증거와 판정의 일치 여부다. `STOPPED`나 `loss`가 검증돼도 실험 성공으로 바뀌지 않는다.
+
+### 별도 설치
+
+V2 폴더만 복사하고 `--home`으로 전용 작업 공간을 지정해도 된다. Linux, Python 3.10 이상, ARM64 정적 교차 컴파일러와 `file`이 필요하다. 운영 호스트의 기본 공간은 `workspace/private/outputs/s22plus-platform-v2`다. 비공개 입력과 원자료를 Git에 추가하지 않는다.
+
+```bash
+python3 -I -B "$v2" --home "$V2_HOME" setup --kernel "$KERNEL_IMAGE" --qemu-root "$QEMU_ROOT"
+python3 -I -B "$v2" --home "$V2_HOME" start trial-02 "$v2/recipes/survey.json"
+```
+
+설치할 때 지정한 경로에서 [해시가 등록된 자료](../../workspace/public/src/platform/v2/targets/arm64-virt.json)만 복사한다. 실제 연구에서는 사본만 사용한다. 이미 설치한 자료를 자동 교체하지 않는다. 재배포할 때는 사용한 V2 버전까지 보존한다. 판독기나 소스가 달라진 상태로 기존 연구를 재개할 수 없다.
+
+## 새 명세 작성
+
+[예시 명세](../../workspace/public/src/platform/v2/recipes/survey.json)의 질문과 비교군 순서를 복사해 바꾼다. 지표와 조건은 명세에서 선택하며 실행 파일과 셸 명령을 받지 않는다.
+
+| 항목 | 동작 |
+|---|---|
+| `target` | `s22plus-fyg8-virt` 가상 실험만 지원한다. 실제 기기 식별자로 사용하지 않는다. |
+| `workload` | `integer-mix`는 정수 연산 16,384회, `ram-copy`는 65,536바이트 복사를 한 블록으로 센다. 서로 다른 단위끼리 비교하지 않는다. |
+| `duty` | 각 100 ms 창에서 작업을 제출하는 시간은 25 또는 75 ms다. 측정된 실물 CPU 이용률과 구분한다. |
+| `seconds` | 가상 게스트 안의 작업 시간. 기본 5~180초이며 준비·종료 예비 시간을 부팅당 30초 더한다. |
+| `when` | 앞선 단계의 관측 결과 또는 같은 부하·같은 시간의 블록 처리율 비교로 후속 작업을 선택한다. 차이가 작아도 정해진 규칙으로 분기를 선택하며 통계적 유의성을 주장하지 않는다. |
+| `fixture` | 기본 정상 상태. `meter-silence`는 5초짜리 별도 가상 시험에서 약 2초 이후 모의 계측기의 정기 신호를 중단한다. |
+
+기본 시간 등급은 한 연구에 최대 8개 부팅, 예비 시간 포함 총 600초다. 모든 분기를 합해 상한을 검사한다. [장시간 예시](../../workspace/public/src/platform/v2/recipes/endurance.json)는 단일 VM에서 43,210초 작업과 30초 예비 시간을 허용하는 별도 등급이다. 한도는 VM 자원 계산용이다. 12시간 실기 권한 또는 전체 실기 복귀 예산과는 무관하다. 43,210초 실제 운전 검증은 남아 있다.
+
+## 구성과 신뢰 범위
+
+| 구현 | 책임 |
+|---|---|
+| [기능 등록부](../../workspace/public/src/platform/v2/targets/registry.json)와 [계획기](../../workspace/public/src/platform/v2/lab/plan.py) | 입력 형식과 유한 반복, 선택한 계측기·감시자·작업 코드 버전, 시간 등급, 부팅별 로그 예산을 확정 |
+| [빌드 및 가상 전송](../../workspace/public/src/platform/v2/lab/machine.py) | 입력 해시와 ARM64 ABI 확인, 작은 initramfs 생성, 고정된 QEMU virt에서만 실행. 가상 디스크와 네트워크 장치 없음 |
+| [가상 게스트](../../workspace/public/src/platform/v2/guest/init.c)와 [작업](../../workspace/public/src/platform/v2/guest/work.c) | PID 1이 작업자와 모의 계측기를 분리. 매 계측 신호의 간격과 최신성을 검사하고 두 프로세스의 종료를 확인 |
+| [실행 책임자](../../workspace/public/src/platform/v2/lab/core.py) | 실행 전 기록, 배타 잠금, 호스트 기한, 중단·재개, 체크포인트 연결. 다른 연구의 상태를 변경하지 않음 |
+| [증거 판독기](../../workspace/public/src/platform/v2/lab/evidence.py) | 부팅 토큰, 시간과 표본 수, 계측 공백, 고장 주입 시각과 정지 결과를 독립적으로 확인 |
+
+매 부팅에서 100 ms마다 보내는 모의 계측 신호를 세고, 1초마다 진행 횟수와 최신 신호의 나이를 기록한다. 호스트는 별도의 부팅 시계를 사용해 VM 실행을 제한한다. 관측 결과는 `observed`, 의도한 정지는 `meter_stop`, 조건 미충족은 `skipped`로 남는다. 실행 실패는 `loss`, 종료했지만 근거가 부족한 경우는 `no_proof`로 남고 다음 단위가 차단된다. `COMPLETE`는 명세를 끝까지 처리했다는 뜻이다.
+
+호스트 실행기가 사라지면 부모 사망 신호로 해당 VM을 종료한다. 이미 시작 기록을 남긴 경우 단위가 완전히 기록되지 않았다면 `INTERRUPTED`로 보존하며 같은 실행의 재전송은 없다. 기록 무결성은 신뢰된 로컬 파일시스템과 보존된 소스에 의존한다. 해시는 악의적인 호스트 관리자에 대한 외부 서명이나 물리 장치의 인증을 제공하지 않는다.
+
+[검증 보고서](../reports/S22PLUS_PLATFORM_V2_2026-12-16.md)에서 실제 격리 부팅과 합성 자료 시험을 구분한다.

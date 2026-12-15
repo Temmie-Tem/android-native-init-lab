@@ -364,25 +364,23 @@ Use the [shared experiment workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
 for planning. This queue supplies topics to the [autonomous runbook](docs/operations/S22PLUS_AUTONOMOUS_CYCLE_V1.md).
 Neither a topic nor a completed host check creates authority.
 
-**Operator direction, December 15.** The workflow overhaul is complete and
-the operator requested implementation and preparation of the remaining
-endurance tools. The [offline catalog and VM owner](docs/reports/S22PLUS_ENDURANCE_WORKFLOW_2026-12-15.md)
-are available. Keep the physical queue on hold. No historical action list,
-test result or proposal selects a new handset trial.
+**December 16, V2 is the development path.** The [independent ARM64 VM platform](docs/operations/S22PLUS_PLATFORM_V2.md)
+owns new host experiments. The [V1 baseline](workspace/public/src/legacy/s22plus_v1/README.md)
+is frozen in place at `26d6880cce`. The old worker, approvals, closed records
+and any recovery ownership remain on their original path. Keep physical
+execution on hold. V2 does not inherit device access or authority.
 
-**December 16, host analysis only.** The [platform design](docs/operations/S22PLUS_EXPERIMENT_PLATFORM_DESIGN.md)
-now has a [working archive campaign and VM recipe comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md).
-The current reader reproduced 26 observations and retained 5 no-proof
-closures. Interrupted and uninterrupted analyses agreed. Six fresh ARM64 VM
-builds reproduced the stable members of the selected historical guests.
-There was no new guest boot, physical run or activation. Keep the device queue held.
+[Standalone validation](docs/reports/S22PLUS_PLATFORM_V2_2026-12-16.md)
+covers a conditional CPU and RAM study, an isolated 180 s run, synthetic meter
+silence, pause and recovery from completed checkpoints, and refusal after
+uncertain starts. The 43,210 s envelope is modeled. No 12-hour observation
+or handset recovery is claimed.
 
-**Next question.** Can the new 180 s meter and guardian be represented by an
-unambiguous versioned guest and consumer contract with the expected normal
-and fault evidence? Do not select a prior 180 s tuple by duration alone.
-The 12-hour single-boot target remains open. Shorter trials cannot be summed
-to close it. See the [preparation report](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md)
-and [procedure audit](docs/reports/EXPERIMENT_PROCESS_AUDIT_2026-12-15.md).
+**Next question.** Can V2 represent and check real sensor units, calibration
+and sampling gaps independently of the synthetic heartbeat, using offline
+fixtures first? The original 180 s handset candidate and physical endurance
+target remain unqualified. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
+and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 
 For a resumed cycle, take the first unmet in-scope question. State the
 changed comparison and stopping condition in the existing topic note.

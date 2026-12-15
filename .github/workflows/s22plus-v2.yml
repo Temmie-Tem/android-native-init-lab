@@ -1,0 +1,23 @@
+name: S22+ legacy snapshot and independent V2 tests
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare frozen S22+ paths
+        run: python3 -I -B workspace/public/src/legacy/s22plus_v1/audit.py
+      - name: Run V2 tests without the checkout on the import path
+        run: |
+          clean=$(mktemp -d)
+          mkdir -p "$clean/workspace/public/src/platform" "$clean/tests"
+          cp -R workspace/public/src/platform/v2 "$clean/workspace/public/src/platform/"
+          cp tests/test_s22plus_platform_v2.py "$clean/tests/"
+          cd "$clean"
+          python3 -I -B tests/test_s22plus_platform_v2.py

@@ -171,6 +171,9 @@ vendor bootloader
 
 ## 작업 검증 방식
 
+S22+의 새 호스트 실험은 [독립 V2 플랫폼](docs/operations/S22PLUS_PLATFORM_V2.md)에서 시작합니다.
+[V1 기준본](workspace/public/src/legacy/s22plus_v1/README.md)은 과거 증거와 기존 복귀 책임을 보존하기 위해 원래 위치에서 동결했습니다.
+
 [사용자와 에이전트의 실험 절차](docs/operations/EXPERIMENT_WORKFLOW.md)는 질문 선택부터
 외부 전송 동의, 기기별 승인, 복귀 확인, 결과 판정과 인계까지 다룹니다.
 이전 작업의 종료 여부와 현재 실행기가 측정할 수 있는 범위를 먼저 확인합니다.

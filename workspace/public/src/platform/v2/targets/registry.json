@@ -1,0 +1,33 @@
+{
+  "target": "s22plus-fyg8-virt",
+  "domain": "H0_QEMU_ONLY",
+  "profile": "virt-2cpu-512m-serial-r1",
+  "guard": "heartbeat-1250ms-r1",
+  "meter": "synthetic-100ms-r1",
+  "wire": "LAB2",
+  "workloads": {
+    "integer-mix": {
+      "id": 1,
+      "revision": 1,
+      "unit": "16384_round_blocks"
+    },
+    "ram-copy": {
+      "id": 2,
+      "revision": 1,
+      "unit": "65536_byte_blocks"
+    }
+  },
+  "boot_reserve_s": 30,
+  "classes": {
+    "short": {
+      "max_seconds": 180,
+      "max_boots": 8,
+      "max_total_s": 600
+    },
+    "endurance": {
+      "max_seconds": 43210,
+      "max_boots": 1,
+      "max_total_s": 43240
+    }
+  }
+}
