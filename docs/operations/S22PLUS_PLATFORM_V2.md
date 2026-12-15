@@ -91,6 +91,8 @@ python3 -I -B "$target" report pilot-01
 
 ## FYG8 입회 작업
 
+[첫 입회 실험](../reports/S22PLUS_V2_PILOT_01_RUN_2026-12-16.md)은 원본 Android로 복귀해 종료됐다. 1회 승인과 후보가 소비됐으므로 재사용할 수 없다. 아래 내용은 해당 작업의 실행 전 절차를 설명한다.
+
 원격 워커 v171에 등록된 입회 전용 작업은 180초 후보 하나뿐이다. [공통 범위](DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-pilot)와 [기기별 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-attended-pilot)을 따른다. 보관된 패킷의 `PREPARED_UNAUTHORIZED`와 기존 무인 승인에는 이번 실기 권한이 없다.
 
 이미 준비한 작업은 새로 생성하지 않는다. 아래 명령은 상태와 기존 D0 결과를 검증하며 기기에 명령을 보내지 않는다. 유효한 준비 검사 뒤 승인문에 표시되는 `MAINLINE RAM V1`은 공통 실행 프로토콜 이름이다.

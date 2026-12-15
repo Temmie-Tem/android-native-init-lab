@@ -380,12 +380,15 @@ covers a separate ARM64 reader on synthetic sysfs, calibrated native L1
 replay and original-owner recovery evidence. The private 180 s study uses
 the retained native L1 producer. The new reader object is a separate VM
 artifact. The [attended registration and foreground checks](docs/reports/S22PLUS_V2_ATTENDED_READY_2026-12-16.md)
-passed under the v171 worker. No grant or device control was issued.
+passed under the v171 worker. [Pilot 01](docs/reports/S22PLUS_V2_PILOT_01_RUN_2026-12-16.md)
+then completed 179.998 s of CPU work and a 170 s LAN comparison at 83.541 Mbps.
+The V2 host decoded the physical L1 evidence. One candidate and one original
+BOOT transfer ended in verified healthy Android at 380.786 s. This attended
+grant and candidate are consumed. No replay or new unattended scope follows.
 
-**Next question.** Does pilot 01 produce complete L1 measurements and a
-healthy original-A return on the same owner? Await exact one-operation
-approval and actual attendance. Revalidate the existing task's D0 receipt
-before dispatch. Keep unattended execution on hold. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
+**Next question.** Can a short, separately qualified loss rehearsal verify
+the guardian's return on missing measurement completion? Start with offline
+evidence. Keep new device effects and unattended operation on hold. See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
 
 For a resumed cycle, take the first unmet in-scope question. State the
