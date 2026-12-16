@@ -25,6 +25,11 @@ SIZE = HEADER.size + len(PURPOSE) + SNAPSHOT.size + 32
 LIMIT = 64
 CAPTURE_BYTES = SIZE+1
 SOURCE = struct.Struct("!Q4sH32s")
+POLL_MS = 200
+DWELL_MS = 3000
+USB_DEADLINE_MS = 90000
+LAST_TICK_MS = USB_DEADLINE_MS-1000
+UDC_NOT_ATTACHED = 1
 UDC = ("unsampled", "not attached", "attached", "powered", "reconnecting",
        "unauthenticated", "default", "addressed", "configured", "suspended")
 
@@ -80,19 +85,26 @@ class Snapshot:
         require(not self.adapter or not self.have_last, "adapter")
         require(self.have_last or not self.udc, "no tick")
         require(self.udc or self.gate == 0, "no gate evaluation")
-        require(not self.udc or self.start <= 89000, "tick outside guard")
+        # owner.c:62–72 enters mx_tick only on poll timeout. mx_now and
+        # now_ms use the same floored BOOTTIME milliseconds (board.inc:10–14,295).
+        first_tick = self.start + POLL_MS
+        last_tick = min(self.when, LAST_TICK_MS)
+        require(not self.udc or first_tick <= last_tick, "no eligible sample tick")
         # Before mx_route a change or gap latches ic_changed, precluding
         # routing. Begin and 10 s periodic reads alone cannot exhaust 32.
         require(self.gate != 8, "unreachable route budget exhaustion")
-        # These gate outcomes are reachable only via mx_route after dwell.
+        # board.inc:623,639–650 starts dwell on one tick and evaluates it
+        # on a later tick. The guard bounds tick entry, not work inside it.
+        earliest_route = first_tick + DWELL_MS
         if self.gate in (1, 3, 4, 5, 6, 7, 11):
-            require(self.start+3000 <= self.when, "route without dwell")
+            require(first_tick + POLL_MS <= last_tick and earliest_route <= self.when,
+                    "route without two eligible ticks and dwell")
         if self.writes:
-            require(self.start+3000 <= self.dispatch <= self.when and self.dispatch < 90000,
+            require(earliest_route <= self.dispatch <= self.when and self.dispatch < USB_DEADLINE_MS,
                     "impossible dispatch")
-            # Dispatch itself requires NOT_ATTACHED. Any different last
-            # state needs another eligible tick after the write.
-            require(self.udc == 1 or self.dispatch < min(89000, self.when),
+            # board.inc:545–548,594–603 requires another timeout to change
+            # the NOT_ATTACHED sample. Dispatch itself may be past the guard.
+            require(self.udc == UDC_NOT_ATTACHED or self.dispatch + POLL_MS <= last_tick,
                     "no post-dispatch tick possible")
             require((self.gate == 1 and (self.status, self.echo) in ((0, 6), (1, 0), (2, 0), (3, 0)))
                     or (self.gate == 11 and self.status == self.echo == 0), "write result")

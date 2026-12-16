@@ -86,6 +86,9 @@ class Link02(unittest.TestCase):
         no_write = replace(snap, writes=0, dispatch=0, echo=0, gate=0)
         impossible = [
             replace(snap, when=32000, dispatch=32000),
+            replace(snap, when=35000, dispatch=35000),
+            replace(snap, dispatch=88999, when=90000, udc=8),
+            replace(snap, dispatch=35200, when=35201, udc=8),
             replace(snap, when=34999, dispatch=34999),
             replace(snap, dispatch=34999), replace(snap, dispatch=0),
             replace(snap, dispatch=90000), replace(snap, dispatch=90001, when=90002),
@@ -108,9 +111,55 @@ class Link02(unittest.TestCase):
         self.assertFalse(guest.multiboot)
         self.assertEqual(guest.record_boot, BOOT)
 
+    def check_cadence(self, sample, valid):
+        with self.subTest(sample=sample):
+            guest = rx.Receiver(ID, None, LAN, self.window)
+            other = uuid.UUID(int=2)
+            handle = self.capture(packet(boot=other.bytes, snap=sample))
+            self.assertEqual(guest.accept(handle), valid)
+            if valid:
+                self.assertEqual(guest.record_boot, other)
+                return
+            self.assertIsNone(guest.record_boot)
+            self.assertEqual(guest.result(), "DIAG_ABSENT")
+            self.assertTrue(guest.accept(self.capture(packet())))
+            self.assertFalse(guest.accept(handle))
+            self.assertEqual(guest.record_boot, BOOT)
+            self.assertEqual(guest.result(), "DIAG_WRITE_NO_ACCEPT")
+
+    def test_first_poll_and_dwell_boundaries(self):
+        sample = rx.Snapshot(12, 0, 1, 0, 0, 0, 0, 1, 0, 32000, 32000, 0)
+        self.check_cadence(replace(sample, udc=0), True)  # immediate rejected peer
+        for delta in (-1, 0, 1):
+            self.check_cadence(replace(sample, when=32200+delta), delta >= 0)
+            self.check_cadence(replace(sample, gate=4, when=35200+delta), delta >= 0)
+            for start in (32000, 32713):
+                dispatch = start+3200+delta
+                write = replace(sample, gate=1, writes=1, echo=6, start=start, dispatch=dispatch)
+                self.check_cadence(replace(write, when=dispatch), delta >= 0)
+                self.check_cadence(replace(write, when=90000), delta >= 0)
+
+    def test_post_dispatch_poll_boundary(self):
+        sample = rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 1, 0, 35200, 32000, 35200)
+        self.check_cadence(sample, True)  # no later sample needed for NOT_ATTACHED
+        for udc in (*range(2, 10), 254, 255):
+            for delta in (-1, 0, 1):
+                self.check_cadence(replace(sample, udc=udc, when=35400+delta), delta >= 0)
+
+    def test_guard_is_on_tick_entry_not_dispatch(self):
+        sample = rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 8, 0, 90000, 32000, 88800)
+        pending = replace(sample, gate=0, writes=0, echo=0, udc=1, dispatch=0)
+        for delta in (-1, 0, 1):
+            self.check_cadence(replace(sample, dispatch=88800+delta), delta <= 0)
+            self.check_cadence(replace(pending, start=88800+delta), delta <= 0)
+            # The dwell comparison can run after the second tick entered.
+            self.check_cadence(replace(pending, gate=4, start=88600+delta, when=92000), delta <= 0)
+            self.check_cadence(replace(sample, udc=1, dispatch=90000+delta, when=90001), delta < 0)
+        self.check_cadence(replace(sample, when=89000), True)
+
     def test_dispatch_and_last_udc_are_separate(self):
         snap = rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 8, 0, 90000, 32000, 35200)
-        for dispatch, when, udc in ((35000, 35000, 1), (35200, 90000, 8), (89999, 114999, 1)):
+        for dispatch, when, udc in ((35200, 90000, 1), (35200, 90000, 8), (89999, 114999, 1)):
             for status, outcome in enumerate(("command_echo", "timeout", "protocol_error", "io_error")):
                 sample = replace(snap, dispatch=dispatch, when=when, udc=udc, status=status, echo=0 if status else 6)
                 guest = rx.Receiver(ID, None, LAN, self.window)
