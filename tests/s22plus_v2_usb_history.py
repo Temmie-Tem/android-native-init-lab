@@ -15,6 +15,7 @@ OUT=ROOT/'workspace/private/outputs'
 sys.path[:0]=[str(f) for f in (TEST,SRC,SRC/'platform/targets/s22plus_fyg8',SRC/'platform/v2',
     SRC/'scripts/revalidation',SRC/'scripts/host_tools',SRC/'mainline/s22plus_wdt_h0/session')]
 import archive
+import s22plus_early_station_v1 as station
 from s22plus_native_records_v3 import read,verify,pin
 from s22plus_native_target_io_v3 import health_projection
 from s22plus_mainline_access_v1 import endpoint,raw
@@ -24,9 +25,42 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
 
+def station_timeline(folder, delivery, terminal, permit, cert, hello, closed):
+    """Verify both historical STA1 captures without opening any live channel."""
+    proof = terminal["observation"]["proof"]
+    assert proof == read(verify(terminal["observation"]["receipt"]))["proof"]
+    assert proof["consumed"] == pin(folder/"consumed.json") and permit["virtual"] is False
+    assert proof["virtual"] is False and proof["send_accepted"] is True and proof["next_unconfirmed"] is None
+    assert all(permit["owner"][k] == closed[k] for k in ("operation", "grant", "task"))
+    boot, chain = station.hello_info(delivery, cert, bytes.fromhex(permit["nonce"]), hello)
+    assert boot == proof["boot"] == permit["boot"] and chain.hex() == permit["context"]
+    assert len(proof["events"]) == len(station.ORDER) == len(list(folder.glob("event-*.json")))
+    times = {}
+    prior, last = 0, permit["at"]
+    for i, event in enumerate(proof["events"]):
+        assert event["ref"] == pin(folder/f"event-{i:02}.json")
+        record = read(verify(event["ref"]))
+        body = bytes.fromhex(record["body"])
+        chain, prior = station.stage(cert, chain, i, prior, body, bytes.fromhex(record["signature"]))
+        assert body[1] == station.ORDER[i] and event["stage"] == station.STAGES[i]
+        assert event["ms"] == prior and last <= record["at"] < permit["owner"]["end_ns"]
+        times[event["stage"]] = prior
+        last = record["at"]
+    assert proof["packet_received"] == pin(folder/"received.json")
+    packet = read(verify(proof["packet_received"]))
+    wire = bytes.fromhex(packet["packet"])
+    station.check_packet(delivery, boot, wire, packet["source"], body[10:])
+    assert times["request-start"] <= int.from_bytes(wire[92:100],"big") <= times["send-accepted"]
+    assert proof["finished"] == pin(folder/"finished.json")
+    final = read(verify(proof["finished"]))
+    assert final["chain"] == chain.hex() and last <= packet["at"] <= final["at"] < permit["owner"]["end_ns"]
+    return dict(stages_ms=times, packet_bytes=len(wire))
+
+
 def history():
     rows={}
-    for n in ['pilot','loss','lan','observed','station','bridge','link']:
+    for n in ['pilot','loss','lan','observed','station','bridge','link','control']:
+        station_run = n in ('station', 'control')
         suffix = '2' if n in ('observed','station','bridge') else '1'
         p=OUT/f's22plus-v2-{n}-attended-h0-20261216-{suffix}/task-1'
         c=read(p/'closed.json')
@@ -53,8 +87,8 @@ def history():
         assert g['host_boot']==epoch
         assert all(t[k]==anchor[k] for k in ('A','target','lane'))
         f=o/'io-mainline-evidence'
-        folder=f/('station' if n=='station' else 'watchdog')
-        network=folder/'network' if n=='station' else f/'network-W'
+        folder=f/('station' if station_run else 'watchdog')
+        network=folder/'network' if station_run else f/'network-W'
         samples=[]
         for rec in network.glob('usb-*.capture.json'):
             assert pin(rec) in index
@@ -66,9 +100,13 @@ def history():
                     sampled=len(samples),absent=sum(x=='absent' for _,x in samples),first=min((s for s,x in samples if x=='match'),default=None),
                     components={k:v['runtime_sources'][k]['sha256'] for k in ['init','transport','kernel','dtb']},
                     transfers=[1,1],healthy=True,closure=pin(p/'closed.json')['sha256'])
+        if station_run:
+            assert c["scientific_status"] == m["status"] == station.STATUS
+            assert m["authenticated_usb"] is True and m["station_send_accepted"] is True
+            assert m["station_host_received"] is True and report["first"] is not None
         if m['authenticated_usb']:
             pmt=read(folder/'consumed.json')
-            hello=bytes.fromhex(pmt['hello'] if n=='station' else read(verify(pmt['hello']))['hello'])
+            hello=bytes.fromhex(pmt['hello'] if station_run else read(verify(pmt['hello']))['hello'])
             cert=x509.load_pem_x509_certificate(verify(v['credentials']['server.crt']).read_bytes())
             assert hello[8:40]==verify(v['binding']).read_bytes() and len(hello)==973+hello[972] and pmt['context']==hashlib.sha256(hello).hexdigest()
             boot=hello[104:140].decode()
@@ -79,6 +117,15 @@ def history():
             x=decode(hello[140:972],before_client=True)
             report.update(ms_configured=next((q['t_ms'] for q in x['events'] if q['udc']=='configured'),None),
                        ms_begin_to_write=x['write_ms'],gate=x['gate'],ms_to_hello=x['elapsed_ms'],commands=x['commands'],raw_io_errors=x['io_errors'])
+            if station_run:
+                report["station"] = station_timeline(folder, v, m, pmt, cert, hello, c)
+        if n == "station":
+            reference = v
+        if n == "control":
+            assert report["components"] == rows["station"]["components"]
+            assert report["ap"] != rows["station"]["ap"] and v["network"] == reference["network"]
+            assert v["predecessor"]["sha256"] == rows["link"]["closure"]
+            assert read(verify(v["qualification"]))["usb_identity"]["reference"]["sha256"] == rows["station"]["closure"]
         rows[n]=report
     assert len({r['components']['kernel'] for r in rows.values()})==len({r['components']['dtb'] for r in rows.values()})==1
     return rows

@@ -482,16 +482,22 @@ two integrated studies with no endpoint. A nine-case virtual USB sweep
 reached authenticated hello on both paths and separated descriptor and
 authentication failures. The real failure remains unresolved.
 
-**Next question.** Does the [STA1 control](docs/reports/S22PLUS_V2_CONTROL_01_READY_2026-12-16.md)
-reproduce enumeration, NCM, authentication, signed stages and original
-return with fresh identities and the exact successful executables?
-One fresh attended approval is required. Stop at the first healthy closure
-or the original recovery boundary. If it fails, hold feature additions
-and investigate environmental drift. If it succeeds, isolate the ready
-socket pair next, then the private mount, release socket and later service
-changes individually. A first failing step calls for a separately reviewed
-reversal comparison before assigning cause. No replay, unattended
-registration or concurrent radio startup.
+The [STA1 control run](docs/reports/S22PLUS_V2_CONTROL_01_RUN_2026-12-16.md)
+reproduced enumeration, NCM, authentication, 27 signed events and the
+matching 164-byte LAN receipt with the [original station executables](docs/reports/S22PLUS_V2_CONTROL_01_READY_2026-12-16.md).
+An endpoint disappeared in the first USB inventory during automatic
+return. No original transfer was intended at that point. The existing
+attended recovery owner restored A once. All seven final checks passed
+at 243.236 seconds. No unattended return claim. This candidate and grant
+are consumed.
+
+**Next question.** Does adding only the ready socket pair before fork
+change USB enumeration? Keep the successful station order, process
+environment, parent timing, identity and recovery checks otherwise fixed.
+Investigate initial inventory departure separately on retained host evidence.
+Stop on the first failing step and compare a separately reviewed reversal
+before assigning cause. No further trial without fresh review and approval.
+No replay, parallel radio startup or unattended registration.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
