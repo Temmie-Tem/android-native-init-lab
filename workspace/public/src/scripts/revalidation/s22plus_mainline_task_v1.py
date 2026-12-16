@@ -703,12 +703,16 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         'official Debian APT trial scope is not adopted')
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
             from s22plus_mainline_m4_v1 import V2_PILOT, V2_LOSS, registered_v2
-            from s22plus_mainline_m4_v1 import OBSERVED, EARLY
+            from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE
+            if release(task['N']) in BRIDGE.values():
+                require(b'### One attended FYG8 V2 USB-first service' in details and
+                        b'#one-attended-fyg8-v2-usb-first-service' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'USB-first service not adopted')
             if release(task['N']) in EARLY.values():
                 require(b'### One attended FYG8 V2 USB-first station diagnosis' in details and
                         b'#one-attended-fyg8-v2-usb-first-station-diagnosis' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'early USB diagnostic not adopted')
-            if release(task['N']) in OBSERVED.values():
+            if release(task['N']) in (*OBSERVED.values(), *BRIDGE.values()):
                 require(b'### One attended FYG8 V2 observed service' in details and
                         b'#one-attended-fyg8-v2-observed-service' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'observed study not adopted')

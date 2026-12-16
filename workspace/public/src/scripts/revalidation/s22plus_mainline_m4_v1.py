@@ -317,6 +317,8 @@ OBSERVED, OBS_SHA = attended_registry.load_observed(Release, list(V2_DATA.values
 V2_DATA.update(OBSERVED)
 EARLY, EARLY_SHA = attended_registry.load_early(Release, OBSERVED)
 V2_DATA.update(EARLY)
+BRIDGE, BRIDGE_SHA = attended_registry.load_bridge(Release, EARLY)
+V2_DATA.update(BRIDGE)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
 
 
@@ -325,6 +327,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.BRIDGE_CATALOG)['sha256']==BRIDGE_SHA,
+            'USB-first service registration changed')
     require(pin(attended_registry.ROOT/attended_registry.EARLY_CATALOG)['sha256']==EARLY_SHA,
             'early USB catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.OBS_CATALOG)['sha256']==OBS_SHA,
@@ -447,6 +451,9 @@ def watchdog_sources(version):
     if version in WATCHDOG_RELEASES:
         return (*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[version])
     sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+    if version in BRIDGE.values():
+        return (*sources,*attended_registry.SOURCES,attended_registry.BRIDGE_CATALOG,
+                attended_registry.BRIDGE_HOST,attended_registry.EARLY_HOST,attended_registry.OBS_HOST)
     if version in EARLY.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.EARLY_CATALOG,attended_registry.EARLY_HOST)
     if version in OBSERVED.values():
@@ -683,7 +690,16 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
-        if version in EARLY.values():
+        if version in BRIDGE.values():
+            parent=release(task['N'])
+            result=terminal['mainline']
+            evidence=result['observation']['proof']
+            require(parent in EARLY.values() and parent.owner==version.previous_owner
+                    and closed['scientific_status']==result['status']==parent.status and result['authenticated_usb'] is True
+                    and evidence['virtual'] is False and evidence['send_accepted'] is True
+                    and evidence['packet_received'] and len(evidence['events'])==27
+                    and evidence['next_unconfirmed'] is None,'early station did not complete')
+        elif version in EARLY.values():
             parent=release(task['N'])
             require(parent in OBSERVED.values() and parent.owner==version.previous_owner and
                     closed['scientific_status']==terminal['mainline']['status']=='NO_PROOF'

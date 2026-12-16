@@ -211,3 +211,16 @@ python3 -I -B "$v2ctl" verify-readiness --study station-20261216-2
 ```
 
 출력에서 단말 송신 성공, 호스트 수신, 원본 복귀와 최종 건강 검사를 각각 구분한다. 진단 결과가 없어도 원본 복구는 기존 작업에서 계속한다.
+
+### USB 관측과 실제 서비스를 연결하는 첫 실험
+
+[통합 서비스 준비 기록](../reports/S22PLUS_V2_BRIDGE_02_READY_2026-12-16.md)과 [입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-usb-first-service)을 따른다. 단독 USB 진단에서 확인한 단계 이후에 무선 응답 확인이 추가된다. 이 기록을 받아야 기존 워치독과 읽기 전용 서버 기동이 이어진다.
+
+다음 명령은 로컬 등록과 증거를 읽는다. 실험을 시작하거나 승인 기록을 만들지 않는다.
+
+```bash
+v2root=workspace/public/src/platform/controllers/fyg8_attended
+python3 -I -B "$v2root/transition.py" --study bridge-20261216-2
+```
+
+`NO_CLOSURE`는 종료 기록이 없다는 뜻이다. 실행 전 상태와 진행 중인 상태를 구별하려면 기존 워커의 작업 상태를 확인한다. 건강하게 복귀했더라도 실험 판정, 실제 복귀 원인과 사람의 개입 여부는 따로 확인한다. 이 입회 후보에는 기존 V1 무인 승인이 적용되지 않는다.

@@ -433,10 +433,21 @@ and one matching 164-byte UDP packet reached the host. Original Android
 passed seven health checks in 151.573 s from start. The single attended
 approval is consumed. Both earlier service failures remain unexplained.
 
-**Next question.** Can the early USB trace cover normal service startup
-and a partial 1 MiB GET while preserving the single switch and workload
-permissions, watchdog and original recovery? Compare sender TCP counters
-with host receipts in a VM first. No replay or new device authority.
+**Current goal.** Transition the short FYG8 service to unattended V2
+operation while keeping the validated recovery owner. The [first integrated
+service](docs/reports/S22PLUS_V2_BRIDGE_02_READY_2026-12-16.md) has a
+separate attended registration. Seventeen ARM64 VM cases covered the
+28-stage startup, HTTP and SSH service, observer loss, partial GETs,
+control loss and return requests. The 170 s LAN window completed in
+both the normal and missing auxiliary observer cases. No handset
+result or new unattended authority follows from this evidence.
+
+**Next question.** Does one attended boot complete USB-first service
+admission, preserve the observer during workload, disarm, and return to
+verified original Android? Stop after that owner closes or on a recovery
+barrier. Compare the earliest unconfirmed stage on failure. If successful,
+select an attended recovery comparison for the unproved failure classes
+before considering unattended registration. No substitution of V1 grants.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).

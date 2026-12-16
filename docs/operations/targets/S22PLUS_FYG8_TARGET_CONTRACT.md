@@ -59,6 +59,15 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 USB-first service
+
+The [one attended USB1 service](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-service)
+combines the proven early station sequence and the observed service.
+Only the separate registration may use this order. Require fresh D0,
+one exact 2,100-second attended approval, available physical Download,
+original BOOT recovery and final health. No automatic admission or
+change to the existing autonomous grant.
+
 ### FYG8 V2 USB-first station diagnosis
 
 The [single attended STA1 diagnostic](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis)

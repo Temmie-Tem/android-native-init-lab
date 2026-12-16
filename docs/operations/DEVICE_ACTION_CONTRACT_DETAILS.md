@@ -3736,6 +3736,54 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 USB-first service
+
+This integration is limited to one new attended operation on the operator's
+SM-S906N/g0q/S906NKSS7FYG8. Use the exact healthy STA1 closure
+`4af9085009ca05487cd961b351b913818aca3bac6c95999e56344bc91fd8ec76`
+with all 27 stages and matching packet as the predecessor. This proves
+only early connectivity. The [USB1 registration](../../workspace/public/src/device-action/bindings/s22plus_v2_bridge_catalog.json)
+binds a separate service image, private delivery, VM results and review.
+Use the [observed service conditions](#one-attended-fyg8-v2-observed-service)
+for every other service, apparatus, thermal, time, target, health,
+original recovery and no-replay condition. Require fresh seven-read D0
+within 300 seconds on this host boot, LOW, 0 through 45 C, the same
+USB port and LAN identity, and a fresh exact 2,100-second one-operation
+approval with physical Download available and attendance through original
+Android health. No V1 session substitution, induced physical fault, second
+candidate, write to installed media or unattended dispatch.
+
+Only here, replace the Wi-Fi-first USB permission with the following
+sequence. Start the return owner first. Use the [STA1 route conditions](#one-attended-fyg8-v2-usb-first-station-diagnosis)
+including the 32 to under 60 second start, hardware gates, single conditional
+attempt per boot, command and time limits. Preserve the signed 832-byte
+route, physical interface and mutual TLS binding. No retry or reconnect.
+For this member only, the signed USB stages replace the earlier optional
+W3U1 Wi-Fi diagnostic messages. Retain the W3U1-32 timing marker for the
+32-second lower bound. It supplies no proof of message delivery. The new
+RAM image also includes the reviewed station and lease script changes.
+Before station setup consume one dedicated observation permit on this
+host, task, image, boot and TLS exchange. Require the same seven modules,
+AP, lease, address and gateway checks, and record each signed phase before
+its acknowledgement. Only then send one separately tagged authenticated
+Wi-Fi readiness request. Its one durably consumed positive response
+authorizes no USB change. Match the signed send digest with the received
+packet and require the signed confirmation of the accepted reply on the
+same connection before the single existing workload permit. Keep the
+330-second host admission deadline and 105-second guest request cutoff.
+Never start the installed service before watchdog readiness. Preserve
+the 140-second guest readiness check, 32-second watchdog, 780-second
+service ceiling, independent guardian and 680-second original-A reserve.
+
+Keep the fixed 180-second observed service, role-separated cancellation
+and read-only B seal. Abort admission on station failure or lost proof.
+Keep partial records without inferring service completion. Recovery does
+not depend on the station, LAN, observer, or result classification.
+Require fresh Download identity, the existing owner's single original
+BOOT restoration and seven final health checks. This scope expires at
+consumption with recovery obligations retained. Review any change in
+control, recovery or unattended scope before activation.
+
 ### One attended FYG8 V2 USB-first station diagnosis
 
 Only for the operator's SM-S906N/g0q/S906NKSS7FYG8, register the

@@ -119,11 +119,13 @@ def variant_of(value):
             'watchdog delivery differs')
     if value['variant'] == 'W3':
         require(value.get('diagnostics') == 'W3DIAG1', 'missing W3 diagnostic binding')
-    if 'service_observer' in value or 'observed_keys' in value:
+    if 'service_observer' in value or 'observed_keys' in value or 'station_start' in value:
         from s22plus_mainline_m4_v1 import v2_wire_release
-        from s22plus_v2_attended_registry import OBS_SCOPE
+        from s22plus_v2_attended_registry import OBS_SCOPE,BRIDGE_SCOPE
         enrolled=v2_wire_release(value)
-        require(enrolled is not None and enrolled.scope==OBS_SCOPE and value.get('service_observer')=='SVO1',
+        require(enrolled is not None and value.get('service_observer')=='SVO1' and
+                ((enrolled.scope==OBS_SCOPE and 'station_start' not in value) or
+                 (enrolled.scope==BRIDGE_SCOPE and value.get('station_start')=='USB1')),
                 'observer outside its attended scope')
     _panel_slot(value)
     _idle_mode(value)
@@ -171,6 +173,8 @@ def open_owner(folder, *, request, value, cert, grant, bound):
         meta['lan_diagnostics'] = 'stages-1'
         if value.get('service_observer')=='SVO1':
             meta['service_observer']='SVO1'
+            if value.get('station_start')=='USB1':
+                meta['station_start']='USB1'
     observer = _usb_observer(value)
     if observer:
         meta['usb_observer'] = observer
@@ -188,6 +192,13 @@ def _station_ok(meta, station):
     net = ipaddress.IPv4Network(meta['wifi']['network'])
     ip = ipaddress.IPv4Address(station)
     return ip in net and ip not in (ipaddress.IPv4Address(meta['wifi']['local']), net.network_address, net.broadcast_address)
+
+
+def _purpose(meta):
+    if meta.get('station_start')=='USB1':
+        from s22plus_v2_service_start import PURPOSE as ready
+        return ready
+    return PURPOSE
 
 
 def _screen(folder, meta, key, packet, station, port):
@@ -213,7 +224,7 @@ def _screen(folder, meta, key, packet, station, port):
     stage, ms, purpose = wire.PROGRESS_BODY.unpack(body)
     if stage != 1:
         return 'stage', None
-    if purpose != PURPOSE:
+    if purpose != _purpose(meta):
         return 'purpose', None
     return None, (boot, nonce, ms)
 
@@ -243,16 +254,20 @@ def switch_request(folder, meta, key, packet, station, port, sock):
     boot, nonce, ms = request
     received = publish(folder/('switch-'+nonce.hex()+'-received.json'),
                        dict(packet=packet.hex(), station=station, port=port, at=clock()))
+    if 'station_start' in meta:
+        from s22plus_v2_service_start import valid_ready
     boot_id = str(uuid.UUID(bytes=boot))
 
     def valid():
         return (not (folder/'stop.json').exists() and host_boot() == meta['host_boot'] and
-                clock() < meta['last_permit_ns'] and _switch_time(meta, ms))
+                clock() < meta['last_permit_ns'] and _switch_time(meta, ms) and
+                ('station_start' not in meta or valid_ready(folder,meta,boot_id,ms)))
     with _lock(folder):
         grant = False
         if valid():
             extra = dict(guest_ms=ms) if meta['variant'] == 'SESSION' else {}
             try:
+                if 'station_start' in meta:extra['station_start']=meta['station_start']
                 publish(folder/'switch-consumed.json', dict(received=received, boot=boot_id, nonce=nonce.hex(),
                                                             task=meta['task'], image=meta['image'], at=clock(), **extra))
                 grant = True
@@ -533,11 +548,22 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, channels=None, on_ev
             'watchdog authentication context')
     route = dict(raw=msg[140:].hex(), signature=sig.hex(), boot_id=boot, nonce=nonce.hex(), peer=peer.hex())
     verify_route_signature(cert, route)
+    if meta.get('station_start')=='USB1':
+        from s22plus_v2_service_start import exchange
+        if not virtual:
+            admit_route(route)
+        else:
+            require(msg[140:]==b'\x02\0\0\0\x01'+bytes(827),'VM route')
+        start_hello=publish(folder/('hello-'+nonce.hex()+'.json'), dict(hello=hello.hex(), at=clock()))
+        def live_start(deadline):
+            return not (folder/'stop.json').exists() and meta['host_boot']==host_boot() and clock()<deadline
+        exchange(tls,folder,meta,cert,start_hello,boot,live_start)
     switch = read(folder/'switch-consumed.json')
     if switch['boot'] != boot or switch['task'] != meta['task'] or switch['image'] != meta['image']:
         stop(folder, 'USB identity differs from the one-time Wi-Fi permission')
         raise ValueError('foreign USB boot')
-    hello_pin = publish(folder/('hello-'+nonce.hex()+'.json'), dict(hello=hello.hex(), at=clock()))
+    hello_pin = (start_hello if meta.get('station_start')=='USB1' else
+                 publish(folder/('hello-'+nonce.hex()+'.json'), dict(hello=hello.hex(), at=clock())))
     if not virtual:
         try:
             admit_route(route)
@@ -550,7 +576,7 @@ def tls_exchange(tls, folder, meta, cert, *, virtual=False, channels=None, on_ev
         return not (folder/'stop.json').exists() and meta['host_boot'] == host_boot() and clock() < deadline
     with _lock(folder):
         claimed = False
-        if valid(meta['last_permit_ns'] + USB_WINDOW):
+        if valid(meta['last_permit_ns'] + (0 if 'station_start' in meta else USB_WINDOW)):
             try:
                 publish(folder/'consumed.json', dict(boot=boot, context=ctx.hex(), route=route, task=meta['task'],
                                                      image=meta['image'], hello=hello_pin, at=clock()))
@@ -635,7 +661,7 @@ def service_end(folder):
     magic, verb, boot, nonce, task, size = wire.HEADER.unpack_from(packet)
     stage, ms, purpose = wire.PROGRESS_BODY.unpack_from(packet, wire.HEADER.size)
     require(magic == wire.REQ and verb == wire.PROGRESS and size == wire.PROGRESS_BODY.size and
-            stage == 1 and purpose == PURPOSE and task.hex() == consumed['task'] and
+            stage == 1 and purpose == _purpose(consumed) and task.hex() == consumed['task'] and
             nonce.hex() == consumed['nonce'] and str(uuid.UUID(bytes=boot)) == consumed['boot'] and
             type(consumed.get('guest_ms')) is int and consumed['guest_ms'] == ms and 0 < ms < 110000,
             'switch timestamp or identity differs')
@@ -1212,8 +1238,8 @@ def collect(adapter, request, value, root, guard):
     network = root/NETWORK
     outcome = None
     try:
-        # The USB gadget exists only after the switch permission of this owner.
-        while not (folder/'switch-consumed.json').exists():
+        # Only the separately registered bridge authenticates the USB endpoint first.
+        while 'station_start' not in meta and not (folder/'switch-consumed.json').exists():
             live(meta['last_permit_ns'])
             require(not listener.errors, 'watchdog Wi-Fi listener failed')
             time.sleep(0.2)
@@ -1302,7 +1328,7 @@ def proof(adapter, request, value, root):
         verb, boot, nonce, t, body = wire.request(key, bytes.fromhex(record['packet']))
         stage, ms, purpose = wire.PROGRESS_BODY.unpack(body)
         require(path.name == 'switch-'+nonce.hex()+'-received.json' and verb == wire.PROGRESS and t == task and
-                stage == 1 and purpose == PURPOSE and _station_ok(meta, record['station']) and
+                stage == 1 and purpose == _purpose(meta) and _station_ok(meta, record['station']) and
                 meta['from_ns'] <= record['at'] < meta['end_ns'], 'foreign switch request')
         received[nonce.hex()] = dict(boot=str(uuid.UUID(bytes=boot)), at=record['at'], receipt=pin(path), guest_ms=ms)
     consumed = read(folder/'switch-consumed.json')
@@ -1342,7 +1368,12 @@ def proof(adapter, request, value, root):
                 'switch timestamp differs from authenticated request')
         require(meta.get('usb_observer') == _usb_observer(value),
                 'USB observer differs')
-        return dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
+        require(meta.get('station_start')==value.get('station_start'),'wrong admission profile')
+        facts=dict(_session_proof(folder, meta, permit, consumed, denials, route), switch_rejections=rejected)
+        if meta.get('station_start')=='USB1':
+            from s22plus_v2_service_start import rederive
+            facts['station_start']=rederive(folder,cert,permit)
+        return facts
     steps = [read(folder/f'step-{i:02d}.json') for i in range(STEPS[variant])]
     last = permit['at']
     for i, step in enumerate(steps):

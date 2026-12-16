@@ -84,6 +84,9 @@ def observe(access_plan, folder, plan, peer, mac, *, remeasure=False):
 
 
 def validate(value, version, *, artifacts):
+    require(('station_start' in value)==(version.scope==BRIDGE_SCOPE),'unexpected startup mode')
+    if version.scope==BRIDGE_SCOPE:
+        return validate_observed(value,version,artifacts)
     if version.scope==EARLY_SCOPE:
         return validate_early(value,version,artifacts)
     if version.scope==OBS_SCOPE:
@@ -141,11 +144,16 @@ def load_observed(release, predecessor):
 
 
 def validate_observed(value,version,artifacts):
-    row=read(ROOT/OBS_CATALOG)
+    bridge=version.scope==BRIDGE_SCOPE
+    row=read(ROOT/(BRIDGE_CATALOG if bridge else OBS_CATALOG))
+    if bridge:
+        require(value.get('station_start')=='USB1' and value['schema']=='s22plus-mainline-watchdog-delivery-v1'
+                and value['steps'] is None and value['port']==47649 and value['control_port']==48479,
+                'early service delivery differs')
     require(value['ap']['sha256']==row['ap']==version.ap and value['variant']=='SESSION'
             and value['service_observer']=='SVO1' and value['authority'] is False and value['device_actions']==0
             and value['lan_seconds']==180 and value['performance']=='current' and value['idle_mode']=='deep'
-            and value['lan_diagnostics']=='stages-1' and value['predecessor']['sha256']==version.previous==OBS_PREVIOUS
+            and value['lan_diagnostics']=='stages-1' and value['predecessor']['sha256']==version.previous==(BRIDGE_PARENT if bridge else OBS_PREVIOUS)
             and all(row[k]==value['runtime_sources'][k]['sha256'] for k in ('init','transport')),
             'observer scope differs')
     if not artifacts:
@@ -156,15 +164,20 @@ def validate_observed(value,version,artifacts):
     require(len({v['sha256'] for r in refs for v in r.values()})==9,'role key reuse')
     proof=read(verify(value['qualification']))
     link=read(verify(value['lan_identity']))
-    require(proof['schema']=='SVO1' and proof['status']=='H0_ONLY' and proof['authority'] is False
+    require(proof['schema']==('USB1' if bridge else 'SVO1') and proof['status']=='H0_ONLY' and proof['authority'] is False
             and proof['device_actions']==0 and proof['ap']==value['ap'] and proof['predecessor']==value['predecessor']
             and link['plan']==value['lan_plan'] and value['lan_identity']==proof['lan_identity']
             and proof['owner_source']==pin(ROOT/'workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py')
             and proof['observer_source']==pin(ROOT/OBS_HOST)
-            and set(proof['records'])==OBS_CASES and list(proof['records'].values())==value['qemu']
+            and set(proof['records'])==(OBS_CASES|set(PREFIX) if bridge else OBS_CASES) and list(proof['records'].values())==value['qemu']
             and proof['results']['normal']['seconds']==170 and proof['results']['observe-loss']['seconds']==170
             and all(proof['results'][k]['kind']=='EARLY_DISARMED' for k in ('early','under-load','meter-edge','first-byte'))
             and proof['results']['service-stop']['stop'] is True,'observer qualification differs')
+    if bridge:
+        require(proof['start_source']==pin(ROOT/BRIDGE_HOST) and
+                set(proof['results'])==set(proof['records']) and
+                all(r['start_events']==PREFIX.get(k,28) for k,r in proof['results'].items()),
+                'wrong early admission evidence')
     for ref in [link['address'],link['route'],*proof['loader'],*proof['input_sources']]:
         verify(ref)
 
@@ -221,3 +234,32 @@ def validate_early(value,version,artifacts):
                     'station send and delivery differ')
     for ref in [link['address'],link['route'],*proof['loader'],*proof['sources']]:
         verify(ref,maximum=128<<20)
+
+
+BRIDGE_SCOPE='S22PLUS_FYG8_V2_ATTENDED_USB_SERVICE'
+BRIDGE_CATALOG='workspace/public/src/device-action/bindings/s22plus_v2_bridge_catalog.json'
+BRIDGE_HOST='workspace/public/src/scripts/revalidation/s22plus_v2_service_start.py'
+BRIDGE_PARENT='4af9085009ca05487cd961b351b913818aca3bac6c95999e56344bc91fd8ec76'
+PREFIX={'deny':27,'no-receipt':27,'no-observer':0,'trace-loss':6,'short-lease':21}
+
+
+def load_bridge(release,parents):
+    receipt=pin(ROOT/BRIDGE_CATALOG)
+    row=read(verify(receipt))
+    parent=parents['station-20261216-2']
+    require(set(row)=={'id','family','target','previous','after','seal','ap','init','transport'}
+            and row['family']=='USB1' and row['target']==TARGET and row['after']==parent.ap
+            and row['previous']==BRIDGE_PARENT and parent.scope==EARLY_SCOPE,'wrong bridge predecessor')
+    fields=[row[k] for k in ('previous','after','ap','seal','init','transport')]
+    require(all(type(k) is str and re.fullmatch('[0-9a-f]{64}',k) for k in fields)
+            and len(set(fields))==len(fields) and row['init']!=INIT,'bad bridge identity')
+    name=row['id']
+    require(type(name) is str and re.fullmatch(r'bridge-[0-9]{8}-[1-9][0-9]?',name),'invalid service id')
+    _,date,seq=name.split('-')
+    base='workspace/private/outputs/s22plus-v2-bridge-'
+    review='workspace/public/src/device-action/bindings/s22plus_v2_bridge_'+receipt['sha256']+'_review.json'
+    version=release('s22plus-mainline-v2-attended-'+name,row['ap'],row['seal'],
+        base+'qualification-'+date+'/'+seq.zfill(2)+'/delivery.json',
+        base+'attended-h0-'+date+'-'+seq,row['previous'],parent.owner,BRIDGE_SCOPE,review,
+        'AUTHENTICATED_SESSION_CANDIDATE')
+    return {name:version},receipt['sha256']
