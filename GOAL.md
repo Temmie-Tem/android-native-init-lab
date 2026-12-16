@@ -456,22 +456,25 @@ succeeded with all four combinations of private mounts and a local socket.
 No physical controller was bound. The offline service identity matches
 the pilot capture and rejects the station-only capture.
 
-The [service identity comparison](docs/reports/S22PLUS_V2_LINK_01_READY_2026-12-16.md)
-now derives the host plan from the packaged service. Only the expected
-serial differs from the old plan. The same pilot capture succeeds with
-the new profile and fails with only the old serial substituted. Separate
-host observations track the selected connector's two logical ports.
-A signed controller history is available only after USB contact. The
-17 fresh VM cases cover service and interruption, with physical return
-still untested on this candidate.
+The [service identity comparison](docs/reports/S22PLUS_V2_LINK_01_RUN_2026-12-16.md)
+closed NO_PROOF after a [fresh qualification](docs/reports/S22PLUS_V2_LINK_01_READY_2026-12-16.md).
+The seven USB fields matched the transferred BOOT. All 117 endpoint
+captures were absent, and the candidate port remained unattached in
+3,016 paired samples while the stock port detached and returned.
+USB authentication, the signed startup sequence and workload never
+completed. The worker restored original Android once and passed all
+seven health checks at 226.315 s. The trigger remains unproved.
+The approval and candidate are consumed. V2 unattended operation is
+still unregistered.
 
-**Next question.** Does this attended service enumerate, authenticate
-before Wi-Fi and complete the 28 startup stages and the 170 s LAN window?
-Require a new exact attended approval. Stop at the first healthy closure
-or the existing recovery boundary. If contact is absent, retain that
-negative and leave controller state unresolved. Do not repeat a consumed
-operation. Qualify interrupted service return separately before considering
-a distinct V2 unattended registration and grant.
+**Next question.** Can retained evidence distinguish controller readiness
+from gadget binding and host enumeration when first USB contact fails?
+Compare the successful station and integrated service paths before the
+first connection. Check existing post-return evidence offline first.
+Preserve the two healthy negatives and the original recovery owner.
+Do not repeat the serial comparison. Any new device trial requires a
+distinct comparison, reviewed scope and fresh approval. Qualify normal
+and interrupted service return before unattended registration.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
