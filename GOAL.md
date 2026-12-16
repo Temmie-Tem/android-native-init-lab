@@ -546,14 +546,18 @@ serials fit the kernel and the successful pilot used LINK's value.
 STA1 needs USB to deliver the route record. The older retained UDC
 reader rejects both closed tasks. No serial candidate was built or run.
 
-**Next question.** Can [LINK_02](docs/reports/S22PLUS_V2_LINK02_READY_2026-12-17.md)
-distinguish a gated or failed route observation from a write without
-peer acceptance when USB authentication never starts? The independent
-station datagram and receiver passed the [ARM64 fixtures](docs/reports/S22PLUS_V2_LINK02_H0_2026-12-17.md).
-Study `link-20261217-2` passed independent service and v183 terminal
-review. The prepared H0 task passed inspection and awaits fresh foreground
-D0 and exact attended approval. LISTENER_01 supplies only the healthy predecessor closure.
-Hold the serial comparison. No device authority, reread, replay or session.
+The [LINK_02 trial](docs/reports/S22PLUS_V2_LINK02_RUN_2026-12-17.md)
+matched USB NCM 61.940 s after transfer. The signed USB trace stopped at
+`interface-start` (16/28 stages). The passive receiver classified `ATTACHED`
+with zero datagrams. The pre-auth failure branch remains VM-only evidence.
+The service result was `NO_PROOF`. The original owner restored BOOT once
+and all seven health checks passed at 190.540 s. The task and approval are consumed.
+
+**Next question.** Does changing only the normal post-auth firmware path
+from the private alias to `/network/fw` allow the station to report
+`interface-configured`? The [namespace comparison](docs/reports/S22PLUS_V2_MOUNTNS_02_READY_2026-12-16.md)
+supports this hypothesis. The handset did not establish a firmware error.
+Hold the serial comparison. No new device authority, reread, replay or session.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
