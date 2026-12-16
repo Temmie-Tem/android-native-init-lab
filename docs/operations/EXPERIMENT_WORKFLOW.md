@@ -47,6 +47,17 @@ For S22+ experiments, the [platform design](S22PLUS_EXPERIMENT_PLATFORM_DESIGN.m
 | Candidate under existing behavior | Compare exact target, build inputs, toolchain, member bytes, runtime consumer and evidence shape. Check output location and dependencies inside the **intended** isolated environment before a long VM. | Reuse unchanged host evidence only where permitted. A new candidate still needs its own applicable automated review and qualification. |
 | Changed effect, control, observer or recovery | Identify affected call sites and limits together. Test ordinary and failure branches for that change. | Scope independent review to the changed closure and interactions. Revisit confirmed blockers. Unrelated history and nonblocking notes do not restart the review ladder. |
 
+**Independent observation path (operator rule, 2026-12-17).** Every handset
+experiment design includes a second communication path that stays independent
+of the path under test. It carries diagnostics, not only liveness. By default
+this is a lightweight USB NCM observer that pulls a device-side RAM record of
+the subsystem under test at failure. When USB is the subject, use the station
+path instead. Record every observer access time. On S22+, USB HS and PCIe0
+(WLAN) share `vreg_l5b_0p88`. Keep observer traffic sparse so it cannot cause
+the result. Liveness ACKs alone are not enough: the December 14–16 Wi-Fi stalls
+kept USB acknowledgements running while no Wi-Fi state was captured, which
+left the cause at moderate confidence.
+
 A failed output-directory check is a host setup problem. Correct the exact destination or working environment without making a protected input tree writable. Keep prior evidence. Run the prescribed qualification steps in their original order. No helper output replaces a VM, an isolated parser, a seal, effect-time identity, or fresh health when required.
 
 ## Read-only shortcuts
