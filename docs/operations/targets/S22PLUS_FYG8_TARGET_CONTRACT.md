@@ -59,6 +59,15 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 ready socket pair
+
+The [single attended socket comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-ready-socket-pair)
+inherits the [STA1 conditions](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis).
+Add only an inert socket pair to the successful control. Require current
+readiness, physical Download available and a fresh 2,100-second attended
+approval for one operation through original return and health checks.
+No service, parallel startup, retry or unattended operation.
+
 ### FYG8 V2 station control
 
 The [single attended control](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-control)

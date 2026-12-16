@@ -3736,6 +3736,34 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 ready socket pair
+
+Only the [registered ready-pair study](../../workspace/public/src/device-action/bindings/s22plus_v2_readyfd_catalog.json)
+on SM-S906N/g0q/S906NKSS7FYG8 may use this comparison. Inherit all
+[STA1 conditions](#one-attended-fyg8-v2-usb-first-station-diagnosis)
+including physical checks, recovery, deadlines and no replay. The only
+exceptions are the new registration and identity, the predecessor and
+the exact init change below. Require the healthy, authenticated station
+control closure
+`2278bbc385706cf840d8adda13274047bf99edcb4344c9e36b59145efedc9077`.
+Its recovery needed the original attended owner after host USB inventory
+stopped. It gives no automatic return guarantee or approval.
+
+Preserve its kernel, DTB, transport, station scripts, modules, USB identity,
+RAM layout and order. Renew all five RAM binding and credential members.
+Only the reviewed init may add one inert close-on-exec Unix sequenced
+packet pair after recovery setup and immediately before the observer
+fork. Close the opposite ends, hold the parent end through the existing
+wait loop and close it before return. Creation failure follows the same
+return as failed fork. No send, receive, new wait, service, pre-auth radio,
+parallel startup, workload, induced hardware fault or unattended action.
+Require independent review, reproducible package, placement, VM and
+parser checks. Require matching USB and LAN paths, foreground D0 within
+300 seconds, LOW, 0–45 C and a new exact 2,100-second one-operation
+attended approval. Require usable physical Download recovery and attendance
+through original BOOT restoration and all seven final health checks.
+Even a negative consumes this candidate.
+
 ### One attended FYG8 V2 station control
 
 Only the [registered control](../../workspace/public/src/device-action/bindings/s22plus_v2_control_catalog.json)

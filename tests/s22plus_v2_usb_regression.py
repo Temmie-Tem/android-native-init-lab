@@ -32,6 +32,8 @@ STATION = OUT/"s22plus-v2-station-qualification-20261216/02/build/board"
 LINK = OUT/"s22plus-v2-link-qualification-20261216/01/build/board"
 LAB = TEST/"s22plus_v2_usb_regression.c"
 CLIENT = TEST/"s22plus_v2_usb_peer.go"
+READY = {name: OUT/f"s22plus-v2-{name}-qualification-20261216/01/build/board"
+         for name in ("control","readyfd")}
 DRIVERS = ["drivers/net/usb/"+n+".c" for n in ("usbnet","cdc_ether","cdc_ncm")] + [
     "drivers/net/mii.c", "drivers/usb/gadget/udc/dummy_hcd.c"]
 CC = ["aarch64-linux-gnu-gcc","-std=gnu11","-O2","-static","-s","-ffunction-sections","-fdata-sections",
@@ -67,7 +69,7 @@ def keys(d):
     (d/"server.crt").write_bytes(server.public_bytes(serialization.Encoding.PEM))
 
 def original(base, d):
-    sources=["init.c"] if base==STATION else ["debian/service.c","owner.c"]
+    sources=["init.c"] if base==STATION or base in READY.values() else ["debian/service.c","owner.c"]
     subprocess.run([*CC,*(base/f for f in sources),G,"-o",d/"rebuilt"],check=True)
     require(sha(d/"rebuilt")==sha(base/"init"),"different original init")
     return sources
@@ -96,9 +98,9 @@ def station_steps(s, step):
 
 def prepare(d,case):
     service=case in ("link","wrong_serial","wrong_tls")
-    step=CASES.index(case)
-    relay=LINK if step>=5 else STATION
-    base=LINK if service else STATION
+    step=0 if case in READY else CASES.index(case)
+    base=READY.get(case, LINK if service else STATION)
+    relay=LINK if step>=5 else base
     sources=original(base,d)
     text=(base/"board.inc").read_text()
     fields=dict(re.findall(r'static const char canary_(\w+)\[\]="([^"]+)";',text))
@@ -191,7 +193,7 @@ def trial(d,case):
             and times["VM_RETURN_REQUEST"]<150000, "guest timing")
     result=dict(case=case, events=observed, physical=False, authority=False, device_actions=0,
                 archive=sha(folder/"lab.cpio.gz"), init=sha(folder/"init"), serial=sha(folder/"serial.log"),
-                original_init=sha(folder/"rebuilt"), transport=sha((LINK if CASES.index(case)>=5 else STATION)/"transport"))
+                original_init=sha(folder/"rebuilt"), transport=sha((READY[case] if case in READY else LINK if CASES.index(case)>=5 else STATION)/"transport"))
     (folder/"result.json").write_text(json.dumps(result,indent=2))
 
 def main():
@@ -207,12 +209,19 @@ def main():
     modules(d)
     subprocess.run(["go","build","-trimpath","-buildvcs=false","-o",d/"client",CLIENT],check=True,
                    env=dict(os.environ,GOARCH="arm64",GOOS="linux",CGO_ENABLED="0",GOPROXY="off",GOTOOLCHAIN="local"))
-    original(PILOT/"board",d)
+    require(sys.argv[1:] in ([],["--readyfd"]), "unexpected suite")
+    cases=tuple(READY) if sys.argv[1:] else CASES
+    if sys.argv[1:]:
+        require(sha(READY["control"]/"transport")==sha(READY["readyfd"]/"transport")==sha(STATION/"transport")
+                and sha(READY["control"]/"init")==sha(STATION/"init")!=sha(READY["readyfd"]/"init"),
+                "station input drift")
+    else:
+        original(PILOT/"board",d)
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-        list(pool.map(lambda name:trial(d,name),CASES))
+        list(pool.map(lambda name:trial(d,name),cases))
     files=[Path(__file__),LAB,CLIENT,K/".config",G,vm.QEMU,build.PERF_KERNEL,*(K/"source"/f for f in DRIVERS)]
     (d/"result.json").write_text(json.dumps(dict(inputs={f.name:sha(f) for f in files},
-        cases={k:sha(d/k/"result.json") for k in CASES},physical=False,device_actions=0),indent=2))
+        cases={k:sha(d/k/"result.json") for k in cases},physical=False,device_actions=0),indent=2))
 
 if __name__=="__main__":
     os.umask(0o077)

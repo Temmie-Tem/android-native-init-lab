@@ -491,9 +491,15 @@ attended recovery owner restored A once. All seven final checks passed
 at 243.236 seconds. No unattended return claim. This candidate and grant
 are consumed.
 
-**Next question.** Does adding only the ready socket pair before fork
-change USB enumeration? Keep the successful station order, process
-environment, parent timing, identity and recovery checks otherwise fixed.
+**Next question.** Does the [inert ready socket pair](docs/reports/S22PLUS_V2_READYFD_01_READY_2026-12-16.md)
+alone change USB enumeration? The attended readyfd-20261216-1 candidate
+keeps the control's order, parent deadlines, route identity and recovery.
+Both paths reached authenticated hello under virtual USB. The station VM
+also verified 27 events, descriptor reuse and failed socket and fork cleanup.
+Hardware remains untested. Require fresh readiness and exact one-shot
+attendance. Record enumeration, NCM match, authentication, station receipt,
+automatic return and final health separately. Even if the pair succeeds,
+defer the private mount comparison to its own review and approval.
 Investigate initial inventory departure separately on retained host evidence.
 Stop on the first failing step and compare a separately reviewed reversal
 before assigning cause. No further trial without fresh review and approval.

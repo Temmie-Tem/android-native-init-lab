@@ -324,6 +324,9 @@ V2_DATA.update(BRIDGE)
 CONTROL, CONTROL_SHA = attended_registry.load_control(Release, LINK)
 EARLY.update(CONTROL)
 V2_DATA.update(CONTROL)
+READYFD, READYFD_SHA = attended_registry.load_readyfd(Release, CONTROL)
+EARLY.update(READYFD)
+V2_DATA.update(READYFD)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
 
 
@@ -332,6 +335,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.READYFD_CATALOG)['sha256']==READYFD_SHA,
+            'ready pair changed')
     require(pin(attended_registry.ROOT/attended_registry.CONTROL_CATALOG)['sha256']==CONTROL_SHA,
             'station control changed')
     require(pin(attended_registry.ROOT/attended_registry.LINK_CATALOG)['sha256']==LINK_SHA,
@@ -467,6 +472,9 @@ def watchdog_sources(version):
     if version in BRIDGE.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.BRIDGE_CATALOG,
                 attended_registry.BRIDGE_HOST,attended_registry.EARLY_HOST,attended_registry.OBS_HOST)
+    if version in READYFD.values():
+        return (*sources,*attended_registry.SOURCES,attended_registry.READYFD_CATALOG,
+                attended_registry.CONTROL_CATALOG,attended_registry.EARLY_CATALOG,attended_registry.EARLY_HOST)
     if version in CONTROL.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.CONTROL_CATALOG,
                 attended_registry.EARLY_CATALOG,attended_registry.LINK_CATALOG,attended_registry.EARLY_HOST)
@@ -706,7 +714,17 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
-        if version in CONTROL.values():
+        if version in READYFD.values():
+            parent=release(task['N'])
+            result=terminal['mainline']
+            proof=result['observation']['proof']
+            require(parent==CONTROL['control-20261216-1'] and parent.owner==version.previous_owner
+                    and closed['scientific_status']==result['status']=='AUTHENTICATED_STATION_TRACE'
+                    and result['authenticated_usb'] is True and proof['virtual'] is False
+                    and len(proof['events'])==27 and proof['send_accepted'] is True
+                    and proof['packet_received'] and proof['next_unconfirmed'] is None,
+                    'ready pair requires the authenticated station control')
+        elif version in CONTROL.values():
             parent=release(task['N'])
             result=terminal['mainline']
             require(parent==LINK['link-20261216-1'] and parent.owner==version.previous_owner
