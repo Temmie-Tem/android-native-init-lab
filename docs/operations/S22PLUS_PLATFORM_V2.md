@@ -300,7 +300,7 @@ python3 -I -B "$ctl" verify-readiness --study mountns-20261216-2
 
 [후보 01의 검증과 판정 기준](../reports/S22PLUS_V2_LISTENER_01_READY_2026-12-16.md)과 [입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-station-release-listener)을 따른다. 마운트를 분리한 관측 자식에서 기존 USB 초기화 직전에 로컬 소켓만 열어 수신 대기 상태로 둔다. 연결을 받아들이거나 복귀 명령을 처리하지 않는다. 복귀는 계속 기존 가디언이 맡는다.
 
-다음 두 명령은 이미 준비한 작업과 기존 사전 검사 기록을 조회한다. 두 번째 명령은 해당 작업에 유효한 검사가 있을 때만 승인문을 표시한다.
+[01 실기](../reports/S22PLUS_V2_LISTENER_01_RUN_2026-12-16.md)는 USB 인증과 무선 수신, 원본 자동 복원 및 최종 검사를 마쳤다. 이 후보와 승인은 소비됐다. 아래 명령은 실행 전 절차의 기록이다.
 
 ```sh
 ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py

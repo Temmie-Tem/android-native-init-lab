@@ -533,15 +533,20 @@ passed at 152.809 s. No initial inventory reread was exercised. This
 candidate and its one-operation approval are consumed. The two earlier
 integrated failures remain unexplained.
 
-**Next question.** Does the [listener candidate](docs/reports/S22PLUS_V2_LISTENER_01_READY_2026-12-16.md)
-preserve enumeration on hardware? Only the observation child adds
-socket, bind and listen before USB. The mount, inert pair, firmware
-path, deadlines and recovery are unchanged. Virtual USB, descriptor
-and address-conflict tests passed. Separate actual USB enumeration,
-NCM, authentication, packet delivery and original return. No service,
-ready exchange, parallel radio or unattended registration. Require
-fresh readiness and one exact attended approval. Stop at the first
-failed stage. No replay.
+The [listener trial](docs/reports/S22PLUS_V2_LISTENER_01_RUN_2026-12-16.md)
+enumerated 60.821 s after the experimental transfer. NCM, authentication,
+27 signed steps and the 164-byte receipt succeeded. Original BOOT was
+restored automatically. All seven checks passed at 152.456 s. Neither
+release messaging nor a matched inventory reread was exercised. This
+candidate and its one-operation approval are consumed.
+
+**Next question.** Does enumeration persist with the integrated LINK
+gadget serial and its matching host expectation? This is the sole
+remaining difference among the seven USB fields. Fix the other six,
+the original Android and Download identity checks, transport, passive
+listener, timing and recovery. No service, parallel startup or session.
+Require a new reviewed candidate, fresh readiness and separate attended
+approval. Stop on the first failing stage. No replay.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
