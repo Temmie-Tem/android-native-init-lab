@@ -6,7 +6,7 @@
   "init": "aa081c175bcf7bed213c61288ecdebb74f8a5a4b12ff8257d3dc978fcf41c317",
   "network_sha256": "51535fcea8c42b19a100bbe4d6f54d51d609c43681222be63bb5216770519377",
   "previous": "a9176c62ca00ecfffb9d194a2b7a9b4b4a82a16297ca5a730e48b63a07fe1e3b",
-  "seal": "728a010ea0d81a29121a9240dc76b734f5fe00e1866a2c78940db1be3637d864",
+  "seal": "485a3d310b3ea1cc3a3e2318176bc6b0aecd7f1a31c7dc8ae50d9123d60b10ad",
   "target": "SM-S906N/g0q/S906NKSS7FYG8",
   "transport": "35507447fed18ef09df80ec63fb8a3eaa859fbb50937d3ad05abb2f85d74eb59"
 }

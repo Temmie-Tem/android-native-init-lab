@@ -1,0 +1,11 @@
+[Unit]
+Description=Restricted persistent fixture and queue store
+
+[Mount]
+What=/var/lib/hdstore
+Where=/hdstore
+Type=none
+Options=bind,noexec,nosuid,nodev
+
+[Install]
+WantedBy=local-fs.target

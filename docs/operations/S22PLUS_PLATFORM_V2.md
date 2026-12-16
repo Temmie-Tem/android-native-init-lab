@@ -317,9 +317,11 @@ USB 인증 전 대기를 90초로 줄이고, 지정한 실패에 한해 관측�
 별도 수신 프로세스는 UDP 48480에서만 받는다. 복구는 수신 결과를 기다리지 않는다.
 
 격리한 Odin 파서가 BOOT 패키지를 확인했고 카탈로그에 USB1 전송본 해시를 고정했다.
-현재 승인 단말은 v182 검토 기록을 가리킨다. 아래 두 조회는 모두 소스 대조에서
-`ValueError: reviewed source changed`와 종료 코드 1을 반환한다. 서비스와 v183 단말의
-독립 검토, 단일 작업 준비, 최신 D0 확인 및 별도 입회 승인 전에는 실행할 수 없다.
+서비스와 v183 승인 단말이 독립 검토를 통과했다. [LINK_02 실기](../reports/S22PLUS_V2_LINK02_RUN_2026-12-17.md)에서
+USB 인증 후 `interface-start`까지 16단계를 확인했다. 수신기는 `ATTACHED`로 판정했고
+UDP 48480 수신은 0건이었다. 인증 전 실패 분기는 실행되지 않았다. 서비스 결과는
+`NO_PROOF`였고 원본 BOOT 복원 후 Android 검사 7건을 모두 통과했다.
+작업과 승인은 소비됐다. 아래 명령은 실행 전 절차의 기록이다.
 
 ```sh
 ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py

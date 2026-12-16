@@ -22,7 +22,8 @@ reg = attended.m4.attended_registry
 
 
 class Pending(unittest.TestCase):
-    def test_no_launch(self):
+    @patch.object(reg, "soak_adopted", return_value=False)
+    def test_no_launch(self, _adoption):
         for mode in ("prepare", "inspect", "verify-readiness"):
             buf = io.StringIO()
             with patch.object(sys, "argv", ["attended.py", mode, "--study", reg.SOAK_ID]), \

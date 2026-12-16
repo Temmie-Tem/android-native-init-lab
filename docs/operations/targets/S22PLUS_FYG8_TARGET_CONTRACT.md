@@ -59,6 +59,20 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 SOAK12H
+
+Apply [the one-run exception](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-ram-soak)
+to `soak12h-20261217-1` on SM-S906N/g0q/S906NKSS7FYG8 only.
+In attended mode, attend start around 14:00 through
+15:00 KST on 17 December 2026 and return by 23:00 through verified closure.
+Permit absence from 15:00 to 23:00 with the phone on PC USB charging power
+and host recovery running. Require a fresh one-operation grant. Authenticate
+USB first. Keep guest storage RAM-only, run idle WLAN probes with sparse USB
+diagnostics, and stop at 12 h, operator stop, battery outside [0,45) °C,
+any CPU zone ≥70 °C, stale or invalid safety data, failed watchdog, invalid
+lease, loss of either path, identity drift or loss of recovery. Retain local
+stop on host silence, the 32 s watchdog and the 43,420 s guardian deadline. No second experiment.
+
 ### FYG8 V2 LINK-02 failure diagnostic
 
 Only the [one attended FYG8 V2 LINK-02 failure diagnostic](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-link-02-failure-diagnostic)
@@ -245,6 +259,11 @@ continues. Keep the original return attempt independent of both results.
 ### Autonomous S22+ research session V1
 
 After W3 qualifies, one operator grant `APPROVE S22PLUS AUTONOMOUS SESSION V1 <runbook sha256> <days>d <runs>/day` (1 to 30 days, 1 to 96 candidate BOOT transfers per local calendar day) opens a session on this exact handset, driven per [the autonomous cycle runbook](../S22PLUS_AUTONOMOUS_CYCLE_V1.md). Within it the agent may design, build and qualify candidates and run them through the existing mainline RAM-v1 runner — candidate BOOT transfer, observation, release, Download, original-A transfer and fresh rooted health — without another approval per run, up to the daily run limit. No minimum interval between runs is set; the previous run must be durably closed with healthy original-A Android before the next candidate transfer. Each candidate must use a kernel with the qualified Gunyah watchdog driver, arm the watchdog from the coordinator before its experiment through the qualified one-shot permit owner, and keep the guardian and the standard return route, and pass its H0 tests, VM qualification, isolated Odin parse and the mechanical denylist check before its transfer. The agent may vary modules, overlays, kernel source and configuration, PID1/coordinator code and MMIO, DCS and memory access within the candidate. The adopted single MAX77705 `COM_USB` route write and the reviewed protected B-only UFS admission are permitted fixed effects.
+
+A fresh registered FYG8 V2 study may run as a SESSION candidate under
+this grant when it meets every session condition. Use its registered
+delivery, qualification and fresh readiness checks with the same mainline
+RAM V1 runner. Registration alone grants no authority.
 
 Permanently forbidden in the session (the denylist): any partition payload other than BOOT, and any UFS write outside the reviewed protected B-only admission; RPMB, EFS, persist, modem, bootloader and partition tables; fuse/QFPROM, secure-world, hypervisor or modem memory writes; PMIC OTP, charger, battery-protection or thermal-protection changes and rail voltages outside the FYG8 DT ranges; DSI panel MTP/OTP programming and any panel command sequence absent from the stock FYG8 panel command tables; clock or PLL rates outside the FYG8 DT tables; sustained full-brightness static images over 10 minutes; Android-side configuration changes; and any action the common boundaries forbid. A candidate whose mechanical denylist check and, for every class the check cannot decide, one recorded independent automated review cannot show it within the denylist is not run. Before each candidate transfer, the last original-A health read must show debug level LOW (`0x4f4c`) and battery temperature between 0 and 45 °C.
 

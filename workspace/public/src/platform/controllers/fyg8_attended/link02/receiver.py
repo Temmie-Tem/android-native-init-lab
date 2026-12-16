@@ -30,6 +30,7 @@ DWELL_MS = 3000
 USB_DEADLINE_MS = 90000
 LAST_TICK_MS = USB_DEADLINE_MS-1000
 UDC_NOT_ATTACHED = 1
+UDC_UNREADABLE = (254, 255)
 UDC = ("unsampled", "not attached", "attached", "powered", "reconnecting",
        "unauthenticated", "default", "addressed", "configured", "suspended")
 
@@ -78,7 +79,7 @@ class Snapshot:
     def check(self):
         require(32000 <= self.start <= self.when < 135000 and self.adapter <= 3
                 and self.have_last <= 1 and self.gate <= 11 and self.writes <= 1
-                and (self.udc <= 9 or self.udc in (254, 255)), "range")
+                and (self.udc <= 9 or self.udc in UDC_UNREADABLE), "range")
         require(self.when < 115000, "station would be skipped")
         require((self.rc == 11 and 0 < self.usb_errno <= 4095 and not self.udc)
                 or (self.rc == 12 and self.usb_errno == 0), "failure edge")
@@ -90,6 +91,16 @@ class Snapshot:
         first_tick = self.start + POLL_MS
         last_tick = min(self.when, LAST_TICK_MS)
         require(not self.udc or first_tick <= last_tick, "no eligible sample tick")
+        # board.inc:602–645 samples before any early return. A changed IC
+        # can leave gate 0 with any sample, and mx_begin can latch a change
+        # for gate 10 (448–449,491–493). Gates 2 and 9 constrain only the
+        # deciding sample. Later polls update UDC without reopening the gate.
+        second_tick = first_tick + POLL_MS <= last_tick
+        if not second_tick:
+            if self.gate == 2:
+                require(2 <= self.udc <= 9, "no departure or later sample")
+            elif self.gate == 9:
+                require(self.udc in UDC_UNREADABLE, "no unreadable or later sample")
         # Before mx_route a change or gap latches ic_changed, precluding
         # routing. Begin and 10 s periodic reads alone cannot exhaust 32.
         require(self.gate != 8, "unreachable route budget exhaustion")
@@ -97,8 +108,13 @@ class Snapshot:
         # on a later tick. The guard bounds tick entry, not work inside it.
         earliest_route = first_tick + DWELL_MS
         if self.gate in (1, 3, 4, 5, 6, 7, 11):
-            require(first_tick + POLL_MS <= last_tick and earliest_route <= self.when,
+            require(second_tick and earliest_route <= self.when,
                     "route without two eligible ticks and dwell")
+        # Gate 3 may store any trailing sample during the failed final
+        # comparison itself (board.inc:522–535). Gates 4–7 and 11 without
+        # a write retain NOT_ATTACHED (513–516,545–568) until another poll.
+        if self.udc != UDC_NOT_ATTACHED and self.gate in (4, 5, 6, 7, 11) and not self.writes:
+            require(earliest_route + POLL_MS <= last_tick, "no post-route tick possible")
         if self.writes:
             require(earliest_route <= self.dispatch <= self.when and self.dispatch < USB_DEADLINE_MS,
                     "impossible dispatch")
@@ -130,7 +146,7 @@ class Snapshot:
             return "DIAG_WRITE_NO_ACCEPT"
         if self.adapter or not self.have_last:
             return "DIAG_NO_WRITE_OBS_FAIL"
-        if self.udc in (0, 254, 255) or self.gate == 9:
+        if not self.udc or self.udc in UDC_UNREADABLE or self.gate == 9:
             return "DIAG_NO_UDC"
         return "DIAG_NO_WRITE_GATE"
 

@@ -3178,6 +3178,12 @@ Existing pre-F1, resident-D1, R1, F2 and fastboot exceptions do not inherit it.
   nor this revision resets consumed candidates, guards, approvals or history.
   Existing archive, forbidden-action, privacy and rollback rules still apply.
 
+For a fresh registered FYG8 V2 study within the existing Autonomous S22+
+research session V1 scope, the session grant and attendance terms may
+replace the V2 attended grant and attendance requirements despite the
+prohibition on automatic substitution. All other study and session
+conditions apply. No existing owner changes mode or regains a use.
+
 Activating a target needs its actual automatic-recovery evidence, exact runner
 implementation and focused normal/failure-path validation. Policy approval,
 capability PASS_GO, a ready manifest and this revision are not that activation.
@@ -3735,6 +3741,19 @@ precise physical return cause, reset latency or hands-off recovery from
 these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
+
+### One FYG8 RAM soak
+
+Only for FYG8 `soak12h-20261217-1`, after healthy LINK_02 closure, specialize
+continuous attendance and the review hold rule as follows. Permit one reviewed BOOT
+for 46,500 s including original-A recovery. Review blockers for this operation
+are confined to denylisted or permanently damaging effects and states where
+both automatic return and later physical Download plus original BOOT recovery
+are unavailable. Keep the one-shot watchdog, independent guardian and
+journal-bound original owner. On stop or completion request Download, restore
+original BOOT once and verify all seven Android health captures. If automatic
+return fails, park for that owner's physical recovery. Never replay an
+uncertain transfer. Absence defers hand recovery.
 
 ### One attended FYG8 V2 LINK-02 failure diagnostic
 

@@ -1,0 +1,77 @@
+#!/bin/busybox sh
+b=/bin/busybox
+$b mount -t devtmpfs devtmpfs /dev
+exec </dev/ttyAMA0 >/dev/ttyAMA0 2>&1
+$b mount -t proc proc /proc
+$b mount -t sysfs sysfs /sys
+export LD_LIBRARY_PATH=/lib
+fail() { echo "FAIL $1"; $b dmesg | $b grep -i -E 'brcm|bug|warn|call trace' | $b tail -40; $b poweroff -f; exit 1; }
+up() { $b cut -d' ' -f1 /proc/uptime; }
+slot=0000:01:00.0
+node=/sys/bus/pci/devices/$slot
+stats=/sys/module/brcmfmac/parameters/completion_stats
+echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6
+echo 1 > /proc/sys/net/ipv6/conf/default/disable_ipv6
+echo hold > "$node/driver_override" || fail hold
+for k in rfkill cfg80211 brcmutil brcmfmac wcc; do
+    if [ "$k" = brcmfmac ]; then
+        $b insmod /brcmfmac.ko @PARAM@ || fail driver
+    else
+        $b insmod /$k.ko || fail "$k"
+    fi
+done
+echo brcmfmac > "$node/driver_override"
+echo "$slot" > /sys/bus/pci/drivers_probe || fail probe
+for i in $($b seq 1 120); do
+    test -e /sys/class/net/wlan0/phy80211 && break
+    $b sleep .05
+done
+test -e /sys/class/net/wlan0/phy80211 || fail noif
+if test -d "$node/msi_irqs"; then echo ROUTE=msi; else echo ROUTE=intx; fi
+$b ip link set wlan0 up || fail up
+/scan-listen wlan0 completed /iw dev wlan0 scan trigger freq 5180 passive || fail scan
+/iw dev wlan0 scan dump >/scan-cache || fail cache
+$b grep -Fq 'SSID: h0-shape' /scan-cache || fail ssid
+/connect-listen wlan0 connected /iw dev wlan0 connect h0-shape 5180 || fail join
+$b sleep .8
+irqs() { $b grep brcmf_pcie_intr /proc/interrupts | $b tr -s ' ' | $b cut -d' ' -f2-4; }
+counters() { test -r "$stats" && $b sed "s/^/STATS $1 /" "$stats"; }
+counters IDLE0
+echo "IRQ_IDLE0 $(irqs)"
+$b sleep 1.5
+counters IDLE1
+echo "IRQ_IDLE1 $(irqs)"
+echo "BURST_START $(up)"
+$b insmod /burst.ko &
+loader=$!
+for i in $($b seq 1 @SAMPLES@); do
+    echo "S$i $(up) $($b cat /sys/module/burst/parameters/sample 2>/dev/null)"
+    $b sleep .25
+done
+wait $loader || fail burst
+echo "FINAL $(up) $($b cat /sys/module/burst/parameters/sample)"
+echo "IRQ_FINAL $(irqs)"
+counters FINAL
+$b sleep 1.5
+echo "IRQ_QUIET $(irqs)"
+counters QUIET
+$b rmmod burst || fail observer
+if [ "@UNBIND@" = yes ]; then
+    # A firmware query rings the doorbell and is answered by an interrupt, so
+    # the bounded poll is armed when remove starts.
+    /iw dev wlan0 link >/dev/null
+    counters PRE_UNBIND
+    echo "$slot" > /sys/bus/pci/drivers/brcmfmac/unbind || fail remove
+    echo "UNBOUND $(up)"
+    $b rmmod brcmfmac_wcc || fail wcc
+    $b rmmod brcmfmac || fail unload
+    $b sleep .7
+    echo "UNLOADED $(up)"
+fi
+$b dmesg >/kernel.log
+$b grep -E 'brcmf' /kernel.log | $b tail -12 | $b sed 's/^/KMSG /'
+if $b grep -Eq 'BUG:|WARNING:|Oops:|Call trace:|Internal error:|Kernel panic|hung_task|soft lockup' /kernel.log; then
+    fail kernel
+fi
+echo VM_DONE
+$b poweroff -f

@@ -525,7 +525,7 @@ def load_link02(release, listeners, links):
         # A packaged AP cannot substitute for the sealed USB1 delivery.
         return {}, receipt['sha256']
     review = 'workspace/public/src/device-action/bindings/s22plus_v2_link02_'+receipt['sha256']+'_review.json'
-    version = release(LINK02_SCHEMA, row['ap'], row['seal'], LINK02_BASE+'/delivery.json',
+    version = release(LINK02_SCHEMA, row['ap'], row['seal'], LINK02_BASE+'/receiver-r7/delivery.json',
                       LINK02_OWNER, LINK02_PARENT, parent.owner, BRIDGE_SCOPE, review,
                       'AUTHENTICATED_SESSION_CANDIDATE')
     return {LINK02_ID: version}, receipt['sha256']

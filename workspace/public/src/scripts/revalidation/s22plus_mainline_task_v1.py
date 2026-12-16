@@ -254,6 +254,19 @@ def session_image(image):
     return type(image) is dict and image.get('schema') == SESSION_SCHEMA
 
 
+def v2_mode(root, task):
+    from s22plus_mainline_m4_v1 import v2_wire_release, check_v2_mode
+    if not profile.watchdog_image(task['N']):
+        return None
+    study = v2_wire_release(task['N'])
+    if study is not None:
+        automatic = session_image(task['N'])
+        require((automatic or task['N']['schema'] == study.schema) and
+                automatic == (task['recovery_mode'] == 'automatic'), 'wrong V2 owner mode')
+        check_v2_mode(root, study, automatic)
+    return study
+
+
 def needs_properties(task):
     from s22plus_mainline_m4_v1 import V2_ATTENDED
     return task.get('recovery_mode') == 'automatic' or any(
@@ -652,6 +665,7 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
     # The automatic mode exists only for registered session candidates, and they only in it.
     require((task['recovery_mode']=='automatic')==session_image(task['N']),
             'automatic recovery is the session candidate mode only')
+    study = None if recovery else v2_mode(root, task)
     if task['recovery_mode']=='automatic' and live and not recovery:
         session_authority(root)
     require(set(task['target'])=={'serial','topology'} and
@@ -736,11 +750,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(b'### One attended FYG8 V2 station control' in details and
                         b'#one-attended-fyg8-v2-station-control' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'station control not adopted')
-            if release(task['N']) in (*LINK.values(), *LINK02.values()):
+            if study in (*LINK.values(), *LINK02.values()):
                 require(b'### One attended FYG8 V2 service identity comparison' in details and
                         b'#one-attended-fyg8-v2-service-identity-comparison' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'service identity comparison not adopted')
-            if release(task['N']) in BRIDGE.values():
+            if study in BRIDGE.values():
                 require(b'### One attended FYG8 V2 USB-first service' in details and
                         b'#one-attended-fyg8-v2-usb-first-service' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'USB-first service not adopted')
@@ -748,11 +762,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(b'### One attended FYG8 V2 USB-first station diagnosis' in details and
                         b'#one-attended-fyg8-v2-usb-first-station-diagnosis' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'early USB diagnostic not adopted')
-            if release(task['N']) in (*OBSERVED.values(), *BRIDGE.values()):
+            if study in (*OBSERVED.values(), *BRIDGE.values()):
                 require(b'### One attended FYG8 V2 observed service' in details and
                         b'#one-attended-fyg8-v2-observed-service' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'observed study not adopted')
-            if registered_v2(release(task['N'])) and release(task['N']) not in EARLY.values():
+            if registered_v2(study) and study not in EARLY.values():
                 require(b'### Registered FYG8 V2 attended LAN diagnostics' in details and
                         b'#registered-fyg8-v2-attended-lan-diagnostics' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'registered study is not adopted')
@@ -773,6 +787,10 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         b'#one-attended-w3-usb-diagnostic-successor' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'W3 USB diagnostic successor is not enrolled')
             if is_session(release(task['N'])):
+                if study is not None:
+                    require(b'For a fresh registered FYG8 V2 study within the existing Autonomous S22+' in details and
+                            b'A fresh registered FYG8 V2 study may run as a SESSION candidate' in read_bytes(root/tasks.TARGET_CONTRACT),
+                            'V2 SESSION exception is not adopted')
                 require(SESSION_HEADING in read_bytes(root/tasks.TARGET_CONTRACT),
                         'autonomous S22+ research session V1 is not adopted')
             if release(task['N']) in WATCHDOG_RELEASES:
@@ -944,8 +962,8 @@ def host_ready(task,folder):
     if profile.watchdog_image(task['N']):
         from s22plus_mainline_m4_v1 import check_w12_wifi_interface
         check_w12_wifi_interface(task['N'])
-        from s22plus_mainline_m4_v1 import release, registered_v2
-        if registered_v2(release(task['N'])):
+        from s22plus_mainline_m4_v1 import v2_wire_release, registered_v2
+        if registered_v2(v2_wire_release(task['N'])):
             from s22plus_v2_attended_registry import observe
             value=read(verify(task['N']['qualification']))
             link=read(verify(value['lan_identity']))
@@ -1109,19 +1127,20 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
         require((not automatic and version in (WATCHDOG_W3, *V2_ATTENDED) and version.previous is not None)
                 or (automatic and is_session(version)), 'earlier M4 owners are consumed')
         require(task_path == root/version.owner/'task-1/task.json' and operator_statement == returned_approval and
-                series_claim is None, 'M4 requires its one exact attended owner')
+                series_claim is None, 'M4 requires its one exact owner')
         _, value = delivery(root, version)
-        if version in V2_ATTENDED:
+        if v2_mode(root, task) is not None:
             from s22plus_mainline_m4_v1 import SOAK
             if version in SOAK.values():
+                require(not automatic and session_approval is None, 'SK02 requires the attended owner')
                 predecessor=pin(root/version.previous_owner/'task-1/closed.json')
                 require(predecessor['sha256']==version.previous,'SK02 predecessor changed')
                 value=dict(value,predecessor=predecessor)
             previous = read(verify(value['predecessor']))
             prior = read(verify(previous['task']))
-            require(task['recovery_mode'] == 'attended' and goal_claim is None and session_approval is None and
+            require(goal_claim is None and
                     task['target'] == prior['target'] and task['lane'] == prior['lane'] and task['A'] == prior['A'],
-                    'V2 study requires the exact attended predecessor and original A')
+                    'V2 study requires the exact predecessor and original A')
         if automatic:
             # A session candidate's predecessor is the closed run its registration names.
             verify_predecessor(root, task_path.parent.parent, pin(root/version.previous_owner/'task-1/closed.json'), version)
@@ -1151,6 +1170,9 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
         series.claimed_for(root,series_claim,receipt,operator_statement,task)
     with registry.target_session_lease(root):
         registry.require_no_f1_owner(root)
+        if v2_mode(root, task) is not None and automatic:
+            require(pin(cycle.Cycle(root).last_healthy_closed()) == value['predecessor'],
+                    'V2 predecessor is no longer current')
         if ufs_write(task['N']):
             # Every V17 task lives at outputs/<run>/task-1, where the lane scan finds its closure.
             require(task_path.name=='task.json' and task_path.parent.name=='task-1' and

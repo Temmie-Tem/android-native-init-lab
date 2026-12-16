@@ -84,6 +84,26 @@ class RemoteCycleTests(fixtures.CandidateMixin, fixtures.Base):
             time.sleep(.01)
         return records.read(result)
 
+    def test_nested_delivery_requires_exact_registration(self):
+        import s22plus_mainline_m4_v1 as m4
+        folder = self.outputs/'s22plus-v2-lan-qualification-20261217'/'01'
+        folder.mkdir(parents=True)
+        image = self.bound['task_value']['N']
+        prior = self.bound['preceding_closed']
+        delivery = records.publish(folder/'delivery.json', dict(records.read(records.verify(image['qualification'])),
+                                                               predecessor=prior))
+        records.publish(folder/m4.SESSION_REGISTRATION, dict(m4.registration(image['qualification']), delivery=delivery))
+        image['qualification'] = delivery
+        study = m4.V2_LOSS._replace(ap=image['ap']['sha256'], seal=delivery['sha256'], previous=prior['sha256'],
+                                    delivery=str((folder/'delivery.json').relative_to(self.root)))
+        with self.assertRaises(ValueError):
+            backend.remote_binding(self.controller, self.c, self.request)
+        with mock.patch.dict(m4.V2_DATA, fixture=study), mock.patch.object(m4, 'V2_ATTENDED', (*m4.V2_ATTENDED, study)):
+            self.assertEqual(backend.remote_binding(self.controller, self.c, self.request)['delivery'], delivery)
+            image['qualification'] = records.publish(folder/'copy.json', records.read(folder/'delivery.json'))
+            with self.assertRaisesRegex(ValueError, 'wrong registered V2 delivery'):
+                backend.remote_binding(self.controller, self.c, self.request)
+
     def test_one_normal_return_and_durable_replay_rejection(self):
         self.assertTrue(self.submit()['accepted'])
         result = self.wait()
