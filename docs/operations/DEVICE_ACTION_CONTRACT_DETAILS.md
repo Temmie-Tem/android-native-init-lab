@@ -3178,6 +3178,12 @@ Existing pre-F1, resident-D1, R1, F2 and fastboot exceptions do not inherit it.
   nor this revision resets consumed candidates, guards, approvals or history.
   Existing archive, forbidden-action, privacy and rollback rules still apply.
 
+For a fresh registered FYG8 V2 study within the existing Autonomous S22+
+research session V1 scope, the session grant and attendance terms may
+replace the V2 attended grant and attendance requirements despite the
+prohibition on automatic substitution. All other study and session
+conditions apply. No existing owner changes mode or regains a use.
+
 Activating a target needs its actual automatic-recovery evidence, exact runner
 implementation and focused normal/failure-path validation. Policy approval,
 capability PASS_GO, a ready manifest and this revision are not that activation.
