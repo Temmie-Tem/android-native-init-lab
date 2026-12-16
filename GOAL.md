@@ -467,14 +467,22 @@ seven health checks at 226.315 s. The trigger remains unproved.
 The approval and candidate are consumed. V2 unattended operation is
 still unregistered.
 
-**Next question.** Can retained evidence distinguish controller readiness
-from gadget binding and host enumeration when first USB contact fails?
-Compare the successful station and integrated service paths before the
-first connection. Check existing post-return evidence offline first.
-Preserve the two healthy negatives and the original recovery owner.
-Do not repeat the serial comparison. Any new device trial requires a
-distinct comparison, reviewed scope and fresh approval. Qualify normal
-and interrupted service return before unattended registration.
+The [parallel startup comparison](docs/reports/S22PLUS_V2_PARALLEL_H0_2026-12-16.md)
+ran 14 isolated ARM64 VM cases. Wi-Fi-side DHCP and a distinct diagnostic
+datagram completed without the USB NIC when the VM recorded progress
+locally. The physical USB1 protocol still waits for USB permission and
+per-stage acknowledgements. USB HS and PCIe0 PHYs share a regulator.
+Physical concurrency, actual wireless association and return remain untested
+for this design. No device authority or registration changed.
+
+**Next question.** Can a bounded observation-only design safely overlap
+USB host contact with Wi-Fi preparation after shared hardware setup?
+Check regulator and firmware-path ownership, local deadlines, and evidence
+available after return if neither link appears. Keep the original recovery
+owner and the full workload admission checks. Preserve both negatives,
+do not repeat the serial comparison, and require separate review and fresh
+approval for a changed physical scope. Qualify normal and interrupted
+service return before unattended registration.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
