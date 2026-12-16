@@ -14,6 +14,7 @@ with patch.object(sys, "path", [str(PLATFORM/"controllers/fyg8_attended"),
                                str(PLATFORM/"soak12h"), *sys.path]), patch.dict(sys.modules):
     import attended
     import qualify_ram
+    import review_soak as review
     import timeline
     import s22plus_soak12h_owner_v1 as owner
     from mainline.s22plus_root_handoff_h0 import m4_collect
@@ -22,6 +23,42 @@ reg = attended.m4.attended_registry
 
 
 class Pending(unittest.TestCase):
+    def test_review_staging_never_creates_a_live_task(self):
+        name = "s22plus-v2-soak12h-review-fixture"
+        image = dict(qualification="fixture")
+        with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
+            root = Path(tmp).resolve()
+            folder = root/"workspace/private/outputs"/name
+            folder.mkdir(parents=True)
+            catalog = root/reg.SOAK_CATALOG
+            catalog.parent.mkdir(parents=True)
+            stack.enter_context(patch.object(review, "ROOT", root))
+            stack.enter_context(patch.object(review, "git", return_value=b"commit"))
+            stack.enter_context(patch.object(review, "sources", return_value=(image, [], [], [])))
+            stack.enter_context(patch.object(review, "pending_inputs", return_value=dict(N=image)))
+            log = stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            proposal = dict(sources=[], verdict=None)
+            review.publish(folder/"index.json", dict(
+                candidate_commit="commit", study=reg.SOAK_ID, contract_adopted=True,
+                authority=False, state="PENDING_REVIEW", delivery=image["qualification"],
+                catalog=review.publish(catalog, dict(study=reg.SOAK_ID)),
+                shared_proposal=review.publish(folder/"diff", dict(fixture=True)),
+                service=review.publish(folder/"service.json", proposal),
+                terminal=review.publish(folder/"terminal.json", dict(proposal, worker_sources=[]))))
+            review.pending(name, prepare=True)
+            review.pending(name)
+            self.assertEqual(len(set(log.getvalue().splitlines())), 1)
+            state = json.loads(log.getvalue().splitlines()[0])
+            self.assertEqual(state["state"], "PREPARED_PENDING_REVIEW")
+            self.assertFalse(state["authority"] or state["readiness"])
+            self.assertFalse((root/reg.SOAK_OWNER).exists())
+            self.assertEqual({p.name for p in (folder/"task-1").iterdir()}, {"candidate.json", "pending.json"})
+            with self.assertRaises(FileExistsError):
+                review.pending(name, prepare=True)
+            review.publish(folder/"task-1/grant.json", dict(fixture=True))
+            with self.assertRaises(ValueError):
+                review.pending(name)
+
     @patch.object(reg, "soak_adopted", return_value=False)
     def test_no_launch(self, _adoption):
         for mode in ("prepare", "inspect", "verify-readiness"):

@@ -1,5 +1,6 @@
 """Emit unreviewed H0 proposals from a clean committed source closure."""
 from pathlib import Path
+import json
 import os
 import subprocess
 import sys
@@ -14,6 +15,7 @@ import s22plus_mainline_m4_v1 as m4
 import s22plus_mainline_task_v1 as tasks
 import s22plus_v2_attended_registry as reg
 from s22plus_native_records_v3 import pin, read, verify, require, publish, private_path
+from consumed_candidate_registry_v1 import require_no_f1_owner
 
 
 def git(*args, data=None):
@@ -43,6 +45,70 @@ def sources():
     return image, service, terminal, workers
 
 
+def pending_inputs(image):
+    """Collect the attended inputs available before either review is signed.
+
+    Keep these outside the live owner. Its prepare step requires a fresh
+    directory and binds the accepted review in the immutable task itself.
+    """
+    version = m4.SOAK[reg.SOAK_ID]
+    base = ROOT/version.owner
+    require_no_f1_owner(ROOT)
+    require(reg.soak_adopted(ROOT) and version.previous and not base.exists() and not base.is_symlink(),
+            "need adoption, closed predecessor and fresh SK02 owner")
+    require(tasks.v2_mode(ROOT, dict(N=image, recovery_mode="attended")) == version,
+            "wrong SK02 admission")
+    previous = pin(ROOT/version.previous_owner/"task-1/closed.json")
+    m4.verify_predecessor(ROOT, base, previous, version)
+    parent = read(verify(read(verify(previous))["task"]))
+    rollback = tasks.tasks.android_artifact(ROOT)
+    require(parent["A"] == rollback, "original A differs from LINK_02")
+    tasks.tasks.validate_recovery(parent["recovery_evidence"], parent["target"], rollback)
+    verify(parent["host_installation"])
+    return dict(study=reg.SOAK_ID, owner=version.owner, predecessor=previous,
+                N=image, A=rollback, review_destination=version.review,
+                seconds=reg.SOAK_GRANT, operation_budget=1, recovery_mode="attended",
+                operations=[tasks.profile.OPERATION], authority=False, device_actions=0,
+                **{k:parent[k] for k in ("target", "lane", "host_installation", "recovery_evidence")})
+
+
+def review_folder(name, *, exists):
+    out = ROOT/"workspace/private/outputs"
+    folder = private_path(ROOT, out/name, exists=exists)
+    require(folder.parent==out and name.startswith("s22plus-v2-soak12h-review-"), "private review name")
+    return folder
+
+
+def pending(name, *, prepare=False):
+    folder = review_folder(name, exists=True)
+    receipt = pin(folder/"index.json")
+    index = read(verify(receipt))
+    image, service, terminal, workers = sources()
+    require(index["candidate_commit"] == git("rev-parse","HEAD").decode().strip()
+            and index["study"] == reg.SOAK_ID and index["contract_adopted"] is True
+            and index["authority"] is False and index["state"] == "PENDING_REVIEW"
+            and index["catalog"] == pin(ROOT/reg.SOAK_CATALOG)
+            and index["delivery"] == image["qualification"], "stale deployment proposal")
+    verify(index["shared_proposal"])
+    for key, pins in (("service", service), ("terminal", terminal)):
+        proposal = read(verify(index[key]))
+        require(proposal["sources"] == pins and proposal["verdict"] is None and
+                (key != "terminal" or proposal["worker_sources"] == workers), "review inputs changed")
+    data = dict(pending_inputs(image), proposal=receipt)
+    task = folder/"task-1"
+    if prepare:
+        task.mkdir(mode=0o700)
+        publish(task/"candidate.json", image)
+        publish(task/"pending.json", data)
+    require(task.resolve(strict=True)==task and
+            {p.name for p in task.iterdir()} == {"candidate.json","pending.json"} and
+            read(task/"candidate.json") == image and read(task/"pending.json") == data,
+            "not the staged review inputs")
+    print(json.dumps(dict(state="PREPARED_PENDING_REVIEW", study=reg.SOAK_ID,
+                          pending=pin(task/"pending.json")["sha256"], authority=False,
+                          device_actions=0, readiness=False)))
+
+
 def propose(name, against):
     base = git("rev-parse", "--verify", against+"^{commit}").decode().strip()
     head = git("rev-parse", "HEAD").decode().strip()
@@ -56,9 +122,7 @@ def propose(name, against):
     delta = git("diff", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", base, head)
     require(delta and len(delta) < 2 << 20, "missing or oversized proposal")
     git("apply", "--reverse", "--check", "-", data=delta)
-    out = ROOT/"workspace/private/outputs"
-    folder = private_path(ROOT, out/name, exists=False)
-    require(folder.parent==out and name.startswith("s22plus-v2-soak12h-review-"), "private review name")
+    folder = review_folder(name, exists=False)
     folder.mkdir(mode=0o700)
     diff = folder/"reviewed-proposal.diff"
     with diff.open("xb") as output:
@@ -84,5 +148,8 @@ def propose(name, against):
 
 if __name__=="__main__":
     os.umask(0o077)
-    require(len(sys.argv)==3, "unique review folder name and base commit")
-    propose(*sys.argv[1:])
+    require(len(sys.argv)==3, "review folder name and base commit, or prepare/inspect and folder name")
+    if sys.argv[1] in ("prepare", "inspect"):
+        pending(sys.argv[2], prepare=sys.argv[1]=="prepare")
+    else:
+        propose(*sys.argv[1:])

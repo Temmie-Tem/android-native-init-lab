@@ -6,7 +6,7 @@
   "grant_seconds": 46500,
   "id": "soak12h-20261217-1",
   "previous": null,
-  "seal": "02e652b233897a7231d0f09f14e7631a1832fc8a5afbd49a6368385094310104",
+  "seal": "d7a3cc1d93262d0947e7cde1d9c22d2253a3ccdf2192b7a2cfca05037f15d5b0",
   "state": "PENDING_CONTRACT",
   "station": "6a7733a0969ebf58bf25394b23994abed45d9ac57d1254f7a445ceaccf340912",
   "target": "SM-S906N/g0q/S906NKSS7FYG8"

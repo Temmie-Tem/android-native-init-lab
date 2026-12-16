@@ -45,3 +45,11 @@ patch must include the proposed catalog seal. Keep the original evidence.
 After committing that patch, use `review_soak.py` with a fresh private
 review directory name and the base commit to generate both review inputs.
 Neither helper issues a grant or changes a review or contract.
+
+Before review, `review_soak.py prepare <review-directory-name>` stages
+the attended candidate and rollback inputs under the private proposal's
+`task-1/`. Use `review_soak.py inspect <review-directory-name>` to recheck
+the same inputs against the committed deployment. `PREPARED_PENDING_REVIEW`
+leaves the live owner directory absent. After both reviews are accepted,
+use the ordinary attended prepare step to bind the signed review into the
+actual task before D0.
