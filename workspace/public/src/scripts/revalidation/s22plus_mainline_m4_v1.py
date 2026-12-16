@@ -373,7 +373,31 @@ def catalog_current():
 
 def v2_wire_release(value):
     # The same SESSION wire is used by different authority classes.
-    return next((v for v in V2_ATTENDED if value.get('ap', {}).get('sha256') == v.ap), None)
+    return v2_by_ap(value.get('ap', {}).get('sha256'))
+
+
+def v2_by_ap(ap):
+    matches = [v for v in V2_ATTENDED if v.ap == ap]
+    require(len(matches) <= 1, 'ambiguous V2 AP')
+    return matches[0] if matches else None
+
+
+def session_study(root, image):
+    study = v2_wire_release(image)
+    if study is not None:
+        catalog_current()
+        require(registered_v2(study) and study not in EARLY.values() and study not in LINK02.values(),
+                'V2 study lacks session watchdog coverage')
+        receipt = image['qualification']
+        require(receipt['sha256'] == study.seal and receipt == pin(root/study.delivery),
+                'wrong registered V2 delivery')
+    return study
+
+
+def check_v2_mode(root, study, automatic):
+    # Only admission checks the opposite mode. Never make A depend on candidate freshness.
+    other = root/study.owner if automatic else (root/study.delivery).with_name(SESSION_REGISTRATION)
+    require(not other.exists() and not other.is_symlink(), 'V2 study already selected in another mode')
 
 
 # Their guardian is the backup timer owner (Download at guest 825 s), the ten-minute guest budget:
@@ -447,7 +471,7 @@ def registration(delivery_receipt):
 
 
 def session_release(image):
-    require(v2_wire_release(image) is None, 'attended V2 cannot be an automatic release')
+    require(image.get('schema') == SESSION_SCHEMA, 'only a SESSION image can select automatic recovery')
     value = registration(image['qualification'])
     require(image['ap']['sha256'] == value['ap'], 'session image AP differs from its registration')
     return Release(SESSION_SCHEMA, value['ap'], value['delivery']['sha256'], value['delivery']['path'],
@@ -485,6 +509,9 @@ def watchdog_sources(version):
     if version in WATCHDOG_RELEASES:
         return (*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[version])
     sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+    if is_session(version):
+        # One session review covers the same reachable registry and observers for every candidate.
+        return tuple(sorted({path for study in V2_DATA.values() for path in watchdog_sources(study)}))
     if version in LINK02.values():
         return (*watchdog_sources(LINK['link-20261216-1']), attended_registry.LINK02_CATALOG,
                 attended_registry.LISTENER_CATALOG, *attended_registry.LINK02_OBSERVER)
@@ -594,8 +621,9 @@ def binding(root, image, *, artifact_bytes=False):
     version = release(image)
     _, value = delivery(root, version)
     require(image == image_for(root, version), 'unqualified M4 image')
-    if registered_v2(version):
-        attended_registry.validate(value,version,artifacts=artifact_bytes)
+    study = session_study(root, image) if is_session(version) else version
+    if registered_v2(study):
+        attended_registry.validate(value, study, artifacts=artifact_bytes)
     if watchdog_family(version):
         from mainline.s22plus_wdt_h0 import watchdog_owner
         if version not in EARLY.values():
@@ -744,18 +772,32 @@ def verify_predecessor(root, base, previous, version=WARM):
             terminal['research_closed'] and closed['original_A_transfers_total'] == closed['original_N_transfers_total'] == 1 and
             health == health_projection(health['captures'], task['target'], task['A']) and health['rooted_android_health'],
             'M4 predecessor did not recover Android')
+    actual_owner = version.previous_owner
+    if is_session(version):
+        if v2_by_ap(version.ap) is None:
+            return
+        version = session_study(root, image_for(root, version))
+        require(previous['sha256'] == version.previous, 'wrong V2 study predecessor')
+    elif registered_v2(version):
+        check_v2_mode(root, version, False)
     if version in V2_ATTENDED:
         _, value = delivery(root, version)
-        require(value['predecessor'] == previous and closed['task'] == pin(root/version.previous_owner/'task-1/task.json')
+        require(value['predecessor'] == previous and closed['task'] == pin(root/actual_owner/'task-1/task.json')
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
+        if registered_v2(version):
+            # Bind the actual task directory before comparing the two catalog entries.
+            parent = release(task['N'])
+            require(parent.owner == actual_owner, 'wrong actual V2 predecessor owner')
+            if is_session(parent):
+                parent = session_study(root, task['N'])
+                require(parent is not None and task['recovery_mode'] == 'automatic', 'wrong SESSION predecessor')
         if version in (*READYFD.values(), *REREAD.values(), *MOUNTNS.values(), *LISTENER.values(), *LINK02.values()):
             expected = (LISTENER['listener-20261216-1'] if version in LINK02.values() else
                         MOUNTNS['mountns-20261216-2'] if version in LISTENER.values() else
                         REREAD['reread-20261216-1'] if version in MOUNTNS.values() else
                         READYFD['readyfd-20261216-1'] if version in REREAD.values() else CONTROL['control-20261216-1'])
-            parent=release(task['N'])
             result=terminal['mainline']
             proof=result['observation']['proof']
             require(parent==expected and parent.owner==version.previous_owner
@@ -765,19 +807,16 @@ def verify_predecessor(root, base, previous, version=WARM):
                     and proof['packet_received'] and proof['next_unconfirmed'] is None,
                     'comparison requires the preceding authenticated station')
         elif version in CONTROL.values():
-            parent=release(task['N'])
             result=terminal['mainline']
             require(parent==LINK['link-20261216-1'] and parent.owner==version.previous_owner
                     and closed['recovered'] is True and closed['scientific_status']==result['status']=='NO_PROOF'
                     and result['authenticated_usb'] is False, 'station control requires recovered link negative')
         elif version in LINK.values():
-            parent=release(task['N'])
             result=terminal['mainline']
             require(parent==BRIDGE['bridge-20261216-2'] and parent.owner==version.previous_owner
                     and closed['recovered'] is True and closed['scientific_status']==result['status']=='NO_PROOF'
                     and result['authenticated_usb'] is False, 'link comparison requires the healthy USB1 negative')
         elif version in BRIDGE.values():
-            parent=release(task['N'])
             result=terminal['mainline']
             evidence=result['observation']['proof']
             require(parent in EARLY.values() and parent.owner==version.previous_owner
@@ -786,13 +825,11 @@ def verify_predecessor(root, base, previous, version=WARM):
                     and evidence['packet_received'] and len(evidence['events'])==27
                     and evidence['next_unconfirmed'] is None,'early station did not complete')
         elif version in EARLY.values():
-            parent=release(task['N'])
             require(parent in OBSERVED.values() and parent.owner==version.previous_owner and
                     closed['scientific_status']==terminal['mainline']['status']=='NO_PROOF'
                     and closed['recovered'] is True and terminal['mainline']['authenticated_usb'] is False,
                     'station diagnosis requires the exact recovered negative')
         elif registered_v2(version):
-            parent=release(task['N'])
             require(parent not in EARLY.values() and parent in (V2_LOSS,*V2_DATA.values()) and parent.owner==version.previous_owner
                     and task['N']['ap']['sha256']==parent.ap and task['N']['qualification']['sha256']==parent.seal
                     and closed['scientific_status']==parent.status

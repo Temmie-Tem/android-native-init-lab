@@ -401,11 +401,18 @@ def remote_binding(controller, cycle, request):
             not list(bound['directory'].glob('operation-*')), 'prepared owner already attempted')
     delivery = task['N']['qualification']
     candidate = checked_file(controller.root, delivery).parent
-    require(candidate.parent == controller.outputs and Path(delivery['path']) == candidate/'delivery.json' and
-            re.fullmatch(r's22plus-[a-z0-9-]+-h0-[0-9]{8}-[0-9]+', candidate.name), 'not a direct S22+ delivery')
+    study = m4.session_study(controller.root, task['N'])
+    if study is None:
+        require(candidate.parent == controller.outputs and Path(delivery['path']) == candidate/'delivery.json' and
+                re.fullmatch(r's22plus-[a-z0-9-]+-h0-[0-9]{8}-[0-9]+', candidate.name), 'not a direct S22+ delivery')
+    else:
+        m4.check_v2_mode(controller.root, study, True)
+        require(records.read(candidate/'delivery.json')['predecessor'] == bound['preceding_closed'] and
+                study.previous == bound['preceding_closed']['sha256'], 'wrong registered predecessor')
     registration = m4.registration(delivery)
     require(controller.root/registration['owner'] == base and registration['ap'] == task['N']['ap']['sha256'] and
             records.pin(cycle.last_healthy_closed()) == bound['preceding_closed'] and
+            controller.root/registration['previous_owner']/'task-1/closed.json' == Path(bound['preceding_closed']['path']) and
             registration['previous'] == bound['preceding_closed']['sha256'], 'owner, AP or predecessor changed')
     return dict(task=bound['task'], connector=records.pin(base/'connector-preparation.json'),
                 grant=grant, registration=records.pin(candidate/m4.SESSION_REGISTRATION), delivery=delivery,
