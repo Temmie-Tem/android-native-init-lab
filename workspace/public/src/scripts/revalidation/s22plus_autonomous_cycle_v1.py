@@ -88,11 +88,11 @@ SUSTAIN_MEMBERS = {
 }
 
 
-def sustained_profile(entries):
+def sustained_profile(entries, runtime=None):
     """None for legacy, zero for an incomplete long carrier, else its duration."""
     def digest(row):
         return hashlib.sha256(row['data']).hexdigest()
-    if not any(digest(e) in SUSTAIN_INIT or digest(e) in (
+    if runtime is None and not any(digest(e) in SUSTAIN_INIT or digest(e) in (
             SUSTAIN_MEMBERS['g0q_ml030.ko'],SUSTAIN_MEMBERS['pc-power/pc_service_power.ko']) for e in entries):
         return None
     # The long carrier uses a canonical initramfs and the retained base
@@ -109,19 +109,31 @@ def sustained_profile(entries):
     for name in ('init',*SUSTAIN_MEMBERS):
         if name not in members or not stat.S_ISREG(members[name]['mode']):
             return 0
+    if runtime is not None:
+        # The whole initramfs (including the lease script) is sealed. V2 has its own meter and transport.
+        pins = set(runtime) - {'kernel', 'dtb', 'initramfs'}
+        if not {'init', 'transport', 'reg.ko', 'driver.ko', 'g0q_ml030.ko', 'g0q_dsi0_panel_off.ko',
+                'pc-power/pc_service_power.ko', 'pc-power/qcom-spmi-adc5.ko', 'pc-power/qcom-vadc-common.ko'} <= pins:
+            return 0
+        if any(k not in members or not stat.S_ISREG(members[k]['mode']) or
+               digest(members[k]) != runtime[k]['sha256'] for k in pins):
+            return 0
+        return 180 if digest(members['g0q_ml030.ko']) == SUSTAIN_MEMBERS['g0q_ml030.ko'] else 0
     if any(digest(members[name])!=sha for name,sha in SUSTAIN_MEMBERS.items()):
         return 0
     return SUSTAIN_INIT.get(digest(members['init']),0)
 
 
-def admission_consistent(identities, duration, entries):
+def admission_consistent(identities, duration, entries, runtime=None):
     if duration==0:
         return False
     storage = [(digest,paths) for (name,digest),paths in identities.items() if name==UFS_ADMISSION_MODULE]
     meter = [(digest,paths) for (name,digest),paths in identities.items() if name=='pc_service_power']
     if duration is not None:
+        meter_sha = (runtime['pc-power/pc_service_power.ko']['sha256'] if runtime is not None
+                     else SUSTAIN_MEMBERS['pc-power/pc_service_power.ko'])
         return (storage==[(SUSTAIN_MEMBERS['g0q_ml030.ko'],['g0q_ml030.ko'])] and
-                meter==[(SUSTAIN_MEMBERS['pc-power/pc_service_power.ko'],['pc-power/pc_service_power.ko'])])
+                meter==[(meter_sha,['pc-power/pc_service_power.ko'])])
     return (not storage or (len(storage)==1 and storage[0][0] in UFS_ADMISSION_SHA256 and
                             len(storage[0][1])==1 and
                             [hashlib.sha256(e['data']).hexdigest() for e in entries
@@ -191,7 +203,9 @@ DENYLIST_CLASSES = (
     ('clocks', 'NEEDS_REVIEW', 'clock or PLL rates outside the FYG8 DT tables'),
     ('static_image', 'NEEDS_REVIEW', 'sustained full-brightness static image over 10 minutes'),
     ('android_config', 'NEEDS_REVIEW', 'Android-side configuration changes'),
-    ('watchdog_permit', 'NEEDS_REVIEW', 'watchdog-armed kernel, early one-shot permit, guardian, return route'),
+    ('watchdog_permit', 'NEEDS_REVIEW',
+     'Require the qualified kernel and one-shot permit, watchdog armed before every experiment branch '
+     'including failure diagnostics, guardian and standard original-A return. Block any unarmed branch.'),
     ('storage_partitions', 'NEEDS_REVIEW',
      'UFS/RPMB/EFS/persist/modem/bootloader/GPT access: manifest reviewed_files, block device nodes, UFS MMIO '
      '(0x1d84000), built-in storage/QFPROM kernel configs, kernel config and DT diffs against the pinned base'),
@@ -726,6 +740,18 @@ class Cycle:
         for key in ('ap', 'init', 'initramfs', 'kernel', 'dtb', 'odin_result', 'seal_result'):
             if value.get(key):
                 value['_' + key] = resolve(value[key])
+        import s22plus_mainline_m4_v1 as m4
+        study = m4.v2_by_ap(value['ap_sha256'])
+        value['_study'] = study
+        if study is not None:
+            refuse(value['steps'] is None and candidate == (self.root/study.delivery).parent and
+                   value.get('_seal_result') == self.root/study.delivery, 'expected registered study with null steps')
+            receipt, sealed = m4.delivery(self.root, study)
+            refuse(sealed['ap']['sha256'] == study.ap and Path(sealed['ap']['path']) == value['_ap'] and
+                   sealed['variant'] == 'SESSION' and sealed['steps'] is None and
+                   value.get('_odin_result') == Path(sealed['odin']['path']), 'wrong registered study inputs')
+            m4.session_study(self.root, dict(ap=sealed['ap'], qualification=receipt))
+            value['_runtime'] = sealed['runtime_sources']
         return value
 
     def known_modules(self):
@@ -844,7 +870,8 @@ class Cycle:
                                                                        ('boot', 'layout', 'boot_ramdisk')})]
         # block_references: the reviewed UFS admission is pinned in code, never taken from the manifest.
         reviewed = manifest.get('reviewed_files') or {}
-        duration = sustained_profile(insp['entries'])
+        runtime = manifest['_runtime'] if manifest['_study'] else None
+        duration = sustained_profile(insp['entries'], runtime)
         findings, exempt = [], []
         for name, data in files:
             hits = sorted({hit.decode('latin-1') for hit in BLOCK_REFERENCE.findall(data)})
@@ -883,7 +910,11 @@ class Cycle:
         for module, pins in WATCHDOG_MODULES.items():
             if not any(n == module and s in pins for n, s in identities):
                 findings.append(dict(module=module, reason='session candidates carry the pinned watchdog module'))
-        if not admission_consistent(identities, duration, insp['entries']):
+        if runtime is not None:
+            for module, name in (('g0q_wdt_lifecycle', 'reg.ko'), ('gunyah_wdt', 'driver.ko')):
+                if runtime.get(name, {}).get('sha256') not in WATCHDOG_MODULES[module]:
+                    findings.append(dict(module=module, reason='wrong registered watchdog member'))
+        if not admission_consistent(identities, duration, insp['entries'], runtime):
             findings.append(dict(module=UFS_ADMISSION_MODULE, reason='mismatched or duplicate UFS admission'))
         classes.append(self._class('module_allowlist', findings,
                                    modules=sorted('%s@%s' % key for key in identities), unknown_modules=unknown))
@@ -1034,6 +1065,9 @@ class Cycle:
                    'review is not in the cycle log')
             expected = {name: hashlib.sha256(data).hexdigest()
                         for name, data in self.review_inputs(manifest, insp).items()}
+            if manifest['_study']:
+                prompt = review_prompt(manifest, review_classes, unknown, sorted(expected))
+                refuse(receipt['prompt_sha256'] == records.digest(prompt.encode()), 'watchdog branch review differs')
             refuse(receipt['reviewed_sources'] == value['reviewed_sources'] == expected,
                    'reviewed sources, config, DTB or diff base changed since the review')
         except (ValueError, KeyError, TypeError, OSError) as error:
@@ -1056,15 +1090,16 @@ class Cycle:
 
     def qualify(self, candidate, *, driver=None):
         manifest = self.manifest(candidate)
-        steps = manifest['steps']
-        refuse(type(steps) is list and steps, 'manifest steps must be a non-empty list')
+        study = manifest['_study']
+        steps = [] if study else manifest['steps']
+        refuse(type(steps) is list and (steps or study), 'manifest steps must be a non-empty list')
         for step in steps:
             refuse(type(step) is dict and step.get('class') in STEP_CLASSES and type(step.get('argv')) is list and
                    step['argv'] and all(type(a) is str for a in step['argv']) and
                    SESSION_ID.fullmatch(step.get('name', '')), 'malformed qualify step %r' % (step,))
             check_step_argv(step)
         for wanted in ('h0', 'vm', 'odin', 'seal'):
-            refuse(any(s['class'] == wanted for s in steps), 'manifest lacks a %s step' % wanted)
+            refuse(study or any(s['class'] == wanted for s in steps), 'manifest lacks a %s step' % wanted)
         folder = manifest['_dir'] / 'cycle-qualify'
         folder.mkdir(mode=0o700, exist_ok=True)
         ordinal = len(list(folder.glob('attempt-*.json'))) + 1
@@ -1081,10 +1116,17 @@ class Cycle:
             results.append(self.h0.step(step, manifest['_dir'], attempt))
             if results[-1]['result'] != 'PASS':
                 status = 'FAIL'
-        if any(s['class'] == 'odin' for s in steps):
-            results.append(self._odin_binding(manifest))
-            if results[-1]['result'] != 'PASS':
-                status = 'FAIL'
+        if study:
+            # Recheck the registered H0, VM and isolated Odin evidence without rerunning producers.
+            import s22plus_mainline_m4_v1 as m4
+            image = m4.image_for(self.root, study)
+            m4.binding(self.root, image, artifact_bytes=True)
+            sealed = records.read(records.verify(image['qualification']))
+            results.extend(dict(name='registered-'+cls, cls=cls, result='PASS', evidence=sealed[key])
+                           for cls, key in (('h0', 'qualification'), ('vm', 'qemu'), ('odin', 'odin')))
+        results.append(self._odin_binding(manifest))
+        if results[-1]['result'] != 'PASS':
+            status = 'FAIL'
         deny = self.denycheck(candidate)
         records.publish(attempt / 'denycheck.json', deny)
         if deny['status'] != 'PASS':
@@ -1126,19 +1168,24 @@ class Cycle:
             value=read_json(path)
             ok=value['ap']['sha256']==manifest['ap_sha256']
             runtime=value.get('runtime_sources',{})
-            if ('lan_seconds' in value or
+            study = manifest.get('_study')
+            if (study or 'lan_seconds' in value or
                     runtime.get('init',{}).get('sha256') in SUSTAIN_INIT or
                     runtime.get('g0q_ml030.ko',{}).get('sha256')==SUSTAIN_MEMBERS['g0q_ml030.ko'] or
                     sha256_file(manifest['_init']) in SUSTAIN_INIT):
                 inspected=self.inspect(manifest)
-                duration=sustained_profile(inspected['entries'])
+                if study:
+                    duration = sustained_profile(inspected['entries'], runtime)
+                    ok = ok and receipt['sha256'] == study.seal and runtime == manifest['_runtime']
+                else:
+                    duration = sustained_profile(inspected['entries'])
                 ok=(ok and not inspected['payload'] and not inspected['binding'] and
                     type(value.get('lan_seconds')) is int and duration in (180,360,610) and
                     duration==value['lan_seconds'] and value['variant']=='SESSION' and
                     all(runtime[key]['sha256']==hashlib.sha256(inspected['blobs'][key]).hexdigest()
                         for key in ('init','initramfs','kernel','dtb')) and
-                    all(runtime[key]['sha256']==sha for key,sha in SUSTAIN_MEMBERS.items()
-                        if key!='network/lease'))
+                    (study is not None or all(runtime[key]['sha256']==sha for key,sha in SUSTAIN_MEMBERS.items()
+                                              if key!='network/lease')))
             ok=ok and receipt==records.pin(path)
         except (AttributeError,TypeError,ValueError,KeyError,OSError,records.SessionError):
             ok=False
@@ -1200,7 +1247,6 @@ class Cycle:
 
     def register(self, manifest, qualification, now):
         """Seal the session release beside the candidate delivery (once per candidate: no replay)."""
-        import s22plus_mainline_m4_v1 as m4
         seal = manifest.get('_seal_result')
         refuse(seal is not None and seal.is_file(), 'candidate has no sealed delivery')
         delivery = records.pin(seal)
@@ -1208,9 +1254,28 @@ class Cycle:
         refuse(checked_seal['result']=='PASS' and checked_seal['sha256']==delivery['sha256'] and
                qualification['steps'][-1]==checked_seal and records.pin(seal)==delivery,
                'delivery or its binding changed since qualification')
+        study = manifest['_study']
+        if study:
+            import consumed_candidate_registry_v1 as registry
+            import s22plus_mainline_m4_v1 as m4
+            from s22plus_native_adapter_v3 import image_identity
+            image = m4.image_for(self.root, study)
+            m4.binding(self.root, image, artifact_bytes=True)
+            with registry.target_session_lease(self.root):
+                m4.check_v2_mode(self.root, study, True)
+                registry.preflight_candidate(self.root, image_identity(image, qualification['receipt']['sha256']))
+                closed = self.last_healthy_closed()
+                refuse(records.pin(closed) == records.read(records.verify(delivery))['predecessor'],
+                       'wrong V2 predecessor closure')
+                return self._register(manifest, qualification, now, delivery, closed)
+        return self._register(manifest, qualification, now, delivery)
+
+    def _register(self, manifest, qualification, now, delivery, closed=None):
+        import s22plus_mainline_m4_v1 as m4
+        seal = manifest['_seal_result']
         path = seal.parent / m4.SESSION_REGISTRATION
         if not path.exists():
-            closed = self.last_healthy_closed()
+            closed = closed or self.last_healthy_closed()
             owner = self.allocate_owner(now)
             records.publish(path, dict(
                 schema=m4.SESSION_REGISTRATION_SCHEMA, ap=manifest['ap_sha256'], delivery=delivery,
@@ -1223,6 +1288,13 @@ class Cycle:
         version = m4.session_release(dict(schema=m4.SESSION_SCHEMA, qualification=delivery,
                                           ap=dict(sha256=value['ap'])))
         base = self.root / value['owner']
+        if manifest['_study']:
+            refuse(self.root/version.previous_owner/'task-1/closed.json' == closed and
+                   version.previous == manifest['_study'].previous and value['qualification'] == qualification['receipt'] and
+                   value['denylist_review'] == records.pin(manifest['_dir']/DENYLIST_REVIEW) and
+                   not any((base/name).exists() for name in ('operator-approval.json', 'session-approval.json',
+                           'task-1/grant.json', 'task-1/closed.json', 'task-1/operation-0001', 'terminal-tool-dispatch-v1')),
+                   'V2 registration changed or already attempted')
         base.mkdir(mode=0o700, exist_ok=True)
         image = m4.image_for(self.root, version)
         image_path = base / 'session-image.json'

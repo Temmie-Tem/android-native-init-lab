@@ -823,6 +823,150 @@ class DenyQualifyTests(CandidateMixin, Base):
                 self.cycle().qualify(self.candidate(steps=steps))
 
 
+class V2SessionTests(CandidateMixin, Base):
+    def setUp(self):
+        super().setUp()
+        import s22plus_mainline_m4_v1 as m4
+        import s22plus_mainline_task_v1 as tasks
+        from mainline.s22plus_wdt_h0 import watchdog_owner
+        self.m4, self.tasks = m4, tasks
+        self.c = self.cycle(h0=FakeH0(self))
+        self.enterContext(mock.patch.dict(m4.V2_DATA))
+        self.enterContext(mock.patch.dict(cycle_mod.SUSTAIN_MEMBERS, {'g0q_ml030.ko': records.digest(ko('g0q_ml030'))}))
+        self.enterContext(mock.patch.object(watchdog_owner, 'PANEL_R4', records.digest(b'panel')))
+        self.enterContext(mock.patch.object(m4.attended_registry, 'INIT', records.digest(b'init')))
+        self.enterContext(mock.patch.object(watchdog_owner, 'keys'))
+        self.enterContext(mock.patch('s22plus_mainline_backup_v1.tls_context'))
+        self.odin = self.enterContext(mock.patch('s22plus_wifi_odin_preflight_v1.verify_evidence'))
+        self.enterContext(mock.patch.object(tasks.registry, 'target_session_lease'))
+        self.preflight = self.enterContext(mock.patch.object(tasks.registry, 'preflight_candidate'))
+
+    def study(self, ordinal=1, duplicate=False):
+        from s22plus_mainline_smp_v1 import member_receipt
+        m = self.m4
+        files = {'driver.ko': ko('gunyah_wdt'), 'reg.ko': ko('g0q_wdt_lifecycle'), 'transport': bytes([ordinal]),
+                 'g0q_ml030.ko': ko('g0q_ml030'), 'g0q_dsi0_panel_off.ko': b'panel',
+                 'pc-power/pc_service_power.ko': ko('pc_service_power'), 'pc-power/qcom-spmi-adc5.ko': b'converter',
+                 'pc-power/qcom-vadc-common.ko': b'common'}
+        entries = [('network', b'', 0o40755), ('pc-power', b'', 0o40755), ('network/lease', b'lease'), *files.items()]
+        folder = self.outputs/'s22plus-v2-lan-qualification-20261217'/str(ordinal).zfill(2)
+        folder.parent.mkdir(exist_ok=True)
+        self.candidate(review=False, modules=entries + [('alias', ko('g0q_ml030'))]*duplicate).rename(folder)
+        manifest = folder/cycle_mod.MANIFEST
+        manifest.write_bytes(records.canonical(dict(records.read(manifest), steps=None)))
+        runtime = {k: records.pin(folder/v) for k,v in records.read(manifest).items()
+                   if k in ('init', 'initramfs', 'kernel', 'dtb')}
+        for name, data in files.items():
+            (folder/Path(name).name).write_bytes(data)
+            runtime[name] = records.pin(folder/Path(name).name)
+        ap, prior = records.pin(folder/'AP.tar.md5'), records.pin(self.c.last_healthy_closed())
+        lan = records.publish(folder/'lan', dict(plan={}, address=ap, route=ap, station='fixture', mac='fixture'))
+        cases = 'normal lan-cut service-stop loss disconnect few stop drop deny'.split()
+        proof = records.publish(folder/'proof', dict(schema=m.attended_registry.TEMPLATE, status='H0_ONLY',
+            authority=False, device_actions=0, ap=ap, predecessor=prior, lan_identity=lan, loader=[], input_sources=[],
+            owner_source=records.pin(ROOT/m.WATCHDOG_SOURCES[0]), records=dict.fromkeys(cases, ap),
+            virtual={'normal':dict(lan_s=170,status='DISARMED'), 'service-stop':dict(stop=True),
+                     'lan-cut':dict(lan=dict(status='INCOMPLETE'),status='DISARMED')}))
+        seal = records.publish(folder/'delivery.json', dict(schema='s22plus-mainline-watchdog-delivery-v1',
+            variant='SESSION', steps=None, runtime_sources=runtime, ap=ap, member=member_receipt(ap),
+            network={}, port=47649, control_port=48479, authority=False, device_actions=0, lan_seconds=180,
+            lan_diagnostics='stages-1', performance='current', idle_mode='deep', predecessor=prior, lan_plan={},
+            lan_identity=lan, qemu=[ap]*len(cases), qualification=proof, odin=records.pin(folder/'odin.json')))
+        previous = m.V2_DATA['fixture1'].owner if ordinal>1 else m.V2_LOSS.owner
+        study = m.Release('fixture'+str(ordinal), ap['sha256'], seal['sha256'], str((folder/'delivery.json').relative_to(self.root)),
+                          'workspace/private/outputs/s22plus-attended-'+str(ordinal), prior['sha256'], previous,
+                          m.attended_registry.SCOPE, 'unused', m.SESSION_STATUS)
+        m.V2_DATA['fixture'+str(ordinal)] = study
+        self.enterContext(mock.patch.object(m, 'V2_ATTENDED', (*m.V2_ATTENDED, study)))
+        return folder, study
+
+    def test_qualification_and_exclusive_registration(self):
+        folder, study = self.study()
+        self.run_review(folder, 'BLOCK')
+        self.assertEqual(self.c.qualify(folder)['status'], 'FAIL')
+        self.run_review(folder)
+        q = self.c.qualify(folder)
+        self.assertEqual(q['status'], 'PASS')
+        self.odin.assert_called()
+        with mock.patch.object(cycle_mod, 'review_prompt', return_value='old watchdog question'):
+            self.assertEqual(self.c.denycheck(folder)['status'], 'BLOCKED_REVIEW_REQUIRED')
+        manifest = self.c.manifest(folder)
+        def register():
+            return self.c.register(manifest, q, self.clock())
+        self.preflight.side_effect = self.tasks.registry.DuplicateCandidateClaim()
+        with self.assertRaises(self.tasks.registry.DuplicateCandidateClaim):
+            register()
+        self.preflight.side_effect = None
+        (self.root/study.owner).mkdir()
+        with self.assertRaisesRegex(ValueError, 'another mode'):
+            register()
+        (self.root/study.owner).rmdir()
+        reg = register()
+        self.assertEqual(reg, register())
+        with self.assertRaisesRegex(ValueError, 'another mode'):
+            self.tasks.v2_mode(self.root, dict(N=self.m4.image_for(self.root, study), recovery_mode='attended'))
+        image = records.read(reg['image'])
+        with mock.patch.object(self.m4.attended_registry, 'observe', side_effect=ValueError('stale LAN')), \
+                mock.patch.object(self.m4, 'check_w12_wifi_interface'), mock.patch.object(self.tasks.profile, 'ROOT', self.root):
+            with self.assertRaisesRegex(ValueError, 'stale LAN'):
+                self.tasks.host_ready(dict(N=image,mainline_access={}), folder)
+        records.publish(reg['base']/'session-approval.json', {})
+        with self.assertRaisesRegex(Refused, 'already attempted'):
+            register()
+        self.m4.require_recovery_image(image)
+
+    def test_successor_uses_actual_session_close_and_catalog_parent(self):
+        def enroll(n):
+            folder, _ = self.study(n)
+            self.run_review(folder)
+            return self.c.register(self.c.manifest(folder), self.c.qualify(folder), self.clock())
+
+        first = enroll(1)
+        prior = first['base']/'task-1'
+        prior.mkdir()
+        task = records.publish(prior/'task.json', dict(N=records.read(first['image']), recovery_mode='automatic',
+            lane=dict(target=self.m4.attended_registry.TARGET), target={}, A={}))
+        health = dict(captures=[], rooted_android_health=True)
+        result = records.publish(prior/'result', dict(health=records.publish(prior/'health', health)))
+        state = 'ANDROID_CLOSED_HEALTHY'
+        terminal = records.publish(prior/'terminal', dict(terminal_state=state, research_closed=True,
+            terminal_result=result, mainline=dict(original_a_return_proved=True, replay_authorized=False,
+            observation=dict(proof=dict(session_end='DISARMED')))))
+        close = records.publish(prior/'closed.json', dict(task=task, current_android_terminal=terminal,
+            scientific_status=self.m4.SESSION_STATUS, terminal_state=state, original_A_transfers_total=1,
+            original_N_transfers_total=1))
+        second = enroll(2)
+        version = self.m4.release(records.read(second['image']))
+        with mock.patch.object(self.tasks.target, 'health_projection', return_value=health):
+            self.m4.verify_predecessor(self.root, second['base'], close, version)
+            wrong = self.m4.V2_DATA['fixture2']._replace(previous_owner=self.m4.V2_LOSS.owner)
+            with mock.patch.dict(self.m4.V2_DATA, fixture2=wrong), \
+                    mock.patch.object(self.m4, 'V2_ATTENDED', (*self.m4.V2_ATTENDED[:-1], wrong)), \
+                    self.assertRaisesRegex(ValueError, 'wrong registered predecessor'):
+                self.m4.verify_predecessor(self.root, second['base'], close, version)
+
+    def test_member_and_delivery_pins(self):
+        folder, study = self.study()
+        manifest = self.c.manifest(folder)
+        entries = self.c.inspect(manifest)['entries']
+        for key in ('init', 'transport', 'pc-power/pc_service_power.ko', 'driver.ko'):
+            with mock.patch.dict(manifest['_runtime'][key], sha256='0'*64):
+                self.assertEqual(cycle_mod.sustained_profile(entries, manifest['_runtime']), 0)
+        with mock.patch.object(self.m4, 'V2_ATTENDED', (*self.m4.V2_ATTENDED, study)), self.assertRaises(ValueError):
+            self.c.manifest(folder)
+        (folder/'delivery.json').chmod(0o600)
+        (folder/'delivery.json').write_bytes(b'{}')
+        with self.assertRaises(ValueError):
+            self.c.manifest(folder)
+
+    def test_duplicate_ufs_and_ineligible_studies(self):
+        folder, _ = self.study(duplicate=True)
+        self.assertIn('module_allowlist', self.c.denycheck(folder)['failed'])
+        for study in (*self.m4.EARLY.values(), *self.m4.LINK02.values(), self.m4.V2_PILOT, self.m4.V2_LOSS):
+            with self.assertRaisesRegex(ValueError, 'watchdog coverage'):
+                self.m4.session_study(self.root, dict(ap=dict(sha256=study.ap)))
+
+
 class RunTests(CandidateMixin, Base):
     def ready(self, c, folder=None):
         c.record_grant(self.line())
