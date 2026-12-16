@@ -1706,6 +1706,7 @@ def _snapshot_and_record(
     expected_departure_identity: str | None = None,
     allow_empty_census_departure: bool = False,
     station_initial_departure: bool = False,
+    initial_departure_check: Callable[[int, OdinMeasuredEvidenceFailure, dict[str, Any]], bool] | None = None,
 ) -> tuple[OdinSnapshot, dict[str, Any]]:
     if allow_empty_post_receipt_change and allow_live_departure:
         raise OdinTransitionError("snapshot transition policy is ambiguous")
@@ -1758,6 +1759,15 @@ def _snapshot_and_record(
                 and failure.observation_stage == INITIAL_INVENTORY_OBSERVATION_STAGE):
             diagnostic = _persist_measured_evidence_diagnostic(
                 run_dir, sequence, failure, timestamp=timestamp, lease=lease)
+            if initial_departure_check is not None:
+                try:
+                    matched = initial_departure_check(sequence, failure, diagnostic)
+                except Exception:
+                    # Keep the measured failure as the stop reason if proving
+                    # the optional path match fails. No marker, census or ticket.
+                    matched = False
+                if matched is not True:
+                    raise
             # This exclusive receipt spends the exception once across all waits
             # in the original owner's endpoint observation. Losing either write stops.
             _create_sealed_receipt(run_dir / "station-departure-reobserved.json", diagnostic)
@@ -1828,6 +1838,7 @@ def wait_for_single_live_endpoint(
     sleep: Callable[[float], None] = time.sleep,
     allow_empty_census_departure: bool = False,
     station_initial_departure: bool = False,
+    initial_departure_check: Callable[[int, OdinMeasuredEvidenceFailure, dict[str, Any]], bool] | None = None,
 ) -> WaitResult:
     """Wait for one new live Odin endpoint within the original deadline.
 
@@ -1852,6 +1863,7 @@ def wait_for_single_live_endpoint(
     deadline = _deadline_after(_monotonic_now(monotonic), timeout_sec)
     sequence = sequence_start
     tracker, _receipts = _resume_tracker(run_dir, sequence_start, lease=lease)
+    first_poll = sequence_start == 0
     while True:
         remaining = deadline - _monotonic_now(monotonic)
         # The raw producer accepts at least 100 ms. Do not start a census
@@ -1872,9 +1884,12 @@ def wait_for_single_live_endpoint(
                 lease=lease,
                 allow_empty_post_receipt_change=True,
                 allow_empty_census_departure=allow_empty_census_departure,
-                station_initial_departure=station_initial_departure,
+                station_initial_departure=station_initial_departure and (
+                    initial_departure_check is None or (first_poll and sequence == 0)),
+                initial_departure_check=initial_departure_check,
             )
         except (OdinEndpointArrivalRace, OdinEndpointDepartureRace):
+            first_poll = False
             remaining = deadline - _monotonic_now(monotonic)
             if remaining <= 0:
                 return WaitResult(ticket=None, next_sequence=sequence, timed_out=True)

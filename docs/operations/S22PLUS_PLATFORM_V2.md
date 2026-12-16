@@ -269,3 +269,15 @@ ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
 python3 -I -B "$ctl" inspect --study readyfd-20261216-1
 python3 -I -B "$ctl" verify-readiness --study readyfd-20261216-1
 ```
+
+## v180 호스트의 첫 USB 목록 비교
+
+[준비용 소켓 쌍 실기](../reports/S22PLUS_V2_READYFD_01_RUN_2026-12-16.md)에서 사용한 단말 실행 파일을 고정했다. [새 비교](../reports/S22PLUS_V2_REREAD_01_READY_2026-12-16.md)는 복귀 시 호스트의 첫 USB 목록 수집 중 사라진 경로가 인증한 실험용 USB의 번호와 일치하는지 기록한다. 정해진 [입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-station-inventory-reread)에서 목록만 한 번 다시 읽을 수 있다. 원본 전송과 건강 검사는 기존 절차를 따른다. 재조회가 발생하지 않은 정상 복귀와 재조회 후 복귀를 구분한다.
+
+다음 명령은 실행 전 준비 상태와 최근 확인 기록을 조회한다.
+
+```sh
+ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
+python3 -I -B "$ctl" inspect --study reread-20261216-1
+python3 -I -B "$ctl" verify-readiness --study reread-20261216-1
+```

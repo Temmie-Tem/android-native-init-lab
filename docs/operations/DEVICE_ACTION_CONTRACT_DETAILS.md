@@ -3736,6 +3736,39 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 station inventory reread
+
+Only the [registered reread candidate](../../workspace/public/src/device-action/bindings/s22plus_v2_reread_catalog.json)
+on SM-S906N/g0q/S906NKSS7FYG8 may use this comparison. Inherit the
+[ready pair conditions](#one-attended-fyg8-v2-ready-socket-pair)
+and [STA1 conditions](#one-attended-fyg8-v2-usb-first-station-diagnosis).
+Exceptions are limited to the new task and registration, the healthy
+ready pair predecessor
+`2af0241e457da66a465a7b6cbbd3fc78347de4a70d5086a762971ecf345f0d39`
+and the one additional inventory read below. Renew only the five binding
+and credential members. Require identical guest executables, USB identity,
+kernel, DTB and archive layout. No service, parallel startup, induced
+fault, reconnect instruction or unattended authority.
+
+Within the original post-launch automatic Download observation only,
+before any snapshot, allow at most one fresh census after a measured
+usbfs endpoint departure in the initial inventory. Require a complete
+authenticated station trace and packet, matching before/TLS captures,
+a departed path from the inventory matching those bus and device
+numbers, the durable diagnostic, matching evidence and exclusive
+one-use marker. Missing or conflicting evidence cannot authorize the
+extra read. A path match is neither proof of physical identity nor
+a ticket. Preserve the deadline, generation checks, fresh exact
+Download identity, Android reserve, original-owner fallback, single
+original BOOT restoration and all seven final checks. Never retry a
+transfer. A second initial departure stops automatic observation.
+
+Require reviewed bindings, fresh foreground D0 within 300 seconds,
+LOW, 0–45 C, the same USB and LAN paths and a new exact attended
+2,100-second one-operation approval with physical Download available
+through healthy Android return. Even a run without a departure consumes
+the operation and cannot establish that the additional read worked.
+
 ### One attended FYG8 V2 ready socket pair
 
 Only the [registered ready-pair study](../../workspace/public/src/device-action/bindings/s22plus_v2_readyfd_catalog.json)

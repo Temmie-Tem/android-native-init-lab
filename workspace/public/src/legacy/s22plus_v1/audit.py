@@ -32,7 +32,7 @@ def inventory(record, shared):
 
 def main():
     record = json.loads((HERE / "baseline.json").read_text())
-    shared = json.loads((HERE / "shared-v179.json").read_text())
+    shared = json.loads((HERE / "shared-v180.json").read_text())
     originals = inventory(record, shared)
     changed = list(differences(ROOT, originals))
     current = list(differences(ROOT, shared))

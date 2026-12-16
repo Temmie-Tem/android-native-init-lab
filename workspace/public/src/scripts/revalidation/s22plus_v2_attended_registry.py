@@ -225,11 +225,16 @@ def load_early(release,parents):
 
 
 def validate_early(value,version,artifacts):
-    control = version.schema.startswith(CONTROL_PREFIX)
-    paired = version.schema.startswith(READYFD_PREFIX)
-    row=read(ROOT/(READYFD_CATALOG if paired else CONTROL_CATALOG if control else EARLY_CATALOG))
-    parent = READYFD_PARENT if paired else CONTROL_PARENT if control else EARLY_PARENT
-    if control or paired:
+    if version.schema.startswith(REREAD_PREFIX):
+        catalog, parent, reference = REREAD_CATALOG, REREAD_PARENT, REREAD_PARENT
+    elif version.schema.startswith(READYFD_PREFIX):
+        catalog, parent, reference = READYFD_CATALOG, READYFD_PARENT, READYFD_PARENT
+    elif version.schema.startswith(CONTROL_PREFIX):
+        catalog, parent, reference = CONTROL_CATALOG, CONTROL_PARENT, BRIDGE_PARENT
+    else:
+        catalog, parent, reference = EARLY_CATALOG, EARLY_PARENT, None
+    row=read(ROOT/catalog)
+    if reference is not None:
         require(network_digest(value['network'])==row['network_sha256'],
                 'station control network mismatch')
     require(value['schema']=='s22plus-attended-station-v1' and value['variant']=='STA1' and
@@ -246,9 +251,9 @@ def validate_early(value,version,artifacts):
             and link['plan']==value['lan_plan'] and proof['lan_identity']==value['lan_identity']
             and proof['observer']==pin(ROOT/EARLY_HOST) and set(proof['records'])==EARLY_CASES
             and list(proof['records'].values())==value['qemu'],'station qualification drift')
-    if control or paired:
+    if reference is not None:
         identity=proof['usb_identity']
-        require(identity['reference']['sha256']==(READYFD_PARENT if paired else BRIDGE_PARENT) and
+        require(identity['reference']['sha256']==reference and
                 identity['network_digest']==row['network_sha256'], 'control reference mismatch')
         for key in ('reference','capture','header'):
             verify(identity[key])
@@ -376,4 +381,31 @@ def load_readyfd(release, parents):
     version=release(READYFD_PREFIX+'20261216-1',row['ap'],row['seal'],
         prefix+'qualification-20261216/01/delivery.json',prefix+'attended-h0-20261216-1',
         READYFD_PARENT,parent.owner,EARLY_SCOPE,review,'AUTHENTICATED_STATION_TRACE')
+    return {row['id']:version},receipt['sha256']
+
+
+REREAD_CATALOG='workspace/public/src/device-action/bindings/s22plus_v2_reread_catalog.json'
+REREAD_PREFIX='s22plus-mainline-v2-attended-reread-'
+REREAD_PARENT='2af0241e457da66a465a7b6cbbd3fc78347de4a70d5086a762971ecf345f0d39'
+
+
+def load_reread(release, parents):
+    receipt=pin(ROOT/REREAD_CATALOG)
+    row=read(verify(receipt))
+    reference=read(ROOT/READYFD_CATALOG)
+    parent=parents['readyfd-20261216-1']
+    require(set(row)=={'id','family','target','previous','after','seal','ap','init','transport','network_sha256'}
+            and row['id']=='reread-20261216-1' and row['target']==TARGET and row['family']=='STA1'
+            and row['previous']==REREAD_PARENT and row['after']==parent.ap==reference['ap']
+            and parent.scope==EARLY_SCOPE and row['seal']!=parent.seal
+            and all(row[k]==reference[k] for k in ('init','transport','network_sha256')),
+            'inventory comparison or predecessor drift')
+    hashes=[row[k] for k in ('previous','after','seal','ap','init','transport','network_sha256')]
+    require(all(type(k) is str and re.fullmatch('[0-9a-f]{64}',k) for k in hashes)
+            and len(set(hashes))==len(hashes),'wrong inventory comparison digests')
+    prefix='workspace/private/outputs/s22plus-v2-reread-'
+    review='workspace/public/src/device-action/bindings/s22plus_v2_reread_'+receipt['sha256']+'_review.json'
+    version=release(REREAD_PREFIX+'20261216-1',row['ap'],row['seal'],
+        prefix+'qualification-20261216/01/delivery.json',prefix+'attended-h0-20261216-1',
+        REREAD_PARENT,parent.owner,EARLY_SCOPE,review,'AUTHENTICATED_STATION_TRACE')
     return {row['id']:version},receipt['sha256']

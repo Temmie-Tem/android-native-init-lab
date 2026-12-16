@@ -499,10 +499,16 @@ The initial host USB inventory stopped again during return. The same
 attended owner restored A once and passed seven checks at 166.007 s.
 The operation and approval are consumed. No automatic recovery credit.
 
-**Next question.** Can the host handle an initial USB departure before
-enumeration under the existing deadline, identity and no-replay checks?
-Use both retained failures in offline tests first. Keep any recovery
-change separate from guest changes and require independent review.
+**Next question.** Can the host handle the first inventory departure
+during return? The [reread study](docs/reports/S22PLUS_V2_REREAD_01_READY_2026-12-16.md)
+keeps the guest fixed. Both retained failures stopped after the same
+14-node prefix. The station node is the next expected entry if there
+were no other transient devices. Its actual departure was not logged.
+Offline comparisons verified the conditional read and rejection paths.
+A fresh attended approval is required for one physical comparison. Stop
+after the original healthy close or at the existing recovery boundary.
+Distinguish a normal return from an exercised reread with a sealed path
+match, fresh Download identity, original restoration and final health.
 The next guest comparison adds only the private mount namespace to the
 successful socket pair path, subject to separate review and approval.
 Stop on the first failing step and compare a separately reviewed reversal

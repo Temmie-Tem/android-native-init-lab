@@ -174,6 +174,88 @@ def _allow_initial_departure(session, phase):
             and bool(session.grant.get('session_claim')))
 
 
+def _reread_owner(session, phase):
+    """Exact single attended study only. Never used for ordinary recovery admission."""
+    from s22plus_mainline_m4_v1 import REREAD
+    request = session.request
+    version = REREAD['reread-20261216-1']
+    image = request['N']
+    if (phase != 'N_INTENDED' or request.get('operation') != 'mainline-ram'
+            or image.get('schema') != version.schema):
+        return False
+    grant = session.grant
+    return (image.get('ap', {}).get('sha256') == version.ap
+            and image.get('qualification', {}).get('sha256') == version.seal
+            and grant.get('recovery_mode') == 'attended' and type(grant.get('operation_budget')) is int
+            and grant['operation_budget'] == 1
+            and not grant.get('session_claim') and grant.get('task') is not None
+            and grant['task'] == request.get('task'))
+
+
+def _matched_departure(session, window, folder, sequence, failure, diagnostic):
+    """An incomplete census never identifies Download. Only spend the extra
+    read if the missing coordinates match the authenticated station channel.
+    No candidate files are required for the unchanged return/restore paths.
+    """
+    import json
+    from s22plus_mainline_access_v1 import raw, endpoint, MAX_SYSFS
+    import s22plus_early_station_v1 as station
+    cause = failure.__cause__
+    if (sequence != 0 or not isinstance(cause, transition.usbfs_identity.UsbfsEndpointDeparture)
+            or cause.path not in cause.inventory_paths
+            or Path(diagnostic['path']).name != 'odin-diagnostic-failure-000000.json'
+            or (folder/'initial-departure.json').exists()
+            or (folder/'endpoints/station-departure-reobserved.json').exists()):
+        return False
+    adapter, request = session.adapter, session.request
+    bound = read(verify(window))
+    if (not _reread_owner(session, bound['phase']) or bound['operation'] != pin(adapter.directory/'operation.json')
+            or session.grant['host_boot'] != bound['host_boot'] or bound['host_boot'] != host_boot()):
+        return False
+    # Record the actual missing node even if no retained TLS record matches.
+    started = clock()
+    missing = publish(folder/'initial-departure.json', dict(window=window, diagnostic=diagnostic,
+                      path=cause.path, observed_ns=started))
+    value = read(verify(request['N']['qualification']))
+    evidence = adapter.directory/'io-mainline-evidence'
+    proof = station.proof(adapter, request, value, evidence)
+    if (proof != read(adapter.directory/'mainline-evidence.json')['proof']
+            or proof['virtual'] is not False or not proof['packet_received']
+            or not proof['send_accepted'] or len(proof['events']) != len(station.ORDER)):
+        return False
+    manifest = dict(candidate_id=value['ap']['sha256'], network=value['network'], port=station.PORT)
+    net = evidence/'station/network'
+    caps = [pin(net/('usb-'+label+'.capture.json')) for label in ('before','tls')]
+    handles = [raw.load_handle(verify(c)) for c in caps]
+    before, tls = [endpoint(h, manifest) for h in handles]
+    times = []
+    for handle in handles:
+        lines = raw.read_stdout(handle, maximum=MAX_SYSFS).splitlines()
+        times.extend(json.loads(lines[i])['boottime_ns'] for i in (0,-1))
+    permit = read(verify(proof['consumed']))
+    done = read(verify(proof['finished']))
+    if (not tls or tls != before or not
+            (bound['opened_ns'] <= times[0] <= times[1] <= times[2] <= times[3]
+             <= permit['at'] <= done['at'] <= started)):
+        return False
+    bus, dev = transition.usbfs_identity._validated_usbfs_coordinates(cause.path)
+    if (str(bus) != tls['fields']['busnum'] or str(dev) != tls['fields']['devnum']
+            or str(bus) != tls['topology'].removeprefix('usb:').split('-',1)[0]):
+        return False
+    publish(folder/'station-path-match.json', dict(missing=missing, captures=caps,
+            consumed=proof['consumed'], finished=proof['finished'],
+            capture_ns=times, checked_ns=clock()))
+    return True
+
+
+def _initial_policy(session, bound, receipt, folder):
+    if _reread_owner(session, bound['phase']):
+        def check(sequence, failure, diagnostic):
+            return _matched_departure(session, receipt, folder, sequence, failure, diagnostic)
+        return dict(station_initial_departure=True, initial_departure_check=check)
+    return dict(station_initial_departure=_allow_initial_departure(session, bound['phase']))
+
+
 def observe(session,receipt,folder):
     adapter=session.adapter;request=session.request
     end=deadline(adapter,request,receipt)
@@ -200,7 +282,7 @@ def observe(session,receipt,folder):
             found=transition.wait_for_single_live_endpoint(odin.path,endpoints,
                 timeout_sec=max(.001,(end-clock())/1e9),lease=lease,endpoint_observer_factory=guard,
                 sequence_start=sequence,monotonic=lambda:clock()/1e9,allow_empty_census_departure=True,
-                station_initial_departure=_allow_initial_departure(session,bound['phase']))
+                **_initial_policy(session,bound,receipt,folder))
             sequence=found.next_sequence
             if found.timed_out or found.ticket is None:break
             if origin is not None and not after_original_generation(origin,found.ticket):

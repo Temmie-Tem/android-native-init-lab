@@ -59,6 +59,15 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 station inventory reread
+
+The [single attended inventory comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-inventory-reread)
+retains the ready pair guest and its [STA1 conditions](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis).
+Only an initial departure matching the authenticated station coordinates
+may spend one sealed reread in the same return window. No transfer retry
+or autonomous use. Require fresh checks, physical Download available and
+one new 2,100-second attended approval through original return and health.
+
 ### FYG8 V2 ready socket pair
 
 The [single attended socket comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-ready-socket-pair)
