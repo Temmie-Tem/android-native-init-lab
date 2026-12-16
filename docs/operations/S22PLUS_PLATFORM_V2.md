@@ -260,7 +260,9 @@ python3 -I -B "$ctl" verify-readiness --study control-20261216-1
 
 [실기 대조군](../reports/S22PLUS_V2_CONTROL_01_RUN_2026-12-16.md)에 [소켓 쌍 하나](../reports/S22PLUS_V2_READYFD_01_READY_2026-12-16.md)만 추가했다. 복구 담당 프로세스가 준비된 뒤 관측 프로세스를 만들기 직전에 소켓을 연다. 어느 쪽도 신호를 보내거나 기다리지 않는다. USB 인증 후에만 기존 무선 진단을 허용한다. [입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-ready-socket-pair)은 원본 복구와 최종 건강 검사까지 적용된다. 직전 자동 복귀에서 발생한 USB 목록 수집 중단은 별도로 추적한다.
 
-아래 명령은 준비 상태와 사전 검사 기록을 조회한다.
+[소켓 쌍 실기 결과](../reports/S22PLUS_V2_READYFD_01_RUN_2026-12-16.md)에서 USB 인증, 무선 진단 27단계와 패킷 수신을 확인했다. 복귀 시 초기 USB 목록 수집이 다시 중단됐다. 기존 작업의 입회 복구로 원본을 복원하고 최종 건강 검사 7개를 통과했다. 이 후보와 승인은 사용을 마쳤다.
+
+아래 명령은 실행 전 준비 상태를 확인할 때 사용했다.
 
 ```sh
 ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py

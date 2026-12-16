@@ -16,7 +16,7 @@ sys.path[:0]=[str(f) for f in (TEST,SRC,SRC/'platform/targets/s22plus_fyg8',SRC/
     SRC/'scripts/revalidation',SRC/'scripts/host_tools',SRC/'mainline/s22plus_wdt_h0/session')]
 import archive
 import s22plus_early_station_v1 as station
-from s22plus_native_records_v3 import read,verify,pin
+from s22plus_native_records_v3 import Journal,read,verify,pin
 from s22plus_native_target_io_v3 import health_projection
 from s22plus_mainline_access_v1 import endpoint,raw
 from mainline.s22plus_canary_h0.max77705_route_record import decode
@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives import hashes
 
 
 def station_timeline(folder, delivery, terminal, permit, cert, hello, closed):
-    """Verify both historical STA1 captures without opening any live channel."""
+    """Verify historical STA1 captures without opening any live channel."""
     proof = terminal["observation"]["proof"]
     assert proof == read(verify(terminal["observation"]["receipt"]))["proof"]
     assert proof["consumed"] == pin(folder/"consumed.json") and permit["virtual"] is False
@@ -57,10 +57,50 @@ def station_timeline(folder, delivery, terminal, permit, cert, hello, closed):
     return dict(stages_ms=times, packet_bytes=len(wire))
 
 
+# The diagnostic is a sidecar, separate from the raw capture index.
+DEPARTURES = {
+    "control": ("2278bbc385706cf840d8adda13274047bf99edcb4344c9e36b59145efedc9077",
+                "e6b80213850b5b5c88e7ee890f6b504e8e0e014d980fbc00f0698135904cad6b"),
+    "readyfd": ("2af0241e457da66a465a7b6cbbd3fc78347de4a70d5086a762971ecf345f0d39",
+                "bb8273d50013b3578ffa7a17d54fd4d3831692777140d53b7a31eef8c4390b05"),
+}
+
+
+def attended_return(folder, closed, main, grant, expected):
+    """Keep successful station evidence independent of the stopped USB inventory."""
+    recovery = folder / "io-mainline-auto-recovery"
+    window = read(recovery / "window.json")
+    assert window["operation"] == closed["operation"] and window["phase"] == "N_INTENDED"
+    assert grant["recovery_mode"] == "attended" and closed["recovered"] is True
+    assert not (recovery / "observation.json").exists()
+    assert not main.get("automatic_original_a_dispatched")
+    assert not main.get("automatic_download_arrival_observed")
+    diagnostic, = (recovery / "endpoints").rglob("odin-diagnostic-failure-*.json")
+    receipt = pin(diagnostic)
+    assert (pin(folder.parent / "closed.json")["sha256"], receipt["sha256"]) == expected
+    failure = read(verify(receipt))
+    assert failure["failure_kind"] == "usbfs-endpoint-departed"
+    assert failure["observation_stage"] == "initial-inventory-before-enumeration"
+    assert failure["attempted_snapshot_sequence"] == failure["ordinal"] == 0
+    assert failure["snapshot_persisted"] is False and not failure["added"] and not failure["removed"]
+    assert not (diagnostic.parent / "station-departure-reobserved.json").exists()
+    rows = Journal(folder / "journal").rows()
+    assert len(rows) == closed["journal_rows"] and closed["journal_tail"] == pin(
+        folder / "journal" / ("%04d.json" % (len(rows)-1)))
+    stop, = [r for r in rows if r["event"] == "stopped"]
+    assert stop["data"]["error_type"] == "OdinMeasuredEvidenceFailure"
+    transfers = [r for r in rows if r["event"] == "effect-intent" and r["data"]["action"] == "transfer"]
+    assert [r["data"]["role"] for r in transfers] == ["N","A"]
+    assert transfers[1]["data"]["step"] == "recover-android"
+    assert transfers[0]["boottime_ns"] < stop["boottime_ns"] < transfers[1]["boottime_ns"]
+    return dict(initial_usb_inventory_stopped=True, automatic_restore=False,
+                attended_original_restore=True, diagnostic_sha256=receipt["sha256"])
+
+
 def history():
     rows={}
-    for n in ['pilot','loss','lan','observed','station','bridge','link','control']:
-        station_run = n in ('station', 'control')
+    for n in ['pilot','loss','lan','observed','station','bridge','link','control','readyfd']:
+        station_run = n in ('station', 'control', 'readyfd')
         suffix = '2' if n in ('observed','station','bridge') else '1'
         p=OUT/f's22plus-v2-{n}-attended-h0-20261216-{suffix}/task-1'
         c=read(p/'closed.json')
@@ -126,6 +166,14 @@ def history():
             assert report["ap"] != rows["station"]["ap"] and v["network"] == reference["network"]
             assert v["predecessor"]["sha256"] == rows["link"]["closure"]
             assert read(verify(v["qualification"]))["usb_identity"]["reference"]["sha256"] == rows["station"]["closure"]
+        if n == "readyfd":
+            prior = rows["control"]
+            assert {k for k,v0 in report["components"].items() if v0 != prior["components"][k]} == {"init"}
+            assert report["ap"] != prior["ap"] and v["network"] == reference["network"]
+            assert v["predecessor"]["sha256"] == prior["closure"]
+            assert read(verify(v["qualification"]))["usb_identity"]["reference"] == v["predecessor"]
+        if n in DEPARTURES:
+            report["return_path"] = attended_return(o, c, m, g, DEPARTURES[n])
         rows[n]=report
     assert len({r['components']['kernel'] for r in rows.values()})==len({r['components']['dtb'] for r in rows.values()})==1
     return rows
@@ -138,6 +186,8 @@ def simulate(d):
     assert '#define MX_FAKE 1' in fake
     outputs={}
     for name,path in (("station","s22plus-v2-station-qualification-20261216/02"),
+                      ("control","s22plus-v2-control-qualification-20261216/01"),
+                      ("readyfd","s22plus-v2-readyfd-qualification-20261216/01"),
                       ("pilot","s22plus-soak-12h-h0-20261214/pilot"),
                       ("bridge","s22plus-v2-bridge-qualification-20261216/02"),
                       ("link","s22plus-v2-link-qualification-20261216/01")):
