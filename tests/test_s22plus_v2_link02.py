@@ -146,6 +146,20 @@ class Link02(unittest.TestCase):
             for delta in (-1, 0, 1):
                 self.check_cadence(replace(sample, udc=udc, when=35400+delta), delta >= 0)
 
+    def test_latched_gate_needs_time_for_a_different_sample(self):
+        # Exact review counterexample, with valid HMAC both alone and as boot two.
+        sample = rx.Snapshot(12, 0, 1, 9, 0, 0, 0, 8, 0, 32300, 32000, 0)
+        self.check_cadence(sample, False)
+        for gate, udc in ((9, 8), (9, 1), (2, 1), (2, 254), (2, 255)):
+            for delta in (-1, 0, 1):
+                self.check_cadence(replace(sample, gate=gate, udc=udc, when=32400+delta), delta >= 0)
+        for gate in (4, 5, 6, 7, 11):
+            for delta in (-1, 0, 1):
+                self.check_cadence(replace(sample, gate=gate, when=35400+delta), delta >= 0)
+        self.check_cadence(replace(sample, gate=3, when=35200), True)
+        self.check_cadence(replace(sample, gate=10, when=32200), True)
+        self.check_cadence(replace(sample, gate=0, when=32200), True)
+
     def test_guard_is_on_tick_entry_not_dispatch(self):
         sample = rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 8, 0, 90000, 32000, 88800)
         pending = replace(sample, gate=0, writes=0, echo=0, udc=1, dispatch=0)

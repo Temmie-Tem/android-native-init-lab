@@ -1,6 +1,7 @@
 """ARM64 reachability table for the generated LINK_02 owner and its receiver."""
 from pathlib import Path
 import hashlib
+import itertools
 import subprocess
 import sys
 import tempfile
@@ -100,6 +101,37 @@ class GateTable(unittest.TestCase):
             self.assertEqual(first[32000, gate, udc, 0, 0, 0, 0], when)
         self.assertNotIn((88601, 9, 8, 0, 0, 0, 0), first)
         self.assertIn((88600, 9, 8, 0, 0, 0, 0), first)
+
+    def test_receiver_matches_producer(self):
+        first, starts = self.first, self.starts
+        for (start, gate, udc, writes, status, echo, dispatch), when in first.items():
+            rx.Snapshot(12, 0, 1, gate, writes, status, echo, udc, 0, when, start, dispatch).check()
+        # Snapshot can follow the last observed state immediately or after
+        # descheduling, without any additional tick. Compare both sides of
+        # every transition, including the last admitted poll and late exits.
+        count = 0
+        for start in starts:
+            table = [(0, 0, 0, 0)]
+            table.extend((1, status, echo, d) for d in dispatches(start)
+                         for status, echo in ((0, 6), (1, 0), (2, 0), (3, 0), (0, 0)))
+            for writes, status, echo, dispatch in table:
+                times = (boundaries(dispatch, dispatch+200) if writes else
+                         boundaries(start, start+200, start+400, start+3200, start+3400))
+                times |= {32300, 88999, 89000, 89001, 90000, 92000, 114999, 115000}
+                for gate, udc in itertools.product(range(12), (*range(10), 254, 255)):
+                    key = start, gate, udc, writes, status, echo, dispatch
+                    minimum = first.get(key, 115000)
+                    for when in times:
+                        sample = rx.Snapshot(12, 0, 1, gate, writes, status, echo, udc, 0, when, start, dispatch)
+                        try:
+                            sample.check()
+                            accepted = True
+                        except ValueError:
+                            accepted = False
+                        if accepted != (minimum <= when < 115000):
+                            self.fail(f"{sample} accepted={accepted}, first producer witness={first.get(key)}")
+                        count += 1
+        print(f"ARM64 gate table: {len(first)} distinct witnesses, {count} comparisons")
 
 
 if __name__ == "__main__":
