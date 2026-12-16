@@ -115,10 +115,19 @@ class Hold(unittest.TestCase):
             folder = Path(tmp)
             for name, src, start, end in (
                     ("guardian.inc","board_guard.inc","struct life {","static struct ram_witness sample_life"),
-                    ("coordinator.inc","board_live.inc","static int within_limits","static int sk02("),
-                    ("stop.inc","board_live.inc","static _Noreturn void stop_armed","static int arm_watchdog(")):
+                    ("coordinator.inc","board_live.inc","static int within_limits(const struct meter *m,","static int sk02("),
+                    ("stop.inc","board_live.inc","static _Noreturn void stop_armed","static int within_limits"),
+                    ("wire.inc","radio_wire.inc","static unsigned char boot","static void radio_wire(")):
                 raw = (SOAK/src).read_text()
                 (folder/name).write_text(raw[raw.index(start):raw.index(end)])
+            # Use the board renderer and the STA1 implementation. Replace
+            # only the actual network I/O with memory buffers.
+            code = ("import sys;sys.path.insert(0,sys.argv[1]);import build_board;"
+                    "print(build_board.endpoint())")
+            endpoint = subprocess.check_output([sys.executable,"-I","-B","-c",code,SOAK],text=True)
+            (folder/"endpoint.inc").write_text(endpoint[endpoint.index("struct header {"):])
+            mac = (SRC/"mainline/s22plus_wdt_h0/handset/phase_peer.h").read_text()
+            (folder/"mac.inc").write_text(mac[mac.index("static void apt_mac("):mac.index("static int apt_call_observed")])
             coordinator = (SOAK/"board_live.inc").read_text()
             start = coordinator.index("    for (;;) {", coordinator.index("    int result=70;"))
             # Replace only the next sleep, retaining all stop branches and
@@ -130,10 +139,12 @@ class Hold(unittest.TestCase):
             exe = folder/"interlocks"
             source = Path(__file__).with_name("s22plus_v2_soak12h_interlocks.c")
             subprocess.run(["aarch64-linux-gnu-gcc","-std=gnu11","-O2","-static","-Wall","-Werror",
-                            "-I",folder,"-I",SOAK,source,SOAK/"meter.c","-o",exe],check=True,timeout=30)
+                            "-I",folder,"-I",SOAK,"-I",SRC/"native-init",source,SOAK/"meter.c","-o",exe],
+                           check=True,timeout=30)
             self.assertIn(b"ARM aarch64",subprocess.check_output(["file",exe]))
             output = subprocess.check_output(["qemu-aarch64",exe],cwd=tmp,timeout=10)
             self.assertIn(b"170000 through cleanup: writes=0 ioctls=0 closes=0 pings=0 armed=1", output)
+            self.assertIn(b"late H 169995 and U 410055: stopped, armed, no descriptor activity",output)
             print(output.decode().strip())
 
 

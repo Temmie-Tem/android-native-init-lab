@@ -118,6 +118,8 @@ class Probe:
             time.sleep(min(0.1 if marker else 1, remaining))
 
     permit_seconds = 2
+    station_slots = False
+    diagnostic = False
 
     def connect(self, s, slot):
         s.connect(("localhost", self.ports[slot]))
@@ -125,8 +127,13 @@ class Probe:
     def exchange(self, op, due):
         slot = {"A": 0, "U": 0, "H": 1, "W": 1, "S": 2}[op]
         token = f"{op}/{len(self.ring.rows):08x}/{secrets.token_hex(16)}".encode()
-        tag = hmac.digest(self.key, token, "sha256").hex().encode()
-        msg = b"GET /"+token+b"/"+tag+b" HTTP/1.0\r\n\r\n"
+        # The station authenticates the scheduled second as well as the
+        # challenge. A delayed request cannot move to a later slot.
+        diagnostic = self.station_slots and op == "U" and self.diagnostic
+        slot_time = due | (1 << 31 if diagnostic else 0)
+        signed = token + struct.pack(">I", slot_time) if self.station_slots and op != "A" else token
+        tag = hmac.digest(self.key, signed, "sha256").hex().encode()
+        msg = b"GET /"+token+(b"!" if diagnostic else b"/")+tag+b" HTTP/1.0\r\n\r\n"
         self.counts[op] += 1
         self.log(start=op, due=due, token=token.decode())
         raw = bytearray()
@@ -174,6 +181,8 @@ class Probe:
             ssh = self.exchange("S", t)
             failed = not http or not ssh
             if failed or t % 300 == 0 or (http and http[3]):
+                # Even at the final slot, a failure pull is evidence only.
+                self.diagnostic = failed or bool(http[3])
                 usb = self.exchange("U", t)
                 if not usb and not self.ring.reset:
                     self.exchange("W", t)

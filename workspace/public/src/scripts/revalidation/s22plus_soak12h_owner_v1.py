@@ -40,6 +40,7 @@ class Observer(probe.Probe):
     # A is one request. Its reply waits for the first legal meter read
     # (boot +60 s) and the one-time promotion before boot +105 s.
     permit_seconds = 100
+    station_slots = True
 
     def __init__(self, folder, key, watch, routes, boot):
         super().__init__(folder, key, (8080,8080,2222), watch, 43200, 1)

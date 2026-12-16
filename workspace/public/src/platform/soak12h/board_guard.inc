@@ -15,6 +15,16 @@ struct life {
 };
 static struct life *life;
 
+static int fresh(uint64_t old, uint64_t now, uint64_t limit)
+{
+    return old && now>=old && now-old<limit;
+}
+
+static int contacts_live(uint64_t now)
+{
+    return fresh(life->lan,now,90000) && fresh(life->usb,now,330000);
+}
+
 /* PID 1 is the guardian's parent. Retain its exact process identity across
  * the coordinator fork, independently of the one-shot promotion channel.
  * Keep it out of the station relay's fixed descriptor slots. */

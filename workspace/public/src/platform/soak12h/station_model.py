@@ -15,12 +15,13 @@ TIME = r"""
 #ifndef STATION_VM
 #error clock fixture is not a board input
 #endif
-static uint64_t elapsed;
 static pid_t model_owner;
 static uint64_t modeled_now(void) {
     uint64_t t=now_ms(), base=life->epoch;
     if (!base || t<base) return t;
-    return model_owner==getpid() ? base+elapsed : base+(t-base)*60;
+    /* Wire, gauge and coordinator observe one simulated tick. The
+     * independent guardian retains its own running wall clock. */
+    return model_owner ? base+life->elapsed : base+(t-base)*60;
 }
 static int modeled_sleep(clockid_t id,int flags,const struct timespec *ts,struct timespec *rem) {
     uint64_t t=ts->tv_sec*1000+ts->tv_nsec/1000000;
@@ -30,7 +31,7 @@ static int modeled_sleep(clockid_t id,int flags,const struct timespec *ts,struct
     uint64_t at=base*1000000+(t-base)*1000000/60;
     struct timespec target={at/1000000000,at%1000000000};
     int rc=clock_nanosleep(id,flags,&target,rem);
-    if (model_owner==getpid()) elapsed=t-base;
+    if (model_owner==getpid()) life->elapsed=t-base;
     return rc;
 }
 #define now_ms modeled_now
@@ -43,9 +44,12 @@ def model(folder):
     folder.mkdir(mode=0o700)
     render(folder,True)
     guard=(HERE/"board_guard.inc").read_text()
+    guard=only(guard,"struct life {","struct life {\n    _Atomic uint64_t elapsed;")
     (folder/"board_guard.inc").write_text(only(guard,"static struct life *life;",
                                                 "static struct life *life;\n"+TIME))
     live=(HERE/"board_live.inc").read_text()
+    live=only(live,"helper(parent); radio_wire(addr);","helper(parent); model_owner=-1; radio_wire(addr);")
+    live=only(live,"helper(parent); gauge();","helper(parent); model_owner=-1; gauge();")
     (folder/"board_live.inc").write_text(only(live,"life->epoch=start;",
                                               "model_owner=getpid();life->epoch=start;"))
     build.credentials(folder/"keys")

@@ -12,6 +12,40 @@ static void check(int ok,const char *msg)
 {
     if (!ok) { dprintf(2,"SOAK wire %s\n",msg); _exit(55); }
 }
+/* Single writer. Check BOTH original deadlines on arrival and again
+ * after the last send. Neither a late reply nor a later good request
+ * may clear a stop. Keep receipt time, never the end of a slow send. */
+static int contact_window(uint64_t now)
+{
+    if (!life->stopped && !life->failed && !life->returning && life->epoch &&
+        fresh(life->epoch,now,SOAK_DURATION*1000ULL+20000) && contacts_live(now))
+        return 1;
+    life->stopped=1;
+    return 0;
+}
+
+static unsigned next_h, pulled;
+static int record_contact(int op, unsigned cursor, unsigned head, uint64_t received)
+{
+    if (op=='A') return op;
+    uint64_t now=now_ms();
+    if (!contact_window(now) || now<received) { life->stopped=1; return 0; }
+    unsigned due=(received-life->epoch)/60000*60;
+    /* At most one credit per scheduled slot, in order. Diagnostic
+     * reads (including W) cannot extend a deadline or finish the run. */
+    if (cursor!=pulled || head!=due/30+1 || head!=life->head ||
+        now-life->epoch>=due*1000ULL+30000) return 0;
+    if (op=='H' && due==next_h) {
+        life->lan=received;
+        next_h+=60;
+    } else if (op=='U' && next_h==due+60 && head>pulled &&
+               (due%300==0 || due==SOAK_DURATION)) {
+        life->usb=received;
+        pulled=head;
+        if (due==SOAK_DURATION) life->done=1;
+    } else return 0;
+    return op;
+}
 #include "endpoint.inc"
 
 static void radio_wire(const char *address)
@@ -44,12 +78,7 @@ static void radio_wire(const char *address)
             if (c<0) continue;
             int op=respond(c,k);
             close(c);
-            if (!op) continue;
             if (op=='A') ready=1;
-            if (op=='H') life->lan=now_ms();
-            if (op=='U') life->usb=now_ms();
-            if ((op=='U' || op=='W') && life->head==SOAK_DURATION/30+1)
-                life->done=1;
         }
     }
 }

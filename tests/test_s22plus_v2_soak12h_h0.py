@@ -66,6 +66,32 @@ def fixture():
 
 
 class Wire(unittest.TestCase):
+    def test_station_pull_after_ssh_failure_is_signed_as_diagnostic(self):
+        for ok in (True, False):
+            with self.subTest(ssh=ok), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(p.socket, "socket") as sock:
+                station = p.Probe(Path(tmp), KEY, [0]*3, lambda: None, 0, 1)
+                station.station_slots = True
+                station.wait_until = lambda *args: None
+                stream = sock.return_value.__enter__.return_value
+                stream.recv.return_value = b""
+                send = station.exchange
+
+                def exchange(op, due):
+                    if op == "U":
+                        send(op, due)
+                        return True
+                    return {"A": True, "H": (BOOT, 1, 5000, 0), "S": ok}[op]
+
+                station.exchange = exchange
+                station.observe()
+                msg, = stream.sendall.call_args.args
+                token = msg[5:48]
+                self.assertEqual(msg[48:49], b"/" if ok else b"!")
+                flag = 0 if ok else 1 << 31
+                expected = hmac.digest(KEY, token+flag.to_bytes(4, "big"), "sha256")
+                self.assertEqual(msg[49:113], expected.hex().encode())
+
     def test_size_and_layout(self):
         self.assertEqual((p.ROW.size, p.HEADER.size), (324, 32))
         reply = p.decode(wire(b"U", 1, 1, row(1, current=-125)), b"U", KEY)

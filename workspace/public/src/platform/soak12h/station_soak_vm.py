@@ -116,6 +116,7 @@ def run(src):
             key=hmac.digest((src/"keys/wifi.key").read_bytes(),b"SK02"+boot,"sha256")
             class Virtual(probe.Probe):
                 permit_seconds=100
+                station_slots=True
                 def wait_until(self, end, marker=None):
                     if marker==b"VM_USB_READY":
                         return super().wait_until(now+103*SECOND,b"SOAK wire ready")

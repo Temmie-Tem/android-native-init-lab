@@ -46,6 +46,9 @@ static void gauge(void)
         if (deci<0 || deci>=450) fail_helper();
         life->soc=soc>25600?100:soc/256;
         life->current=(int64_t)(int16_t)current*78125/100;
+        uint64_t published=now_ms();
+        if (!fresh(end,published,65000) ||
+            (k && !fresh(life->gauge_end,published,65000))) fail_helper();
         life->gauge_end=end;
     }
     for (;;) pause();
@@ -117,6 +120,7 @@ static int lease_info(struct meter *m, char address[16], uint64_t t)
         if (generation!=previous+1 || inet_pton(AF_INET,ip,tuple)!=1 ||
             inet_pton(AF_INET,mask,tuple+1)!=1 || inet_pton(AF_INET,gateway,tuple+2)!=1 ||
             inet_pton(AF_INET,server_id,tuple+3)!=1) return 0;
+        if (previous && now_ms()/1000>=m->expiry) return 0;
         lease(m,issued,seconds,tuple,previous!=0);
         if (m->current.reason) return 0;
         previous=generation;
@@ -142,10 +146,12 @@ static void events(struct meter *m, int kfd, FILE *log)
     }
 }
 
+static uint64_t radio_until;
 static int read_radio(struct meter *m)
 {
 #ifdef STATION_VM
     radio(m,"Connected to station\nsignal: -55 dBm\ntx bitrate: 72.2 MBit/s");
+    radio_until=now_ms()+36000;
 #else
     char buf[2049]={0};
     int f=open("/run/iw.current",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
@@ -153,7 +159,10 @@ static int read_radio(struct meter *m)
     ssize_t n=read(f,buf,sizeof buf-1); close(f);
     char *p=strchr(buf,'\n');
     unsigned stamp;
-    if (n<=0 || !p || sscanf(buf,"%u",&stamp)!=1 || now_ms()/1000-stamp>35) return 0;
+    uint64_t now=now_ms();
+    if (n<=0 || !p || sscanf(buf,"%u",&stamp)!=1 || now/1000-stamp>35 ||
+        (radio_until && (now>=radio_until || stamp*1000ULL+36000<radio_until))) return 0;
+    radio_until=stamp*1000ULL+36000;
     radio(m,p+1);
 #endif
     return m->current.link && !m->current.reason;
@@ -168,14 +177,16 @@ static _Noreturn void stop_armed(int reason)
     park(reason);
 }
 
-static int arm_watchdog(void)
+static int within_limits(const struct meter *, uint64_t *);
+static int arm_watchdog(const struct meter *m)
 {
 #ifdef STATION_VM
     return open("/dev/null",O_WRONLY|O_CLOEXEC);
 #else
     if (get_nprocs()!=8 || now_ms()>=105000 || load_once("/reg.ko") || !registration(-1) ||
         !read_state(-1,BEFORE_DRIVER,0,0,0) || load_once("/driver.ko") || !check_device() ||
-        !read_state(-1,BEFORE_OPEN,0,0,0) || get_nprocs()!=8 || now_ms()>=105000) return -1;
+        !read_state(-1,BEFORE_OPEN,0,0,0) || get_nprocs()!=8 || !guardian_alive() ||
+        !within_limits(m,NULL)) return -1;
     int fd=open("/dev/watchdog0",O_WRONLY|O_CLOEXEC);
     if (fd<0) return -1;
     struct watchdog_info w={0};
@@ -186,25 +197,29 @@ static int arm_watchdog(void)
     return fd;
 #endif
 }
-static int within_limits(const struct meter *m, uint64_t now)
+static int within_limits(const struct meter *m, uint64_t *checked)
 {
-    uint64_t start=life->epoch;
+    /* Sample time after asynchronous producers, never compare a new
+     * publication with a clock taken before it. */
+    uint64_t start=life->epoch, gauge=life->gauge_end, lan=life->lan, usb=life->usb;
     int battery=life->battery, peak=life->peak;
-    return life->permitted && !life->failed && !life->stopped && !m->current.reason &&
+    uint64_t now=now_ms();
+    if (checked) *checked=now;
+    return life->permitted && !m->current.reason &&
         battery>=0 && battery<45000 && peak>0 && peak<70000 &&
-        life->last_cpu && now<life->last_cpu+750 &&
-        life->gauge_end && now<life->gauge_end+65000 &&
-        now/1000<m->expiry && now<43349000 &&
-        (start ? now<start+SOAK_DURATION*1000ULL+20000 : now<105000) &&
-        life->lan && now<life->lan+90000 && life->usb && now<life->usb+330000;
+        fresh(life->last_cpu,now,750) && fresh(gauge,now,65000) &&
+        now<radio_until && now/1000<m->expiry && now<43349000 &&
+        (start ? fresh(start,now,SOAK_DURATION*1000ULL+20000) : now<105000) &&
+        fresh(lan,now,90000) && fresh(usb,now,330000) &&
+        !life->failed && !life->returning && !life->stopped;
 }
 
 static int kick(int fd, unsigned step, uint64_t previous, const struct meter *m)
 {
     if (!guardian_alive()) return 0;
-    uint64_t now=now_ms();
-    if (!life->armed || step>=8700 || life->done || !within_limits(m,now) ||
-        !in_window(previous,now)) return 0;
+    uint64_t now;
+    if (!life->armed || step>=8700 || !within_limits(m,&now) ||
+        !in_window(previous,now) || life->done) return 0;
 #ifndef STATION_VM
     int zero=0;
     if (ioctl(fd,WDIOC_KEEPALIVE,&zero) ||
@@ -217,10 +232,10 @@ static int kick(int fd, unsigned step, uint64_t previous, const struct meter *m)
 static int finish_watchdog(int fd, int result, const struct meter *m)
 {
     if (!guardian_alive()) stop_armed(71);
-    uint64_t now=now_ms();
+    uint64_t now;
     if (result || !life->armed || !life->done || !life->epoch ||
-        life->head!=SOAK_DURATION/30+1 || now<life->epoch+SOAK_DURATION*1000ULL ||
-        !within_limits(m,now) || !in_window(life->last_ping,now)) stop_armed(72);
+        life->head!=SOAK_DURATION/30+1 || !within_limits(m,&now) ||
+        now<life->epoch+SOAK_DURATION*1000ULL || !in_window(life->last_ping,now)) stop_armed(72);
 #ifndef STATION_VM
     /* Only a complete healthy observation can disarm. DISABLECARD
      * clears WDOG_ACTIVE on success, so release cannot add a ping. */
@@ -261,7 +276,8 @@ static int sk02(void)
     if (!battery) { helper(parent); gauge(); _exit(54); }
     if (battery<0) return 66;
     while (!life->gauge_end && !life->failed && now_ms()<104000) usleep(10000);
-    if (!life->gauge_end || life->failed || now_ms()>=104000 ||
+    uint64_t last=now_ms();
+    if (!life->gauge_end || life->failed || last>=104000 ||
         !thermal(zones,&skin) || !read_radio(&m) || access("/run/sshd.pid",F_OK)) return 67;
     for (unsigned j=0;j<ZONES;j++) if (zones[j]>=70000) return 68;
     FILE *log=fopen("/run/wpa-root/run/wpa.log","re");
@@ -269,18 +285,18 @@ static int sk02(void)
     if (kfd>=0) lseek(kfd,0,SEEK_END);
     life->peak=zones[0];
     for (unsigned j=1;j<ZONES;j++) if (zones[j]>(unsigned)life->peak) life->peak=zones[j];
-    life->last_cpu=now_ms();
-    if (!guardian_alive() || !within_limits(&m,now_ms())) return 69;
-    uint64_t previous=now_ms();
-    int fd=arm_watchdog();
+    life->last_cpu=last;
+    uint64_t previous;
+    if (!guardian_alive() || !within_limits(&m,&previous)) return 69;
+    int fd=arm_watchdog(&m);
     if (fd<0) return 69;
     life->armed=1;
     unsigned pings=0;
-    uint64_t start=0, sample_at=0, last=0;
+    uint64_t start=0, sample_at=0;
     int result=70;
     for (;;) {
         uint64_t now=now_ms();
-        if (!guardian_alive() || now>=43349000 || life->failed || (last && now-last>=750) ||
+        if (!guardian_alive() || life->stopped || now>=43349000 || life->failed || !fresh(last,now,750) ||
             now>=life->gauge_end+65000 || !thermal(zones,&skin) ||
             waitpid(wire,NULL,WNOHANG) || waitpid(ssh,NULL,WNOHANG) ||
             waitpid(battery,NULL,WNOHANG) || !lease_info(&m,addr,now_ms())) break;
@@ -288,17 +304,18 @@ static int sk02(void)
         power(&m,life->battery,skin<0?0:skin,soc,current,soc==100?2:current>0,zones);
         m.current.skin_mc=skin; /* -1 means that no skin channel was present */
         if (m.current.reason) break;
+        if (!fresh(last,now_ms(),750)) break;
         life->peak=m.current.cpu_mc;
-        life->last_cpu=last=now_ms();
+        life->last_cpu=last=now;
         if (life->done && life->head==SOAK_DURATION/30+1) { result=0; break; }
-        if (!within_limits(&m,now_ms())) break;
+        if (!within_limits(&m,NULL)) break;
         if (!start) {
             if (!kick(fd,pings,previous,&m)) break;
             previous=life->last_ping;
             pings++;
             m.current.kick_ok=1;
-            if (!select_long_timer() || now_ms()>=105000) break;
-            start=sample_at=now_ms();
+            if (!select_long_timer() || !within_limits(&m,&start)) break;
+            sample_at=start;
             m.last_kick=previous/1000;
             life->epoch=start;
         }

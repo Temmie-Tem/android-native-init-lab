@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #define SOAK_DURATION 43200
 #include <assert.h>
+#include <arpa/inet.h>
 #include <fcntl.h>
 #include <linux/watchdog.h>
 #include <poll.h>
@@ -26,8 +27,53 @@ static struct calls {
     int disabled, allow_release, fail_disable, fail_status;
 } io;
 static uint64_t stamp;
+static uint64_t radio_until;
 static jmp_buf parked;
 static uint64_t now_ms(void) { return stamp; }
+
+/* Feed production respond() correctly authenticated frames, including
+ * replays and an in-flight response crossing the silence deadline. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "s22plus_fyg8_max77705_result_parser.inc.c"
+#pragma GCC diagnostic pop
+static unsigned char apt_key[32];
+#include "mac.inc"
+static char request[160];
+static unsigned send_delay, sent_bytes;
+static ssize_t transmit(size_t n)
+{
+    stamp+=send_delay;
+    send_delay=0;
+    sent_bytes+=n;
+    return n;
+}
+#define setsockopt(fd,level,name,value,size) ((void)(value),0)
+#define recv(fd,dst,n,flags) (memcpy(dst,request,n),(ssize_t)(n))
+#define send(fd,data,n,flags) transmit(n)
+#include "wire.inc"
+#undef send
+#undef recv
+#undef setsockopt
+
+static int contact_at(uint64_t at, char op, unsigned due, unsigned cursor, unsigned delay)
+{
+    unsigned char signed_slot[TOKEN+4], tag[32];
+    int n=snprintf(request,sizeof request,"GET /%c/%08x/%032x/",op,cursor,due+1);
+    assert(n==PREFIX+TOKEN+1);
+    if (due&0x80000000u) request[n-1]='!';
+    memcpy(signed_slot,request+PREFIX,TOKEN);
+    uint32_t slot=htonl(due);
+    memcpy(signed_slot+TOKEN,&slot,4);
+    apt_mac(signed_slot,sizeof signed_slot,tag);
+    for (unsigned j=0;j<32;j++) n+=snprintf(request+n,3,"%02x",tag[j]);
+    n+=snprintf(request+n,sizeof request-n," HTTP/1.0\r\n\r\n");
+    assert(n==REQUEST);
+    stamp=at;
+    sent_bytes=0;
+    send_delay=delay;
+    return respond(-1,op=='H'||op=='W');
+}
 static int in_window(uint64_t prev, uint64_t now)
 {
     return now<43360000 && now>=prev && now-prev<15000;
@@ -89,6 +135,9 @@ static void reset(void)
                         .last_ping=165000,.last_cpu=170000,.gauge_end=160000,
                         .battery=44900,.peak=42000,.usb=160000,.lan=160000};
     meter=(struct meter){.expiry=900};
+    radio_until=UINT64_MAX;
+    ready=1;
+    next_h=pulled=0;
     stamp=170000;
 }
 static void expect_park(int reason)
@@ -100,22 +149,42 @@ static void expect_park(int reason)
 
 /* Run the real loop to the next sleep or through its actual cleanup.
  * The mocked radio read can itself cross the absolute silence fence. */
-#define thermal(...) 1
+static unsigned thermal_delay;
+#define thermal(...) (stamp+=thermal_delay,1)
 #define waitpid(...) 0
 #define lease_info(...) 1
 #define select_long_timer() 1
 #define read_radio(...) (stamp+=delay,1)
 #define events(...) ((void)0)
-static int tick(uint64_t when, uint64_t contact, int temperature, unsigned delay)
+static int run_tick(uint64_t when, uint64_t contact, int temperature, unsigned delay, char late)
 {
     reset();
     io=(struct calls){0};
     life->lan=contact;
     life->battery=temperature;
     stamp=when;
-    uint64_t start=74960, previous=165000, last=stamp-200, sample_at=194960;
+    uint64_t start=74960, previous=late=='U'?405100:165000, last=stamp-200, sample_at=194960;
     life->epoch=start;
     life->last_cpu=last;
+    life->last_ping=previous;
+    if (late) {
+        life->usb=80050;
+        life->gauge_end=late=='U'?374960:134960;
+        life->head=late=='U'?12:4;
+        pulled=1;
+        next_h=late=='U'?360:60;
+        stamp=last;
+        assert(within_limits(&meter,NULL));
+        if (late=='U') {
+            sample_at=434960;
+            life->lan=409995; /* grant the reviewer the most recent H */
+            assert(!contact_at(410055,'U',300,1,0) && life->usb==80050);
+        } else {
+            assert(!contact_at(169995,'H',60,1,0) && life->lan==79990);
+        }
+        assert(life->stopped);
+        stamp=when;
+    }
     int fd=-2, skin=30000, result=70;
     unsigned pings=19;
     struct meter m=meter;
@@ -124,7 +193,7 @@ static int tick(uint64_t when, uint64_t contact, int temperature, unsigned delay
     int reason=setjmp(parked);
     if (reason) {
         expect_park(reason);
-        assert(life->last_ping==165000);
+        assert(life->last_ping==previous);
         return 0;
     }
 #include "tick.inc"
@@ -132,6 +201,68 @@ static int tick(uint64_t when, uint64_t contact, int temperature, unsigned delay
 #undef close
 #undef write
 #undef ioctl
+
+static int tick(uint64_t when, uint64_t contact, int temperature, unsigned delay)
+{
+    return run_tick(when,contact,temperature,delay,0);
+}
+
+static void wire_cases(void)
+{
+    assert(!run_tick(170000,79990,44900,0,'H'));
+    assert(!run_tick(410100,320010,44900,0,'U'));
+    puts("late H 169995 and U 410055: stopped, armed, no descriptor activity");
+    reset();
+    life->lan=life->usb=life->epoch=60000;
+    life->head=1;
+    assert(contact_at(65000,'H',0,0,0)=='H' && sent_bytes);
+    assert(!contact_at(65001,'H',0,0,0) && life->lan==65000);
+    assert(contact_at(65002,'U',0,0,0)=='U');
+    assert(!contact_at(65003,'U',0,0,0) && life->usb==65002);
+    life->head=3;
+    assert(!contact_at(125000,'H',0,0,0) && !sent_bytes); /* old slot MAC */
+    assert(!contact_at(125001,'H',60,0,0) && life->lan==65000); /* stale cursor */
+    assert(contact_at(125002,'H',60,1,500)=='H' && life->lan==125002); /* receipt, not send time */
+    assert(!contact_at(125503,'U',60,1,0) && life->usb==65002); /* unscheduled */
+    assert(!contact_at(215002,'H',120,1,0) && life->stopped); /* equality */
+    life->lan=215002;
+    assert(!contact_at(215003,'H',120,1,0) && life->stopped && life->lan==215002);
+    /* Both controls have current heads, cursors and slot signatures.
+     * Deferring the send across the old limit must still latch expiry. */
+    reset();
+    life->epoch=life->lan=80000;
+    life->head=3;
+    next_h=60;
+    pulled=1;
+    assert(contact_at(169999,'H',60,1,0)=='H');
+    reset();
+    life->epoch=80000;
+    life->lan=80001;
+    life->head=3;
+    next_h=60;
+    pulled=1;
+    assert(!contact_at(169999,'H',60,1,2) && sent_bytes && life->stopped && life->lan==80001);
+    reset();
+    life->epoch=80100;
+    life->usb=80050;
+    life->lan=400000;
+    life->head=11;
+    next_h=360;
+    pulled=1;
+    assert(contact_at(410049,'U',300,1,0)=='U');
+    reset();
+    life->epoch=80100;
+    life->usb=80050;
+    life->lan=400000;
+    life->head=11;
+    next_h=360;
+    pulled=1;
+    assert(!contact_at(410049,'U',300,1,1) && sent_bytes && life->stopped && life->usb==80050);
+    reset();
+    assert(!contact_at(159999,'H',60,0,0) && life->stopped); /* backwards */
+    reset();
+    assert(!contact_at(UINT64_MAX,'H',0,0,0) && life->stopped);
+}
 
 static void no_feed(void)
 {
@@ -179,6 +310,7 @@ int main(void)
     int ends[2];
     assert(pipe(ends)==0);
     guardian_fd=ends[0];
+    wire_cases();
     (void)watch_guardian;
     /* Separate negative controls: the held write plus successful release
      * pings once, and so does a plain release of the armed device. */
@@ -194,6 +326,12 @@ int main(void)
     assert(tick(170000,140000,44900,0) && io.ioctls==1 && io.pings==1);
     assert(!tick(170000,140000,45000,0));
     assert(!tick(170000,80001,44900,2));
+    thermal_delay=550;
+    assert(!tick(170000,140000,44900,0));
+    thermal_delay=0;
+    reset(); radio_until=stamp; no_feed();
+    reset(); life->lan=stamp+1; no_feed();
+    reset(); life->gauge_end=stamp+1; no_feed();
     reset(); life->lan=80000; no_feed();
     reset();
     stamp=500000;
@@ -210,6 +348,28 @@ int main(void)
     reset(); meter.expiry=170; no_feed();
     reset(); life->returning=1; no_feed();
     completed(); cleanup(0,0);
+    completed();
+    life->done=0;
+    pulled=1431;
+    next_h=SOAK_DURATION;
+    assert(!contact_at(stamp,'W',SOAK_DURATION,pulled,0) && sent_bytes && life->failed && !life->done);
+    no_feed();
+    completed();
+    life->done=0;
+    pulled=1431;
+    next_h=SOAK_DURATION;
+    assert(contact_at(stamp,'H',SOAK_DURATION,pulled,0)=='H');
+    assert(!contact_at(stamp,'U',SOAK_DURATION|0x80000000u,pulled,0) && sent_bytes);
+    assert(life->failed && !life->done);
+    no_feed();
+    completed();
+    life->done=0;
+    pulled=1431;
+    next_h=SOAK_DURATION;
+    assert(!contact_at(stamp,'U',SOAK_DURATION,pulled,0) && !life->done);
+    assert(contact_at(stamp,'H',SOAK_DURATION,pulled,0)=='H');
+    assert(contact_at(stamp,'U',SOAK_DURATION,pulled,0)=='U' && life->done);
+    cleanup(0,0);
     completed(); cleanup(70,72);
     completed(); life->head--; cleanup(0,72);
     completed(); life->epoch-=15000; cleanup(0,72);

@@ -71,21 +71,37 @@ def endpoint():
         source,"struct header {","/* VM-only sensor")
     code = only(code,"CRYPTO_memcmp","unequal")
     code = only(code,"sizeof ring","sizeof life->ring")
+    code = only(code,"    sign_bytes(token, TOKEN, mac);",r"""
+    uint64_t received=now_ms();
+    int diagnostic=op=='U' && token[TOKEN]=='!';
+    if (!diagnostic && token[TOKEN]!='/') return 0;
+    if (ready) {
+        if (!contact_window(received)) return 0;
+        uint32_t due=htonl((received-life->epoch)/60000*60 | (diagnostic?0x80000000u:0));
+        unsigned char signed_slot[TOKEN+sizeof due];
+        memcpy(signed_slot,token,TOKEN);
+        memcpy(signed_slot+TOKEN,&due,sizeof due);
+        sign_bytes(signed_slot,sizeof signed_slot,mac);
+    } else sign_bytes(token,TOKEN,mac);""")
     code = only(code,"    pthread_mutex_lock(&lock);",r"""
     if (!ready && op!='A') return 0;
+    /* An authenticated fallback signals path loss. Still send the
+     * evidence, but prevent any further feed or normal disarm. */
+    if (diagnostic || op=='W') life->failed=1;
     if (op=='A') {
-        if (cursor || life->permitted || now_ms()>=103000) return 0;
-        life->lan=life->usb=now_ms();
+        if (cursor || life->permitted || !received || now_ms()>=103000) return 0;
+        life->lan=life->usb=received;
         life->permitted=1;
         while (!life->epoch && now_ms()<105000) usleep(10000);
         if (!life->epoch) return 0;
     }
     unsigned head=ready?life->head:0;
     struct sample *ring=life->ring;""")
-    code = only(code,"(clock_ms()-start)*scale","(uint32_t)(now_ms()-life->epoch)")
+    code = only(code,"(clock_ms()-start)*scale","(uint32_t)(received-life->epoch)")
     code = only(code,'        if (is("stale") && head > 5) h.seq = cursor;', '')
     code = only(code,"    pthread_mutex_unlock(&lock);","    if (ready && life->head!=head) return 0;")
-    return only(code,"return op == 'A';","return op;")
+    return only(code,"return op == 'A';",
+                "return life->failed ? 0 : record_contact(op,cursor,head,received);")
 
 
 def render(folder, virtual):
