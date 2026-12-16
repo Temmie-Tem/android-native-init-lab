@@ -8,9 +8,10 @@ from twelve.plan import BUDGET, RECOVERY, Plan
 WINDOW = Plan("full").limits()
 WDT = 32
 MEASUREMENT = 43200
+PROPOSED_GRANT = 46500
 
 
-def estimate(remaining, elapsed, start):
+def estimate(remaining, elapsed, start, *, grant=BUDGET):
     """Grant clock and boot clock are different. Bound one late reset.
 
     The old full-lease check still governs its own task. The proposed
@@ -18,9 +19,11 @@ def estimate(remaining, elapsed, start):
     """
     if not all(type(n) is int and n >= 0 for n in (remaining, elapsed, start)):
         raise ValueError("invalid time")
+    if type(grant) is not int or grant not in (BUDGET, PROPOSED_GRANT):
+        raise ValueError("unknown proposal")
     normal = 240 + 120 + WINDOW["reset"] + 105 + RECOVERY
     late_reset = normal + WDT + 120 + Plan("check").limits()["reset"]
-    spare = min(BUDGET-elapsed, remaining)-late_reset
+    spare = min(grant-elapsed, remaining)-late_reset
     # Last-minute phase, H/S/U/W, read-only reset reobservation and its timeout.
     stop = start + MEASUREMENT + 5 + 4*2 + 3 + 2
     return dict(normal=normal, late_reset=late_reset, spare=spare, last_exchange=stop,

@@ -1,0 +1,13 @@
+{
+  "after": "7c860f34a9add19329cc3fa67d030d090102322041f61f5572b095efd3d2f3f7",
+  "ap": null,
+  "duration_seconds": 43200,
+  "family": "SK02",
+  "grant_seconds": 46500,
+  "id": "soak12h-20261217-1",
+  "previous": null,
+  "seal": null,
+  "state": "PENDING_CONTRACT",
+  "station": "6a7733a0969ebf58bf25394b23994abed45d9ac57d1254f7a445ceaccf340912",
+  "target": "SM-S906N/g0q/S906NKSS7FYG8"
+}

@@ -527,3 +527,26 @@ def load_link02(release, listeners, links):
                       LINK02_OWNER, LINK02_PARENT, parent.owner, BRIDGE_SCOPE, review,
                       'AUTHENTICATED_SESSION_CANDIDATE')
     return {LINK02_ID: version}, receipt['sha256']
+
+
+SOAK_ID = 'soak12h-20261217-1'
+SOAK_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_soak12h_catalog.json'
+
+
+def pending_soak(links, listeners):
+    """A discovery entry only. A catalog edit cannot mint a Release."""
+    receipt = pin(ROOT/SOAK_CATALOG)
+    row = read(verify(receipt))
+    predecessor = links[LINK02_ID]
+    donor = listeners['listener-20261216-1']
+    require(predecessor.scope == BRIDGE_SCOPE and donor.scope == EARLY_SCOPE and
+            predecessor.ap != donor.ap and row == dict(
+                id=SOAK_ID, family='SK02', target=TARGET, state='PENDING_CONTRACT',
+                after=predecessor.ap, station=donor.ap, previous=None, ap=None, seal=None,
+                grant_seconds=46500, duration_seconds=43200) and
+            type(row['grant_seconds']) is int and type(row['duration_seconds']) is int,
+            'pending soak lineage or scope differs')
+    return dict(study=SOAK_ID, state=row['state'], catalog=receipt['sha256'],
+                missing=['LINK_02 healthy closure', 'board runtime', 'BOOT delivery',
+                         'contract', 'independent execution review'],
+                authority=False, device_actions=0)

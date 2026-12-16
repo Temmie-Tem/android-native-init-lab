@@ -75,12 +75,16 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("prepare", "inspect", "verify-readiness"))
-    choices = ("pilot","loss",*m4.V2_DATA)
+    choices = ("pilot","loss",*m4.V2_DATA,m4.attended_registry.SOAK_ID)
     if not m4.LINK02:
         choices += (m4.attended_registry.LINK02_ID,)
     parser.add_argument("--study", choices=choices, default="pilot")
     args = parser.parse_args()
     mode = args.mode
+    if args.study == m4.attended_registry.SOAK_ID:
+        held = m4.attended_registry.pending_soak(m4.LINK02, m4.LISTENER)
+        print(json.dumps(held, sort_keys=True))
+        raise SystemExit(2)
     if args.study == m4.attended_registry.LINK02_ID and not m4.LINK02:
         m4.catalog_current()
         print(json.dumps(dict(study=args.study, state="PENDING_QUALIFICATION", authority=False,
