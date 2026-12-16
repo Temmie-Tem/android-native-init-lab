@@ -177,12 +177,27 @@ static int arm_watchdog(void)
     return fd;
 #endif
 }
-static int kick(int fd, unsigned step, uint64_t previous)
+static int feed_allowed(const struct meter *m, uint64_t now)
 {
+    uint64_t start=life->epoch;
+    int battery=life->battery, peak=life->peak;
+    return life->permitted && !life->failed && !life->done && !m->current.reason &&
+        battery>=0 && battery<45000 && peak>0 && peak<70000 &&
+        life->last_cpu && now<life->last_cpu+750 &&
+        life->gauge_end && now<life->gauge_end+65000 &&
+        now/1000<m->expiry && now<43349000 &&
+        (start ? now<start+SOAK_DURATION*1000ULL+20000 : now<105000) &&
+        life->lan && now<life->lan+90000 && life->usb && now<life->usb+330000;
+}
+
+static int kick(int fd, unsigned step, uint64_t previous, const struct meter *m)
+{
+    if (!guardian_alive()) return 0;
     uint64_t now=now_ms();
+    if (!life->armed || step>=8700 || !feed_allowed(m,now) || !in_window(previous,now)) return 0;
 #ifndef STATION_VM
     int zero=0;
-    if (!in_window(previous,now) || ioctl(fd,WDIOC_KEEPALIVE,&zero) ||
+    if (ioctl(fd,WDIOC_KEEPALIVE,&zero) ||
         !read_state(-1,ACTIVE,step,previous,now)) return 0;
 #endif
     life->last_ping=now;
@@ -191,6 +206,9 @@ static int kick(int fd, unsigned step, uint64_t previous)
 
 static int finish_watchdog(int fd)
 {
+    /* On loss of the recovery owner, retain the open, armed descriptor.
+     * Neither magic close nor exit (which can cause a final ping) is safe. */
+    if (!guardian_alive()) park(71);
 #ifndef STATION_VM
     if (!in_window(life->last_ping,now_ms())) park(64);
     if (write(fd,"V",1)!=1) park(65);
@@ -237,6 +255,10 @@ static int sk02(void)
     FILE *log=fopen("/run/wpa-root/run/wpa.log","re");
     int kfd=open("/dev/kmsg",O_RDONLY|O_NONBLOCK|O_CLOEXEC);
     if (kfd>=0) lseek(kfd,0,SEEK_END);
+    life->peak=zones[0];
+    for (unsigned j=1;j<ZONES;j++) if (zones[j]>(unsigned)life->peak) life->peak=zones[j];
+    life->last_cpu=now_ms();
+    if (!guardian_alive() || !feed_allowed(&m,now_ms())) return 69;
     uint64_t previous=now_ms();
     int fd=arm_watchdog();
     if (fd<0) return 69;
@@ -246,7 +268,7 @@ static int sk02(void)
     int result=70;
     for (;;) {
         uint64_t now=now_ms();
-        if (now>=43349000 || life->failed || (last && now-last>=750) ||
+        if (!guardian_alive() || now>=43349000 || life->failed || (last && now-last>=750) ||
             now>=life->gauge_end+65000 || !thermal(zones,&skin) ||
             waitpid(wire,NULL,WNOHANG) || waitpid(ssh,NULL,WNOHANG) ||
             waitpid(battery,NULL,WNOHANG) || !lease_info(&m,addr,now_ms())) break;
@@ -256,21 +278,19 @@ static int sk02(void)
         if (m.current.reason) break;
         life->peak=m.current.cpu_mc;
         life->last_cpu=last=now_ms();
-        if (!pings || now>=previous+5000) {
-            if (pings>=8700 || !kick(fd,pings,previous)) break;
-            previous=life->last_ping;
-            if (pings++) watchdog(&m,previous/1000,1,1);
-            else m.current.kick_ok=1;
-        }
+        if (life->done && life->head==SOAK_DURATION/30+1) { result=0; break; }
+        if (!feed_allowed(&m,now_ms())) break;
         if (!start) {
+            if (!kick(fd,pings,previous,&m)) break;
+            previous=life->last_ping;
+            pings++;
+            m.current.kick_ok=1;
             if (!select_long_timer() || now_ms()>=105000) break;
             start=sample_at=now_ms();
             m.last_kick=previous/1000;
             life->epoch=start;
         }
         now=now_ms();
-        if (now>=start+SOAK_DURATION*1000ULL+20000 ||
-            now>life->lan+90000 || now>life->usb+330000) break;
         if (now>=sample_at && sample_at<=start+SOAK_DURATION*1000ULL) {
             if (!read_radio(&m)) break;
             events(&m,kfd,log);
@@ -284,6 +304,16 @@ static int sk02(void)
             sample_at+=30000;
         }
         if (life->done && life->head==SOAK_DURATION/30+1) { result=0; break; }
+        /* Poll all due inputs first. Re-read BOOTTIME inside kick as
+         * acquisition itself can cross a silence or freshness deadline. */
+        now=now_ms();
+        if (now>=previous+5000) {
+            if (!read_radio(&m) || !lease_info(&m,addr,now_ms()) ||
+                !kick(fd,pings,previous,&m)) break;
+            previous=life->last_ping;
+            pings++;
+            watchdog(&m,previous/1000,1,1);
+        }
         uint64_t due=now+200;
         if (previous+5000<due) due=previous+5000;
         if (sample_at<due) due=sample_at;

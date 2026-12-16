@@ -8,12 +8,31 @@
 
 struct life {
     _Atomic uint64_t gauge_end, last_cpu, last_ping, epoch, lan, usb;
-    _Atomic int permitted, armed, failed, done;
+    _Atomic int permitted, armed, failed, done, returning;
     _Atomic int battery, peak, soc, current;
     _Atomic unsigned head;
     struct sample ring[SLOTS];
 };
 static struct life *life;
+
+/* PID 1 is the guardian's parent. Retain its exact process identity across
+ * the coordinator fork, independently of the one-shot promotion channel.
+ * Keep it out of the station relay's fixed descriptor slots. */
+static int guardian_fd = -1;
+static int watch_guardian(pid_t pid)
+{
+    int fd=syscall(SYS_pidfd_open,pid,0);
+    if (fd<0) return 0;
+    guardian_fd=fcntl(fd,F_DUPFD_CLOEXEC,32);
+    close(fd);
+    return guardian_fd>=0;
+}
+
+static int guardian_alive(void)
+{
+    struct pollfd p={guardian_fd,POLLIN,0};
+    return guardian_fd>=0 && poll(&p,1,0)==0 && !life->returning;
+}
 
 static struct ram_witness sample_life(void)
 {
@@ -80,6 +99,7 @@ static void return_owner(int ready_fd)
         guard_channel=-1;
         dprintf(2,"SOAK long %llu\n",(unsigned long long)now_ms());
     }
+    life->returning=1;
     if (observer>=0) close(observer);
     close(fd);
 #ifdef STATION_VM

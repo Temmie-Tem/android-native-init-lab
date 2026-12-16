@@ -537,7 +537,8 @@ SOAK_GRANT = 46500
 SOAK_STATUS = 'AUTHENTICATED_SK02_TRACE'
 SOAK_SCOPE = 'S22PLUS_FYG8_V2_RAM_SOAK12H'
 SOAK_SCHEMA = 's22plus-mainline-v2-soak12h-20261217-1'
-SOAK_BASE = 'workspace/private/outputs/s22plus-v2-soak12h-board-20261217/sealed'
+# Retain the first execution-review delivery byte-for-byte at sealed/.
+SOAK_BASE = 'workspace/private/outputs/s22plus-v2-soak12h-board-20261217/sealed-r2'
 SOAK_OWNER = 'workspace/private/outputs/s22plus-v2-soak12h-attended-h0-20261217-1'
 # The station and the SK02 collector both use apt_release_owner.binding.
 # Include that import chain in both proposed execution inventories.

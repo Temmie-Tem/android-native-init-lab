@@ -273,6 +273,13 @@ def needs_properties(task):
         task.get('N', {}).get('schema') == v.schema for v in V2_ATTENDED)
 
 
+def session_precondition(task, properties):
+    """Apply the same study-specific limit at readiness and final preflight."""
+    from s22plus_v2_attended_registry import SOAK_SCHEMA
+    return (target.session_precondition(properties) and
+            (task['N'].get('schema') != SOAK_SCHEMA or 0 <= properties['battery_temp_decic'] < 450))
+
+
 def session_authority(root):
     """A live session effect needs the adopted contract heading, the closed W3 qualification and a valid session grant."""
     import s22plus_autonomous_cycle_v1 as cycle
@@ -1023,7 +1030,7 @@ def preflight(adapter,request,guard):
         properties=android.session_properties()
         previous=read(verify(read(verify(request['grant']))['preapproval']))
         require(properties['boot_id_sha256']==read(verify(previous['health']))['boot_id_sha256'] and
-                target.session_precondition(properties),'last session health changed boot or failed LOW/temperature')
+                session_precondition(task, properties),'last session health changed boot or failed LOW/temperature')
         extra['session_properties']=pin(folder/'session-properties.json')
         guard()
     publish(folder/'complete.json',dict(task=request['task'],host_configuration_verified=True,
@@ -1083,10 +1090,7 @@ def validate_readiness(task,receipt,task_receipt,*,fresh):
     if properties_required:
         properties=read(verify(value['session_properties']))
         require(target.session_projection(properties['capture'],health,value['health'])==properties and
-                target.session_precondition(properties),'session device precondition is not met')
-        from s22plus_v2_attended_registry import SOAK_SCHEMA
-        if task['N'].get('schema')==SOAK_SCHEMA:
-            require(0<=properties['battery_temp_decic']<450,'SK02 battery stop')
+                session_precondition(task, properties),'session device precondition is not met')
     if selected_profile(task['N']) is profile:
         access.raw.require_success(access.raw.load_handle(verify(value['network_permissions'])))
     else:require(value['network_permissions'] is None,'loader comparison has no network setup')

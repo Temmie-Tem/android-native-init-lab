@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import time
 from unittest.mock import patch
@@ -28,6 +29,30 @@ def sensor_image(case, name):
     def inject(folder, virtual):
         require(virtual and folder==src, "VM only")
         render(folder, virtual)
+        if case=="guardian":
+            # Bypass the cooperative 'returning' flag to exercise the actual
+            # pidfd after the one-shot channel is gone. PID 1 witnesses two
+            # missed kick periods, then the harness reaps the disposable VM.
+            guard=(HERE/"board_guard.inc").read_text()
+            key="        if (active) {"
+            (folder/"board_guard.inc").write_text(only(guard, key, key+r"""
+#ifndef STATION_VM
+#error VM injection
+#endif
+            if (life->epoch && t>=life->epoch+7000 && guard_channel==-1) {
+                dprintf(2,"INJECT guardian ping=%llu\n",(unsigned long long)life->last_ping);
+                _exit(73);
+            }"""))
+            init=folder/"init.c"
+            key="        pid_t p=waitpid(child_pid,&status,WNOHANG);"
+            init.write_text(only(init.read_text(), key, r"""
+        if (life->epoch && now_ms()>=life->epoch+19000) {
+            dprintf(2,"VM lost guardian armed=%d ping=%llu\n",life->armed,
+                    (unsigned long long)life->last_ping);
+            park(92);
+        }
+""" + key))
+            return
         key = "int soc=life->soc, current=life->current;"
         block = """
 #ifndef STATION_VM
@@ -50,7 +75,7 @@ class Completed(Exception):
 
 def run(case, name):
     # Loss controls boot the same unmodified real-time VM as the positive.
-    sensor = case in INJECTIONS
+    sensor = case in INJECTIONS or case=="guardian"
     require(sensor or case in ("wifi", "both"), "unknown negative control")
     src = sensor_image(case, name) if sensor else HOME/name
     require(src.resolve()==src and src.parent==HOME, "VM folder")
@@ -84,13 +109,22 @@ def run(case, name):
         # The guard writes its final state immediately before the VM shutdown.
         console = folder/"console.log"
         end = probe.clock() + (20 if sensor else 46)*lab.SECOND
-        while b"SOAK return " not in console.read_bytes() and probe.clock()<end:
+        witness=b"VM lost guardian " if case=="guardian" else b"SOAK return "
+        while witness not in console.read_bytes() and probe.clock()<end:
             time.sleep(.1)
         lines = console.read_bytes()
-        require(lines.count(b"SOAK long ")==1 and b"SOAK return active=1" in lines, "missing return")
+        require(lines.count(b"SOAK long ")==1, "missing promotion")
+        if case!="guardian":
+            require(b"SOAK return active=1" in lines, "missing return")
         if sensor:
             require(b"INJECT "+case.encode() in lines, "missing injection")
-        if case=="freeze":
+        if case=="guardian":
+            before=re.search(rb"INJECT guardian ping=([0-9]+)",lines)
+            after=re.search(rb"VM lost guardian armed=1 ping=([0-9]+)",lines)
+            require(before and after and before[1]==after[1] and int(before[1])>0 and
+                    b"G0Q_RAM_PARK error=71" in lines[before.end():after.start()] and
+                    b"SOAK stopped" not in lines, "fed or disarmed after guardian loss")
+        elif case=="freeze":
             require(b"active=1 armed=1" in lines, "no independent stop")
         else:
             require(b"SOAK stopped reason=70 disarm=0" in lines and b"active=1 armed=0" in lines,
@@ -100,7 +134,9 @@ def run(case, name):
         result = dict(vm=True, authority=False, device_actions=0, case=case, report=report,
                       trace=pin(self.trace), console=pin(console), fixture=pin(src/"build-sk02.json"),
                       test=pin(Path(__file__).resolve()), harness=pin(Path(lab.__file__).resolve()))
-        if sensor:
+        if case=="guardian":
+            result["injection"]=[pin(src/name) for name in ("init.c","board_guard.inc")]
+        elif sensor:
             result["injection"] = pin(src/"board_live.inc")
         print(case, folder.name, publish(folder/"fault.json", result)["sha256"], flush=True)
         raise Completed()

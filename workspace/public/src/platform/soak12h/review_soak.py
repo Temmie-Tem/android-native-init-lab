@@ -130,7 +130,7 @@ def propose(name, against):
     empty = dict(reviewer=None, findings=None, verdict=None)
     proposal = publish(folder/"soak12h.proposal.json",
                        dict(empty, schema=tasks.profile.REVIEW_SCHEMA, scope=reg.SOAK_SCOPE, sources=service))
-    dispatch = publish(folder/"approved-terminal-v185.proposal.json",
+    dispatch = publish(folder/"approved-terminal-v186.proposal.json",
                        dict(empty, schema="s22plus-approved-terminal-review-v1", scope="HOST_APPROVED_TASK_DISPATCH",
                             sources=terminal, worker_sources=workers))
     require(sources()==(image, service, terminal, workers) and git("rev-parse","HEAD").decode().strip()==head,

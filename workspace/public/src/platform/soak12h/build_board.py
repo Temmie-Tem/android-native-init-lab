@@ -101,7 +101,9 @@ def render(folder, virtual):
     (folder/"guardian_prefix.inc").write_text(part(io,"#define RETURN_SOCKET",'#include "guard.h"')+
         part(io,"int soak_channel=","static void return_owner"))
     (folder/"download.inc").write_text(part(io,"    if (now_ms()>=limit+5000","    _exit(74);")+"    _exit(74);\n")
-    (folder/"guardian_end.inc").write_text(part(io,"static int return_armed;","static int open_bound,"))
+    end = part(io,"static int return_armed;","static int open_bound,")
+    (folder/"guardian_end.inc").write_text(only(end, "    return_armed=e?-1:1;",
+        "    if (!e && !watch_guardian(child)) e=EIO;\n    return_armed=e?-1:1;"))
     src = (IN/"long/owner.c").read_text()
     watch = part(src,"enum stage {","/* Keep the only watchdog")+part(
         src,"static int observe(int ctl","extern int soak_channel;")+part(
