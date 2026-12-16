@@ -3736,6 +3736,187 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 LINK-02 failure diagnostic
+
+Only the separately registered LINK-02 study `link-20261217-2` on the
+operator's SM-S906N/g0q/S906NKSS7FYG8 is eligible. Require the consumed,
+healthy LISTENER_01 original-A closure
+`a9176c62ca00ecfffb9d194a2b7a9b4b4a82a16297ca5a730e48b63a07fe1e3b`.
+[Station release listener](#one-attended-fyg8-v2-station-release-listener)
+supplies the predecessor closure only. Its initial inventory-reread
+exception (rev-158 lines 3762–3763) grants no inventory-reread authority
+to LINK-02.
+
+Inherit the service identity comparison, USB1 service and applicable STA1
+route and station conditions except for this predecessor, separate
+registration and the express changes below. No preceding grant,
+registration, candidate or operation is reusable. Require a separate
+reviewed registration and target enrollment before admission.
+
+Override the identical executable and RAM delta limits of the
+[service identity comparison](#one-attended-fyg8-v2-service-identity-comparison)
+(rev-158 lines 3904–3905) only for the owner changes below. Override
+that section's device-behavior restriction (rev-158 line 3922) solely
+for the 90 s pre-authentication deadline change and this terminal
+diagnostic. All other service-path requirements remain unchanged.
+Rebuild LINK_01 exactly first. Renew only the same eleven RAM identity
+and credential members. These are identity/binding, wifi.key, identity/client.crt,
+identity/server.crt, identity/server.key, and client.crt, server.crt
+and server.key under each prefix identity/observe- and identity/cancel-.
+Preserve their metadata. Keep the normal service source, transport,
+kernel, DTB, modules, firmware, scripts, guardian, watchdog, protected B,
+LAN and original-A recovery unchanged.
+
+Only the pre-authentication deadline in w12_session and loop limit in
+accept_peer change from 120 to 90 seconds BOOTTIME. Keep the 32 s floor,
+under-60 s start, 105 s admission checks, recovery readiness, mx_begin,
+gadget, physical gates, one conditional COM_USB attempt, 32-command
+limit, no retry and the 1,000 ms tick guard. Require the identical
+waiting prefix through 89,000 ms for the same inputs while waiting.
+Keep all post-accept 120 s bounds, the signed 832-byte route, mutual
+TLS, 28-stage protocol, USB station permission, readiness, workload
+permission, 140 s readiness limit and all service limits on that path.
+
+Only after recovery_platform_ready succeeds and mx_begin returns,
+and only before the transport socket pair and fork, take the failure
+branch on nonzero usb() or exactly −1 from accept_peer("usb0").
+Save the error returned by usb() immediately. No rc-only selection.
+Timeout and a rejected wrong-peer accept both return −1 before TLS and
+authentication. Exclude rc 10, every pre-MX failure and every nonnegative
+return from accept_peer, including later pair, close, fork, transport,
+station and ACK failures.
+Take one RAM snapshot of original rc, USB error or zero, BOOTTIME,
+MX start, adapter status, have_last, gate, route-write count, dispatch
+time, write status, echo and last UDC state. Zero UDC means unsampled. No further
+I2C, route, controller or USB operation.
+
+Only for this terminal branch, override the following conditions.
+
+- [Service identity comparison](#one-attended-fyg8-v2-service-identity-comparison)
+  forbids radio before USB permission (rev-158 line 3922). Permit one
+  post-failure station attempt solely for this datagram.
+- [USB-first service](#one-attended-fyg8-v2-usb-first-service) requires
+  prior observation permission, signed phases and readiness exchange
+  (rev-158 lines 3952–3956). Omit these only on this terminal path.
+- [STA1](#one-attended-fyg8-v2-usb-first-station-diagnosis) forbids
+  Wi-Fi fallback before USB (rev-158 line 4003) and requires the prior
+  USB proof and station permit (rev-158 lines 4003–4006). Permit this
+  one terminal attempt without them. Replace STA1's numeric signed
+  stages before acknowledgement (rev-158 line 4009) solely here with
+  fixed local fd 7 acknowledgements, in order, without signing or USB.
+  Keep every signed-stage and permission requirement on the service path.
+
+No rejoin, authorization, watchdog arm, installed-media access, service,
+new workload, reconnection, second station attempt or replay.
+
+Skip station setup at or after BOOTTIME 115,000 ms. In the private
+mount tree use the same RAM firmware via /network/fw, never the private
+alias for kernel firmware lookup. Load only rfkill, cfg80211, brcmutil,
+brcmfmac, brcmfmac-wcc, g0q_wlan_gate and phy-qcom-qmp-pcie, in order.
+Keep STA1's authenticated station, supplicant, physical link, AP
+association and recheck, one-shot DHCP, minimum 825 s lease, address,
+on-link gateway and echo checks. Keep network/station and network/lease
+byte-identical. Acknowledge their ordered events locally on private
+fd 7, without USB or signing.
+
+Only after all checks pass allow at most one nonblocking, on-link,
+183-byte S22APTQ1 verb-5 datagram via wlan0 to the same fixed host on
+UDP 48480. Use the existing /wifi.key HMAC-SHA256 over the 91-byte
+header and 60-byte body, unique /identity/binding, fresh nonce and
+guest boot UUID. Require both unique members bound to the exact task
+and sealed image. The body is SHA256("FYG8-LINK02-DIAG-1") and the
+28-byte network-order snapshot specified in the LINK_02 H0 report.
+Use a 64-bit snapshot time and 32-bit MX start and dispatch times in
+BOOTTIME milliseconds. Reject impossible fields before boot attribution.
+Require 32,000 ≤ start ≤ snapshot < 135,000 and reject station-ineligible
+snapshots at or after 115,000. Use the same floored BOOTTIME milliseconds
+for MX and snapshot times. Each eligible tick follows a 200 ms poll
+timeout. A sampled UDC requires start + 200 ≤ min(snapshot, 89,000).
+Dwell starts no earlier than the first eligible tick. Outcomes requiring
+the 3,000 ms dwell need two ticks (start + 400 ≤ 89,000) and a snapshot
+at or after start + 3,200. A write requires start + 3,200 ≤ dispatch ≤ snapshot and
+dispatch < 90,000. Without a write require zero dispatch. After a
+write, any last UDC other than NOT_ATTACHED requires dispatch + 200
+≤ min(snapshot, 89,000). The 89,000 limit governs tick entry. Allow
+a later dispatch within its own deadline. Impose no tick alignment.
+DIAG_WRITE_NO_ACCEPT denotes a write attempt without peer acceptance.
+Report last sampled UDC and write disposition separately. Neither proves
+continuous nonattachment.
+No fd 7 send report, reply, retry, command or readiness effect.
+
+Create the diagnostic child with CLONE_NEWPID as private PID namespace
+init and run the station in its own process group.
+End polling and sending by 132,500 ms. SIGKILL the group and namespace
+init, reap including detached supplicant descendants, and clear wlan0
+IFF_UP. Bound station reap to 133,750 ms and interface cleanup including
+reap to 134,750 ms. Finish strictly before 135,000 ms. Preserve the
+original failure rc on every outcome. Check both kill results, namespace
+reap, interface-child creation, exit status, IFF_UP readback, any timeout
+kill and reap, and completion time. Retain any failed or unproved cleanup
+as a fault flag in the parent and VM qualification. Never wait longer
+for proof or send another packet. The datagram cannot certify teardown.
+
+This is a bounded terminal observation that may defer readiness EOF
+until strictly before BOOTTIME 135 s. PID 1 requests Download immediately
+on the resulting failure. Neither the result nor its availability may
+extend the host recovery window, guardian deadlines or Android reserve.
+
+Only this pre-EOF guest interval is excepted from any earlier guest
+failure return implied by the following clauses. Preserve their host
+obligations in full.
+
+- [Common F1 Invariants](#common-f1-invariants) require rollback without
+  waiting (rev-158 lines 1738–1739). No host wait or deferred physical
+  recovery is added.
+- [Attended pilot](#one-attended-fyg8-v2-pilot) forbids delaying original A
+  for an incomplete experiment (rev-158 lines 3688–3689). Keep the
+  original owner's standard bounded return attempt.
+- [USB-first service](#one-attended-fyg8-v2-usb-first-service) makes
+  recovery independent of station, LAN, observer and classification
+  (rev-158 lines 3967–3968). Never condition return on a station outcome.
+- [Observed service](#one-attended-fyg8-v2-observed-service) forbids
+  gating return on diagnostic availability and preserves the independent
+  fallback (rev-158 lines 4078–4079). Do not wait for a packet.
+
+Override the [service identity comparison](#one-attended-fyg8-v2-service-identity-comparison)
+host observe-only restriction (rev-158 line 3918) only to allow one
+separate passive receiver for this datagram.
+Bind the approved LAN interface and host address on UDP 48480 outside
+the worker. Observe from launch until the earliest of launch +240 s,
+grant deadline −680 s and closed.json. Do not modify the worker,
+its 120 s USB window, UDP 48479 or immediate automatic recovery.
+The M4 recovery observation cap remains grant deadline −680 s.
+Preserve at most 64 private raw captures of ≤184 bytes each before parsing.
+Set capture_saturated at 64. Limit every distinct-boot conclusion to the
+retained valid records. Retain all captured bytes. Validate the
+on-link source, window, exact snapshot and frame, purpose, HMAC, task
+and sealed image. Require fresh /wifi.key and /identity/binding for
+this single operation and a nonzero guest boot UUID. Absent an independent
+boot witness, accept the first valid snapshot and record its boot UUID
+as guest-asserted. Keep checking all captures. Ignore same-boot duplicates.
+Two or more distinct valid boot UUIDs make the result
+DIAG_AMBIGUOUS_MULTIBOOT. Keep the first snapshot and all raw evidence.
+If an independent boot witness exists, require a matching UUID, label
+the accepted boot corroborated and reject mismatches. Invalid records
+never create ambiguity. The result is evidence only.
+Apply STA1 privacy limits. No public SSID, hardware or network addresses,
+nonces, keys or packet contents. Separate local send, receipt,
+authenticated USB, recovery and health. Absence proves no stage.
+No result may authorize an action or delay recovery.
+
+Require inherited independent review, matching dual builds, entry,
+placement, parser, seven-field USB identity and both capture controls,
+service and interruption qualification and ARM64 failure and timeout
+evidence. Require fresh seven-read D0 within 300 seconds on the same
+host boot, LOW, 0 through 45 C, the same USB path without replug,
+revalidated LAN and preflight, verified original A and usable physical
+Download. Require a fresh exact 2,100-second one-operation attended
+approval and attendance through fresh Download identity, the original
+owner's single original BOOT restore and seven final Android health
+checks. No induced handset fault, substitution, unattended authority or
+replay after consumption or uncertainty. The scope ends with this
+operation and its recovery obligations.
+
 ### One attended FYG8 V2 station release listener
 
 Only the [registered listener comparison](../../workspace/public/src/device-action/bindings/s22plus_v2_listener_catalog.json)

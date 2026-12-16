@@ -59,6 +59,97 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 LINK-02 failure diagnostic
+
+Only the [one attended FYG8 V2 LINK-02 failure diagnostic](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-link-02-failure-diagnostic)
+for separately reviewed study `link-20261217-2` on SM-S906N/g0q/S906NKSS7FYG8
+is selected under that complete common scope. Require the exact healthy
+LISTENER_01 closure named there. The [station release listener](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-release-listener)
+supplies predecessor closure only. Its matched initial inventory reread
+(rev-158 lines 3762–3763) confers no inventory-reread authority here.
+Require new registration, fresh independent review and qualification,
+current seven-read D0 and LAN checks, one new exact attended 2,100-second
+one-operation approval and physical Download availability through
+verified original BOOT return and seven final health checks.
+
+Apply only the following common-section overrides.
+
+- [Service identity comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-service-identity-comparison)
+  requires identical executables (rev-158 lines 3904–3905) and limits
+  host observation (rev-158 line 3918). Override those clauses only for
+  the named init change and separate passive receiver, respectively.
+  Override the device-behavior restriction (rev-158 line 3922) solely
+  for the 90 s pre-auth deadline change and the terminal diagnostic.
+  The radio exception (rev-158 line 3922) applies only to that branch.
+- [USB-first service](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-service)
+  requires a permit, signed phases and readiness (rev-158 lines 3952–3956).
+  Only the terminal branch omits these exchanges.
+- [STA1](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis)
+  prohibits fallback (rev-158 line 4003) and requires prior USB proof
+  and a station permit (rev-158 lines 4003–4006). Override these only
+  for the terminal diagnostic. Only there replace the signed-stage
+  requirement (rev-158 line 4009) with fixed local fd 7 acknowledgements.
+
+Require recovery readiness and completed mx_begin followed by nonzero
+usb() or exactly −1 from accept_peer before the transport pair and fork.
+Timeout and a rejected wrong-peer accept both return −1 before TLS.
+Exclude all nonnegative peer returns. All other service-path
+requirements remain unchanged.
+
+Only for this one post-failure datagram, use the CLONE_NEWPID diagnostic
+child in its own process group, /network/fw and the unchanged STA1
+checks. Use only local fd 7 ACKs for the unchanged scripts.
+Skip station entry at or after 115 s BOOTTIME. Stop polling and sending
+by 132.5 s, kill and reap the group including detached descendants by
+133.75 s, clear wlan0 IFF_UP and finish cleanup by 134.75 s. Return the
+original failure strictly before 135 s. Check kill results, namespace
+reap, interface cleanup child creation and exit, flag readback and
+completion time. Flag every failed or unproved cleanup in retained H0
+evidence without extending time, resending or changing the original rc.
+
+The bounded terminal observation may defer readiness EOF until strictly
+before BOOTTIME 135 s. PID 1 requests Download immediately on the
+resulting failure. Neither the result nor its availability may extend
+the host recovery window, guardian deadlines or Android reserve.
+The original M4 observation cap remains grant deadline −680 s.
+Only the common section's pre-EOF guest exception applies. Preserve
+[Common F1](../DEVICE_ACTION_CONTRACT_DETAILS.md#common-f1-invariants)
+rollback without host waiting (rev-158 lines 1738–1739), the
+[pilot](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-pilot)
+standard original-A attempt despite incompletion (rev-158 lines 3688–3689),
+[USB1](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-service)
+recovery independent of station, LAN, observer and classification
+(rev-158 lines 3967–3968), and the
+[observed service](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-observed-service)
+independent fallback without a diagnostic gate (rev-158 lines 4078–4079).
+
+Allow at most one 183-byte authenticated datagram on UDP 48480 to the
+fixed host. Bind the fresh /wifi.key and /identity/binding to this
+one-operation task and exact image. Preserve at most 64 private raw
+captures of ≤184 bytes each before parsing. Set capture_saturated at 64.
+Limit all distinct-boot conclusions to the retained valid records.
+Before boot attribution require 32,000 ≤ start ≤ snapshot < 135,000 ms
+and station entry below 115,000 ms. Use floored BOOTTIME milliseconds.
+A sampled UDC needs a 200 ms timeout, so start + 200 ≤ min(snapshot,
+89,000). The 3,000 ms dwell starts no earlier than the first tick.
+Gate outcomes requiring dwell need two eligible ticks by the entry
+cutoff (start + 400 ≤ 89,000) and snapshot ≥ start + 3,200.
+For a write require start + 3,200 ≤ dispatch ≤ snapshot and dispatch
+< 90,000. A last UDC other than NOT_ATTACHED after a write requires
+dispatch + 200 ≤ min(snapshot, 89,000). Allow equality at the tick
+guard and later in-tick dispatch before its own deadline. Require
+zero dispatch without a write. Reject producer-inconsistent records.
+Report last sampled UDC and write disposition separately from
+DIAG_WRITE_NO_ACCEPT. Neither proves continuous nonattachment.
+Without an independent boot witness, accept the first valid snapshot
+and record its UUID as guest-asserted. Check all later frames.
+Ignore same-boot duplicates and mark two or more
+distinct valid boot UUIDs DIAG_AMBIGUOUS_MULTIBOOT. With an independent
+witness require a match, label it corroborated and reject mismatches.
+Retain all raw evidence. This separate passive receiver supplies evidence
+only, grants no authority and never delays recovery. No previous
+approval, session, unattended dispatch, repeat or replay applies.
+
 ### FYG8 V2 station release listener
 
 The [single attended listener comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-release-listener)
