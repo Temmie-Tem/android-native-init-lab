@@ -540,13 +540,22 @@ restored automatically. All seven checks passed at 152.456 s. Neither
 release messaging nor a matched inventory reread was exercised. This
 candidate and its one-operation approval are consumed.
 
-**Next question.** Does enumeration persist with the integrated LINK
-gadget serial and its matching host expectation? This is the sole
-remaining difference among the seven USB fields. Fix the other six,
-the original Android and Download identity checks, transport, passive
-listener, timing and recovery. No service, parallel startup or session.
+The [serial H0 comparison](docs/reports/S22PLUS_V2_SERIAL_H0_2026-12-16.md)
+found identical configfs write order. Only write 9 of 16 differs. Both
+serials fit the kernel and the successful pilot used LINK's value.
+STA1 needs USB to deliver the route record. The older retained UDC
+reader rejects both closed tasks. No serial candidate was built or run.
+
+**Next question.** After the original owner restores Android, can an
+existing FYG8 V2 reader recover a timestamped guest failure that occurred
+before USB authentication? Hold the serial comparison until a matching producer and reader
+can demonstrate that path and name injected failures in ARM64 VMs.
+Then compare LINK's gadget serial and matching host expectation on
+LISTENER_01, fixing the other six fields, original Android and Download
+identity checks, transport, passive listener, timing and recovery.
 Require a new reviewed candidate, fresh readiness and separate attended
-approval. Stop on the first failing stage. No replay.
+approval. Stop on the first failing stage. No replay, service, parallel
+startup or session.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
