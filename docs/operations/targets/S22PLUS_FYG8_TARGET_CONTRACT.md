@@ -59,6 +59,20 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 SOAK12H
+
+Apply [the one-run exception](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-ram-soak)
+to `soak12h-20261217-1` on SM-S906N/g0q/S906NKSS7FYG8 only.
+In attended mode, attend start around 14:00 through
+15:00 KST on 17 December 2026 and return by 23:00 through verified closure.
+Permit absence from 15:00 to 23:00 with the phone on PC USB charging power
+and host recovery running. Require a fresh one-operation grant. Authenticate
+USB first. Keep guest storage RAM-only, run idle WLAN probes with sparse USB
+diagnostics, and stop at 12 h, operator stop, battery outside [0,45) °C,
+any CPU zone ≥70 °C, stale or invalid safety data, failed watchdog, invalid
+lease, loss of either path, identity drift or loss of recovery. Retain local
+stop on host silence, the 32 s watchdog and the 43,420 s guardian deadline. No second experiment.
+
 ### FYG8 V2 LINK-02 failure diagnostic
 
 Only the [one attended FYG8 V2 LINK-02 failure diagnostic](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-link-02-failure-diagnostic)

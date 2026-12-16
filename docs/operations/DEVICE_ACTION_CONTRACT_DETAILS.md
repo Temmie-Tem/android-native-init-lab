@@ -3742,6 +3742,19 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One FYG8 RAM soak
+
+Only for FYG8 `soak12h-20261217-1`, after healthy LINK_02 closure, specialize
+continuous attendance and the review hold rule as follows. Permit one reviewed BOOT
+for 46,500 s including original-A recovery. Review blockers for this operation
+are confined to denylisted or permanently damaging effects and states where
+both automatic return and later physical Download plus original BOOT recovery
+are unavailable. Keep the one-shot watchdog, independent guardian and
+journal-bound original owner. On stop or completion request Download, restore
+original BOOT once and verify all seven Android health captures. If automatic
+return fails, park for that owner's physical recovery. Never replay an
+uncertain transfer. Absence defers hand recovery.
+
 ### One attended FYG8 V2 LINK-02 failure diagnostic
 
 Only the separately registered LINK-02 study `link-20261217-2` on the
