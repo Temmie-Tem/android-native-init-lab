@@ -525,13 +525,20 @@ the same RAM firmware directory after USB authorization. Three guest
 boots with synthetic firmware verified the lookup difference. This
 downstream issue does not explain the two missed USB enumerations.
 
-**Next question.** Does the isolated child preserve USB enumeration,
-NCM and authentication on hardware? Keep the host reread conditional
-on the same authenticated station evidence. Separate post-permit
-station results and original return from enumeration. Require fresh
-readiness, one exact attended approval and physical recovery available.
-Stop at the first failing step. A reversal needs a new candidate and
-review. No retries, parallel startup or unattended registration.
+The [mount trial](docs/reports/S22PLUS_V2_MOUNTNS_02_RUN_2026-12-16.md)
+enumerated 60.837 s after the experimental transfer. NCM, USB
+authentication, 27 signed steps and the matching 164-byte datagram
+succeeded. Original BOOT was restored automatically and seven checks
+passed at 152.809 s. No initial inventory reread was exercised. This
+candidate and its one-operation approval are consumed. The two earlier
+integrated failures remain unexplained.
+
+**Next question.** Does adding only the local session-release listener
+before USB setup preserve enumeration? Hold the isolated child, inert
+pair, firmware path, timings and recovery fixed. No service, ready
+exchange, parallel radio or unattended registration. Require a new
+reviewed candidate with current readiness and separate attended approval.
+Stop on the first failing stage. No replay.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
