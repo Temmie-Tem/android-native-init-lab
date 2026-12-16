@@ -439,15 +439,28 @@ service](docs/reports/S22PLUS_V2_BRIDGE_02_READY_2026-12-16.md) has a
 separate attended registration. Seventeen ARM64 VM cases covered the
 28-stage startup, HTTP and SSH service, observer loss, partial GETs,
 control loss and return requests. The 170 s LAN window completed in
-both the normal and missing auxiliary observer cases. No handset
-result or new unattended authority follows from this evidence.
+both the normal and missing auxiliary observer cases. The VM evidence
+does not establish physical recovery.
 
-**Next question.** Does one attended boot complete USB-first service
-admission, preserve the observer during workload, disarm, and return to
-verified original Android? Stop after that owner closes or on a recovery
-barrier. Compare the earliest unconfirmed stage on failure. If successful,
-select an attended recovery comparison for the unproved failure classes
-before considering unattended registration. No substitution of V1 grants.
+The [USB1 service run](docs/reports/S22PLUS_V2_BRIDGE_02_RUN_2026-12-16.md)
+closed NO_PROOF. All 117 host samples found no USB device. Neither station
+nor workload admission occurred. The worker restored original Android and
+verified all seven health checks at 225.416 s. The operator reported no
+physical intervention. Screen state and the initiating return mechanism
+remain unknown. The boot and approval are consumed. The service binary also used a different NCM serial from the
+station-derived host plan. That defect would reject a present device but
+does not explain the absence of enumeration.
+
+On the same ARM64 kernel, configfs creation and NCM function linking
+succeeded with all four combinations of private mounts and a local socket.
+No physical controller was bound. The offline service identity matches
+the pilot capture and rejects the station-only capture.
+
+**Next question.** Can a fresh, correctly bound service distinguish USB
+controller readiness and gadget binding from host enumeration? Integrate
+the offline identity check into the prospective packaging path. Preserve
+the old closure, one-use permissions and recovery limits. A successor needs
+separate registration and approval. No V2 unattended activation follows.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).
