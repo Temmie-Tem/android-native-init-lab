@@ -1,0 +1,24 @@
+{
+  "contract_commit": "1bccd259ae",
+  "contract_revision": 159,
+  "device_authority": false,
+  "records": [
+    {
+      "outcome": "REJECT",
+      "record": "astra-review2.out",
+      "sha256": "1f9dd8aa0a5a8eeb9b2df6611035dee6c996e642515062580a37bd5672084996"
+    },
+    {
+      "outcome": "REJECT",
+      "record": "astra-review3.out",
+      "sha256": "7c14365f5bfe13ba07f3b89996c3ba1f9b22160f0f184e83422cbaac50e127eb"
+    },
+    {
+      "outcome": "ACCEPT",
+      "record": "astra-review4.out",
+      "sha256": "7f0a2fc8c6a0e398c220ff94159550e13014118c91415e8196cd62c9c45b3a97"
+    }
+  ],
+  "scope": "AMENDMENT_AND_H0_FIXES_ONLY",
+  "study": "link-20261217-2"
+}

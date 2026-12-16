@@ -307,3 +307,21 @@ ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
 python3 -I -B "$ctl" inspect --study listener-20261216-1
 python3 -I -B "$ctl" verify-readiness --study listener-20261216-1
 ```
+
+## v183 USB 인증 전 실패 관측
+
+[LINK_02 준비 기록](../reports/S22PLUS_V2_LINK02_READY_2026-12-17.md)과
+[입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-link-02-failure-diagnostic)을 따른다.
+LISTENER_01에서 원본 Android 복귀가 확인된 기록만 승계한다. 인벤토리 재조회는 허용하지 않는다.
+USB 인증 전 대기를 90초로 줄이고, 지정한 실패에 한해 관측값을 무선 LAN으로 한 번 보낸다.
+별도 수신 프로세스는 UDP 48480에서만 받는다. 복구는 수신 결과를 기다리지 않는다.
+
+현재 카탈로그에는 전송본 검증 기록의 해시가 없다. 아래 두 조회는 모두
+`PENDING_QUALIFICATION`과 종료 코드 2를 반환한다. 전송본 검증과 독립 검토,
+단일 작업 준비, 최신 D0 확인 및 별도 입회 승인 전에는 실행할 수 없다.
+
+```sh
+ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
+python3 -I -B "$ctl" inspect --study link-20261217-2
+python3 -I -B "$ctl" verify-readiness --study link-20261217-2
+```

@@ -210,6 +210,7 @@ BACKEND_RUNTIME_IMPORTS = (
 
 
 def review_sources(root):
+    from s22plus_v2_attended_registry import LINK02_CATALOG, LINK02_OBSERVER
     paths=[root / name for name in (
         'AGENTS.md', 'docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md',
         'docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md',
@@ -228,6 +229,7 @@ def review_sources(root):
         'workspace/public/src/device-action/bindings/s22plus_v2_reread_catalog.json',
         'workspace/public/src/device-action/bindings/s22plus_v2_mountns_catalog.json',
         'workspace/public/src/device-action/bindings/s22plus_v2_listener_catalog.json',
+        LINK02_CATALOG, *LINK02_OBSERVER,
         'workspace/public/src/scripts/revalidation/s22plus_v2_service_start.py',
         'workspace/public/src/device-action/bindings/s22plus_v2_early_usb_catalog.json',
         'workspace/public/src/scripts/revalidation/s22plus_early_station_v1.py',
@@ -285,6 +287,33 @@ def verify_bridge(root, expected=None):
     require([row['path'] for row in value['sources']] == [str(p) for p in review_sources(root)],
         'backend review source closure differs')
     return receipt
+
+
+def start_link02_observer(root, bound, intent):
+    """Best-effort evidence only. The original worker never calls or waits for it."""
+    if bound['operation'] != 'mainline-ram':
+        return
+    try:
+        from s22plus_mainline_m4_v1 import LINK02
+        from s22plus_v2_attended_registry import LINK02_ID, LINK02_OBSERVER
+        version = LINK02.get(LINK02_ID)
+        task = bound['task_value']
+        if (version is None or task['N']['schema'] != version.schema or
+                bound['base'] != root/version.owner or task['recovery_mode'] != 'attended'):
+            return
+        # -I ignores PYTHONPYCACHEPREFIX. Preserve the fresh backend's source-only namespace.
+        cache = sys.pycache_prefix or str(bound['base']/'v2-journal/link02/python-cache')
+        subprocess.Popen(['/usr/bin/python3', '-I', '-B', '-X', 'pycache_prefix='+cache,
+                          str(root/LINK02_OBSERVER[0]), intent['sha256']],
+                         cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True, start_new_session=True)
+    except Exception as error:
+        # This outcome must never change the worker's already consumed dispatch.
+        try:
+            records.publish(bound['base']/'v2-journal/link02-spawn-error.json',
+                            dict(intent=intent, error_type=type(error).__name__))
+        except Exception:
+            pass
 
 
 class AdmissionLock:
@@ -712,6 +741,7 @@ class Controller:
                 records.publish(folder / 'result.json', dict(intent=intent, state='PROCESS_EXITED',
                     process=identity, returncode=result, boottime_ns=records.clock()))
             threading.Thread(target=finish, daemon=False).start()
+            start_link02_observer(self.root, bound, intent)
             return dict(dispatched=True, repeated_request=False, **self.status(name))
 
     def finished_dispatch(self, base, phase, task):

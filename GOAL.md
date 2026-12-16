@@ -546,16 +546,14 @@ serials fit the kernel and the successful pilot used LINK's value.
 STA1 needs USB to deliver the route record. The older retained UDC
 reader rejects both closed tasks. No serial candidate was built or run.
 
-**Next question.** After the original owner restores Android, can an
-existing FYG8 V2 reader recover a timestamped guest failure that occurred
-before USB authentication? Hold the serial comparison until a matching producer and reader
-can demonstrate that path and name injected failures in ARM64 VMs.
-Then compare LINK's gadget serial and matching host expectation on
-LISTENER_01, fixing the other six fields, original Android and Download
-identity checks, transport, passive listener, timing and recovery.
-Require a new reviewed candidate, fresh readiness and separate attended
-approval. Stop on the first failing stage. No replay, service, parallel
-startup or session.
+**Next question.** Can [LINK_02](docs/reports/S22PLUS_V2_LINK02_READY_2026-12-17.md)
+distinguish a gated or failed route observation from a write without
+peer acceptance when USB authentication never starts? The independent
+station datagram and receiver passed the [ARM64 fixtures](docs/reports/S22PLUS_V2_LINK02_H0_2026-12-17.md).
+Study `link-20261217-2` remains at H0 pending a sealed USB1 delivery,
+independent release and terminal reviews, task preparation and fresh
+readiness. LISTENER_01 supplies only the healthy predecessor closure.
+Hold the serial comparison. No device authority, reread, replay or session.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).

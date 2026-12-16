@@ -146,8 +146,12 @@ def load_observed(release, predecessor):
 def validate_observed(value,version,artifacts):
     bridge=version.scope==BRIDGE_SCOPE
     link_trial = bridge and version.schema.startswith(LINK_PREFIX)
-    row=read(ROOT/(LINK_CATALOG if link_trial else BRIDGE_CATALOG if bridge else OBS_CATALOG))
-    parent=LINK_PARENT if link_trial else BRIDGE_PARENT if bridge else OBS_PREVIOUS
+    diagnostic = link_trial and version.schema == LINK02_SCHEMA
+    if diagnostic:
+        row, parent = read(ROOT/LINK02_CATALOG), LINK02_PARENT
+    else:
+        row=read(ROOT/(LINK_CATALOG if link_trial else BRIDGE_CATALOG if bridge else OBS_CATALOG))
+        parent=LINK_PARENT if link_trial else BRIDGE_PARENT if bridge else OBS_PREVIOUS
     if link_trial:
         require(set(value['network'])=={'device_ip','device_mac','host_ip','host_mac','netmask','serial','udc'}
                 and network_digest(value['network'])==row['network_sha256'], 'unbound service USB identity')
@@ -186,6 +190,21 @@ def validate_observed(value,version,artifacts):
         for k in ('positive','negative','header'):
             verify(identity[k])
         for ref in value['qemu']:
+            verify(ref)
+    if diagnostic:
+        carrier = read(verify(proof['link02_carrier']))
+        require(proof['link02_carrier'] == pin(ROOT/LINK02_BASE/'carrier.json')
+                and carrier['status'] == 'H0_CARRIER_ONLY'
+                and carrier['ap'] == value['ap'] and carrier['runtime_sources'] == value['runtime_sources']
+                and carrier['usb_identity'] == identity and carrier['network'] == value['network']
+                and proof['link02_observer'] == [pin(ROOT/path) for path in LINK02_OBSERVER],
+                'wrong LINK_02 diagnostic or carrier')
+        qualification = read(verify(carrier['qualification']))
+        require(qualification['archive']['image'] == value['runtime_sources']['initramfs']
+                and qualification['status'] == 'H0_ONLY' and not qualification['authority']
+                and not qualification['device_actions'], 'wrong LINK_02 RAM qualification')
+        verify(qualification['vm'])
+        for ref in carrier['loader']:
             verify(ref)
     if bridge:
         require(proof['start_source']==pin(ROOT/BRIDGE_HOST) and
@@ -471,3 +490,40 @@ def load_listener(release, parents):
         prefix+'qualification-20261216/01/delivery.json',prefix+'attended-h0-20261216-1',
         LISTENER_PARENT,parent.owner,EARLY_SCOPE,review,'AUTHENTICATED_STATION_TRACE')
     return {row['id']:version},receipt['sha256']
+
+
+LINK02_ID = 'link-20261217-2'
+LINK02_SCHEMA = LINK_PREFIX+'20261217-2'
+LINK02_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_link02_catalog.json'
+LINK02_PARENT = 'a9176c62ca00ecfffb9d194a2b7a9b4b4a82a16297ca5a730e48b63a07fe1e3b'
+LINK02_BASE = 'workspace/private/outputs/s22plus-v2-link02-qualification-20261217/02'
+LINK02_OWNER = 'workspace/private/outputs/s22plus-v2-link02-attended-h0-20261217-2'
+LINK02_OBSERVER = tuple('workspace/public/src/platform/controllers/fyg8_attended/'+name
+                        for name in ('link02/observe.py','link02/receiver.py','attended.py','lan/baseline.py')) + (
+    'workspace/public/src/mainline/s22plus_wdt_h0/session/build.py',)
+
+
+def load_link02(release, listeners, links):
+    receipt = pin(ROOT/LINK02_CATALOG)
+    row = read(verify(receipt))
+    parent = listeners['listener-20261216-1']
+    ref = read(ROOT/LINK_CATALOG)
+    keys = ('previous','after','ap','init','transport','network_sha256')
+    require(set(row)=={'id','family','target','seal',*keys} and row['id']==LINK02_ID
+            and row['family']=='USB1' and row['target']==TARGET
+            and row['previous']==LINK02_PARENT and row['after']==parent.ap and parent.scope==EARLY_SCOPE
+            and ref['ap']==links['link-20261216-1'].ap and row['ap']!=ref['ap'] and row['init']!=ref['init']
+            and all(row[k]==ref[k] for k in ('network_sha256','transport')), 'wrong LINK_02 lineage')
+    hashes = [row[k] for k in keys]
+    if row['seal'] is not None:
+        hashes.append(row['seal'])
+    require(len(set(hashes))==len(hashes) and all(type(k) is str and re.fullmatch('[0-9a-f]{64}',k)
+            for k in hashes), 'invalid LINK_02 digests')
+    if row['seal'] is None:
+        # A packaged AP cannot substitute for the sealed USB1 delivery.
+        return {}, receipt['sha256']
+    review = 'workspace/public/src/device-action/bindings/s22plus_v2_link02_'+receipt['sha256']+'_review.json'
+    version = release(LINK02_SCHEMA, row['ap'], row['seal'], LINK02_BASE+'/delivery.json',
+                      LINK02_OWNER, LINK02_PARENT, parent.owner, BRIDGE_SCOPE, review,
+                      'AUTHENTICATED_SESSION_CANDIDATE')
+    return {LINK02_ID: version}, receipt['sha256']

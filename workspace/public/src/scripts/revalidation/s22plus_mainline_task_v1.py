@@ -703,7 +703,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         'official Debian APT trial scope is not adopted')
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
             from s22plus_mainline_m4_v1 import V2_PILOT, V2_LOSS, registered_v2
-            from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE, LINK, CONTROL, READYFD, REREAD, MOUNTNS, LISTENER
+            from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE, LINK, CONTROL, READYFD, REREAD, MOUNTNS, LISTENER, LINK02
+            if release(task['N']) in LINK02.values():
+                require(b'### One attended FYG8 V2 LINK-02 failure diagnostic' in details and
+                        b'#one-attended-fyg8-v2-link-02-failure-diagnostic' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'LINK_02 terminal observation not adopted')
             if release(task['N']) in LISTENER.values():
                 require(b'### One attended FYG8 V2 station release listener' in details and
                         b'#one-attended-fyg8-v2-station-release-listener' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -724,7 +728,7 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(b'### One attended FYG8 V2 station control' in details and
                         b'#one-attended-fyg8-v2-station-control' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'station control not adopted')
-            if release(task['N']) in LINK.values():
+            if release(task['N']) in (*LINK.values(), *LINK02.values()):
                 require(b'### One attended FYG8 V2 service identity comparison' in details and
                         b'#one-attended-fyg8-v2-service-identity-comparison' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'service identity comparison not adopted')
@@ -732,7 +736,7 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                 require(b'### One attended FYG8 V2 USB-first service' in details and
                         b'#one-attended-fyg8-v2-usb-first-service' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'USB-first service not adopted')
-            if release(task['N']) in EARLY.values():
+            if release(task['N']) in (*EARLY.values(), *LINK02.values()):
                 require(b'### One attended FYG8 V2 USB-first station diagnosis' in details and
                         b'#one-attended-fyg8-v2-usb-first-station-diagnosis' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'early USB diagnostic not adopted')
