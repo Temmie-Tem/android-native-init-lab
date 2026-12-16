@@ -143,16 +143,18 @@ def collect(directory, plan, window, identity):
 
 @dataclass
 class Receiver:
-    """Offline join. Never guess a boot ID from a candidate datagram."""
+    """Offline join for one operation. Only an independent witness sets boot."""
     identity: Identity
     boot: uuid.UUID | None
     local: ipaddress.IPv4Interface
     window: Window
     record: Snapshot | None = field(default=None, init=False)
+    record_boot: uuid.UUID | None = field(default=None, init=False, repr=False)
+    boot_provenance: str | None = field(default=None, init=False)
+    multiboot: bool = field(default=False, init=False)
 
     def accept(self, handle):
-        if self.record is not None or self.boot is None:
-            return False
+        """Return True only for the first record. Check later captures for conflicting boots."""
         if handle.returncode != 0 or handle.timed_out or handle.output_exceeded or handle.producer_error_type:
             return False
         packet = raw.read_stdout(handle, maximum=SIZE+1)
@@ -167,7 +169,8 @@ class Receiver:
             return False
         magic, verb, boot, nonce, task, n = HEADER.unpack_from(packet)
         if not (magic == b"S22APTQ1" and verb == 5 and n == SIZE-123 and any(nonce)
-                and boot == self.boot.bytes and any(boot) and task == self.identity.task
+                and any(boot) and (self.boot is None or boot == self.boot.bytes)
+                and task == self.identity.task
                 and packet[91:123] == PURPOSE
                 and hmac.compare_digest(hmac.digest(self.identity.key, packet[:-32], "sha256"), packet[-32:])):
             return False
@@ -176,11 +179,26 @@ class Receiver:
             snap.check()
         except ValueError:
             return False
+        guest = uuid.UUID(bytes=boot)
+        if self.record is not None:
+            if guest != self.record_boot:
+                self.multiboot = True
+            return False
         self.record = snap
+        self.record_boot = guest
+        self.boot_provenance = "guest-asserted" if self.boot is None else "corroborated"
         return True
+
+    def consume(self, handles):
+        """Scan the complete bounded capture in arrival order, even after a valid frame."""
+        for handle in handles:
+            self.accept(handle)
+        return self.result()
 
     def result(self, *, authenticated_usb=False):
         if authenticated_usb:
             require(self.record is None, "conflicting USB and failure evidence")
             return "ATTACHED"
+        if self.multiboot:
+            return "DIAG_AMBIGUOUS_MULTIBOOT"
         return self.record.classify() if self.record else "DIAG_ABSENT"

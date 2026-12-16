@@ -116,12 +116,68 @@ class Link02(unittest.TestCase):
             sock.sendto.assert_not_called()
             mock.return_value.__exit__.assert_called_once()
 
-    def test_pending_boot_does_not_self_authenticate(self):
+    def test_guest_assertion_is_separate_from_witness(self):
         handle = self.capture(packet())
-        pending = rx.Receiver(ID, None, LAN, self.window)
-        self.assertFalse(pending.accept(handle))
-        self.assertEqual(pending.result(), "DIAG_ABSENT")
+        guest = rx.Receiver(ID, None, LAN, self.window)
+        self.assertTrue(guest.accept(handle))
+        self.assertIsNone(guest.boot)
+        self.assertEqual(guest.record_boot, BOOT)
+        self.assertEqual(guest.boot_provenance, "guest-asserted")
+        self.assertEqual(guest.result(), "DIAG_WRITE_NO_ATTACH")
+        mismatch = self.capture(packet(boot=uuid.UUID(int=2).bytes))
+        self.assertFalse(self.receiver.accept(mismatch))
+        self.assertEqual(self.receiver.result(), "DIAG_ABSENT")
         self.assertTrue(self.receiver.accept(handle))
+        self.assertFalse(self.receiver.accept(mismatch))
+        self.assertEqual(self.receiver.record_boot, BOOT)
+        self.assertEqual(self.receiver.boot_provenance, "corroborated")
+        self.assertEqual(self.receiver.result(), "DIAG_WRITE_NO_ATTACH")
+
+    def test_only_valid_distinct_boot_changes_classification(self):
+        guest = rx.Receiver(ID, None, LAN, self.window)
+        other = uuid.UUID(int=2).bytes
+        self.assertFalse(guest.accept(self.capture(packet(boot=bytes(16)))))
+        first = self.capture(packet())
+        self.assertTrue(guest.accept(first))
+        record = guest.record
+        alternate = replace(record, gate=10, writes=0, echo=0)
+        for handle in [first, self.capture(packet(snap=alternate, nonce=b"A"*32)),
+                       self.capture(packet(boot=other, key=b"W"*32)),
+                       self.capture(packet(boot=other, task=b"O"*32)),
+                       self.capture(packet(boot=other, purpose=bytes(32))),
+                       self.capture(packet(boot=other, snap=replace(record, rc=13))),
+                       self.capture(packet(boot=other), at=self.window.end),
+                       self.capture(packet(boot=other), image="22"*32)]:
+            self.assertFalse(guest.accept(handle))
+            self.assertIs(guest.record, record)
+            self.assertEqual(guest.result(), "DIAG_WRITE_NO_ATTACH")
+        for handle in [self.capture(packet(boot=other, snap=alternate)), first,
+                       self.capture(packet(boot=uuid.UUID(int=3).bytes))]:
+            self.assertFalse(guest.accept(handle))
+            self.assertEqual(guest.result(), "DIAG_AMBIGUOUS_MULTIBOOT")
+            self.assertIs(guest.record, record)
+            self.assertEqual(guest.record_boot, BOOT)
+
+    def test_passive_capture_keeps_all_frames_across_boots(self):
+        plan = dict(host=str(LAN), interface="fixture", ifindex=2)
+        packets = [b"bad", packet(), packet(), packet(boot=uuid.UUID(int=2).bytes)]
+        with patch.object(rx.socket, "if_nametoindex", return_value=2), \
+             patch.object(rx.socket, "socket") as mock, patch.object(rx, "clock", return_value=157*SEC):
+            sock = mock.return_value.__enter__.return_value
+
+            def inputs(n):
+                i = sock.recvfrom.call_count-1
+                if i == len(packets):
+                    self.window.closed.touch()
+                    raise rx.socket.timeout
+                return packets[i], PEER
+
+            sock.recvfrom.side_effect = inputs
+            handles = rx.collect(self.folder, plan, self.window, ID)
+        guest = rx.Receiver(ID, None, LAN, self.window)
+        self.assertEqual(guest.consume(handles), "DIAG_AMBIGUOUS_MULTIBOOT")
+        self.assertEqual([rx.raw.read_stdout(h, maximum=rx.SIZE+1) for h in handles], packets)
+        self.assertEqual(self.receiver.consume(handles), "DIAG_WRITE_NO_ATTACH")
 
     def test_modified_handle(self):
         handle = self.capture(packet())

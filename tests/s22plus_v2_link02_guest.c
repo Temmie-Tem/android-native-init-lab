@@ -18,12 +18,39 @@ static uint64_t vm_now(void)
     }
     return fake_ms+(anchor ? now_ms()-anchor : 0);
 }
+static int client=-1, peer_fd=-1;
 static int vm_poll(struct pollfd *p, int n, int timeout)
 {
     CHECK(n==1 && timeout==200 && fake_ms<90000);
+    if(is("wrong_peer")){
+        /* The generated listener is bound in this trial's private network
+         * namespace. Supply a real connection from the guest loopback. */
+        struct sockaddr_in addr;
+        socklen_t len=sizeof addr;
+        CHECK(client==-1 && !getsockname(p->fd,(struct sockaddr *)&addr,&len));
+        client=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
+        struct ifreq r={.ifr_name="wlan0"};
+        CHECK(client>=0 && !ioctl(client,SIOCGIFFLAGS,&r));
+        r.ifr_flags|=IFF_UP;
+        CHECK(!ioctl(client,SIOCSIFFLAGS,&r));
+        addr.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        CHECK(!connect(client,(struct sockaddr *)&addr,len));
+        CHECK(poll(p,n,timeout)==1 && (p->revents&POLLIN));
+        return 1;
+    }
     fake_ms+=timeout;
     if(is("dwell_change") && fake_ms==33000)usbc[0x03]=1;
     return 0;
+}
+
+static int vm_accept(int fd,struct sockaddr *addr,socklen_t *len,int flags)
+{
+    peer_fd=accept4(fd,addr,len,flags);
+    struct sockaddr_in *peer=(struct sockaddr_in *)addr;
+    struct in_addr expected;
+    CHECK(is("wrong_peer") && peer_fd>=0 && *len==sizeof(*peer) && peer->sin_family==AF_INET);
+    CHECK(inet_pton(AF_INET,GATEWAY,&expected)==1 && peer->sin_addr.s_addr!=expected.s_addr);
+    return peer_fd;
 }
 
 static int vm_usb(void)
@@ -49,7 +76,9 @@ static int vm_usb(void)
 
 #define now_ms vm_now
 #define poll vm_poll
+#define accept4 vm_accept
 #include "accept.inc"
+#undef accept4
 #undef poll
 
 /* Low-level module fixture. Keep module opens/order, mounts and scripts. */
@@ -105,8 +134,16 @@ static int vm_peer(const char *iface)
 {
     CHECK(!strcmp(iface,"usb0") && calls==1);
     if(is("late")){fake_ms=115000;return -1;}
-    if(is("no_identity") || is("initial_read_error") || is("dwell_change") ||
-       is("write_no_attach") || is("hung") || is("short_lease"))return timeout_peer();
+    if(is("wrong_peer") || is("no_identity") || is("initial_read_error") || is("dwell_change") ||
+       is("write_no_attach") || is("hung") || is("short_lease")){
+        int result=accept_peer("wlan0");
+        if(is("wrong_peer")){
+            CHECK(result==-1 && peer_fd>=0 && fcntl(peer_fd,F_GETFD)==-1 && errno==EBADF);
+            close(client);
+            dprintf(2,"WRONG_PEER_CLOSED\n");
+        }
+        return result;
+    }
     accepted=1;
     if(is("close"))mx.fd=12345;
     return open("/dev/null",O_RDONLY);
@@ -287,7 +324,7 @@ int main(int argc,char **argv)
     CHECK(!fixed_bytes("/proc/sys/kernel/random/boot_id",(unsigned char *)uuid,sizeof uuid));
     dprintf(2,"BOOT %.36s\n",uuid);
     const char *cases[]={"sleep","early","late_arrival","floor","recovery","pair","close","fork",
-                         "tls","bridge","ack","success","late","usb_error","missing_udc",
+                         "tls","bridge","ack","success","late","usb_error","missing_udc","wrong_peer",
                          "no_identity","initial_read_error","dwell_change","write_no_attach",
                          "short_lease","hung"};
     for(unsigned i=0;i<sizeof cases/sizeof *cases;i++)trial(cases[i]);

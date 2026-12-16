@@ -74,7 +74,7 @@ STATION = LAN.ip+50
 PASSED = {
     "no_identity": "DIAG_NO_WRITE_OBS_FAIL", "initial_read_error": "DIAG_NO_WRITE_OBS_FAIL",
     "dwell_change": "DIAG_NO_WRITE_GATE", "missing_udc": "DIAG_NO_UDC",
-    "usb_error": "DIAG_NO_UDC", "write_no_attach": "DIAG_WRITE_NO_ATTACH",
+    "usb_error": "DIAG_NO_UDC", "wrong_peer": "DIAG_NO_UDC", "write_no_attach": "DIAG_WRITE_NO_ATTACH",
 }
 
 
@@ -100,16 +100,10 @@ def guest(home, board):
         f'#define MASK "{LAN.netmask}"\n#define GATEWAY "{LAN.ip}"\nstatic unsigned char apt_key[32];\n')
     missing = part(header, "    while((e=one_entry(", "    if(strcmp(udc,canary_udc))")
     (home/"udc.inc").write_text(missing)
-    wait = part(src, "    while(now_ms()<90000)", "        struct sockaddr_in peer;")
-    (home/"accept.inc").write_text("""
-static int timeout_peer(void){
-    int s=-1;
-""" + only(wait, "usb_tick();", "{ticks++;usb_tick();}") + """
-        _exit(101);
-    }
-    return -1;
-}
-""")
+    peer = part(src, "static int accept_peer(", '#include "s22plus_fyg8_max77705_result_parser.inc.c"')
+    (home/"accept.inc").write_text(
+        f'static const char canary_device_ip[]="{ipaddress.IPv4Address(0)}", canary_host_ip[]=GATEWAY;\n'
+        + only(peer, "usb_tick();", "{ticks++;usb_tick();}"))
     failure = part(src, "/* LINK_02.", "static int w12_session(void)")
     (home/"failure-vm.inc").write_text(only(failure, 'syscall(SYS_finit_module,f,"",0)', 'load_module(f)'))
     (home/"session.inc").write_text(part(src, "static int w12_session(void)", "int session_watchdog("))
@@ -155,7 +149,7 @@ static int timeout_peer(void){
     return image, identity
 
 
-def verify_matrix(home, rows, identity):
+def verify_matrix(folder, rows, identity, window):
     require(rows and rows[-1] == b"VM_END" and not any(b"VM_ERROR" in s for s in rows), "guest failure")
     boots = [s.split()[1] for s in rows if s.startswith(b"BOOT ")]
     require(len(boots) == 1, "one boot")
@@ -170,23 +164,24 @@ def verify_matrix(home, rows, identity):
     paths, edges, hup, wires = map(records, (b"PATH", b"EDGE", b"HUP", b"WIRE"))
     expected = dict(sleep=10, early=10, late_arrival=10, floor=11, recovery=11, pair=12,
                     close=12, fork=13, tls=14, bridge=15, ack=16, success=0, late=12,
-                    usb_error=11, missing_udc=11, no_identity=12, initial_read_error=12,
+                    usb_error=11, missing_udc=11, wrong_peer=12, no_identity=12, initial_read_error=12,
                     dwell_change=12, write_no_attach=12, short_lease=12, hung=12)
     failures = set(PASSED) | {"late", "short_lease", "hung"}
     require(paths.keys() == hup.keys() == expected.keys() and set(edges) == failures
-            and wires.keys() == PASSED.keys() and rows.count(b"DETACHED") == 8, "incomplete matrix")
+            and wires.keys() == PASSED.keys() and rows.count(b"DETACHED") == 9
+            and rows.count(b"WRONG_PEER_CLOSED") == 1, "incomplete matrix")
     stages = {}
     for row in rows:
         if row.startswith(b"STAGE "):
             _, case, stage = row.decode().split()
             stages[case] = stages.get(case, "")+stage
     order = "0A1B2C3D4E5F6Gwrapdoligh"
-    require(rows.count(b"UP") == 8, "wlan0 was not observed up before teardown")
+    require(rows.count(b"UP") == 9, "wlan0 was not observed up before teardown")
     require(stages == {**dict.fromkeys(PASSED, order), "hung": order[:-5], "short_lease": order[:-4]},
             "local ACKs or lease cutoff")
     summary = {}
-    window = receiver.Window(0, 2100*receiver.SECOND, home/"closed.json")
-    capture = receiver.raw.prepare_capture_dir(home)
+    capture = receiver.raw.prepare_capture_dir(folder)
+    handles = {}
     for i, (name, rc) in enumerate(expected.items()):
         admitted = name in failures or rc >= 12 or rc == 0
         accepted = admitted and name not in failures
@@ -195,12 +190,12 @@ def verify_matrix(home, rows, identity):
         status, elapsed = map(int, hup[name])
         require(status == rc, "original rc lost")
         result = dict(rc=rc, elapsed_ms=elapsed, poll_hup=True, diagnostic=name in failures)
-        rx = receiver.Receiver(identity, boot_id, LAN, window)
+        rx = receiver.Receiver(identity, None, LAN, window)
         if name in failures:
             code, err, writes, end, ticks = map(int, edges[name])
             require(code == rc and err == {"usb_error": 13, "missing_udc": 2}.get(name, 0)
                     and writes == int(name in {"write_no_attach", "hung", "short_lease"})
-                    and ticks == (285 if rc == 12 and name != "late" else 0)
+                    and ticks == (285 if rc == 12 and name not in ("late", "wrong_peer") else 0)
                     and end < 135000, "route, timer or errno "+name)
             if name == "late":
                 require(end >= 115000, "late entry clock regressed")
@@ -209,13 +204,15 @@ def verify_matrix(home, rows, identity):
             result.update(usb_errno=err, writes=writes, ticks=ticks, exit_ms=end)
         if name in wires:
             packet = bytes.fromhex(wires[name][0])
-            handle = receiver.preserve(capture, i, 140*receiver.SECOND, (str(STATION), 40000),
-                                       packet, identity.image)
-            foreign = receiver.Receiver(identity, uuid.UUID(int=boot_id.int ^ 1), LAN, window)
-            require(not foreign.accept(handle), "accepted other boot")
+            at = (140 if folder.name == "matrix" else 210)*receiver.SECOND
+            handle = receiver.preserve(capture, i, at, (str(STATION), 40000), packet, identity.image)
+            handles[name] = handle
             require(rx.accept(handle) and not rx.accept(handle), "unbound or duplicate "+name)
+            require(rx.record_boot == boot_id and rx.boot is None and rx.boot_provenance == "guest-asserted",
+                    "incorrect boot attribution "+name)
+            result.update(boot_provenance=rx.boot_provenance)
             snap = rx.record
-            require(snap.start == 32000 and snap.when == (32000 if name == "usb_error" else 90000)
+            require(snap.start == 32000 and snap.when == (32000 if name in ("usb_error", "wrong_peer") else 90000)
                     and snap.rc == rc and snap.usb_errno == err and snap.writes == writes
                     and snap.adapter == (3 if name == "no_identity" else 0)
                     and snap.have_last == int(name not in ("no_identity", "initial_read_error"))
@@ -226,19 +223,45 @@ def verify_matrix(home, rows, identity):
         require(result["result"] == PASSED.get(name, "ATTACHED" if not rc else "DIAG_ABSENT"),
                 "wrong classification "+name)
         summary[name] = result
-    return summary
+    return summary, boot_id, handles
+
+
+def verify_multiboot(identity, window, first, second):
+    _, boot_a, frames_a = first
+    _, boot_b, frames_b = second
+    require(boot_a != boot_b, "two distinct VM boots required")
+    for case, classification in PASSED.items():
+        a, b = frames_a[case], frames_b[case]
+        rx = receiver.Receiver(identity, None, LAN, window)
+        require(rx.consume([a, a, b, a]) == "DIAG_AMBIGUOUS_MULTIBOOT"
+                and rx.record_boot == boot_a and rx.boot_provenance == "guest-asserted",
+                "lost conflicting guest assertion "+case)
+        for witness, match, mismatch in ((boot_a, a, b), (boot_b, b, a)):
+            bound = receiver.Receiver(identity, witness, LAN, window)
+            require(not bound.accept(mismatch) and bound.result() == "DIAG_ABSENT"
+                    and bound.accept(match) and not bound.accept(mismatch)
+                    and bound.result() == classification and bound.record_boot == witness
+                    and bound.boot_provenance == "corroborated", "witness mismatch "+case)
+    return dict(result="DIAG_AMBIGUOUS_MULTIBOOT", distinct_boots=2, cases=sorted(PASSED))
 
 
 def run(board):
     home = setup()
     image, identity = guest(home, board)
-    rows = boot(home, "matrix", image, 100)
-    result = verify_matrix(home, rows, identity)
+    window = receiver.Window(0, 2100*receiver.SECOND, home/"closed.json")
+    trials = []
+    for name in ("matrix", "second"):
+        rows = boot(home, name, image, 100)
+        trials.append(verify_matrix(home/name, rows, identity, window))
+        print(name, "PASS", len(trials[-1][0]), flush=True)
+    multiboot = verify_multiboot(identity, window, *trials)
+    result = trials[0][0]
     firmware(home)
     report = dict(authority=False, device_actions=0, guest=lab.sha(home/"guest"),
                   vm_image=identity.image, owner=lab.sha(board/"owner.c"),
                   logs={n: lab.sha(home/n/"serial.log") for n in
-                        ("matrix", "shared", "private_alias", "private_source")}, cases=result)
+                        ("matrix", "second", "shared", "private_alias", "private_source")},
+                  cases=result, second=trials[1][0], multiboot=multiboot)
     (home/"result.json").write_text(json.dumps(report, indent=2)+"\n")
     print("PASS", len(result), "cases, hung exit", result["hung"]["exit_ms"], flush=True)
     return home
