@@ -40,6 +40,7 @@ static int vm_poll(struct pollfd *p, int n, int timeout)
     }
     fake_ms+=timeout;
     if(is("dwell_change") && fake_ms==33000)usbc[0x03]=1;
+    if(is("configured_no_accept") && fake_ms>=40000)fake_udc=8;
     return 0;
 }
 
@@ -110,9 +111,52 @@ static int local_pair(int family,int type,int proto,int *fds)
     ++local_pairs;
     return socketpair(family,type,proto,fds);
 }
+
+/* Wrap only the generated diagnostic, never the VM's PID 1. Delay the
+ * namespace wait past its budget without consuming the actual child. */
+static pid_t missed;
+static pid_t cleanup_wait(pid_t p,int *status,int options)
+{
+    CHECK(options==WNOHANG);
+    if(is("missed_reap") && !missed){
+        missed=p;
+        CHECK(vm_now()<133750);
+        fake_ms+=133750-vm_now();
+        return 0;
+    }
+    CHECK(!missed || p!=missed);
+    return waitpid(p,status,options);
+}
+static int cleanup_kill(pid_t p,int sig)
+{
+    if((p<0 && is("group_kill_failed")) || (p>0 && is("init_kill_failed"))){
+        errno=EPERM;
+        return -1;
+    }
+    return kill(p,sig);
+}
+static pid_t cleanup_fork(void)
+{
+    if(is("down_fork_failed")){errno=EAGAIN;return -1;}
+    return fork();
+}
+static int cleanup_ioctl(int fd,unsigned long cmd,struct ifreq *req)
+{
+    if(is("down_failed") && cmd==SIOCSIFFLAGS){errno=EIO;return -1;}
+    if(is("down_readback") && cmd==SIOCSIFFLAGS)return 0;
+    return ioctl(fd,cmd,req);
+}
+#define waitpid cleanup_wait
+#define kill cleanup_kill
+#define fork cleanup_fork
+#define ioctl cleanup_ioctl
 #define socketpair local_pair
 #define recv stage_read
 #include "failure-vm.inc"
+#undef ioctl
+#undef fork
+#undef kill
+#undef waitpid
 #undef recv
 #undef socketpair
 #undef now_ms
@@ -125,8 +169,8 @@ static int inject_failure(int rc, int error)
     int result=link02_failure(rc,error);
     CHECK(writes==bus_writes && result==rc);
     CHECK(is("late") ? fake_ms==115000 && local_pairs==0 : local_pairs==1);
-    dprintf(2,"EDGE %s %d %d %u %llu %d\n",scenario,rc,error,route_bus_writes,
-            (unsigned long long)vm_now(),ticks);
+    dprintf(2,"EDGE %s %d %d %u %llu %d %u\n",scenario,rc,error,route_bus_writes,
+            (unsigned long long)diag_completed_ms,ticks,diag_cleanup_faults);
     return result;
 }
 
@@ -135,7 +179,9 @@ static int vm_peer(const char *iface)
     CHECK(!strcmp(iface,"usb0") && calls==1);
     if(is("late")){fake_ms=115000;return -1;}
     if(is("wrong_peer") || is("no_identity") || is("initial_read_error") || is("dwell_change") ||
-       is("write_no_attach") || is("hung") || is("short_lease")){
+       is("write_no_accept") || is("configured_no_accept") || is("hung") || is("short_lease") ||
+       is("down_failed") || is("down_fork_failed") || is("down_readback") || is("missed_reap") ||
+       is("group_kill_failed") || is("init_kill_failed")){
         int result=accept_peer("wlan0");
         if(is("wrong_peer")){
             CHECK(result==-1 && peer_fd>=0 && fcntl(peer_fd,F_GETFD)==-1 && errno==EBADF);
@@ -282,7 +328,11 @@ static void trial(const char *name)
         usbc[10]=0xa1;
         int rc=w12_session();
         CHECK((mx.start_ms!=0)==(calls==1) && (!calls || recovery==1));
-        if(branches){
+        if(is("missed_reap")){
+            /* Test-only verification after the unmodified owner returned. */
+            siginfo_t info={0};
+            CHECK(missed>0 && !waitid(P_PID,missed,&info,WEXITED|WNOWAIT|WNOHANG));
+        }else if(branches){
             int status;
             CHECK(waitpid(-1,&status,WNOHANG)==-1 && errno==ECHILD);
         }
@@ -296,7 +346,9 @@ static void trial(const char *name)
     close(ready[0]);
     int st;
     CHECK(waitpid(p,&st,0)==p && WIFEXITED(st));
-    CHECK(!(flags(fd)&IFF_UP));
+    int still_up=!!(flags(fd)&IFF_UP);
+    CHECK(still_up==(is("down_failed") || is("down_readback") || is("down_fork_failed")));
+    if(is("missed_reap"))while(waitpid(-1,NULL,WNOHANG)>0){}
     close(abstract_socket());
     unsigned char data[256];
     int n=recv(fd,data,sizeof data,MSG_DONTWAIT);
@@ -325,9 +377,16 @@ int main(int argc,char **argv)
     dprintf(2,"BOOT %.36s\n",uuid);
     const char *cases[]={"sleep","early","late_arrival","floor","recovery","pair","close","fork",
                          "tls","bridge","ack","success","late","usb_error","missing_udc","wrong_peer",
-                         "no_identity","initial_read_error","dwell_change","write_no_attach",
+                         "no_identity","initial_read_error","dwell_change","write_no_accept",
+                         "configured_no_accept","group_kill_failed","init_kill_failed","missed_reap",
+                         "down_fork_failed","down_failed","down_readback",
                          "short_lease","hung"};
     for(unsigned i=0;i<sizeof cases/sizeof *cases;i++)trial(cases[i]);
+    diag_finish(134999);
+    CHECK(!diag_cleanup_faults);
+    diag_finish(135000);
+    CHECK(diag_cleanup_faults==DIAG_OVERRUN);
+    dprintf(2,"CUTOFF %u\n",diag_cleanup_faults);
     dprintf(2,"VM_END\n");
     reboot(RB_POWER_OFF);
     return 1;

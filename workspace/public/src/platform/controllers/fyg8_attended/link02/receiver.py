@@ -19,10 +19,14 @@ PORT = 48480
 SECOND = 10**9
 HEADER = struct.Struct("!8sB16s32s32sH")
 PURPOSE = hashlib.sha256(b"FYG8-LINK02-DIAG-1").digest()
-SNAPSHOT = struct.Struct("!8BIQQ")
+SNAPSHOT = struct.Struct("!8BIQII")
 SIZE = HEADER.size + len(PURPOSE) + SNAPSHOT.size + 32
+# At most 64 captures of <=184 bytes each, including one oversize byte.
 LIMIT = 64
+CAPTURE_BYTES = SIZE+1
 SOURCE = struct.Struct("!Q4sH32s")
+UDC = ("unsampled", "not attached", "attached", "powered", "reconnecting",
+       "unauthenticated", "default", "addressed", "configured", "suspended")
 
 
 def clock():
@@ -64,25 +68,54 @@ class Snapshot:
     usb_errno: int
     when: int
     start: int
+    dispatch: int
 
     def check(self):
-        require(32000 <= self.start <= self.when < 115000 and self.adapter <= 3
+        require(32000 <= self.start <= self.when < 135000 and self.adapter <= 3
                 and self.have_last <= 1 and self.gate <= 11 and self.writes <= 1
                 and (self.udc <= 9 or self.udc in (254, 255)), "range")
+        require(self.when < 115000, "station would be skipped")
         require((self.rc == 11 and 0 < self.usb_errno <= 4095 and not self.udc)
                 or (self.rc == 12 and self.usb_errno == 0), "failure edge")
         require(not self.adapter or not self.have_last, "adapter")
         require(self.have_last or not self.udc, "no tick")
         require(self.udc or self.gate == 0, "no gate evaluation")
+        require(not self.udc or self.start <= 89000, "tick outside guard")
+        # Before mx_route a change or gap latches ic_changed, precluding
+        # routing. Begin and 10 s periodic reads alone cannot exhaust 32.
+        require(self.gate != 8, "unreachable route budget exhaustion")
+        # These gate outcomes are reachable only via mx_route after dwell.
+        if self.gate in (1, 3, 4, 5, 6, 7, 11):
+            require(self.start+3000 <= self.when, "route without dwell")
         if self.writes:
+            require(self.start+3000 <= self.dispatch <= self.when and self.dispatch < 90000,
+                    "impossible dispatch")
+            # Dispatch itself requires NOT_ATTACHED. Any different last
+            # state needs another eligible tick after the write.
+            require(self.udc == 1 or self.dispatch < min(89000, self.when),
+                    "no post-dispatch tick possible")
             require((self.gate == 1 and (self.status, self.echo) in ((0, 6), (1, 0), (2, 0), (3, 0)))
                     or (self.gate == 11 and self.status == self.echo == 0), "write result")
         else:
-            require(self.gate != 1 and self.status == self.echo == 0, "unexpected write")
+            require(self.gate != 1 and self.dispatch == self.status == self.echo == 0, "unexpected write")
+
+    @property
+    def last_udc(self):
+        if self.udc in (254, 255):
+            return "unknown" if self.udc == 254 else "read_error"
+        return UDC[self.udc]
+
+    @property
+    def write_disposition(self):
+        if not self.writes:
+            return "not_attempted"
+        if self.gate == 11:
+            return "strobe_suppressed"
+        return ("command_echo", "timeout", "protocol_error", "io_error")[self.status]
 
     def classify(self):
         if self.writes:
-            return "DIAG_WRITE_NO_ATTACH"
+            return "DIAG_WRITE_NO_ACCEPT"
         if self.adapter or not self.have_last:
             return "DIAG_NO_WRITE_OBS_FAIL"
         if self.udc in (0, 254, 255) or self.gate == 9:
@@ -92,7 +125,7 @@ class Snapshot:
 
 def preserve(directory, index, at, source, packet, image):
     """Keep one overflow byte to distinguish truncation from a valid frame."""
-    require(0 <= index < LIMIT and len(packet) <= SIZE+1, "capture limit")
+    require(0 <= index < LIMIT and len(packet) <= CAPTURE_BYTES, "capture limit")
     return raw.publish_captured_bytes(directory, f"link02-{index:02d}", stdout=packet,
                                       stderr=SOURCE.pack(at, socket.inet_aton(source[0]), source[1],
                                                          bytes.fromhex(image)),
@@ -113,11 +146,19 @@ class Window:
         return self.launch <= at < self.end and not self.closed.exists()
 
 
+class Captures(list):
+    """Saturation means the retention limit was reached, not proof of a dropped frame."""
+
+    @property
+    def saturated(self):
+        return len(self) >= LIMIT
+
+
 def collect(directory, plan, window, identity):
     """Run separately at launch. Close even without a boot witness or a single packet."""
     name = plan["interface"]
     local = str(ipaddress.IPv4Interface(plan["host"]).ip)
-    handles = []
+    handles = Captures()
     if not window.live(clock()):
         return handles
     require(socket.if_nametoindex(name) == plan["ifindex"], "different LAN")
@@ -125,12 +166,12 @@ def collect(directory, plan, window, identity):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, name.encode()+b"\0")
         sock.bind((local, PORT))
         while window.live(now := clock()):
-            if len(handles) == LIMIT:
+            if handles.saturated:
                 time.sleep(min(.1, (window.end-now)/SECOND))
                 continue
             sock.settimeout(min(.1, (window.end-now)/SECOND))
             try:
-                packet, peer = sock.recvfrom(SIZE+1)
+                packet, peer = sock.recvfrom(CAPTURE_BYTES)
             except socket.timeout:
                 continue
             at = clock()
@@ -152,12 +193,20 @@ class Receiver:
     record_boot: uuid.UUID | None = field(default=None, init=False, repr=False)
     boot_provenance: str | None = field(default=None, init=False)
     multiboot: bool = field(default=False, init=False)
+    _captures: set[Path] = field(default_factory=set, init=False, repr=False)
+
+    @property
+    def saturated(self):
+        return len(self._captures) >= LIMIT
 
     def accept(self, handle):
         """Return True only for the first record. Check later captures for conflicting boots."""
+        if self.saturated:
+            return False
+        self._captures.add(handle.receipt_path)
         if handle.returncode != 0 or handle.timed_out or handle.output_exceeded or handle.producer_error_type:
             return False
-        packet = raw.read_stdout(handle, maximum=SIZE+1)
+        packet = raw.read_stdout(handle, maximum=CAPTURE_BYTES)
         meta = raw.read_stderr(handle, maximum=SOURCE.size)
         if len(packet) != SIZE or len(meta) != SOURCE.size:
             return False
@@ -202,3 +251,12 @@ class Receiver:
         if self.multiboot:
             return "DIAG_AMBIGUOUS_MULTIBOOT"
         return self.record.classify() if self.record else "DIAG_ABSENT"
+
+    def report(self, *, authenticated_usb=False):
+        """Only retained valid frames contribute boots. Fields describe the first record."""
+        return dict(result=self.result(authenticated_usb=authenticated_usb),
+                    capture_saturated=self.saturated, retained=len(self._captures),
+                    boot_provenance=self.boot_provenance,
+                    last_udc=self.record.last_udc if self.record else None,
+                    write_disposition=self.record.write_disposition if self.record else None,
+                    dispatch_ms=self.record.dispatch if self.record and self.record.writes else None)

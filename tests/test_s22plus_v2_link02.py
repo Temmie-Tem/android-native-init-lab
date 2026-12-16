@@ -25,7 +25,7 @@ ID = rx.Identity("11"*32, b"T"*32, b"K"*32)
 def packet(**changes):
     fields = dict(key=ID.key, boot=BOOT.bytes, task=ID.task, nonce=b"N"*32,
                   magic=b"S22APTQ1", verb=5, length=60, purpose=rx.PURPOSE,
-                  snap=rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 1, 0, 90000, 32000))
+                  snap=rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 1, 0, 90000, 32000, 35200))
     fields.update(changes)
     header = rx.HEADER.pack(*(fields[k] for k in ("magic", "verb", "boot", "nonce", "task", "length")))
     frame = header+fields["purpose"]+rx.SNAPSHOT.pack(*vars(fields["snap"]).values())
@@ -63,14 +63,14 @@ class Link02(unittest.TestCase):
         self.assertTrue(self.receiver.accept(handle))
         self.assertFalse(self.receiver.accept(handle))
         self.assertFalse(self.receiver.accept(self.capture(packet(nonce=b"B"*32))))
-        self.assertEqual(self.receiver.result(), "DIAG_WRITE_NO_ATTACH")
+        self.assertEqual(self.receiver.result(), "DIAG_WRITE_NO_ACCEPT")
         with self.assertRaises(ValueError):
             self.receiver.result(authenticated_usb=True)
         with self.assertRaises(rx.raw.RawCaptureError):
             rx.preserve(self.folder, self.index, 157*SEC, PEER, b"x", ID.image)
 
     def test_structural_negatives_with_good_mac(self):
-        snap = rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 1, 0, 90000, 32000)
+        snap = rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 1, 0, 90000, 32000, 35200)
         for changes in [dict(rc=13), dict(usb_errno=5), dict(start=31999), dict(when=115000),
                         dict(gate=0), dict(gate=12), dict(echo=0), dict(status=3),
                         dict(writes=2), dict(adapter=3), dict(have_last=0), dict(udc=10)]:
@@ -78,6 +78,48 @@ class Link02(unittest.TestCase):
         # The route counter increments even if the strobe was suppressed.
         stale = replace(snap, gate=11, echo=0)
         self.assertTrue(self.receiver.accept(self.capture(packet(snap=stale))))
+        self.assertEqual(self.receiver.report()["write_disposition"], "strobe_suppressed")
+
+    def test_impossible_times_cannot_attribute_or_add_a_boot(self):
+        guest = rx.Receiver(ID, None, LAN, self.window)
+        snap = rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 1, 0, 90000, 32000, 35200)
+        no_write = replace(snap, writes=0, dispatch=0, echo=0, gate=0)
+        impossible = [
+            replace(snap, when=32000, dispatch=32000),
+            replace(snap, when=34999, dispatch=34999),
+            replace(snap, dispatch=34999), replace(snap, dispatch=0),
+            replace(snap, dispatch=90000), replace(snap, dispatch=90001, when=90002),
+            replace(snap, when=35199), replace(snap, start=31999),
+            replace(no_write, when=31999), replace(no_write, when=135000),
+            replace(no_write, when=115000), replace(no_write, dispatch=35200),
+            replace(no_write, gate=4, when=34999), replace(snap, udc=0),
+            replace(no_write, gate=8), replace(no_write, start=89001),
+            replace(snap, dispatch=89000, udc=8), replace(snap, when=35200, udc=8),
+        ]
+        for bad in impossible:
+            data = packet(boot=uuid.UUID(int=2).bytes, snap=bad)
+            self.assertEqual(data[-32:], hmac.digest(ID.key, data[:-32], "sha256"))
+            self.assertFalse(guest.accept(self.capture(data)))
+        self.assertEqual(guest.result(), "DIAG_ABSENT")
+        self.assertIsNone(guest.record_boot)
+        self.assertTrue(guest.accept(self.capture(packet())))
+        for bad in impossible:
+            self.assertFalse(guest.accept(self.capture(packet(boot=uuid.UUID(int=2).bytes, snap=bad))))
+        self.assertFalse(guest.multiboot)
+        self.assertEqual(guest.record_boot, BOOT)
+
+    def test_dispatch_and_last_udc_are_separate(self):
+        snap = rx.Snapshot(12, 0, 1, 1, 1, 0, 6, 8, 0, 90000, 32000, 35200)
+        for dispatch, when, udc in ((35000, 35000, 1), (35200, 90000, 8), (89999, 114999, 1)):
+            for status, outcome in enumerate(("command_echo", "timeout", "protocol_error", "io_error")):
+                sample = replace(snap, dispatch=dispatch, when=when, udc=udc, status=status, echo=0 if status else 6)
+                guest = rx.Receiver(ID, None, LAN, self.window)
+                self.assertTrue(guest.accept(self.capture(packet(snap=sample))))
+                report = guest.report()
+                self.assertEqual(report["result"], "DIAG_WRITE_NO_ACCEPT")
+                self.assertEqual(report["dispatch_ms"], dispatch)
+                self.assertEqual(report["last_udc"], "configured" if udc == 8 else "not attached")
+                self.assertEqual(report["write_disposition"], outcome)
 
     def test_foreign_source_window_and_image(self):
         for peer in [(str(ip), 40000) for ip in (LAN.ip, LAN.network.network_address,
@@ -123,7 +165,7 @@ class Link02(unittest.TestCase):
         self.assertIsNone(guest.boot)
         self.assertEqual(guest.record_boot, BOOT)
         self.assertEqual(guest.boot_provenance, "guest-asserted")
-        self.assertEqual(guest.result(), "DIAG_WRITE_NO_ATTACH")
+        self.assertEqual(guest.result(), "DIAG_WRITE_NO_ACCEPT")
         mismatch = self.capture(packet(boot=uuid.UUID(int=2).bytes))
         self.assertFalse(self.receiver.accept(mismatch))
         self.assertEqual(self.receiver.result(), "DIAG_ABSENT")
@@ -131,7 +173,7 @@ class Link02(unittest.TestCase):
         self.assertFalse(self.receiver.accept(mismatch))
         self.assertEqual(self.receiver.record_boot, BOOT)
         self.assertEqual(self.receiver.boot_provenance, "corroborated")
-        self.assertEqual(self.receiver.result(), "DIAG_WRITE_NO_ATTACH")
+        self.assertEqual(self.receiver.result(), "DIAG_WRITE_NO_ACCEPT")
 
     def test_only_valid_distinct_boot_changes_classification(self):
         guest = rx.Receiver(ID, None, LAN, self.window)
@@ -140,7 +182,7 @@ class Link02(unittest.TestCase):
         first = self.capture(packet())
         self.assertTrue(guest.accept(first))
         record = guest.record
-        alternate = replace(record, gate=10, writes=0, echo=0)
+        alternate = replace(record, gate=10, writes=0, echo=0, dispatch=0)
         for handle in [first, self.capture(packet(snap=alternate, nonce=b"A"*32)),
                        self.capture(packet(boot=other, key=b"W"*32)),
                        self.capture(packet(boot=other, task=b"O"*32)),
@@ -150,7 +192,7 @@ class Link02(unittest.TestCase):
                        self.capture(packet(boot=other), image="22"*32)]:
             self.assertFalse(guest.accept(handle))
             self.assertIs(guest.record, record)
-            self.assertEqual(guest.result(), "DIAG_WRITE_NO_ATTACH")
+            self.assertEqual(guest.result(), "DIAG_WRITE_NO_ACCEPT")
         for handle in [self.capture(packet(boot=other, snap=alternate)), first,
                        self.capture(packet(boot=uuid.UUID(int=3).bytes))]:
             self.assertFalse(guest.accept(handle))
@@ -177,7 +219,7 @@ class Link02(unittest.TestCase):
         guest = rx.Receiver(ID, None, LAN, self.window)
         self.assertEqual(guest.consume(handles), "DIAG_AMBIGUOUS_MULTIBOOT")
         self.assertEqual([rx.raw.read_stdout(h, maximum=rx.SIZE+1) for h in handles], packets)
-        self.assertEqual(self.receiver.consume(handles), "DIAG_WRITE_NO_ATTACH")
+        self.assertEqual(self.receiver.consume(handles), "DIAG_WRITE_NO_ACCEPT")
 
     def test_modified_handle(self):
         handle = self.capture(packet())
@@ -185,6 +227,30 @@ class Link02(unittest.TestCase):
         handle.stdout_path.write_bytes(packet(nonce=b"X"*32))
         with self.assertRaises(rx.raw.RawCaptureError):
             self.receiver.accept(handle)
+
+    def test_saturation_limits_boot_conclusions_to_retained_frames(self):
+        plan = dict(host=str(LAN), interface="fixture", ifindex=2)
+        self.assertEqual((rx.LIMIT, rx.CAPTURE_BYTES), (64, 184))
+        packets = [packet()+b"x"]*63+[packet(), packet(boot=uuid.UUID(int=2).bytes)]
+        with patch.object(rx.socket, "if_nametoindex", return_value=2), \
+             patch.object(rx.socket, "socket") as mock, patch.object(rx, "clock", return_value=157*SEC), \
+             patch.object(rx.time, "sleep", side_effect=lambda _: self.window.closed.touch()):
+            sock = mock.return_value.__enter__.return_value
+            sock.recvfrom.side_effect = [(data, PEER) for data in packets]
+            handles = rx.collect(self.folder, plan, self.window, ID)
+            self.assertEqual(sock.recvfrom.call_count, 64)
+        self.assertTrue(handles.saturated)
+        self.assertEqual(len(handles), 64)
+        self.assertEqual([h.stdout_path.stat().st_size for h in handles], [184]*63+[183])
+        guest = rx.Receiver(ID, None, LAN, self.window)
+        self.assertEqual(guest.consume(handles), "DIAG_WRITE_NO_ACCEPT")
+        self.assertTrue(guest.report()["capture_saturated"])
+        self.assertEqual(guest.report()["retained"], 64)
+        self.assertFalse(guest.multiboot)
+        with self.assertRaises(ValueError):
+            rx.preserve(self.folder, 64, 157*SEC, PEER, packets[-1], ID.image)
+        with self.assertRaises(ValueError):
+            rx.preserve(self.folder, 0, 157*SEC, PEER, bytes(185), ID.image)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ _Static_assert(DIAG_PORT != APT_CONTROL_PORT, "dedicated port");
 /* Byte fields and explicit network-order integers. Zero UDC means unsampled. */
 struct diag_snapshot {
     uint8_t rc, adapter, have_last, gate, writes, status, echo, udc;
-    uint8_t usb_errno[4], when[8], start[8];
+    uint8_t usb_errno[4], when[8], start[4], dispatch[4];
 };
 _Static_assert(sizeof(struct diag_snapshot)==28,"snapshot layout");
 
@@ -73,22 +73,43 @@ static void diag_ack(int fd)
     }
 }
 
-/* No blocking wait, including on a failed module load or driver ioctl. */
-static int diag_reap(pid_t p,uint64_t until)
+/* Parent-only evidence. The single datagram precedes teardown. The H0
+ * harness reads these values after return, without adding any wire event. */
+enum diag_fault {
+    DIAG_GROUP_KILL=1, DIAG_INIT_KILL=2, DIAG_NS_REAP=4,
+    DIAG_DOWN_FORK=8, DIAG_DOWN_STATUS=16, DIAG_DOWN_REAP=32,
+    DIAG_DOWN_KILL=64, DIAG_OVERRUN=128
+};
+static volatile unsigned diag_cleanup_faults;
+static volatile uint64_t diag_completed_ms;
+
+static void diag_finish(uint64_t completed)
 {
-    while(now_ms()<until){
-        pid_t r=waitpid(p,NULL,WNOHANG);
-        if(r==p)return 1;
-        if(r<0 && errno!=EINTR)break;
-        poll(NULL,0,5);
-    }
-    return 0;
+    diag_completed_ms=completed;
+    if(completed>=135000)diag_cleanup_faults|=DIAG_OVERRUN;
 }
 
-static void diag_down(void)
+/* 1 means reaped, 0 means deadline, -1 means unproved wait ownership.
+ * Never signal a PID again after waitpid consumed its exit status. */
+static int diag_reap(pid_t p,uint64_t until,int *status)
+{
+    for(;;){
+        if(now_ms()>=until)return 0;
+        pid_t r=waitpid(p,status,WNOHANG);
+        if(r==p)return 1;
+        if(r<0 && errno!=EINTR)return -1;
+        uint64_t now=now_ms();
+        if(now>=until)return 0;
+        poll(NULL,0,until-now<5?(int)(until-now):5);
+    }
+}
+
+static unsigned diag_down(void)
 {
     /* Keep a stalled driver out of the session owner's exit path. */
+    if(now_ms()>=134500)return DIAG_DOWN_STATUS;
     pid_t p=fork();
+    if(p<0)return DIAG_DOWN_FORK;
     if(!p){
         if(close_range(3,UINT_MAX,0))_exit(1);
         int s=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);
@@ -96,12 +117,19 @@ static void diag_down(void)
         strcpy(req.ifr_name,APT_NET_IF);
         if(s<0 || ioctl(s,SIOCGIFFLAGS,&req))_exit(1);
         req.ifr_flags &= ~IFF_UP;
-        _exit(ioctl(s,SIOCSIFFLAGS,&req)!=0);
+        if(ioctl(s,SIOCSIFFLAGS,&req) || ioctl(s,SIOCGIFFLAGS,&req))_exit(1);
+        _exit(!!(req.ifr_flags&IFF_UP));
     }
-    if(p>0 && !diag_reap(p,134500)){
-        kill(p,SIGKILL);
-        (void)diag_reap(p,DIAG_END);
+    int status, reaped=diag_reap(p,134500,&status);
+    unsigned faults=0;
+    if(!reaped){
+        faults|=DIAG_DOWN_STATUS;
+        if(kill(p,SIGKILL))faults|=DIAG_DOWN_KILL;
+        reaped=diag_reap(p,DIAG_END,&status);
     }
+    if(reaped!=1 || now_ms()>=DIAG_END)faults|=DIAG_DOWN_REAP;
+    if(reaped!=1 || !WIFEXITED(status) || WEXITSTATUS(status))faults|=DIAG_DOWN_STATUS;
+    return faults;
 }
 
 static int link02_failure(int rc,int usb_errno)
@@ -111,9 +139,12 @@ static int link02_failure(int rc,int usb_errno)
         .gate=mx.gate,.writes=mx.route_writes,.status=mx.write_status,.echo=mx.write_echo,.udc=mx.udc};
     apt_w32(snap.usb_errno,usb_errno);
     apt_w64(snap.when,when);
-    apt_w64(snap.start,mx.start_ms);
+    /* Both producer clocks fit in 32 bits during the bounded observation. */
+    if(mx.start_ms>UINT32_MAX || mx.write_ms>UINT32_MAX)goto done;
+    apt_w32(snap.start,mx.start_ms);
+    apt_w32(snap.dispatch,mx.write_ms);
     int local[2];
-    if(when>=115000 || socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,local))return rc;
+    if(when>=115000 || socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,local))goto done;
 
     /* A daemon may setsid() out of the group. Killing this namespace's
      * init also kills and reaps those descendants before waitpid returns.
@@ -130,11 +161,15 @@ static int link02_failure(int rc,int usb_errno)
     if(p>0){
         diag_ack(local[0]);
         /* p cannot be reused until reaped. Also cover failure before setpgid. */
-        kill(-p,SIGKILL);
-        kill(p,SIGKILL);
-        (void)diag_reap(p,133750);
-        diag_down();
+        if(kill(-p,SIGKILL))diag_cleanup_faults|=DIAG_GROUP_KILL;
+        if(kill(p,SIGKILL))diag_cleanup_faults|=DIAG_INIT_KILL;
+        int status;
+        if(diag_reap(p,133750,&status)!=1 || now_ms()>=133750)
+            diag_cleanup_faults|=DIAG_NS_REAP;
+        diag_cleanup_faults|=diag_down();
     }
     close(local[0]);
+done:
+    diag_finish(now_ms());
     return rc;
 }

@@ -71,10 +71,14 @@ VIRTUAL = lab.vm.checked(lab.LINK.parent/"vm/peer_constants.h",
                          "208f35fcf50f7693b8855759aeb4f01aed306d7387b2a19a6b2063adca6e854b")
 LAN = ipaddress.IPv4Interface(VIRTUAL.split(b'APT_HOST_IP "')[1].split(b'"')[0].decode()+"/24")
 STATION = LAN.ip+50
+FAULTS = dict(group_kill_failed=1, init_kill_failed=2, missed_reap=4,
+              down_fork_failed=8, down_failed=16, down_readback=16)
+WRITTEN = {"write_no_accept", "configured_no_accept", *FAULTS}
 PASSED = {
     "no_identity": "DIAG_NO_WRITE_OBS_FAIL", "initial_read_error": "DIAG_NO_WRITE_OBS_FAIL",
     "dwell_change": "DIAG_NO_WRITE_GATE", "missing_udc": "DIAG_NO_UDC",
-    "usb_error": "DIAG_NO_UDC", "wrong_peer": "DIAG_NO_UDC", "write_no_attach": "DIAG_WRITE_NO_ATTACH",
+    "usb_error": "DIAG_NO_UDC", "wrong_peer": "DIAG_NO_UDC",
+    **dict.fromkeys(WRITTEN, "DIAG_WRITE_NO_ACCEPT"),
 }
 
 
@@ -165,10 +169,11 @@ def verify_matrix(folder, rows, identity, window):
     expected = dict(sleep=10, early=10, late_arrival=10, floor=11, recovery=11, pair=12,
                     close=12, fork=13, tls=14, bridge=15, ack=16, success=0, late=12,
                     usb_error=11, missing_udc=11, wrong_peer=12, no_identity=12, initial_read_error=12,
-                    dwell_change=12, write_no_attach=12, short_lease=12, hung=12)
+                    dwell_change=12, short_lease=12, hung=12, **dict.fromkeys(sorted(WRITTEN), 12))
     failures = set(PASSED) | {"late", "short_lease", "hung"}
     require(paths.keys() == hup.keys() == expected.keys() and set(edges) == failures
-            and wires.keys() == PASSED.keys() and rows.count(b"DETACHED") == 9
+            and wires.keys() == PASSED.keys() and rows.count(b"DETACHED") == len(PASSED)+2
+            and rows.count(b"CUTOFF 128") == 1
             and rows.count(b"WRONG_PEER_CLOSED") == 1, "incomplete matrix")
     stages = {}
     for row in rows:
@@ -176,7 +181,7 @@ def verify_matrix(folder, rows, identity, window):
             _, case, stage = row.decode().split()
             stages[case] = stages.get(case, "")+stage
     order = "0A1B2C3D4E5F6Gwrapdoligh"
-    require(rows.count(b"UP") == 9, "wlan0 was not observed up before teardown")
+    require(rows.count(b"UP") == len(PASSED)+2, "wlan0 was not observed up before teardown")
     require(stages == {**dict.fromkeys(PASSED, order), "hung": order[:-5], "short_lease": order[:-4]},
             "local ACKs or lease cutoff")
     summary = {}
@@ -192,16 +197,20 @@ def verify_matrix(folder, rows, identity, window):
         result = dict(rc=rc, elapsed_ms=elapsed, poll_hup=True, diagnostic=name in failures)
         rx = receiver.Receiver(identity, None, LAN, window)
         if name in failures:
-            code, err, writes, end, ticks = map(int, edges[name])
+            code, err, writes, end, ticks, faults = map(int, edges[name])
             require(code == rc and err == {"usb_error": 13, "missing_udc": 2}.get(name, 0)
-                    and writes == int(name in {"write_no_attach", "hung", "short_lease"})
+                    and writes == int(name in WRITTEN or name in ("hung", "short_lease"))
                     and ticks == (285 if rc == 12 and name not in ("late", "wrong_peer") else 0)
                     and end < 135000, "route, timer or errno "+name)
             if name == "late":
                 require(end >= 115000, "late entry clock regressed")
             if name == "hung":
                 require(132500 <= end and 42500 <= elapsed < 45000, "hung process budget")
-            result.update(usb_errno=err, writes=writes, ticks=ticks, exit_ms=end)
+            require(faults == FAULTS.get(name, 0), "unexpected cleanup fault mask "+name)
+            if name == "missed_reap":
+                require(end >= 133750, "namespace timeout not exercised")
+            result.update(usb_errno=err, writes=writes, ticks=ticks, exit_ms=end,
+                          cleanup_fault=bool(faults), cleanup_fault_mask=faults)
         if name in wires:
             packet = bytes.fromhex(wires[name][0])
             at = (140 if folder.name == "matrix" else 210)*receiver.SECOND
@@ -210,16 +219,18 @@ def verify_matrix(folder, rows, identity, window):
             require(rx.accept(handle) and not rx.accept(handle), "unbound or duplicate "+name)
             require(rx.record_boot == boot_id and rx.boot is None and rx.boot_provenance == "guest-asserted",
                     "incorrect boot attribution "+name)
-            result.update(boot_provenance=rx.boot_provenance)
             snap = rx.record
             require(snap.start == 32000 and snap.when == (32000 if name in ("usb_error", "wrong_peer") else 90000)
                     and snap.rc == rc and snap.usb_errno == err and snap.writes == writes
                     and snap.adapter == (3 if name == "no_identity" else 0)
                     and snap.have_last == int(name not in ("no_identity", "initial_read_error"))
-                    and snap.gate == {"dwell_change": 10, "write_no_attach": 1}.get(name, 0)
-                    and snap.udc == int(name in ("write_no_attach", "dwell_change"))
+                    and snap.gate == (10 if name == "dwell_change" else writes)
+                    and snap.dispatch == 35200*writes
+                    and snap.udc == (8 if name == "configured_no_accept" else int(name == "dwell_change" or writes))
                     and snap.echo == 6*writes and snap.status == 0, "snapshot mismatch "+name)
-        result["result"] = rx.result(authenticated_usb=name == "success")
+        result.update(rx.report(authenticated_usb=name == "success"))
+        require(not result["capture_saturated"] and result["retained"] == int(name in wires),
+                "unexpected capture count")
         require(result["result"] == PASSED.get(name, "ATTACHED" if not rc else "DIAG_ABSENT"),
                 "wrong classification "+name)
         summary[name] = result
@@ -258,6 +269,7 @@ def run(board):
     result = trials[0][0]
     firmware(home)
     report = dict(authority=False, device_actions=0, guest=lab.sha(home/"guest"),
+                  expected_fault_masks=FAULTS, cutoff_fault_mask=128,
                   vm_image=identity.image, owner=lab.sha(board/"owner.c"),
                   logs={n: lab.sha(home/n/"serial.log") for n in
                         ("matrix", "second", "shared", "private_alias", "private_source")},
