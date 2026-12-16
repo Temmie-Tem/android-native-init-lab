@@ -8,7 +8,7 @@
 
 struct life {
     _Atomic uint64_t gauge_end, last_cpu, last_ping, epoch, lan, usb;
-    _Atomic int permitted, armed, failed, done, returning;
+    _Atomic int permitted, armed, failed, done, returning, stopped;
     _Atomic int battery, peak, soc, current;
     _Atomic unsigned head;
     struct sample ring[SLOTS];
@@ -62,7 +62,7 @@ static void return_owner(int ready_fd)
     for (;;) {
         uint64_t t=now_ms();
         int timer=active?owner.alarms.late:owner.alarms.early;
-        if (t>=limit || (!active && t>=165000)) break;
+        if (life->stopped || t>=limit || (!active && t>=165000)) break;
         if (active) {
             /* A stuck coordinator cannot keep the long interval alive. */
             struct ram_witness w=sample_life();

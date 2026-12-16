@@ -115,19 +115,26 @@ class Hold(unittest.TestCase):
             folder = Path(tmp)
             for name, src, start, end in (
                     ("guardian.inc","board_guard.inc","struct life {","static struct ram_witness sample_life"),
-                    ("coordinator.inc","board_live.inc","static int feed_allowed","static int sk02(")):
+                    ("coordinator.inc","board_live.inc","static int within_limits","static int sk02("),
+                    ("stop.inc","board_live.inc","static _Noreturn void stop_armed","static int arm_watchdog(")):
                 raw = (SOAK/src).read_text()
                 (folder/name).write_text(raw[raw.index(start):raw.index(end)])
             coordinator = (SOAK/"board_live.inc").read_text()
             start = coordinator.index("    for (;;) {", coordinator.index("    int result=70;"))
-            end = coordinator.index("        uint64_t due=now+200;", start)
-            (folder/"tick.inc").write_text(coordinator[start:end])
+            # Replace only the next sleep, retaining all stop branches and
+            # the entire cleanup tail under the same descriptor counters.
+            tick = coordinator[start:coordinator.index("\n}", start)]
+            sleep = "if (clock_nanosleep(CLOCK_BOOTTIME,TIMER_ABSTIME,&ts,NULL)) break;"
+            self.assertEqual(tick.count(sleep), 1)
+            (folder/"tick.inc").write_text(tick.replace(sleep, "(void)ts; return 1;"))
             exe = folder/"interlocks"
             source = Path(__file__).with_name("s22plus_v2_soak12h_interlocks.c")
             subprocess.run(["aarch64-linux-gnu-gcc","-std=gnu11","-O2","-static","-Wall","-Werror",
                             "-I",folder,"-I",SOAK,source,SOAK/"meter.c","-o",exe],check=True,timeout=30)
             self.assertIn(b"ARM aarch64",subprocess.check_output(["file",exe]))
-            subprocess.run(["qemu-aarch64",exe],cwd=tmp,check=True,timeout=10)
+            output = subprocess.check_output(["qemu-aarch64",exe],cwd=tmp,timeout=10)
+            self.assertIn(b"170000 through cleanup: writes=0 ioctls=0 closes=0 pings=0 armed=1", output)
+            print(output.decode().strip())
 
 
 if __name__ == "__main__":

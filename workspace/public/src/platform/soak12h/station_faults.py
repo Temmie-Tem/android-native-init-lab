@@ -127,8 +127,9 @@ def run(case, name):
         elif case=="freeze":
             require(b"active=1 armed=1" in lines, "no independent stop")
         else:
-            require(b"SOAK stopped reason=70 disarm=0" in lines and b"active=1 armed=0" in lines,
-                    "missing disarm")
+            require(b"G0Q_RAM_PARK error=72" in lines and b"SOAK stopped" not in lines
+                    and b"SOAK return active=1 armed=1" in lines,
+                    "stop did not retain the armed descriptor through guardian return")
         # Let QEMU finish. The enclosing harness always reaps this process.
         time.sleep(.5)
         result = dict(vm=True, authority=False, device_actions=0, case=case, report=report,

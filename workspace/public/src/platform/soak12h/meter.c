@@ -9,7 +9,7 @@
 uint32_t clock_ms(void)
 {
     struct timespec t;
-    if (clock_gettime(CLOCK_BOOTTIME, &t)) abort();
+    if (clock_gettime(CLOCK_BOOTTIME, &t)) return UINT32_MAX;
     return t.tv_sec * 1000u + t.tv_nsec / 1000000;
 }
 
@@ -123,7 +123,11 @@ static void memory(struct sample *s)
     s->available_kib = field("/proc/meminfo", "MemAvailable:");
     s->slab_kib = field("/proc/meminfo", "Slab:");
     DIR *d = opendir("/proc");
-    if (!d || !s->available_kib || !s->slab_kib) abort();
+    if (!d || !s->available_kib || !s->slab_kib) {
+        if (d) closedir(d);
+        s->reason = SENSOR;
+        return;
+    }
     struct dirent *e;
     while ((e = readdir(d))) {
         unsigned pid = strtoul(e->d_name, NULL, 10);
@@ -143,7 +147,11 @@ void snapshot(struct meter *m, unsigned elapsed, struct sample *out)
     struct sample *s = &m->current;
     unsigned now = elapsed / 1000;
     struct sysinfo info;
-    if (sysinfo(&info)) abort();
+    if (sysinfo(&info)) {
+        *out = *s;
+        out->reason = SENSOR;
+        return;
+    }
     s->seq++;
     s->elapsed_ms = elapsed;
     s->boot_ms = clock_ms();
@@ -158,6 +166,7 @@ void snapshot(struct meter *m, unsigned elapsed, struct sample *out)
         s->reason = LEASE;
     } else if (!s->link && !s->reason) s->reason = LOST_LINK;
     *out = *s;
+    if (out->boot_ms == UINT32_MAX) out->reason = SENSOR;
     memory(out);
     s->dmesg_delta = 0;
 }

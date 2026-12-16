@@ -159,6 +159,15 @@ static int read_radio(struct meter *m)
     return m->current.link && !m->current.reason;
 }
 
+/* A write (including 'V') pings. Releasing an active watchdog also
+ * pings in watchdog_release. Notify the independent return owner and
+ * retain the descriptor until Download or the existing bite. */
+static _Noreturn void stop_armed(int reason)
+{
+    life->stopped=1;
+    park(reason);
+}
+
 static int arm_watchdog(void)
 {
 #ifdef STATION_VM
@@ -173,15 +182,15 @@ static int arm_watchdog(void)
     int timeout=0;
     if (ioctl(fd,WDIOC_GETSUPPORT,&w) || strncmp((char *)w.identity,"Gunyah Watchdog",sizeof w.identity) ||
         !(w.options&WDIOF_MAGICCLOSE) || ioctl(fd,WDIOC_GETTIMEOUT,&timeout) || timeout!=32)
-        park(63); /* Keep the descriptor open. The independent short owner remains live. */
+        stop_armed(63);
     return fd;
 #endif
 }
-static int feed_allowed(const struct meter *m, uint64_t now)
+static int within_limits(const struct meter *m, uint64_t now)
 {
     uint64_t start=life->epoch;
     int battery=life->battery, peak=life->peak;
-    return life->permitted && !life->failed && !life->done && !m->current.reason &&
+    return life->permitted && !life->failed && !life->stopped && !m->current.reason &&
         battery>=0 && battery<45000 && peak>0 && peak<70000 &&
         life->last_cpu && now<life->last_cpu+750 &&
         life->gauge_end && now<life->gauge_end+65000 &&
@@ -194,7 +203,8 @@ static int kick(int fd, unsigned step, uint64_t previous, const struct meter *m)
 {
     if (!guardian_alive()) return 0;
     uint64_t now=now_ms();
-    if (!life->armed || step>=8700 || !feed_allowed(m,now) || !in_window(previous,now)) return 0;
+    if (!life->armed || step>=8700 || life->done || !within_limits(m,now) ||
+        !in_window(previous,now)) return 0;
 #ifndef STATION_VM
     int zero=0;
     if (ioctl(fd,WDIOC_KEEPALIVE,&zero) ||
@@ -204,20 +214,22 @@ static int kick(int fd, unsigned step, uint64_t previous, const struct meter *m)
     return 1;
 }
 
-static int finish_watchdog(int fd)
+static int finish_watchdog(int fd, int result, const struct meter *m)
 {
-    /* On loss of the recovery owner, retain the open, armed descriptor.
-     * Neither magic close nor exit (which can cause a final ping) is safe. */
-    if (!guardian_alive()) park(71);
+    if (!guardian_alive()) stop_armed(71);
+    uint64_t now=now_ms();
+    if (result || !life->armed || !life->done || !life->epoch ||
+        life->head!=SOAK_DURATION/30+1 || now<life->epoch+SOAK_DURATION*1000ULL ||
+        !within_limits(m,now) || !in_window(life->last_ping,now)) stop_armed(72);
 #ifndef STATION_VM
-    if (!in_window(life->last_ping,now_ms())) park(64);
-    if (write(fd,"V",1)!=1) park(65);
-    if (close(fd) || !read_state(-1,DISABLED,0,0,0)) return 66;
-#else
-    close(fd);
+    /* Only a complete healthy observation can disarm. DISABLECARD
+     * clears WDOG_ACTIVE on success, so release cannot add a ping. */
+    int options=WDIOS_DISABLECARD;
+    if (ioctl(fd,WDIOC_SETOPTIONS,&options) || !read_state(-1,DISABLED,0,0,0))
+        stop_armed(65);
 #endif
     life->armed=0;
-    return 0;
+    return close(fd) ? 66 : 0;
 }
 
 static int sk02(void)
@@ -258,7 +270,7 @@ static int sk02(void)
     life->peak=zones[0];
     for (unsigned j=1;j<ZONES;j++) if (zones[j]>(unsigned)life->peak) life->peak=zones[j];
     life->last_cpu=now_ms();
-    if (!guardian_alive() || !feed_allowed(&m,now_ms())) return 69;
+    if (!guardian_alive() || !within_limits(&m,now_ms())) return 69;
     uint64_t previous=now_ms();
     int fd=arm_watchdog();
     if (fd<0) return 69;
@@ -279,7 +291,7 @@ static int sk02(void)
         life->peak=m.current.cpu_mc;
         life->last_cpu=last=now_ms();
         if (life->done && life->head==SOAK_DURATION/30+1) { result=0; break; }
-        if (!feed_allowed(&m,now_ms())) break;
+        if (!within_limits(&m,now_ms())) break;
         if (!start) {
             if (!kick(fd,pings,previous,&m)) break;
             previous=life->last_ping;
@@ -320,7 +332,7 @@ static int sk02(void)
         struct timespec ts={due/1000,(due%1000)*1000000};
         if (clock_nanosleep(CLOCK_BOOTTIME,TIMER_ABSTIME,&ts,NULL)) break;
     }
-    int rc=finish_watchdog(fd);
+    int rc=finish_watchdog(fd,result,&m);
     dprintf(2,"SOAK stopped reason=%d disarm=%d kicks=%u\n",result,rc,pings);
     return rc?rc:result;
 }
