@@ -1,0 +1,14 @@
+# Own directory avoids Debian nginx's wildcard. Intervals and small limits stress rotation.
+/var/log/hd/*.log {
+    daily
+    maxsize 64k
+    rotate 4
+    missingok
+    notifempty
+    compress
+    create 0640 www-data adm
+    sharedscripts
+    postrotate
+        /bin/systemctl kill --kill-whom=main --signal=USR1 nginx.service
+    endscript
+}

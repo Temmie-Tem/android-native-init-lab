@@ -1,0 +1,17 @@
+[Unit]
+Description=Exercise the dedicated nginx rotation rule
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/logrotate /etc/logrotate.d/hd
+ProtectSystem=strict
+ReadWritePaths=/var/lib/logrotate /var/log/hd
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+MemoryDenyWriteExecute=yes
