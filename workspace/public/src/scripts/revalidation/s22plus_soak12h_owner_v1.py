@@ -1,0 +1,142 @@
+"""One SK02 observation after same-owner STA1. No task creation, flash or recovery API."""
+import hmac
+import ipaddress
+import json
+from pathlib import Path
+import socket
+import sys
+import time
+import uuid
+
+from s22plus_native_records_v3 import clock, host_boot, pin, publish, read, require, verify
+from s22plus_v2_attended_registry import SOAK_GRANT, SOAK_STATUS
+from mainline.s22plus_root_handoff_h0 import apt_release_owner
+
+SOURCE = Path(__file__).resolve().parents[2]/"platform/soak12h"
+sys.path.insert(0, str(SOURCE))
+import probe
+import classify
+
+require(all(Path(lib.__file__).resolve() == SOURCE/(lib.__name__+".py") for lib in (probe, classify)),
+        "unexpected soak decoder")
+NS=10**9
+
+
+def permitted(station, value, bound):
+    """Use only the address from the already authenticated same-boot datagram."""
+    receipt = station["packet_received"]
+    require(station["send_accepted"] and receipt and not station["virtual"] and
+            len(station["events"])==27 and station["events"][-1]["ms"]<103000,
+            "incomplete or late STA1")
+    packet=read(verify(receipt))
+    context=read(verify(station["consumed"]))
+    require(context["owner"]==bound and context["boot"]==station["boot"], "wrong station owner")
+    nonce=uuid.UUID(station["boot"]).bytes
+    key=hmac.digest(verify(value["wifi_key"]).read_bytes(), b"SK02"+nonce, "sha256")
+    return packet["source"], nonce, key
+
+
+class Observer(probe.Probe):
+    # A is one request. Its reply waits for the first legal meter read
+    # (boot +60 s) and the one-time promotion before boot +105 s.
+    permit_seconds = 100
+
+    def __init__(self, folder, key, watch, routes, boot):
+        super().__init__(folder, key, (8080,8080,2222), watch, 43200, 1)
+        self.routes, self.boot = routes, boot
+        self.fallback = self.wlan_failed = False
+
+    def wait_until(self, end, marker=None):
+        if marker:
+            self.watch()
+            if marker == b"VM_STATION_READY":
+                require(self.ring.boot==self.boot, "permit boot differs from STA1")
+            return
+        # No traffic during the wait. Check for local operator stop each
+        # second. Preserve the full original guard before every connection.
+        while clock()<end:
+            self.stop_check()
+            time.sleep(min(1, max(0, (end-clock())/NS)))
+
+    def stop_check(self):
+        stop = self.trace.parent/"STOP"
+        require(not stop.exists() and not stop.is_symlink(), "local SK02 stop requested")
+
+    def connect(self, stream, slot):
+        self.stop_check()
+        self.watch()
+        iface,index,source,peer = self.routes[int(slot!=0)]
+        require(socket.if_nametoindex(iface)==index, "changed soak interface")
+        stream.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,iface.encode()+b"\0")
+        stream.setsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE,1)
+        stream.bind((source,0))
+        stream.connect((peer,self.ports[slot]))
+
+    def exchange(self, op, due):
+        # The sole A intent is durable before sending. No connect retry,
+        # retransmitted permission or automatic new epoch.
+        result=super().exchange(op,due)
+        if op in ('H','S') and not result:
+            self.wlan_failed=True
+        if op=="U" and not result:
+            self.fallback=True
+        if op=="W" and self.fallback and not self.wlan_failed:
+            # The latest diagnostic is durable. Do not wait another minute.
+            raise ValueError("USB lost, stop the soak after bounded WLAN pull")
+        return result
+
+
+def active(adapter, request, value):
+    grant,bound=apt_release_owner.binding(adapter,request,value)
+    require(grant["recovery_mode"]=="attended" and grant["operation_budget"]==1 and
+            grant["deadline_ns"]-grant["opened_ns"]==SOAK_GRANT*NS and
+            request["N"]["ap"]==value["ap"] and value["variant"]=="SK02","not the soak owner")
+    return bound
+
+
+def collect(adapter,request,value,folder,guard,found,station,bound):
+    window=active(adapter,request,value)
+    ip,boot,key=permitted(station,value,bound)
+    lan=value["lan_plan"]
+    net=value["network"]
+    interface=found["interface"]
+    routes=((interface,found["ifindex"],net["host_ip"],net["device_ip"]),
+            (lan["interface"],lan["ifindex"],str(ipaddress.IPv4Interface(lan["host"]).ip),ip))
+
+    def live():
+        guard()
+        require(host_boot()==window["host_boot"] and clock()<window["end_ns"],"soak deadline")
+        return b""
+
+    live()
+    # STA1 sends its last ACK just before the child exits and the observer
+    # binds its independent HTTP sockets. Wait once before opening the permit.
+    time.sleep(1)
+    live()
+    require(clock()<bound["end_ns"],"expired STA1")
+    intent=publish(folder/"soak-intent.json",dict(owner=window,station=station,at=clock()))
+    prober=Observer(folder,key,live,routes,boot)
+    result=prober.observe()
+    publish(folder/"soak-end.json",dict(intent=intent,trace=pin(prober.trace),result=result,at=clock()))
+
+
+def proof(adapter,request,value,folder,station,bound):
+    window=active(adapter,request,value)
+    _,boot,key=permitted(station,value,bound)
+    intent=pin(folder/"soak-intent.json")
+    planned=read(verify(intent))
+    receipt=pin(folder/"soak-end.json")
+    end=read(verify(receipt))
+    require(planned["station"]==station and planned["owner"]==window and
+            end["intent"]==intent and end["trace"]==pin(folder/"trace.jsonl"),"changed soak intent")
+    events=[json.loads(line) for line in verify(end["trace"]).read_bytes().splitlines()]
+    require(events and read(verify(station["finished"]))["at"]<=planned["at"]<bound["end_ns"] and
+            planned["at"]<=events[0]["ns"]<=events[-1]["ns"]<=end["at"]<window["end_ns"],
+            "soak trace time")
+    replay=classify.Replay(events,1,permit_seconds=Observer.permit_seconds,key=key)
+    report=replay.assess(43200)
+    require(replay.ring.boot==boot and not report["reset"] and report["verdict"] and
+            all(report[k]==end["result"][k] for k in ("end","samples","counts","reset")),
+            "unbound soak observation")
+    return dict(status=SOAK_STATUS,station=station,report=report,receipt=receipt,
+                virtual=False,boot=station["boot"],send_accepted=True,packet_received=station["packet_received"])

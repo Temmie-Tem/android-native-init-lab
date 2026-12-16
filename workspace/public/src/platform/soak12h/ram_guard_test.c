@@ -172,6 +172,8 @@ int main(void)
     CHECK(!mount("sysfs", "/sys", "sysfs", MS_NOSUID|MS_NOEXEC, NULL));
 #endif
     CHECK(census(SAFE) && !census(CORE) && !census(BAD) && !census(SAFE "truncated"));
+    CHECK(census(SAFE "4 1 0:4 / /config rw - configfs configfs rw\n"));
+    CHECK(!census(SAFE "4 1 0:4 / /other rw - configfs configfs rw\n"));
     CHECK(ram_namespace(1));
     for (unsigned i = 0; i < COUNT; i++) trial(i);
     dprintf(2, "RAM_DONE %d\n", COUNT);

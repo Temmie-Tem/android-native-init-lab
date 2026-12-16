@@ -59,7 +59,7 @@ def validate_rows(rows):
         pids = r["rss"][:r["processes"]]
         check(len(set(pid for pid, _ in pids)) == len(pids) and all(pid and kib for pid, kib in pids)
               and not any(a or b for a, b in r["rss"][len(pids):]), "process inventory")
-        check(0 <= r["soc"] <= 100 and r["charging"] in (0, 1, 2) and r["skin"] >= 0 and
+        check(0 <= r["soc"] <= 100 and r["charging"] in (0, 1, 2) and r["skin"] >= -1 and
               (not r["link"] or (-127 <= r["rssi"] <= 0 and r["bitrate"] > 0)) and
               0 <= r["lease"] <= 604800 and abs(r["uptime"]*1000-r["boot"]) <= 1100,
               "metric range")
@@ -77,7 +77,9 @@ def validate_rows(rows):
 class Replay:
     """The live prober verified MACs with its ephemeral key. Offline integrity
     relies on the retained host receipt digest and trusted local storage."""
-    def __init__(self, events, scale):
+    def __init__(self, events, scale, *, permit_seconds=2, key=None):
+        self.key = key
+        self.permit_seconds = permit_seconds
         self.events, self.pos = events, 0
         self.ring = Ring(scale)
         self.counts = dict.fromkeys("AHSUW", 0)
@@ -97,7 +99,8 @@ class Replay:
     def transaction(self, op, due):
         start, end = self.take(), self.take()
         check(start.get("start") == op == end.get("end") and start["due"] == due, "operation order")
-        check(end["ns"] - start["ns"] < 3*10**9, "overdue transaction")
+        limit = self.permit_seconds+1 if op=="A" else 3
+        check(end["ns"] - start["ns"] < limit*10**9, "overdue transaction")
         token = start["token"]
         check(re.fullmatch(f"{op}/{len(self.ring.rows):08x}/[0-9a-f]{{32}}", token)
               and token[-32:] not in self.used, "wrong cursor or repeated challenge")
@@ -115,7 +118,7 @@ class Replay:
             return None
         if op == "S":
             return True if raw.startswith(b"SSH-2.0-OpenSSH_") and raw.endswith(b"\r\n") else None
-        reply = decode(raw, token.encode(), None)
+        reply = decode(raw, token.encode(), self.key)
         self.ring.accept(op, reply)
         if op == "H":
             check(due*1000 <= reply[2] < (due+30)*1000 and reply[1] == due//30 + 1,

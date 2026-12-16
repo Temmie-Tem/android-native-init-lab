@@ -18,6 +18,9 @@ from s22plus_native_records_v3 import Journal, pin, publish, read, require, veri
 def registration(study):
     version = {"pilot":m4.V2_PILOT,"loss":m4.V2_LOSS,**m4.V2_DATA}.get(study)
     require(version is not None and version in m4.V2_ATTENDED, "unregistered V2 study")
+    if version in m4.SOAK.values():
+        require(version.previous and m4.attended_registry.soak_adopted(ROOT),
+                "pending SK02 adoption or LINK_02 closure")
     verify_bridge(ROOT)
     base = ROOT/version.owner
     require(base.parent == ROOT/"workspace/private/outputs" and base.resolve()==base, "indirect V2 owner")
@@ -35,7 +38,8 @@ def prepare(study="pilot"):
     m4.binding(ROOT, image, artifact_bytes=True)
     m4.verify_predecessor(ROOT, base, pin(previous/"closed.json"), version)
     tasks.capability(ROOT, image=image)
-    require(not tasks.session_image(image) and tasks.task_seconds(image,tasks.profile) == 2100,
+    require(not tasks.session_image(image) and tasks.task_seconds(image,tasks.profile) ==
+            (m4.attended_registry.SOAK_GRANT if version in m4.SOAK.values() else 2100),
             "unexpected approval mode")
     base.mkdir(mode=0o700)
     publish(base/"candidate.json", image)
@@ -52,7 +56,8 @@ def inspect(study="pilot", *, readiness=False):
     bound = entry.bundle(ROOT, base, current=True)
     task = read(verify(bound["task"]))
     require(task["recovery_mode"] == "attended" and task["operations"] == ["mainline-ram"] and
-            task["seconds"] == 2100 and task["operation_budget"] == 1 and tasks.needs_properties(task)
+            task["seconds"] == (m4.attended_registry.SOAK_GRANT if version in m4.SOAK.values() else 2100)
+            and task["operation_budget"] == 1 and tasks.needs_properties(task)
             and task["N"] == m4.image_for(ROOT, version) and
             all(not (base/path).exists() for path in ("session-approval.json", "operator-approval.json",
                 "task-1/grant.json", "task-1/operation-0001")), "not a fresh attended task")
@@ -75,7 +80,9 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("prepare", "inspect", "verify-readiness"))
-    choices = ("pilot","loss",*m4.V2_DATA,m4.attended_registry.SOAK_ID)
+    choices = ("pilot","loss",*m4.V2_DATA)
+    if not m4.SOAK:
+        choices += (m4.attended_registry.SOAK_ID,)
     if not m4.LINK02:
         choices += (m4.attended_registry.LINK02_ID,)
     parser.add_argument("--study", choices=choices, default="pilot")
@@ -83,8 +90,9 @@ def main():
     mode = args.mode
     if args.study == m4.attended_registry.SOAK_ID:
         held = m4.attended_registry.pending_soak(m4.LINK02, m4.LISTENER)
-        print(json.dumps(held, sort_keys=True))
-        raise SystemExit(2)
+        if held["missing"]:
+            print(json.dumps(held, sort_keys=True))
+            raise SystemExit(2)
     if args.study == m4.attended_registry.LINK02_ID and not m4.LINK02:
         m4.catalog_current()
         print(json.dumps(dict(study=args.study, state="PENDING_QUALIFICATION", authority=False,

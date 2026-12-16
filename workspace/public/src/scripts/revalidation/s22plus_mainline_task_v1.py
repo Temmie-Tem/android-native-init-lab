@@ -270,6 +270,10 @@ def task_seconds(image, selected):
     if profile.m4_image(image):
         from s22plus_mainline_m4_v1 import PC_TEN, PC_THIRTY, PC_HOUR, WATCHDOG_SECONDS, watchdog_image
         if watchdog_image(image):
+            from s22plus_mainline_m4_v1 import SOAK, release
+            from s22plus_v2_attended_registry import SOAK_GRANT
+            if any(image.get('schema')==v.schema for v in SOAK.values()) and release(image) in SOAK.values():
+                return SOAK_GRANT
             return WATCHDOG_SECONDS
         if image.get('schema')==PC_HOUR.schema:
             return 5100
@@ -704,6 +708,10 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
             from s22plus_mainline_m4_v1 import V2_PILOT, V2_LOSS, registered_v2
             from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE, LINK, CONTROL, READYFD, REREAD, MOUNTNS, LISTENER, LINK02
+            from s22plus_mainline_m4_v1 import SOAK
+            if release(task['N']) in SOAK.values():
+                from s22plus_v2_attended_registry import soak_adopted
+                require(soak_adopted(root), 'SK02 scope not adopted')
             if release(task['N']) in LINK02.values():
                 require(b'### One attended FYG8 V2 LINK-02 failure diagnostic' in details and
                         b'#one-attended-fyg8-v2-link-02-failure-diagnostic' in read_bytes(root/tasks.TARGET_CONTRACT),
@@ -1058,6 +1066,9 @@ def validate_readiness(task,receipt,task_receipt,*,fresh):
         properties=read(verify(value['session_properties']))
         require(target.session_projection(properties['capture'],health,value['health'])==properties and
                 target.session_precondition(properties),'session device precondition is not met')
+        from s22plus_v2_attended_registry import SOAK_SCHEMA
+        if task['N'].get('schema')==SOAK_SCHEMA:
+            require(0<=properties['battery_temp_decic']<450,'SK02 battery stop')
     if selected_profile(task['N']) is profile:
         access.raw.require_success(access.raw.load_handle(verify(value['network_permissions'])))
     else:require(value['network_permissions'] is None,'loader comparison has no network setup')
@@ -1101,6 +1112,11 @@ def open_grant(root,task_path,*,returned_approval,operator_statement,series_clai
                 series_claim is None, 'M4 requires its one exact attended owner')
         _, value = delivery(root, version)
         if version in V2_ATTENDED:
+            from s22plus_mainline_m4_v1 import SOAK
+            if version in SOAK.values():
+                predecessor=pin(root/version.previous_owner/'task-1/closed.json')
+                require(predecessor['sha256']==version.previous,'SK02 predecessor changed')
+                value=dict(value,predecessor=predecessor)
             previous = read(verify(value['predecessor']))
             prior = read(verify(previous['task']))
             require(task['recovery_mode'] == 'attended' and goal_claim is None and session_approval is None and

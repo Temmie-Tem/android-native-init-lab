@@ -47,6 +47,7 @@ static int ram_mounts(FILE *stream)
             sscanf(sep, " - %31s", type) != 1) return 0;
         if (!strcmp(type, "proc")) found |= !strcmp(path, "/proc");
         else if (!strcmp(type, "sysfs")) found |= !strcmp(path, "/sys") ? 2u : 0u;
+        else if (!strcmp(type, "configfs") && !strcmp(path, "/config")) continue;
         else if (strcmp(type, "tmpfs") && strcmp(type, "ramfs") &&
                  strcmp(type, "rootfs") && strcmp(type, "devtmpfs") &&
                  strcmp(type, "devpts")) return 0;

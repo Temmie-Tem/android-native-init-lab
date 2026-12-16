@@ -119,6 +119,17 @@ class Evidence(unittest.TestCase):
         with self.assertRaises(p.Invalid):
             c.Replay(events, 1).assess(43200)
 
+    def test_live_mac_rechecked_on_replay(self):
+        events = fixture()
+        self.assertEqual(c.Replay(events, 1, key=KEY).assess(300)["samples"], 11)
+        with self.assertRaises(p.Invalid):
+            c.Replay(events, 1, key=KEY[::-1]).assess(300)
+        altered = bytearray(base64.b64decode(events[-2]["raw"]))
+        altered[-1] ^= 1
+        events[-2]["raw"] = base64.b64encode(altered).decode()
+        with self.assertRaises(p.Invalid):
+            c.Replay(events, 1, key=KEY).assess(300)
+
     def test_missing_mistimed_and_duplicate(self):
         for i in range(5):
             events = fixture()

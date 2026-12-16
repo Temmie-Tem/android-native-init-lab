@@ -1,9 +1,10 @@
 # FYG8 V2 idle soak design (H0 only)
 
-Question: can one boot stay reachable at idle for 43,200 seconds, and what
+Can one boot stay reachable at idle for 43,200 seconds, and what
 does the last independent sample say when reachability changes? Stop the
 comparison at the first negative. No bulk traffic, injected CPU load,
-physical interface, storage device, recovery command or attended entry point.
+or bulk storage. The original VM observer and the prospective SK02 board
+composition are separate builds.
 
 * Inherit the pinned LISTENER_01 observer preamble, private mounts and
   passive socket. The RAM firmware directory is visible from both mount
@@ -25,4 +26,22 @@ physical interface, storage device, recovery command or attended entry point.
   qualify the same guest at real speed for at least 30 minutes. The
   shorter control cannot earn a 12-hour verdict. Keep recovery accounting
   separate from observations. See the [qualification report](../../../../../docs/reports/S22PLUS_V2_SOAK12H_H0_2026-12-17.md)
-  for the proposed physical scope. No adoption or activation here.
+  for the first VM results. During SK02, a local `STOP` file beside the
+  host's `station/trace.jsonl` stops probing and leaves return to the
+  original owner and the guest silence timer.
+
+## SK02 board and review
+
+`build_board.py` selects distinct physical and VM inputs. `station_soak_vm.py`,
+`station_model.py` and `station_faults.py` exercise only diskless virtual guests.
+`package_soak.py` checks the board carrier and runs the isolated parser.
+`seal_soak.py` replays the evidence and publishes a private H0 delivery.
+
+Absolute archive paths matter. After the predecessor closes, the operator
+can stage the same AP in a new checkout with `stage_delivery.py` and the
+absolute retained checkout path. This writes only new private files in
+the destination and rechecks the exact new path in isolation. The operator
+patch must include the proposed catalog seal. Keep the original evidence.
+After committing that patch, use `review_soak.py` with a fresh private
+review directory name and the base commit to generate both review inputs.
+Neither helper issues a grant or changes a review or contract.

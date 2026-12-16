@@ -26,6 +26,15 @@ def check_budget(deadline, kind, now, boot_seen=None, *, ten_minutes=False, thir
     require(not (ten_minutes and thirty_minutes), 'ambiguous guest budget')
     if service_minutes is None:
         service_minutes = 30 if thirty_minutes else (10 if ten_minutes else 3)
+    if service_minutes == 720:
+        require(kind=='departure' and not ten_minutes and not thirty_minutes and boot_seen is None,
+                'SK02 is a single guest departure')
+        # One late bite plus the refused short re-entry. Keep one minute
+        # beyond the full original-owner Download and health allowance.
+        span = int(ODIN_TIMEOUT_SECONDS*SECOND) + USB_WINDOW + (43425+32+120+825+60)*SECOND
+        require(now + span + ANDROID_RESERVE + DOWNLOAD_OBSERVATION <= deadline,
+                'insufficient SK02 late-reset reserve')
+        return
     require(service_minutes in (3,10,30,60) and (not ten_minutes or service_minutes==10) and
             (not thirty_minutes or service_minutes==30), 'invalid guest budget')
     fallback = {3:GUEST_FALLBACK,10:825*SECOND,30:2025*SECOND,60:3825*SECOND}[service_minutes]

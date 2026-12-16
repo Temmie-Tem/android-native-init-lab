@@ -117,6 +117,11 @@ class Probe:
                 return
             time.sleep(min(0.1 if marker else 1, remaining))
 
+    permit_seconds = 2
+
+    def connect(self, s, slot):
+        s.connect(("localhost", self.ports[slot]))
+
     def exchange(self, op, due):
         slot = {"A": 0, "U": 0, "H": 1, "W": 1, "S": 2}[op]
         token = f"{op}/{len(self.ring.rows):08x}/{secrets.token_hex(16)}".encode()
@@ -126,11 +131,12 @@ class Probe:
         self.log(start=op, due=due, token=token.decode())
         raw = bytearray()
         error = None
-        deadline = clock()+2_000_000_000
+        timeout = self.permit_seconds if op == "A" else 2
+        deadline = clock()+timeout*10**9
         try:
             with socket.socket() as s:
-                s.settimeout(2)
-                s.connect(("localhost", self.ports[slot]))
+                s.settimeout(timeout)
+                self.connect(s, slot)
                 if op != "S":
                     s.sendall(msg)
                 while len(raw) <= MAX_REPLY:

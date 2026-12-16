@@ -339,6 +339,9 @@ V2_DATA.update(LISTENER)
 LINK02, LINK02_SHA = attended_registry.load_link02(Release, LISTENER, LINK)
 BRIDGE.update(LINK02)
 V2_DATA.update(LINK02)
+SOAK, SOAK_SHA = attended_registry.load_soak(Release, LINK02, LISTENER)
+EARLY.update(SOAK)
+V2_DATA.update(SOAK)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
 
 
@@ -347,6 +350,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.SOAK_CATALOG)['sha256']==SOAK_SHA,
+            'SK02 catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.LINK02_CATALOG)['sha256']==LINK02_SHA,
             'LINK_02 catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.LISTENER_CATALOG)['sha256']==LISTENER_SHA,
@@ -475,6 +480,8 @@ def watchdog_variant(version, value=None):  # value kept for call-site symmetry
 
 
 def watchdog_minutes(version):
+    if version in SOAK.values():
+        return 720
     if version in WATCHDOG_MINUTES:
         return WATCHDOG_MINUTES[version]
     return 10 if version in V2_ATTENDED or is_session(version) else None
@@ -485,6 +492,9 @@ def watchdog_sources(version):
     if version in WATCHDOG_RELEASES:
         return (*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[version])
     sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+    if version in SOAK.values():
+        return (*watchdog_sources(LISTENER['listener-20261216-1']), attended_registry.LINK02_CATALOG,
+                *attended_registry.SOAK_SOURCES)
     if version in LINK02.values():
         return (*watchdog_sources(LINK['link-20261216-1']), attended_registry.LINK02_CATALOG,
                 attended_registry.LISTENER_CATALOG, *attended_registry.LINK02_OBSERVER)
@@ -746,10 +756,22 @@ def verify_predecessor(root, base, previous, version=WARM):
             'M4 predecessor did not recover Android')
     if version in V2_ATTENDED:
         _, value = delivery(root, version)
-        require(value['predecessor'] == previous and closed['task'] == pin(root/version.previous_owner/'task-1/task.json')
+        if version in SOAK.values():
+            parent = LINK02[attended_registry.LINK02_ID]
+            require(version.previous_owner == parent.owner and value['after'] == parent.ap
+                    and release(task['N']) == parent and task['N']['ap']['sha256'] == parent.ap
+                    and task['N']['qualification']['sha256'] == parent.seal
+                    and closed['current_android_terminal'] == pin(root/parent.owner/'task-1/operation-0001/terminal.json')
+                    and closed['operation'] == pin(root/parent.owner/'task-1/operation-0001/operation.json')
+                    and len(health['captures']) == 7, 'SK02 requires the exact closed LINK_02 operation')
+        require((version in SOAK.values() or value['predecessor'] == previous)
+                and closed['task'] == pin(root/version.previous_owner/'task-1/task.json')
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
+        if version in SOAK.values():
+            # A healthy, closed LINK_02 negative also ends that experiment.
+            return
         if version in (*READYFD.values(), *REREAD.values(), *MOUNTNS.values(), *LISTENER.values(), *LINK02.values()):
             expected = (LISTENER['listener-20261216-1'] if version in LINK02.values() else
                         MOUNTNS['mountns-20261216-2'] if version in LISTENER.values() else

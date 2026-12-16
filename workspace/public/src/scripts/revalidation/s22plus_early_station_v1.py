@@ -175,7 +175,7 @@ def owner(adapter,request,value):
     from mainline.s22plus_root_handoff_h0 import apt_release_owner
     grant,b=apt_release_owner.binding(adapter,request,value)
     require(grant['recovery_mode']=='attended' and grant['operation_budget']==1 and
-            request['N']['ap']==value['ap'] and value['variant']=='STA1','not the station owner')
+            request['N']['ap']==value['ap'] and value['variant'] in ('STA1','SK02'),'not the station owner')
     return dict(b,end_ns=min(b['end_ns'],b['from_ns']+240*NS))
 
 def collect(adapter,request,value,root,guard):
@@ -215,9 +215,18 @@ def collect(adapter,request,value,root,guard):
                 with ctx.wrap_socket(s) as tls:
                     check('tls')
                     exchange(tls,udp,cert,value,folder,live,bound)
+            if value['variant']=='SK02':
+                import s22plus_soak12h_owner_v1 as soak
+                trace=decode(folder,value,bound)
+                soak.collect(adapter,request,value,folder,guard,found,trace,bound)
         finally:
             access.cleanup(m4_collect._PhaseNetwork(adapter,net),request)
-    return decode(folder,value,bound)
+    return proof(adapter,request,value,root)
 
 def proof(adapter,request,value,root):
-    return decode(root/'station',value,owner(adapter,request,value))
+    bound=owner(adapter,request,value)
+    trace=decode(root/'station',value,bound)
+    if value['variant']=='SK02':
+        import s22plus_soak12h_owner_v1 as soak
+        return soak.proof(adapter,request,value,root/'station',trace,bound)
+    return trace
