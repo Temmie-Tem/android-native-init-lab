@@ -26,6 +26,13 @@ def load_fixture(**changes):
         return reg.load_link02(m4.Release, m4.LISTENER, m4.LINK)[0]
 
 
+def replace_release(version):
+    # release() resolves by schema. Keep the test fixture independent of the
+    # local catalog's current delivery without registering a duplicate schema.
+    others = tuple(v for v in m4.V2_ATTENDED if v.schema != version.schema)
+    return patch.object(m4, "V2_ATTENDED", (*others, version))
+
+
 class Registration(unittest.TestCase):
     def test_unsealed_has_no_release_or_reread(self):
         self.assertEqual(load_fixture(seal=None), {})
@@ -54,7 +61,7 @@ class Registration(unittest.TestCase):
         releases = load_fixture()
         version = releases[reg.LINK02_ID]
         image = dict(schema=version.schema, ap=dict(sha256=version.ap), qualification=dict(sha256=version.seal))
-        with patch.dict(m4.V2_DATA, releases), patch.object(m4, "V2_ATTENDED", (*m4.V2_ATTENDED, version)):
+        with patch.dict(m4.V2_DATA, releases), replace_release(version):
             self.assertEqual(m4.release(image), version)
             self.assertEqual(side.entry.mainline.task_seconds(image, side.entry.mainline.profile), 2100)
             self.assertTrue(side.entry.mainline.needs_properties(dict(N=image)))
@@ -106,7 +113,7 @@ class Observer(unittest.TestCase):
             lan_plan=dict(host=str(frames.LAN), interface="fixture", ifindex=2)))
         releases = load_fixture(seal=self.delivery["sha256"])
         version = releases[reg.LINK02_ID]
-        self.enterContext(patch.object(m4, "V2_ATTENDED", (*m4.V2_ATTENDED, version)))
+        self.enterContext(replace_release(version))
         self.enterContext(patch.dict(m4.V2_DATA, releases))
         image = dict(schema=version.schema, qualification=self.delivery, member="test", ap=dict(sha256=version.ap))
         task = dict(N=image)

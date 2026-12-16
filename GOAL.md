@@ -550,9 +550,9 @@ reader rejects both closed tasks. No serial candidate was built or run.
 distinguish a gated or failed route observation from a write without
 peer acceptance when USB authentication never starts? The independent
 station datagram and receiver passed the [ARM64 fixtures](docs/reports/S22PLUS_V2_LINK02_H0_2026-12-17.md).
-Study `link-20261217-2` remains at H0 pending a sealed USB1 delivery,
-independent release and terminal reviews, task preparation and fresh
-readiness. LISTENER_01 supplies only the healthy predecessor closure.
+Study `link-20261217-2` has a sealed USB1 delivery. It remains at H0
+pending independent service and terminal reviews, task preparation and
+fresh readiness. LISTENER_01 supplies only the healthy predecessor closure.
 Hold the serial comparison. No device authority, reread, replay or session.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
