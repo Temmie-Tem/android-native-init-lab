@@ -274,7 +274,9 @@ python3 -I -B "$ctl" verify-readiness --study readyfd-20261216-1
 
 [준비용 소켓 쌍 실기](../reports/S22PLUS_V2_READYFD_01_RUN_2026-12-16.md)에서 사용한 단말 실행 파일을 고정했다. [새 비교](../reports/S22PLUS_V2_REREAD_01_READY_2026-12-16.md)는 복귀 시 호스트의 첫 USB 목록 수집 중 사라진 경로가 인증한 실험용 USB의 번호와 일치하는지 기록한다. 정해진 [입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-station-inventory-reread)에서 목록만 한 번 다시 읽을 수 있다. 원본 전송과 건강 검사는 기존 절차를 따른다. 재조회가 발생하지 않은 정상 복귀와 재조회 후 복귀를 구분한다.
 
-다음 명령은 실행 전 준비 상태와 최근 확인 기록을 조회한다.
+[실기 결과](../reports/S22PLUS_V2_REREAD_01_RUN_2026-12-16.md)에서 27단계와 패킷 수신, 원본 자동 복원과 최종 건강 검사를 확인했다. 첫 목록은 끝까지 읽었고 이후 빈 열거 결과를 검증하다가 장치가 사라졌다. 기존 처리가 복귀를 이어갔으므로 새 초기 목록 재조회는 실기 미검증으로 남는다. 승인과 후보는 사용을 마쳤다.
+
+아래 명령은 실행 전 준비 상태를 확인할 때 사용했다.
 
 ```sh
 ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py

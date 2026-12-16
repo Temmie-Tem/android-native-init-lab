@@ -499,18 +499,21 @@ The initial host USB inventory stopped again during return. The same
 attended owner restored A once and passed seven checks at 166.007 s.
 The operation and approval are consumed. No automatic recovery credit.
 
-**Next question.** Can the host handle the first inventory departure
-during return? The [reread study](docs/reports/S22PLUS_V2_REREAD_01_READY_2026-12-16.md)
-keeps the guest fixed. Both retained failures stopped after the same
-14-node prefix. The station node is the next expected entry if there
-were no other transient devices. Its actual departure was not logged.
-Offline comparisons verified the conditional read and rejection paths.
-A fresh attended approval is required for one physical comparison. Stop
-after the original healthy close or at the existing recovery boundary.
-Distinguish a normal return from an exercised reread with a sealed path
-match, fresh Download identity, original restoration and final health.
-The next guest comparison adds only the private mount namespace to the
-successful socket pair path, subject to separate review and approval.
+The [reread comparison](docs/reports/S22PLUS_V2_REREAD_01_RUN_2026-12-16.md)
+closed healthy in 152.364 s with automatic original BOOT restoration
+and all seven checks. The measured NCM node was entry 15 of 17. The
+departure occurred during verification after an empty enumeration.
+The existing empty-census path continued. The [new first-inventory
+reread](docs/reports/S22PLUS_V2_REREAD_01_READY_2026-12-16.md) was not
+exercised on hardware. It passed three offline cases with this owner's
+retained evidence. Keep that distinction and the older integrated USB
+non-enumeration open. The candidate and approval are consumed.
+
+**Next question.** Does a private mount namespace alone affect guest
+USB enumeration on the successful ready pair path? Hold other variables
+fixed. Any carryover of the host reread needs explicit enrollment for
+the new study. Require independent review, current health and separate
+attended approval. Do not induce an endpoint departure or replay a run.
 Stop on the first failing step and compare a separately reviewed reversal
 before assigning cause. No further trial without fresh review and approval.
 No replay, parallel radio startup or unattended registration.
