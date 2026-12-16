@@ -1,10 +1,12 @@
 # FYG8 V2 LINK_02 readiness, 2026-12-17
 
-**HOLD · sealed H0 delivery · no device authority.** Both
-[v183 commands](../operations/S22PLUS_PLATFORM_V2.md#v183-usb-인증-전-실패-관측)
-for `link-20261217-2` passed catalog selection and exited 1 with
-`ValueError: reviewed source changed` at the v182 backend review check
-(`attended.py:18–23`). No task, operator proposal, D0, grant or launch was created.
+**PREPARED_NOT_AUTHORIZED · awaiting foreground D0.** For `link-20261217-2`
+the [v183 inspection](../operations/S22PLUS_PLATFORM_V2.md#v183-usb-인증-전-실패-관측)
+exited 0 with `authority=false` and task SHA-256
+`53dc121056ba040b5bf2883cc3b7c6ed4c9588c9b5041ed6ca9e4eee010ac706`.
+`verify-readiness` exited 1 with `SessionError: need completed foreground D0`
+(`attended.py:62`). The terminal reported `NOT_REQUESTED` and `NOT_DISPATCHED`.
+No device action, lease, operator approval or grant occurred during preparation.
 
 Revision 159 (`1bccd259ae`) adopted the
 [common exception](../operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-link-02-failure-diagnostic)
@@ -122,41 +124,48 @@ both host tests. The JSON inputs leave reviewer, findings and verdict null.
 Both ordered inventories changed only the receiver, registry and catalog
 pins from the blocked proposal. The worker and policy pins still match v182.
 
-## Remaining requirements
+## Confirming review
 
-1. The [review index](../../workspace/public/src/device-action/bindings/s22plus_v2_link02_contract_review.json)
-   preserves the three supplied review hashes. In the private
-   `s22plus-v2-link02-contract-20261217/` directory, `astra-review2.out:7339` and
-   `astra-review3.out:1755` rejected earlier drafts. `astra-review4.out:902–904`
-   accepted the amendment and H0 fixes only. The later registration and
-   terminal integration require independent review. Neither required machine
-   record is present under `workspace/public/src/device-action/bindings/`.
-   - `s22plus_v2_link02_f9de54abde3ee97509eb1f24a9e6ba0127c36ccedc95ed3006fd2aebe7e3ec1b_review.json` requires schema
-     `s22plus-mainline-ram-review-v1`, scope `S22PLUS_FYG8_V2_ATTENDED_USB_SERVICE`,
-     `PASS_GO`, empty findings, a named reviewer and the exact ordered repository-relative
-     path, size and SHA-256 entries from `source_pins` (164 here).
-     See `s22plus_mainline_task_v1.py:465–470,540–544,573–610`.
-   - `s22plus_approved_terminal_persistent_v183_review.json` requires schema
-     `s22plus-approved-terminal-review-v1`, scope `HOST_APPROVED_TASK_DISPATCH`,
-     `PASS_GO`, empty findings, the two exact worker and policy pins and all
-     ordered absolute path, size and SHA-256 entries from `review_sources`
-     (260 here, six additions and seven changed pins relative to v182).
-     The current selector must pin that independently reviewed file.
-     It still selects v182 and fails the current source comparison, including
-     the revised common and target documents. This blocks approved-terminal
-     admission on this checkout. See `s22plus_approved_terminal_persistent_v1.py:93–115`
-     and `s22plus_approved_terminal_tasks_v1.py:212–289`.
-2. Only after preparation and a successful inspection can a returned foreground
-   D0 satisfy `attended.py:48–71` and `s22plus_mainline_task_v1.py:1041–1066`.
-   Require all seven rooted original-Android checks within 300 s on the same
-   host boot, LOW, battery 0–45 °C, the same USB path without replug, current
-   LAN and preflight checks, verified exact original A and usable physical
-   Download. Keep physical attendance through fresh Download identity, the
-   original owner's single original BOOT restore and all seven final health checks.
+The [contract review index](../../workspace/public/src/device-action/bindings/s22plus_v2_link02_contract_review.json)
+covers the amendment and original H0 fixes. The independent execution
+review of candidate `dc244ec837` resolved the shared class-3 finding for
+both scopes. The records preserve the final reviewer fields verbatim from
+`codex-link02-execreview-r2.out:7592,7596`. Both verdicts are `PASS_GO`
+with empty findings. All 283 unique source files matched committed bytes.
 
-The exact future operator line must be copied from the returned proposal
-(`s22plus_native_task_v3.py:458–462`, `s22plus_mainline_terminal_v1.py:77–86`).
-The placeholder below represents the final task file's SHA-256. No such task exists yet.
+- [USB service review](../../workspace/public/src/device-action/bindings/s22plus_v2_link02_f9de54abde3ee97509eb1f24a9e6ba0127c36ccedc95ed3006fd2aebe7e3ec1b_review.json) binds the 164 ordered service pins.
+  Record SHA-256 `19a338cbbcc9b0da406583510a1eb2f0a064726b616bb22cf17f6af04006432f`.
+- [Approved terminal v183](../../workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_v183_review.json) binds 260 ordered backend pins
+  plus the unchanged worker and policy pins. Record SHA-256
+  `9e37ed9edcb034f7df08422d08890ad522380d8a67eef13e92774b943c50562e`.
+
+The [current selector](../../workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_current.json)
+now points to v183. The connected worker reported this exact review with
+`fresh_backend_per_request=true` and `device_authority=false`. The service
+and bridge validators accepted both records. Earlier reviews remain intact.
+
+## Attended steps
+
+The existing preparation directory for approved-terminal requests is
+`workspace/private/outputs/s22plus-v2-link02-attended-h0-20261217-2`
+under the repository root. Supply its absolute path as `preparation_directory`.
+
+1. Keep the operator present with the exact FYG8 target on rooted original
+   Android, the same USB path without replug, the approved LAN, verified
+   original A and usable physical Download. Check the v183 `bridge_status`.
+2. Once foreground D0 is authorized, use `check_task_readiness` for that
+   directory. Follow `task_status` until the result settles. Run
+   `verify-readiness --study link-20261217-2` and require
+   `NEEDS_EXACT_ATTENDED_APPROVAL`. All seven Android checks, LOW, battery
+   0–45 °C, LAN and preflight must pass. D0 must be within 300 seconds on
+   the same host boot at grant opening (`s22plus_mainline_task_v1.py:1041–1066,1145–1148`).
+3. Only then can the operator return the exact proposal printed by the
+   controller. Preserve that actual text in the matching attended approval
+   record before calling `start_approved_task` once for the same directory
+   (`s22plus_mainline_terminal_v1.py:77–86`). The line format is shown below.
+4. Stay present through fresh Download identity, the original owner's one
+   original BOOT restore and seven final Android health checks. Follow the
+   original task on interruption or uncertainty. Never replay a dispatch.
 
 ```text
 APPROVE S22PLUS MAINLINE RAM V1 <task.json SHA-256> 2100s 1operation attended

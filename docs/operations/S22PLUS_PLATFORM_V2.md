@@ -317,9 +317,9 @@ USB 인증 전 대기를 90초로 줄이고, 지정한 실패에 한해 관측�
 별도 수신 프로세스는 UDP 48480에서만 받는다. 복구는 수신 결과를 기다리지 않는다.
 
 격리한 Odin 파서가 BOOT 패키지를 확인했고 카탈로그에 USB1 전송본 해시를 고정했다.
-현재 승인 단말은 v182 검토 기록을 가리킨다. 아래 두 조회는 모두 소스 대조에서
-`ValueError: reviewed source changed`와 종료 코드 1을 반환한다. 서비스와 v183 단말의
-독립 검토, 단일 작업 준비, 최신 D0 확인 및 별도 입회 승인 전에는 실행할 수 없다.
+서비스와 v183 승인 단말이 독립 검토를 통과했다. 준비한 단일 작업의 `inspect` 결과는
+`PREPARED_NOT_AUTHORIZED`다. 아직 D0를 요청하지 않아 `verify-readiness`는
+`need completed foreground D0`에서 멈췄다. [준비 기록의 입회 절차](../reports/S22PLUS_V2_LINK02_READY_2026-12-17.md#attended-steps)에 따라 최신 D0 확인과 별도 입회 승인이 필요하다.
 
 ```sh
 ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
