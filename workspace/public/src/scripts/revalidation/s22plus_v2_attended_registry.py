@@ -225,7 +225,9 @@ def load_early(release,parents):
 
 
 def validate_early(value,version,artifacts):
-    if version.schema.startswith(MOUNTNS_PREFIX):
+    if version.schema.startswith(LISTENER_PREFIX):
+        catalog, parent, reference = LISTENER_CATALOG, LISTENER_PARENT, LISTENER_PARENT
+    elif version.schema.startswith(MOUNTNS_PREFIX):
         catalog, parent, reference = MOUNTNS_CATALOG, MOUNTNS_PARENT, MOUNTNS_PARENT
     elif version.schema.startswith(REREAD_PREFIX):
         catalog, parent, reference = REREAD_CATALOG, REREAD_PARENT, REREAD_PARENT
@@ -439,4 +441,33 @@ def load_mountns(release, parents):
     version = release(MOUNTNS_PREFIX+'20261216-2',row['ap'],row['seal'],
         prefix+'qualification-20261216/02/delivery.json',prefix+'attended-h0-20261216-2',
         MOUNTNS_PARENT,parent.owner,EARLY_SCOPE,review,'AUTHENTICATED_STATION_TRACE')
+    return {row['id']:version},receipt['sha256']
+
+
+LISTENER_CATALOG='workspace/public/src/device-action/bindings/s22plus_v2_listener_catalog.json'
+LISTENER_PREFIX='s22plus-mainline-v2-attended-listener-'
+LISTENER_PARENT='c97073d093aac3fdbf5a8c439d8b53ed4131169cd6e3a7e8bb68e958e2fc8daa'
+
+
+def load_listener(release, parents):
+    receipt = pin(ROOT/LISTENER_CATALOG)
+    row = read(verify(receipt))
+    reference = read(ROOT/MOUNTNS_CATALOG)
+    parent = parents['mountns-20261216-2']
+    keys = ('previous','after','seal','ap','init','transport','network_sha256')
+    require(set(row)=={'id','family','target',*keys} and row['id']=='listener-20261216-1'
+            and row['target']==TARGET and row['family']=='STA1'
+            and row['previous']==LISTENER_PARENT and row['after']==parent.ap==reference['ap']
+            and parent.scope==EARLY_SCOPE and row['seal']!=parent.seal
+            and row['init']!=reference['init']
+            and all(row[k]==reference[k] for k in ('transport','network_sha256')),
+            'listener comparison or predecessor drift')
+    hashes = [row[k] for k in keys]
+    require(all(type(k) is str and re.fullmatch('[0-9a-f]{64}',k) for k in hashes)
+            and len(set(hashes))==len(hashes), 'wrong listener comparison digests')
+    prefix = 'workspace/private/outputs/s22plus-v2-listener-'
+    review = 'workspace/public/src/device-action/bindings/s22plus_v2_listener_'+receipt['sha256']+'_review.json'
+    version = release(LISTENER_PREFIX+'20261216-1',row['ap'],row['seal'],
+        prefix+'qualification-20261216/01/delivery.json',prefix+'attended-h0-20261216-1',
+        LISTENER_PARENT,parent.owner,EARLY_SCOPE,review,'AUTHENTICATED_STATION_TRACE')
     return {row['id']:version},receipt['sha256']

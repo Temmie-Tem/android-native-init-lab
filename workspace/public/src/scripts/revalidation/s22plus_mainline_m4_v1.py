@@ -333,6 +333,9 @@ V2_DATA.update(REREAD)
 MOUNTNS, MOUNTNS_SHA = attended_registry.load_mountns(Release, REREAD)
 EARLY.update(MOUNTNS)
 V2_DATA.update(MOUNTNS)
+LISTENER, LISTENER_SHA = attended_registry.load_listener(Release, MOUNTNS)
+EARLY.update(LISTENER)
+V2_DATA.update(LISTENER)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
 
 
@@ -341,6 +344,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.LISTENER_CATALOG)['sha256']==LISTENER_SHA,
+            'listener comparison changed')
     require(pin(attended_registry.ROOT/attended_registry.MOUNTNS_CATALOG)['sha256']==MOUNTNS_SHA,
             'mount comparison changed')
     require(pin(attended_registry.ROOT/attended_registry.REREAD_CATALOG)['sha256']==REREAD_SHA,
@@ -482,6 +487,11 @@ def watchdog_sources(version):
     if version in BRIDGE.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.BRIDGE_CATALOG,
                 attended_registry.BRIDGE_HOST,attended_registry.EARLY_HOST,attended_registry.OBS_HOST)
+    if version in LISTENER.values():
+        return (*sources,*attended_registry.SOURCES,attended_registry.LISTENER_CATALOG,
+                attended_registry.MOUNTNS_CATALOG,attended_registry.REREAD_CATALOG,
+                attended_registry.READYFD_CATALOG,attended_registry.CONTROL_CATALOG,
+                attended_registry.EARLY_CATALOG,attended_registry.EARLY_HOST)
     if version in MOUNTNS.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.MOUNTNS_CATALOG,
                 attended_registry.REREAD_CATALOG,attended_registry.READYFD_CATALOG,
@@ -732,8 +742,9 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
-        if version in (*READYFD.values(), *REREAD.values(), *MOUNTNS.values()):
-            expected = (REREAD['reread-20261216-1'] if version in MOUNTNS.values() else
+        if version in (*READYFD.values(), *REREAD.values(), *MOUNTNS.values(), *LISTENER.values()):
+            expected = (MOUNTNS['mountns-20261216-2'] if version in LISTENER.values() else
+                        REREAD['reread-20261216-1'] if version in MOUNTNS.values() else
                         READYFD['readyfd-20261216-1'] if version in REREAD.values() else CONTROL['control-20261216-1'])
             parent=release(task['N'])
             result=terminal['mainline']

@@ -533,12 +533,15 @@ passed at 152.809 s. No initial inventory reread was exercised. This
 candidate and its one-operation approval are consumed. The two earlier
 integrated failures remain unexplained.
 
-**Next question.** Does adding only the local session-release listener
-before USB setup preserve enumeration? Hold the isolated child, inert
-pair, firmware path, timings and recovery fixed. No service, ready
-exchange, parallel radio or unattended registration. Require a new
-reviewed candidate with current readiness and separate attended approval.
-Stop on the first failing stage. No replay.
+**Next question.** Does the [listener candidate](docs/reports/S22PLUS_V2_LISTENER_01_READY_2026-12-16.md)
+preserve enumeration on hardware? Only the observation child adds
+socket, bind and listen before USB. The mount, inert pair, firmware
+path, deadlines and recovery are unchanged. Virtual USB, descriptor
+and address-conflict tests passed. Separate actual USB enumeration,
+NCM, authentication, packet delivery and original return. No service,
+ready exchange, parallel radio or unattended registration. Require
+fresh readiness and one exact attended approval. Stop at the first
+failed stage. No replay.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).

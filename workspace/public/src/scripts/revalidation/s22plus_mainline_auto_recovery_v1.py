@@ -175,14 +175,13 @@ def _allow_initial_departure(session, phase):
 
 
 def _reread_owner(session, phase):
-    """Only the two exact attended inventory and mount studies. Never used for ordinary recovery admission."""
-    from s22plus_mainline_m4_v1 import MOUNTNS, REREAD
+    """Only the three exact attended inventory, mount and listener studies. Never used for ordinary recovery admission."""
+    from s22plus_mainline_m4_v1 import LISTENER, MOUNTNS, REREAD
     request = session.request
     image = request['N']
-    mount = MOUNTNS['mountns-20261216-2']
-    version = mount if image.get('schema') == mount.schema else REREAD['reread-20261216-1']
-    if (phase != 'N_INTENDED' or request.get('operation') != 'mainline-ram'
-            or image.get('schema') != version.schema):
+    reviewed = (REREAD['reread-20261216-1'], MOUNTNS['mountns-20261216-2'], LISTENER['listener-20261216-1'])
+    version = next((v for v in reviewed if v.schema == image.get('schema')), None)
+    if phase != 'N_INTENDED' or request.get('operation') != 'mainline-ram' or version is None:
         return False
     grant = session.grant
     return (image.get('ap', {}).get('sha256') == version.ap

@@ -59,6 +59,16 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 station release listener
+
+The [single attended listener comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-release-listener)
+inherits the [mount comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-mount-isolation).
+Add only the passive Unix socket in the observation child. No client,
+accept, release protocol or guardian change. Preserve the same matched
+inventory rule and recovery. Require fresh readiness and a new one-shot
+2,100-second attended approval with physical Download available through
+verified original return and health. No service, session or replay.
+
 ### FYG8 V2 station mount isolation
 
 The [single attended mount comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-mount-isolation)

@@ -3736,6 +3736,39 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 station release listener
+
+Only the [registered listener comparison](../../workspace/public/src/device-action/bindings/s22plus_v2_listener_catalog.json)
+on SM-S906N/g0q/S906NKSS7FYG8 inherits the
+[mount comparison](#one-attended-fyg8-v2-station-mount-isolation),
+[station inventory conditions](#one-attended-fyg8-v2-station-inventory-reread),
+[ready pair](#one-attended-fyg8-v2-ready-socket-pair) and
+[STA1 conditions](#one-attended-fyg8-v2-usb-first-station-diagnosis).
+Require the consumed, healthy mountns-02 closure
+`c97073d093aac3fdbf5a8c439d8b53ed4131169cd6e3a7e8bb68e958e2fc8daa`.
+Require a new registered task, AP and review. Only init and the five
+renewed credential and binding members may differ in the RAM archive.
+
+After the existing mount isolation and before USB setup the observation
+child may add only one AF_UNIX SOCK_SEQPACKET | SOCK_CLOEXEC socket,
+bind it at `/control/session-release` and listen with backlog one.
+On error exit immediately through the existing parent return path.
+Retain the listener in the observer until exit. No client, accept,
+listener I/O, release message, unlink, retry or change to the inert
+ready pair, PID 1 or the guardian's separate `/control/return`.
+Keep the same kernel, DTB, USB identity, transport, timings, single
+conditional route, authorization before radio and `/network/fw` source.
+
+Explicitly retain the single matched initial inventory reread under all
+previous conditions and the original return deadline. Require the same
+fresh Download identity, same-owner fallback, single original BOOT
+restoration and seven final checks. Never retry a transfer. Require
+current foreground D0 within 300 seconds, LOW, 0–45 C, the same USB
+and LAN paths and a new 2,100-second attended approval for one operation
+with physical Download available through original Android return and
+health. No induced failure, parallel radio, service, replay or unattended
+operation.
+
 ### One attended FYG8 V2 station mount isolation
 
 Only the [registered mount comparison](../../workspace/public/src/device-action/bindings/s22plus_v2_mountns_catalog.json)
