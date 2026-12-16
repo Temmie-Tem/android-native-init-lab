@@ -509,6 +509,14 @@ exercised on hardware. It passed three offline cases with this owner's
 retained evidence. Keep that distinction and the older integrated USB
 non-enumeration open. The candidate and approval are consumed.
 
+The [USB causal comparison](docs/reports/S22PLUS_V2_USB_CAUSAL_DESIGN_2026-12-16.md)
+found both integrated returns near 149 s after experimental transfer.
+Two distinct guest waits and opposite simulated route decisions can
+end at the same 120 s deadline. No guest checkpoint identifies the
+failed branch. Both virtual ready-pair arms reached authenticated USB
+with the expected difference in mount visibility. Physical routing,
+full-system emulation of the switch and a handset comparison remain open.
+
 **Next question.** Does a private mount namespace alone affect guest
 USB enumeration on the successful ready pair path? Hold other variables
 fixed. Any carryover of the host reread needs explicit enrollment for
