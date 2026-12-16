@@ -1,0 +1,12 @@
+{
+  "after": "28bff72bdbedb4945fd236b70f0843f7aa760578b96fd7a3354035c4f27e5a1f",
+  "ap": "52bb0e4eca4bfdddec1d8e9e89cc03dc05e0a07c699b52b645f70a3c9144350e",
+  "family": "STA1",
+  "id": "mountns-20261216-2",
+  "init": "9e4e60a953bd092b89829fe2672b952494dc26541fd689ab0f3c09b9b19d6822",
+  "network_sha256": "39919a8a6208b2a4126dcc95c8af5e8baf22d5b70314516d8d10d184460bf738",
+  "previous": "4ceb0712dae0da65c0b49c7859ab6cb20b54710ef4cc9081ace9539298ff5b5e",
+  "seal": "d9803cfc40d2535c4f3022c0bb54bdcbf04d5cea9d76bd0e04dc026059acb570",
+  "target": "SM-S906N/g0q/S906NKSS7FYG8",
+  "transport": "c2cec71131523612834329f9a14878245c1803c3bd7a5ba3294405667d199a92"
+}

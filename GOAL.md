@@ -517,14 +517,21 @@ failed branch. Both virtual ready-pair arms reached authenticated USB
 with the expected difference in mount visibility. Physical routing,
 full-system emulation of the switch and a handset comparison remain open.
 
-**Next question.** Does a private mount namespace alone affect guest
-USB enumeration on the successful ready pair path? Hold other variables
-fixed. Any carryover of the host reread needs explicit enrollment for
-the new study. Require independent review, current health and separate
-attended approval. Do not induce an endpoint departure or replay a run.
-Stop on the first failing step and compare a separately reviewed reversal
-before assigning cause. No further trial without fresh review and approval.
-No replay, parallel radio startup or unattended registration.
+The [mount comparison](docs/reports/S22PLUS_V2_MOUNTNS_02_READY_2026-12-16.md)
+has one pre-authorization change, a private mount namespace in the
+observation child. Candidate 01 was held offline. The actual kernel
+cannot find firmware through a child-private alias. Candidate 02 uses
+the same RAM firmware directory after USB authorization. Three guest
+boots with synthetic firmware verified the lookup difference. This
+downstream issue does not explain the two missed USB enumerations.
+
+**Next question.** Does the isolated child preserve USB enumeration,
+NCM and authentication on hardware? Keep the host reread conditional
+on the same authenticated station evidence. Separate post-permit
+station results and original return from enumeration. Require fresh
+readiness, one exact attended approval and physical recovery available.
+Stop at the first failing step. A reversal needs a new candidate and
+review. No retries, parallel startup or unattended registration.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).

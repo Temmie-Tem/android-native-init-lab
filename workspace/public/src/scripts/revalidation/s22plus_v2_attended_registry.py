@@ -225,7 +225,9 @@ def load_early(release,parents):
 
 
 def validate_early(value,version,artifacts):
-    if version.schema.startswith(REREAD_PREFIX):
+    if version.schema.startswith(MOUNTNS_PREFIX):
+        catalog, parent, reference = MOUNTNS_CATALOG, MOUNTNS_PARENT, MOUNTNS_PARENT
+    elif version.schema.startswith(REREAD_PREFIX):
         catalog, parent, reference = REREAD_CATALOG, REREAD_PARENT, REREAD_PARENT
     elif version.schema.startswith(READYFD_PREFIX):
         catalog, parent, reference = READYFD_CATALOG, READYFD_PARENT, READYFD_PARENT
@@ -408,4 +410,33 @@ def load_reread(release, parents):
     version=release(REREAD_PREFIX+'20261216-1',row['ap'],row['seal'],
         prefix+'qualification-20261216/01/delivery.json',prefix+'attended-h0-20261216-1',
         REREAD_PARENT,parent.owner,EARLY_SCOPE,review,'AUTHENTICATED_STATION_TRACE')
+    return {row['id']:version},receipt['sha256']
+
+
+MOUNTNS_CATALOG='workspace/public/src/device-action/bindings/s22plus_v2_mountns_catalog.json'
+MOUNTNS_PREFIX='s22plus-mainline-v2-attended-mountns-'
+MOUNTNS_PARENT='4ceb0712dae0da65c0b49c7859ab6cb20b54710ef4cc9081ace9539298ff5b5e'
+
+
+def load_mountns(release, parents):
+    receipt = pin(ROOT/MOUNTNS_CATALOG)
+    row = read(verify(receipt))
+    reference = read(ROOT/REREAD_CATALOG)
+    parent = parents['reread-20261216-1']
+    keys = ('previous','after','seal','ap','init','transport','network_sha256')
+    require(set(row)=={'id','family','target',*keys} and row['id']=='mountns-20261216-2'
+            and row['target']==TARGET and row['family']=='STA1'
+            and row['previous']==MOUNTNS_PARENT and row['after']==parent.ap==reference['ap']
+            and parent.scope==EARLY_SCOPE and row['seal']!=parent.seal
+            and row['init']!=reference['init']
+            and all(row[k]==reference[k] for k in ('transport','network_sha256')),
+            'mount comparison or predecessor drift')
+    hashes = [row[k] for k in keys]
+    require(all(type(k) is str and re.fullmatch('[0-9a-f]{64}',k) for k in hashes)
+            and len(set(hashes))==len(hashes), 'wrong mount comparison digests')
+    prefix = 'workspace/private/outputs/s22plus-v2-mountns-'
+    review = 'workspace/public/src/device-action/bindings/s22plus_v2_mountns_'+receipt['sha256']+'_review.json'
+    version = release(MOUNTNS_PREFIX+'20261216-2',row['ap'],row['seal'],
+        prefix+'qualification-20261216/02/delivery.json',prefix+'attended-h0-20261216-2',
+        MOUNTNS_PARENT,parent.owner,EARLY_SCOPE,review,'AUTHENTICATED_STATION_TRACE')
     return {row['id']:version},receipt['sha256']

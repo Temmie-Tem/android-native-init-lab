@@ -175,11 +175,12 @@ def _allow_initial_departure(session, phase):
 
 
 def _reread_owner(session, phase):
-    """Exact single attended study only. Never used for ordinary recovery admission."""
-    from s22plus_mainline_m4_v1 import REREAD
+    """Only the two exact attended inventory and mount studies. Never used for ordinary recovery admission."""
+    from s22plus_mainline_m4_v1 import MOUNTNS, REREAD
     request = session.request
-    version = REREAD['reread-20261216-1']
     image = request['N']
+    mount = MOUNTNS['mountns-20261216-2']
+    version = mount if image.get('schema') == mount.schema else REREAD['reread-20261216-1']
     if (phase != 'N_INTENDED' or request.get('operation') != 'mainline-ram'
             or image.get('schema') != version.schema):
         return False

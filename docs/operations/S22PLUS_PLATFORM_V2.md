@@ -283,3 +283,15 @@ ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
 python3 -I -B "$ctl" inspect --study reread-20261216-1
 python3 -I -B "$ctl" verify-readiness --study reread-20261216-1
 ```
+
+## v181 관측 자식의 마운트 공간 분리
+
+[02 후보의 검증과 판정 기준](../reports/S22PLUS_V2_MOUNTNS_02_READY_2026-12-16.md)을 따른다. [입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-station-mount-isolation)에 따라 USB 인증 전에는 자식의 마운트만 분리한다. 인증 후 펌웨어는 초기 마운트 공간에도 존재하는 같은 RAM 파일을 사용한다. 첫 시안은 실기에 등록하지 않았다.
+
+다음 명령은 이미 준비한 작업과 기존 건강 검사 기록만 확인한다. 두 번째 명령은 유효한 최신 검사가 있을 때만 해당 작업의 승인문을 표시한다.
+
+```sh
+ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
+python3 -I -B "$ctl" inspect --study mountns-20261216-2
+python3 -I -B "$ctl" verify-readiness --study mountns-20261216-2
+```

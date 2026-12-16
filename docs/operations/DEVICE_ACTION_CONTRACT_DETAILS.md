@@ -3736,6 +3736,40 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 station mount isolation
+
+Only the [registered mount comparison](../../workspace/public/src/device-action/bindings/s22plus_v2_mountns_catalog.json)
+on SM-S906N/g0q/S906NKSS7FYG8 inherits the
+[inventory reread conditions](#one-attended-fyg8-v2-station-inventory-reread),
+[ready pair conditions](#one-attended-fyg8-v2-ready-socket-pair)
+and [STA1 conditions](#one-attended-fyg8-v2-usb-first-station-diagnosis).
+The sole predecessor is the healthy, consumed inventory study
+`4ceb0712dae0da65c0b49c7859ab6cb20b54710ef4cc9081ace9539298ff5b5e`.
+Use a new task, review, registration and AP. Preserve archive layout,
+kernel, DTB, transport and USB identity. Renew the five per-run binding
+and credential members. Only init may additionally differ. After closing
+the opposite ready descriptor, the observation child alone adds
+CLONE_NEWNS and MS_REC | MS_PRIVATE on the root at observe entry.
+On either error return immediately to the unchanged parent recovery.
+Descendants inherit the child's mount namespace. After USB authorization
+only, give the kernel firmware loader the original RAM directory
+`/network/fw` backing the private `/run/net/fw` bind. This is the sole
+pathname adjustment. Preserve the firmware bytes, module paths, private
+read-only bind and load order. No change to the initial namespace.
+Keep the ready pair inert, the guardian, conditional single USB route,
+all absolute time limits and USB authorization before radio unchanged.
+
+This registration explicitly includes only the same single matched
+initial inventory reread within the existing automatic return window.
+Retain all its evidence and identity conditions, original deadline,
+same-owner fallback, one original BOOT restoration and seven final
+checks. No retry of a transfer, induced fault, service, parallel radio,
+unattended registration or replay. Require fresh foreground D0 within
+300 seconds, LOW, 0–45 C, the same USB and LAN paths and one new exact
+2,100-second attended approval with physical Download recovery available
+through original Android return and health. A successful return alone
+does not prove that the exceptional reread ran.
+
 ### One attended FYG8 V2 station inventory reread
 
 Only the [registered reread candidate](../../workspace/public/src/device-action/bindings/s22plus_v2_reread_catalog.json)

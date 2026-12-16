@@ -703,8 +703,12 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         'official Debian APT trial scope is not adopted')
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
             from s22plus_mainline_m4_v1 import V2_PILOT, V2_LOSS, registered_v2
-            from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE, LINK, CONTROL, READYFD, REREAD
-            if release(task['N']) in REREAD.values():
+            from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE, LINK, CONTROL, READYFD, REREAD, MOUNTNS
+            if release(task['N']) in MOUNTNS.values():
+                require(b'### One attended FYG8 V2 station mount isolation' in details and
+                        b'#one-attended-fyg8-v2-station-mount-isolation' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'station mount isolation not adopted')
+            if release(task['N']) in (*REREAD.values(), *MOUNTNS.values()):
                 require(b'### One attended FYG8 V2 station inventory reread' in details and
                         b'#one-attended-fyg8-v2-station-inventory-reread' in read_bytes(root/tasks.TARGET_CONTRACT),
                         'inventory reread not adopted')

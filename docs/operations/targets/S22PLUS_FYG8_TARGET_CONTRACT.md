@@ -59,6 +59,17 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 station mount isolation
+
+The [single attended mount comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-mount-isolation)
+inherits the [station inventory conditions](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-inventory-reread).
+Isolate the observation child and its descendants. For the same firmware
+after USB authorization, use the existing RAM source path visible to the
+kernel instead of the private bind alias. Keep the same
+bounded host reread and recovery. Require fresh readiness and a new
+2,100-second attended approval for one operation with physical Download
+available through original return and health. No session or replay.
+
 ### FYG8 V2 station inventory reread
 
 The [single attended inventory comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-inventory-reread)
