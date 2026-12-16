@@ -223,6 +223,7 @@ def review_sources(root):
         'workspace/public/src/device-action/bindings/s22plus_v2_observed_catalog.json',
         'workspace/public/src/device-action/bindings/s22plus_v2_bridge_catalog.json',
         'workspace/public/src/device-action/bindings/s22plus_v2_link_catalog.json',
+        'workspace/public/src/device-action/bindings/s22plus_v2_control_catalog.json',
         'workspace/public/src/scripts/revalidation/s22plus_v2_service_start.py',
         'workspace/public/src/device-action/bindings/s22plus_v2_early_usb_catalog.json',
         'workspace/public/src/scripts/revalidation/s22plus_early_station_v1.py',

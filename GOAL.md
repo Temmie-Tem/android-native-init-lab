@@ -475,14 +475,23 @@ per-stage acknowledgements. USB HS and PCIe0 PHYs share a regulator.
 Physical concurrency, actual wireless association and return remain untested
 for this design. No device authority or registration changed.
 
-**Next question.** Can a bounded observation-only design safely overlap
-USB host contact with Wi-Fi preparation after shared hardware setup?
-Check regulator and firmware-path ownership, local deadlines, and evidence
-available after return if neither link appears. Keep the original recovery
-owner and the full workload admission checks. Preserve both negatives,
-do not repeat the serial comparison, and require separate review and fresh
-approval for a changed physical scope. Qualify normal and interrupted
-service return before unattended registration.
+**Priority.** Isolate the USB regression before introducing parallel
+startup. The [seven-run comparison](docs/reports/S22PLUS_V2_USB_REGRESSION_H0_2026-12-16.md)
+found four authenticated successes, one study with no USB probe, then
+two integrated studies with no endpoint. A nine-case virtual USB sweep
+reached authenticated hello on both paths and separated descriptor and
+authentication failures. The real failure remains unresolved.
+
+**Next question.** Does the [STA1 control](docs/reports/S22PLUS_V2_CONTROL_01_READY_2026-12-16.md)
+reproduce enumeration, NCM, authentication, signed stages and original
+return with fresh identities and the exact successful executables?
+One fresh attended approval is required. Stop at the first healthy closure
+or the original recovery boundary. If it fails, hold feature additions
+and investigate environmental drift. If it succeeds, isolate the ready
+socket pair next, then the private mount, release socket and later service
+changes individually. A first failing step calls for a separately reviewed
+reversal comparison before assigning cause. No replay, unattended
+registration or concurrent radio startup.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).

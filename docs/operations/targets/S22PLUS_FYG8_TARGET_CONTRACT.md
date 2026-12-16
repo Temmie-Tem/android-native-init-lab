@@ -59,6 +59,15 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 station control
+
+The [single attended control](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-control)
+retains the [STA1 conditions](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis)
+after the recovered link negative. Require the successful station binary
+reference, current readiness, physical Download available and a new
+2,100-second one-operation attended approval through verified original
+return. No service, parallel station admission, retry or unattended use.
+
 ### FYG8 V2 service identity comparison
 
 The [attended service identity comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-service-identity-comparison)

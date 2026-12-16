@@ -321,6 +321,9 @@ BRIDGE, BRIDGE_SHA = attended_registry.load_bridge(Release, EARLY)
 LINK, LINK_SHA = attended_registry.load_link(Release, BRIDGE)
 BRIDGE.update(LINK)
 V2_DATA.update(BRIDGE)
+CONTROL, CONTROL_SHA = attended_registry.load_control(Release, LINK)
+EARLY.update(CONTROL)
+V2_DATA.update(CONTROL)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
 
 
@@ -329,6 +332,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.CONTROL_CATALOG)['sha256']==CONTROL_SHA,
+            'station control changed')
     require(pin(attended_registry.ROOT/attended_registry.LINK_CATALOG)['sha256']==LINK_SHA,
             'link comparison registration changed')
     require(pin(attended_registry.ROOT/attended_registry.BRIDGE_CATALOG)['sha256']==BRIDGE_SHA,
@@ -462,6 +467,9 @@ def watchdog_sources(version):
     if version in BRIDGE.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.BRIDGE_CATALOG,
                 attended_registry.BRIDGE_HOST,attended_registry.EARLY_HOST,attended_registry.OBS_HOST)
+    if version in CONTROL.values():
+        return (*sources,*attended_registry.SOURCES,attended_registry.CONTROL_CATALOG,
+                attended_registry.EARLY_CATALOG,attended_registry.LINK_CATALOG,attended_registry.EARLY_HOST)
     if version in EARLY.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.EARLY_CATALOG,attended_registry.EARLY_HOST)
     if version in OBSERVED.values():
@@ -698,7 +706,13 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
-        if version in LINK.values():
+        if version in CONTROL.values():
+            parent=release(task['N'])
+            result=terminal['mainline']
+            require(parent==LINK['link-20261216-1'] and parent.owner==version.previous_owner
+                    and closed['recovered'] is True and closed['scientific_status']==result['status']=='NO_PROOF'
+                    and result['authenticated_usb'] is False, 'station control requires recovered link negative')
+        elif version in LINK.values():
             parent=release(task['N'])
             result=terminal['mainline']
             require(parent==BRIDGE['bridge-20261216-2'] and parent.owner==version.previous_owner

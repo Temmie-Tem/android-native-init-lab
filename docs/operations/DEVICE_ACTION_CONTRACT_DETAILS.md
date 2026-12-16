@@ -3736,6 +3736,32 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 station control
+
+Only the [registered control](../../workspace/public/src/device-action/bindings/s22plus_v2_control_catalog.json)
+on SM-S906N/g0q/S906NKSS7FYG8 may use this comparison. Inherit all
+[STA1 conditions](#one-attended-fyg8-v2-usb-first-station-diagnosis)
+including the physical checks, recovery and no-replay rules. The only
+exceptions are the registration, new task identity and predecessor.
+Require the recovered link NO_PROOF closure
+`8969cc98307a853b9202077ac540f71007d7c7b8ee6edc559a34579deb9a7f5a`.
+The prior successful STA1 closure
+`4af9085009ca05487cd961b351b913818aca3bac6c95999e56344bc91fd8ec76`
+is an immutable binary and observation reference only. Neither old
+operation nor its approval may be replayed.
+
+Require the exact reference kernel, DTB, init, transport, station
+scripts, modules, USB identity and RAM layout. Only the five per-candidate
+RAM binding and credential members may change and all must be fresh.
+Verify the new package, independent review, dual build, placement, VM
+and parser checks. No new USB behavior, pre-authentication radio,
+parallel startup, service, workload, induced fault or unattended action.
+Require fresh foreground D0 within 300 seconds, LOW, 0–45 C and matching
+USB and LAN paths. One new exact 2,100-second attended approval covers
+one operation with usable physical Download recovery and attendance
+through original BOOT restoration and all seven final health checks.
+A negative result consumes this control as well.
+
 ### One attended FYG8 V2 service identity comparison
 
 Only the [registered link comparison](../../workspace/public/src/device-action/bindings/s22plus_v2_link_catalog.json)

@@ -243,3 +243,15 @@ python3 -I -B "$v2root/transition.py" --study link-20261216-1
 ```sh
 python3 -I -B "$v2root/link/port_trace.py" report --study link-20261216-1
 ```
+
+## v178 단독 진단 대조군
+
+[USB 회귀 분석](../reports/S22PLUS_V2_USB_REGRESSION_H0_2026-12-16.md)에 따라 [준비한 대조군](../reports/S22PLUS_V2_CONTROL_01_READY_2026-12-16.md)은 기존 단독 진단과 같은 실행 파일, 순서와 한도를 사용한다. USB 인증과 관측 허가 이후에만 무선을 시작한다. [별도 입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-station-control)을 따른다. 서비스와 병렬화는 포함되지 않는다.
+
+준비 상태를 읽을 때는 아래 명령을 사용한다. 이전 등록의 승인을 재사용할 수 없다.
+
+```sh
+ctl=workspace/public/src/platform/controllers/fyg8_attended/attended.py
+python3 -I -B "$ctl" inspect --study control-20261216-1
+python3 -I -B "$ctl" verify-readiness --study control-20261216-1
+```
