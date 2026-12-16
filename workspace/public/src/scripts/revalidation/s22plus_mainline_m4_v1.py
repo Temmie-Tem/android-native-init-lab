@@ -318,6 +318,8 @@ V2_DATA.update(OBSERVED)
 EARLY, EARLY_SHA = attended_registry.load_early(Release, OBSERVED)
 V2_DATA.update(EARLY)
 BRIDGE, BRIDGE_SHA = attended_registry.load_bridge(Release, EARLY)
+LINK, LINK_SHA = attended_registry.load_link(Release, BRIDGE)
+BRIDGE.update(LINK)
 V2_DATA.update(BRIDGE)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
 
@@ -327,6 +329,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.LINK_CATALOG)['sha256']==LINK_SHA,
+            'link comparison registration changed')
     require(pin(attended_registry.ROOT/attended_registry.BRIDGE_CATALOG)['sha256']==BRIDGE_SHA,
             'USB-first service registration changed')
     require(pin(attended_registry.ROOT/attended_registry.EARLY_CATALOG)['sha256']==EARLY_SHA,
@@ -451,6 +455,10 @@ def watchdog_sources(version):
     if version in WATCHDOG_RELEASES:
         return (*WATCHDOG_SOURCES, *WATCHDOG_VARIANT_SOURCES[version])
     sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
+    if version in LINK.values():
+        return (*sources,*attended_registry.SOURCES,attended_registry.LINK_CATALOG,
+                attended_registry.BRIDGE_CATALOG,attended_registry.BRIDGE_HOST,
+                attended_registry.EARLY_HOST,attended_registry.OBS_HOST)
     if version in BRIDGE.values():
         return (*sources,*attended_registry.SOURCES,attended_registry.BRIDGE_CATALOG,
                 attended_registry.BRIDGE_HOST,attended_registry.EARLY_HOST,attended_registry.OBS_HOST)
@@ -690,7 +698,13 @@ def verify_predecessor(root, base, previous, version=WARM):
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
-        if version in BRIDGE.values():
+        if version in LINK.values():
+            parent=release(task['N'])
+            result=terminal['mainline']
+            require(parent==BRIDGE['bridge-20261216-2'] and parent.owner==version.previous_owner
+                    and closed['recovered'] is True and closed['scientific_status']==result['status']=='NO_PROOF'
+                    and result['authenticated_usb'] is False, 'link comparison requires the healthy USB1 negative')
+        elif version in BRIDGE.values():
             parent=release(task['N'])
             result=terminal['mainline']
             evidence=result['observation']['proof']

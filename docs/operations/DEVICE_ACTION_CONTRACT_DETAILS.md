@@ -3736,6 +3736,39 @@ these records. Even missing evidence must lead to the original bounded
 return attempt. Unknown transfers never repeat. This grants no unattended
 operation and no second experiment.
 
+### One attended FYG8 V2 service identity comparison
+
+Only the [registered link comparison](../../workspace/public/src/device-action/bindings/s22plus_v2_link_catalog.json)
+on SM-S906N/g0q/S906NKSS7FYG8 may use this sibling scope. It requires the
+healthy USB1 NO_PROOF closure
+`efb15add98ba8a2f21ad77ab06e9188bd2141be5039e81fdd41bb4d3740a5c4e`.
+That closure certifies original recovery only. This scope inherits all
+[USB1 service limits](#one-attended-fyg8-v2-usb-first-service) except
+the predecessor and registration. Keep the existing 28-stage protocol,
+single conditional USB route, observation and workload permissions,
+guardian, watchdog, LAN, protected B, service timing and original A.
+Keep identical service executables, kernel, DTB and modules. Only the RAM
+identities and credentials change. Use a new exact 2,100-second attended
+approval for one operation, fresh D0 within 300 seconds, LOW and 0–45 C,
+the same host boot and USB path, physical Download available and attendance
+through original BOOT recovery and the seven final health checks.
+
+An exact host USB plan matching the new BOOT's embedded init and the
+service pilot is permanent for this comparison. It addresses the serial
+mismatch in the consumed USB1 package. Require the full seven-field check
+and pinned positive service and negative station capture controls in the
+qualification. Do not broaden host identity acceptance. Repeat the existing
+independent review, two builds, isolated parser, ARM64 placement, service
+and interruption VM checks before admission.
+
+Read-only host diagnostics may observe only the selected port's kernel
+state and existing local records. Keep them outside the worker and
+independent of every permission, time limit and recovery decision.
+USB absence supplies no direct evidence of the guest's UDC state.
+No radio before USB permission, change to device behavior, extra controller
+access, replug, fault injection, repeated operation or unattended authority.
+The scope ends with the one operation and its recovery obligations.
+
 ### One attended FYG8 V2 USB-first service
 
 This integration is limited to one new attended operation on the operator's

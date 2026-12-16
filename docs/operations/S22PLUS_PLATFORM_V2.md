@@ -224,3 +224,22 @@ python3 -I -B "$v2root/transition.py" --study bridge-20261216-2
 ```
 
 `NO_CLOSURE`는 종료 기록이 없다는 뜻이다. 실행 전 상태와 진행 중인 상태를 구별하려면 기존 워커의 작업 상태를 확인한다. 건강하게 복귀했더라도 실험 판정, 실제 복귀 원인과 사람의 개입 여부는 따로 확인한다. 이 입회 후보에는 기존 V1 무인 승인이 적용되지 않는다.
+
+## v177 서비스 USB 식별값 비교
+
+[준비 기록](../reports/S22PLUS_V2_LINK_01_READY_2026-12-16.md)과 [입회 조건](targets/S22PLUS_FYG8_TARGET_CONTRACT.md#fyg8-v2-service-identity-comparison)을 적용한다. 같은 단자의 원본 Android 경로와 실험용 경로를 구분한다. 기존 무인 세션으로 실행할 수 없다.
+
+종료 전에는 다음 명령으로 로컬 준비 상태만 확인한다.
+
+```sh
+v2root=workspace/public/src/platform/controllers/fyg8_attended
+python3 -I -B "$v2root/transition.py" --study link-20261216-1
+```
+
+입회 승인을 기록한 이후 담당 에이전트는 별도 프로세스에서 `link/port_trace.py sample --study link-20261216-1`을 사용한다. 이 도구는 최대 60초간 해당 작업의 실행 허가를 기다리며 허가 시각부터 45초 미만인 경우에만 관측을 시작한다. 호스트에 캐시된 두 포트의 상태만 약 50ms마다 읽고 허가 시각부터 240초 안에 수집을 종료한다. 관측기 시작이나 종료를 기다리느라 복귀를 늦추지 않는다. 관측 실패 시 실기를 반복하지 않는다.
+
+작업 종료 후 다음 명령으로 이미 저장된 관측을 확인한다. 원본 경로의 상태 전환과 표본 누락을 함께 점검한다. 유효한 첫 서명 기록이 없으면 단말 USB 컨트롤러의 내부 상태는 미확인으로 남긴다.
+
+```sh
+python3 -I -B "$v2root/link/port_trace.py" report --study link-20261216-1
+```

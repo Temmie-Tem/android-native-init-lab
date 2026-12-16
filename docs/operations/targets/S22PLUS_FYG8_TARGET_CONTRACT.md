@@ -59,6 +59,14 @@ verified original-A return. Withhold only one private observer reply after
 B seal and watchdog disarm. Real measurement and protection remain active.
 No automatic-session enrollment or reuse follows.
 
+### FYG8 V2 service identity comparison
+
+The [attended service identity comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-service-identity-comparison)
+uses the exact service USB identity after the healthy USB1 negative.
+Require a new 2,100-second attended one-operation approval, fresh target
+and LAN checks and physical Download availability until verified original
+return. The old registration stays consumed. No session grant applies.
+
 ### FYG8 V2 USB-first service
 
 The [one attended USB1 service](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-service)

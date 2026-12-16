@@ -1,0 +1,12 @@
+{
+  "after": "766c0c9d9d0696ce6e737e62128b53a22d7dece5cf400548191643ed16880569",
+  "ap": "d574ccabb9228d750dcc1d4aab9d3cb3d80b1da04e0ffd1a9b614b9a81b1a501",
+  "family": "USB1",
+  "id": "link-20261216-1",
+  "init": "6a8bf16cd511270a3acc4e58e1ca293b56b5369337c346ce9b5d75f397ba5838",
+  "network_sha256": "51535fcea8c42b19a100bbe4d6f54d51d609c43681222be63bb5216770519377",
+  "previous": "efb15add98ba8a2f21ad77ab06e9188bd2141be5039e81fdd41bb4d3740a5c4e",
+  "seal": "33748ec7cee1843bb031f1b24e90d60d93fd9d300f868126955624ba9fad6e59",
+  "target": "SM-S906N/g0q/S906NKSS7FYG8",
+  "transport": "35507447fed18ef09df80ec63fb8a3eaa859fbb50937d3ad05abb2f85d74eb59"
+}

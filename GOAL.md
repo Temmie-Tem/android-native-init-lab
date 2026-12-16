@@ -456,11 +456,22 @@ succeeded with all four combinations of private mounts and a local socket.
 No physical controller was bound. The offline service identity matches
 the pilot capture and rejects the station-only capture.
 
-**Next question.** Can a fresh, correctly bound service distinguish USB
-controller readiness and gadget binding from host enumeration? Integrate
-the offline identity check into the prospective packaging path. Preserve
-the old closure, one-use permissions and recovery limits. A successor needs
-separate registration and approval. No V2 unattended activation follows.
+The [service identity comparison](docs/reports/S22PLUS_V2_LINK_01_READY_2026-12-16.md)
+now derives the host plan from the packaged service. Only the expected
+serial differs from the old plan. The same pilot capture succeeds with
+the new profile and fails with only the old serial substituted. Separate
+host observations track the selected connector's two logical ports.
+A signed controller history is available only after USB contact. The
+17 fresh VM cases cover service and interruption, with physical return
+still untested on this candidate.
+
+**Next question.** Does this attended service enumerate, authenticate
+before Wi-Fi and complete the 28 startup stages and the 170 s LAN window?
+Require a new exact attended approval. Stop at the first healthy closure
+or the existing recovery boundary. If contact is absent, retain that
+negative and leave controller state unresolved. Do not repeat a consumed
+operation. Qualify interrupted service return separately before considering
+a distinct V2 unattended registration and grant.
 
 See the [earlier archive comparison](docs/reports/S22PLUS_PLATFORM_2026-12-16.md)
 and [handset prerequisites](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md).

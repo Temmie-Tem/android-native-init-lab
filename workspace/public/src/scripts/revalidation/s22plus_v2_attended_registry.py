@@ -145,7 +145,12 @@ def load_observed(release, predecessor):
 
 def validate_observed(value,version,artifacts):
     bridge=version.scope==BRIDGE_SCOPE
-    row=read(ROOT/(BRIDGE_CATALOG if bridge else OBS_CATALOG))
+    link_trial = bridge and version.schema.startswith(LINK_PREFIX)
+    row=read(ROOT/(LINK_CATALOG if link_trial else BRIDGE_CATALOG if bridge else OBS_CATALOG))
+    parent=LINK_PARENT if link_trial else BRIDGE_PARENT if bridge else OBS_PREVIOUS
+    if link_trial:
+        require(set(value['network'])=={'device_ip','device_mac','host_ip','host_mac','netmask','serial','udc'}
+                and network_digest(value['network'])==row['network_sha256'], 'unbound service USB identity')
     if bridge:
         require(value.get('station_start')=='USB1' and value['schema']=='s22plus-mainline-watchdog-delivery-v1'
                 and value['steps'] is None and value['port']==47649 and value['control_port']==48479,
@@ -153,7 +158,7 @@ def validate_observed(value,version,artifacts):
     require(value['ap']['sha256']==row['ap']==version.ap and value['variant']=='SESSION'
             and value['service_observer']=='SVO1' and value['authority'] is False and value['device_actions']==0
             and value['lan_seconds']==180 and value['performance']=='current' and value['idle_mode']=='deep'
-            and value['lan_diagnostics']=='stages-1' and value['predecessor']['sha256']==version.previous==(BRIDGE_PARENT if bridge else OBS_PREVIOUS)
+            and value['lan_diagnostics']=='stages-1' and value['predecessor']['sha256']==version.previous==parent
             and all(row[k]==value['runtime_sources'][k]['sha256'] for k in ('init','transport')),
             'observer scope differs')
     if not artifacts:
@@ -173,6 +178,15 @@ def validate_observed(value,version,artifacts):
             and proof['results']['normal']['seconds']==170 and proof['results']['observe-loss']['seconds']==170
             and all(proof['results'][k]['kind']=='EARLY_DISARMED' for k in ('early','under-load','meter-edge','first-byte'))
             and proof['results']['service-stop']['stop'] is True,'observer qualification differs')
+    if link_trial:
+        identity=proof['usb_identity']
+        require(identity['network_digest']==row['network_sha256'] and
+                identity['fields']==sorted(value['network']) and
+                identity['positive']!=identity['negative'], 'USB identity controls differ')
+        for k in ('positive','negative','header'):
+            verify(identity[k])
+        for ref in value['qemu']:
+            verify(ref)
     if bridge:
         require(proof['start_source']==pin(ROOT/BRIDGE_HOST) and
                 set(proof['results'])==set(proof['records']) and
@@ -259,6 +273,40 @@ def load_bridge(release,parents):
     base='workspace/private/outputs/s22plus-v2-bridge-'
     review='workspace/public/src/device-action/bindings/s22plus_v2_bridge_'+receipt['sha256']+'_review.json'
     version=release('s22plus-mainline-v2-attended-'+name,row['ap'],row['seal'],
+        base+'qualification-'+date+'/'+seq.zfill(2)+'/delivery.json',
+        base+'attended-h0-'+date+'-'+seq,row['previous'],parent.owner,BRIDGE_SCOPE,review,
+        'AUTHENTICATED_SESSION_CANDIDATE')
+    return {name:version},receipt['sha256']
+
+
+LINK_CATALOG='workspace/public/src/device-action/bindings/s22plus_v2_link_catalog.json'
+LINK_PREFIX='s22plus-mainline-v2-attended-link-'
+LINK_PARENT='efb15add98ba8a2f21ad77ab06e9188bd2141be5039e81fdd41bb4d3740a5c4e'
+
+
+def network_digest(network):
+    import hashlib
+    return hashlib.sha256(json.dumps(network,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+
+def load_link(release, parents):
+    receipt=pin(ROOT/LINK_CATALOG)
+    row=read(verify(receipt))
+    parent=parents['bridge-20261216-2']
+    prior=read(ROOT/BRIDGE_CATALOG)
+    require(set(row)=={'id','family','target','previous','after','seal','ap','init','transport','network_sha256'}
+            and row['family']=='USB1' and row['target']==TARGET and row['after']==parent.ap
+            and row['previous']==LINK_PARENT and parent.scope==BRIDGE_SCOPE and
+            all(row[k]==prior[k] for k in ('init','transport')), 'wrong link predecessor or executable')
+    fields=[row[k] for k in ('previous','after','ap','seal','init','transport','network_sha256')]
+    require(all(type(k) is str and re.fullmatch('[0-9a-f]{64}',k) for k in fields)
+            and len(set(fields))==len(fields), 'bad link identity')
+    name=row['id']
+    require(type(name) is str and re.fullmatch(r'link-[0-9]{8}-[1-9][0-9]?',name),'invalid link id')
+    _,date,seq=name.split('-')
+    base='workspace/private/outputs/s22plus-v2-link-'
+    review='workspace/public/src/device-action/bindings/s22plus_v2_link_'+receipt['sha256']+'_review.json'
+    version=release(LINK_PREFIX+date+'-'+seq,row['ap'],row['seal'],
         base+'qualification-'+date+'/'+seq.zfill(2)+'/delivery.json',
         base+'attended-h0-'+date+'-'+seq,row['previous'],parent.owner,BRIDGE_SCOPE,review,
         'AUTHENTICATED_SESSION_CANDIDATE')

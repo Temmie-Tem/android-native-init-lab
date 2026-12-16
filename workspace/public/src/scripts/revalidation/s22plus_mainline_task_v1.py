@@ -703,7 +703,11 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
                         'official Debian APT trial scope is not adopted')
             from s22plus_mainline_m4_v1 import WATCHDOG_RELEASES, WATCHDOG_W12, WATCHDOG_W3, is_session
             from s22plus_mainline_m4_v1 import V2_PILOT, V2_LOSS, registered_v2
-            from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE
+            from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE, LINK
+            if release(task['N']) in LINK.values():
+                require(b'### One attended FYG8 V2 service identity comparison' in details and
+                        b'#one-attended-fyg8-v2-service-identity-comparison' in read_bytes(root/tasks.TARGET_CONTRACT),
+                        'service identity comparison not adopted')
             if release(task['N']) in BRIDGE.values():
                 require(b'### One attended FYG8 V2 USB-first service' in details and
                         b'#one-attended-fyg8-v2-usb-first-service' in read_bytes(root/tasks.TARGET_CONTRACT),
