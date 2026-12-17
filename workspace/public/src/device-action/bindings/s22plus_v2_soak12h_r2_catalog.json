@@ -1,0 +1,13 @@
+{
+  "after": "91f3fd4ab5266e9103fbd8c6658964d1c276b0efd54ce63e1a3447571d02001d",
+  "ap": "a7c77e76897a279ab546a438b2a60044b81ea9dde2d8010ca945a0f861bc618e",
+  "duration_seconds": 43200,
+  "family": "SK02",
+  "grant_seconds": 46500,
+  "id": "soak12h-20261217-2",
+  "previous": null,
+  "seal": "945c3ae0306d1df0dadddfcdff8d07743552e1e25acfb3ec1e11f102c6c06311",
+  "state": "PENDING_CONTRACT",
+  "station": "6a7733a0969ebf58bf25394b23994abed45d9ac57d1254f7a445ceaccf340912",
+  "target": "SM-S906N/g0q/S906NKSS7FYG8"
+}

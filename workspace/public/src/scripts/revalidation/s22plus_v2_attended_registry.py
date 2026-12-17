@@ -531,18 +531,20 @@ def load_link02(release, listeners, links):
     return {LINK02_ID: version}, receipt['sha256']
 
 
-SOAK_ID = 'soak12h-20261217-1'
-SOAK_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_soak12h_catalog.json'
+SOAK_ID = 'soak12h-20261217-2'
+SOAK_PRIOR_OWNER = 'workspace/private/outputs/s22plus-v2-soak12h-attended-h0-20261217-1'
+SOAK_PRIOR_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_soak12h_catalog.json'
+SOAK_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_soak12h_r2_catalog.json'
 SOAK_GRANT = 46500
 SOAK_STATUS = 'AUTHENTICATED_SK02_TRACE'
 SOAK_SCOPE = 'S22PLUS_FYG8_V2_RAM_SOAK12H'
-SOAK_SCHEMA = 's22plus-mainline-v2-soak12h-20261217-1'
+SOAK_SCHEMA = 's22plus-mainline-v2-soak12h-20261217-2'
 # Retain all previous execution-review deliveries in their original directories.
-SOAK_BASE = 'workspace/private/outputs/s22plus-v2-soak12h-board-20261217/sealed-r4'
-SOAK_OWNER = 'workspace/private/outputs/s22plus-v2-soak12h-attended-h0-20261217-1'
+SOAK_BASE = 'workspace/private/outputs/s22plus-v2-soak12h-board-20261217/sealed-run2'
+SOAK_OWNER = 'workspace/private/outputs/s22plus-v2-soak12h-attended-h0-20261217-2'
 # The station and the SK02 collector both use apt_release_owner.binding.
 # Include that import chain in both proposed execution inventories.
-SOAK_SOURCES = (SOAK_CATALOG, EARLY_HOST,
+SOAK_SOURCES = (SOAK_CATALOG, SOAK_PRIOR_CATALOG, EARLY_HOST,
                 *('workspace/public/src/mainline/s22plus_root_handoff_h0/'+name+'.py'
                   for name in ('apt_wire','apt_exchange','apt_tree','apt_http','apt_release_owner')),
                 'workspace/public/src/scripts/revalidation/s22plus_soak12h_owner_v1.py',
@@ -554,14 +556,16 @@ SOAK_SOURCES = (SOAK_CATALOG, EARLY_HOST,
 def soak_catalog(links, listeners):
     receipt = pin(ROOT/SOAK_CATALOG)
     row = read(verify(receipt))
-    predecessor = links[LINK02_ID]
+    predecessor = read(ROOT/SOAK_PRIOR_CATALOG)
+    require(predecessor['id']=='soak12h-20261217-1' and predecessor['after']==links[LINK02_ID].ap
+            and links[LINK02_ID].scope==BRIDGE_SCOPE, 'wrong consumed SK02 lineage')
     donor = listeners['listener-20261216-1']
     keys = {'id','family','target','state','after','station','previous','ap','seal',
             'grant_seconds','duration_seconds'}
     require(set(row)==keys and row['id']==SOAK_ID and row['target']==TARGET and row['family']=='SK02'
-            and row['state']=='PENDING_CONTRACT' and predecessor.scope==BRIDGE_SCOPE
-            and donor.scope==EARLY_SCOPE and row['after']==predecessor.ap and row['station']==donor.ap
-            and predecessor.ap!=donor.ap and row['previous'] is None
+            and row['state']=='PENDING_CONTRACT'
+            and donor.scope==EARLY_SCOPE and row['after']==predecessor['ap'] and row['station']==donor.ap
+            and predecessor['ap']!=donor.ap and row['previous'] is None
             and type(row['grant_seconds']) is int and row['grant_seconds']==SOAK_GRANT
             and type(row['duration_seconds']) is int and row['duration_seconds']==43200,
             'wrong SK02 lineage, grant or duration')
@@ -580,12 +584,11 @@ def load_soak(release,links,listeners):
     # The predecessor is prospective. Bind its one fixed owner at task
     # preparation and recheck task, terminal and raw health in M4. A catalog
     # does not substitute the build donor for an unfinished trial.
-    parent=links[LINK02_ID]
-    path=ROOT/parent.owner/'task-1/closed.json'
+    path=ROOT/SOAK_PRIOR_OWNER/'task-1/closed.json'
     previous=pin(path)['sha256'] if path.is_file() and not path.is_symlink() else None
     review='workspace/public/src/device-action/bindings/s22plus_v2_soak12h_'+digest+'_review.json'
     version=release(SOAK_SCHEMA,row['ap'],row['seal'],SOAK_BASE+'/delivery.json',SOAK_OWNER,
-                    previous,parent.owner,SOAK_SCOPE,review,SOAK_STATUS)
+                    previous,SOAK_PRIOR_OWNER,SOAK_SCOPE,review,SOAK_STATUS)
     return {SOAK_ID:version},digest
 
 
@@ -602,8 +605,8 @@ def pending_soak(links,listeners):
     missing=[]
     if not row['seal']:
         missing.append('BOOT delivery')
-    if not (ROOT/links[LINK02_ID].owner/'task-1/closed.json').is_file():
-        missing.append('LINK_02 healthy closure')
+    if not (ROOT/SOAK_PRIOR_OWNER/'task-1/closed.json').is_file():
+        missing.append('SK02 run 1 healthy closure')
     if not soak_adopted(ROOT):
         missing.append('contract')
     return dict(study=SOAK_ID,state=row['state'],catalog=receipt,missing=missing,
@@ -612,11 +615,11 @@ def pending_soak(links,listeners):
 
 def validate_soak(value,version,artifacts):
     row=read(ROOT/SOAK_CATALOG)
-    link=read(ROOT/LINK02_CATALOG)
+    prior=read(ROOT/SOAK_PRIOR_CATALOG)
     station=read(ROOT/LISTENER_CATALOG)
     require(version.schema==SOAK_SCHEMA and version.scope==SOAK_SCOPE and version.owner==SOAK_OWNER
-            and version.previous_owner==LINK02_OWNER and version.ap==row['ap']==value['ap']['sha256']
-            and version.seal==row['seal'] and value['after']==row['after']==link['ap']
+            and version.previous_owner==SOAK_PRIOR_OWNER and version.ap==row['ap']==value['ap']['sha256']
+            and version.seal==row['seal'] and value['after']==row['after']==prior['ap']
             and value['station']==row['station']==station['ap']
             and value['variant']=='SK02' and value['schema']=='s22plus-ram-soak-v1'
             and value['authority'] is False and value['device_actions']==0 and value['duration']==43200
@@ -627,6 +630,15 @@ def validate_soak(value,version,artifacts):
             and value['runtime_sources']['init']['sha256']!=station['init'],'wrong SK02 delivery')
     if not artifacts:
         return
+    old_image=read(ROOT/SOAK_PRIOR_OWNER/'task-1/task.json')['N']
+    require(old_image['qualification']['sha256']==prior['seal'] and old_image['ap']['sha256']==prior['ap'],
+            'wrong SK02 predecessor delivery')
+    old=read(verify(old_image['qualification']))
+    for field in ('binding','wifi_key'):
+        require(value[field]['sha256']!=old[field]['sha256'], 'reused SK02 '+field)
+    require(set(value['credentials'])==set(old['credentials']) and all(
+            value['credentials'][k]['sha256']!=item['sha256'] for k,item in old['credentials'].items()),
+            'reused SK02 station credential')
     proof=read(verify(value['qualification']))
     lan=read(verify(value['lan_identity']))
     require(proof['schema']=='SK02' and proof['status']=='H0_ONLY' and proof['authority'] is False and

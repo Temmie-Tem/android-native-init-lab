@@ -26,8 +26,10 @@ TREE = OUT / "s22plus-mainline-ml028-rc-ssh-cycle-h0-20261105-1/init-vm-1/tree/u
 LIB = TREE / "lib/aarch64-linux-gnu"
 CASES = {
     "smoke": (60, 300), "realtime": (1, 1800), "model": (60, 43200),
-    **{name: (5, 600) for name in
-       ("wifi", "both", "dhcp", "thermal", "reset", "firmware", "rekey", "stale", "usb")},
+    # Socket timeouts are real seconds. Four timed-out WLAN attempts
+    # must not age the last 30 s sample by 40 synthetic seconds.
+    **{name: (1, 600) for name in ("wifi", "both", "dhcp", "firmware", "rekey", "usb")},
+    **{name: (5, 600) for name in ("thermal", "reset", "stale")},
 }
 
 

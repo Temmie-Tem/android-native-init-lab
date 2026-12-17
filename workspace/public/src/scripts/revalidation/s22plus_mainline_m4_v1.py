@@ -793,20 +793,23 @@ def verify_predecessor(root, base, previous, version=WARM):
     if version in V2_ATTENDED:
         _, value = delivery(root, version)
         if version in SOAK.values():
-            parent = LINK02[attended_registry.LINK02_ID]
-            require(version.previous_owner == parent.owner and value['after'] == parent.ap
-                    and release(task['N']) == parent and task['N']['ap']['sha256'] == parent.ap
-                    and task['N']['qualification']['sha256'] == parent.seal
-                    and closed['current_android_terminal'] == pin(root/parent.owner/'task-1/operation-0001/terminal.json')
-                    and closed['operation'] == pin(root/parent.owner/'task-1/operation-0001/operation.json')
-                    and len(health['captures']) == 7, 'SK02 requires the exact closed LINK_02 operation')
+            parent = read(root/attended_registry.SOAK_PRIOR_CATALOG)
+            prior = root/attended_registry.SOAK_PRIOR_OWNER/'task-1'
+            require(version.previous_owner == attended_registry.SOAK_PRIOR_OWNER and value['after'] == parent['ap']
+                    and task['N']['schema'] == 's22plus-mainline-v2-soak12h-20261217-1'
+                    and task['N']['ap']['sha256'] == parent['ap']
+                    and task['N']['qualification']['sha256'] == parent['seal']
+                    and closed['task']['sha256'] == '490d0a7d1241b0054323a5841cde773587677b6262827d05b5974ae5577d17cc'
+                    and closed['current_android_terminal'] == pin(prior/'operation-0001/terminal.json')
+                    and closed['operation'] == pin(prior/'operation-0001/operation.json')
+                    and len(health['captures']) == 7, 'SK02 run 2 requires closed healthy run 1')
         require((version in SOAK.values() or value['predecessor'] == previous)
                 and closed['task'] == pin(root/actual_owner/'task-1/task.json')
                 and terminal['mainline']['original_a_return_proved'] is True and
                 terminal['mainline']['replay_authorized'] is False and
                 task['lane']['target'] == 'SM-S906N/g0q/S906NKSS7FYG8', 'wrong V2 predecessor')
         if version in SOAK.values():
-            # A healthy, closed LINK_02 negative also ends that experiment.
+            # Run 1 remains consumed regardless of its observation verdict.
             return
         if registered_v2(version):
             # Bind the actual task directory before comparing the two catalog entries.

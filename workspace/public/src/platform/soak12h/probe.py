@@ -91,6 +91,51 @@ class Ring:
         self.rows.extend(rows)
 
 
+SECOND = 10**9
+WLAN_RECHECK = 4*SECOND
+USB_RECHECK = 2500*10**6
+
+
+def observe_slot(io, due):
+    """One policy for live checks and trace replay. Only reads repeat."""
+    io.diagnostic = io.banner = False
+    misses = dict(H=0, S=0, U=0)
+
+    def read(op):
+        reply = io.exchange(op, due)
+        if not reply and op in misses:
+            misses[op] += 1
+        return reply
+
+    http = read("H")
+    ssh = read("S")
+    if not http:
+        io.recheck("H")
+        http = read("H")
+        if not http and not ssh:
+            ssh = read("S")
+    lost = not (http or ssh)
+    # The station accepts a signed witness of this slot's SSH banner
+    # when both H reads missed. Never credit ordinary USB as WLAN.
+    io.banner = bool(not http and ssh and io.station_slots)
+    io.diagnostic = lost or bool(http and http[3])
+    pull = io.diagnostic or io.banner or due % 300 == 0
+    usb = wlan = None
+    if pull:
+        usb = read("U")
+        if not usb:
+            io.recheck("U")
+            usb = read("U")
+            if not usb:
+                wlan = read("W")
+    if lost:
+        misses["H"] = misses["S"] = 0
+    if not usb:
+        misses["U"] = 0
+    stop = io.diagnostic or io.ring.reset or (pull and not usb)
+    return http, ssh, usb, wlan, misses, stop
+
+
 class Probe:
     def __init__(self, folder, key, ports, watch, duration, scale):
         self.folder, self.key, self.ports, self.watch = folder, key, ports, watch
@@ -102,9 +147,11 @@ class Probe:
 
     def log(self, **event):
         with self.trace.open("a") as f:
-            f.write(json.dumps(dict(ns=clock(), **event), separators=(",", ":"))+"\n")
+            at = clock()
+            f.write(json.dumps(dict(ns=at, **event), separators=(",", ":"))+"\n")
             f.flush()
             os.fsync(f.fileno())
+            return at
 
     def wait_until(self, end, marker=None):
         while True:
@@ -120,13 +167,20 @@ class Probe:
     permit_seconds = 2
     station_slots = False
     diagnostic = False
+    banner = False
+
+    def recheck(self, op):
+        first, delay = ((self.http_start, WLAN_RECHECK) if op == "H" else
+                        (self.usb_start, USB_RECHECK))
+        self.wait_until(first + delay//self.scale)
 
     def connect(self, s, slot):
         s.connect(("localhost", self.ports[slot]))
 
     def exchange(self, op, due):
         slot = {"A": 0, "U": 0, "H": 1, "W": 1, "S": 2}[op]
-        token = f"{op}/{len(self.ring.rows):08x}/{secrets.token_hex(16)}".encode()
+        wire_op = "B" if op == "U" and self.banner else op
+        token = f"{wire_op}/{len(self.ring.rows):08x}/{secrets.token_hex(16)}".encode()
         # The station authenticates the scheduled second as well as the
         # challenge. A delayed request cannot move to a later slot.
         diagnostic = self.station_slots and op == "U" and self.diagnostic
@@ -135,7 +189,11 @@ class Probe:
         tag = hmac.digest(self.key, signed, "sha256").hex().encode()
         msg = b"GET /"+token+(b"!" if diagnostic else b"/")+tag+b" HTTP/1.0\r\n\r\n"
         self.counts[op] += 1
-        self.log(start=op, due=due, token=token.decode())
+        at = self.log(start=op, due=due, token=token.decode())
+        if op == "H":
+            self.http_start = at
+        elif op == "U":
+            self.usb_start = at
         raw = bytearray()
         error = None
         timeout = self.permit_seconds if op == "A" else 2
@@ -174,24 +232,17 @@ class Probe:
         self.wait_until(clock()+5*10**9, b"VM_STATION_READY")
         start = clock()
         self.log(epoch=start)
+        transient = dict(H=0, S=0, U=0)
         # The small phase offset avoids racing the sample at each boundary.
         for t in range(0, self.duration+1, 60):
             self.wait_until(start + (t+5)*10**9//self.scale)
-            http = self.exchange("H", t)
-            ssh = self.exchange("S", t)
-            failed = not http or not ssh
-            if failed or t % 300 == 0 or (http and http[3]):
-                # Even at the final slot, a failure pull is evidence only.
-                self.diagnostic = failed or bool(http[3])
-                usb = self.exchange("U", t)
-                if not usb and not self.ring.reset:
-                    self.exchange("W", t)
-                    if failed:
-                        # One bounded read-only reobservation for boot evidence.
-                        self.wait_until(clock()+3*10**9)
-                        self.exchange("U", t)
-                if failed or self.ring.reset or (http and http[3]):
-                    break
-        self.log(finished=t)
+            *_, misses, stop = observe_slot(self, t)
+            if any(misses.values()):
+                for op, count in misses.items():
+                    transient[op] += count
+                self.log(due=t, transient=misses)
+            if stop:
+                break
+        self.log(finished=t, transient=transient)
         return dict(end=t, counts=self.counts, samples=len(self.ring.rows), reset=self.ring.reset,
-                    host_elapsed_s=(clock()-start)/1e9)
+                    transient=transient, host_elapsed_s=(clock()-start)/1e9)

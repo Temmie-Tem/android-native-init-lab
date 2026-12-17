@@ -62,7 +62,7 @@ def pending_inputs(image):
     m4.verify_predecessor(ROOT, base, previous, version)
     parent = read(verify(read(verify(previous))["task"]))
     rollback = tasks.tasks.android_artifact(ROOT)
-    require(parent["A"] == rollback, "original A differs from LINK_02")
+    require(parent["A"] == rollback, "original A differs from SK02 run 1")
     tasks.tasks.validate_recovery(parent["recovery_evidence"], parent["target"], rollback)
     verify(parent["host_installation"])
     return dict(study=reg.SOAK_ID, owner=version.owner, predecessor=previous,
@@ -130,7 +130,7 @@ def propose(name, against):
     empty = dict(reviewer=None, findings=None, verdict=None)
     proposal = publish(folder/"soak12h.proposal.json",
                        dict(empty, schema=tasks.profile.REVIEW_SCHEMA, scope=reg.SOAK_SCOPE, sources=service))
-    dispatch = publish(folder/"approved-terminal-v188.proposal.json",
+    dispatch = publish(folder/"approved-terminal-v189.proposal.json",
                        dict(empty, schema="s22plus-approved-terminal-review-v1", scope="HOST_APPROVED_TASK_DISPATCH",
                             sources=terminal, worker_sources=workers))
     require(sources()==(image, service, terminal, workers) and git("rev-parse","HEAD").decode().strip()==head,
@@ -140,7 +140,7 @@ def propose(name, against):
                     study=reg.SOAK_ID, catalog=pin(ROOT/reg.SOAK_CATALOG), delivery=image["qualification"],
                     qualification=delivery["qualification"], odin=delivery["odin"], service=proposal,
                     review_destination=m4.SOAK[reg.SOAK_ID].review, terminal=dispatch, shared_proposal=pin(diff),
-                    draft=pin(ROOT/"docs/reports/S22PLUS_V2_SOAK12H_CONTRACT_DRAFT_2026-12-17.md")))
+                    draft=pin(ROOT/"workspace/private/outputs/s22plus-soak12h-r2-contract-20261217/contract.patch")))
     print("pins",len(service),len(terminal),len(workers),"commit",head)
     for receipt in (pin(diff), proposal, dispatch, index):
         print(Path(receipt["path"]).name, receipt["sha256"])

@@ -71,10 +71,15 @@ def endpoint():
         source,"struct header {","/* VM-only sensor")
     code = only(code,"CRYPTO_memcmp","unequal")
     code = only(code,"sizeof ring","sizeof life->ring")
+    # B is a USB ring read carrying the host's per-slot SSH banner
+    # witness. Keep B in the authenticated token and response MAC.
+    code = only(code,"    if (path == 0 ?", """    int banner=op=='B';
+    if (banner) op='U';
+    if (path == 0 ?""")
     code = only(code,"    sign_bytes(token, TOKEN, mac);",r"""
     uint64_t received=now_ms();
     int diagnostic=op=='U' && token[TOKEN]=='!';
-    if (!diagnostic && token[TOKEN]!='/') return 0;
+    if ((banner && diagnostic) || (!diagnostic && token[TOKEN]!='/')) return 0;
     if (ready) {
         if (!contact_window(received)) return 0;
         uint32_t due=htonl((received-life->epoch)/60000*60 | (diagnostic?0x80000000u:0));
@@ -101,7 +106,7 @@ def endpoint():
     code = only(code,'        if (is("stale") && head > 5) h.seq = cursor;', '')
     code = only(code,"    pthread_mutex_unlock(&lock);","    if (ready && life->head!=head) return 0;")
     return only(code,"return op == 'A';",
-                "return life->failed ? 0 : record_contact(op,cursor,head,received);")
+                "return life->failed ? 0 : record_contact(banner?'B':op,cursor,head,received);")
 
 
 def render(folder, virtual):

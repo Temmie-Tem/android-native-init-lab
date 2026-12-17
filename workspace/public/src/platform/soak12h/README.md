@@ -16,7 +16,10 @@ composition are separate builds.
 * The guest owns sampling on an absolute BOOTTIME schedule, independent
   of reads. It keeps bounded counters and one overwrite ring. The host
   checks both WLAN services every minute, reads deltas on USB every fifth
-  minute and immediately after WLAN failure. Use WLAN if USB fails.
+  minute and on WLAN failure. Allow a second read in the same slot.
+  One live WLAN service is sufficient. If only the SSH banner succeeds,
+  send a signed banner witness with an exceptional USB pull. Use WLAN
+  for the last ring after two USB misses. See the [run 2 timing bounds](../../../../../docs/reports/S22PLUS_V2_SOAK12H_H0_2026-12-17.md#run-2-path-loss).
   Log both ends of every USB transaction, including unsuccessful setup.
 * Fail closed on incomplete coverage, stale samples, authentication errors,
   gaps or ambiguous identity. Invalid evidence cannot become a healthy run.
@@ -37,8 +40,12 @@ composition are separate builds.
 `package_soak.py` checks the board carrier and runs the isolated parser.
 `seal_soak.py` replays the evidence and publishes a private H0 delivery.
 
+Run 2 has a fresh owner, credentials, catalog and BOOT. Run 1 remains
+consumed. Its healthy task closure is the direct predecessor. The contract
+and both review records must cover the new run before attended preparation.
+
 Absolute archive paths matter. After the predecessor closes, the operator
-can stage the same AP in a new checkout with `stage_delivery.py` and the
+can stage the same unconsumed AP in a new checkout with `stage_delivery.py` and the
 absolute retained checkout path. This writes only new private files in
 the destination and rechecks the exact new path in isolation. The operator
 patch must include the proposed catalog seal. Keep the original evidence.

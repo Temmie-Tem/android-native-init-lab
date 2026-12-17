@@ -45,7 +45,6 @@ class Observer(probe.Probe):
     def __init__(self, folder, key, watch, routes, boot):
         super().__init__(folder, key, (8080,8080,2222), watch, 43200, 1)
         self.routes, self.boot = routes, boot
-        self.fallback = self.wlan_failed = False
 
     def wait_until(self, end, marker=None):
         if marker:
@@ -72,19 +71,6 @@ class Observer(probe.Probe):
         stream.setsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE,1)
         stream.bind((source,0))
         stream.connect((peer,self.ports[slot]))
-
-    def exchange(self, op, due):
-        # The sole A intent is durable before sending. No connect retry,
-        # retransmitted permission or automatic new epoch.
-        result=super().exchange(op,due)
-        if op in ('H','S') and not result:
-            self.wlan_failed=True
-        if op=="U" and not result:
-            self.fallback=True
-        if op=="W" and self.fallback and not self.wlan_failed:
-            # The latest diagnostic is durable. Do not wait another minute.
-            raise ValueError("USB lost, stop the soak after bounded WLAN pull")
-        return result
 
 
 def active(adapter, request, value):
@@ -137,7 +123,7 @@ def proof(adapter,request,value,folder,station,bound):
     replay=classify.Replay(events,1,permit_seconds=Observer.permit_seconds,key=key)
     report=replay.assess(43200)
     require(replay.ring.boot==boot and not report["reset"] and report["verdict"] and
-            all(report[k]==end["result"][k] for k in ("end","samples","counts","reset")),
+            all(report[k]==end["result"][k] for k in ("end","samples","counts","reset","transient")),
             "unbound soak observation")
     return dict(status=SOAK_STATUS,station=station,report=report,receipt=receipt,
                 virtual=False,boot=station["boot"],send_accepted=True,packet_received=station["packet_received"])

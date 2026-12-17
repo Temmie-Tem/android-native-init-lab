@@ -9,13 +9,13 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from probe import Ring, MAX_REPLY, Invalid, check, decode
+from probe import Ring, MAX_REPLY, Invalid, check, decode, observe_slot, WLAN_RECHECK, USB_RECHECK
 
 ROOT = HERE.parents[3] / "private/outputs/s22plus-v2-soak12h-h0-20261217"
 HORIZON = 43200
 
 
-def verdict(ring, http, ssh, usb, wlan, due, duration):
+def verdict(ring, http, ssh, usb, wlan, due, duration, *, usb_lost=False):
     """Use independent path outcomes. Never infer a reset from timeouts."""
     if ring.reset:
         return "RESET_OBSERVED", []
@@ -23,7 +23,9 @@ def verdict(ring, http, ssh, usb, wlan, due, duration):
     if last and last["stop"] == 1:
         check(last["battery"] >= 45000 or last["cpu"] >= 70000, "unconfirmed thermal stop")
         return "THERMAL_STOP", []
-    if not http or not ssh:
+    if usb_lost and (http or ssh or wlan):
+        return "USB_LOSS_WIFI_ALIVE", []
+    if not (http or ssh):
         if not usb:
             check(not (http or ssh or wlan), "partial loss without USB evidence")
             return "BOTH_LOST", []
@@ -87,6 +89,17 @@ class Replay:
         self.usb_rx = 0
         self.usb_windows = []
         self.epoch = None
+        self.station_slots = permit_seconds == 100
+        self.repeated_http = self.banner = False
+        self.starts = {}
+
+    def recheck(self, op):
+        check(self.pos < len(self.events), "missing path recheck")
+        start = self.events[self.pos]
+        gap = start["ns"] - self.starts[op]
+        delay = WLAN_RECHECK if op == "H" else USB_RECHECK
+        check(start.get("start") == op and delay//self.ring.scale <= gap < 6*10**9,
+              "path recheck outside window")
 
     def take(self):
         check(self.pos < len(self.events), "truncated trace")
@@ -101,8 +114,10 @@ class Replay:
         check(start.get("start") == op == end.get("end") and start["due"] == due, "operation order")
         limit = self.permit_seconds+1 if op=="A" else 3
         check(end["ns"] - start["ns"] < limit*10**9, "overdue transaction")
+        self.starts[op] = start["ns"]
         token = start["token"]
-        check(re.fullmatch(f"{op}/{len(self.ring.rows):08x}/[0-9a-f]{{32}}", token)
+        expected = "B" if op == "U" and self.banner else op
+        check(re.fullmatch(f"{expected}/{len(self.ring.rows):08x}/[0-9a-f]{{32}}", token)
               and token[-32:] not in self.used, "wrong cursor or repeated challenge")
         self.used.add(token[-32:])
         raw = base64.b64decode(end["raw"], validate=True)
@@ -111,7 +126,7 @@ class Replay:
         if op in "AU":
             self.usb_windows.append((start["ns"], end["ns"]))
             self.usb_rx += len(raw)
-        if op == "H":
+        if op == "H" and not self.repeated_http:
             skew = (start["ns"]-self.epoch)*self.ring.scale/1e9 - (due+5)
             check(0 <= skew < 10, "missed probe deadline")
         if end["error"] or not raw:
@@ -120,12 +135,18 @@ class Replay:
             return True if raw.startswith(b"SSH-2.0-OpenSSH_") and raw.endswith(b"\r\n") else None
         reply = decode(raw, token.encode(), self.key)
         self.ring.accept(op, reply)
-        if op == "H":
+        if op == "H" or (op == "U" and self.banner and not self.ring.reset):
             check(due*1000 <= reply[2] < (due+30)*1000 and reply[1] == due//30 + 1,
                   "guest and host clocks disagree")
         return reply
 
-    def assess(self, duration):
+    def exchange(self, op, due):
+        self.repeated_http = op == "H" and "H" in self.starts
+        return self.transaction(op, due)
+
+    def assess(self, duration, *, historical_prefix=False):
+        """Only a retrospective prefix may return an unfinished decision."""
+        transient = dict(H=0, S=0, U=0)
         check(self.transaction("A", 0), "missing authentication")
         epoch = self.take()
         self.epoch = epoch["epoch"]
@@ -134,30 +155,35 @@ class Replay:
             previous_usb_end = self.usb_windows[-1][1]
             pre_probe_ms = self.ring.rows[-1]["elapsed"] if self.ring.rows else None
             probe_ns = self.events[self.pos]["ns"] if self.pos < len(self.events) else None
-            http = self.transaction("H", due)
-            ssh = self.transaction("S", due)
-            usb = wlan = None
-            failed = not http or not ssh
-            if failed or due % 300 == 0 or http[3]:
-                usb = self.transaction("U", due)
-                if not usb:
-                    wlan = self.transaction("W", due)
-                    if failed:
-                        usb = self.transaction("U", due)
-                    else:
-                        check(wlan, "neither ring path returned evidence")
-                if failed or self.ring.reset or http[3]:
-                    if http and http[3]:
-                        check(self.ring.reset or self.ring.rows and
-                              self.ring.rows[-1]["stop"] == http[3], "unmatched stop")
-                    break
+            self.starts.clear()
+            http, ssh, usb, wlan, misses, stop = observe_slot(self, due)
+            if any(misses.values()):
+                for op, count in misses.items():
+                    transient[op] += count
+                if not historical_prefix:
+                    event = self.take()
+                    check(event.get("transient") == misses and event.get("due") == due,
+                          "transient count mismatch")
+            if stop:
+                if http and http[3]:
+                    check(self.ring.reset or self.ring.rows and
+                          self.ring.rows[-1]["stop"] == http[3], "unmatched stop")
+                break
+            if historical_prefix and self.pos+1 == len(self.events):
+                break
         finish = self.take()
         check(finish.get("finished") == due and self.pos == len(self.events), "missing or extra tail")
+        if not historical_prefix:
+            check(finish.get("transient", dict(H=0, S=0, U=0)) == transient, "wrong transient totals")
         validate_rows(self.ring.rows)
-        name, hints = verdict(self.ring, http, ssh, usb, wlan, due, duration)
+        if historical_prefix and not stop and due < duration:
+            return dict(verdict=None, continue_observation=True, end=due, transient=transient,
+                        samples=len(self.ring.rows), counts=self.counts)
+        name, hints = verdict(self.ring, http, ssh, usb, wlan, due, duration,
+                              usb_lost="U" in self.starts and not usb)
         rows = self.ring.rows
         last = rows[-1] if rows else {}
-        return dict(verdict=name, hints=hints, end=due, counts=self.counts, samples=len(rows),
+        return dict(verdict=name, hints=hints, end=due, transient=transient, counts=self.counts, samples=len(rows),
                     last_pre_probe_ms=pre_probe_ms,
                     since_previous_usb_ms=round((probe_ns-previous_usb_end)/1e6, 3),
                     usb_rx=self.usb_rx, fallback=self.counts["W"], reset=self.ring.reset,

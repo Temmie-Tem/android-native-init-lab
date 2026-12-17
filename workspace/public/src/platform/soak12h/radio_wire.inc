@@ -25,6 +25,18 @@ static int contact_window(uint64_t now)
 }
 
 static unsigned next_h, pulled;
+static uint64_t complete_at;
+
+/* Keep the last reply available for one bounded re-read if it was
+ * sent but lost. No second credit, no new timer, all stops stay live. */
+static void complete_pull(void)
+{
+    if (complete_at && !life->failed && !life->done) {
+        uint64_t now=now_ms();
+        if (now>=complete_at && contact_window(now)) life->done=1;
+    }
+}
+
 static int record_contact(int op, unsigned cursor, unsigned head, uint64_t received)
 {
     if (op=='A') return op;
@@ -35,14 +47,22 @@ static int record_contact(int op, unsigned cursor, unsigned head, uint64_t recei
      * reads (including W) cannot extend a deadline or finish the run. */
     if (cursor!=pulled || head!=due/30+1 || head!=life->head ||
         now-life->epoch>=due*1000ULL+30000) return 0;
-    if (op=='H' && due==next_h) {
-        life->lan=received;
+    /* B is emitted only after two H misses and a valid WLAN SSH
+     * banner. Credit the beginning of that slot, never USB arrival.
+     * A lost H reply may already have advanced next_h. */
+    if ((op=='H' || op=='B') && due==next_h) {
+        life->lan=op=='H'?received:life->epoch+due*1000ULL;
         next_h+=60;
-    } else if (op=='U' && next_h==due+60 && head>pulled &&
-               (due%300==0 || due==SOAK_DURATION)) {
+        if (op=='H') return op;
+    }
+    if ((op=='U' || op=='B') && next_h==due+60 && head>pulled &&
+        (op=='B' || due%300==0 || due==SOAK_DURATION)) {
         life->usb=received;
         pulled=head;
-        if (due==SOAK_DURATION) life->done=1;
+        if (due==SOAK_DURATION) {
+            uint64_t cap=life->epoch+SOAK_DURATION*1000ULL+18500;
+            complete_at=received+3500<cap?received+3500:cap;
+        }
     } else return 0;
     return op;
 }
@@ -70,7 +90,8 @@ static void radio_wire(const char *address)
     check(!drop(),"drop");
     dprintf(2,"SOAK wire ready\n");
     while (now_ms()<43349000) {
-        int n=poll(polls,2,1000);
+        complete_pull();
+        int n=poll(polls,2,complete_at?50:1000);
         if (n<0 && errno==EINTR) continue;
         check(n>=0,"poll");
         for (int k=0;k<2;k++) if (polls[k].revents&POLLIN) {

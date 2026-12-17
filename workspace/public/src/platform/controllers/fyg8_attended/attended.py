@@ -20,7 +20,7 @@ def registration(study):
     require(version is not None and version in m4.V2_ATTENDED, "unregistered V2 study")
     if version in m4.SOAK.values():
         require(version.previous and m4.attended_registry.soak_adopted(ROOT),
-                "pending SK02 adoption or LINK_02 closure")
+                "pending SK02 adoption or run 1 closure")
     verify_bridge(ROOT)
     base = ROOT/version.owner
     require(base.parent == ROOT/"workspace/private/outputs" and base.resolve()==base, "indirect V2 owner")

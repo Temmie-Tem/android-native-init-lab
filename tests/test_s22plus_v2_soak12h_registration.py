@@ -77,12 +77,15 @@ class Pending(unittest.TestCase):
             attended.registration(reg.SOAK_ID)
 
     def test_held_catalog_is_not_an_activation_switch(self):
-        row = dict(reg.read(ROOT/reg.SOAK_CATALOG), ap=None, seal=None)
+        original = reg.read
+        path = ROOT/reg.SOAK_CATALOG
+        row = dict(original(path), ap=None, seal=None)
         for key, bad in (("target", "other"), ("after", row["station"]), ("station", row["after"]),
                          ("seal", "ab"*32), ("previous", "aa"*32), ("ap", row["after"]),
                          ("state", "READY"), ("grant_seconds", 2100), ("grant_seconds", 46500.0),
                          ("duration_seconds", 43201)):
-            with self.subTest(key=key), patch.object(reg, "read", return_value=dict(row, **{key: bad})), \
+            data = dict(row, **{key: bad})
+            with self.subTest(key=key), patch.object(reg, "read", side_effect=lambda p: data if p == path else original(p)), \
                     self.assertRaises(ValueError):
                 reg.pending_soak(attended.m4.LINK02, attended.m4.LISTENER)
 
@@ -99,7 +102,8 @@ class Pending(unittest.TestCase):
             self.assertEqual(bool(versions), sealed)
             if sealed:
                 release = versions[reg.SOAK_ID]
-                self.assertEqual(release.previous_owner, m4.LINK02[reg.LINK02_ID].owner)
+                self.assertEqual(release.previous_owner, reg.SOAK_PRIOR_OWNER)
+                self.assertNotEqual(release.owner, release.previous_owner)
                 self.assertIsNone(release.previous)
                 with patch.object(m4, "SOAK", versions):
                     self.assertTrue(set(reg.SOAK_SOURCES) <= set(m4.watchdog_sources(release)))
@@ -107,10 +111,11 @@ class Pending(unittest.TestCase):
                     self.assertEqual(m4.watchdog_minutes(m4.LINK02[reg.LINK02_ID]), 10)
 
     def test_deferred_attendance_draft_has_both_anchors_and_current_pin(self):
-        draft = (ROOT/"docs/reports/S22PLUS_V2_SOAK12H_CONTRACT_DRAFT_2026-12-17.md").read_bytes()
-        common, target = draft.split(b"### FYG8 SOAK12H")
-        target = b"### FYG8 SOAK12H"+target
+        common = b"### One FYG8 RAM soak\n" + reg.SOAK_ID.encode()
+        target = b"### FYG8 SOAK12H\n#one-fyg8-ram-soak " + reg.SOAK_ID.encode()
+        old = b"soak12h-20261217-1"
         for data, valid in (([common, target, reg.digest(common).encode()], True),
+                            ([common, target.replace(reg.SOAK_ID.encode(),old), reg.digest(common).encode()], False),
                             ([common, target, b"stale"], False),
                             ([common, b"", reg.digest(common).encode()], False)):
             with patch.object(reg, "read_bytes", side_effect=data):

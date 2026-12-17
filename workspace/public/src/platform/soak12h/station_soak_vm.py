@@ -139,6 +139,7 @@ def run(src):
     report=replay.assess(info["duration"])
     require(report["samples"]==result["samples"]==1+info["duration"]//30,"samples")
     publish(folder/"verified.json",dict(vm=True,authority=False,device_actions=0,source=pin(src/"build-sk02.json"),
+        probe_sha256=sha(Path(probe.__file__)), classifier_sha256=sha(Path(classify.__file__)),
         observer=pin(Path(__file__).resolve()),console=pin(console),trace=pin(trace),report=report,
         station=station,elapsed=(probe.clock()-now)/SECOND))
     print("verified",report["samples"],report["elapsed_s"],flush=True)

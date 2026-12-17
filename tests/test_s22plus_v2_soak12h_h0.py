@@ -1,6 +1,9 @@
 """Isolated FYG8 soak wire, evidence and clock tests. No endpoint access."""
 import base64
 import hmac
+import hashlib
+import json
+import uuid
 from pathlib import Path
 import shutil
 import subprocess
@@ -66,7 +69,7 @@ def fixture():
 
 
 class Wire(unittest.TestCase):
-    def test_station_pull_after_ssh_failure_is_signed_as_diagnostic(self):
+    def test_single_ssh_miss_does_not_signal_failure(self):
         for ok in (True, False):
             with self.subTest(ssh=ok), tempfile.TemporaryDirectory() as tmp, \
                     patch.object(p.socket, "socket") as sock:
@@ -84,11 +87,12 @@ class Wire(unittest.TestCase):
                     return {"A": True, "H": (BOOT, 1, 5000, 0), "S": ok}[op]
 
                 station.exchange = exchange
-                station.observe()
+                result = station.observe()
+                self.assertEqual(result["transient"], dict(H=0, S=int(not ok), U=0))
                 msg, = stream.sendall.call_args.args
                 token = msg[5:48]
-                self.assertEqual(msg[48:49], b"/" if ok else b"!")
-                flag = 0 if ok else 1 << 31
+                self.assertEqual(msg[48:49], b"/")
+                flag = 0
                 expected = hmac.digest(KEY, token+flag.to_bytes(4, "big"), "sha256")
                 self.assertEqual(msg[49:113], expected.hex().encode())
 
@@ -137,6 +141,82 @@ class Wire(unittest.TestCase):
 
 
 class Evidence(unittest.TestCase):
+    def test_run1_trace_would_continue(self):
+        # The original terminal and verdict stay immutable. Recheck the
+        # historical trace with its own key, never a new run's credentials.
+        task = HERE.parents[3]/"private/outputs/s22plus-v2-soak12h-attended-h0-20261217-1/task-1"
+        op = task/"operation-0001"
+        trace = op/"io-mainline-evidence/station/trace.jsonl"
+        if not trace.exists():
+            self.skipTest("private run 1 evidence required")
+        def checked(ref):
+            raw = Path(ref["path"]).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), ref["sha256"])
+            return raw
+        raw = trace.read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "ba582fb2f10cefa2f658f26e4af4b995257630dd3eba772a07f51f0795875414")
+        proof = json.loads((op/"terminal.json").read_bytes())["mainline"]["observation"]["proof"]
+        delivery = json.loads(checked(json.loads((task/"task.json").read_bytes())["N"]["qualification"]))
+        key = hmac.digest(checked(delivery["wifi_key"]), b"SK02"+uuid.UUID(proof["boot"]).bytes, "sha256")
+        events = [json.loads(line) for line in raw.splitlines()]
+        replay = lambda: c.Replay(events, 1, key=key, permit_seconds=100)
+        result = replay().assess(43200, historical_prefix=True)
+        self.assertEqual((result["end"],result["samples"],result["continue_observation"],result["verdict"]),
+                         (2700,91,True,None))
+        self.assertEqual(result["transient"], dict(H=0,S=1,U=0))
+        # A premature finish still cannot certify a live successor.
+        with self.assertRaises(p.Invalid):
+            replay().assess(43200)
+
+    def test_sustained_losses_and_transients(self):
+        for failed, verdict, misses in [
+                ({"H":1,"S":1,"U":1},None,dict(H=1,S=1,U=1)),
+                ({"S":1},None,dict(H=0,S=1,U=0)),
+                ({"H":2},None,dict(H=2,S=0,U=0)),
+                ({"H":2,"S":2},"WIFI_LOSS_USB_ALIVE",dict(H=0,S=0,U=0)),
+                ({"U":2},"USB_LOSS_WIFI_ALIVE",dict(H=0,S=0,U=0)),
+                ({"H":2,"S":2,"U":2,"W":1},"BOTH_LOST",dict(H=0,S=0,U=0))]:
+            with self.subTest(failed=failed):
+                events = fixture()[:-1]
+                block = events[-6:]
+                del events[-6:]
+                cursor = 1
+                def emit(op, bad=False, banner=False):
+                    token = f"{'B' if banner else op}/{cursor:08x}/{len(events):032x}"
+                    if op == "S":
+                        raw = b"SSH-2.0-OpenSSH_fixture\r\n"
+                    else:
+                        rows = b"" if op=="H" else b"".join(row(i) for i in range(2,12))
+                        raw = wire(token.encode(), 11, 314000, rows)
+                    ns = block[0]["ns"] if not any(e.get("due")==300 for e in events) else events[-1]["ns"]+1
+                    if op in ("H","U") and any(e.get("start")==op and e.get("due")==300 for e in events):
+                        ns += p.WLAN_RECHECK if op=="H" else p.USB_RECHECK
+                    events.extend([dict(start=op,due=300,ns=ns,token=token),dict(end=op,ns=ns+1,
+                        error="TimeoutError" if bad else None,
+                        raw="" if bad else base64.b64encode(raw).decode())])
+                emit("H","H" in failed)
+                emit("S","S" in failed)
+                if "H" in failed:
+                    emit("H",failed["H"]==2)
+                    if failed["H"]==2 and "S" in failed:
+                        emit("S",failed["S"]==2)
+                emit("U","U" in failed,failed=={"H":2})
+                if "U" in failed:
+                    emit("U",failed["U"]==2)
+                    if failed["U"]==2:
+                        emit("W","W" in failed)
+                if any(misses.values()):
+                    events.append(dict(ns=events[-1]["ns"]+1,due=300,transient=misses))
+                events.append(dict(ns=events[-1]["ns"]+1,finished=300,transient=misses))
+                result = c.Replay(events,1,permit_seconds=100,key=KEY).assess(300)
+                self.assertEqual((result["verdict"],result["transient"]),(verdict,misses))
+                if failed.get("H"):
+                    retry = [e for e in events if e.get("start")=="H" and e["due"]==300][1]
+                    retry["ns"] -= 1000
+                    with self.assertRaises(p.Invalid):
+                        c.Replay(events,1,permit_seconds=100,key=KEY).assess(300)
+
     def test_short_control_never_healthy_12h(self):
         events = fixture()
         report = c.Replay(events, 1).assess(300)

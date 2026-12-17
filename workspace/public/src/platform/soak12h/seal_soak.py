@@ -50,6 +50,8 @@ def replay(name, seconds, scale):
     for ref in info["sources"]:
         verify(ref)
     verify(evidence["observer"])
+    require(evidence["probe_sha256"] == sha(HERE/"probe.py") and
+            evidence["classifier_sha256"] == sha(HERE/"classify.py"), "different probe or classifier")
     owner = read(trial/"owner.json")
     value = dict(sta.config(src), lan_plan=owner["network"])
     trace = sta.station.decode(trial, value, owner, virtual=True)
@@ -113,7 +115,7 @@ def seal(pkg, real, model, system, user):
     folder.mkdir(mode=0o700)
     qualification = publish(folder/"qualification.json", proof)
     value = dict(static, schema="s22plus-ram-soak-v1", variant="SK02", station=station["ap"],
-                 after=read(ROOT/registry.LINK02_CATALOG)["ap"], duration=43200,
+                 after=read(ROOT/registry.SOAK_PRIOR_CATALOG)["ap"], duration=43200,
                  port=47649, control_port=48479, lan_plan=lan["plan"], qualification=qualification,
                  qemu=list(records.values()), **sta.config(board),
                  **{k:data[k] for k in ("member", "network", "odin", "runtime_sources")})

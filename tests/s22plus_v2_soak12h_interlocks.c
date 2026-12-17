@@ -138,6 +138,7 @@ static void reset(void)
     radio_until=UINT64_MAX;
     ready=1;
     next_h=pulled=0;
+    complete_at=0;
     stamp=170000;
 }
 static void expect_park(int reason)
@@ -262,6 +263,14 @@ static void wire_cases(void)
     assert(!contact_at(159999,'H',60,0,0) && life->stopped); /* backwards */
     reset();
     assert(!contact_at(UINT64_MAX,'H',0,0,0) && life->stopped);
+    reset();
+    life->epoch=life->usb=life->lan=60000;
+    life->head=1;
+    assert(contact_at(70000,'B',0,0,0)=='B' && life->lan==60000 && life->usb==70000);
+    assert(!contact_at(71000,'B',0,0,0) && life->usb==70000);
+    life->head=3;
+    assert(contact_at(130000,'B',60,1,0)=='B' && life->lan==120000);
+    assert(!contact_at(210000,'B',120,3,0) && life->stopped && life->lan==120000);
 }
 
 static void no_feed(void)
@@ -368,7 +377,15 @@ int main(void)
     next_h=SOAK_DURATION;
     assert(!contact_at(stamp,'U',SOAK_DURATION,pulled,0) && !life->done);
     assert(contact_at(stamp,'H',SOAK_DURATION,pulled,0)=='H');
-    assert(contact_at(stamp,'U',SOAK_DURATION,pulled,0)=='U' && life->done);
+    assert(contact_at(stamp,'U',SOAK_DURATION,pulled,0)=='U' && !life->done);
+    uint64_t first=life->usb;
+    assert(!contact_at(stamp+2500,'U',SOAK_DURATION,1431,0) && sent_bytes && life->usb==first);
+    complete_pull();
+    assert(!life->done);
+    stamp=first+3500;
+    life->last_cpu=stamp;
+    complete_pull();
+    assert(life->done);
     cleanup(0,0);
     completed(); cleanup(70,72);
     completed(); life->head--; cleanup(0,72);
