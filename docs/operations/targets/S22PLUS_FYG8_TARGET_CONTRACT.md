@@ -2049,23 +2049,6 @@ transfer requires one matching `s22plus-fyg8-p376` F1 closure row at terminal
 reporting, derived from its retained result and journal, with the canonical
 timeline and exact rollback/final-health status. No row precedes the effect.
 
-### Fixed requested display-step batch
-
-P372/P373/P374 share one reviewed bounded eventfd request protocol. P372 requests
-one fixed pattern, P373 two in order, and P374 exits its sole display child with
-status 7 after its fixed request starts and before submission completes. The
-parent never waits for child work inside the request parser; at most one request
-is pending, no arbitrary payload/path/PID/shell is accepted, and CONTROL remains
-available at a complete-frame boundary under the original sixty-second budget.
-An enqueue ACK, exact child start/completion markers, signed STATUS/checkpoint,
-child exit, Download arrival, rollback and final health are separate evidence.
-A child/IPC negative fact does not become an unexplained transport failure;
-malformed authentication/frame or unexpected USB failure retains the existing
-stop rule. Visible pixels and kernel/PID1-stall recovery remain unproved.
-Each candidate needs its own exact READY/static/artifact binding and the existing
-boot-only archive/rollback/physical recovery rules. A source review qualifies
-the shared capability, not a live run or an unattended route.
-
 ## Inheritance and Precedence
 
 All common invariants and permanent safety boundaries in `AGENTS.md` apply.
@@ -3196,20 +3179,6 @@ submitted. Source-defined hardware solid fill is the intended pixel path; the
 old pattern is a distinct unsuccessful diagnostic outcome, not a fallback
 attempt. The only transaction addition relative to P354 is the color property.
 
-A full magenta field and its corruption/cleanliness require operator observation.
-White (including the driver's priority error fill), the old pattern, unchanged
-boot logo or an unobserved screen is not successful magenta qualification.
-Machine host-dispatch proof remains separate and never asserts hardware fill,
-visible output or cause. The branch changes internal format/scaler/source-geometry
-handling as well as pixel sourcing; it does not remove every FB/GEM/SMMU prepare
-operation. A clean result alone cannot establish a cache-coherency fault.
-
-Property presence is scoped to this comparison's identity, not a general safety
-gate; reconsider it when the comparison changes. This capability remains H0-only
-until independent changed-closure review, exact artifact/static qualification
-and fresh connected preparation pass. The ordinary separately returned attended
-F1 approval is still required. No permanent boundary or recovery mechanism changes.
-
 **P356 attended framebuffer magenta comparison.** P355 is consumed and never
 replayable. P356 retains its exact 30HS timing, primary selection, twelve modules,
 readiness, one WC allocation, geometry, noise_layer_v1=0, one blocking atomic,
@@ -3225,16 +3194,6 @@ otherwise matches P355. No alternative source, cache-control operation, extra
 commit, retry or driver patch is introduced. The prior initial-plane FB-zero
 requirement and fresh framebuffer remain in force; this is a first-enable
 comparison, not an attempt to retain P355's old hardware state.
-
-The intended observation is full magenta and whether corruption is present.
-White/error fill, unchanged logo or an unobserved screen is not successful
-framebuffer-magenta qualification. Host dispatch is not execution or visual
-proof. Clean constant-color output does not prove arbitrary pattern correctness
-or exclude addressing/cache faults that a uniform input can hide. Corruption
-would establish failure for this ordinary-buffer input, not identify its cause.
-This capability remains H0-only until independent changed-closure review and
-exact artifact/static qualification pass, followed by fresh connected preparation
-and the separately returned attended F1 approval. No permanent boundary changes.
 
 **P357 attended opaque ABGR8888 framebuffer comparison.** P356 is consumed
 and never replayable. P357 retains its exact normal WC GEM allocation, one
@@ -3333,16 +3292,6 @@ The second buffer's DMA mapping may occur in the second commit, not allocation.
 An allocation, first commit or delay failure prevents the second request;
 a second request failure is terminal without fallback or replay.
 
-Success requires operator observation of frame one followed by frame two,
-with the expected regions, grid/border and numeral without corruption.
-Host dispatch and successful ioctl return do not prove visible transition.
-Every outcome requires physical Download, freshly bound exact Magisk rollback
-and final rooted FYG8 health. Existing vendor mapping failure limitations,
-USB/session stops, topology checks and recovery rules remain unchanged.
-This capability remains H0-only until independent changed-closure review,
-artifact/static qualification, fresh connected preparation and separately
-returned attended F1 approval. No permanent boundary changes.
-
 **P361 attended bounded repeated-frame successor.** P360 is consumed and never
 replayable. P361 retains both unchanged prepainted CACHED ABGR8888 buffers,
 geometry/pitch, 30HS mode, modules, noise/fill zero, privilege drop, one-way
@@ -3356,16 +3305,6 @@ Both user FB/GEM objects, unchanged pixel contents and mode blob remain held
 until parent termination or physical Download. No repaint or buffer reuse for
 new content occurs. Existing vendor mapping/domain/error limitations remain;
 retaining objects does not claim mappings survive unrelated domain teardown.
-
-Success requires operator-observed repeated alternation without corruption,
-freeze or unexpected order and final first-frame hold. Host dispatch and ioctl
-returns remain separate from visible evidence. Neither the pattern nor its
-counter proves PID1 health, a heartbeat, repeated redraw or a general HUD.
-Every outcome retains attended physical Download, fresh exact Magisk rollback
-binding and final rooted FYG8 health. Existing USB/session stops and recovery
-rules remain intact. H0-only until independent changed-closure review,
-artifact/static qualification, fresh connected preparation and separately
-returned attended F1 approval. No permanent boundary change.
 
 **P363 attended native Download control.** P361 is consumed and never
 replayable. This fresh capability retains its exact ten-swap renderer, twelve
@@ -3586,49 +3525,6 @@ and one unreaped-child sample, not continuous liveness, visible pixels,
 blocked-driver/kernel recovery or PID1 failure recovery. Source-bound H0 tests,
 independent review, fresh qualification/preparation and returned attended F1
 approval remain required. No unattended capability or device effect is granted.
-
-**P370 attended planned host handoff.** P369 remains consumed and never
-replayable. The new bounded unit retains its fixed display-child userspace
-wait, but deliberately closes/reopens the exact host tty once before CONTROL.
-This is a predeclared authenticated transition, not continuation after an
-unexplained transport error or host crash. Attended physical Download recovery,
-one candidate, one CONTROL, exact Magisk rollback and final health remain
-required; no unattended or generic reconnect capability is activated.
-
-After READY and the fixed ten-second observation, host DETACH sequence 5 is
-authenticated under the first nonce. PID1 consumes its sole handoff allowance
-before DETACH_ACK, retains the same child and control state, and pauses tty
-reads/diagnostic writes for two seconds. Child draining/reaping continues and
-any child status is deferred until reauthentication. Neither this pause nor
-host reopening resets the original sixty-second deadline. Device tty ownership
-is unchanged; EOF, EIO, ENODEV, EPIPE, authentication and deadline errors stop
-without retry, child relaunch, a second handoff or an alternate reboot.
-
-Only after complete authenticated DETACH_ACK, the guarded host owner clears
-TIOCEXCL once, closes once, polls the same exact endpoint during a minimum
-200-ms closed interval, opens once, reapplies TIOCEXCL and revalidates identity
-and tty setup. Any failure ends the exchange; uncertain close/open is never
-retried. Immutable private handoff intent and completed-reopen receipts bind
-the prepared run, endpoint, source and monotonic interval. A retained completed
-reopen reports count 1 even if subsequent authentication fails; an intent
-without completed-reopen evidence reports an unknown count, never a claimed
-zero. Both successful and failed observation receipts validate these records.
-
-Resume OPEN 6 and its challenge are authenticated by the first nonce. The
-challenge binds a fresh random nonce, the same kernel boot identity and consumed
-handoff/retained-child/unconsumed-CONTROL state. Resume AUTH/ACK 7 uses the fresh
-nonce, then the existing one-shot CONTROL is sequence 8. Retained raw evidence
-is parsed as two authenticated legs with distinct nonces and exact byte ranges;
-it never claims one continuous host descriptor. The original fixed wait
-checkpoint is still required, as are exact bounded Download arrival, rollback
-and final health. Missing wait facts remain NO_PROOF without suppressing CONTROL.
-
-H0 must exercise the actual descriptor owner, two-leg producer/consumer, failure
-cleanup and negative receipt validation before qualification. Independent
-source-bound review, fresh build/static preparation, exact connected D0 and
-separately returned attended F1 approval are required. This clause grants no
-device effect, recovery after arbitrary disconnection, continuous child liveness,
-visible pixels, kernel/PID1-stall recovery or client-process restart tolerance.
 
 **P371 attended fixed STATUS observations.** P370 remains consumed and never
 replayable. The new unit retains its one planned handoff, original child and
@@ -3867,18 +3763,6 @@ file/directory-fsynced before parsing; parsers accept only its immutable handle,
 The [attended RAM backup profile](../S22PLUS_MAINLINE_RAM_BACKUP_V1.md) is
 review-gated for its exact new BOOT candidate and predecessor. The returned
 single-task approval and current readiness precede Android departure and candidate execution.
-
-The passive run is consumed and closed healthy. Only the independently
-reviewed routed successor in that policy may start a new task, with its own
-attended approval and the passive closure as its exact predecessor.
-
-The routed operation is consumed and closed healthy. The RAM sample progress
-successor in the same policy is the only eligible new backup task. It uses
-that routed closure and a fresh separate attended approval.
-
-The RAM sample progress run is consumed and closed healthy. Only the exact
-UFS preparation successor in the incorporated backup policy is eligible for
-a new task, under its fresh one-operation attended approval.
 
 ## Prospective installed-root file backup
 

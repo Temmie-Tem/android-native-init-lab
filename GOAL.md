@@ -36,8 +36,6 @@ earlier evidence and do not restart a held task.
 
 Installed Debian retained its service file on native_data across separate physical boots and read it before network startup. The PC verified the file over Wi-Fi SSH and received the authenticated clean-release record. Official HTTPS acquisition and the resulting installed package on native_data now have physical evidence. The installed service has now served the saved file over the physical LAN on a separate read-only boot. Local read-only startup and LAN HTTP/SSH passed on both sides of one ordinary handset reboot. Three-, ten- and thirty-minute service trials passed on the same PC USB supply. Operation beyond thirty minutes remains open. The ARM64 two-boot trial already covers signed acquisition, package installation, SysV startup and the exact HTTP response. Reuse that evidence and the verified off-device data copy. [Handset file readback](workspace/private/outputs/s22plus-lan-reply-attended-h0-20261205-1/task-1/closed.json) · [Two-boot APT result](workspace/private/outputs/s22plus-apt-handset-h0-flip0CGm/board-vm-s0xcpp1x/result.json)
 
-The read-only diagnostic completed all ten authenticated stages on the physical handset. It mounted and verified the original UFS Debian tree, downloaded official Debian metadata and lighttpd 1.4.79-2 over Wi-Fi, verified the signature and package chain, and released native_data with zero writes. The later install trial reached release signature verification and closed before a write permit. Both operations are consumed and both restored healthy Android. Three ARM64 QEMU controls reproduced the install trial's seven receipts by dropping the stage-7 acknowledgement, making APT reject the downloaded index, or dropping the valid stage-8 report after successful acquisition. The actual handset cause is open. A new read-only download trial by itself would repeat a completed milestone. [Physical acquisition](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#handset-read-only-acquisition-and-release) · [Install record and three controls](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#what-seven-receipts-establish)
-
 **Installation and readback.** Direct official Debian HTTPS acquisition and write-permit acceptance passed on the installation boot. Its signed release and second-boot HTTP proof remained missing. A separately attended, mountless Android inspection then found a clean native_data with lighttpd 1.4.79-2 arm64 installed, zero pending dpkg updates, the exact SysV startup link, matching configuration and matching transaction-specific 65-byte file. Both Android health brackets passed. [Physical cold readback](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#physical-cold-readback-of-the-installed-service) · [Result](workspace/private/outputs/s22plus-apt-cold-inspection-attended-20261206-1/run/result.json)
 
 **Cold service boot.** The preceding handset boot stopped at the content check for row 115 before starting the service. The one-operation paired stock Android readback has now closed successfully. The recovered 231-byte start and 347-byte stop files have all ten and fifteen respective direct dependencies from the PC references. Only list ordering differs. Both Android health brackets passed on the same boot. The two-hash candidate passed the full-tree check, installed SysV startup and the 65-byte HTTP test in ARM64 QEMU. Its three changed-file controls stopped before service admission. On the physical S22+, the complete tree passed, installed SysVinit started lighttpd, and one LAN GET returned HTTP 200 with the exact saved 65 bytes. Release recorded zero storage writes. The single original BOOT return and seven Android health checks completed. [Handset service trial](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#physical-cold-service-boot-and-lan-response) [Service qualification](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#service-boot-with-measured-start-and-stop-files) [Paired handset result](docs/reports/S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#handset-start-and-stop-dependency-comparison)
@@ -120,60 +118,6 @@ observer in the normal resident case. The shutdown helper released the
 installed mounts when it executed from RAM. A failed service start left two
 inodes to clean up. Both findings are reflected in the resident boot design.
 The VM used virtio storage and synthetic network services. [QEMU qualification](docs/reports/S22PLUS_RESIDENT_QEMU_QUALIFICATION_2026-12-03.md) · [Resident boot design](docs/operations/S22PLUS_RESIDENT_BOOT_DESIGN_V1.md)
-
-The first attended trial of resident design milestone 2 returned to healthy
-original Android with `NO_PROOF`. The design review
-narrowed the experiment to three SSH sessions in one boot: baseline LAN,
-USB during one verified WLAN outage, then LAN after a second validated DHCP
-lease. Installed SysVinit starts a supervisor that waits for verified root
-admission before starting the services. The RAM observer loads the modules.
-
-Common contract revision 90 adopted the M2 service owner's private read-only
-procfs and the outer supervisor's confinement. The M2 host and guest now
-check outage observations, the SSH and cleanup deadlines, missing process
-waits and the final association count. Targeted host-key controls
-independently failed only USB SSH or only the second LAN SSH. Revision 94
-adopted one directed reconnect for M2 and requires a stop on an additional
-autonomous association or unreliable monitoring. Fresh QEMU boots preserved
-the first LAN and USB receipts and withheld the last LAN slot on either
-stop. The first handset run stopped before SSH when the station worker exited.
-The next stopped during Download endpoint identification before candidate
-transfer. Both closed healthy on original Android. On December 4 the
-corrected AP ran under a fresh owner after an empty pre-departure Download
-census. The installed supervisor served three authenticated sessions in
-order: LAN on the first lease, USB during the verified WLAN outage, and LAN
-after the second lease. The final signed sample showed two associations,
-complete cleanup and zero completed storage writes. Original Android
-returned healthy. The goal reader records six completed topics.
-[Handset result and recovery](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_RUN_2026-12-03.md#december-4-handset-pass)
-In QEMU the installed service supervisor completed both the
-same-address and changed-address DHCP comparisons, with all three SSH slots
-verified in each boot. All 15 defined cases have a passing VM comparison
-across TAP and Slirp. With finish withheld, the timer reset once at guest
-uptime 555.101 s.
-[M2 VM results and proof limits](docs/reports/S22PLUS_M2_SERVICE_RECONNECT_H0_2026-12-03.md)
-
-The December 4 M3 handset run passed. With WLAN disabled, the installed Debian answered all three USB SSH
-challenges across idle, bounded load and cooldown. The 36 sets covered three cpufreq domains and 17 thermal
-zones. The worker used 2.398 CPU seconds and exited before cooldown. The final gate showed zero admitted
-writes, and original Android returned with verified fresh rooted health. Seven enrolled topics are complete.
-[Handset measurements and recovery](docs/reports/S22PLUS_M3_SHORT_BASELINE_H0_2026-12-04.md#december-4-handset-result)
-
-The first ten-minute candidate stopped before enabling WLAN when the initial CPU readings reached
-39.0 °C against the 38.0 °C entry limit. The 45/50 °C successor then demonstrated ten minutes
-of installed-root Wi-Fi on the handset. Its signed service result covers eleven wireless
-and three independent USB SSH replies over 600.012 seconds, with zero admitted storage writes.
-The hottest CPU reading during the wireless measurement interval was 41.7 °C.
-
-The host stopped before sending early return because the in-memory SSH slot and station event
-rows differed in representation from their persisted JSON arrays. The original owner observed
-a new Download generation at N+861.431 s, restored original A once and verified fresh rooted
-Android at grant+948.475 s. The terminal retains NO_PROOF for the complete operation and the
-original goal reader stopped at that closure. Both ten-minute grants are consumed. The corrected host
-collector now returns JSON arrays for both slot and event rows. Offline reconstruction from the
-retained handset captures passes the production pre-send intent check and still rejects the
-missing transmission. [Host verification](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#host-verification-of-the-return-intent)
-[Handset results and recovery](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#handset-result-with-the-4550-cpu-thresholds)
 
 The [early-return handset trial](docs/reports/S22PLUS_TEN_MINUTE_WIFI_H0_2026-12-04.md#handset-verification-of-early-return)
 completed the eighth enrolled topic. It recorded eleven wireless and three USB SSH replies,
@@ -375,63 +319,11 @@ silence, pause and recovery from completed checkpoints, and refusal after
 uncertain starts. The 43,210 s envelope is modeled. No 12-hour observation
 or handset recovery is claimed.
 
-[FYG8 V2 preparation](docs/reports/S22PLUS_V2_FYG8_PREPARATION_2026-12-16.md)
-covers a separate ARM64 reader on synthetic sysfs, calibrated native L1
-replay and original-owner recovery evidence. The private 180 s study uses
-the retained native L1 producer. The new reader object is a separate VM
-artifact. The [attended registration and foreground checks](docs/reports/S22PLUS_V2_ATTENDED_READY_2026-12-16.md)
-passed under the v171 worker. [Pilot 01](docs/reports/S22PLUS_V2_PILOT_01_RUN_2026-12-16.md)
-then completed 179.998 s of CPU work and a 170 s LAN comparison at 83.541 Mbps.
-The V2 host decoded the physical L1 evidence. One candidate and one original
-BOOT transfer ended in verified healthy Android at 380.786 s. This attended
-grant and candidate are consumed. No replay or new unattended scope follows.
-
-[Guardian loss 01](docs/reports/S22PLUS_V2_GUARDIAN_LOSS_01_READY_2026-12-16.md)
-reached the return request in ARM64 VMs with and without the ordinary D
-signal. The full service VM recorded a 1,002 ms poll and a request 2 ms
-later. A final worker error prevented the omission. The [v172 attended run](docs/reports/S22PLUS_V2_GUARDIAN_LOSS_01_RUN_2026-12-16.md)
-confirmed the omission through authenticated L1 and DONE, saw Download
-and returned to healthy original Android in 382.044 s. The exact physical
-trigger remains unknown. One grant and candidate consumed. No replay.
-
-[LAN diagnostic 01](docs/reports/S22PLUS_V2_LAN_01_RUN_2026-12-16.md)
-returned to healthy original Android in 383.421 s. With the normal pilot
-guardian, GET 8 connected but stalled after 327,017 body bytes. This preceded
-CPU load by about 3.98 s or more under the retained timing estimate. Four
-later SSH probes failed. USB control continued for 41 more responses and
-disarmed. CPU ran 179.994 s. No 170 s LAN rate. The candidate and attended
-grant are consumed.
-
 [Observer H0](docs/reports/S22PLUS_V2_OBSERVER_H0_2026-12-16.md)
 distinguished an application stall from injected packet loss after the same
 327,017 received body bytes. Separate work cancellation preserved control.
 The 17 VM cases also distinguished a silent worker from a silent observer
 and a missing host receipt. The handset cause remains open.
-
-[Observed service 02](docs/reports/S22PLUS_V2_OBSERVED_02_READY_2026-12-16.md)
-integrates sender TCP counters, WLAN state, sensor copies, kernel error
-counts and a separate USB request to stop the workload. Thirteen ARM64 VM
-cases cover normal completion, observation loss, three partial responses, a first-byte timeout
-and recovery behavior. The reviewed v174 backend retains the resident
-worker and all previous receipts.
-
-The [observed service 02 run](docs/reports/S22PLUS_V2_OBSERVED_02_RUN_2026-12-16.md)
-closed NO_PROOF after 404.734 s. The host received no Wi-Fi switch request.
-USB observation, CPU and HTTP measurements were never established.
-The original owner observed Download, restored BOOT and verified seven
-health checks. The physical trigger remains unknown. No replay.
-
-[USB-first station 02](docs/reports/S22PLUS_V2_EARLY_USB_02_READY_2026-12-16.md)
-separates the first wireless request from USB access. The isolated RAM
-diagnostic distinguishes seven module insertions, interface setup, AP
-association, DHCP, address readback, gateway and local send from host
-receipt. Thirteen station cases and three return controls ran in ARM64 VMs.
-
-The [station 02 run](docs/reports/S22PLUS_V2_EARLY_USB_02_RUN_2026-12-16.md)
-authenticated USB before the first wireless module. All 27 signed stages
-and one matching 164-byte UDP packet reached the host. Original Android
-passed seven health checks in 151.573 s from start. The single attended
-approval is consumed. Both earlier service failures remain unexplained.
 
 **Current goal.** Transition the short FYG8 service to unattended V2
 operation while keeping the validated recovery owner. The [first integrated
@@ -482,23 +374,6 @@ two integrated studies with no endpoint. A nine-case virtual USB sweep
 reached authenticated hello on both paths and separated descriptor and
 authentication failures. The real failure remains unresolved.
 
-The [STA1 control run](docs/reports/S22PLUS_V2_CONTROL_01_RUN_2026-12-16.md)
-reproduced enumeration, NCM, authentication, 27 signed events and the
-matching 164-byte LAN receipt with the [original station executables](docs/reports/S22PLUS_V2_CONTROL_01_READY_2026-12-16.md).
-An endpoint disappeared in the first USB inventory during automatic
-return. No original transfer was intended at that point. The existing
-attended recovery owner restored A once. All seven final checks passed
-at 243.236 seconds. No unattended return claim. This candidate and grant
-are consumed.
-
-The [ready pair trial](docs/reports/S22PLUS_V2_READYFD_01_RUN_2026-12-16.md)
-preserved USB enumeration, NCM, authentication, all 27 signed events
-and the matching 164-byte datagram. The [inert socket pair](docs/reports/S22PLUS_V2_READYFD_01_READY_2026-12-16.md)
-alone did not reproduce the earlier missing endpoint in this run.
-The initial host USB inventory stopped again during return. The same
-attended owner restored A once and passed seven checks at 166.007 s.
-The operation and approval are consumed. No automatic recovery credit.
-
 The [reread comparison](docs/reports/S22PLUS_V2_REREAD_01_RUN_2026-12-16.md)
 closed healthy in 152.364 s with automatic original BOOT restoration
 and all seven checks. The measured NCM node was entry 15 of 17. The
@@ -524,21 +399,6 @@ cannot find firmware through a child-private alias. Candidate 02 uses
 the same RAM firmware directory after USB authorization. Three guest
 boots with synthetic firmware verified the lookup difference. This
 downstream issue does not explain the two missed USB enumerations.
-
-The [mount trial](docs/reports/S22PLUS_V2_MOUNTNS_02_RUN_2026-12-16.md)
-enumerated 60.837 s after the experimental transfer. NCM, USB
-authentication, 27 signed steps and the matching 164-byte datagram
-succeeded. Original BOOT was restored automatically and seven checks
-passed at 152.809 s. No initial inventory reread was exercised. This
-candidate and its one-operation approval are consumed. The two earlier
-integrated failures remain unexplained.
-
-The [listener trial](docs/reports/S22PLUS_V2_LISTENER_01_RUN_2026-12-16.md)
-enumerated 60.821 s after the experimental transfer. NCM, authentication,
-27 signed steps and the 164-byte receipt succeeded. Original BOOT was
-restored automatically. All seven checks passed at 152.456 s. Neither
-release messaging nor a matched inventory reread was exercised. This
-candidate and its one-operation approval are consumed.
 
 The [serial H0 comparison](docs/reports/S22PLUS_V2_SERIAL_H0_2026-12-16.md)
 found identical configfs write order. Only write 9 of 16 differs. Both
