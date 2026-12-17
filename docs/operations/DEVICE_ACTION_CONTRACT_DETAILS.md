@@ -3744,7 +3744,7 @@ operation and no second experiment.
 
 ### One FYG8 RAM soak
 
-Only for FYG8 `soak12h-20261217-1`, after healthy LINK_02 closure, specialize
+Only for FYG8 `soak12h-20261217-2`, after healthy LINK_02 closure, specialize
 continuous attendance and the review hold rule as follows. Permit one reviewed BOOT
 for 46,500 s including original-A recovery. Review blockers for this operation
 are confined to denylisted or permanently damaging effects and states where

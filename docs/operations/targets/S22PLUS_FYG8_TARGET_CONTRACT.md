@@ -62,11 +62,11 @@ No automatic-session enrollment or reuse follows.
 ### FYG8 SOAK12H
 
 Apply [the one-run exception](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-ram-soak)
-to `soak12h-20261217-1` on SM-S906N/g0q/S906NKSS7FYG8 only.
-In attended mode, attend start around 14:00 through
-15:00 KST on 17 December 2026 and return by 23:00 through verified closure.
-Permit absence from 15:00 to 23:00 with the phone on PC USB charging power
-and host recovery running. Require a fresh one-operation grant. Authenticate
+to `soak12h-20261217-2` on SM-S906N/g0q/S906NKSS7FYG8 only.
+Start between 23:00 KST on 17 December and 15:00 KST on 18 December 2026.
+Attend the first 30 minutes. Permit absence afterwards with the phone on
+PC USB charging power and host recovery running. Physical recovery remains
+available on the operator's return. Require a fresh one-operation grant. Authenticate
 USB first. Keep guest storage RAM-only, run idle WLAN probes with sparse USB
 diagnostics, and stop at 12 h, operator stop, battery outside [0,45) °C,
 any CPU zone ≥70 °C, stale or invalid safety data, failed watchdog, invalid
