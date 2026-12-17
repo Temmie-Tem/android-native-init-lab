@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **162** (supersedes revision 161; 2026-12-17)
+Contract-Revision: **163** (supersedes revision 162; 2026-12-18)
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -37,8 +37,8 @@ device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
 effect, while H0 work may continue. Changes to the details must update this root
 pin, so existing runners that bind AGENTS.md also bind their declared identity.
-This refactor does not repin existing approvals, source closures, manifests,
-activation records, or journals. Current runner checks and device-session stops
+Changing these bytes does not repin existing approvals, source closures,
+manifests, activation records, or journals. Current runner checks and device-session stops
 remain binding; change those mechanisms only through their scoped review.
 
 ## Permanent Device Safety Boundaries
@@ -57,8 +57,8 @@ Read an exception's complete conditions before considering it applicable.
    keymaster, modem, bootloader and other partitions remain forbidden outside
    the exact retained S20+ T0/T1/T2 recovery exceptions and the separately
    reviewed S22+ boundary-2 exceptions expressly incorporated in the pinned
-   common details. Their individual policies remain linked in the routing
-   table below; that index creates no additional exception.
+   common details. Their individual policies remain linked through the
+   routing table below and its S22+ profile routing index; that index creates no additional exception.
    Normal Android API staging is limited to the separately defined
    package/shared-storage rules.
 3. No raw host `dd`, arbitrary fastboot, partition-table actions,
@@ -66,69 +66,15 @@ Read an exception's complete conditions before considering it applicable.
    or unreviewed panic/RDX. Only the exact S20+ fastboot exceptions and A90
    fixed 256-byte misc-BCB hook, and the exact S22+ G2/native ext4/Debian exceptions in the details
    can specialize these bans.
-   The fixed S22+ native and Android storage censuses may read their declared
-   GPT metadata only; they grant no partition-table mutation or formatting.
-   The exact S20+ PM8150 observation permits only its fixed read-only key
-   and reset-reason snapshot under the incorporated details.
-   The exact S20+ cable-attached Download trial may select the validated
-   MAX77705 USB path and request one checked PM8150 Download reason and
-   reboot under the incorporated details and its separately reviewed scope.
-   The exact S20+ three-phase cable comparison permits its bounded MAX77705
-   samples and read-opcode mailbox under the incorporated details.
-   The exact S20+ SE0 probe diagnostic records its existing driver state
-   in RAM and uses the bounded returned-ACM observation in the details.
-   Its exact SE0 platform-binding successor observes OF device creation and
-   pre-probe stages under its separate closed scope in the details.
-   Its exact RSC and RPMhPD successor observes the bound power supplier
-   and SE0 in RAM under the additional scope in the details.
-   Its separately bound G3 follow-up retains those effects with a
-   55-second operator completion window as specified in the details.
-   A separate exact S20+ OPP-enabled SE0 candidate admits normal RPMhPD
-   power votes and one gated switch-state read under the pinned details.
-   The exact S20+ USB-independent OPP boot-stage observation records bounded
-   reserved-RAM checkpoints under the incorporated details.
-   Its separately bound S20+ early handoff successor uses disjoint slots
-   in the same bounded Samsung RAM window under the incorporated details.
-   Its exact cable comparison permits one attended phone-side replug under
-   the incorporated details.
-   The exact S20+ UFS local attribute trial permits only its fixed host
-   power/clock setup and up to seven ordered local DME_GET commands with
-   the qualified mailbox and completion handling after same-build attended
-   ACM admission, without media access, as specified in the details.
-   The exact S22+ UFS F1 profile also permits its fixed driver initialization
-   and ordinary kernel discovery, without a host partition-data writer.
-   The separate exact ML030 mainline UFS link F1 scope in the details permits
-   its late fixed initialization and one link command after the same-boot
-   five-minute witness, with no SCSI or media access.
-   The separate exact ML031 followup in the details retains those same closed
-   effects for its one fresh candidate; consumed ML030 remains consumed.
-   The separate exact ML032 followup retains the same effects for its one
-   fresh candidate and corrected cue caller; ML030 and ML031 remain consumed.
-   The separate exact ML033 followup retains those effects and the reviewed
-   cue caller for one fresh candidate; consumed ML028 and ML030–ML032 stay consumed.
-   The separate exact ML034 followup retains those closed effects for its
-   new USB-admission Image/module; consumed ML028 and ML030–ML033 stay consumed.
-   The separate exact ML035 followup retains the closed late effects with its
-   reviewed no-display BCM producer correction; ML028 and ML030–ML034 remain consumed.
-   The separately reviewed exact ML050 RAM-only UDC candidate may arm one
-   timed Download attempt and use the original owner's bounded automatic
-   Android return under the incorporated details, with physical attendance.
-   The separately adopted reusable UFS V2 scope retains those fixed effects
-   for independently qualified key-only candidates. Only a separately
-   reviewed module report version in that scope's version table applies,
-   with exactly the specializations the incorporated details and the shared
-   policy state for it; later versions are adopted under the details'
-   version envelope without amending this file. Exact attended grants remain
-   required. V4/V5 add a narrow certified pre-overlay normal return. V6 and
-   every later adopted version also admit the fixed single-owner automatic
-   Download attempt and bounded original-A recovery, including unclear
-   experiment results, under the complete shared conditions. This does not
-   activate unattended F1. Every consumed run remains consumed.
-   The exact S22+ inspection, userspace, preflight, witness, Debian and
-   journal-recovery profiles are linked in the routing table below. Their
-   complete closed effects, admission, attendance, budgets, evidence and
-   recovery conditions remain in the incorporated details and named policies;
-   the routing links add no permission or cross-profile substitution.
+   Every other specialization of boundaries 2 and 3 is an exact, closed
+   exception stated in full in the incorporated details, under its own
+   target, scope, attendance, budget, evidence and recovery conditions.
+   Read its complete wording before considering it applicable. A summary
+   or routing link adds no permission, cross-profile substitution or
+   extension, and every consumed run remains consumed.
+   The separately bound S20+ early handoff successor to the USB-independent
+   OPP boot-stage observation uses disjoint slots in the same bounded
+   Samsung RAM window under the incorporated details.
 4. Before flashing, require the present, readable, hash-verified exact rollback
    artifact and a demonstrated usable recovery path. The S20+ recovery-only
    exceptions retain their exact stock-digest and physical-return conditions.
@@ -143,8 +89,6 @@ Read an exception's complete conditions before considering it applicable.
    may permit bounded read-only reobservation and new prospective experiments
    after proved closure/health. Old consumed actions and narrower legacy modes
    retain their existing meaning.
-
-The operator-approved [one-run S20+ P1 recovery exception](docs/operations/S20PLUS_P1_ONE_RUN_RECOVERY_EXCEPTION_2026-09-08.md) specialized boundary 7 and the consumed physical-observation stop for only its named run. Its first rollback and final health completed; the exception is now closed and grants no further device effect.
 
 ## Permanent Repository and Evidence Boundaries
 
@@ -249,6 +193,11 @@ for expressly enrolled successors; historical grants remain consumed.
   An author's assertion of unchanged meaning is not enough; if classification
   is uncertain, review the affected change. Existing machine hash and runner
   checks remain binding; this exemption never repins an earlier approval.
+- Also exempt, with the diff check recorded in the change description:
+  removing or relocating text whose exception, run, lane or gate the record
+  shows consumed, closed, expired or retired, and relocating non-normative
+  routing indexes, when no active lane, boundary, condition, pin or
+  machine-parsed string changes. Review any part whose status is uncertain.
 - Review changed execution-critical closure and higher-precedence interactions;
   ignore unreachable legacy helpers.
 - An independent review is one round. It holds only for BLOCKING findings: a
@@ -283,8 +232,9 @@ for expressly enrolled successors; historical grants remain consumed.
 
 ## Development and Commit Discipline
 
-- Read this file, the selected target contract, and every affected goal; inspect
-  `git status --short` and keep edits scoped.
+- Read this file, the applicable sections of the selected target contract and
+  incorporated details, and every affected goal; inspect `git status --short`
+  and keep edits scoped.
 - Keep each active goal focused on current state and the selected bounded unit.
   Review completed history for archival above 800 lines; 900 lines is the hard
   limit for any goal file.
@@ -367,38 +317,7 @@ linked policy; an abbreviated routing cell does not remove a limit or grant.
 | Task-scoped S22+ research | [Proportional research V1](docs/operations/S22PLUS_PROPORTIONAL_RESEARCH_V1.md); one finite scope grant, spontaneous machine-bound candidates, bounded reobservation, prospective closed-health repeats and explicit attended/deferred recovery. |
 | S22+ deferred physical F1 | [Exact native-baseline exception](docs/operations/S22PLUS_NATIVE_BASELINE_DEFERRED_RECOVERY_V1.md) |
 | F2/T1/T2 or fastboot exception | Complete permanent-boundary exception and tier/target conditions; consumed actions remain consumed. |
-| S22+ ML030 mainline UFS link | [One late link after the five-minute witness](docs/operations/S22PLUS_MAINLINE_UFS_LINK_V1.md) |
-| S22+ ML032 mainline UFS link followup | [Same bounded link with refreshed attach census](docs/operations/S22PLUS_MAINLINE_UFS_LINK_CUE_REFRESH_V1.md) |
-| S22+ ML033 mainline UFS link followup | [Same bounded link with prepared timely attachment](docs/operations/S22PLUS_MAINLINE_UFS_LINK_TIMED_ATTACH_V1.md) |
-| S22+ reusable mainline UFS capability | [Fixed reviewed capability, key-only candidates and narrow pre-effect return](docs/operations/S22PLUS_MAINLINE_UFS_CAPABILITY_V2.md) |
-| S22+ G2 GPT reservation/reset | [Exact reservation and Android32 successor](docs/operations/S22PLUS_NATIVE_GPT_RESERVATION_V1.md) |
-| S22+ calibrated native_data backup | [Calibrated backup and exact routed successors](docs/operations/S22PLUS_MAINLINE_RAM_BACKUP_V1.md) |
-| S22+ native ext4 | [Exact native_data filesystem and witness](docs/operations/S22PLUS_NATIVE_EXT4_V1.md) |
-| S22+ Debian first boot | [Exact native_data installation and PID 1 handoff](docs/operations/S22PLUS_DEBIAN_FIRST_BOOT_V1.md) |
-| S22+ installed Debian boot | [Exact completed-root PID 1 and P399 return](docs/operations/S22PLUS_DEBIAN_INSTALLED_BOOT_V1.md) |
-| S22+ native root inspection | [Fixed protected read-only inspection](docs/operations/S22PLUS_NATIVE_ROOT_INSPECT_V1.md) |
-| S22+ mountless root evidence | [Fixed historical-file reader](docs/operations/S22PLUS_NATIVE_ROOT_EVIDENCE_V1.md) |
-| S22+ fixed Debian userspace probe | [Protected-root child execution](docs/operations/S22PLUS_NATIVE_USERSPACE_PROBE_V1.md) |
-| S22+ installed-bootstrap preflight | [Protected pre-handoff measurement](docs/operations/S22PLUS_NATIVE_PREFLIGHT_V1.md) |
-| S22+ Debian-owned early boot | [Fixed initial-PID1 preparation and evidence](docs/operations/S22PLUS_DEBIAN_EARLY_BOOT_V1.md) |
-| S22+ Debian USB-first | [Platform/USB and stage evidence](docs/operations/S22PLUS_DEBIAN_USB_FIRST_V1.md) |
-| S22+ Debian logger-only stages | [Early retained-stage probe](docs/operations/S22PLUS_DEBIAN_STAGE_PROBE_V1.md) |
-| S22+ native log calibration | [Live/backend/returned marker join](docs/operations/S22PLUS_NATIVE_LOG_CALIBRATION_V1.md) |
-| S22+ Debian early file pilot | [USB-independent fixed file evidence](docs/operations/S22PLUS_DEBIAN_FILE_PILOT_V1.md) |
-| S22+ Debian storage-first file evidence | [Checked records before clients](docs/operations/S22PLUS_DEBIAN_FILE_FIRST_V1.md) |
-| S22+ streamed protected preparation | [Native-first stage observation](docs/operations/S22PLUS_NATIVE_STAGED_PREFLIGHT_V1.md) |
-| S22+ readonly root-transition witness | [Actual PID-1 transition and post-exec proof](docs/operations/S22PLUS_SWITCH_ROOT_WITNESS_V1.md) |
-| S22+ native-first Debian handoff | [Installed PID1 and basic access](docs/operations/S22PLUS_DEBIAN_HANDOFF_V1.md) |
-| S22+ Debian progress and same-gadget handoff | [V2 successor](docs/operations/S22PLUS_DEBIAN_HANDOFF_V2.md) |
-| S22+ Debian-owned integrated boot | [Initial PID1 through installed services](docs/operations/S22PLUS_DEBIAN_INTEGRATED_V1.md) |
-| S22+ automatic Debian boot | [Transfer-owned startup](docs/operations/S22PLUS_DEBIAN_AUTOBOOT_V1.md) |
-| S22+ bounded cron workload | [Packaged cron and reboot persistence](docs/operations/S22PLUS_DEBIAN_CRON_V1.md) |
-| S22+ persistent cron configuration | [Exact cross-boot consumption and retirement](docs/operations/S22PLUS_DEBIAN_CRON_CONFIG_V1.md) |
-| S22+ Debian Download return | [Final SysV Download and original-A return](docs/operations/S22PLUS_DEBIAN_DOWNLOAD_RETURN_V1.md) |
-| S22+ bounded Debian reboot | [Two admitted automatic boots](docs/operations/S22PLUS_DEBIAN_REBOOT_V1.md) |
-| S22+ one offline package | [Fixed hello installation and reboot retention](docs/operations/S22PLUS_DEBIAN_PACKAGE_V1.md) |
-| S22+ one USB HTTPS APT package | [Fixed tree acquisition and installation](docs/operations/S22PLUS_DEBIAN_APT_V1.md) |
-| S22+ fixed journal recovery | [Exact native_data replay](docs/operations/S22PLUS_NATIVE_JOURNAL_RECOVERY_V1.md) |
+| S22+ exact named profiles (mainline UFS link/capability, G2 GPT, native_data backup, native ext4, Debian boot/handoff/services/APT, native root, journal recovery and their successors) | [S22+ profile routing index](docs/operations/S22PLUS_PROFILE_ROUTING_INDEX.md); read the linked policy and the details for each profile. The index adds no permission. |
 | X | Forbidden; remain H0. |
 
 Do not split a higher-risk action into lower-tier commands. A device-connected
