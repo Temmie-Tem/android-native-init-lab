@@ -647,7 +647,8 @@ def binding(root, image, *, artifact_bytes=False):
             for receipt in value['runtime_sources'].values():
                 verify(receipt, maximum=128 << 20)
             require(member_receipt(value['ap']) == value['member'], 'M4 BOOT member changed')
-            verify_evidence(root, value['ap'], read(verify(value['odin'])))
+            parse = attended_registry.bv2_parse(root) if version in BV2.values() else value['odin']
+            verify_evidence(root, value['ap'], read(verify(parse)))
             tls_context(value)
             watchdog_owner.keys(value)
             for result in value['qemu']:
@@ -801,15 +802,16 @@ def verify_predecessor(root, base, previous, version=WARM):
             parent = attended_registry.bv2_prior(root)
             prior = root/attended_registry.BV2_PRIOR_OWNER/'task-1'
             require(version.previous_owner == attended_registry.BV2_PRIOR_OWNER and
-                    previous['sha256'] == attended_registry.BV2_CLOSED and
+                    previous['sha256'] == attended_registry.bv2_catalog(root)[0]['previous'] and
                     value['after'] == task['N']['ap']['sha256'] == parent['ap'] and
                     task['N']['schema'] == attended_registry.BV2_SCHEMA and
                     task['N']['qualification']['sha256'] == parent['seal'] and
-                    closed['task']['sha256'] == '7928a3ec1f6069b27c25ee34c23f2e50c67ddf5dc002dda1c4b07159276f41d8' and
+                    closed['task']['sha256'] == attended_registry.BV2_PRIOR_TASK and
                     closed['current_android_terminal'] == pin(prior/'operation-0001/terminal.json') and
                     closed['operation'] == pin(prior/'operation-0001/operation.json') and
-                    closed['scientific_status'] == terminal['mainline']['status'] == 'NO_PROOF' and
-                    len(health['captures']) == 7, 'BV2-12H requires closed healthy BV21 run 1')
+                    closed['scientific_status'] == terminal['mainline']['status'] and
+                    closed['scientific_status'] in ('NO_PROOF','AUTHENTICATED_BV21_TRACE') and
+                    len(health['captures']) == 7, 'BV2-12H ACM requires closed healthy BV21 run 2')
         elif version in SOAK.values():
             parent = read(root/attended_registry.SOAK_PRIOR_CATALOG)
             prior = root/attended_registry.SOAK_PRIOR_OWNER/'task-1'

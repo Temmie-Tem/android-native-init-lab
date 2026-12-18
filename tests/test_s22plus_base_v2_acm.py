@@ -1,5 +1,8 @@
 """No physical tty, USB inventory or network required."""
 import errno
+import hashlib
+import json
+import threading
 import os
 from pathlib import Path
 import stat
@@ -75,7 +78,9 @@ class Console(unittest.TestCase):
             chunks = [b"first\r\n", b"\xffsecond"]
             expected = b"".join(chunks)
             with collect.capture(folder) as log:
-                count = collect.follow(open_pipe, log, time.monotonic()+0.4)
+                losses = []
+                count = collect.follow(open_pipe, log, time.monotonic()+0.4, disconnected=lambda: losses.append(1))
+                self.assertEqual(len(losses), 2)
                 self.assertEqual(count, len(expected))
             path = Path(log.name)
             self.assertEqual(path.read_bytes(), expected)
@@ -89,6 +94,47 @@ class Console(unittest.TestCase):
         os.close(w)
         with patch.object(collect, "record", side_effect=OSError(errno.EIO, "disk")), self.assertRaises(OSError):
             collect.follow(lambda:r, None, time.monotonic()+1)
+
+    def test_diagnostic_absence_silence_error_and_bytes(self):
+        for outcome in ("ABSENT", "SILENT", "ERROR", "DATA"):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as tmp, patch.object(
+                    collect, "PRIVATE", Path(tmp)):
+                folder = Path(tmp)/"acm"
+                r, w = os.pipe()
+                try:
+                    def connect(port, serial, *, cancelled):
+                        self.assertFalse(cancelled())
+                        self.assertEqual((port, serial), ("1-2", "fixture"))
+                        if outcome == "ABSENT":
+                            return None
+                        if outcome == "ERROR":
+                            raise PermissionError(errno.EACCES, "denied")
+                        return os.dup(r)
+                    if outcome == "DATA":
+                        os.write(w, b"kernel\r\n")
+                    with patch.object(collect, "connect", connect):
+                        collect.diagnostic(folder, "1-2", "fixture", collect.boottime()+0.05, threading.Event())
+                finally:
+                    os.close(r)
+                    os.close(w)
+                result = json.loads((folder/"result.json").read_text())
+                raw = (folder/result["log"]).read_bytes()
+                self.assertTrue(result["diagnostic_only"])
+                self.assertEqual(result["status"], outcome)
+                self.assertEqual(raw, b"kernel\r\n" if outcome == "DATA" else b"")
+                self.assertEqual((result["bytes"], result["sha256"]), (len(raw), hashlib.sha256(raw).hexdigest()))
+
+    def test_stop_cancels_absent_reader(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(collect, "PRIVATE", Path(tmp)), patch.object(
+                collect, "connect", return_value=None):
+            folder = Path(tmp)/"acm"
+            stop = threading.Event()
+            with self.assertRaises(ValueError):
+                collect.diagnostic(folder, "1-2", "fixture", 0, stop)
+            stop.set()
+            collect.diagnostic(folder, "1-2", "fixture", collect.boottime()+60, stop)
+            collect.connect.assert_not_called()
+            self.assertFalse(folder.exists())
 
     def test_fault_provenance(self):
         lines = ("L1 boot current\ntty0 -WU (EC     )\nttyGS0 -W- (E   p  )\n"

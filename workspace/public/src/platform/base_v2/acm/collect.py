@@ -3,6 +3,8 @@ import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import errno
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -50,9 +52,9 @@ def discover(port, serial, root=Path("/sys/class/tty")):
     return found[0] if found else None
 
 
-def connect(port, serial):
+def connect(port, serial, *, cancelled=lambda: False):
     match = discover(port, serial)
-    if not match:
+    if not match or cancelled():
         return None
     fd = os.open("/dev/" + match[0], os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK | os.O_NOFOLLOW)
     try:
@@ -60,6 +62,8 @@ def connect(port, serial):
         if (not stat.S_ISCHR(info.st_mode) or info.st_rdev != match[1] or
                 discover(port, serial) != match):
             raise OSError(errno.ENODEV, "ACM changed during open")
+        if cancelled():
+            raise OSError(errno.ENODEV, "ACM observation ended")
         tty.setraw(fd, termios.TCSANOW)  # Never flush the first burst.
         return fd
     except BaseException:
@@ -93,16 +97,18 @@ def record(log, chunk):
     os.fsync(log.fileno())
 
 
-def follow(opener, log, deadline):
+def follow(opener, log, deadline, *, clock=time.monotonic, stopped=lambda: False, disconnected=lambda: None):
     fd = None
     try:
-        while (left := deadline - time.monotonic()) > 0:
+        while not stopped() and (left := deadline - clock()) > 0:
             try:
                 if fd is None:
                     fd = opener()
                 if fd is not None:
                     if not select.select([fd], [], [], min(left, 0.25))[0]:
                         continue
+                    if stopped() or clock() >= deadline:
+                        break
                     data = os.read(fd, 16384)
                     if not data:
                         raise OSError(errno.ENODEV, "EOF")
@@ -117,6 +123,7 @@ def follow(opener, log, deadline):
                 if fd is not None:
                     os.close(fd)
                     fd = None
+                    disconnected()
                 time.sleep(min(left, 0.1))
                 continue
             record(log, data)
@@ -124,6 +131,54 @@ def follow(opener, log, deadline):
         if fd is not None:
             os.close(fd)
     return log.tell()
+
+
+def boottime():
+    return time.clock_gettime(time.CLOCK_BOOTTIME)
+
+
+def diagnostic(folder, port, serial, deadline, stop):
+    """One optional stream. The result never enters the authenticated decoder."""
+    if not re.fullmatch(r"\d+-\d+(?:\.\d+)*", port) or not serial:
+        raise ValueError("unbound ACM identity")
+    if not 0 < deadline - boottime() <= 46500:
+        raise ValueError("invalid ACM window")
+    if stop.is_set():
+        return
+    log = None
+    result = {"diagnostic_only": True, "status": "ERROR", "bytes": 0,
+              "start_boottime": boottime(), "deadline_boottime": deadline,
+              "opens": 0, "disconnects": 0}
+
+    def opener():
+        fd = connect(port, serial, cancelled=lambda: stop.is_set() or boottime() >= deadline)
+        if fd is not None:
+            result["opens"] += 1
+        return fd
+
+    def lost():
+        result["disconnects"] += 1
+
+    try:
+        with capture(folder) as log:
+            result["log"] = Path(log.name).name
+            count = follow(opener, log, deadline, clock=boottime,
+                           stopped=stop.is_set, disconnected=lost)
+        result["status"] = "DATA" if count else ("SILENT" if result["opens"] else "ABSENT")
+    except Exception as exc:
+        result["error"] = type(exc).__name__
+    result["end_boottime"] = boottime()
+    if log is not None:
+        path = Path(log.name)
+        result["bytes"] = path.stat().st_size
+        with path.open("rb") as stream:
+            result["sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+    if folder.resolve() == folder and folder.is_relative_to(PRIVATE):
+        with (folder/"result.json").open("x") as out:
+            os.fchmod(out.fileno(), 0o400)
+            json.dump(result, out, sort_keys=True)
+            out.flush()
+            os.fsync(out.fileno())
 
 
 if __name__ == "__main__":
@@ -140,5 +195,4 @@ if __name__ == "__main__":
     with capture(PRIVATE/"raw-logs/acm") as stream:
         print(stream.name, flush=True)
         count = follow(lambda: connect(args.port, serial), stream, time.monotonic()+args.seconds)
-    if not count:
-        raise SystemExit("no console data")
+    print("console bytes", count)

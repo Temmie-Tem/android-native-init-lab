@@ -621,7 +621,9 @@ def validate_soak(value,version,artifacts):
     owner, parent, family = ((BV2_OWNER, BV2_PRIOR_OWNER, 'BV21') if base else
                              (SOAK_OWNER, SOAK_PRIOR_OWNER, 'SK02'))
     if base:
-        require(row['seal'] and version.previous==BV2_CLOSED and value['boot']['sha256']==row['boot']
+        require(row['seal']==BV2_ACM_SEAL and version.previous==row['previous'] and value['boot']['sha256']==row['boot']
+                and value.get('acm') is True and value['odin'] is None
+                and value['previous_task']==BV2_PRIOR_TASK
                 and value['reference']==BV2_REFERENCE and value['study']==BV2_ID,
                 'unsealed or mismatched BV2 successor')
     require(version.schema in (SOAK_SCHEMA,BV2_SCHEMA) and version.scope==SOAK_SCOPE and version.owner==owner
@@ -642,7 +644,8 @@ def validate_soak(value,version,artifacts):
             'wrong soak predecessor delivery')
     old=read(verify(old_image['qualification']))
     if base:
-        require(pin(ROOT/parent/'task-1/closed.json')['sha256']==BV2_CLOSED and
+        require(pin(ROOT/parent/'task-1/closed.json')['sha256']==version.previous and
+                pin(ROOT/parent/'task-1/task.json')['sha256']==BV2_PRIOR_TASK and
                 value['lan_identity']==old['lan_identity'] and value['lan_plan']==old['lan_plan'],
                 'BV21 prior owner or LAN drift')
         # The SK02 closure is the identity donor. The operational predecessor
@@ -658,6 +661,12 @@ def validate_soak(value,version,artifacts):
         require(set(value['credentials'])==set(old['credentials']) and all(
                 value['credentials'][k]['sha256']!=item['sha256'] for k,item in old['credentials'].items()),
                 'reused SK02 station credential')
+    verify_soak_evidence(value, row, old, family)
+
+
+def verify_soak_evidence(value, row, old, family):
+    """Check the sealed artifacts independently of predecessor closure and admission."""
+    base = family == 'BV21'
     proof=read(verify(value['qualification']))
     lan=read(verify(value['lan_identity']))
     # The delivery cannot hash its own catalog seal. The service and
@@ -679,6 +688,7 @@ def validate_soak(value,version,artifacts):
             source=read(verify(raw['source']))
             require(source['wire']=='BV21' and source['credentials']=='PUBLIC_VM' and
                     source['vm'] is True and source['duration']==seconds and
+                    source['scale']==(40 if key=='model' else 1) and source['kernel']==ACM_KERNEL and
                     raw['shutdown']['disabled'] is True and raw['shutdown']['kicks']>0 and
                     raw['report']['elapsed_s']>=seconds/source['scale'] and
                     b'BASE_V2 panel DONE 4/4' in verify(raw['console']).read_bytes(),
@@ -723,20 +733,25 @@ def validate_soak(value,version,artifacts):
 # Base v2 is a successor, never an alias for the consumed SK02 release.
 BV2_ID = 'BV2-12H'
 BV2_SCHEMA = 's22plus-mainline-v2-bv2-12h'
-BV2_PRIOR_OWNER = 'workspace/private/outputs/s22plus-bv2-12h-attended-h0-20261219-1'
-BV2_OWNER = 'workspace/private/outputs/s22plus-bv2-12h-attended-h0-20261219-2'
-BV2_PRIOR_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_run1_catalog.json'
-BV2_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_catalog.json'
+BV2_PRIOR_OWNER = 'workspace/private/outputs/s22plus-bv2-12h-attended-h0-20261219-2'
+BV2_OWNER = 'workspace/private/outputs/s22plus-bv2-acm-12h-attended-h0-20261219-1'
+BV2_PRIOR_TASK = 'ffbbb15ddfbbed26c8ef340c504eff9abbbc159209b5442a50f447dc1f5cc0b3'
+BV2_PRIOR_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_catalog.json'
+BV2_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_acm_12h_catalog.json'
+BV2_BASE = 'workspace/private/outputs/s22plus-bv2-acm-12h-board/sealed'
+ACM_COLLECTOR = 'workspace/public/src/platform/base_v2/acm/collect.py'
+ACM_KERNEL = 'ac4f605ad97d25cfc7c8358c77dd1e7c53ef184aae87f91b3e9267d138db4591'
 BV2_CAPABILITY = 'docs/operations/S22PLUS_BASE_V2_CAPABILITY.md'
-BV2_SOURCES = (BV2_CATALOG, BV2_PRIOR_CATALOG,
+BV2_SOURCES = (BV2_CATALOG, BV2_PRIOR_CATALOG, ACM_COLLECTOR,
                'workspace/public/src/scripts/revalidation/s22plus_bv2_layout_v1.py',
                'workspace/public/src/platform/base_v2/battery.py',
                'workspace/public/src/platform/soak12h/bv21.py',
                'workspace/public/src/scripts/revalidation/s22plus_autonomous_inspect_v1.py',
                'workspace/public/src/mainline/s22plus_root_handoff_h0/panel_off.py')
 BV2_PREVIOUS = '35ed321ce0a51aed63af3dbefc81405762c428f423f6d3baf6c5c327e5b7f768'
-BV2_CLOSED = '4ac69581f85fbc9f7bedfcddaa7fc4feb82b74aaab883a5c85d5c2fd07750565'
-BV2_SUCCESSOR_SEAL = '08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a'
+BV2_RUN1_CLOSED = '4ac69581f85fbc9f7bedfcddaa7fc4feb82b74aaab883a5c85d5c2fd07750565'
+BV2_PRIOR_SEAL = '08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a'
+BV2_ACM_SEAL = 'f958e62ecc4a9d5f9e1aa12180c59fbf3d7e9d07f687cb55016be817dbe44743'
 BV2_REFERENCE = dict(
     manifest='43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a',
     boot='784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db',
@@ -744,7 +759,7 @@ BV2_REFERENCE = dict(
 
 
 def bv2_binding():
-    # Non-secret BV21 study domain, stable across the link-only comparison.
+    # Non-secret BV21 study domain, stable across the loader and ACM comparisons.
     # The AP, closed predecessor, task and per-boot challenge bind each run.
     return digest((BV2_ID+":"+BV2_PREVIOUS).encode())
 
@@ -765,8 +780,8 @@ def identity_donor(root):
 
 def bv2_prior(root):
     ref=pin(root/BV2_PRIOR_CATALOG)
-    require(ref['sha256']=='9f95fdb252c7043d1b07a67bae57179867dfb45f89e333722df8c02decdd4358',
-            'BV21 run 1 catalog changed')
+    require(ref['sha256']=='04829a1fb6b74160173c1ca9cf35ebfd885208f28b6d4f62f42f61235cb2a0a5',
+            'BV21 run 2 catalog changed')
     return read(verify(ref))
 
 
@@ -775,30 +790,31 @@ def bv2_catalog(root):
     row = read(verify(ref))
     prior = bv2_prior(root)
     donor = read(root/SOAK_CATALOG)
-    fixed = dict(id=BV2_ID, target=TARGET, family='BV21', after=prior['ap'],
-                 previous=BV2_CLOSED, station=prior['station'], reference=BV2_REFERENCE,
-                 grant_seconds=SOAK_GRANT, duration_seconds=43200, operation_budget=1,
-                 attended_seconds=1800, epoch='authenticated-service', recovery_mode='attended',
-                 panel='r4-required-before-promotion', absence='after-attended-start',
-                 wifi='a5528bd739c618d1fa70c095b95cfe83b5ffd54c4daf1b106dd82acefe35b63a')
-    require(donor['id']==SOAK_ID and donor['family']=='SK02' and
-            donor['ap']==prior['after']=='a7c77e76897a279ab546a438b2a60044b81ea9dde2d8010ca945a0f861bc618e' and
-            prior['previous']==BV2_PREVIOUS and donor['station']==prior['station'] and
-            set(row)=={*fixed,'state','h0','boot','ap','seal'} and
+    # The parent is still running at seal time. Its task is immutable.
+    # Add both outstanding evidence hashes together in the reviewed catalog
+    # after healthy closure and isolated parse at the final AP pathname.
+    fixed = dict(prior, after=prior['ap'], previous_task=BV2_PRIOR_TASK,
+                 owner=BV2_OWNER, kernel=ACM_KERNEL, diagnostic='optional-read-only-acm')
+    for field in ('state','boot','ap','seal','previous'):
+        del fixed[field]
+    require(prior['previous']==BV2_RUN1_CLOSED and prior['seal']==BV2_PRIOR_SEAL and
+            set(row)=={*fixed,'state','boot','ap','seal','previous','parse'} and
             all(type(row[k]) is type(v) and row[k]==v for k,v in fixed.items()),
-            'wrong BV2-12H operation or lineage')
+            'wrong BV2-12H ACM operation or lineage')
+    pins = (row['previous'],row['parse'])
+    require(pins==(None,None) or (row['state']=='PENDING_CONTRACT' and
+            all(type(k) is str and re.fullmatch('[0-9a-f]{64}', k) and
+                k not in (BV2_RUN1_CLOSED,BV2_PREVIOUS,BV2_PRIOR_TASK) for k in pins)
+            and pins[0]!=pins[1]), 'incomplete or reused BV2 execution evidence')
     fixture = row['h0']
-    require(fixture == dict(
-        manifest='32f8c401713b3eb208ab6cf6c163a7a8de6fa11e144c6c64f6e78854accfc051',
-        boot='f6cc417d9197e46c4113f1f739b321c15ff0981be8697351d4c987e687916342',
-        ap='95588c8e42b39a99d691977aaf0a3e74d7cbb03e6616b046251e975f1a2460c2',
-        build='776ed5db888e7634acfd534cbe5834cd231721f93484c8f4b3442443fcc4b304'), 'invalid BV2 H0 identity')
     keys = ('boot','ap','seal')
     if row['state']=='PENDING_DELIVERY':
         require(all(row[k] is None for k in keys), 'unsealed BV2 image')
     else:
         excluded = {*BV2_REFERENCE.values(), *fixture.values(), prior['boot'], prior['ap'], prior['seal'],
-                    prior['station'],donor['ap'],donor['seal']}
+                    prior['station'],prior['after'],donor['ap'],donor['seal'],
+                    '5a00401cf3e422695a8117a10f9ec7ab542cced64b7b3c1607bb597a198a5ff4',
+                    '95d5198a4644613563d05d91c242b88e9e63a0088693a75673c36c3be3014bb7'}
         require(row['state']=='PENDING_CONTRACT' and all(type(row[k]) is str and
                 re.fullmatch('[a-f0-9]{64}',row[k]) and row[k] not in excluded for k in keys)
                 and len({row[k] for k in keys})==3, 'fixture, reused or partial BV2 delivery')
@@ -810,8 +826,8 @@ def load_bv2(release):
     if row['seal'] is None:
         return {},checksum
     review = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_'+checksum+'_review.json'
-    delivery = 'workspace/private/outputs/s22plus-bv2-12h-board-2/sealed/delivery.json'
-    version = release(BV2_SCHEMA,row['ap'],row['seal'],delivery,BV2_OWNER,BV2_CLOSED,
+    delivery = BV2_BASE+'/delivery.json'
+    version = release(BV2_SCHEMA,row['ap'],row['seal'],delivery,BV2_OWNER,row['previous'],
                       BV2_PRIOR_OWNER,SOAK_SCOPE,review,'AUTHENTICATED_BV21_TRACE')
     return {BV2_ID:version},checksum
 
@@ -824,18 +840,25 @@ def bv2_adopted(root):
     target = read_bytes(root/'docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md')
     agents = read_bytes(root/'AGENTS.md')
     scope = read_bytes(capability)
-    # SK02 is the identity donor only. The sole successor follows the
-    # consumed BV21 operation and must name its own delivery in the policy.
     row = read(root/BV2_CATALOG)
-    return (row['previous']==BV2_CLOSED and row['seal']==BV2_SUCCESSOR_SEAL
-            and b'Contract-Revision: **167**' in agents and b'### One FYG8 base v2 soak' in details
+    return (row['previous_task']==BV2_PRIOR_TASK and row['seal']==BV2_ACM_SEAL
+            and b'Contract-Revision: **168**' in agents and b'### One FYG8 base v2 soak' in details
             and b'one 46,500 s attended successor' in details and b'### FYG8 base v2' in target
-            and b'#one-fyg8-base-v2-soak' in target and 'revision 167 · L0 and L1 active.'.encode() in scope
-            and f'`closed.json` SHA-256 `{BV2_CLOSED}`'.encode() in scope
-            and f'delivery seal SHA-256 `{BV2_SUCCESSOR_SEAL}`'.encode() in scope
+            and b'#one-fyg8-base-v2-soak' in target and 'revision 168 · L0 and L1 active.'.encode() in scope
+            and f'predecessor task SHA-256 `{BV2_PRIOR_TASK}`'.encode() in scope
+            and f'delivery seal SHA-256 `{BV2_ACM_SEAL}`'.encode() in scope
+            and all(item.encode() in scope for item in (BV2_OWNER,row['boot'],row['ap'],Path(BV2_CATALOG).name))
             and b'## Inactive draft only' in scope and BV2_CAPABILITY.encode() in agents
             and all(BV2_ID.encode() in data for data in (target, details, scope))
             and digest(scope).encode() in details and digest(details).encode() in agents)
+
+
+def bv2_parse(root):
+    row,_ = bv2_catalog(root)
+    require(row['parse'] is not None, 'pending isolated ACM archive parse')
+    result = pin(root/BV2_BASE/'parse/result.json')
+    require(result['sha256']==row['parse'], 'ACM archive parse changed')
+    return result
 
 
 def pending_bv2(root):
@@ -847,8 +870,11 @@ def pending_bv2(root):
     if not prior.is_file() or prior.is_symlink() or pin(prior)['sha256'] != BV2_PREVIOUS:
         missing.append('exact SK02 run 2 healthy closure in execution checkout')
     previous = root/BV2_PRIOR_OWNER/'task-1/closed.json'
-    if not previous.is_file() or previous.is_symlink() or pin(previous)['sha256'] != BV2_CLOSED:
-        missing.append('exact BV21 run 1 healthy closure in execution checkout')
+    if not previous.is_file() or previous.is_symlink() or pin(previous)['sha256'] != row['previous']:
+        missing.append('exact BV21 run 2 healthy closure in execution checkout')
+    parse = root/BV2_BASE/'parse/result.json'
+    if not row['parse'] or not parse.is_file() or parse.is_symlink() or pin(parse)['sha256'] != row['parse']:
+        missing.append('isolated parse of final ACM AP')
     if not bv2_adopted(root):
         missing.append('base v2 contract adoption')
     return dict(study=BV2_ID, state=row['state'], catalog=receipt, missing=missing,
@@ -879,7 +905,7 @@ def verify_bv2_payload(value, guest):
     actual = unpack_boot(verify(value['ap'], maximum=limit).read_bytes())
     require(actual['image_sha256']==value['boot']['sha256'], 'BV2 BOOT/AP mismatch')
     parts = value['runtime_sources']
-    require(parts['kernel']['sha256']=='feb2fb3f88c2f1b0e38363ce73b608104b591364488ff06b2df58e2a8eb0e39d'
+    require(parts['kernel']['sha256']==ACM_KERNEL
             and parts['dtb']['sha256']=='2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19',
             'different protected kernel or DTB')
     embedded = {k:verify(parts[k], maximum=limit).read_bytes() for k in ('kernel','dtb','initramfs')}

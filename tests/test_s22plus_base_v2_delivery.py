@@ -4,8 +4,9 @@ import hmac
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import uuid
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -13,6 +14,10 @@ SRC=ROOT/"workspace/public/src"
 with patch.object(sys,"path",[str(SRC),str(SRC/"scripts/revalidation"),str(SRC/"platform/soak12h"),*sys.path]), patch.dict(sys.modules):
     import s22plus_early_station_v1 as station
     import s22plus_v2_attended_registry as registry
+    import s22plus_mainline_access_v1 as access
+    import mainline
+    import mainline.s22plus_root_handoff_h0 as handoff
+    from mainline.s22plus_root_handoff_h0 import m4_collect
     import bv21
     import s22plus_soak12h_owner_v1 as owner
 
@@ -144,6 +149,128 @@ class Permit(unittest.TestCase):
         self.assertEqual(snapshot["boot"],BOOT)
         self.assertEqual(snapshot["prefix_sha256"],hashlib.sha256(obs.trace.read_bytes()).hexdigest())
         self.assertEqual(snapshot["rows"][0]["voltage_uv"],3906250)
+
+    def test_stalled_acm_never_holds_primary_or_stop(self):
+        from contextlib import ExitStack
+        for stall in ("import","publish"):
+            for local_stop in (False,True):
+                with self.subTest(stall=stall,stop=local_stop), ExitStack() as stack:
+                    stack.enter_context(patch.dict(sys.modules, {
+                        "mainline": mainline, "mainline.s22plus_root_handoff_h0": handoff,
+                        "s22plus_mainline_access_v1":access}))
+                    root=self.folder/(stall+str(local_stop))
+                    root.mkdir()
+                    entered,release,done=threading.Event(),threading.Event(),threading.Event()
+                    module=MagicMock()
+                    worker=station.acm_worker
+                    def tracked(*args):
+                        try:
+                            worker(*args)
+                        finally:
+                            done.set()
+                    def block(*args):
+                        entered.set()
+                        release.wait(3)
+                        return module
+                    def endpoint(net,manifest,arrival,live):
+                        self.assertTrue(entered.wait(1))
+                        self.assertFalse(done.is_set())
+                        if local_stop:
+                            (net.parent/"STOP").touch()
+                        live()
+                        raise ValueError("primary reached")
+                    def mock(lib,name,**kw):
+                        return stack.enter_context(patch.object(lib,name,**kw))
+                    now=station.clock()
+                    mock(station,"owner",return_value=dict(host_boot="fixture",from_ns=now-11*station.NS,
+                         end_ns=now+100*station.NS,diagnostic_end_ns=now+300*station.NS))
+                    mock(station,"host_boot",return_value="fixture")
+                    mock(station,"tls_context",return_value=(None,None))
+                    mock(station,"receiver")
+                    mock(station,"consume_route")
+                    mock(station,"acm_worker",side_effect=tracked)
+                    mock(station,"load_acm",side_effect=block if stall=="import" else ImportError())
+                    mock(station,"publish",side_effect=block if stall=="publish" else None)
+                    mock(m4_collect,"wait_endpoint",side_effect=endpoint)
+                    mock(m4_collect,"_PhaseNetwork")
+                    cleanup=mock(access,"cleanup")
+                    value=dict(ap=dict(sha256="fixture"),network=dict(serial="fixture"),
+                               variant="BV21",lan_plan={},acm=True)
+                    try:
+                        with self.assertRaisesRegex(ValueError,"stop requested" if local_stop else "primary reached"):
+                            station.collect(MagicMock(),{},value,root,lambda:None)
+                        cleanup.assert_called_once()
+                        self.assertFalse(done.is_set())
+                    finally:
+                        release.set()
+                        self.assertTrue(done.wait(1))
+                    module.diagnostic.assert_not_called()
+
+    def test_optional_acm_is_outside_station_proof(self):
+        # Run the real station owner with fixture-only endpoints. An error
+        # starting or ending ACM cannot prevent the primary proof or cleanup.
+        for case in ("normal","start-error","finish-error","legacy","primary-error"):
+            with self.subTest(case=case), patch.dict(sys.modules, s22plus_mainline_access_v1=access,
+                    s22plus_soak12h_owner_v1=owner, mainline=mainline):
+                from contextlib import ExitStack
+                with ExitStack() as stack:
+                    stack.enter_context(patch.dict(sys.modules, {
+                        "mainline.s22plus_root_handoff_h0": handoff}))
+                    root=self.folder/case
+                    root.mkdir()
+                    events=[]
+                    def start(folder,value,bound,topology):
+                        events.append("start")
+                        if case=="start-error":
+                            raise OSError("cannot open")
+                        def finish():
+                            events.append("finish")
+                            if case=="finish-error":
+                                raise OSError("lost tty")
+                        return finish
+                    def primary(*args,**kwargs):
+                        events.append("primary")
+                        if case=="primary-error":
+                            raise ValueError("primary failed")
+                    def mock(lib,name,**kw):
+                        return stack.enter_context(patch.object(lib,name,**kw))
+                    now=station.clock()
+                    bound=dict(host_boot="fixture",from_ns=now-11*station.NS,end_ns=now+100*station.NS)
+                    found=dict(interface="fixture")
+                    mock(station,"owner",return_value=bound)
+                    mock(station,"host_boot",return_value="fixture")
+                    mock(station,"tls_context",return_value=(MagicMock(),None))
+                    mock(station,"receiver")
+                    mock(station,"consume_route",side_effect=lambda *a:events.append("route"))
+                    mock(station,"start_acm",side_effect=start)
+                    mock(station,"exchange")
+                    mock(station,"decode",return_value=dict(packet_received={}))
+                    mock(station,"read",return_value=dict(source="fixture"))
+                    mock(station,"verify")
+                    mock(station,"proof",return_value="authenticated")
+                    mock(m4_collect,"wait_endpoint",return_value=found)
+                    mock(m4_collect,"_PhaseNetwork")
+                    mock(access,"configure",return_value=found)
+                    mock(access,"capture_endpoint")
+                    mock(access,"endpoint",return_value=found)
+                    mock(access,"cleanup",side_effect=lambda *a:events.append("cleanup"))
+                    mock(owner,"collect",side_effect=primary)
+                    mock(station.socket,"socket")
+                    value=dict(ap=dict(sha256="fixture"),network=dict(host_ip="fixture",device_ip="fixture"),
+                               variant="BV21",lan_plan={},acm=case!="legacy")
+                    args=(MagicMock(),{},value,root,lambda:None)
+                    if case=="primary-error":
+                        with self.assertRaisesRegex(ValueError,"primary failed"):
+                            station.collect(*args)
+                    else:
+                        self.assertEqual(station.collect(*args),"authenticated")
+                    expected=["route"]
+                    if case!="legacy":
+                        expected.append("start")
+                    expected.append("primary")
+                    if case not in ("start-error","legacy"):
+                        expected.append("finish")
+                    self.assertEqual(events,expected+["cleanup"])
 
     def test_binding_is_scoped_to_predecessor(self):
         reference=registry.bv2_binding()

@@ -1,4 +1,7 @@
 """FYG8 attended station trace. Fixed NCM observation. Only BV21 answers one LAN route request."""
+from contextlib import suppress
+from _thread import start_new_thread
+from threading import Event
 import hashlib
 import hmac
 import ipaddress
@@ -187,7 +190,42 @@ def owner(adapter,request,value):
     grant,b=apt_release_owner.binding(adapter,request,value)
     require(grant['recovery_mode']=='attended' and grant['operation_budget']==1 and
             request['N']['ap']==value['ap'] and value['variant'] in ('STA1','SK02','BV21'),'not the station owner')
+    if value.get('acm') is True:
+        from s22plus_v2_attended_registry import BV2_ACM_SEAL, BV2_SCHEMA
+        require(value['variant']=='BV21' and request['N']['schema']==BV2_SCHEMA and
+                request['N']['qualification']['sha256']==BV2_ACM_SEAL, 'wrong ACM delivery')
+        b=dict(b,diagnostic_end_ns=b['end_ns'])
     return dict(b,end_ns=min(b['end_ns'],b['from_ns']+240*NS))
+
+
+def load_acm():
+    # Import only the reviewed observer, never an ambient module named collect.
+    import importlib.util
+    from s22plus_v2_attended_registry import ACM_COLLECTOR, ROOT
+    spec=importlib.util.spec_from_file_location('bv2_acm_collect', ROOT/ACM_COLLECTOR)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def acm_worker(folder, value, bound, topology, stop):
+    # All optional imports, discovery and evidence I/O stay off the owner.
+    try:
+        module=load_acm()
+        if not stop.is_set() and clock()<bound['diagnostic_end_ns']:
+            module.diagnostic(folder/'acm', topology.removeprefix('usb:'),
+                              value['network']['serial'], bound['diagnostic_end_ns']/NS, stop)
+    except Exception as exc:
+        with suppress(Exception):
+            publish(folder/'acm-error.json',dict(error=type(exc).__name__))
+
+
+def start_acm(folder, value, bound, topology):
+    stop=Event()
+    # No startup handshake, join, or synchronous error log on this path.
+    start_new_thread(acm_worker,(folder,value,bound,topology,stop))
+    return stop.set
+
 
 def collect(adapter,request,value,root,guard):
     import s22plus_mainline_access_v1 as access
@@ -207,6 +245,7 @@ def collect(adapter,request,value,root,guard):
             require(not stop.exists() and not stop.is_symlink(),'local BV21 stop requested')
         require(bound['host_boot']==host_boot() and clock()<bound['end_ns'],'expired observation')
     arrival=min(bound['from_ns']+145*NS,bound['end_ns'])
+    finish_acm=None
     with receiver(value['lan_plan']) as udp:
         try:
             # Let the outgoing Download generation depart. The guest cannot
@@ -217,6 +256,9 @@ def collect(adapter,request,value,root,guard):
                 time.sleep(.2)
             if value['variant']=='BV21':
                 consume_route(udp,value,folder,live,bound)
+                if value.get('acm') is True:
+                    with suppress(Exception):
+                        finish_acm=start_acm(folder,value,bound,access.target.lane.CANDIDATE_TOPOLOGY)
             found=m4_collect.wait_endpoint(net,manifest,arrival,live)
             found=access.configure(plan,manifest,found,net,live,deadline_ns=arrival)
             def check(label):
@@ -242,6 +284,9 @@ def collect(adapter,request,value,root,guard):
                 else:
                     soak.collect(adapter,request,value,folder,guard,found,trace,bound)
         finally:
+            if finish_acm is not None:
+                with suppress(Exception):
+                    finish_acm()
             access.cleanup(m4_collect._PhaseNetwork(adapter,net),request)
     return proof(adapter,request,value,root)
 

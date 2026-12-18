@@ -12,6 +12,9 @@ from build_l0 import HERE, ROOT, SRC, SK, PRIVATE, DTB, sk, build, only, require
 RETAINED = ROOT.parent / "android-native-init-lab-basev2/workspace/private/outputs" / l0.HOME.name
 HOME = l0.HOME / "integrated-kernel"
 KERNEL = (RETAINED/"integrated-kernel" if ROOT.name == "android-native-init-lab" else HOME)/"kernel"
+L1_IMAGE_SHA = "feb2fb3f88c2f1b0e38363ce73b608104b591364488ff06b2df58e2a8eb0e39d"
+if os.environ.get("BV2_ACM") == "1":
+    KERNEL = sk.OUT/"acm/kernel"
 IMAGE = KERNEL/"arch/arm64/boot/Image"
 L0 = l0.HOME
 LIB = PRIVATE / "analysis/s22plus-wifi-20261129/followup/dhcp-reprobe/dns-libs"
@@ -167,9 +170,12 @@ def bind():
     for line in rows:
         digest, name = line.split()
         require(sha(KERNEL/name)==digest, "kernel output drift")
-    expected = "feb2fb3f88c2f1b0e38363ce73b608104b591364488ff06b2df58e2a8eb0e39d"
-    require(sha(IMAGE) == expected and sha(KERNEL/".config") ==
-            "f7e65db3501aa6150bd649c6a12db462198b08640ab76b359491c3dd91ccc7b8", "L1 identity")
+    expected = L1_IMAGE_SHA
+    config = "f7e65db3501aa6150bd649c6a12db462198b08640ab76b359491c3dd91ccc7b8"
+    if KERNEL == sk.OUT/"acm/kernel":
+        expected = "ac4f605ad97d25cfc7c8358c77dd1e7c53ef184aae87f91b3e9267d138db4591"
+        config = "97274b74568f7b73275557e9a60f708c9f223bd0d6f7e6b17cd8354ecc90c148"
+    require(sha(IMAGE) == expected and sha(KERNEL/".config") == config, "L1 identity")
     build.PERF_KERNEL, build.PERF_SHA = IMAGE, expected
     import station_soak_vm as vm
     vm.sta.vm.QROOT = PRIVATE/"tools/qemu-arm64-10.2.1/root"

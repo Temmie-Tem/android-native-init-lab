@@ -7,7 +7,8 @@ import bv2_12h as duration
 from bv2_12h import HOME, HERE, SRC, SK, base, build, l1, only, sk, pin, publish, read, require, sha, verify
 import s22plus_bv2_layout_v1 as layout_check
 
-DEST = base.OUT/"s22plus-bv2-12h-board-2"
+ACM = os.environ.get("BV2_ACM") == "1"
+DEST = sk.OUT/"s22plus-bv2-acm-12h-board" if ACM else base.OUT/"s22plus-bv2-12h-board-2"
 LAB = DEST/"qualification"
 INPUTS = l1.RETAINED/"activation"
 DONORS = {"board":"776ed5db888e7634acfd534cbe5834cd231721f93484c8f4b3442443fcc4b304",
@@ -16,7 +17,7 @@ OVERLAY = ("route.inc","policies.inc")
 
 
 def configure():
-    require(base.ROOT == base.PRIVATE.parents[1] and DEST.resolve() == DEST and
+    require((ACM or base.ROOT == base.PRIVATE.parents[1]) and DEST.resolve() == DEST and
             INPUTS.resolve() == INPUTS, "use main with retained base-v2 inputs")
     DEST.mkdir(mode=0o700, exist_ok=True)
     base.check_inputs(DEST)
@@ -28,7 +29,7 @@ def donor(name):
     receipt = pin(src/"build-sk02.json")
     require(receipt["sha256"]==DONORS[name],"wrong duration donor")
     old = read(verify(receipt))
-    require(old["vm"] is (name=="vm") and old["kernel"]==sha(l1.IMAGE) and old["dtb"]==sha(base.DTB)
+    require(old["vm"] is (name=="vm") and old["kernel"]==l1.L1_IMAGE_SHA and old["dtb"]==sha(base.DTB)
             and old["archive"]==sha(src/"init.cpio.gz") and old["transport"]==sha(src/"transport"),"duration files")
     return src,receipt,old
 
@@ -174,6 +175,15 @@ def construct(folder, mode, *, panel_error=None):
         shutil.copyfile(src/k,folder/k)
     shutil.copyfile(src/"transport",folder/"transport")
     render(folder,virtual,scale)
+    extra = ()
+    if ACM:
+        from acm import board
+        board.kernel()
+        shutil.copyfile(board.HERE/"boot.inc", folder/"boot.inc")
+        extra = ("boot.inc",)
+        for name, overlay in (("board.inc", board.gadget), ("init.c", board.messages)):
+            path = folder/name
+            path.write_text(overlay(path.read_text()))
     if virtual:
         require(old["credentials"]=="PUBLIC_VM","private VM fixture")
         simulate(folder,ram,sk.unpack((src/"init.cpio.gz").read_bytes()),panel_error)
@@ -195,15 +205,18 @@ def construct(folder, mode, *, panel_error=None):
     (folder/"init.cpio.gz").write_bytes(blob)
     sources = [HERE/k for k in (*OVERLAY,"provision.py","build_l1.py","build_l0.py")]
     sources.append(base.ROOT/"workspace/public/src/scripts/revalidation/s22plus_bv2_layout_v1.py")
+    if ACM:
+        sources.extend(board.HERE/name for name in ("board.py","boot.inc","build.sh","console.config"))
+        sources.append(board.OUT/"kernel.sha256")
     if scale==40:
         sources.append(SK/"station_model.py")
     if not virtual:
         sources.append(HERE/"external.py")
-    info=dict(old,donor=receipt,layout_donor=pin(INPUTS/"board02/board/build-sk02.json"),
+    info=dict(old,kernel=sha(l1.IMAGE),config=sha(l1.KERNEL/".config"),donor=receipt,layout_donor=pin(INPUTS/"board02/board/build-sk02.json"),
         duration=seconds,scale=scale,command=cmd,archive=build.sha(blob),
         init=sha(folder/"init"),credentials="PUBLIC_VM" if virtual else "PROVISIONED",
         files={k:build.sha(v[0]) for k,v in ram.items()},
-        generated={k:sha(folder/k) for k in (*old["generated"],*OVERLAY)},sources=[pin(p) for p in sources])
+        generated={k:sha(folder/k) for k in (*old["generated"],*OVERLAY,*extra)},sources=[pin(p) for p in sources])
     return publish(folder/"build-sk02.json",info)
 
 

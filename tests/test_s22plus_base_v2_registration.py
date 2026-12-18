@@ -52,7 +52,7 @@ class AttendedOwners(unittest.TestCase):
 class Registration(unittest.TestCase):
     def setUp(self):
         self.catalog = reg.read(ROOT/reg.BV2_CATALOG)
-        self.catalog.update(ap=None,boot=None,seal=None,state="PENDING_DELIVERY")
+        self.catalog.update(ap=None,boot=None,seal=None,previous=None,parse=None,state="PENDING_DELIVERY")
         read = reg.read
         self.enterContext(patch.object(reg,"read",side_effect=lambda p:
             self.catalog if p==ROOT/reg.BV2_CATALOG else read(p)))
@@ -80,7 +80,8 @@ class Registration(unittest.TestCase):
                         ("duration_seconds",300),("grant_seconds",45900),
                         ("attended_seconds",1799),("epoch","wall time"),
                         ("panel","optional"),("wifi","00"*32),("previous","00"*32),
-                        ("reference",{}),("h0",{}),("after",self.catalog["station"]),
+                        ("previous_task","ff"*32),("diagnostic","required"),("owner",reg.BV2_PRIOR_OWNER),
+                        ("kernel","aa"*32),("reference",{}),("h0",{}),("after",self.catalog["station"]),
                         ("ap","ff"*32),("state","READY")):
             with self.subTest(key=key),patch.dict(self.catalog,{key:bad}),self.assertRaises(ValueError):
                 reg.bv2_catalog(ROOT)
@@ -95,7 +96,8 @@ class Registration(unittest.TestCase):
               patch.object(Path,"is_file",return_value=False)):
             status=reg.pending_bv2(ROOT)
         self.assertEqual(status["missing"],["exact SK02 run 2 healthy closure in execution checkout",
-                                            "exact BV21 run 1 healthy closure in execution checkout",
+                                            "exact BV21 run 2 healthy closure in execution checkout",
+                                            "isolated parse of final ACM AP",
                                             "base v2 contract adoption"])
         self.assertFalse(status["authority"] or status["device_actions"])
 
@@ -105,7 +107,8 @@ class Registration(unittest.TestCase):
         release = versions[reg.BV2_ID]
         self.assertEqual(release.previous_owner,reg.BV2_PRIOR_OWNER)
         self.assertNotIn(release.owner,(reg.SOAK_OWNER,reg.BV2_PRIOR_OWNER))
-        self.assertEqual(release.previous,reg.BV2_CLOSED)
+        self.assertIsNone(release.previous)
+        self.assertRegex(Path(release.owner).name, r"^s22plus-[a-z0-9-]+-h0-[0-9]{8}-[0-9]+$")
         others = tuple(v for v in m4.V2_ATTENDED if v.schema != reg.BV2_SCHEMA)
         image=dict(schema=release.schema,ap=dict(sha256=release.ap),
                    qualification=dict(sha256=release.seal))
@@ -122,13 +125,14 @@ class Registration(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     m4.release(dict(image,**{field:dict(sha256=release.previous)}))
             self.assertEqual(m4.watchdog_minutes(release),720)
+            self.assertIn(reg.ACM_COLLECTOR,m4.watchdog_sources(release))
             self.assertTrue(set(reg.BV2_SOURCES) <= set(m4.watchdog_sources(release)))
         with patch.object(tasks.target,"session_precondition",return_value=True):
             for temp,ok in ((0,True),(449,True),(450,False),(-1,False)):
                 self.assertEqual(tasks.session_precondition(dict(N=dict(schema=reg.BV2_SCHEMA)),
                                                            dict(battery_temp_decic=temp)),ok)
 
-    def test_first_operation_is_consumed(self):
+    def test_prior_operation_is_consumed(self):
         old=reg.bv2_prior(ROOT)
         self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32)
         for field in ("ap","seal","boot"):
@@ -137,11 +141,78 @@ class Registration(unittest.TestCase):
         with patch.dict(self.catalog,previous=reg.BV2_PREVIOUS),self.assertRaises(ValueError):
             reg.bv2_catalog(ROOT)
 
-    def adopted(self, *, revision=167, previous=reg.BV2_CLOSED, seal=reg.BV2_SUCCESSOR_SEAL,
+    def test_both_execution_pins_required(self):
+        self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32)
+        with self.assertRaises(ValueError):
+            reg.bv2_parse(ROOT)
+        for change in (dict(previous="aa"*32),dict(parse="bb"*32),
+                       dict(previous=reg.BV2_RUN1_CLOSED,parse="bb"*32),
+                       dict(previous="aa"*32,parse="aa"*32)):
+            with patch.dict(self.catalog,change), self.assertRaises(ValueError):
+                reg.load_bv2(m4.Release)
+        with patch.dict(self.catalog,previous="aa"*32,parse="bb"*32):
+            versions,_=reg.load_bv2(m4.Release)
+            self.assertEqual(versions[reg.BV2_ID].previous,"aa"*32)
+            original=reg.pin
+            path=ROOT/reg.BV2_BASE/"parse/result.json"
+            with patch.object(reg,"pin",side_effect=lambda p:dict(sha256="cc"*32) if p==path else original(p)):
+                with self.assertRaisesRegex(ValueError,"parse changed"):
+                    reg.bv2_parse(ROOT)
+
+    def test_parent_pin_and_healthy_return_both_required(self):
+        root=Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        parent=root/reg.BV2_PRIOR_OWNER/"task-1"
+        op=parent/"operation-0001"
+        op.mkdir(parents=True)
+
+        def save(path, value):
+            path.write_text(json.dumps(value))
+            return reg.pin(path)
+
+        prior=reg.bv2_prior(ROOT)
+        task=save(parent/"task.json",dict(target={},A={},lane=dict(target=reg.TARGET),
+            N=dict(schema=reg.BV2_SCHEMA,ap=dict(sha256=prior["ap"]),
+                   qualification=dict(sha256=prior["seal"]))))
+        self.enterContext(patch.dict(sys.modules,s22plus_native_target_io_v3=tasks.target))
+        self.enterContext(patch.object(reg,"bv2_prior",return_value=prior))
+        self.enterContext(patch.object(reg,"bv2_catalog",return_value=(self.catalog,"dd"*32)))
+        self.enterContext(patch.object(m4,"delivery",return_value=(None,dict(after=prior["ap"]))))
+        for count,status,terminal,valid in ((7,"NO_PROOF","ANDROID_CLOSED_HEALTHY",True),
+                (7,"AUTHENTICATED_BV21_TRACE","ANDROID_CLOSED_HEALTHY",True),
+                (6,"NO_PROOF","ANDROID_CLOSED_HEALTHY",False),
+                (7,"OTHER","ANDROID_CLOSED_HEALTHY",False),(7,"NO_PROOF","OPEN",False)):
+            with self.subTest(count=count,status=status,terminal=terminal):
+                health=dict(captures=[{}]*count,rooted_android_health=True)
+                result=save(op/"result.json",dict(health=save(op/"health.json",health)))
+                end=save(op/"terminal.json",dict(terminal_state=terminal,terminal_result=result,
+                         research_closed=True,mainline=dict(status=status,
+                         original_a_return_proved=True,replay_authorized=False)))
+                close=save(parent/"closed.json",dict(task=task,current_android_terminal=end,
+                           operation=save(op/"operation.json",{}),terminal_state=terminal,
+                           scientific_status=status,original_A_transfers_total=1,original_N_transfers_total=1))
+                self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32,
+                                    previous=close["sha256"],parse="cc"*32)
+                versions,_=reg.load_bv2(m4.Release)
+                version=versions[reg.BV2_ID]
+                args=(root,root/version.owner,close,version)
+                with (patch.object(m4,"SOAK",versions), patch.object(m4,"BV2",versions),
+                      patch.dict(m4.V2_DATA,versions),patch.object(m4,"V2_ATTENDED",(version,)),
+                      patch.object(tasks.target,"health_projection",return_value=health)):
+                    with self.assertRaises(ValueError):
+                        m4.verify_predecessor(*args)
+                    with patch.object(reg,"BV2_PRIOR_TASK",task["sha256"]):
+                        if valid:
+                            m4.verify_predecessor(*args)
+                        else:
+                            with self.assertRaises(ValueError):
+                                m4.verify_predecessor(*args)
+
+    def adopted(self, *, revision=168, previous=reg.BV2_PRIOR_TASK, seal=reg.BV2_ACM_SEAL,
                 stale_scope=False, stale_details=False):
         # Recompute the enclosing pins even for an incorrect policy identity.
-        scope=(f"BV2-12H revision 167 · L0 and L1 active.\n"
-               f"`closed.json` SHA-256 `{previous}`\ndelivery seal SHA-256 `{seal}`\n"
+        scope=(f"BV2-12H revision 168 · L0 and L1 active.\n"
+               f"{reg.BV2_OWNER} {Path(reg.BV2_CATALOG).name} {'11'*32} {'22'*32}\n"
+               f"predecessor task SHA-256 `{previous}`\ndelivery seal SHA-256 `{seal}`\n"
                "## Inactive draft only").encode()
         details=(b"### One FYG8 base v2 soak\nBV2-12H one 46,500 s attended successor\n"+
                  reg.digest(scope).encode())
@@ -156,17 +227,18 @@ class Registration(unittest.TestCase):
 
     def test_single_successor_adoption(self):
         self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,
-                            previous=reg.BV2_CLOSED,seal=reg.BV2_SUCCESSOR_SEAL)
+                            previous_task=reg.BV2_PRIOR_TASK,seal=reg.BV2_ACM_SEAL)
         self.assertTrue(self.adopted())
         old=reg.bv2_prior(ROOT)
-        for change in (dict(revision=166),dict(previous=reg.BV2_PREVIOUS),dict(seal=old["seal"]),
+        for change in (dict(revision=167),dict(previous=reg.BV2_PREVIOUS),dict(seal=old["seal"]),
                        dict(stale_scope=True),dict(stale_details=True)):
             with self.subTest(policy=change):
                 self.assertFalse(self.adopted(**change))
-        for change in (dict(previous=reg.BV2_PREVIOUS),dict(seal=None),dict(seal=old["seal"]),dict(seal="ab"*32)):
+        for change in (dict(previous_task=reg.BV2_PREVIOUS),dict(seal=None),dict(seal=old["seal"]),dict(seal="ab"*32)):
             with self.subTest(catalog=change),patch.dict(self.catalog,change):
                 self.assertFalse(self.adopted())
-                self.assertFalse(self.adopted(**change))
+                if "seal" in change:
+                    self.assertFalse(self.adopted(**change))
 
     def test_no_cross_protocol_owner(self):
         grant = dict(recovery_mode="attended",operation_budget=1,opened_ns=0,deadline_ns=46500*10**9)

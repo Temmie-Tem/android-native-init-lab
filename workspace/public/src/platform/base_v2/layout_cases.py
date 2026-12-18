@@ -4,7 +4,7 @@ import os
 import re
 import subprocess
 import sys
-from provision import (LAB, HERE, SRC, SK, sk, board_layout, donor, same_layout, pin, read,
+from provision import (ACM, LAB, HERE, SRC, SK, sk, board_layout, donor, same_layout, pin, read,
                        l1, sha, require, publish, only)
 from l1_vm import check_time
 
@@ -47,7 +47,8 @@ def exercise(src, dest, mode):
         # HUP may let the VM guardian power off before PID1's next waitpid.
         # Capture the exec result in the waiting observer before that race.
         require(info["generated"]["init.c"]==sha(src/"init.c"),"observer source drift")
-        code=only((src/"init.c").read_text(), "execl(bin,bin,arg,NULL);_exit(82);",
+        failure = 'acm_note("exec-errno",errno);' if ACM else ''
+        code=only((src/"init.c").read_text(), "execl(bin,bin,arg,NULL);"+failure+"_exit(82);",
                   'execl(bin,bin,arg,NULL);dprintf(2,"exec %s errno=%d\\n",bin,errno);_exit(82);')
         code=only(code, "WEXITSTATUS(st))_exit(83);",
                   'WEXITSTATUS(st)){dprintf(2,"failure %s exit=%d\\n",bin,WEXITSTATUS(st));_exit(83);}')

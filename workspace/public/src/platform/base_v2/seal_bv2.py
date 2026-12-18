@@ -7,7 +7,7 @@ import re
 import sys
 import uuid
 
-from provision import DEST, HERE, LAB, SK, base, l1, pin, publish, read, require, sha, verify, configure
+from provision import ACM, DEST, HERE, LAB, SK, base, l1, pin, publish, read, require, sha, verify, configure
 from external import MAIN, prior, registry
 from carrier import WORK, pkg, runtime, copy_private
 import bv21
@@ -136,17 +136,19 @@ def refusals(source,spent,panel):
 
 def predecessor():
     parent=MAIN/registry.BV2_PRIOR_OWNER/"task-1"
-    closure=pin(parent/"closed.json")
-    require(closure["sha256"]==registry.BV2_CLOSED,"wrong BV21 closure")
-    closed=read(verify(closure))
-    require(closed["task"]==pin(parent/"task.json") and closed["terminal_state"]=="ANDROID_CLOSED_HEALTHY"
-            and closed["original_N_transfers_total"]==closed["original_A_transfers_total"]==1
-            and closed["scientific_status"]=="NO_PROOF","wrong BV21 predecessor")
-    old=read(verify(read(verify(closed["task"]))["N"]["qualification"]))
+    # Never use a live owner's state as closure evidence. Only its immutable
+    # task, delivery and authenticated study identity are inputs to H0.
+    task=pin(parent/"task.json")
+    require(task["sha256"]==registry.BV2_PRIOR_TASK,"wrong BV21 task")
+    image=read(verify(task))["N"]
+    row=registry.bv2_prior(MAIN)
+    require(image["qualification"]["sha256"]==row["seal"]==registry.BV2_PRIOR_SEAL
+            and image["ap"]["sha256"]==row["ap"],"wrong BV21 predecessor")
+    old=read(verify(image["qualification"]))
     identity=prior()
-    require(old["ap"]["sha256"]==registry.bv2_prior(MAIN)["ap"] and
-            old["after"]==identity["ap"]["sha256"] and
-            all(old[k]==identity[k] for k in ("wifi_key","credentials","network")),
+    require(old["ap"]==image["ap"] and old["boot"]["sha256"]==row["boot"]
+            and old["after"]==row["after"] and old["variant"]=="BV21"
+            and all(old[k]==identity[k] for k in ("wifi_key","credentials","network")),
             "wrong SK02/BV21 ancestry")
     return old
 
@@ -160,8 +162,14 @@ def layout_evidence(carrier, vm, extra, cases, old):
     # Re-encode the sole permitted member delta, including metadata/order.
     # This also rejects any other change that happens to pass the ELF walk.
     expected=base.sk.unpack(archive(old))
-    l1.root_interpreter(expected)
-    require(base.sk.archive(expected)==archive(carrier),"non-loader change to board archive")
+    from acm import board
+    init=verify(carrier["runtime_sources"]["init"])
+    require(init.read_bytes()==(board.BOARD/"init").read_bytes() and
+            sha(init)=="04c1457798a03d74e96272c3d9a63b69cdc0b5ff31d397192ea5f24fe074c6da"
+            and carrier["runtime_sources"]["kernel"]["sha256"]==registry.ACM_KERNEL,
+            "not the ACM overlay")
+    expected["init"]=(init.read_bytes(),*expected["init"][1:])
+    require(base.sk.archive(expected)==archive(carrier),"non-PID1 change to board archive")
     result=dict(board=report,checks={},prior=old["runtime_sources"]["initramfs"],
                 sources=[pin(HERE/k) for k in ("qualification.py","refusals.py","layout_cases.py",
                          "layout_net_init.c","l1_vm_net.c","l1_vm.py","ram_cases.py")])
@@ -193,6 +201,7 @@ def layout_evidence(carrier, vm, extra, cases, old):
 
 
 def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial,network,missing,reject):
+    require(ACM,"select BV2_ACM=1 for this successor")
     cases=(network,missing,reject)
     for name in (real,model,spent,panel,board_again,real_again,model_again,binding_trial,*cases):
         require(name and "/" not in name and name not in (".",".."), "expected private directory name")
@@ -204,9 +213,11 @@ def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial
     expected=runtime(board)
     require({k:v["sha256"] for k,v in expected.items()}==
             {k:v["sha256"] for k,v in carrier["runtime_sources"].items()},"different carrier")
-    for item in carrier["loader"]+[carrier["isolation"]]:
+    for item in carrier["loader"]+[carrier["source"]]:
         verify(item)
-    pkg.verify_evidence(MAIN,carrier["ap"],read(verify(carrier["odin"])))
+    # An offline transport receipt must name the final execution path.
+    # It is pinned separately in the reviewed catalog before preparation.
+    require(carrier["odin"] is None and carrier["isolation"] is None, "foreign parse")
     require(pkg.member_receipt(carrier["ap"])==carrier["member"],"member drift")
     scan=pin(DEST/"review-inputs/mechanical.json")
     audit=read(verify(scan))
@@ -227,7 +238,8 @@ def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial
     row,_=registry.bv2_catalog(base.ROOT)
     old=predecessor()
     require(old["ap"]["sha256"]==row["after"] and row["state"]=="PENDING_DELIVERY"
-            and not (MAIN/registry.BV2_OWNER).exists(),"wrong predecessor or existing owner")
+            and not any(os.path.lexists(root/registry.BV2_OWNER) for root in (MAIN,base.ROOT)),
+            "wrong predecessor or existing owner")
     common=dict(authority=False,device_actions=0,lan_identity=old["lan_identity"],ap=carrier["ap"])
     require(read(verify(common["lan_identity"]))["plan"]==old["lan_plan"] and
             old["network"]==carrier["network"],"station network changed")
@@ -238,28 +250,47 @@ def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial
     observer=[dict(pin(base.ROOT/k),path=str(MAIN/k)) for k in paths]
     out=DEST/"sealed"
     out.mkdir(mode=0o700)
+    # Stage one self-contained execution bundle, without writing to MAIN.
+    # Original evidence keeps its actual H0 paths. Only references to
+    # the copies below name the prospective execution checkout.
+    def staged(ref):
+        path=verify(ref,maximum=layout.LIMIT)
+        require(path.parent==out,"foreign staging path")
+        return dict(ref,path=str(MAIN/registry.BV2_BASE/path.name))
+
+    def copy(ref,name):
+        return staged(copy_private(ref,out/name))
+
+    def record(name,data):
+        return staged(publish(out/name,data))
+
+    common["ap"]=copy(carrier["ap"],"AP.tar.md5")
+    shipped=dict(carrier,ap=common["ap"],boot=copy(carrier["boot"],"boot.img"),
+                 runtime_sources={k:copy(v,k) for k,v in carrier["runtime_sources"].items()},
+                 build=copy(pin(board/"build-sk02.json"),"board.json"),original=original)
     records={}
     for label,(ref,rebuilt) in vm.items():
         data=read(verify(ref))
-        copies={k:copy_private(data[k],out/(label+"-"+k)) for k in ("trace","console")}
-        copies["source"]=copy_private(rebuilt,out/(label+"-source.json"))
-        records[label]=publish(out/(label+".json"),dict(data,**copies,original=ref))
+        copies={k:copy(data[k],label+"-"+k) for k in ("trace","console")}
+        copies["source"]=copy(rebuilt,label+"-source.json")
+        records[label]=record(label+".json",dict(data,**copies,original=ref))
     neg={}
     for label,ref in rejected.items():
         data=read(verify(ref))
-        console=copy_private(data["console"],out/(label+"-console"))
-        neg[label]=publish(out/(label+".json"),dict(data,console=console,original=ref))
+        console=copy(data["console"],label+"-console")
+        neg[label]=record(label+".json",dict(data,console=console,original=ref))
     # Bind the reproducible build to the current generator, while retaining
     # the original package/parse provenance and exact delivered AP path.
-    exact=publish(out/"carrier.json",dict(carrier,build=pin(board/"build-sk02.json"),original=original))
-    proof=publish(out/"qualification.json",dict(common,schema="BV21",status="H0_ONLY",observer=observer,layout=layouts,
+    exact=record("carrier.json",shipped)
+    proof=record("qualification.json",dict(common,schema="BV21",status="H0_ONLY",observer=observer,layout=layouts,
         records=records,refusals=neg,carrier=exact,mechanical=scan,station_check=bound,
-        ram=[copy_private(r,out/f"ram-{i}.json") for i,r in enumerate(guards)],source=pin(HERE/"seal_bv2.py")))
+        ram=[copy(r,f"ram-{i}.json") for i,r in enumerate(guards)],source=pin(HERE/"seal_bv2.py")))
     value=dict(common,schema="s22plus-ram-soak-v1",variant="BV21",study=registry.BV2_ID,
         station=row["station"],after=row["after"],reference=row["reference"],duration=43200,
         port=47649,control_port=48479,qualification=proof,qemu=list(records.values()),
-        binding=pin(board/"binding"),**{k:old[k] for k in ("wifi_key","credentials","lan_plan")},
-        **{k:carrier[k] for k in ("boot","member","network","odin","runtime_sources")})
+        acm=True,previous_task=registry.BV2_PRIOR_TASK,binding=copy(pin(board/"binding"),"binding"),
+        **{k:old[k] for k in ("wifi_key","credentials","lan_plan")},
+        **{k:shipped[k] for k in ("boot","member","network","odin","runtime_sources")})
     result=publish(out/"delivery.json",value)
     proposed=publish(out/"catalog.proposed.json",dict(row,state="PENDING_CONTRACT",
         boot=carrier["boot"]["sha256"],ap=carrier["ap"]["sha256"],seal=result["sha256"]))

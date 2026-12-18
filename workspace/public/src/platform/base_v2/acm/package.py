@@ -3,7 +3,10 @@ import os
 from pathlib import Path
 import struct
 
-from board import (BOARD, DONOR, DTB, HERE, IMAGE, KERNEL, OUT, donor, gadget,
+if not __package__:
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from acm.board import (BOARD, DONOR, DTB, HERE, IMAGE, KERNEL, OUT, donor, gadget,
                    archive, kernel, layout, pin, publish, read, require, sha)
 import package_l0 as base
 from package_l0 import pkg, verify
