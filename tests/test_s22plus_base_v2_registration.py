@@ -15,6 +15,7 @@ PLATFORM = ROOT/"workspace/public/src/platform"
 with patch.object(sys, "path", [str(PLATFORM/"controllers/fyg8_attended"),
                                str(PLATFORM/"soak12h"), str(PLATFORM/"base_v2"), *sys.path]), patch.dict(sys.modules):
     import attended
+    import s22plus_approved_terminal_tasks_v1 as gateway
     import s22plus_soak12h_owner_v1 as owner
     import s22plus_v2_attended_registry as reg
     import bv21
@@ -25,6 +26,27 @@ with patch.object(sys, "path", [str(PLATFORM/"controllers/fyg8_attended"),
     import s22plus_mainline_task_v1 as tasks
 m4 = attended.m4
 KEY = bytes(range(32))
+
+
+class AttendedOwners(unittest.TestCase):
+    def test_all_registered_owners_reach_mainline_bundle(self):
+        # Exercise the gateway's actual path check. Only the downstream
+        # mainline reader is replaced, so no task or approval is needed.
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                sys.modules, s22plus_mainline_terminal_v1=attended.entry), patch.object(
+                attended.entry, "bundle") as reader:
+            root = Path(tmp).resolve()
+            controller = gateway.Controller(root, bridge_check=lambda _: None)
+            for version in m4.V2_ATTENDED:
+                with self.subTest(owner=version.owner):
+                    base = root / version.owner
+                    self.assertEqual(base.parent, controller.outputs)
+                    base.mkdir(parents=True, exist_ok=True)
+                    (base / "connector-preparation.json").touch()
+                    reader.reset_mock()
+                    controller.bundle(str(base))
+                    reader.assert_called_once_with(root, base, current=False,
+                                                   approval=False, recovery=False)
 
 
 class Registration(unittest.TestCase):

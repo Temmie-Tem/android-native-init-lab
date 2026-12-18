@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex PASS_GO for FYG8 BV2-12H revision 166 L0 and L1 attended RAM execution at 89ce5ce4d3, delta 6fb0a739d311e3c95014e58b013e664d1651baaa271fe1cd4068e55b8fcae911, limited to the same-link LAN ifindex reseal and intact archival of the ungranted preparation, with no blocking findings, device authority or replay.",
+  "reviewer": "Independent Codex PASS_GO for FYG8 BV2-12H revision 166 L0 and L1 attended RAM execution at d9bc1baf07, delta ee75f4250982e8ddeb8ac95baa86370d6c02ad333f21b3aef7d965a11eb208b2, limited to the registered owner path correction and intact archival of the ungranted preparation, with no blocking findings, device authority or replay.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_FYG8_V2_RAM_SOAK12H",
   "sources": [
@@ -876,8 +876,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_attended_registry.py",
-      "sha256": "dc56e13de8a723623b9b744667078d3dc91a7ea33fac7c35e5ec1929a6fbc92a",
-      "size": 50937
+      "sha256": "a8ab2d317cd6476377f31e28f75692054c81a1d5832e668312c98b030561056a",
+      "size": 50949
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_wifi_odin_preflight_v1.py",

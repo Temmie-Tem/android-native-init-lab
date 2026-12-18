@@ -712,7 +712,7 @@ def validate_soak(value,version,artifacts):
 # Base v2 is a successor, never an alias for the consumed SK02 release.
 BV2_ID = 'BV2-12H'
 BV2_SCHEMA = 's22plus-mainline-v2-bv2-12h'
-BV2_OWNER = 'workspace/private/outputs/s22plus-bv2-12h-attended-1'
+BV2_OWNER = 'workspace/private/outputs/s22plus-bv2-12h-attended-h0-20261219-1'
 BV2_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_catalog.json'
 BV2_CAPABILITY = 'docs/operations/S22PLUS_BASE_V2_CAPABILITY.md'
 BV2_SOURCES = (BV2_CATALOG, 'workspace/public/src/platform/base_v2/battery.py',

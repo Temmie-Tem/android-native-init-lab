@@ -213,3 +213,26 @@ Independent Codex returned **PASS_GO** with empty findings for the
 terminal v193. Both worker pins remain unchanged. The delta from
 `89ce5ce4d3` is `6fb0a739d311e3c95014e58b013e664d1651baaa271fe1cd4068e55b8fcae911`.
 BV2 remains attended only. The fresh preparation grants no authority.
+
+## Attended owner correction · 19 December 2026
+
+The first approved entry was refused at the terminal's direct-directory
+name check. The registered name lacked the required H0 date segment.
+Two completed readiness observations and a saved approval existed, but
+no grant, dispatch intent, operation or handset effect followed the
+refused request. The approval was never consumed and cannot be reused.
+
+The complete prior directory is retained under
+`workspace/private/outputs/s22plus-bv2-12h-owner-fix-20261219/superseded/`.
+Its inventory matched before and after the rename. The fresh owner is
+`workspace/private/outputs/s22plus-bv2-12h-attended-h0-20261219-1/`.
+The [regression test](../../tests/test_s22plus_base_v2_registration.py)
+calls the gateway's actual path check for every registered attended owner.
+It reproduced the original refusal and passed after the registration fix.
+No gateway, contract, BOOT, AP or delivery seal changed.
+
+Independent Codex returned **PASS_GO** with empty findings for the
+execution review, SESSION V1 and terminal v194. The reviewed delta from
+`d9bc1baf07` is `ee75f4250982e8ddeb8ac95baa86370d6c02ad333f21b3aef7d965a11eb208b2`.
+The worker inputs are unchanged. The fresh task requires its own
+foreground D0 and exact returned approval.
