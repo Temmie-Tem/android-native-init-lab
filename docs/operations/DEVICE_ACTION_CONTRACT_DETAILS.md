@@ -2886,9 +2886,12 @@ Historical single-operation and series grants retain their original rules.
 
 ### S22+ attended M3 short read-only service measurement
 
-Only after rederiving the healthy M2 PASS closure
-`14673e298362e8b8b2380298d5cf90352ca82b0463fd7bec4d5b218ca0a42e43`,
-the target may independently adopt one exact new short measurement child.
+The short M3 operation after the healthy M2 PASS is consumed.
+The [installed service trials](../archive/contracts/S22PLUS_EARLY_2026-12-18.md) retain
+the distinct M2, M3 and ten-minute source conditions and results. These
+are closed operations. No grant, exception or time budget is reusable.
+Keep the M3 sensor and acceptance criteria for the evidence they govern.
+
 Retain the qualified SMP Image, command line, DTB, overlay, module files
 and RAM-side load order, both pre-permit eight-CPU witnesses, protected
 read-only installed root, final storage gate, original return owner and
@@ -2943,14 +2946,11 @@ single-operation attended grant. This scope authorizes no longer trial.
 
 ### S22+ attended ten-minute installed Wi-Fi service observation
 
-After the healthy M3 PASS closure
-`c4d8773c9cf4c59110a8b067012e281a9aab3afa3476607dda4abc01dd43f33b`
-is rederived from the original owner's evidence, the S22+ target may adopt
-one newly qualified boot-only AP for one attended operation under a separate
-parent containing only the installed-wifi-ten-minute-v1 topic. The sole
-question is whether the same installed Debian root responds over its lab WLAN
-for at least 600 seconds after the first fresh authenticated WLAN reply,
-with USB-NCM observed separately. No added computational workload.
+The original ten-minute AP and grant are consumed. The pre-station
+thermal stop did not qualify the milestone. The following station, timing, proof
+and return conditions remain specific to the original measurement and
+its two expressly enrolled successors, with their separate changes below.
+
 Retain the qualified SMP kernel, command line, DTB, byte-identical SHA-256-pinned modules from the qualified handset image and
 their fixed RAM-side load order, both pre-permit eight-CPU witnesses,
 single read-only installed root with journal replay disabled, final storage
@@ -3044,6 +3044,9 @@ does not extend the consumed M2/M3 scopes or admit resident promotion.
 
 ### S22+ attended ten-minute Wi-Fi thermal successor
 
+The thermal successor is consumed. Its recovered pre-send stop stays NO_PROOF.
+The following conditions preserve that owner’s original scope only.
+
 Only after the exact first ten-minute closure
 `c511705f78e54e8c7196981da4943c69b6f039825b06f7077d01a3d482cdf247`
 is revalidated as the original healthy Android return following a thermal stop before WLAN service,
@@ -3063,6 +3066,9 @@ return, exactly one N and one original A and fresh rooted health, suffices to es
 the predecessor. It grants no WLAN milestone or repeated operation.
 
 ### S22+ attended Wi-Fi early-return verification
+
+The early-return verification and its one-operation grant are consumed.
+The following conditions preserve that owner’s original scope only.
 
 Following only the recovered pre-send stop with closure
 `39789684a6848b7d7263e4a6832ecf12e860faf07fa366db8f5c5893cfc646a7`,

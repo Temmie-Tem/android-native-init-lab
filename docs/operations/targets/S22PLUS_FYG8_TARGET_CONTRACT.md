@@ -548,40 +548,20 @@ closed healthy. `maxcpus=1` and the one-CPU decoders are unchanged.
 Adopt the [SMP child](../S22PLUS_MAINLINE_SMP_V1.md) for its exact
 qualified boot-only AP within that goal, after a validated, healthy base-v1
 pass. The base-v1 child keeps its exact Image and its one-CPU clauses.
-Adopt the [installed-service reconnect child](../S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md)
-only for the exact boot AP `e84fff7b4fb96fdc8fecd25a411b21469e3be279a00be196fb7ca44677c529c1`
-after the sealed healthy SMP closure and under the common M2-only delegation.
-A separate one-operation attended parent, verified physical Download and
-the original recovery owner are required. Missing final or control evidence
-leaves scientific closure unresolved. The earlier grants remain consumed.
-For one changed comparison of that same M2 topic, adopt the corrected AP
-`cc9d9fa5982fab284ddc35f188266c0c92a2fd9dbda6ca16b041bfb0b9b73e18`
-only after the exact recovered first-trial closure and under the conditions
-in the linked child policy. This admits a separately approved prospective
-trial. The first scientific result remains NO_PROOF.
-After the separately verified December 4 pre-transfer stop, adopt one fresh
-attended owner for the first transfer of that exact corrected AP, under the
-child policy's pre-transfer successor conditions and empty Download census.
-The earlier departure, grants and Android recovery remain consumed.
-For the exact healthy M2 PASS successor, adopt the [short USB service measurement](../S22PLUS_MAINLINE_M3_SHORT_BASELINE_V1.md)
-only for boot AP `acb934594e868318e42e44cbf443e00b69c27ceec88524fcd8387fe58d4807ef`
-under the common M3 delegation, its separately returned single-operation attended parent
-and original Download and Android recovery. Apply the empty pre-departure Download census.
-For the healthy M3 PASS successor, adopt the [ten-minute installed Wi-Fi observation](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md)
-for the sole boot AP `496e23234e788cd7a3efae76e176ce4cf422933c90afb6aaaf659a685bd11dc9`.
-For this child alone apply the common 775/780/795/825/840-second guest limits and the original
-host N+930-second Download arrival and dispatch cap in place of the earlier service and reset
-limits and N+660-second arrival. Require the existing physical Download and original-A recovery,
-fresh exact health, empty pre-departure census and a separate one-operation attended parent.
-After the original thermal-stop closure, adopt the [45/50 °C ten-minute successor](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md#attended-cpu-temperature-successor)
-for the sole new boot AP `f55cd57d705411d74110eef1f5fe6017cb07f26b8c72a641388b94cbb9903fe7`. The first ten-minute candidate is consumed.
-The common successor applies only to the 17 CPU sensors. Preserve the exact original return owner,
-795/825/840-second early/fallback/latest reset limits, N+930-second host bound and fresh one-operation attended parent.
-Research and host qualification may advance across topics now.
-
-For the recovered pre-send stop alone adopt the [early-return verification successor](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md#attended-early-return-verification),
-boot AP `ae4db4d54b1e548437f11917ab9f671df3f5652d85e4a7b019db86eee7272118`, with the same exact guest and host deadline exceptions and one fresh attended parent.
-
+The [M2, M3 and Wi-Fi operations](../../archive/contracts/S22PLUS_EARLY_2026-12-18.md)
+are consumed. Preserve the first [M2](../S22PLUS_MAINLINE_SERVICE_RECONNECT_V1.md)
+NO_PROOF and the separate pre-transfer stop. Neither authorized replay.
+The corrected M2 PASS preceded [M3](../S22PLUS_MAINLINE_M3_SHORT_BASELINE_V1.md).
+The healthy M3 PASS preceded the
+[ten-minute observation](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md).
+Its thermal stop and the [thermal successor](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md#attended-cpu-temperature-successor)
+pre-send stop remain distinct from the
+[early-return verification](../S22PLUS_MAINLINE_TEN_MINUTE_WIFI_V1.md#attended-early-return-verification).
+Keep the common 775/780/795/825/840-second guest limits and N+930-second
+host arrival and dispatch cap only for these ten-minute owners. The 45/50 °C
+change applies only to the 17 CPU sensors on the two successors.
+No new operation or deadline exception follows. Research and host
+qualification may advance across topics now.
 
 The same policy's distinct `s22plus-mainline-debian-ssh-ram-v1` variant
 adds the exact packaged OpenSSH daemon/split executables and one noninteractive
