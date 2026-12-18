@@ -15,14 +15,15 @@ import package_soak as pkg
 
 def inputs(board):
     info = read(board/"build-sk02.json")
-    require(info["vm"] is False and info["duration"] == lab.SECONDS and
+    require(info["vm"] is False and info["wire"]=="BV21" and
+            info["credentials"]=="INERT_BOARD" and info["duration"] == lab.SECONDS and
             info["kernel"] == sha(KERNEL) and info["dtb"] == sha(DTB) and
             info["init"] == sha(board/"init") and info["archive"] == sha(board/"init.cpio.gz"),
             "L0 board profile")
     for ref in info["sources"]:
         verify(ref)
     ram = sk.assemble(board, False)
-    lab.overlay(ram, False)
+    lab.overlay(ram, False, board)
     require(sk.archive(ram) == (board/"init.cpio.gz").read_bytes(), "L0 reconstruction")
     carrier = lab.DONOR/"pkg-run2/carrier.json"
     require(sha(carrier)=="e65fe5bdab081cd000e1186c015a32cab946a8e7ffd741f4d6af622f3a72b02b",

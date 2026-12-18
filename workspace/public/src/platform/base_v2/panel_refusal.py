@@ -17,7 +17,8 @@ def verify_stop(console):
 
 def run(src, folder):
     info = read(src/"build-sk02.json")
-    require(info["vm"] is True and info["archive"]==sha(src/"init.cpio.gz"),"wrong fixture")
+    require(info["vm"] is True and info.get("credentials")=="PUBLIC_VM" and
+            info.get("wire")=="BV21" and info["archive"]==sha(src/"init.cpio.gz"),"wrong fixture")
     ram = sk.unpack((src/"init.cpio.gz").read_bytes())
     require("model-panel-result" in ram and lab.build.PANEL_MODULE not in ram, "VM only")
     cases = json.loads(lab.build.checked(R4/"kernel-result.json",
@@ -30,7 +31,9 @@ def run(src, folder):
     guest.mkdir()
     for name in ("board.inc","peer_constants.h"):
         shutil.copyfile(src/name,guest/name)
-    shutil.copytree(src/"keys",guest/"keys")
+    (guest/"keys").mkdir(mode=0o700)
+    for name in ("client.crt", "server.crt", "client.key", "binding", "wifi.key"):
+        shutil.copyfile(src/"keys"/name,guest/"keys"/name)
     (guest/"init.cpio.gz").write_bytes(sk.archive(ram))
     info["files"]["model-panel-result"] = lab.build.sha(raw)
     info.update(archive=sha(guest/"init.cpio.gz"), negative="error-packet2")

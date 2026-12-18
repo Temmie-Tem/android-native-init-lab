@@ -9,6 +9,8 @@ HERE = Path(__file__).resolve().parent
 SK = HERE.parent / "soak12h"
 sys.path.insert(0, str(SK))
 import build_board as sk
+import battery
+import h0_identity
 from build_board import SRC, ROOT, build, require, only, sha, publish, read, pin
 
 CANARY = SRC / "mainline/s22plus_canary_h0"
@@ -74,7 +76,7 @@ def specialize(folder):
         path.write_text(text)
 
 
-def overlay(ram, virtual):
+def overlay(ram, virtual, folder=None):
     require(not {build.PANEL_MODULE, "model-panel-result"}.intersection(ram), "duplicate panel")
     if virtual:
         cases = json.loads(build.checked(R4/"kernel-result.json",
@@ -83,6 +85,9 @@ def overlay(ram, virtual):
         require(panel_off.decode(data, 1)["status"] == "OFF_SEQUENCE_COMPLETED", "panel model")
         name = "model-panel-result"
     else:
+        h0_identity.scrub_board(ram)
+        module = "pc-power/pc_service_power.ko"
+        ram[module] = ((folder/"meter/pc_service_power.ko").read_bytes(), *ram[module][1:])
         name = build.PANEL_MODULE
         data = build.checked(R4/"module"/name, build.PANEL_SHA)
     ram[name] = (data, 0o100400, 0, 0, 0)
@@ -111,31 +116,42 @@ def construct(folder, virtual, reuse=None):
     for p in folder.iterdir():
         require(sha(p) == sha(ref/p.name), "render drift " + p.name)
     specialize(folder)
-    if reuse:
+    battery.specialize(folder, sk)
+    if not virtual:
+        battery.module(folder, sk)
+    if reuse and virtual:
+        # Same public VM fixtures for the repeat. No key import API.
+        require(reuse==folder.parent/"vm", "unexpected VM fixture source")
         shutil.copytree(reuse/"keys", folder/"keys")
     else:
-        build.credentials(folder/"keys")
-        run(["ssh-keygen","-q","-t","ed25519","-N","","-f",folder/"keys/host"],folder/"host.log")
+        h0_identity.fixtures(folder/"keys", virtual)
     # SK02 static compile recipe through the canary H0 command harness.
     flags = ["-DSTATION_VM","-DBACKUP_VM","-DCANARY_H0_VM"] if virtual else []
     cmd = ["aarch64-linux-gnu-gcc","-std=gnu11","-O2","-static","-s","-ffunction-sections",
            "-fdata-sections","-Wl,--gc-sections","-Wall","-Werror","-Wno-unused-function",
            "-Wno-misleading-indentation","-I",SRC/"native-init","-I",folder,"-I",SK,
            "-I",SRC/"mainline/s22plus_soak_h0",f"-DSOAK_DURATION={SECONDS}",*flags,
-           folder/"init.c",SK/"meter.c","-o",folder/"init"]
+           folder/"init.c",folder/"meter.c","-o",folder/"init"]
     run(cmd, folder/"compile.log", env=dict(PATH="/usr/bin:/bin",TMPDIR=str(folder)))
     run(["file",folder/"init"],folder/"file.log")
     require("ARM aarch64" in (folder/"file.log").read_text(), "ABI")
     ram = sk.assemble(folder, virtual)
     check_delta(ram, sk.unpack((ref/"init.cpio.gz").read_bytes()))
-    overlay(ram, virtual)
+    overlay(ram, virtual, folder)
     raw = sk.archive(ram)
     require(sk.unpack(raw) == ram, "archive round trip")
     (folder/"init.cpio.gz").write_bytes(raw)
     sources = [Path(__file__), HERE/"panel_gate.inc", build.HERE/"panel.inc", Path(build.__file__),
                SRC/"native-init/s22plus_fyg8_max77705_result_parser.inc.c",
                *(ROOT/Path(x["path"]).relative_to(PRIVATE.parents[1]) for x in info["sources"])]
-    result = dict(vm=virtual, duration=SECONDS, authority=False, device_actions=0,
+    sources.extend(HERE/n for n in ("battery.inc","battery.py","h0_identity.py"))
+    if not virtual:
+        sources.extend(sk.IN/"long/meter"/name for name in battery.METER)
+        sources.extend(folder/"meter"/name for name in battery.METER)
+        sources.extend([SRC/"mainline/s22plus_soak_h0/completion.py",
+                        KERNEL.parents[3]/"Module.symvers"])
+    result = dict(vm=virtual, wire="BV21", credentials="PUBLIC_VM" if virtual else "INERT_BOARD",
+                  duration=SECONDS, authority=False, device_actions=0,
                   donor=pin(receipt), command=list(map(str,cmd)), kernel=sha(KERNEL), dtb=sha(DTB),
                   archive=build.sha(raw), init=sha(folder/"init"), transport=sha(folder/"transport"),
                   sources=[pin(p) for p in sources], files={k:build.sha(v[0]) for k,v in ram.items()},
@@ -150,7 +166,8 @@ def qualify(src):
     vm.HOME = src.parent
     vm.sta.vm.QROOT = PRIVATE/"tools/qemu-arm64-10.2.1/root"
     vm.sta.vm.QEMU = vm.sta.vm.QROOT/"usr/bin/qemu-system-aarch64"
-    vm.run(src)
+    with battery.observer():
+        vm.run(src)
 
 
 if __name__ == "__main__":

@@ -33,7 +33,77 @@ The old payload has no r4 module. A lit splash is plausible, not measured.
 | Wi-Fi, SSH, HTTP and ring, `4c927c4ccf` | Run-2 build receipt `8397459d2c8404e974015eccde63dffa1d4ca764eabc73a0ba882272c592567e`, station `0bad9253323c08fc5a0bbd96cd8b77ba218282aa7c963dfe1b25a008e5545baf`, sshd `92ab0b03133151a40e95fabd42059450ed00ba4de0e07e8f2b73ce320f2bb077`, generated endpoint `f981b67b70b7b7c9e681a272e00adb431d9a652390ba61600669c734ec02b13f`. |
 | [Soak diagnostics](S22PLUS_V2_SOAK12H_DELIVERY_H0_2026-12-17.md) | Meter `9c0306ec235ff4e0e1b1a890d9875daaa96a446f97239b5a1abd6dafa2697d48`, PC power module `f279fe7a26e6f3d087d7b5b2c6115e74a284ef7cac7b7dcd5c343db3c3cf208d`. 17 CPU zones, battery, link/lease, watchdog, memory and log counters. No skin sensor guarantee. |
 
-## Build and replay
+## Current L0 · BV21 battery telemetry
+
+**H0 passed on fixtures. No device admission.** The board and VM share the
+[acquisition decoder](../../workspace/public/src/platform/base_v2/battery.inc)
+and [wire and module changes](../../workspace/public/src/platform/base_v2/battery.py).
+The previous SK02 version, 324-byte layout and signed traces remain intact.
+The 336-byte BV21 row appends VCELL in µV, acquisition completion BOOTTIME
+in ms and the full charger detail byte. Signed battery current in µA,
+SOC percent and temperature in m°C retain their original units. Reuse
+the station's per-boot MAC derivation with an authenticated new response
+version. Old and new parsers reject each other's layout.
+
+The pinned PC meter now performs 11 acquisitions, 30 seconds apart, within
+the short observation only. After the existing adapter and chip checks,
+a temporary, kernel-arbitrated client reads only MAX77705 DETAILS_01
+(0xb4 at charger address 0x69). No bus scan, interrupt clear, charger probe
+or charger write. The address follows FYG8 `drivers/mfd/maxim/max77705.c`
+line 77. The retained vendor charger source `max77705_get_charger_state`
+lines 177–208 maps the low nibble. Preserve the raw byte, distinguish
+charging, full, not charging and discharging, and fail on unknown states,
+charger watchdog expiry or read failure. This is charger-reported state,
+independent of net battery current and SOC. It does not certify termination.
+
+The helper publishes immutable readings by ordinal. Each ring row consumes
+the corresponding reading and rejects age ≥5 s. The coordinator stops
+feeds on publication age ≥35 s. Replay checks timestamps, byte consistency,
+range, sequence and MAC. The [verifier](../../workspace/public/src/platform/base_v2/verify_l0.py)
+retains each decoded row in `battery_samples` alongside the authenticated
+trace receipt. This is short-window functionality. A missing or slow
+hardware source must fail closed.
+
+**Private evidence.** Paths are relative to
+`workspace/private/outputs/s22plus-base-v2-h0-20261218/`. The new manifest
+is `telemetry-board01/manifest.json`, SHA-256
+`a70c0ac1903d19f34d0e6d34fc209fe3ecd717efc7121d8f47205ddc1694e8ff`.
+It supersedes the historical build for this comparison only.
+
+| Object | SHA-256 |
+| --- | --- |
+| ARM64 meter module | `e9fc9d6dbcf694d3c4c1b6f6a045bde1ae32900710098dfa4e08deaae49647e5` |
+| Board init | `80ca700f21e9a50467f49cbde56cd6a2592ceac5d9fe2ea13eeb12bdfe79d362` |
+| Board archive | `90c5af6e8143aa402365d555e517491243b2307353a131ddf75e1e5bce28782d` |
+| BOOT | `4f2dda9cf9ae015901af97620b53b6339571dbdd505c2007135a9f6c99c85018` |
+| AP | `71fc84491973b1d35bf41fc9302388b43433a9ea9d17438cdf590abfe626d02c` |
+| VM archive | `a841d3d3767474fd262ebb4fe00f81de098a90eb83f784d7b6fa1cf789a72e0c` |
+
+Both guest builds reproduced with the same fixture inputs. The meter
+module matched its repeat, both BOOT and AP packages reproduced, 20 loader
+cases and 1,051 copy comparisons passed, and QEMU entered EL1/EL2 and
+refused EL3. [H0 identities](../../workspace/public/src/platform/base_v2/h0_identity.py)
+use public, deliberately insecure VM vectors. Board TLS and SSH identities,
+SSID and station configuration are inert placeholders. This package cannot
+be used for live service. No management or signing keys were generated,
+copied or read. The VM used restricted loopback only.
+
+* `telemetry-vm01/trial-9f65630s` completed 27 station stages, panel DONE,
+  305.174 s observation, six HTTP replies, six SSH banners and two USB
+  pulls. No misses, reset or fallback. All 11 synthetic rows matched the
+  programmed sequence. Voltage ranged from 3,906,250 to 3,918,750 µV,
+  current from −6,250 to +31,250 µA, SOC from 96 to 98%, temperature
+  31.0 °C and age 46–48 ms. All four charger states appeared. The owner
+  logged 62 modeled kicks, disarmed and returned unarmed at 368.905 s.
+* `telemetry-refusal01/trial-2jbqrs6s` injected a modeled panel packet
+  error. The guardian returned armed and unpromoted at 60.153 s with no
+  rows. No physical DSI, charger bus, charging regulation, Gunyah reset or
+  automatic Android restoration was tested.
+* The 13 focused tests passed including the [new telemetry and key directory tests](../../tests/test_s22plus_base_v2_telemetry.py).
+  The SK02 suite passed 15 and skipped its unavailable historical run-1
+  fixture. No live wire, decoder or current owner was changed.
+
+## Initial build and replay (9ca24f39d4, historical)
 
 All relative evidence paths here start at
 `workspace/private/outputs/s22plus-base-v2-h0-20261218/`. The retained
@@ -45,8 +115,8 @@ between the first active kick and guardian promotion. Its local socketpair
 keeps the exact session reader frame separate from the STA1 wire protocol.
 Only init and new credential contents may differ before adding the single
 panel member. Both variants compile and reassemble twice with identical
-per-variant private inputs. A fresh invocation deliberately generates new
-keys. Retain the local keys solely for offline reproduction.
+per-variant private inputs. This describes the earlier build only. The current H0 builder uses
+public VM fixtures and an inert board identity.
 
 | L0 output | SHA-256 |
 | --- | --- |
@@ -68,7 +138,7 @@ once each. The output is under
 including handoff, 1,051 copy comparisons and three QEMU entry cases
 (EL1/EL2 entered, EL3 refused).
 
-Reproduce from the worktree root with new output names. Each VM uses
+The current BV21 commands use new output names from the worktree root. Each VM uses
 restricted loopback endpoints, no tap, disk or device forwarding. For the
 last command use the trial directory printed by the positive VM.
 
@@ -82,7 +152,7 @@ nice -n 19 python3 -B "$L/panel_refusal.py" new-vm new-refusal
 nice -n 19 python3 -B "$L/verify_l0.py" new-board new-vm TRIAL_DIRECTORY
 ```
 
-## VM evidence and limits
+## Initial VM evidence and limits (historical)
 
 The [replay](../../workspace/public/src/platform/base_v2/verify_l0.py)
 checks member and build hashes, station witness, boot-bound probe MACs,
@@ -91,7 +161,7 @@ schedule, panel ordering, guardian and terminal state. The private
 and positive trial. Each build record includes the complete archive member
 hashes, generated source hashes and compile command.
 
-* **Final positive** `vm02/trial-r5n43kdn` passed all 27 STA1 stages.
+* **First-generation positive** `vm02/trial-r5n43kdn` passed all 27 STA1 stages.
   The 1,320-byte modeled panel frame passed before promotion at guest
   60.062 s. The 305.094 s observation received one USB permit, six HTTP
   replies, six OpenSSH banners and two USB pulls (3,876 USB response bytes
@@ -149,15 +219,15 @@ The old W3 proof and normal SK02 return do not cover this change.
   operator-applied contract bytes. The [earlier 4d result](S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md)
   covers a specific marker. L0 has no UFS host driver. Reintroduce only
   a gated stack and prove final queue confinement before writing.
-* **L3 remains undecided.** The [charge risk assessment](S22PLUS_BASE_V2_CHARGE_RISK_H0_2026-12-18.md)
-  compares firmware defaults, CV, current, switching, external isolation and
-  combinations. The existing ring drops VCELL. Normal firmware can request
-  4.35 V on a cell whose Android age policy specifies 4.29 V. Verify actual
-  voltage/current and independent cutoff before considering a single CV
-  change. No 24/7 charge strategy has been accepted.
-* **L4 target selected.** The operator chose the RECOVERY partition for
-  independent Linux rescue. Keep physical Download. Selection, return,
-  replacement and maintenance are distinct effects, all still inactive.
+* **L3 candidate selected, still denied.** The [charge risk assessment](S22PLUS_BASE_V2_CHARGE_RISK_H0_2026-12-18.md)
+  selects a single supervised decrease to 4.20 V. Aged Android FV is
+  4.29 V and boot firmware may request 4.35 V. The operator has no plug.
+  No permanent charge-control or thermal change, repeated write or general
+  charger probe follows. A future local-API cutoff is optional.
+* **L4 approved in intent.** One exact RECOVERY installation with stock
+  restoration, intrinsic FYG8 PARAM effects for selection and exit, a
+  scoped signed BOOT repair from rescue and a two-failure threshold.
+  No misc/BCB writes. All remain inactive pending operator-applied bytes.
 
 ## Recovery routing on FYG8
 
@@ -221,7 +291,7 @@ The following are static observations at PE RVAs. Nothing was booted.
 
 ### Failure coverage and rescue image
 
-Propose **N = 2**. A trusted BOOT initramfs commits one attempt on native_data
+The operator selected **N = 2**. A trusted BOOT initramfs commits one attempt on native_data
 before launching installed Debian. An early root failure, panic or watchdog
 reset after that commit leaves an uncleared attempt. On the next surviving
 entry after N such failures, it durably marks rescue pending and requests a
@@ -265,11 +335,22 @@ independent of the rescue kernel.
 **Impact on Android.** The current original-A restore only replaces BOOT.
 Seven-capture final health also checks stock RECOVERY. Installing rescue
 immediately invalidates that closure even if Android starts. Keep all prior
-trials on stock recovery. A future attended trial must reserve both exact
-restores and an exit budget, with one owner coordinating separate one-shot
-effects. A retained installation requires its own reviewed baseline and
-health criteria before use. Do not silently repin the original owner.
-Android retirement remains an operator decision.
+trials on stock recovery. Before changing RECOVERY, qualify an automatic owner
+covering both stock RECOVERY and original BOOT restores, every intermediate
+boot and the existing Android checks. Reserve both transfers and final
+health at departure. This return remains mandatory through graduation.
+The present BOOT-only runner cannot satisfy it. Never substitute a new
+health pin for the required stock restore.
+
+**Graduation and retirement.** The operator requires one uninterrupted
+72-hour soak on L0–L4 after separate fault qualification. Use the intended
+supply and load, all five battery fields, bounded resource growth, fresh
+service and independent diagnostic evidence and an automatic healthy
+Android close. At 30-second sampling this needs 8,641 acquisitions including
+both endpoints. The short meter stops after 11 and cannot qualify it.
+No time accrues across resets or data gaps. The pass qualifies the exact
+release for the operator's separate retirement step. It does not perform it.
+Until that step, keep the Android return path and its verified artifacts.
 
 ## Access and update recommendation
 
@@ -277,17 +358,43 @@ Android retirement remains an operator decision.
 | --- | --- | --- |
 | L0 now | Isolated private lab LAN and USB only. No WAN routes or router forwards into the service. | The [actual guest](../../workspace/public/src/platform/soak12h/build_board.py) disables public-key, password and interactive authentication and root login. Its banner and diagnostic HTTP are health probes. Preserve that evidence. |
 | L1 | Apply default-drop input and forwarding for both IP families before listeners. Restrict output to necessary control, station, reply and pinned time flows. | Test accepted and rejected peers, DHCP renewals, neighbor discovery, time loss and failed filter installation in isolated fixtures. An isolated router segment is the interim boundary before nftables. |
-| Installed Debian and rescue | Key-only management from named admin peers over private Wi-Fi or USB. For remote administration prefer an existing router VPN. No public SSH or remote rescue entry point. | [Base v1](S22PLUS_MAINLINE_BASE_V1_2026-12-03.md) demonstrated key-only access over both transports. Retest pinned identities, denied passwords, non-admin peer rejection, key removal, independent rescue startup and continued USB diagnostics. |
+| Installed Debian and rescue | Key-only management from this host PC over private Wi-Fi or USB. For remote administration prefer an existing router VPN. No public SSH or remote rescue entry point. | [Base v1](S22PLUS_MAINLINE_BASE_V1_2026-12-03.md) demonstrated key-only access over both transports. Retest pinned identities, denied passwords, non-admin peer rejection, key removal, independent rescue startup and continued USB diagnostics. |
 | HoneyDispatch publication, later | Only an explicit HTTPS forward to a maintained reverse proxy. No automatic port mapping, router DMZ, or parallel global IPv6 listener. | Separate the application account and loopback backend from diagnostics and maintenance. Verify authentication, TLS renewal, bounded resource use, logs and withdrawal of ingress without disrupting management. No claim that HoneyDispatch is ready. |
 
-One passphrase-protected or hardware-backed admin key per client is enough
-for a household. Pin separate server and rescue host public keys out of band.
-Keep Debian host secrets outside replaceable roots in root-only storage
-on native_data. Rescue needs independent per-device credentials and a
-restricted management network. Embedded secrets are extractable from a
-copied rescue image. Protect backups, avoid sharing a primary household
-Wi-Fi credential, rotate on loss and test removal from both identities.
-No private client or release-signing key belongs on either image.
+### Host PC key procedure
+
+This PC alone manages installed Debian and rescue. Run the
+[key directory checker](../../workspace/public/src/platform/base_v2/key_home.py)
+as the operator with the working directory set to the operator's home,
+outside Git. From there use the absolute trusted path to the script
+with `python3 -I -B`. Default mode validates an existing layout.
+`--init` creates missing directories only. It refuses repository and linked
+worktree ancestors, a Git override environment, unsafe owners, links,
+unexpected files or permissive modes. It never reads key contents or
+invokes a key generator. No operational keys were provisioned by this work.
+
+1. Use `~/.s22plus-base-v2/`, outside all worktrees, mode 0700, with
+   `admin/`, `rescue/`, `release/` and `pins/` also 0700. Use umask 077,
+   0600 private files or 0400 for read-only material. Keep this directory
+   out of sync tools, shell transcripts, repository backups and artifacts.
+2. During separate operator provisioning, generate three independent
+   passphrase-protected Ed25519 identities in the respective directories.
+   Use the admin credential only for Debian and the rescue credential only
+   for restricted rescue operations. Keep the release key encrypted offline,
+   never agent-forwarded or authorized for login. Use it only for signed
+   manifests. Pin fingerprints and server host public keys out of band
+   under `pins/`. Never import PC private keys into the handset.
+3. Provision distinct server host identities and restricted network material
+   separately through an adopted device process outside this H0 workflow.
+   Keep the rescue independent of the installed filesystem. Only trusted
+   public verification and access material may enter release configuration.
+   No real key material enters this repository or its output trees.
+4. Keep two encrypted, disconnected backup copies in separate physical
+   locations. Store passphrases separately. Restore to an owner-only
+   directory outside Git on a trusted offline machine and compare the
+   derived public fingerprints against the recorded pins. Test after
+   rotation. Revoke compromised login keys from both access lists, and
+   rotate release trust through the prior signer or attended reprovisioning.
 
 Use one offline release signer distinct from login credentials. The existing
 [APT evidence](S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md) covers
@@ -303,8 +410,8 @@ guarantees. No claim of hardware anti-rollback or secure boot follows.
 
 ## Scope of this revision
 
-This documentation-only follow-up changes no L0 source, image, live
-contract or running owner. Static inspection used the pinned ARM64 image
+This revision changes only H0 integration, verification and drafts. It
+leaves active contracts and live owners untouched. Static inspection used the pinned ARM64 image
 and DTB, retained FYG8 extraction, local Linux source, firmware call paths
 and the stock recovery ramdisk. All device qualification and independent
 activation review described above remain open.
@@ -330,18 +437,14 @@ activation review described above remain open.
   repository boundaries and the incorporated-details digest were checked.
   This is H0 evidence only. Independent review remains pending.
 
-## Operator decisions before activation
+## Remaining decisions and missing evidence
 
-1. Choose L2 retention, backup ownership and resident write quotas. The
-   exclusive native_data partition choice is settled.
-2. Choose a charging strategy, supply, battery assessment and independent
-   cutoff. No L3 register effect is approved.
-3. Confirm private management peers, key custody, release signing and the
-   later HoneyDispatch exposure decision.
-4. Decide the proposed two-attempt threshold, firmware side-effect scope,
-   RECOVERY install/restore and BOOT maintenance exceptions, rollback
-   budgets and retained health policy. No misc exception is requested for
-   the selected route.
-5. Decide whether to adopt a 72-hour graduation trial, its workload and
-   the timing of Android retirement. Both remain proposals. Any common
-   review-scope change requires separate adoption.
+* Apply reviewed contract bytes before any new effect. The exact L3
+  exception has not been lifted. Determine measurement uncertainty,
+  cutoff and safe thermal envelope before an attended comparison.
+* Bind server storage quotas, verified restore ownership, release pairs,
+  PC pins, supply and workload. Prove the firmware's bounded effects,
+  no BCB writes, normal exit, automatic two-image return and physical
+  Download. Keep Internet publication separate.
+* Qualify endurance hardware, alarms and recovery before the selected
+  72-hour soak. Only the operator may apply retirement after it passes.

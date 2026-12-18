@@ -1,26 +1,36 @@
 # FYG8 base v2 · charge control and failure analysis
 
 18 December 2026 · SM-S906N / g0q / S906NKSS7FYG8 · **H0 only**.
-L3 is undecided and charger, battery and protection changes stay denylisted.
+The primary L3 candidate is selected. Charger, battery and protection
+changes stay denylisted until the operator applies an exact exception.
 This is an offline engineering assessment of the retained stack. No new
 cell measurements, device operations or external research.
 
 ## Decision
 
-**Do not graduate the always-powered server on the current evidence.**
-Preserve the short, supervised PC-supply research baseline. First close the
-measurement gap, arrange a battery condition assessment and qualify independent
-input isolation. A monitored external cutoff is the narrowest proposed
-intervention because it needs no charger register changes. It must actually
-remove *all* charging sources and leave a controlled shutdown and a viable
-recovery route. A clock-only smart plug cannot establish this.
+**First candidate is one lowering-only 4.20 V comparison.** The operator
+has no smart plug. This is a proposed attended experiment, not a validated
+daily setting. It is 90 mV below the aged Android target and 150 mV below
+the normal firmware request. It is also the stock warm-zone FV input, but
+that policy has other protections. It does not imply an 80% SOC limit.
+Keep the current supervised PC-supply baseline until the comparison is
+qualified. There is no demonstrated safe unattended charging plan yet.
 
-If the operator later wants a continuous input supply, compare that baseline
-with **one lowering-only CV field change**, keeping independent cutoff and
-temperature supervision. A 4.20 V comparison is a hypothesis, neither a
-certified limit for this cell nor a mapping to 80%. Defer mode toggling,
-current changes, charger-driver bring-up and all other writes. No option
-below is qualified for unattended use.
+The [draft L3 exception](../operations/S22PLUS_BASE_V2_CAPABILITY_DRAFT.md)
+would lift **only** the prohibition on one volatile, masked CV decrease
+in CNFG_04 bits 5:0 to code 0x04, after identifying the exact chip and
+stable starting code 0x13 or 0x0d. Leave upper bits untouched. Stop on a
+locked field. A required unlock or companion write is outside this
+candidate. Validate reads independently, including actual control state
+and calibrated battery-side voltage/current. No direct higher-CV revert,
+mode toggle, termination or current adjustment. Treat a missed write or
+uncertain read as a stop. No reapplication after a reboot.
+
+A local-API plug, if acquired later, is optional defense in depth. Test
+actual removal of input, including USB backfeed, watchdog timeouts,
+stuck relay, network loss and reserve for safe shutdown. A clock alone
+cannot qualify charging. No proposal permits relying on nonexistent
+equipment or using a person as an unattended safety mechanism.
 
 ## Evidence and ownership
 
@@ -155,33 +165,38 @@ over continued availability. Electrical limits require cell-specific evidence.
 | B. Lower input or charge current only | May reduce heating. Neither lowers final CV. Input limiting can make the battery supplement the load. | Read both limits and observe independent input power, net battery current and peak-load reserve. Stop on depletion, power sag or mismatch. |
 | C. 60–80% software hysteresis | Can reduce high-SOC dwell if buck-only actually powers the server. Adds mode transitions, dependence on SOC accuracy and a controller that can freeze in either state. | Model both stuck states and boot transitions. Verify charge-off by net current and stable supply, restart by real charge flow. On uncertainty isolate and shut down. Never blindly force charging back on. |
 | D. External smart plug or timer | Avoids register changes. A timer alone cycles the cell without feedback. A locally supervised cutoff can cover pre-kernel hangs. | Observe relay output and cell current with the USB diagnostic cable present. Test stuck-on, network loss, reset defaults and failure to shut down. Preserve independent diagnostics and a separately usable Download supply. |
-| E. Monitored cutoff plus A | Best candidate for limiting high-voltage dwell while retaining power under load. Adds one denied effect. Both controls must survive separate failure tests. | Prove each separately, then test loss of Linux control and external supervision. Defer B/C unless measured heat or SOC goals justify them. |
+| E. Monitored cutoff plus A | Possible later addition to A if local isolation becomes available. CV remains denied. Both controls must survive separate failure tests. | Prove each separately, then test loss of Linux control and external supervision. Defer B/C unless measured heat or SOC goals justify them. |
 
 The baseline figures come from the December 18 SK02 run-2 report in the
 main checkout at `790ecc7912`. The [integration report](S22PLUS_BASE_V2_DESIGN_H0_2026-12-18.md)
 identifies the exact retained guest, power module and observation limits.
 
-**Verification gap.** The retained SK02 meter's `telemetry_core.h` reads
+**SK02 verification gap.** The retained SK02 meter's `telemetry_core.h` reads
 SOCREP, VCELL and CURRENT. Its VCELL scale is 78.125 µV/LSB. Signed current
 uses the g0q resistor coefficient 5. The [guest](../../workspace/public/src/platform/soak12h/board_live.inc)
 parses the voltage then drops it, and the [ring](../../workspace/public/src/platform/soak12h/meter.h)
 has no voltage field. SOC is capped and charge status inferred. A 30 s
 ring row can reuse a minute-old gauge sample. The old trace cannot prove
-CV, termination or cessation of charging. A future observer needs timestamped
-raw and converted values, errors, source mode, decoded settings and actual
-cell/connector temperatures. Agree on calibrated limits and uncertainty
+CV, termination or cessation of charging. The new [BV21 guest](../../workspace/public/src/platform/base_v2/battery.inc)
+retains one fresh voltage, current, battery temperature, SOC and raw charger
+detail per row. The VM uses fixtures. Live qualification still needs
+independent instruments, control readback, input-source mode and connector
+temperature. The 30-second trend is insufficient for immediate fault response. Agree on calibrated limits and uncertainty
 before testing. Compare against independently calibrated battery-side
 instrumentation where safely available. A USB power meter alone measures
 system input, not battery current.
 
-**Automatic stop proposal.** At stale data, discrepancy, heat, supply change,
-unverified boot or timeout, stop the workload, inhibit further writes and
-use independent input isolation with a bounded local shutdown before
-brownout. No automatic re-energization on an uncertain state. A confirmed
-safe attended return can restore the verified Android policy, followed by
-fresh voltage/current and temperature checks. A reboot or writing back a
-higher CV is not a safety action. During resident operation rescue must
-have the same independent coverage.
+**Automatic revert and emergency stop.** Require a serviceable cell and
+calibrated acceptance band before the single comparison. Stop at the
+earlier of the approved trip and 42 °C wired warm onset. Refuse cold or
+unknown conditions. On completion, heat, stale signal, inconsistent
+readback, overvoltage, unexpected current, loss of control or reset, end
+the workload and trigger the reserved automatic return to protected Android.
+Verify current, temperature, voltage and resumed protection separately.
+Firmware may briefly restore 4.35 V and an early hang can prolong that
+exposure. A failed return requires immediate attended power isolation and
+safe shutdown. If input cannot be isolated while retaining recovery, do
+not start. This procedure cannot by itself establish unattended safety.
 
 **Still missing.** Cell inspection and usable capacity/impedance, calibrated
 measurement and cutoff latency, effective charger readback through each
