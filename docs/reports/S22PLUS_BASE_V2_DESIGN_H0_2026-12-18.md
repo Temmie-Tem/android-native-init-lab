@@ -144,28 +144,172 @@ The old W3 proof and normal SK02 return do not cover this change.
   [physical mount](S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md)
   and [bounded write](S22PLUS_MAINLINE_UFS_NATIVE_WRITE_4D_H0_2026-11-29.md)
   resolve a stale 128 GiB description in the rescue note. Entry 41 is
-  50,189,568 × 4,096 bytes, 191.4580078125 GiB. Use the existing extent
-  exclusively. The [earlier 4d result](S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md)
+  50,189,568 × 4,096 bytes, 191.4580078125 GiB. On December 18 the operator
+  selected exclusive server use of this extent. Activation still requires
+  operator-applied contract bytes. The [earlier 4d result](S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md)
   covers a specific marker. L0 has no UFS host driver. Reintroduce only
   a gated stack and prove final queue confinement before writing.
-* **L3.** [PD control research](S22PLUS_FYG8_MAX77705_CONTROL_PLANE_SUCCESSOR_FEASIBILITY_H0_2026-08-11.md)
-  shows the full PDIC stack also controls roles, current and VBUS. The
-  retained upstream `max77705_charger.c` digest is
-  `f48557db4025e5e63f7f75dbb9a76f480b839b5e4cf3ea1021c1f4b1aa8e6c8a`.
-  Probe changes mode, protections, timers and termination. The CV getter
-  ignores read errors. Neither generic probe nor its getter is suitable
-  as a narrow, verified CV operation. [Battery and firmware evidence](S22PLUS_CHARGE_LIMIT_PERSISTENCE_H0_2026-12-17.md)
-  records 1,586 cycles, ASOC 86, aged FV 4.29 V and Samsung's
-  `batt_full_capacity=80` plus charge-off. A current limit alone cannot
-  enforce end voltage. Linux CV can disappear on reset while firmware
-  restores 4.35 V. No change to the denylist is proposed by the routing link.
-* **L4.** Use [independent rescue](S22PLUS_INDEPENDENT_RESCUE_DESIGN_H0_2026-12-16.md)
-  in fixed BOOT with signed root slots on the same dedicated filesystem.
-  Both slots share medium failure. RAM rescue covers a failed mount only
-  if BOOT reaches it. No RECOVERY overwrite, remote kernel replacement or
-  assumption about bootloader reset reasons. HoneyDispatch comes later.
+* **L3 remains undecided.** The [charge risk assessment](S22PLUS_BASE_V2_CHARGE_RISK_H0_2026-12-18.md)
+  compares firmware defaults, CV, current, switching, external isolation and
+  combinations. The existing ring drops VCELL. Normal firmware can request
+  4.35 V on a cell whose Android age policy specifies 4.29 V. Verify actual
+  voltage/current and independent cutoff before considering a single CV
+  change. No 24/7 charge strategy has been accepted.
+* **L4 target selected.** The operator chose the RECOVERY partition for
+  independent Linux rescue. Keep physical Download. Selection, return,
+  replacement and maintenance are distinct effects, all still inactive.
 
-## Host validation
+## Recovery routing on FYG8
+
+The [earlier rescue study](S22PLUS_INDEPENDENT_RESCUE_DESIGN_H0_2026-12-16.md)
+correctly left physical selection and bite survival open. Its initial size,
+pre-armed latch and later preference for BOOT-only rescue are superseded
+for this design. I rechecked the [July reboot analysis](S22PLUS_FYG8_BOOTLOADER_REBOOT_REASON_AND_RETAINED_MEMORY_STATIC_RE_2026-07-11.md)
+and [October ABL pipeline](S22PLUS_FYG8_ABL_DT_HANDLING_H0_2026-10-27.md)
+against `/mnt/android-lab-sd/extract/bl-fyg8/abl.elf`. The nested
+LinuxLoader PE again hashes to
+`b1ee37a2be13a557fa05a6e603fa81c827b3d8be410df1a61145f050c67cde28`.
+The following are static observations at PE RVAs. Nothing was booted.
+
+| Mechanism | What the retained bytes establish | Write and design consequence |
+| --- | --- | --- |
+| Qualcomm/Samsung restart reason via PMIC SDAM | The actual SMP DTB resolves the reboot-mode phandle to PMK8350 SDAM 2, offset 0x48, one byte, bits 1–7. Recovery = 0x01, bootloader = 0x02, Download = 0x15. The retained config enables NVMEM reboot-mode. | **Selected.** A controlled Linux reboot requests the recovery reason without writing a UFS command partition. Firmware has separate PARAM effects below. |
+| IMEM restart cookie | Stock DT includes `restart_reason@65c`. Samsung's command code treats recovery as Qualcomm predefined and updates its secondary reason. The [vendor mapping](S22PLUS_FYG8_LANE_W_REBOOT_REASON_PRODUCER_CONTROL_DESIGN_2026-07-11.md) leaves the PON value to the Qualcomm notifier. | Memory write, no command partition. No independent FYG8 recovery selector or reliable failure counter established. Do not write IMEM or dump cookies. |
+| misc / bootloader control block | LinuxLoader `0x1a70` calls `0x30bf0`. At `0x30ec8–0x30edc` a match on `boot-recovery` sets the recovery flag. A separate skip path and later flag handling exist. | Issuing it requires a persistent misc write plus defined clearing. Not selected. Recognition does not prove precedence, one-shot consumption or safe contents. |
+| Hardware keys and boot failures | The Korean key path has a USB-data condition. Some ABL load failures can launch Odin. A kernel hang after handoff does not return into that branch. | No Linux partition request. Keys require attendance. Neither mechanism counts healthy Debian starts. |
+| Durable failure count | No trusted firmware counter for this service was established. Android slot logic and pre-kernel completion are insufficient. | Small filesystem writes only in the adopted native_data window. No counter in PARAM, misc, IMEM, RPMB or an unallocated gap. |
+
+### Why a PON request still has storage effects
+
+1. The table at `0xf40ec` maps 0x01 to `0x4aca0` (mode 2) and
+   0x15 to `0x4ad08` (Download). The mode-2 caller at `0x4bf2c`
+   reaches `0x4bf70`, then sets mode 2 at `0x4bff8`. The main path
+   sets the recovery flag at `0x1900–0x1904` and passes it to the loader
+   at `0x1c14–0x1c2c`, subject to intervening checks. This is much
+   stronger than a matching string, but does not prove a physical boot.
+2. The mode-2 path calls `ParamInitPartition` at `0x50cc0`. It includes a
+   conditional type-0 write request at `0x50d8c` and a type-1 request at
+   `0x51070` with an 8,344-byte logical input. At `0x4c000`, the mode
+   recorder `0x4f108` reads a type-0 852-byte structure, replaces its
+   first word and calls `ParamHandleData` with operation 1 at `0x4f150`.
+   Operation 1 takes the block-write path at `0x4ef18–0x4ef68`, with
+   block rounding. These are firmware **write attempts**, not measured
+   media deltas. No generic PARAM permission or Linux writer follows.
+3. On exit the leading candidate is Samsung normal reason **0x14**.
+   The selector reads PARAM via `0x4f0b8` before dispatch. At `0x4ace8`
+   existing modes 2 or 4 lead to `0x509d0` and a request to record zero
+   through `0x4f108`. More specifically, `0x509d0` reads the type-1 record,
+   clears a 256-byte subfield and requests write-back at `0x50a30`.
+   This is a second firmware storage effect requiring review. No field
+   meaning, persistence or successful erasure is inferred. The current
+   DTB has no `mode-normal`. In the retained kernel
+   `drivers/power/reset/reboot-mode.c` looks up the command and writes only
+   nonzero matches. `nvmem-reboot-mode.c` writes the selected cell. The
+   notifier does not propagate write failure as reboot failure. An empty
+   reboot command cannot be assumed to clear the selected mode. Qualify a
+   dedicated normal mapping and confirm the next BOOT and subsequent reset
+   before accepting this route. A stuck selector must not loop.
+4. The [stock recovery control](S22PLUS_FYG8_P319_USB_EXTERNAL_CORPUS_AND_RECOVERY_CONTROL_H0_2026-08-23.md)
+   documents physical menu entry and exit without a host partition payload.
+   That observation cannot exclude internal writes. The stock ramdisk's
+   `system/etc/recovery.fstab` lists misc. Its `system/bin/recovery`
+   (SHA-256 `d3cb722ea18b952d99823fb02bfaba43b49930a8436573fb60df93be6dec6bb8`)
+   contains bootloader-message write failure, clearBCB and cache log strings.
+   These show capability only. Resolve pending commands, stock behavior and
+   firmware effects before even a stock selection trial. Do not classify it
+   as a guaranteed write-free observation.
+
+### Failure coverage and rescue image
+
+Propose **N = 2**. A trusted BOOT initramfs commits one attempt on native_data
+before launching installed Debian. An early root failure, panic or watchdog
+reset after that commit leaves an uncleared attempt. On the next surviving
+entry after N such failures, it durably marks rescue pending and requests a
+controlled recovery restart. A successful health commit clears attempts.
+The state uses fixed alternating records with generation and checksum and
+durable publication. Never consume another reboot request if the previous
+one is uncertain. No per-feed flash writes. The draft retains RAM diagnostics
+when this state cannot be safely updated.
+
+The selected route needs neither a speculative pre-armed reason nor survival
+of a previously written reason through an uncontrolled bite. A bite skips
+normal reboot notifiers. If BOOT cannot reach the counter, no Linux counter
+can route that failure. A badly replaced kernel, early hang or dead storage
+can still require physical Download. For that reason remote root updates
+are the first operational target. Keep BOOT replacement attended. A frozen
+first stage plus signed kexec payloads could move the decision earlier than
+the replaceable kernel, but kexec handoff under Gunyah remains unproved.
+It would not cover failure of the frozen stage itself.
+
+Re-read the 104,857,600-byte stock `ap-fyg8/recovery.img` from the same
+extraction. Its SHA-256 matches the active profile's stock recovery pin.
+Header v2 has a 4,096-byte page, its own 1,721,428-byte DTB section
+(byte-equal to retained vendor_boot's section) and 7,777,237-byte recovery
+overlay table at offset 85,094,400 (byte-equal to the stock DTBO prefix).
+ABL does not add vendor_boot here. Preserve the board-facing layout in an
+independently checked v2 carrier. The L0 v4 BOOT is unsuitable as-is.
+Bind the rescue loader's separate mainline DTB, all placements, header,
+size and verification behavior. The [previous recovery loop](S22PLUS_STOCK_VBMETA_BOOT_RECOVERY_LOOP_FIX_2026-07-06.md)
+makes stock verification settings and a proven normal exit essential.
+No vbmeta change is proposed.
+
+The rescue boots to RAM without Debian or native_data, keeps panel-off,
+local power supervision and watchdog coverage, and provides private Wi-Fi
+SSH and a USB ring. Its signed repair plan can select the previous verified
+root, recover specific files and, only through a separate BOOT-only owner,
+restore a matching kernel. Confirm the paired release before returning.
+Both root slots share a filesystem. A corrupt disk never justifies automatic
+fsck, unbounded writes or a rescue rewrite. Physical Download remains
+independent of the rescue kernel.
+
+**Impact on Android.** The current original-A restore only replaces BOOT.
+Seven-capture final health also checks stock RECOVERY. Installing rescue
+immediately invalidates that closure even if Android starts. Keep all prior
+trials on stock recovery. A future attended trial must reserve both exact
+restores and an exit budget, with one owner coordinating separate one-shot
+effects. A retained installation requires its own reviewed baseline and
+health criteria before use. Do not silently repin the original owner.
+Android retirement remains an operator decision.
+
+## Access and update recommendation
+
+| Stage | Recommended exposure | Why and how to qualify |
+| --- | --- | --- |
+| L0 now | Isolated private lab LAN and USB only. No WAN routes or router forwards into the service. | The [actual guest](../../workspace/public/src/platform/soak12h/build_board.py) disables public-key, password and interactive authentication and root login. Its banner and diagnostic HTTP are health probes. Preserve that evidence. |
+| L1 | Apply default-drop input and forwarding for both IP families before listeners. Restrict output to necessary control, station, reply and pinned time flows. | Test accepted and rejected peers, DHCP renewals, neighbor discovery, time loss and failed filter installation in isolated fixtures. An isolated router segment is the interim boundary before nftables. |
+| Installed Debian and rescue | Key-only management from named admin peers over private Wi-Fi or USB. For remote administration prefer an existing router VPN. No public SSH or remote rescue entry point. | [Base v1](S22PLUS_MAINLINE_BASE_V1_2026-12-03.md) demonstrated key-only access over both transports. Retest pinned identities, denied passwords, non-admin peer rejection, key removal, independent rescue startup and continued USB diagnostics. |
+| HoneyDispatch publication, later | Only an explicit HTTPS forward to a maintained reverse proxy. No automatic port mapping, router DMZ, or parallel global IPv6 listener. | Separate the application account and loopback backend from diagnostics and maintenance. Verify authentication, TLS renewal, bounded resource use, logs and withdrawal of ingress without disrupting management. No claim that HoneyDispatch is ready. |
+
+One passphrase-protected or hardware-backed admin key per client is enough
+for a household. Pin separate server and rescue host public keys out of band.
+Keep Debian host secrets outside replaceable roots in root-only storage
+on native_data. Rescue needs independent per-device credentials and a
+restricted management network. Embedded secrets are extractable from a
+copied rescue image. Protect backups, avoid sharing a primary household
+Wi-Fi credential, rotate on loss and test removal from both identities.
+No private client or release-signing key belongs on either image.
+
+Use one offline release signer distinct from login credentials. The existing
+[APT evidence](S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md) covers
+Debian package provenance. It does not authorize a boot image or define a
+compatible root. Verify the draft's signed release manifest and component
+hashes locally, before selection and after installation. Stage root images
+to the inactive slot with the active image intact. Verify kernel images
+inside trusted rescue independently of the installed OS. Preserve an
+off-device known-good signed pair and highest accepted generation.
+A checksum detects torn state, not hostile modification. A compromised
+running kernel or replaced trust root exceeds software-only rollback
+guarantees. No claim of hardware anti-rollback or secure boot follows.
+
+## Scope of this revision
+
+This documentation-only follow-up changes no L0 source, image, live
+contract or running owner. Static inspection used the pinned ARM64 image
+and DTB, retained FYG8 extraction, local Linux source, firmware call paths
+and the stock recovery ramdisk. All device qualification and independent
+activation review described above remain open.
+
+## Initial L0 host validation (9ca24f39d4)
 
 * All new Python modules compiled. The [five focused tests](../../tests/test_s22plus_base_v2_h0.py)
   passed, including the cross-compiled panel-frame checks under ARM64
@@ -188,15 +332,16 @@ The old W3 proof and normal SK02 return do not cover this change.
 
 ## Operator decisions before activation
 
-1. Confirm exclusive use of existing native_data entry 41, what installed
-   data must survive, restore ownership and future resident write quotas.
-2. Choose whether to keep charging changes forbidden, evaluate a 4.20 V
-   ceiling, or separately design Samsung-style 80% charge-off. Specify
-   supply, independent cutoff and acceptable battery condition.
-3. Choose authorized LAN peers, time source and the eventual SSH key and
-   update-signing trust roots. Decide whether key-only login is needed
-   before installed Debian returns.
-4. Confirm two failed starts, fixed BOOT with remote root-only updates,
-   the 72-hour workload and timing of Android retirement after Linux rescue
-   and physical recovery are demonstrated. Decide whether to adopt any
-   change to common review scope separately.
+1. Choose L2 retention, backup ownership and resident write quotas. The
+   exclusive native_data partition choice is settled.
+2. Choose a charging strategy, supply, battery assessment and independent
+   cutoff. No L3 register effect is approved.
+3. Confirm private management peers, key custody, release signing and the
+   later HoneyDispatch exposure decision.
+4. Decide the proposed two-attempt threshold, firmware side-effect scope,
+   RECOVERY install/restore and BOOT maintenance exceptions, rollback
+   budgets and retained health policy. No misc exception is requested for
+   the selected route.
+5. Decide whether to adopt a 72-hour graduation trial, its workload and
+   the timing of Android retirement. Both remain proposals. Any common
+   review-scope change requires separate adoption.

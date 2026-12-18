@@ -9,7 +9,7 @@ The operator controls adoption and any changes to higher-precedence bytes.
 ## One capability, five cumulative layers
 
 Each row adds only its named effects to the common envelope below. L4 explicitly
-changes the normal return destination and owner lifetime. A missing binding is
+changes the normal return destination, owner lifetime and partition scope. A missing binding is
 an empty permission set for that change. Keep the highest passed layer usable.
 On a pass and durable healthy close, immediately qualify the next delta. Use
 remaining in-scope session capacity without a cooling period, new ceremony or
@@ -21,8 +21,8 @@ There is no historical candidate, exception, approval or journal to inherit.
 | L0 | Five-minute RAM service | Fresh integration admission and recovery qualification |
 | L1 | Five-minute protected service and bounded fault returns | Changed kernel, detector and filter binding |
 | L2 | One bounded ext4 write and a separate cold read | Explicit single-partition exception beyond protected B-only |
-| L3 | One lowering-only charge-voltage trial | **Operator-only** change to charger denylist and exact safety scope |
-| L4 | Two-slot boot, failed-update return, then 72 h | Resident owner, reset semantics, persistent state and finite endurance scope |
+| L3 | Power safety comparison, method undecided | Operator selection and any necessary denylist exception |
+| L4 | RECOVERY fallback and failed-update return | Resident owner, partition and reset exceptions, endurance scope |
 
 **Review.** The proposed base-specific blocker scope is permanent damage or
 loss of both automatic and physical recovery. Record other findings. Do not
@@ -62,13 +62,15 @@ of the special twelve-hour absence window. Fresh readiness, tests, VM,
 isolated offline archive parse, mechanical denylist and required independent
 coverage of undecidable classes remain in force before a handset transfer.
 
-**Preflight and closure.** Before departure require exact healthy original A,
-fresh same-boot rooted health including LOW, battery in [0,45) °C, unique
+**Preflight and closure for Android-return trials.** Before departure require
+exact healthy original A, fresh same-boot rooted health including LOW,
+battery in [0,45) °C, unique
 target and host interfaces, verified readable rollback bytes, proven usable
 physical Download, power, host return owner and sufficient time. A candidate
 and original-A transfer each consume at most one BOOT-only archive with the
 sole member `boot.img.lz4`. Keep vendor_boot, DTBO, recovery, firmware and
-other partitions unchanged. Normal trial return is guest Download, observed
+other partitions unchanged outside separately adopted L2 data and L4 rescue
+effects. Normal trial return is guest Download, observed
 by that host owner, one exact A restore and seven fresh accepted Android
 captures including changed boot ID, target, boot completion, root and exact
 boot/vendor_boot/dtbo/recovery digests. Require durable
@@ -92,7 +94,7 @@ after three equal failures.
 feature under test throughout every handset trial. Default to USB NCM, with
 the reviewed attach predicates and at most one MAX77705 CONTROL1 COM_USB
 route transaction (0x09), no uncertain retry. Authenticate the USB peer
-before station setup. Establish the bound STA, lease, gateway and same-boot
+before station setup on USB-first trials. Establish the bound STA, lease, gateway and same-boot
 station witness. When USB itself is under test, establish Wi-Fi diagnostics
 first, independent of USB permission and failure, or do not start that test.
 A USB-first image alone cannot test loss of initial USB. Retain time, boot,
@@ -123,6 +125,43 @@ feed, guardian loss or health failure. Armed failure signals return and
 withholds further feeds and disarm. Keep the descriptor until reset to
 avoid a release ping. Only full healthy completion permits verified disable
 and close. A stalled coordinator must still have independent return or bite.
+
+**Access and release policy (proposed).** L0–L1 stay on an isolated lab
+LAN with no public ingress, router port maps, automatic port opening or
+exposed IPv6 service. Keep the existing banner-only SSH configuration and
+authenticated diagnostic HTTP. No interactive account or persistent key
+installation in these trials. From L1 apply the firewall below before any
+listener. On filter failure do not expose the service.
+
+Once installed access is in scope, restrict SSH to USB management or the
+named private admin network, key-only, pinned host identity, one named
+non-root operator, no root/password/interactive login and no forwarding.
+Restrict automated keys to fixed operations. Keep operator private keys on
+the admin client and release signing keys offline. Keep per-device host
+keys root-only and separate for Debian and rescue. Store only authorized
+public keys and pinned verification keys in the trusted configuration.
+Protect private recovery images and backups as credentials. Rotate exposed
+keys and update pins through an authenticated channel.
+
+Internet publication requires a separate decision. Forward only TCP 443
+to an HTTPS proxy for HoneyDispatch, with authenticated application access,
+bounded requests, patching, certificate renewal and private logs. Bind the
+backend locally, isolate it from privileged helpers, storage devices and
+secrets, and enforce the same policy for IPv6. Never expose SSH, rescue,
+diagnostic HTTP, USB control or update interfaces. Use a private VPN for
+off-LAN administration if needed. Withdraw public ingress on control failure.
+
+Remote delivery may stage data only. Verify an offline Ed25519 signature
+over one canonical release manifest with a pinned public key before install
+and again at selection. Bind FYG8, role, generation, byte lengths, SHA-256
+digests, kernel/DTB/modules/initramfs/root compatibility, state schema and
+permitted rollback pair. Reject duplicates, partial artifacts, wrong roles,
+unknown keys or lower generations. The sole rollback exception is the
+recorded signed known-good pair for that pending release. Preserve the
+high-water mark across rollback. Check independent readback before use.
+An authenticated transport, package signature or rescue login never grants
+write authority. A key change requires the previous trust root or attended
+reprovisioning. A local generation record cannot defeat whole-media rollback.
 
 **Short budget.** For L0–L3 use absolute BOOTTIME. Early alarm 180 s,
 unpromoted guardian exit by 165 s under scheduling. One credential-checked
@@ -205,14 +244,23 @@ panic destination and RAM retention require physical evidence.
 
 ## L2 · one dedicated writable filesystem
 
-Propose **existing LU0 GPT entry 41, native_data**, 4,096-byte logical
-blocks, half-open interval **[12,115,456, 62,305,024)**, 50,189,568 blocks.
+**Approved in intent only, 18 December.** Reserve existing LU0 GPT entry 41
+(`native_data`) exclusively for the Debian server, its state, signed slots
+and bounded recovery data. The operator must apply the reviewed contract
+before activation. Exclusive use is a placement decision. It grants no
+deletion, migration or shared Android mount.
+Use 50,189,568 logical blocks of 4,096 bytes in the half-open interval
+**[12,115,456, 62,305,024)**.
 Bind the whole GPT pair and CRCs, exact private disk and partition identities,
 unit geometry, ext4 UUID/features/count/journal, reviewed UFS driver and
 command gate, mount helper, immutable file plan, verified off-device backup
 and tested restore. No resize, gap block, reformat or Android retirement.
 The existing late-link policy and old protected windows confer no new writes.
 
+This is the sole data extent for normal and rescue services. Every other
+partition, including EFS/sec_efs, modem, bootloader, persist, BOOT, RECOVERY,
+PARAM and misc, is unreachable through this interface. The L4 maintenance
+writer, if adopted, is a separate mutually exclusive capability.
 Keep the controller closed before enumeration. Allow only fixed discovery
 and geometry reads, then data reads confined to that extent. Expose only
 the verified partition by device number. At final queue admission under the
@@ -239,87 +287,175 @@ mixed requests, expiry races, torn writes and loss of power. On handset
 require counters, readback and both healthy closes. General Debian writes,
 crash consistency and production wear remain open.
 
-## L3 · charge limit, design only
+## L3 · charging undecided
 
-**DENYLISTED. Only the operator can lift this restriction.** Candidate
-scope is one volatile MAX77705 charger CV field reduction to 4.20 V
-(code 0x04) on a fixed PC supply. Bind exact chip revision, field mask and
-encoding, narrow driver source, calibrated voltage/current and temperature
-readers, original value and protection state, meter uncertainty and power
-isolation method. Require independent safety review before adoption. No
-generic charger probe, unlock sequence, raised limit, termination/current,
-mode, PD/PPS, OTP, battery gauge, thermal, timer or protection changes.
-If a protected field requires additional writes, stay off.
+**No charger or protection change is selected.** Only the operator can lift
+the denylist. The five-minute observation budget confers no additional
+sensor or power-control permission. Before resident charging, qualify a
+specific supply and battery condition, independent voltage/current and
+temperature measurements, calibrated stop limits and a cutoff covering
+firmware waits, reset loops and Linux failure. Test external isolation
+first in a model. A timer alone cannot provide this coverage.
 
-Admit only a verified higher normal starting setting and a stable healthy
-cell within the qualified measurement envelope. Never increase a lower
-limit. Read back the field and unchanged neighboring bits immediately and
-periodically. Compare independent observed cell voltage, signed current,
-SOC and temperature to the approved bounds. Stop on disagreement, drift,
-overshoot beyond calibrated tolerance, heat, stale telemetry, cable/power
-change or reset. Automatically abandon the trial and return to verified
-protected Android. Do not write back a higher CV. Isolate charging power
-independently if the safe return fails, preserving physical Download.
+If selected, a supervised external trial may interrupt only the designated
+power source, with all alternate charging paths accounted for, bounded
+shutdown reserve and physical Download still usable. A later, separately
+adopted register comparison would be limited to one verified reduction
+of the volatile MAX77705 CV field. A 4.20 V comparison remains a proposal.
+Reject unknown encodings, equal/lower values, unsafe cell state or required
+extra writes. Bind the exact driver, device revision, field and mask, peer
+readback, meter and unchanged neighboring controls. No generic probe,
+unlock, higher CV, mode, timer, termination, current, gauge, PD or thermal
+change. Never retry a rejected or uncertain write.
 
-VM model stuck writes, read errors, sensor loss and resets. Handset only
-after the operator decision, with supervised measurements before, during
-and after return. Verify protection actually resumed. A lower CV cannot
-guarantee an 80% stop. Firmware can restore 4.35 V before Linux runs, even
-in a boot loop. Loss of supervision can permanently damage an aged cell.
-No resident charging until independent protection covers early hangs,
-failed boots and power-off charging. The brief trial proves no lifetime
-or wall-supply safety.
+Model stale sensors, ignored writes, power loss and reset. Before relying
+on a method, supervise actual input removal, battery current, VCELL, SOC,
+temperature and safe return on the intended supply. Stop on disagreement,
+unexpected flow, unstable supply, stale readings or loss of protection.
+Isolate input independently and shut down with reserve. No blind restart
+or higher-voltage revert. Verify any restored Android protection separately.
+The lab trip limits do not qualify continuous charging. No endurance run
+until this protection is demonstrated.
 
-## L4 · resident Linux and recovery
+## L4 · resident mainline with RECOVERY fallback
 
-Requires explicit replacement of the experimental automatic-A closure,
-a separately bounded persistent-write plan within L2 geometry, and the
-operator's retirement decision. Bind a fixed BOOT kernel, immutable RAM
-selector/rescue with its own network and keys, two signed versioned Debian
-root images, isolated mutable data, update key and monotonic generation,
-state format, space/write quotas, health service, watchdog handoff and
-known-good rollback digest. No remote BOOT, recovery partition, GPT or
-firmware writes. Keep original A and physical Download available.
+**Operator-selected target, inactive.** BOOT starts mainline. The separate
+RECOVERY partition holds a frozen, signed, self-contained Linux rescue.
+The existing Android-return owner cannot install it or claim a healthy close
+while the recovery hash differs. The following are proposed exceptions for
+operator adoption in the common details and target after independent review.
+The existing session grant covers none of these new effects.
 
-Start watchdog and panel handling in the trusted first stage. Ordinary,
-panic and watchdog resets re-enter mainline. A resident boot consumes its
-own local attempt, never a previous experiment permit. Before handing
-PID 1 to an installed root, durably increment the selected slot's attempts
-in alternating checksummed generation records with fsync, atomic rename
-and directory fsync. Reject torn or ambiguous state into RAM rescue.
-After **two failed starts**, select the last independently healthy image
-once. If it is the failed image or also fails, enter RAM rescue without
-further automatic writes. A corrupt filesystem goes directly to rescue.
-No boot loop, remote shell or host approval required for selection.
+### Exact exceptions and rollback
 
-Remote updates authenticate a signed manifest, version, size, compatibility,
-free space and digest. Write only the inactive image, sync and read it back,
-then atomically nominate it pending. Preserve the known-good image and its
-data compatibility. Defer irreversible migrations. Only installed Debian
-as host PID 1, mounted intended root, panel completion, healthy charging,
-watchdog progress, authenticated SSH and exact HTTP self-check sustained
-for 300 s may clear attempts and promote. Preserve the old slot for explicit
-authenticated rollback. A failed update never retries its write automatically.
+* **RECOVERY installation.** One finite attended FYG8 operation may deliver
+  one single-member RECOVERY-only payload under an exact reviewed archive
+  and hash, with one separately bound same-owner stock RECOVERY-only restore
+  reserved. Bind the exact partition geometry, current stock identity, v2
+  header, loader, DT inputs, signed rescue build, verifier, transfer path,
+  departure, observation and recovery deadlines. Require original BOOT
+  healthy, stock RECOVERY bytes available with SHA-256
+  `93fac06ca79bf4b365b25a8d49902bc41aba112ea253c30880c90e314d7895d4`,
+  independently usable physical Download and a tested restore plan.
+  No combined BOOT/RECOVERY package, remote rescue replacement, repartition,
+  vbmeta change or other payload. Prove rescue boot and stock restoration
+  before considering a separate retained installation. Unknown transfer
+  state stops further writes under the common recovery rules.
+* **Selection and exit.** Permit only one controlled PON recovery request
+  on a confirmed fallback decision and one qualified normal-return request
+  from rescue after a verified repair. Bind the reviewed reboot-mode
+  provider and exact FYG8 firmware. Normal reason 0x14 is proposed for exit
+  and lacks a mapping in the present DTB. No direct raw PMIC, IMEM, PARAM,
+  bootloader or misc writes. The operator must separately accept the exact
+  stock ABL PARAM initialization and mode-record effects on these paths
+  including normal-exit clearing of PARAM data, after their bounds and
+  return behavior are characterized. This covers
+  only firmware-owned behavior and creates no Linux PARAM access. If those
+  effects cannot be bounded or admitted, automatic selection stays off.
+* **misc/BCB.** Zero writes in this design. If PON proves insufficient,
+  the only alternative worth review is a separate attended one-run
+  exception for the exact existing FYG8 misc field, one standard recovery
+  request and one verified consumption/clear by a single named owner.
+  Freeze offsets, size, original digest and empty command, adjacent bytes,
+  full affected block preservation, readback and power-loss handling first.
+  No extra arguments, wipe, update, slot metadata or cross-target layouts.
+  Missing geometry, pending command or uncertain clear excludes the option.
+  It cannot be combined with PON or used for counting.
+* **BOOT maintenance.** A separate attended rescue-only owner may install
+  one signed, exact BOOT image or restore the exact recorded known-good
+  BOOT. Bind the whole image and private partition identity, extent, length,
+  single intent, deadline and durable outcome before leaving rescue.
+  Close all other write windows. Accept only a verified immutable RAM copy.
+  The kernel admits only that BOOT extent for the transaction and its
+  readback, then closes the gate. No shell-accessible device or generic
+  writer. Preserve a separately bound physical Download restore. Partial
+  or uncertain writes park for that recovery, never replay. Remote kernel
+  staging cannot commit BOOT unattended.
 
-Use a continuously supervised local service in place of the short trial
-alarm, host permit and host-silence dependency. Maintain the shared sensor
-and feed bounds across handoff. Rescue serves restricted pinned-key diagnostics
-from RAM and keeps storage offline. A boot that never reaches the selector
-still needs physical Download. No claim of automatic BOOT replacement.
-During qualification keep an independent observer and a finite external
-stop budget. Loss of supervision stops testing and selects rescue or physical
-return. Before retirement, close physical trials through A. After adoption
-require a fresh boot identity, exact selected digest, healthy installed
-services, counters, diagnostics and durable journal closure. Rescue alone
-is a recovery state, not graduation.
+### Failure counting and reset destination
 
-VM test power cuts at each publication, invalid images, full disk, two
-failed starts, broken known-good, lost network, stalled PID 1 and corrupt
-state. On handset demonstrate reboot, watchdog and panic return, rejected
-update, automatic fallback, independent rescue and physical return under
-their adopted scopes. Graduate only after a subsequent **72 continuous
-hours** with all layers active, the actual supply and representative
-service traffic, monitored temperature/current, lease renewal, memory and
-storage growth, both diagnostic paths, no reset or safety trip and verified
-final health. Fault trials are separate from the uninterrupted soak.
-This target remains unproved.
+Normal reboot, panic or watchdog reset re-enters BOOT by default. No
+pre-armed recovery cookie. In the early trusted initramfs, before installed
+PID 1, read a fixed two-record state on native_data. Bind magic, schema,
+sequence, signed release identity, current and known-good pairs, attempts,
+pending action, generation floor and checksum. Use preallocated bounded
+storage, one writer, alternating records, sync and verify before handoff,
+and directory fsync for any rename. Never count in firmware, misc, RPMB,
+the GPT gap or the boot images.
+
+1. With consistent durable state and attempts below N (**two proposed**),
+   commit attempts + 1 before starting that pair. An interrupted attempt
+   remains spent. Each boot can consume one attempt. No update write repeats.
+2. Only a healthy installed Debian host PID 1 on the intended signed pair,
+   working storage, panel completion, supervised charging, watchdog progress,
+   authenticated SSH self-check and exact HTTP response for 300 s can
+   atomically promote the pair and clear attempts. Require the independent
+   observer during qualification. Preserve the previous compatible release.
+3. On next entry with N uncleared attempts, do not launch another root.
+   Commit rescue-pending before one controlled recovery reboot through
+   `mode-recovery` (0x01). A returned call, repeated pending state in BOOT
+   or ambiguous selection must not cause another request. Stay in a bounded
+   RAM diagnostic state or use preauthorized physical recovery.
+4. Unreadable or contradictory state, unsafe journal, ENOSPC or hung UFS
+   cannot safely record a one-shot decision. Do not reset the count or loop.
+   Provide the same RAM diagnostics from BOOT if reachable, otherwise
+   physical Download. A failure before the decision or watchdog arm cannot
+   be counted by this design. Never claim automatic recovery of arbitrary
+   kernel, DT or loader failures.
+
+### Rescue and resident operation
+
+Use a v2 recovery carrier with independent RAM kernel, g0q DTB, embedded
+ABL-facing DTB and recovery overlay, matching modules, firmware, minimal
+PID 1, panel shutdown, watchdog, power monitor, firewall, Wi-Fi station,
+restricted key-only rescue SSH, USB diagnostic ring and offline verifier.
+Keep its network material and pinned rollback catalog independent of the
+installed root. The rescue contains only the public keys needed to verify
+releases and authenticate operators, plus its own protected host identity
+and restricted network credentials. No public application. Start diagnostics before bounded
+media inspection. Support host-independent startup with a local guardian,
+including Wi-Fi when USB is unavailable. Retain both paths in qualification.
+
+Open native_data read-only with `noload` first. A separately budgeted L2
+file plan may select the verified previous compatible root once or repair
+only named server files from a signed image. No automatic fsck or format.
+Root updates populate an inactive slot, sync, verify, then publish pending
+state. No irreversible data migration before acceptance. Keep the last
+working pair and backup available. If rollback fails, stay in rescue for intervention. If rescue itself
+fails, stop for physical Download. Never alternate bad releases.
+
+After verification, commit one return-pending record with the exact pair,
+drain writes and use the qualified FYG8 normal-boot selector. Prove PARAM
+and reason disposition and the next BOOT identity. Do not assume an empty
+restart string clears Recovery. An already pending return encountered in
+rescue stops there. Only fresh successful mainline health closes the return.
+
+A finite resident trial replaces the short alarm and host permission loop
+with continuously supervised local progress, the shared feed and sensor
+limits, a durable local boot decision and an independent trial deadline.
+Require explicit owner, maximum attempts, write quotas, safe power,
+observation time and reserved exit budget. During testing, diagnostic loss
+ends the experiment. Physical Download remains the last resort in every
+state. Before Android retirement, a trial requiring original-A closure must
+restore stock RECOVERY as well as any changed BOOT under separately reserved
+owners and verify the shared seven captures. A retained rescue needs its
+own adopted health/return identity. Never relax existing Android checks.
+Retirement timing remains undecided.
+
+### Qualification and graduation proposal
+
+VM exercise every counter publication cut, stale manifest, wrong key,
+full or broken volume, N failures, interrupted update, failed return,
+missing network, stalled PID 1 and both rollback paths. Check that rescue
+runs with storage absent and the BOOT gate cannot target another partition.
+Handset stages require fresh admitted effects and attended physical exit.
+Demonstrate stock selection and exit, repeated reset dispositions, rescue
+boot and stock restore, then the retained pair with forced failures,
+signed rollback, independent diagnostics and physical Download recovery.
+No automatic claim until those transitions close on FYG8.
+
+**Proposed only:** a subsequent 72-hour continuous trial on the selected
+supply and workload with all adopted layers, observed charging, memory,
+storage growth, renewals, both diagnostic paths, no reset or safety trip
+and fresh final health. Keep fault tests separate. Neither duration nor
+graduation nor Android retirement is authorized here.
