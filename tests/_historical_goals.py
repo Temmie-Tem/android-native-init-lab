@@ -1,5 +1,6 @@
 """Read immutable goal and contract snapshots for closed-run assertions, even offline."""
 
+import hashlib
 from pathlib import Path
 import subprocess
 
@@ -26,3 +27,15 @@ def _read_blob(blob: str) -> str:
         cwd=Path(__file__).resolve().parents[1],
         timeout=10,
     ).decode("utf-8")
+
+
+def closed_resident_target() -> str:
+    """Authenticate the original P329–P344 clauses before testing the spent leases."""
+    path = Path(__file__).resolve().parents[1] / "docs/archive/contracts/S22PLUS_RESIDENT_2026-12-18.md"
+    _, start, rest = path.read_bytes().partition(b"````markdown\n")
+    excerpt, end, _ = rest.partition(b"````\n")
+    if not start or not end or hashlib.sha256(excerpt).hexdigest() != (
+        "88de2679d0ea35cb8717a2a55d77150655064c146c157b8085b9c477428cd13e"
+    ):
+        raise ValueError("closed resident contract excerpt differs")
+    return " ".join(excerpt.decode("utf-8").split())
