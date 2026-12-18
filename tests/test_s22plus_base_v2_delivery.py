@@ -1,0 +1,166 @@
+"""Offline one-shot BV21 station and evidence boundaries. Synthetic requests only."""
+import hashlib
+import hmac
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import uuid
+
+ROOT=Path(__file__).resolve().parents[1]
+SRC=ROOT/"workspace/public/src"
+with patch.object(sys,"path",[str(SRC),str(SRC/"scripts/revalidation"),str(SRC/"platform/soak12h"),*sys.path]), patch.dict(sys.modules):
+    import s22plus_early_station_v1 as station
+    import s22plus_v2_attended_registry as registry
+    import bv21
+    import s22plus_soak12h_owner_v1 as owner
+
+KEY=bytes(range(32))
+BOOT=str(uuid.UUID(int=123))
+STAMP=50000
+
+
+def packet(boot=BOOT,stamp=STAMP):
+    raw=b"BV2ROUTE"+boot.encode()+b"x"*12+stamp.to_bytes(8,"big")
+    return raw+hmac.digest(KEY,raw,"sha256")
+
+
+class Datagram:
+    def __init__(self,folder,request):
+        self.folder,self.request,self.sent=folder,request,[]
+
+    def recvfrom(self,limit):
+        return self.request[:limit],("fixture",123)
+
+    def settimeout(self,seconds):
+        assert seconds>0
+
+    def sendto(self,data,addr):
+        record=station.read(self.folder/"route-consumed.json")
+        assert record["raw"]==self.request.hex()
+        self.sent.append(data)
+        return len(data)
+
+
+class Permit(unittest.TestCase):
+    def setUp(self):
+        self.folder=Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        key=self.folder/"fixture"
+        key.write_bytes(KEY)
+        self.value=dict(wifi_key=station.pin(key))
+        self.bound=dict(from_ns=station.clock(),end_ns=station.clock()+10**10)
+
+    def consume(self,udp,guard=lambda:None):
+        return station.consume_route(udp,self.value,self.folder,guard,self.bound,virtual=True)
+
+    def test_second_boot_and_repeat_receive_no_reply(self):
+        udp=Datagram(self.folder,packet())
+        self.assertEqual(self.consume(udp),BOOT)
+        self.assertEqual(udp.sent,[hmac.digest(KEY,b"BV2ALLOW"+packet()[8:64],"sha256")])
+        for req in (packet(),packet(str(uuid.UUID(int=124)))):
+            later=Datagram(self.folder,req)
+            with self.assertRaises(FileExistsError):
+                self.consume(later)
+            self.assertFalse(later.sent)
+
+    def test_stop_after_consumption_is_final(self):
+        udp=Datagram(self.folder,packet())
+        def guard():
+            if (self.folder/"route-consumed.json").exists():
+                raise ValueError("stop")
+        with self.assertRaisesRegex(ValueError,"stop"):
+            self.consume(udp,guard)
+        with self.assertRaises(FileExistsError):
+            self.consume(udp)
+        self.assertFalse(udp.sent)
+
+    def test_no_foreign_or_late_switch(self):
+        for req in (packet(stamp=85000),packet(stamp=0),packet()[:-1],packet()+b"x",
+                    b"BV2CLOSE"+packet()[8:],packet()[:-1]+bytes([packet()[-1]^1])):
+            with self.subTest(size=len(req)), self.assertRaises(ValueError):
+                self.consume(Datagram(self.folder,req))
+        self.assertFalse((self.folder/"route-consumed.json").exists())
+
+    def test_shutdown_requires_same_request(self):
+        self.consume(Datagram(self.folder,packet()))
+        station_info=dict(boot=BOOT,consumed=station.publish(self.folder/"consumed.json",dict(at=station.clock())))
+        payload=b"BV2CLOSE"+packet()[8:64]+(43269000).to_bytes(8,"big")+(8642).to_bytes(4,"big")
+        def save(body):
+            station.publish(self.folder/"shutdown.json",dict(at=station.clock(),source="fixture",
+                raw=(body+hmac.digest(KEY,body,"sha256")).hex()))
+        def verify():
+            return station.verify_shutdown(self.value,self.folder,self.bound,station_info,virtual=True)
+        save(payload)
+        self.assertEqual(verify()["kicks"],8642)
+        (self.folder/"shutdown.json").unlink()
+        save(payload[:44]+b"y"*12+payload[56:])
+        with self.assertRaises(ValueError):
+            verify()
+
+    def test_foreign_boot_is_refused_before_station_authorization(self):
+        self.consume(Datagram(self.folder,packet()))
+        class Client:
+            session_reused=False
+            def version(self):
+                return "TLSv1.3"
+            def getpeercert(self,*_):
+                return b"fixture"
+            def fingerprint(self,*_):
+                return hashlib.sha256(b"fixture").digest()
+            def sendall(self,body):
+                if not body.startswith(b"STAREQ01"):
+                    raise AssertionError("foreign boot admitted")
+        foreign=str(uuid.UUID(int=124))
+        with patch.object(station,"exact",return_value=bytes(973)), patch.object(
+                station,"hello_info",return_value=(foreign,bytes(32))), patch.object(
+                station.secrets,"token_bytes",return_value=KEY):
+            with self.assertRaisesRegex(ValueError,"USB boot differs"):
+                station.exchange(Client(),None,Client(),dict(self.value,variant="BV21"),
+                                 self.folder,lambda:None,self.bound,virtual=True)
+        self.assertFalse((self.folder/"consumed.json").exists())
+
+    def test_expired_window_cannot_authorize(self):
+        self.bound.update(end_ns=0)
+        with self.assertRaisesRegex(ValueError,"outside route window"):
+            self.consume(Datagram(self.folder,packet()))
+        self.assertFalse((self.folder/"route-consumed.json").exists())
+
+    def test_live_observer_retains_the_authenticated_usb_tail(self):
+        import test_s22plus_base_v2_registration as fixture
+        body=bv21.probe.HEADER.pack(b"BV21",uuid.UUID(BOOT).bytes,1,5000,0)+fixture.sample(1)
+        body+=hmac.digest(KEY,b"U"+body,"sha256")
+        raw=f"HTTP/1.0 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode()+body
+        obs=owner.Observer(self.folder,KEY,lambda:None,None,uuid.UUID(BOOT).bytes)
+        obs.protocol=bv21.Service
+        obs.ring.boot=obs.boot
+        with patch.dict(sys.modules,probe=bv21.probe):
+            reply=obs.protocol.decode(raw,b"U",KEY)
+        obs.ring.accept("U",reply)
+        obs.log(end="U")
+        with patch.object(owner.probe.Probe,"exchange",return_value=reply):
+            obs.exchange("U",0)
+        snapshot=station.read(self.folder/"usb-tail-00000001.json")
+        self.assertEqual(snapshot["boot"],BOOT)
+        self.assertEqual(snapshot["prefix_sha256"],hashlib.sha256(obs.trace.read_bytes()).hexdigest())
+        self.assertEqual(snapshot["rows"][0]["voltage_uv"],3906250)
+
+    def test_binding_is_scoped_to_predecessor(self):
+        reference=registry.bv2_binding()
+        self.assertEqual(len(bytes.fromhex(reference)),32)
+        with patch.object(registry,"BV2_PREVIOUS","f"*64):
+            self.assertNotEqual(reference,registry.bv2_binding())
+
+    def test_startup_requires_full_panel_and_policies(self):
+        header=bv21.probe.HEADER.pack(b"BV21",uuid.UUID(BOOT).bytes,0,0,0)
+        policies=b"".join(x.ljust(32,b"\0") for x in
+            (b"0:0 1 2 3:schedutil\n",b"4:4 5 6:schedutil\n",b"7:7:schedutil\n"))
+        def frame(data):
+            body=header+data
+            body+=hmac.digest(KEY,b"A"+body,"sha256")
+            return f"HTTP/1.0 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode()+body
+        with patch.object(sys,"path",[str(SRC),*sys.path]), patch.dict(sys.modules):
+            for body in (b"",policies+b"PENDING\n",policies+b"LOAD-ERROR -1\n",
+                         policies.replace(b"schedutil",b"userspace")+b"x"):
+                with self.assertRaises(ValueError):
+                    bv21.Service.decode(frame(body),b"A",KEY)

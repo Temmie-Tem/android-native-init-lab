@@ -44,3 +44,28 @@ def retain(observer):
         last_sequence=ring.seen, prefix_bytes=len(prefix),
         prefix_sha256=hashlib.sha256(prefix).hexdigest(),
         rows=ring.rows[-probe.LIMIT:], panic_reason=None))
+
+
+class Service:
+    """Provisioned A carries the three policy readbacks and complete r4 line."""
+    MAX_REPLY = MAX_REPLY
+    retain = staticmethod(retain)
+
+    @staticmethod
+    def decode(raw, token, key):
+        if token[:1]!=b"A":
+            return decode(raw,token,key)
+        import hmac
+        from mainline.s22plus_root_handoff_h0 import panel_off
+        line,_,body=raw.partition(b"\r\n\r\n")
+        require(line==f"HTTP/1.0 200 OK\r\nContent-Length: {len(body)}".encode()
+                and 160<len(body)<=1696 and len(key)==32 and
+                hmac.compare_digest(body[-32:],hmac.digest(key,token+body[:-32],"sha256")),
+                "BV21 startup authentication")
+        magic,boot,seq,age,stop=probe.HEADER.unpack_from(body)
+        require(magic==b"BV21" and any(boot) and not (seq or age or stop) and
+                body[32:128]==b"".join(s.ljust(32,b"\0") for s in
+                    (b"0:0 1 2 3:schedutil\n",b"4:4 5 6:schedutil\n",b"7:7:schedutil\n"))
+                and panel_off.decode(body[128:-32],1)["status"]=="OFF_SEQUENCE_COMPLETED",
+                "BV21 policy or r4 evidence")
+        return boot,0,0,0,[]

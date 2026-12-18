@@ -1,10 +1,10 @@
 # FYG8 BV2-12H activation review · 2026-12-18
 
-**H0 only · PENDING_DELIVERY.** The operator selected one combined L0 + L1
+**H0 only · PENDING_CONTRACT.** The operator selected one combined L0 + L1
 RAM soak. Revision 165 remains in force. The private revision 166 patch
 activates only these layers if adopted. The draft reviews at `21dccc653d`
 and `2e0f6ae8c1` cover unchanged inputs. The draft at rebased `5e69e19524`
-is byte-identical. Review the activation and registration together.
+is byte-identical. The activation and initial registration passed independent review.
 No task, D0, grant, handset action or schedule was created.
 
 ## Why the exact integrated AP cannot run for 12 hours
@@ -13,8 +13,8 @@ The integrated board has a 300 s workload, 11 meter acquisitions, a 520 s
 outer alarm and deliberately inert station and server identities. Extending
 the host timeout would leave those limits intact. The
 [registration](../../workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_catalog.json)
-pins both sets of bytes separately. The runnable BOOT, AP and seal remain
-empty. Neither fixture can populate those fields, even after adoption.
+pins both sets of bytes separately. Neither fixture can populate the runnable BOOT, AP or seal fields.
+Only the separately provisioned derivative below is bound for review.
 
 | SHA-256 | Integrated reference | Duration rehearsal |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ remain fixed. The new board uses 1,441 readings and the SK02 long guardian
 limits. Two archive builds and two packages matched. All 20 loader cases
 including EL1–3 and 1,051 aligned copies passed. The admission check parsed
 the real H0 AP, checked BOOT and embedded payloads and rejected its inert
-identity. No real provisioning material was generated or copied.
+identity. The rehearsal used no real credentials.
 
 ## Single operation
 
@@ -68,10 +68,104 @@ physical OLED, watchdog bite, RF, battery or Android restore result.
 Private evidence is under
 `workspace/private/outputs/s22plus-base-v2-h0-20261218/activation/`,
 especially `registered-manifest.json`, `board02/`, `vm02/` and `refusal/`.
-The operator must decide whether to advance a provisioned duration build
-with different final hashes. That path still needs external provisioning,
-one-shot permit and route safety on reset, exported panel, governor and
-shutdown evidence, the existing 1,800 s and full-model VM checks, RAM
-guards, isolated final AP parse and matching delivery and review bindings.
-The execution checkout needs the original private SK02 closure. Applying
-the contract alone cannot satisfy these conditions.
+
+## Provisioned duration derivative
+
+The operator advanced board02. The execution checkout retains the private
+release under `workspace/private/outputs/s22plus-bv2-12h-board-1/`. The original
+[SK02 closure](S22PLUS_V2_SOAK12H_RUN2_2026-12-18.md) remains the predecessor,
+SHA-256 `35ed321ce0a51aed63af3dbefc81405762c428f423f6d3baf6c5c327e5b7f768`.
+No consumed owner, grant, permit or run directory was imported.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| BOOT, 100,663,296 bytes | `e0dc673661f7e7c9154572fa5ede51b1f3abb8ad6fde09c016640b39b2533246` |
+| AP, 40,867,881 bytes | `84b403d09a9f94642858d36e0e7d06aab3e0b38491741ea3e0b2dad749f1a67c` |
+| `sealed/delivery.json` | `f881d16b23653aa4e53be0b879927803fdcece67ddc6406862573380151ca119` |
+| Unapplied revision 166 patch | `9ae12c9171ffea1489fba662f193b1f71e09d4ff8a13848024f9de65beb041ff` |
+
+[External provisioning](../../workspace/public/src/platform/base_v2/external.py)
+checks the sealed SK02 archive against its AP and verifies the certificate
+pairs. It restores only the station and server identity slots in the private
+image. The client private key stays on the PC. The release references the
+existing client credentials and WLAN witness key at their original paths.
+The study identifier is a public digest of the new study name and prior
+closure. Both certificates expire on 16 January 2027 UTC. No keys were
+generated. Outside these slots only init changes from board02. The read-only
+meter already has the 1,441-acquisition budget.
+
+### Reset and evidence
+
+**WLAN precedes the route.** The SK02 run 2 signed hello recorded one
+CONTROL1 route write before USB authentication. Relying on a later USB
+permit could repeat that write on reset. With the L1 filter installed,
+the [bootstrap](../../workspace/public/src/platform/base_v2/route.inc)
+checks the station stages locally and sends one authenticated request on
+the existing LAN witness port. The host durably consumes it before replying.
+The reply covers the boot ID, a fresh challenge and BOOTTIME. No reply,
+wrong reply or spent owner prevents entry to the route code. The unchanged
+attach gates can still refuse COM_USB. Only the same boot may then proceed
+over USB TLS. The signed station events confirm prior bootstrap stages at
+relay time. Their timestamps do not time the original module loads.
+
+The station witness must match the route peer. The workload still requires
+the separate one-shot USB permit, active watchdog, three schedutil readbacks
+covering eight CPUs, r4 DONE and guardian promotion. The authenticated A
+reply exports all three policies and the full r4 frame for independent
+decoding. USB pulls retain the raw trace prefix and BV21 tails. On healthy
+completion the coordinator emits one authenticated LAN datagram after
+verified disable and close, with the original boot challenge, time and
+kick count. It never waits for an acknowledgment. Missing evidence cannot
+establish clean disarm. Failure after arm still withholds feeds and
+disarm. The independent guardian and reserved original-A path remain.
+
+### Offline qualification
+
+The board and both duration VM archives reproduced byte for byte. The
+loader passed 20 cases and 1,051 aligned copies. QEMU entered at EL1 and
+EL2 and rejected EL3. Two BOOT/AP builds matched. The final AP passed
+the retained bubblewrap parser with empty device and sysfs trees.
+All four mechanical classes passed. The initial block-reference scan
+flagged generic strings in BusyBox, libc and libsystemd. Each binary
+matched SK02 exactly. `review-inputs/mechanical.json` retains the three
+specific exceptions and the two modules requiring manual review, brcmfmac
+and the meter. The independent attended review covers their reachable
+uses and the other undecidable classes. No autonomous enrollment.
+
+VM evidence is under `activation/qualification/` in the private rehearsal
+directory above. Both RAM guard modes had one promotion, 21 refusals
+and no duplicate. With the same guest and a different boot ID, the
+spent owner refused the route before USB and returned with zero rows.
+The injected panel failure returned armed with zero rows and no promotion.
+
+| ARM64 station | Elapsed wall seconds | Samples | H / S / U | Wraps | Kicks at close |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Same-boot TLS gate | 305.124 | 11 | 6 / 6 / 2 | 0 | 62 |
+| Real-time 1,800 s | 1,805.100 | 61 | 31 / 31 / 7 | 1 | 362 |
+| 40×, modeled 43,200 s | 1,080.221 | 1,441 | 721 / 721 / 145 | 45 | 8,643 |
+
+All three observed one permit, one forced lease renewal, zero transient
+misses, no fallback, verified shutdown and normal modeled return. Only the
+full model yields `HEALTHY_12H`. The trace holds the last sampled kick
+count. The authenticated close includes kicks after that sample.
+
+Retain the failed development trials too. The first accelerated fixture
+mixed simulated gauge time with kernel uptime. Two further 60× trials
+returned armed. A 40× trial stopped in the health predicate. These
+traces do not isolate a single cause. The final 40× fixture waits for
+the simulated gauge alarm and records stop-site diagnostics. It keeps
+kernel timestamps for the ring and close. The sealer checks their scaled
+difference and separately checks supervisor time. The success applies
+to `test02`, `modeltest05` and `binding01`, with `spent01` and `panel01`
+as the negative controls. No board deadline changed.
+
+These are diskless ARM64 runs with public fixtures, simulated radio,
+panel, gauge and watchdog, and network namespaces containing only
+loopback. They establish neither physical WLAN-first enumeration nor
+the current LAN, DHCP router or time peer. OLED darkness, actual
+governors and watchdog bite, charger behavior and recovery from a
+wedged handset remain unproved. PC USB power differs from a wall charger.
+Keep the original private closure and delivery in main. Merge, adopt the
+unchanged revision 166 patch and refresh the receipts against those exact
+bytes before preparing the one attended task. Fresh D0 and separate
+approval remain mandatory.

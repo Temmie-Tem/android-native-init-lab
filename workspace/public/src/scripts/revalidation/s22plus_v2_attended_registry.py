@@ -641,11 +641,17 @@ def validate_soak(value,version,artifacts):
     require(old_image['qualification']['sha256']==prior['seal'] and old_image['ap']['sha256']==prior['ap'],
             'wrong SK02 predecessor delivery')
     old=read(verify(old_image['qualification']))
-    for field in ('binding','wifi_key'):
-        require(value[field]['sha256']!=old[field]['sha256'], 'reused SK02 '+field)
-    require(set(value['credentials'])==set(old['credentials']) and all(
-            value['credentials'][k]['sha256']!=item['sha256'] for k,item in old['credentials'].items()),
-            'reused SK02 station credential')
+    if base:
+        require(value['credentials']==old['credentials'] and value['wifi_key']==old['wifi_key']
+                and value['binding']['sha256']!=old['binding']['sha256']
+                and verify(value['binding']).read_bytes()==bytes.fromhex(bv2_binding()),
+                'wrong BV21 private identity or study binding')
+    else:
+        for field in ('binding','wifi_key'):
+            require(value[field]['sha256']!=old[field]['sha256'], 'reused SK02 '+field)
+        require(set(value['credentials'])==set(old['credentials']) and all(
+                value['credentials'][k]['sha256']!=item['sha256'] for k,item in old['credentials'].items()),
+                'reused SK02 station credential')
     proof=read(verify(value['qualification']))
     lan=read(verify(value['lan_identity']))
     # The delivery cannot hash its own catalog seal. The service and
@@ -664,7 +670,11 @@ def validate_soak(value,version,artifacts):
                 raw['report']['verdict']==('HEALTHY_12H' if key=='model' else None) and
                 (key=='model' or raw['report']['elapsed_s']>=1800), 'unqualified SK02 schedule')
         if base:
-            require(read(verify(raw['source']))['wire']=='BV21' and
+            source=read(verify(raw['source']))
+            require(source['wire']=='BV21' and source['credentials']=='PUBLIC_VM' and
+                    source['vm'] is True and source['duration']==seconds and
+                    raw['shutdown']['disabled'] is True and raw['shutdown']['kicks']>0 and
+                    raw['report']['elapsed_s']>=seconds/source['scale'] and
                     b'BASE_V2 panel DONE 4/4' in verify(raw['console']).read_bytes(),
                     'wrong BV21 rehearsal')
         verify(raw['trace'])
@@ -681,6 +691,12 @@ def validate_soak(value,version,artifacts):
     if base:
         guest = read(verify(carrier['build']))
         verify_bv2_payload(value, guest)
+        verify_bv2_identity(value, old, guest)
+        for case,result in [('spent','SPENT_REFUSED'),('panel','UNPROMOTED_ARMED_RETURN')]:
+            check=read(verify(proof['refusals'][case]))
+            require(check['result']==result and check['vm'] is True and not check['authority']
+                    and not check['device_actions'], 'missing BV21 refusal')
+            verify(check['console'])
         require(carrier['boot']==value['boot'] and guest['credentials']=='PROVISIONED'
                 and guest['duration']==43200 and guest['wire']=='BV21'
                 and guest['archive']==value['runtime_sources']['initramfs']['sha256']
@@ -701,12 +717,19 @@ BV2_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_ca
 BV2_CAPABILITY = 'docs/operations/S22PLUS_BASE_V2_CAPABILITY.md'
 BV2_SOURCES = (BV2_CATALOG, 'workspace/public/src/platform/base_v2/battery.py',
                'workspace/public/src/platform/soak12h/bv21.py',
-               'workspace/public/src/scripts/revalidation/s22plus_autonomous_inspect_v1.py')
+               'workspace/public/src/scripts/revalidation/s22plus_autonomous_inspect_v1.py',
+               'workspace/public/src/mainline/s22plus_root_handoff_h0/panel_off.py')
 BV2_PREVIOUS = '35ed321ce0a51aed63af3dbefc81405762c428f423f6d3baf6c5c327e5b7f768'
 BV2_REFERENCE = dict(
     manifest='43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a',
     boot='784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db',
     ap='538cc649151977819fc37fb4a9af6060745f544d628b4c33c26e3ed18c722694')
+
+
+def bv2_binding():
+    # Non-secret domain separator for the one BV21 release. Independent
+    # of the AP and seal, which themselves bind this embedded value.
+    return digest((BV2_ID+":"+BV2_PREVIOUS).encode())
 
 
 def bv2_catalog(root):
@@ -779,6 +802,22 @@ def pending_bv2(root):
         missing.append('base v2 contract adoption')
     return dict(study=BV2_ID, state=row['state'], catalog=receipt, missing=missing,
                 authority=False, device_actions=0)
+
+
+def verify_bv2_identity(value, old, guest):
+    # This single attended successor retains the closed SK02 identity.
+    # Never accept arbitrary replacement keys or another study's binding.
+    from s22plus_autonomous_inspect_v1 import initramfs_entries
+    ref = old['runtime_sources']['initramfs']
+    entries,_ = initramfs_entries(verify(ref, maximum=128 << 20).read_bytes())
+    original = {item['name']:digest(item['data']) for item in entries}
+    keys = ('network/ssid','network/station.conf','identity/client.crt',
+            'identity/server.crt','identity/server.key','hostkey','wifi.key')
+    files = guest['files']
+    require(all(files[k]==original[k] for k in keys) and
+            files['wifi.key']==value['wifi_key']['sha256'] and
+            files['identity/binding']==value['binding']['sha256'] and
+            'identity/client.key' not in files, 'wrong BV21 identity payload')
 
 
 def verify_bv2_payload(value, guest):

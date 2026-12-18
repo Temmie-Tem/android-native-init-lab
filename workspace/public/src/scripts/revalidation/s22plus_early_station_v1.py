@@ -1,4 +1,4 @@
-"""FYG8 attended station trace. Fixed NCM observation and receive-only LAN socket."""
+"""FYG8 attended station trace. Fixed NCM observation. Only BV21 answers one LAN route request."""
 import hashlib
 import hmac
 import ipaddress
@@ -10,7 +10,7 @@ import uuid
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
-from s22plus_native_records_v3 import clock, host_boot, read, require, verify, pin, publish
+from s22plus_native_records_v3 import clock, host_boot, read, require, verify, pin, publish, sync_dir
 from s22plus_mainline_backup_v1 import tls_context
 from mainline.s22plus_native_data_backup_h0.receive_tls import verify_route_signature, admit_route
 
@@ -114,6 +114,11 @@ def exchange(tls,udp,cert,value,folder,guard,bound,*,virtual=False):
     prefix=exact(tls,973)
     hello=prefix+exact(tls,prefix[-1])
     boot,chain=hello_info(value,cert,nonce,hello,virtual=virtual)
+    if value.get("variant")=="BV21":
+        route=read(folder/'route-consumed.json')
+        require(route['boot']==boot==route_request(bytes.fromhex(route['raw']),value)
+                and route['owner']==bound and route['virtual'] is virtual,
+                'USB boot differs from route permission')
     guard()
     permit=dict(boot=boot,context=chain.hex(),nonce=nonce.hex(),hello=hello.hex(),
                 at=clock(),owner=bound,virtual=virtual)
@@ -167,6 +172,12 @@ def decode(folder,value,bound,*,virtual=False):
         endpoint=pin(received)
     done=read(folder/'finished.json')
     require(done['chain']==chain.hex() and last<=done['at']<bound['end_ns'],'incorrect final chain')
+    if value.get('variant')=='BV21':
+        # These stage times attest the completed pre-route bootstrap in
+        # order after TLS authentication, not the original acquisition time.
+        for row in rows[1:ORDER.index(b't')]:
+            if row['stage']!='stopped':
+                row['stage']='confirmed-'+row['stage']
     return dict(status=STATUS,boot=boot,events=rows,send_accepted=sent,packet_received=endpoint,
                 consumed=pin(folder/'consumed.json'),finished=pin(folder/'finished.json'),
                 next_unconfirmed=None if sent else STAGES[i],virtual=virtual)
@@ -191,6 +202,9 @@ def collect(adapter,request,value,root,guard):
     ctx,cert=tls_context(value)
     def live():
         guard()
+        if value['variant']=='BV21':
+            stop=folder/'STOP'
+            require(not stop.exists() and not stop.is_symlink(),'local BV21 stop requested')
         require(bound['host_boot']==host_boot() and clock()<bound['end_ns'],'expired observation')
     arrival=min(bound['from_ns']+145*NS,bound['end_ns'])
     with receiver(value['lan_plan']) as udp:
@@ -201,6 +215,8 @@ def collect(adapter,request,value,root,guard):
             while clock()<bound['from_ns']+10*NS:
                 live()
                 time.sleep(.2)
+            if value['variant']=='BV21':
+                consume_route(udp,value,folder,live,bound)
             found=m4_collect.wait_endpoint(net,manifest,arrival,live)
             found=access.configure(plan,manifest,found,net,live,deadline_ns=arrival)
             def check(label):
@@ -218,7 +234,13 @@ def collect(adapter,request,value,root,guard):
             if value['variant'] in ('SK02','BV21'):
                 import s22plus_soak12h_owner_v1 as soak
                 trace=decode(folder,value,bound)
-                soak.collect(adapter,request,value,folder,guard,found,trace,bound)
+                if value['variant']=='BV21':
+                    route=read(folder/'route-consumed.json')
+                    require(route['source']==read(verify(trace['packet_received']))['source'],
+                            'route peer differs from station')
+                    soak.collect(adapter,request,value,folder,guard,found,trace,bound,udp=udp)
+                else:
+                    soak.collect(adapter,request,value,folder,guard,found,trace,bound)
         finally:
             access.cleanup(m4_collect._PhaseNetwork(adapter,net),request)
     return proof(adapter,request,value,root)
@@ -230,3 +252,63 @@ def proof(adapter,request,value,root):
         import s22plus_soak12h_owner_v1 as soak
         return soak.proof(adapter,request,value,root/'station',trace,bound)
     return trace
+
+
+def route_request(raw,value):
+    require(len(raw)==96 and raw[:8]==b'BV2ROUTE' and any(raw[44:56]) and
+            0<int.from_bytes(raw[56:64],'big')<85000 and
+            hmac.compare_digest(raw[64:],hmac.digest(verify(value['wifi_key']).read_bytes(),
+                                                     raw[:64],'sha256')), 'BV21 route request')
+    boot=raw[8:44].decode('ascii')
+    require(str(uuid.UUID(boot))==boot, 'BV21 route boot')
+    return boot
+
+
+def consume_route(udp,value,folder,guard,bound,*,virtual=False):
+    """First effect barrier. No second answer, including after a reset."""
+    guard()
+    until=min(bound['end_ns'],bound['from_ns']+128*NS)
+    require(virtual or (value['variant']=='BV21' and value['study']=='BV2-12H'),
+            'route permission is BV21 only')
+    require(bound['from_ns']<=clock()<until,'outside route window')
+    udp.settimeout(max(0,(until-clock())/NS))
+    raw,peer=udp.recvfrom(97)
+    boot=route_request(raw,value)
+    if not virtual:
+        require(int.from_bytes(raw[56:64],'big')>=32000, 'premature board route')
+        plan=value['lan_plan']
+        net=ipaddress.IPv4Interface(plan['host'])
+        addr=ipaddress.IPv4Address(peer[0])
+        require(addr in net.network and addr not in (net.ip,net.network.network_address,net.network.broadcast_address)
+                and socket.if_nametoindex(plan['interface'])==plan['ifindex'], 'BV21 route peer')
+    guard()
+    publish(folder/'route-consumed.json',dict(raw=raw.hex(),boot=boot,owner=bound,source=peer[0],
+                                               at=clock(),virtual=virtual))
+    # publish fsyncs both the file and its containing directory. Persist
+    # the new station directory entry in the observation root as well.
+    sync_dir(folder.parent)
+    reply=hmac.digest(verify(value['wifi_key']).read_bytes(),b'BV2ALLOW'+raw[8:64],'sha256')
+    guard()
+    require(clock()<until, 'late BV21 route decision')
+    require(udp.sendto(reply,peer)==len(reply),'short BV21 route permission')
+    return boot
+
+
+def verify_shutdown(value,folder,bound,station,*,virtual=False):
+    permit=read(folder/'route-consumed.json')
+    raw=bytes.fromhex(permit['raw'])
+    note=read(folder/'shutdown.json')
+    payload=bytes.fromhex(note['raw'])
+    require(route_request(raw,value)==permit['boot']==station['boot'] and
+            permit['owner']==bound and permit['virtual'] is virtual and
+            bound['from_ns']<=permit['at']<=read(verify(station['consumed']))['at']<note['at']
+            and permit['source']==note['source'] and
+            (virtual or permit['source']==read(verify(station['packet_received']))['source']) and
+            len(payload)==108 and payload[:64]==b'BV2CLOSE'+raw[8:64] and
+            hmac.compare_digest(payload[76:],hmac.digest(verify(value['wifi_key']).read_bytes(),
+                                                         payload[:76],'sha256')), 'BV21 shutdown proof')
+    ms=int.from_bytes(payload[64:72],'big')
+    kicks=int.from_bytes(payload[72:76],'big')
+    require((60000 if virtual else 43260000)<=ms<43349000 and 0<kicks<=8700, 'shutdown limits')
+    return dict(disabled=True,ms=ms,kicks=kicks,route=pin(folder/'route-consumed.json'),
+                shutdown=pin(folder/'shutdown.json'))

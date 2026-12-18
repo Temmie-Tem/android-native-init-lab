@@ -90,7 +90,7 @@ def active(adapter, request, value):
     return bound
 
 
-def collect(adapter,request,value,folder,guard,found,station,bound):
+def collect(adapter,request,value,folder,guard,found,station,bound,*,udp=None):
     window=active(adapter,request,value)
     ip,boot,key=permitted(station,value,bound)
     lan=value["lan_plan"]
@@ -114,8 +114,19 @@ def collect(adapter,request,value,folder,guard,found,station,bound):
     prober=Observer(folder,key,live,routes,boot)
     if value["variant"]=="BV21":
         import bv21
-        prober.protocol=bv21
+        prober.protocol=bv21.Service
     result=prober.observe()
+    if prober.protocol and result["end"]==43200 and result["samples"]==1441:
+        # One best-effort report, never a request or retry. It cannot hold
+        # the guardian, which has its own independent return channel.
+        live()
+        udp.settimeout(12)
+        try:
+            raw,peer=udp.recvfrom(109)
+        except TimeoutError:
+            pass
+        else:
+            publish(folder/"shutdown.json",dict(raw=raw.hex(),source=peer[0],at=clock()))
     publish(folder/"soak-end.json",dict(intent=intent,trace=pin(prober.trace),result=result,at=clock()))
 
 
@@ -135,10 +146,18 @@ def proof(adapter,request,value,folder,station,bound):
     replay=classify.Replay(events,1,permit_seconds=Observer.permit_seconds,key=key)
     if value["variant"]=="BV21":
         import bv21
-        replay.protocol=bv21
+        replay.protocol=bv21.Service
     report=replay.assess(43200)
     if replay.protocol:
-        replay.protocol.validate(replay.ring.rows)
+        bv21.validate(replay.ring.rows)
+        if report["verdict"]=="HEALTHY_12H":
+            from s22plus_early_station_v1 import verify_shutdown
+            note=verify_shutdown(value,folder,bound,station)
+            stamp=read(verify(note["shutdown"]))["at"]
+            last=replay.ring.rows[-1]
+            require(events[-1]["ns"]<=stamp<=end["at"] and last["kicks"]<=note["kicks"] and
+                    0<=note["ms"]-last["boot"]<20000, "shutdown chronology")
+            report["shutdown"]=note
     require(replay.ring.boot==boot and not report["reset"] and report["verdict"] and
             all(report[k]==end["result"][k] for k in ("end","samples","counts","reset","transient")),
             "unbound soak observation")
