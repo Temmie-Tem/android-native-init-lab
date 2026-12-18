@@ -736,6 +736,7 @@ BV2_SOURCES = (BV2_CATALOG, BV2_PRIOR_CATALOG,
                'workspace/public/src/mainline/s22plus_root_handoff_h0/panel_off.py')
 BV2_PREVIOUS = '35ed321ce0a51aed63af3dbefc81405762c428f423f6d3baf6c5c327e5b7f768'
 BV2_CLOSED = '4ac69581f85fbc9f7bedfcddaa7fc4feb82b74aaab883a5c85d5c2fd07750565'
+BV2_SUCCESSOR_SEAL = '08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a'
 BV2_REFERENCE = dict(
     manifest='43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a',
     boot='784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db',
@@ -823,11 +824,15 @@ def bv2_adopted(root):
     target = read_bytes(root/'docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md')
     agents = read_bytes(root/'AGENTS.md')
     scope = read_bytes(capability)
-    # Revision 166 selected only the launch after SK02. A new owner name
-    # cannot renew that operation. No successor text is adopted here.
-    return (read(root/BV2_CATALOG)['previous']==BV2_PREVIOUS and
-            b'Contract-Revision: **166**' in agents and b'### One FYG8 base v2 soak' in details and b'### FYG8 base v2' in target
-            and b'#one-fyg8-base-v2-soak' in target and b'L0 and L1 active.' in scope
+    # SK02 is the identity donor only. The sole successor follows the
+    # consumed BV21 operation and must name its own delivery in the policy.
+    row = read(root/BV2_CATALOG)
+    return (row['previous']==BV2_CLOSED and row['seal']==BV2_SUCCESSOR_SEAL
+            and b'Contract-Revision: **167**' in agents and b'### One FYG8 base v2 soak' in details
+            and b'one 46,500 s attended successor' in details and b'### FYG8 base v2' in target
+            and b'#one-fyg8-base-v2-soak' in target and 'revision 167 · L0 and L1 active.'.encode() in scope
+            and f'`closed.json` SHA-256 `{BV2_CLOSED}`'.encode() in scope
+            and f'delivery seal SHA-256 `{BV2_SUCCESSOR_SEAL}`'.encode() in scope
             and b'## Inactive draft only' in scope and BV2_CAPABILITY.encode() in agents
             and all(BV2_ID.encode() in data for data in (target, details, scope))
             and digest(scope).encode() in details and digest(details).encode() in agents)

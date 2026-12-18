@@ -136,19 +136,37 @@ class Registration(unittest.TestCase):
                 reg.bv2_catalog(ROOT)
         with patch.dict(self.catalog,previous=reg.BV2_PREVIOUS),self.assertRaises(ValueError):
             reg.bv2_catalog(ROOT)
-        # Every revision-166 marker and both digest links are valid. Change
-        # just the consumed predecessor between the two adoption checks.
-        scope=b"BV2-12H L0 and L1 active.\n## Inactive draft only"
-        details=b"### One FYG8 base v2 soak\nBV2-12H "+reg.digest(scope).encode()
-        texts={ROOT/reg.BV2_CAPABILITY:scope,
-               ROOT/"AGENTS.md":b"Contract-Revision: **166** "+reg.BV2_CAPABILITY.encode()+reg.digest(details).encode(),
-               ROOT/"docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md":details,
+
+    def adopted(self, *, revision=167, previous=reg.BV2_CLOSED, seal=reg.BV2_SUCCESSOR_SEAL,
+                stale_scope=False, stale_details=False):
+        # Recompute the enclosing pins even for an incorrect policy identity.
+        scope=(f"BV2-12H revision 167 · L0 and L1 active.\n"
+               f"`closed.json` SHA-256 `{previous}`\ndelivery seal SHA-256 `{seal}`\n"
+               "## Inactive draft only").encode()
+        details=(b"### One FYG8 base v2 soak\nBV2-12H one 46,500 s attended successor\n"+
+                 reg.digest(scope).encode())
+        agents=(f"Contract-Revision: **{revision}**\n{reg.BV2_CAPABILITY}\n{reg.digest(details)}").encode()
+        texts={ROOT/reg.BV2_CAPABILITY:scope+b" " if stale_scope else scope,
+               ROOT/"AGENTS.md":agents,
+               ROOT/"docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md":details+b" " if stale_details else details,
                ROOT/"docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md":
                    b"### FYG8 base v2\nBV2-12H #one-fyg8-base-v2-soak"}
         with patch.object(reg,"read_bytes",side_effect=texts.__getitem__):
-            with patch.dict(self.catalog,previous=reg.BV2_PREVIOUS):
-                self.assertTrue(reg.bv2_adopted(ROOT))
-            self.assertFalse(reg.bv2_adopted(ROOT))
+            return reg.bv2_adopted(ROOT)
+
+    def test_single_successor_adoption(self):
+        self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,
+                            previous=reg.BV2_CLOSED,seal=reg.BV2_SUCCESSOR_SEAL)
+        self.assertTrue(self.adopted())
+        old=reg.bv2_prior(ROOT)
+        for change in (dict(revision=166),dict(previous=reg.BV2_PREVIOUS),dict(seal=old["seal"]),
+                       dict(stale_scope=True),dict(stale_details=True)):
+            with self.subTest(policy=change):
+                self.assertFalse(self.adopted(**change))
+        for change in (dict(previous=reg.BV2_PREVIOUS),dict(seal=None),dict(seal=old["seal"]),dict(seal="ab"*32)):
+            with self.subTest(catalog=change),patch.dict(self.catalog,change):
+                self.assertFalse(self.adopted())
+                self.assertFalse(self.adopted(**change))
 
     def test_no_cross_protocol_owner(self):
         grant = dict(recovery_mode="attended",operation_budget=1,opened_ns=0,deadline_ns=46500*10**9)
