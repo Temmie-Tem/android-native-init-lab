@@ -1,0 +1,22 @@
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -288,4 +288,7 @@
+ ## Binding Target Registry
+ 
++For H0 design review only, see the [S22+ base v2 draft](docs/operations/S22PLUS_BASE_V2_CAPABILITY_DRAFT.md).
++This link enrolls no layer and grants no device authority.
++
+ | Target | Current state | Binding target contract | Live process |
+ | --- | --- | --- | --- |
+--- a/docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md
++++ b/docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md
+@@ -59,4 +59,9 @@
+ B seal and watchdog disarm. Real measurement and protection remain active.
+ No automatic-session enrollment or reuse follows.
++
++### FYG8 base v2 design routing only
++
++The [base v2 draft](../S22PLUS_BASE_V2_CAPABILITY_DRAFT.md) is H0 only.
++No layer is enrolled or authorized by this link.
+ 
+ ### FYG8 SOAK12H
