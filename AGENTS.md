@@ -1,8 +1,8 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **165** (supersedes revision 164; 2026-12-18)
+Contract-Revision: **166** (supersedes revision 165; 2026-12-18)
 
-Revision 165 consolidates S22+ conditions and separates consumed operations from the live rules.
+Revision 166 selects FYG8 base v2 L0 and L1 for one combined RAM soak.
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -33,7 +33,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`b13fbbf6029440be2f0f584316b4b35d6c82e63f88c491609a03c24aad2e6096`.
+`a86d18d7f0025152eff64fce66880b50df2bbe5bb2786009a317a5999158c231`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -286,6 +286,9 @@ for expressly enrolled successors; historical grants remain consumed.
 - Redact all private identifiers from tracked diffs.
 
 ## Binding Target Registry
+
+For FYG8 only, apply the [base v2 L0 and L1 capability](docs/operations/S22PLUS_BASE_V2_CAPABILITY.md)
+under the [BV2-12H exception](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
 
 | Target | Current state | Binding target contract | Live process |
 | --- | --- | --- | --- |

@@ -16,7 +16,7 @@ that policy has other protections. It does not imply an 80% SOC limit.
 Keep the current supervised PC-supply baseline until the comparison is
 qualified. There is no demonstrated safe unattended charging plan yet.
 
-The [draft L3 exception](../operations/S22PLUS_BASE_V2_CAPABILITY_DRAFT.md)
+The [draft L3 exception](../operations/S22PLUS_BASE_V2_CAPABILITY.md)
 would lift **only** the prohibition on one volatile, masked CV decrease
 in CNFG_04 bits 5:0 to code 0x04, after identifying the exact chip and
 stable starting code 0x13 or 0x0d. Leave upper bits untouched. Stop on a

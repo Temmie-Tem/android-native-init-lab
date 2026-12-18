@@ -50,7 +50,16 @@ retain the original evidence limits and exceptions for each owner.
 No approval, registration, candidate or exception transfers. No replay
 or change to an existing recovery owner follows from these headings.
 
+### FYG8 base v2
+
+Select [S22PLUS_BASE_V2_CAPABILITY](../S22PLUS_BASE_V2_CAPABILITY.md)
+L0 and L1 together for `BV2-12H` only under the
+[one-run exception](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
+L2–L4 remain inactive. No prior grant or absence window transfers.
+
 ### FYG8 SOAK12H
+
+Consumed. The following conditions apply only to the original owner.
 
 Apply [the one-run exception](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-ram-soak)
 to `soak12h-20261217-2` on SM-S906N/g0q/S906NKSS7FYG8 only.

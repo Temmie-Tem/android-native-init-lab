@@ -1,38 +1,21 @@
 # S22+ base v2 · integrated resident server
 
-**DRAFT / NOT ACTIVE · 2026-12-18 · H0 only.** Sole target is the operator's
-Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8. All five layers are off. No
-device observation, approval, experiment, recovery, unattended use or Android
-retirement follows from this text, its routing proposal or a successful build.
-The operator controls adoption and any changes to higher-precedence bytes.
+**S22PLUS_BASE_V2_CAPABILITY · revision 166 · L0 and L1 active.**
+Only the operator's Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8.
+Only BV2-12H is selected. L2–L4 and every prospective exception in them
+remain inactive draft text. No storage, charging control, resident boot,
+remote publication, rescue installation or retirement is activated.
 
 ## One capability, five cumulative layers
 
-Each row adds only its named effects to the common envelope below. L4 explicitly
-changes the normal return destination, owner lifetime and partition scope. A missing binding is
-an empty permission set for that change. Keep the highest passed layer usable.
-On a pass and durable healthy close, immediately qualify the next delta. Use
-remaining in-scope session capacity without a cooling period, new ceremony or
-per-hash approval. If the next effect is excluded, continue its H0 work only.
-There is no historical candidate, exception, approval or journal to inherit.
+L0 and L1 run together in one RAM boot. Short trials and deliberate
+faults are H0 qualification cases only. Missing or changed bindings
+exclude the affected effect. Passing a layer grants no successor run.
 
-| Layer | Qualification unit | Additional authority still absent |
-| --- | --- | --- |
-| L0 | Five-minute RAM service | Fresh integration admission and recovery qualification |
-| L1 | Five-minute protected service and bounded fault returns | Changed kernel, detector and filter binding |
-| L2 | One bounded ext4 write and a separate cold read | Explicit single-partition exception beyond protected B-only |
-| L3 | One supervised lowering-only CV comparison | Operator lift of the exact charger restriction |
-| L4 | RECOVERY after two failed boots, then 72 h on L0–L4 | Operator-applied exceptions, qualified automatic Android return and endurance scope |
-
-**Review.** The proposed base-specific blocker scope is permanent damage or
-loss of both automatic and physical recovery. Record other findings. Do not
-turn a negative experiment, diagnostic gap or optimization into an extra review
-round. Reuse an unchanged reviewed capability, qualify changed candidates.
-[Common rules](../../AGENTS.md), [incorporated details](DEVICE_ACTION_CONTRACT_DETAILS.md)
-and the [target](targets/S22PLUS_FYG8_TARGET_CONTRACT.md) still govern.
-Their existing review, evidence, attendance and stop conditions cannot be
-narrowed by this proposal. A narrower common rule would need separate adoption.
-Loss of automatic coverage alone already precludes unattended testing.
+**Review.** Apply the [common rules](../../AGENTS.md), [incorporated details](DEVICE_ACTION_CONTRACT_DETAILS.md)
+and [target](targets/S22PLUS_FYG8_TARGET_CONTRACT.md). Reuse independent
+coverage only for unchanged inputs. Capability adoption supplies neither
+an execution review nor a grant.
 
 ## Shared execution conditions
 
@@ -49,18 +32,24 @@ or drift. A changed functional input gets a fresh build and affected checks.
 A checker repair replays the retained evidence. Keep the source version and
 evidence location in the close record.
 
-**Session and attendance.** Use the existing mainline RAM V1 runner and V2
-study checks. A new study may use the existing autonomous research SESSION
-terms only when registered for them, W3 is qualified, the exact failure modes
-have demonstrated automatic recovery and the grant covers the study. Only
-the operator records the runbook-bound grant interactively, for 1–30 days
-and 1–96 candidate BOOT transfers per local calendar day. Count open dispatches.
-One durable lease and heartbeat, one driver. No agent renewal or stale-owner
-takeover of an open effect. Otherwise use the applicable finite attended scope,
-with an operator able to perform Download through verified return. No reuse
-of the special twelve-hour absence window. Fresh readiness, tests, VM,
-isolated offline archive parse, mechanical denylist and required independent
-coverage of undecidable classes remain in force before a handset transfer.
+**BV2-12H.** Use the existing V2 attended mainline RAM V1 owner after
+the healthy, consumed SK02 run 2 closure. One new 46,500 s attended grant,
+one operation, one candidate BOOT and its reserved original-A return.
+No automatic SESSION, second launch, grant extension or repeat. Require
+same-host foreground D0 within 300 s and preflight, VM qualification, offline
+isolated archive parse, denylist checks and current execution and terminal review.
+Bind the provisioned BOOT, AP and sealed delivery in the reviewed
+`s22plus_v2_bv2_12h_catalog.json` entry. An empty seal or H0 placeholder
+admits no task. The reference hashes below identify build ancestry only.
+
+Attend departure, watch the OLED go dark and observe the first 1,800 s
+from the authenticated service epoch after panel completion. No calendar
+window carries over. Stop on refusal, uncertain darkness or failed health.
+Only after that uninterrupted interval may the operator be absent while PC USB charging
+power, independent observation and host recovery continue. Retain alerts,
+the original owner and physical Download availability on the operator's
+return. Absence defers hand recovery only. Stop and automatic return never
+wait for the operator.
 
 **Preflight and closure for Android-return trials.** Before departure require
 exact healthy original A, fresh same-boot rooted health including LOW,
@@ -164,18 +153,20 @@ An authenticated transport, package signature or rescue login never grants
 write authority. A key change requires the previous trust root or attended
 reprovisioning. A local generation record cannot defeat whole-media rollback.
 
-**Short budget.** For L0–L3 use absolute BOOTTIME. Early alarm 180 s,
-unpromoted guardian exit by 165 s under scheduling. One credential-checked
-coordinator may switch to the verified 520 s alarm at 60–<105 s after the
-panel and health checks. RAM stages require positive RAM-only mount census
-in both namespaces. L2 and later admit storage only through the separate
-bounded window below, after that census. Observe 300 s, allow <20 s completion
-slack, stop feeds before 449 s, coordinator ceiling 460 s, Download call
-before alarm +5 s. No extension. Reserve at least 2,007 s at departure
-(240 departure + 120 start + 525 return + 32 bite + 120 restart + 185 refused
-re-entry + 105 detection + 680 restore/health). Preserve another 60 s margin.
-Use a larger existing reserve if required. No dispatch if it does not fit.
-A time-consuming unit must stop early enough to drain or remain H0.
+**BV2-12H budget.** Reserve 45,607 s at candidate intent. This includes
+240 s departure, 120 s USB, 43,425 s outer return, 32 s bite, 120 s restart,
+825 s refused re-entry, 105 s detection, 680 s restore and health and
+60 s spare. No dispatch if it does not fit. Use absolute guest BOOTTIME.
+Start with the 820 s alarm. Leave unpromoted startup by 165 s under
+scheduling. One credential-checked coordinator may promote at 60–<105 s
+only after same-boot authorization, RAM-only mount census in both
+namespaces, station readiness, fresh health, active watchdog and r4 DONE.
+Verify the 43,420 s alarm before retiring the short one. Never renew it.
+Observe 43,200 s from promotion, allow <20 s completion slack, stop feeds
+before 43,349 s, meter by 43,350 s and owner by 43,360 s. Request Download
+immediately at completion or stop and before the applicable alarm +5 s.
+A failed panel check after arm keeps the watchdog armed and the short
+guardian responsible for Download. Refused re-entry gets no promotion.
 
 **Excluded throughout.** No general raw access, arbitrary shell as control,
 partition-table changes, RPMB, EFS, persist, modem, bootloader, fuse, secure
@@ -190,7 +181,7 @@ loss or recovery drift. Protect evidence and the recovery owner.
 Bind these exact H0 reference bytes by SHA-256. A future registration must
 use a separately qualified external provisioning path and bind the
 resulting bytes. The H0 board contains inert credential placeholders. These
-references cannot be dispatched by this draft.
+references cannot be dispatched.
 
 | Object | SHA-256 |
 | --- | --- |
@@ -213,11 +204,20 @@ One fixed status read per acquisition after gauge and identity checks,
 no scan or writes. Stop on missing, stale, invalid or expired-watchdog
 state. Read-only qualification creates no L3 exception. Probe
 HTTP and SSH every 60 s and pull via USB every 300 s, endpoints included.
-Use bounded read-only rechecks after HTTP failure (4 s) or USB failure
-(2.5 s). A banner can witness Wi-Fi after two HTTP misses. Stop on sustained
-path loss, reset, corrupt chronology, WLAN silence ≥90 s or USB silence
-≥330 s. A fallback pull is evidence only. Require 11 samples, six successful
-service pairs, two USB pulls and clean return for the short positive case.
+Use fresh challenges. Start the HTTP and SSH pair at slot +5 s. A good
+HTTP response covers a banner miss. If HTTP misses, recheck once at least
+4 s after its start. Retry SSH only if both first probes and the HTTP
+recheck failed. Stop for WLAN loss after two failed pairs. If only the
+banner succeeded after two HTTP misses, require the authenticated USB
+banner witness for that slot. Ordinary USB never refreshes WLAN.
+Recheck a missed USB pull once after at least 2.5 s from its first start.
+Two misses stop the run even if a bounded WLAN fallback recovers evidence.
+Read retries never repeat the permit, advance a cursor twice or extend
+deadlines. Count transient misses separately. Stop on reset, corrupt
+chronology, WLAN silence ≥90 s or USB silence ≥330 s. Require continuous
+same-boot coverage of 1,441 BV21 rows, 721 WLAN slots and 145 scheduled
+USB pulls, clean disarm and the shared healthy Android close. No load
+generation or induced fault.
 
 On each accepted USB ring pull retain the last 32 available rows privately
 on the PC, with boot identity, sequence and digest of the durable raw trace
@@ -255,7 +255,7 @@ and time replies. Limit egress to these flows, station witness and the pinned
 LAN NTP peer. No WAN serving, forwarding, RTC write or grant clock derived
 from NTP. One worker after the station witness may step CLOCK_REALTIME
 once on the first successful validated sync per boot. Slew only thereafter.
-In the short trial use five attempts 60 s apart with one-second I/O bounds.
+Use five attempts 60 s apart with one-second I/O bounds.
 A bad or missing reply triggers no correction. Treat time as untrusted
 on loss. The LAN source is unauthenticated. Keep deadlines on BOOTTIME.
 
@@ -272,6 +272,8 @@ counter activity, services and controlled return.
 Any deliberate fault needs its own already covered failure class. A filter
 that cuts diagnostics or a reset loop takes shared recovery. Buddy coverage and
 panic destination require physical evidence.
+
+## Inactive draft only · L2–L4
 
 ## L2 · one dedicated writable filesystem
 

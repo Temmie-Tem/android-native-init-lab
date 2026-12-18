@@ -10,7 +10,7 @@ binds the new power module and uses authenticated BV21 replay.
 
 ## Contract delta for independent confirmation
 
-Only the [inactive draft](../operations/S22PLUS_BASE_V2_CAPABILITY_DRAFT.md)
+Only the [inactive draft](../operations/S22PLUS_BASE_V2_CAPABILITY.md)
 changes. The private `contract-integration.patch` is the exact diff against
 `6a6a2d817b`. The [routing proposal](../operations/S22PLUS_BASE_V2_ROUTING_PROPOSAL.patch)
 and all active contract bytes are unchanged.

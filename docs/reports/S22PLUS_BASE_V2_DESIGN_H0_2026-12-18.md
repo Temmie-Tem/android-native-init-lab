@@ -1,7 +1,7 @@
 # S22+ base v2 design and L0 integration · 18 December 2026
 
 **H0 only, draft, all layers inactive.** SM-S906N / g0q / S906NKSS7FYG8.
-The [single capability draft](../operations/S22PLUS_BASE_V2_CAPABILITY_DRAFT.md)
+The [single capability draft](../operations/S22PLUS_BASE_V2_CAPABILITY.md)
 contains the proposed conditions. The [routing patch](../operations/S22PLUS_BASE_V2_ROUTING_PROPOSAL.patch)
 adds two informational links only. No contract bytes were activated. No
 handset access, live runner, enrollment, grant, external network or download.
