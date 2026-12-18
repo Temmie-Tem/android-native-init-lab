@@ -1,0 +1,27 @@
+# One new inet table, one transaction, before either interface comes up.
+# All addresses are literal IPv4 substitutions from the private binding.
+create table inet l1
+table inet l1 {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iifname "lo" accept
+        ct state established,related counter accept
+        iifname "wlan0" ip saddr @router udp sport 67 udp dport 68 counter accept
+        iifname "usb0" ip saddr @usb tcp dport { 47649, 8080 } ct state new counter accept
+        iifname "wlan0" ip saddr @lan tcp dport { 2222, 8080 } ct state new counter accept
+        counter drop
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+    chain output {
+        type filter hook output priority filter; policy drop;
+        oifname "lo" accept
+        ct state established,related counter accept
+        oifname "wlan0" ip daddr { @router, @broadcast } udp sport 68 udp dport 67 counter accept
+        oifname "wlan0" ip daddr @router icmp type echo-request counter accept
+        oifname "wlan0" ip daddr @lan udp dport @witness counter accept
+        oifname "wlan0" ip daddr @time udp dport 123 counter accept
+        counter drop
+    }
+}
