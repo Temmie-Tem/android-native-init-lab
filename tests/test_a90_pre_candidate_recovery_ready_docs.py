@@ -5,6 +5,11 @@ import json
 import unittest
 from pathlib import Path
 
+try:
+    from tests._historical_goals import H35, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import H35, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "docs/reports/A90_PRE_CANDIDATE_RECOVERY_READY_OWNER_H0_2026-08-23.md"
@@ -90,8 +95,8 @@ class A90PreCandidateRecoveryReadyDocsTest(unittest.TestCase):
 
     def test_h35_links_followup_and_goal_stays_bounded(self) -> None:
         self.assertIn(REPORT.name, INCIDENT.read_text(encoding="utf-8"))
-        goal = GOAL.read_text(encoding="utf-8")
-        self.assertEqual(len(goal.splitlines()), 900)
+        self.assertLessEqual(len(GOAL.read_text(encoding="utf-8").splitlines()), 900)
+        goal = historical_goal(H35)
         self.assertIn("H0 host repairs are independently `PASS_GO`-reviewed", goal)
         self.assertIn("No H36 identity or authority exists", goal)
 

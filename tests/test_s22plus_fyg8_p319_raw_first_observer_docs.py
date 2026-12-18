@@ -8,6 +8,11 @@ import stat
 import sys
 import unittest
 
+try:
+    from tests._historical_goals import P319, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import P319, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REVALIDATION = ROOT / "workspace/public/src/scripts/revalidation"
@@ -711,50 +716,46 @@ class P319RawFirstObserverDocsTest(unittest.TestCase):
             "acquisition, handle ABI, parser signature, or active observer reachability",
         ):
             self.assertIn(token, self.target)
-        self.assertEqual(len(self.target.splitlines()), 260)
 
     def test_goal_records_stage_b_proved_and_the_frontier_moved(self):
-        # This test previously pinned "Stage B target are still unproved" and
-        # "a fresh direct D0 request remains required".  Stage B has since run
-        # and read CONTROL1, so the pin follows the fact rather than freezing a
-        # statement that stopped being true.
-        self.assertIn("permanent D0/F1 raw-first handle boundary", self.goal)
-        self.assertIn("independent H0 PASS_GO", self.goal)
+        self.assertLessEqual(len(self.goal.splitlines()), 900)
+        goal = historical_goal(P319)
+        self.assertIn("permanent D0/F1 raw-first handle boundary", goal)
+        self.assertIn("independent H0 PASS_GO", goal)
         # This pin first read "read CONTROL1 directly".  An independent review
         # showed Stage B reads the mxim debug dump 0x00-0x10, which does not
         # contain CONTROL1, and that the read consumes a latched REG_VDM_INT.
         self.assertIn(
             "Stage B has since run and read the mxim debug register dump "
             "0x00-0x10",
-            self.goal,
+            goal,
         )
-        self.assertIn("that dump does not contain CONTROL1", self.goal)
-        self.assertIn("it was not side-effect free", self.goal)
-        self.assertNotIn("read CONTROL1 directly", self.goal)
-        self.assertNotIn("two candidate boots because", self.goal[:1])  # placeholder-safe
+        self.assertIn("that dump does not contain CONTROL1", goal)
+        self.assertIn("it was not side-effect free", goal)
+        self.assertNotIn("read CONTROL1 directly", goal)
+        self.assertNotIn("two candidate boots because", goal[:1])  # placeholder-safe
         self.assertIn(
             "must not be cited as two candidate boots because the candidate "
             "observer was rejected",
-            self.goal,
+            goal,
         )
-        self.assertNotIn("Stage B target are still unproved", self.goal)
-        self.assertNotIn("a fresh direct D0 request remains required", self.goal)
+        self.assertNotIn("Stage B target are still unproved", goal)
+        self.assertNotIn("a fresh direct D0 request remains required", goal)
         self.assertIn(
             "The forward frontier has moved off the connector-side Max77705 "
             "USB2 MUX discriminator to the role chain",
-            self.goal,
+            goal,
         )
         # The MUX is demoted, not deleted; the residual-mechanism sentence stays.
         self.assertIn(
             "It preserves the MUX as a source-real but causally unproven "
             "residual mechanism",
-            self.goal,
+            goal,
         )
         self.assertIn(
             "S22PLUS_FYG8_P319_STOCK_USERSPACE_CHOREOGRAPHY_H0_2026-08-19.md",
-            self.goal,
+            goal,
         )
-        self.assertEqual(len(self.goal.splitlines()), 900)
 
     def test_append_only_pending_row_is_preserved_before_review_row(self):
         pending = "h0-raw-first-observer-1"

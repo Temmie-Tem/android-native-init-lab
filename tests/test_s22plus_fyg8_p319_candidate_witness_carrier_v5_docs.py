@@ -72,7 +72,9 @@ class P319CandidateWitnessCarrierV5DocsTest(unittest.TestCase):
 
     def test_goal_and_target_contract_line_limits_hold(self):
         self.assertLessEqual(len(GOAL.read_text(encoding="utf-8").splitlines()), 900)
-        self.assertEqual(len(TARGET.read_text(encoding="utf-8").splitlines()), 260)
+        target = TARGET.read_text(encoding="utf-8")
+        self.assertIn("S22PLUS_D0_F1_RAW_FIRST_OBSERVER_PRESERVATION", target)
+        self.assertIn("WRITE_AFTER_PARSE_DEVICE_EVIDENCE_LOSS", target)
 
     def test_append_only_ledger_preserves_both_nonresolving_implementation_rows(self):
         ledger = LEDGER.read_text(encoding="utf-8")

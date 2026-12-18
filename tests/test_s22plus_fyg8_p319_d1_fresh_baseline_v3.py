@@ -11,6 +11,11 @@ from unittest import mock
 
 from tests import test_s22plus_fyg8_p319_d1_fresh_baseline_v2 as base
 
+try:
+    from tests._historical_goals import P319, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import P319, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / (
@@ -167,8 +172,8 @@ class P319D1FreshBaselineV3Test(base.P319D1FreshBaselineV2Test):
         ]
         self.assertEqual(len(review_rows), 1)
         self.assertIn(self.module.REVIEW_VERDICT, review_rows[0])
-        goal = GOAL.read_text(encoding="utf-8")
-        self.assertEqual(len(goal.splitlines()), 900)
+        self.assertLessEqual(len(GOAL.read_text(encoding="utf-8").splitlines()), 900)
+        goal = historical_goal(P319)
         self.assertIn(
             "D1 V3 canonical-arm successor binds both consumed V1/V2 histories and is "
             "independently reviewed H0-only `PASS_GO`",

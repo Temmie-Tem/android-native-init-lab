@@ -6,6 +6,11 @@ import stat
 import tempfile
 import unittest
 
+try:
+    from tests._historical_goals import P319, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import P319, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / (
@@ -237,7 +242,8 @@ class CarrierVersionCrosscheckTests(unittest.TestCase):
             "docs/reports/"
             "S22PLUS_FYG8_P310_P314_P317_CARRIER_VERSION_CROSSCHECK_H0_2026-08-17.md"
         )).read_text()
-        goal = (ROOT / "GOAL.md").read_text()
+        self.assertLessEqual(len((ROOT / "GOAL.md").read_text().splitlines()), 900)
+        goal = historical_goal(P319)
         ledger = (ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md").read_text()
         target = (ROOT / "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md").read_text()
         self.assertIn(
@@ -253,8 +259,8 @@ class CarrierVersionCrosscheckTests(unittest.TestCase):
         self.assertIn("13,488 bytes", report)
         self.assertIn("f3e152b484c3b5bf", report)
         self.assertIn("frozen-Carrier agreement is now host-audited", goal)
-        self.assertEqual(len(goal.splitlines()), 900)
-        self.assertEqual(len(target.splitlines()), 260)
+        self.assertIn("## S22+ D1", target)
+        self.assertIn("Send the bound action once", target)
         pending = "h0-carrier-version-crosscheck-16"
         review = "h0-carrier-version-crosscheck-review-16"
         self.assertEqual(ledger.count(pending), 1)

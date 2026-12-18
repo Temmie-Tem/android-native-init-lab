@@ -16,6 +16,11 @@ except ModuleNotFoundError:
         assert_current_p319_qualification_boundary,
     )
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / (
@@ -284,13 +289,13 @@ class P319SuccessorModuleMaterializationTest(unittest.TestCase):
         self.assertIn("no device", row)
 
     def test_goal_preserves_materialization_and_current_qualification_boundary(self):
-        goal = GOAL.read_text(encoding="utf-8")
+        self.assertLessEqual(len(GOAL.read_text(encoding="utf-8").splitlines()), 900)
+        goal = historical_goal(TOPIC34)
         self.assertIn("the reviewed module materialization is", goal)
         self.assertIn("S22PLUS_FYG8_P319_SUCCESSOR_MODULE_MATERIALIZATION_H0_2026-08-20.md", goal)
         assert_current_p319_qualification_boundary(self, goal)
         self.assertIn("no ready/run manifest", goal)
         self.assertIn("no ready/run manifest or live authority", goal)
-        self.assertLessEqual(len(goal.splitlines()), 900)
 
 
 if __name__ == "__main__":

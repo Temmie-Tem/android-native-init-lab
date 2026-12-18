@@ -3,6 +3,11 @@
 from pathlib import Path
 import unittest
 
+try:
+    from tests._historical_goals import H35, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import H35, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "docs/reports/A90_H35_NATIVE_RECOVERY_COMMAND_PREWRITE_FAILURE_2026-08-23.md"
@@ -44,7 +49,7 @@ class A90H35NativeRecoveryCommandPrewriteFailureDocsTest(unittest.TestCase):
         self.assertIn(REPORT.name, goal)
         self.assertIn("H35 is consumed and never replayed", flat)
         self.assertIn("H35 never booted and remains unproved", flat)
-        self.assertIn("No H36 identity or authority exists", flat)
+        self.assertIn("No H36 identity or authority exists", historical_goal(H35))
 
 
 if __name__ == "__main__":

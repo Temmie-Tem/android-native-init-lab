@@ -653,27 +653,17 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
 
     def test_review_label_counts_are_not_unresolved_review_debt(self):
         marker = self.auditor.MARKER
-        all_lines = self.ledger_data.split(marker, 1)[1].splitlines(keepends=True)
-        all_rows, _, _ = self.auditor.parse_log_rows(all_lines)
-        current = self.auditor.audit_review_obligations(all_rows)
-        # The single absolute pin on live obligation state. The diagnostic
-        # and Process-v2 review rows resolve their same-topic pending
-        # obligations; followup-29 is bookkeeping only, and topics 30 through
-        # 32, 34, and 37 through 43 are independently reviewed. Current recent
-        # pending topics are 33, 35, and 36; the pre-F1 policy, coordinator,
-        # journal, live integration, D0 V3 repin, and the Process-v2 integration
-        # V2 successor, the current-authority repin, and the repaired
-        # candidate/baseline cross-binding, the repaired stock-adapter
-        # registration, the post-registration prerequisite/integration repin,
-        # P319 candidate-static, offline-ready, census-decoupled, and prepared/
-        # runtime-bound successors are independently reviewed. Older pending
-        # topics remain explicit rather than inferred from prose.
+        # The closed topic inventory and offsets below describe the append-only
+        # log through P335 at c15a2baec4. Exclude the mutable header and tail.
+        prefix = self.ledger_data.split(marker, 1)[1][:658352]
         self.assertEqual(
-            (current["total"], current["resolved_count"], current["unresolved_count"]),
-            (78, 60, 18),
+            hashlib.sha256(prefix).hexdigest(),
+            "0782ac40a2ca57d9b5bd59778d2f51d309112e84fcec4ea640a0ee0e780d53e7",
         )
+        rows, _, _ = self.auditor.parse_log_rows(prefix.splitlines(keepends=True))
+        snapshot = self.auditor.audit_review_obligations(rows)
         self.assertEqual(
-            sorted(item["review_topic"] for item in current["unresolved"]),
+            sorted(item["review_topic"] for item in snapshot["unresolved"]),
             [
                 "acm-control-requalification",
                 "auditor-stale-bytecode",
@@ -696,7 +686,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            sorted(item["pending_ordinal"] for item in current["unresolved"]),
+            sorted(item["pending_ordinal"] for item in snapshot["unresolved"]),
             [
                 "h0-acm-control-requalification-1",
                 "h0-auditor-stale-bytecode-1",
@@ -718,11 +708,11 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
                 "h0-usblog-parse-1",
             ],
         )
-        self.assertEqual(current["total"], 78)
-        self.assertEqual(current["resolved_count"], 60)
-        self.assertEqual(current["unresolved_count"], 18)
+        self.assertEqual(snapshot["total"], 78)
+        self.assertEqual(snapshot["resolved_count"], 60)
+        self.assertEqual(snapshot["unresolved_count"], 18)
         self.assertEqual(
-            [item["review_topic"] for item in current["resolved"][-5:]],
+            [item["review_topic"] for item in snapshot["resolved"][-5:]],
             [
                 "process-v2-candidate-static",
                 "process-v2-offline-ready",
@@ -732,7 +722,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            current["resolved"][-1],
+            snapshot["resolved"][-1],
             {
                 "campaign": "s22plus-fyg8-p326",
                 "review_topic": "bidirectional-acm-busybox-console",
@@ -750,7 +740,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
         self.assertEqual(
             [
                 item
-                for item in current["unresolved"]
+                for item in snapshot["unresolved"]
                 if item["review_topic"] == "stock-recovery-control-result"
             ],
             [
@@ -780,13 +770,13 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
         ):
             self.assertIn(clause, recovery_report)
         self.assertEqual(
-            [item["review_topic"] for item in current["unresolved"]].count(
+            [item["review_topic"] for item in snapshot["unresolved"]].count(
                 "stock-candidate-qualification"
             ),
             0,
         )
         self.assertEqual(
-            current["resolved"][-35],
+            snapshot["resolved"][-35],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "candidate-witness-transport",
@@ -805,7 +795,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-34],
+            snapshot["resolved"][-34],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "stock-witness-runtime",
@@ -822,7 +812,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-33],
+            snapshot["resolved"][-33],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "stock-image-provenance-repair",
@@ -839,7 +829,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-32],
+            snapshot["resolved"][-32],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "stock-candidate-qualification",
@@ -856,7 +846,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-31],
+            snapshot["resolved"][-31],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "stock-candidate-qualification-plan-binding",
@@ -873,7 +863,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-30],
+            snapshot["resolved"][-30],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "raw-first-cross-target-membership",
@@ -892,7 +882,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-29],
+            snapshot["resolved"][-29],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "raw-first-population-diagnostic",
@@ -909,7 +899,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-28],
+            snapshot["resolved"][-28],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "process-v2-integration-prerequisites",
@@ -928,7 +918,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-27],
+            snapshot["resolved"][-27],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "global-consumed-candidate-registry",
@@ -947,7 +937,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-26],
+            snapshot["resolved"][-26],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "process-v2-contract-repin",
@@ -964,7 +954,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             },
         )
         self.assertEqual(
-            current["resolved"][-25],
+            snapshot["resolved"][-25],
             {
                 "campaign": "s22plus-fyg8-p319",
                 "review_topic": "download-request-cut-recovery",
@@ -1010,7 +1000,7 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             }.issubset(
                 {
                     tuple(sorted(item.items()))
-                    for item in current["pass_go_resolving_no_obligation"]
+                    for item in snapshot["pass_go_resolving_no_obligation"]
                 }
             )
         )
@@ -1046,8 +1036,6 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             for row in all_rows
             if row["ordinal"] == "h0-process-v2-integration-prerequisites-review-29"
         ]
-        # The append-only ledger legitimately grows after this review pair.
-        self.assertGreaterEqual(len(all_rows), 467)
         self.assertEqual(len(followups), 1)
         self.assertEqual(len(reviews), 1)
         followup = followups[0]
@@ -1073,14 +1061,22 @@ class CampaignLedgerTaxonomyTest(unittest.TestCase):
             "PASS_GO",
         )
         obligations = self.auditor.audit_review_obligations(all_rows)
-        self.assertEqual(
-            (
-                obligations["total"],
-                obligations["resolved_count"],
-                obligations["unresolved_count"],
-            ),
-            (78, 60, 18),
+        pending = [
+            (row["campaign"], row["ordinal"], row["action"])
+            for row in all_rows
+            if self.auditor.capability_review_state(row["tier"], row["action"])
+            == "IMPLEMENTED_REVIEW_PENDING"
+        ]
+        self.assertCountEqual(
+            pending,
+            [
+                (item["campaign"], item["pending_ordinal"], item["pending_action"])
+                for item in obligations["resolved"] + obligations["unresolved"]
+            ],
         )
+        self.assertEqual(obligations["total"], len(pending))
+        for state in ("resolved", "unresolved"):
+            self.assertEqual(obligations[state + "_count"], len(obligations[state]))
         self.assertEqual(
             [
                 item

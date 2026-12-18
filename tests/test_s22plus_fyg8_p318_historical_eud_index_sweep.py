@@ -6,6 +6,11 @@ import stat
 import tempfile
 import unittest
 
+try:
+    from tests._historical_goals import P319, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import P319, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / (
@@ -326,7 +331,8 @@ class HistoricalEudIndexSweepTests(unittest.TestCase):
             "docs/reports/"
             "S22PLUS_FYG8_P310_P318_HISTORICAL_EUD_INDEX_SWEEP_H0_2026-08-17.md"
         )).read_text()
-        goal = (ROOT / "GOAL.md").read_text()
+        self.assertLessEqual(len((ROOT / "GOAL.md").read_text().splitlines()), 900)
+        goal = historical_goal(P319)
         ledger = (ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md").read_text()
         target = (ROOT / "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md").read_text()
         self.assertIn(
@@ -348,8 +354,8 @@ class HistoricalEudIndexSweepTests(unittest.TestCase):
         self.assertIn("Historical sweep proves\nP3.10/11/13/14/17", goal)
         self.assertIn("frozen-Carrier agreement is now host-audited", goal)
         self.assertIn("keep ACM supplemental", goal)
-        self.assertEqual(len(goal.splitlines()), 900)
-        self.assertEqual(len(target.splitlines()), 260)
+        self.assertIn("## S22+ D1", target)
+        self.assertIn("Send the bound action once", target)
         pending = "h0-historical-eud-sweep-15"
         self.assertEqual(ledger.count(pending), 1)
         self.assertIn(

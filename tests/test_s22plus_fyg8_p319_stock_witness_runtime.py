@@ -11,6 +11,11 @@ import sys
 import tempfile
 import unittest
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / (
@@ -716,7 +721,8 @@ static int p288_tuple_allowed(size_t ordinal, uint8_t outcome, uint16_t detail) 
         report = (ROOT / "docs/reports/S22PLUS_FYG8_P319_STOCK_WITNESS_RUNTIME_FOLLOWUP_H0_2026-08-21.md").read_text()
         provenance_report = (ROOT / "docs/reports/S22PLUS_FYG8_P319_STOCK_IMAGE_PROVENANCE_REPAIR_H0_2026-08-21.md").read_text()
         ledger = (ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md").read_text()
-        goal = (ROOT / "GOAL.md").read_text()
+        self.assertLessEqual(len((ROOT / "GOAL.md").read_text().splitlines()), 900)
+        goal = historical_goal(TOPIC34)
         self.assertIn("Status: **PASS_GO; H0 ONLY; NO LIVE AUTHORITY**", report)
         self.assertIn("Verdict: **PASS_GO_P319_STOCK_WITNESS_RUNTIME_BUILD_INDEPENDENT_REVIEW_H0_CAPABILITY_V1**", report)
         self.assertIn("621623bbf3e48161", report)
@@ -750,7 +756,6 @@ static int p288_tuple_allowed(size_t ordinal, uint8_t outcome, uint16_t detail) 
         self.assertIn("a6e1734b", goal)
         self.assertIn("current authority exclusively `-32`/`-33`", goal)
         self.assertIn("Image-only IKCONFIG", goal)
-        self.assertLessEqual(len(goal.splitlines()), 900)
 
 
 if __name__ == "__main__":

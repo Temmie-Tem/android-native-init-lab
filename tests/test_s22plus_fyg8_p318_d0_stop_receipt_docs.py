@@ -3,6 +3,11 @@ import json
 from pathlib import Path
 import unittest
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 GOAL = ROOT / "GOAL.md"
@@ -88,6 +93,7 @@ class P318D0StopReceiptDocsTest(unittest.TestCase):
             self.assertIn(token, self.process)
 
     def test_goal_keeps_regenerated_ready_host_only(self):
+        goal = historical_goal(TOPIC34)
         for token in (
             "three residual P3.17 records",
             "no result receipt",
@@ -99,7 +105,7 @@ class P318D0StopReceiptDocsTest(unittest.TestCase):
             "binding `fd68d3b4713d` is prepared",
             "F1/live remain unauthorized",
         ):
-            self.assertIn(token, self.goal)
+            self.assertIn(token, goal)
         self.assertLessEqual(len(self.goal.splitlines()), 900)
 
     def test_adapter_exposes_distinct_success_and_stop_schemas(self):

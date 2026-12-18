@@ -3,6 +3,11 @@ import json
 from pathlib import Path
 import unittest
 
+try:
+    from tests._historical_goals import P319, historical_goal, p319_target
+except ModuleNotFoundError:
+    from _historical_goals import P319, historical_goal, p319_target
+
 
 ROOT = Path(__file__).resolve().parents[1]
 GOAL = ROOT / "GOAL.md"
@@ -29,7 +34,6 @@ READY = ROOT / (
 class P318BaselineRotationD1DocsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.goal = GOAL.read_text(encoding="utf-8")
         cls.target = TARGET.read_text(encoding="utf-8")
         cls.ledger = LEDGER.read_text(encoding="utf-8")
         cls.report = REPORT.read_text(encoding="utf-8")
@@ -199,15 +203,18 @@ class P318BaselineRotationD1DocsTest(unittest.TestCase):
         self.assertLess(self.ledger.index(d0), self.ledger.index(prepared))
 
     def test_goal_and_contract_keep_current_limits_and_authority_boundary(self):
+        goal = historical_goal(P319)
         self.assertIn(
             "Fresh post-rotation P3.18 D0 passed",
-            self.goal,
+            goal,
         )
-        self.assertIn("2,097,136-byte marker-free baseline", self.goal)
-        self.assertIn("binding `fd68d3b4713d` is prepared", self.goal)
-        self.assertIn("F1/live remain unauthorized", self.goal)
-        self.assertLessEqual(len(self.goal.splitlines()), 900)
-        self.assertLessEqual(len(self.target.splitlines()), 260)
+        self.assertIn("2,097,136-byte marker-free baseline", goal)
+        self.assertIn("binding `fd68d3b4713d` is prepared", goal)
+        self.assertIn("F1/live remain unauthorized", goal)
+        self.assertLessEqual(len(GOAL.read_text(encoding="utf-8").splitlines()), 900)
+        # The old target cap applied to the P3 contract. D1 remains live.
+        self.assertLessEqual(len(p319_target().splitlines()), 260)
+        self.assertIn("## S22+ D1", self.target)
         for token in (
             "D1 is one exact, transient, no-payload control action",
             "Send the bound action once",

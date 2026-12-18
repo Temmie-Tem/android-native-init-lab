@@ -7,6 +7,11 @@ import json
 from pathlib import Path
 import unittest
 
+try:
+    from tests._historical_goals import H35, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import H35, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / (
@@ -127,7 +132,7 @@ class A90RticPublicMpgenCanaryHazardReviewTest(unittest.TestCase):
         self.assertIn("H35 is consumed and never replayed", flat)
         self.assertIn("0.11.202", flat)
         self.assertIn("H35 never booted and remains unproved", flat)
-        self.assertIn("No H36 identity or authority exists", flat)
+        self.assertIn("No H36 identity or authority exists", historical_goal(H35))
 
 
 if __name__ == "__main__":

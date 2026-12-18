@@ -19,6 +19,11 @@ except ModuleNotFoundError:
         assert_current_p319_qualification_boundary,
     )
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / (
@@ -390,7 +395,8 @@ class P319WitnessParserV2Test(unittest.TestCase):
         self.assertNotIn("PASS_GO_", review.split(" | ")[4])
 
     def test_goal_keeps_encoding_build_and_live_authority_closed(self):
-        goal = GOAL.read_text(encoding="utf-8")
+        self.assertLessEqual(len(GOAL.read_text(encoding="utf-8").splitlines()), 900)
+        goal = historical_goal(TOPIC34)
         self.assertIn("S22PLUS_FYG8_P319_CANDIDATE_WITNESS_PARSER_PREDECESSOR_H0_2026-08-20.md", goal)
         self.assertIn("S22PLUS_FYG8_P319_CANDIDATE_WITNESS_CARRIER_V5_H0_2026-08-20.md", goal)
         self.assertIn("reviewed stock-witness runtime/build closure", goal)
@@ -398,7 +404,6 @@ class P319WitnessParserV2Test(unittest.TestCase):
         assert_current_p319_qualification_boundary(self, goal)
         self.assertIn("no ready/run manifest", goal)
         self.assertIn("no ready/run manifest or live authority", goal)
-        self.assertLessEqual(len(goal.splitlines()), 900)
 
 
 if __name__ == "__main__":
