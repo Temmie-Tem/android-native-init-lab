@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex PASS_GO for FYG8 BV2-12H attended execution capability, delta 21df544df444ba63ce07747a9352fa792fff0cd7dcb7cd309a663c13ee1d4252 against 2a2c0232b3, with revision 166 spent and no device authority, findings [].",
+  "reviewer": "Independent Codex PASS_GO for revision 167 FYG8 BV2-12H attended execution capability, delta 48036460a6020ed7057ef9cf2905c26d915a6ccd8beae53c7429cc01335fbb92 against ecf506a3ea, with one fresh successor, reserved original-A recovery, no replay and no device authority, findings [].",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_FYG8_V2_RAM_SOAK12H",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "9fb8b4d0d96041e1bd5780d9b5bab63286914c8b962fd7c6b9dbca8915d911d4",
-      "size": 26597
+      "sha256": "3b2028352c927e6074527e1c8d45366a4385173a307b5572a367efa4806fd26a",
+      "size": 26598
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "a86d18d7f0025152eff64fce66880b50df2bbe5bb2786009a317a5999158c231",
-      "size": 300282
+      "sha256": "5d399768385bef079941f7040a18076473fb53bb06ab8b3c8bb86dd5b6929066",
+      "size": 300293
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -886,8 +886,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_attended_registry.py",
-      "sha256": "9c4d493f4f246f82d11764743282ac37f4cbb76217a8cba3c73c6552e15c20c5",
-      "size": 53645
+      "sha256": "85d931957bc8e8905beb697096967eec6e53927f5c3f7910c610add8289b9bc4",
+      "size": 54026
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_wifi_odin_preflight_v1.py",
