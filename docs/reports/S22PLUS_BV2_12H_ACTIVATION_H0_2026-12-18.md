@@ -169,3 +169,20 @@ Keep the original private closure and delivery in main. Merge, adopt the
 unchanged revision 166 patch and refresh the receipts against those exact
 bytes before preparing the one attended task. Fresh D0 and separate
 approval remain mandatory.
+
+### Independent execution review
+
+Independent Codex returned **PASS_GO** with no blocking findings for
+[the attended service](../../workspace/public/src/device-action/bindings/s22plus_v2_bv2_dd4e8c8c84e1859a67f71adcc17b61b8f0068d2c599d2e6b5c38eb84f03e8ccf_review.json) and [terminal v191](../../workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_v191_review.json).
+Proposal `472fd44a862c71da35020e09433dd190042681c74cfc18c8ad66f94c63e6a7d7` covers
+`394424b9a2..6edb248b5a` with the separately pinned revision 166 projection.
+The reviewer verified 109 archive members, the three exact SK02 binary
+matches and both changed modules. Six UFS byte matches crossed ELF
+metadata or pointer boundaries. No block nodes were present.
+
+The 176 service and 274 terminal source pins anticipate the reviewed patch
+on main. Both worker pins are unchanged. Keep v191 unselected until the
+operator adopts the exact patch and verifies the merged bytes. The
+independent review grants no authority. Loss of the one-way shutdown
+report leaves disarm unproved. Physical enumeration, darkness, bite and
+handset endurance remain open. All 85 focused H0 checks passed.
