@@ -896,7 +896,8 @@ SH1/CN0 fabric votes. It may acquire the fixed UFS GDSC, clocks, host reset,
 shared L5 reference and separate PM8350 L6, L7, L9 and S12 votes. It may
 pulse only the already-output UFS device reset on GPIO 210, program the
 qualified v4 Waipio PHY and symbol clocks, enable HCE and issue the six
-fixed local UniPro commands and at most one DME_LINK_STARTUP. The 15-second
+fixed local UniPro commands. At most one newly issued DME_LINK_STARTUP may
+follow them. The 15-second
 absolute kernel budget covers new resource submission and command issue.
 A late completion can settle a previously triggered request. An uncertain
 slot retains its request storage and cannot be replayed or reused. The
@@ -913,8 +914,8 @@ host or logical unit.
 Reset-pin preparation follows the selected report mode
 (V7/V8/V9/V10/V11/V12 exact configuration/latch, earlier modes legacy output/high).
 SCSI/media commands, fDeviceInit, LU/partition access, media-backed filesystems,
-ICE/key operations, display clients, general commands and unattended effects
-remain excluded. Uncertain requests retain their slots and never replay.
+ICE/key operations, display clients, general commands or shell, persistent
+installation and unattended effects remain excluded. Uncertain requests retain their slots and never replay.
 
 Issuance and completion are distinct. Link success requires fresh completion,
 result zero and the device-present transition. A received request, missing
