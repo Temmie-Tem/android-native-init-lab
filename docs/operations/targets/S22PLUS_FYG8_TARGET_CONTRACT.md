@@ -20,25 +20,19 @@ block on work because an unrelated historical failure exists.
 
 Conditional autonomous F1: **ACTIVATED ON QUALIFICATION** by the [autonomous S22+ research session V1](#autonomous-s22-research-session-v1). The two attended watchdog candidates run under the [S22+ watchdog auto-recovery qualification](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-watchdog-auto-recovery-qualification). Until W3 has closed healthy with a qualifying hands-off return, attended F1 remains the default and every session path refuses; the runner checks the closed W3 record mechanically. The deferred-physical native-baseline mode below is unchanged.
 
-The [single attended W12 r2 successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-r2-successor) is enrolled only for the exact owner, AP, first W12 closure, request bounds and grant in that common scope. Each historical owner retains its original evidence and consumption.
-
-The [single attended W12 r3 host-interface successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-r3-host-interface-successor) enrolls the exact new task under its common one-operation scope after the r2 closure. The operator must be able to perform physical Download recovery through the original-A return.
-
-The [single attended W12 r4 station loader successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-r4-station-loader-successor) enrolls only the new one-operation owner after r3 closure under the exact common scope. Physical Download recovery and attendance through healthy original-A return remain required.
-
-The [single attended W12 r5 status successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-r5-status-successor) enrolls only the December 13 replacement owner for the same single operation after r4 closure. The December 12 readiness-only r5 task is retired. The exact common scope binds the remeasured PC interface index. Physical Download recovery and attendance through healthy original-A return remain required.
-
-The [single attended W12 conduit observation](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-conduit-observation) admits only the observation owner after the consumed r5 closure. The operator must remain present with physical Download recovery available through healthy original Android return. No watchdog qualification or session authority follows from this observation.
-
-The [single attended W12 guest snapshot](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-guest-snapshot) is limited to the fixed UID and disabled-state reads after the consumed conduit observation. Require physical Download recovery and attendance through verified original Android return. No arm, stall or unattended use follows from that result.
-
-The [single attended W12 lifecycle successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-lifecycle-successor) requires the consumed disabled snapshot and fresh eight-CPU checks before registration. The exact new approval includes the driver's probe stop, normal arm, 14 acknowledged keepalives and magic close. The operator remains available for physical Download through healthy original Android return. No W3 or unattended session is admitted.
-
-The [single attended W3 stall and return trial](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w3-stall-and-return-trial) follows the consumed W12 lifecycle. Require a new exact grant and attendance with physical Download available through original Android health. Qualifying a hands-off return also requires explicit post-run operator confirmation. The trial grants no session.
-
-The [one attended W3 USB diagnostic successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w3-usb-diagnostic-successor) follows the first W3 USB timeout and its healthy closure. Retain all prior W3 prerequisites, attendance and recovery. The additional one-way Wi-Fi records confer no permission. Require the exact new grant and separate hands-off confirmation.
+The [attended qualification history](../../archive/contracts/S22PLUS_WATCHDOG_V2_2026-12-18.md)
+preserves the spent W12 r2–r5, conduit, snapshot, [lifecycle](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w12-lifecycle-successor),
+W3 and [W3 USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-w3-usb-diagnostic-successor) enrollments.
+Each historical owner retains its original evidence and consumption.
+None admits another attempt. The December 12 r5 preparation remains retired.
+Conduit and snapshot evidence cannot qualify an arm or stall. W3 USB
+retains the verified lifecycle and stall prerequisites and the separate
+hands-off confirmation. One-way diagnostics confer no permission.
 
 ### FYG8 V2 attended pilot
+
+Pilot 01 is consumed. The registered LAN family retains the conditions
+it expressly adopts. The [original pilot](../../archive/contracts/S22PLUS_WATCHDOG_V2_2026-12-18.md) remains on record.
 
 Only the [one attended FYG8 V2 pilot](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-pilot)
 is selected for a new 180-second L1 observation. The independent review
@@ -51,13 +45,10 @@ health. This pilot has no automatic-session authority.
 
 ### FYG8 V2 attended completion loss
 
-The [one attended FYG8 V2 completion loss](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-completion-loss)
-is the only new operation after closed pilot 01. Require the exact member
-and source review, a fresh LOW and battery health check, a fresh attended
-2,100-second approval, and physical Download recovery availability through
-verified original-A return. Withhold only one private observer reply after
-B seal and watchdog disarm. Real measurement and protection remain active.
-No automatic-session enrollment or reuse follows.
+[Completion loss](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-completion-loss) is consumed. The [spent V2 declarations](../../archive/contracts/S22PLUS_WATCHDOG_V2_2026-12-18.md)
+retain the original evidence limits and exceptions for each owner.
+No approval, registration, candidate or exception transfers. No replay
+or change to an existing recovery owner follows from these headings.
 
 ### FYG8 SOAK12H
 
@@ -75,177 +66,47 @@ stop on host silence, the 32 s watchdog and the 43,420 s guardian deadline. No s
 
 ### FYG8 V2 LINK-02 failure diagnostic
 
-Only the [one attended FYG8 V2 LINK-02 failure diagnostic](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-link-02-failure-diagnostic)
-for separately reviewed study `link-20261217-2` on SM-S906N/g0q/S906NKSS7FYG8
-is selected under that complete common scope. Require the exact healthy
-LISTENER_01 closure named there. The [station release listener](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-release-listener)
-supplies predecessor closure only. Its matched initial inventory reread
-(rev-158 lines 3762–3763) confers no inventory-reread authority here.
-Require new registration, fresh independent review and qualification,
-current seven-read D0 and LAN checks, one new exact attended 2,100-second
-one-operation approval and physical Download availability through
-verified original BOOT return and seven final health checks.
-
-Apply only the following common-section overrides.
-
-- [Service identity comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-service-identity-comparison)
-  requires identical executables (rev-158 lines 3904–3905) and limits
-  host observation (rev-158 line 3918). Override those clauses only for
-  the named init change and separate passive receiver, respectively.
-  Override the device-behavior restriction (rev-158 line 3922) solely
-  for the 90 s pre-auth deadline change and the terminal diagnostic.
-  The radio exception (rev-158 line 3922) applies only to that branch.
-- [USB-first service](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-service)
-  requires a permit, signed phases and readiness (rev-158 lines 3952–3956).
-  Only the terminal branch omits these exchanges.
-- [STA1](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis)
-  prohibits fallback (rev-158 line 4003) and requires prior USB proof
-  and a station permit (rev-158 lines 4003–4006). Override these only
-  for the terminal diagnostic. Only there replace the signed-stage
-  requirement (rev-158 line 4009) with fixed local fd 7 acknowledgements.
-
-Require recovery readiness and completed mx_begin followed by nonzero
-usb() or exactly −1 from accept_peer before the transport pair and fork.
-Timeout and a rejected wrong-peer accept both return −1 before TLS.
-Exclude all nonnegative peer returns. All other service-path
-requirements remain unchanged.
-
-Only for this one post-failure datagram, use the CLONE_NEWPID diagnostic
-child in its own process group, /network/fw and the unchanged STA1
-checks. Use only local fd 7 ACKs for the unchanged scripts.
-Skip station entry at or after 115 s BOOTTIME. Stop polling and sending
-by 132.5 s, kill and reap the group including detached descendants by
-133.75 s, clear wlan0 IFF_UP and finish cleanup by 134.75 s. Return the
-original failure strictly before 135 s. Check kill results, namespace
-reap, interface cleanup child creation and exit, flag readback and
-completion time. Flag every failed or unproved cleanup in retained H0
-evidence without extending time, resending or changing the original rc.
-
-The bounded terminal observation may defer readiness EOF until strictly
-before BOOTTIME 135 s. PID 1 requests Download immediately on the
-resulting failure. Neither the result nor its availability may extend
-the host recovery window, guardian deadlines or Android reserve.
-The original M4 observation cap remains grant deadline −680 s.
-Only the common section's pre-EOF guest exception applies. Preserve
-[Common F1](../DEVICE_ACTION_CONTRACT_DETAILS.md#common-f1-invariants)
-rollback without host waiting (rev-158 lines 1738–1739), the
-[pilot](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-pilot)
-standard original-A attempt despite incompletion (rev-158 lines 3688–3689),
-[USB1](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-service)
-recovery independent of station, LAN, observer and classification
-(rev-158 lines 3967–3968), and the
-[observed service](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-observed-service)
-independent fallback without a diagnostic gate (rev-158 lines 4078–4079).
-
-Allow at most one 183-byte authenticated datagram on UDP 48480 to the
-fixed host. Bind the fresh /wifi.key and /identity/binding to this
-one-operation task and exact image. Preserve at most 64 private raw
-captures of ≤184 bytes each before parsing. Set capture_saturated at 64.
-Limit all distinct-boot conclusions to the retained valid records.
-Before boot attribution require 32,000 ≤ start ≤ snapshot < 135,000 ms
-and station entry below 115,000 ms. Use floored BOOTTIME milliseconds.
-A sampled UDC needs a 200 ms timeout, so start + 200 ≤ min(snapshot,
-89,000). The 3,000 ms dwell starts no earlier than the first tick.
-Gate outcomes requiring dwell need two eligible ticks by the entry
-cutoff (start + 400 ≤ 89,000) and snapshot ≥ start + 3,200.
-For a write require start + 3,200 ≤ dispatch ≤ snapshot and dispatch
-< 90,000. A last UDC other than NOT_ATTACHED after a write requires
-dispatch + 200 ≤ min(snapshot, 89,000). Allow equality at the tick
-guard and later in-tick dispatch before its own deadline. Require
-zero dispatch without a write. Reject producer-inconsistent records.
-Report last sampled UDC and write disposition separately from
-DIAG_WRITE_NO_ACCEPT. Neither proves continuous nonattachment.
-Without an independent boot witness, accept the first valid snapshot
-and record its UUID as guest-asserted. Check all later frames.
-Ignore same-boot duplicates and mark two or more
-distinct valid boot UUIDs DIAG_AMBIGUOUS_MULTIBOOT. With an independent
-witness require a match, label it corroborated and reject mismatches.
-Retain all raw evidence. This separate passive receiver supplies evidence
-only, grants no authority and never delays recovery. No previous
-approval, session, unattended dispatch, repeat or replay applies.
+[LINK-02](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-link-02-failure-diagnostic) is consumed. The [LINK-02 record](../../archive/contracts/S22PLUS_WATCHDOG_V2_2026-12-18.md)
+preserves the rev-158 overrides for `link-20261217-2` alone.
+LISTENER_01 supplied closure only. Neither its reread nor the terminal
+diagnostic carries forward. Keep the healthy LINK-02 closure prerequisite
+for the separate soak.
 
 ### FYG8 V2 station release listener
 
-The [single attended listener comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-release-listener)
-inherits the [mount comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-mount-isolation).
-Add only the passive Unix socket in the observation child. No client,
-accept, release protocol or guardian change. Preserve the same matched
-inventory rule and recovery. Require fresh readiness and a new one-shot
-2,100-second attended approval with physical Download available through
-verified original return and health. No service, session or replay.
+[LISTENER_01](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-release-listener) is consumed. No replay.
 
 ### FYG8 V2 station mount isolation
 
-The [single attended mount comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-mount-isolation)
-inherits the [station inventory conditions](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-inventory-reread).
-Isolate the observation child and its descendants. For the same firmware
-after USB authorization, use the existing RAM source path visible to the
-kernel instead of the private bind alias. Keep the same
-bounded host reread and recovery. Require fresh readiness and a new
-2,100-second attended approval for one operation with physical Download
-available through original return and health. No session or replay.
+[MOUNTNS_02](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-mount-isolation) is consumed. No replay.
 
 ### FYG8 V2 station inventory reread
 
-The [single attended inventory comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-inventory-reread)
-retains the ready pair guest and its [STA1 conditions](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis).
-Only an initial departure matching the authenticated station coordinates
-may spend one sealed reread in the same return window. No transfer retry
-or autonomous use. Require fresh checks, physical Download available and
-one new 2,100-second attended approval through original return and health.
+[REREAD_01](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-inventory-reread) is consumed. No replay.
 
 ### FYG8 V2 ready socket pair
 
-The [single attended socket comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-ready-socket-pair)
-inherits the [STA1 conditions](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis).
-Add only an inert socket pair to the successful control. Require current
-readiness, physical Download available and a fresh 2,100-second attended
-approval for one operation through original return and health checks.
-No service, parallel startup, retry or unattended operation.
+[READYFD_01](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-ready-socket-pair) is consumed. No replay.
 
 ### FYG8 V2 station control
 
-The [single attended control](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-control)
-retains the [STA1 conditions](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis)
-after the recovered link negative. Require the successful station binary
-reference, current readiness, physical Download available and a new
-2,100-second one-operation attended approval through verified original
-return. No service, parallel station admission, retry or unattended use.
+[CONTROL_01](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-station-control) is consumed. No replay.
 
 ### FYG8 V2 service identity comparison
 
-The [attended service identity comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-service-identity-comparison)
-uses the exact service USB identity after the healthy USB1 negative.
-Require a new 2,100-second attended one-operation approval, fresh target
-and LAN checks and physical Download availability until verified original
-return. The old registration stays consumed. No session grant applies.
+[LINK_01](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-service-identity-comparison) is consumed. No replay.
 
 ### FYG8 V2 USB-first service
 
-The [one attended USB1 service](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-service)
-combines the proven early station sequence and the observed service.
-Only the separate registration may use this order. Require fresh D0,
-one exact 2,100-second attended approval, available physical Download,
-original BOOT recovery and final health. No automatic admission or
-change to the existing autonomous grant.
+[BRIDGE_02](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-service) is consumed. No replay.
 
 ### FYG8 V2 USB-first station diagnosis
 
-The [single attended STA1 diagnostic](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis)
-is separate from the Wi-Fi-gated service. It requires the exact healthy
-NO_PROOF parent, fresh review, seven-read preflight, physical Download
-availability, one new 2,100-second attended operation and original BOOT
-return with final health. The sole station permit follows USB authentication.
-No installed media, unattended grant, service qualification or replay.
+[EARLY_USB_02](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-usb-first-station-diagnosis) is consumed. No replay.
 
 ### FYG8 V2 observed service
 
-The [one attended SVO1 operation](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-observed-service)
-requires original LAN180 closure and separate apparatus review. Require
-a new exact attended approval, 2,100 seconds for one operation including
-original BOOT restore and final health. Keep physical Download available.
-A timeout may cancel only workload execution. A verified early return
-never counts as 170 seconds of throughput or automatic qualification.
+[OBSERVED_02](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-v2-observed-service) is consumed. No replay.
 
 ### FYG8 V2 registered LAN observation
 
@@ -257,6 +118,19 @@ admission follows. The separate LAN path may fail while USB progress
 continues. Keep the original return attempt independent of both results.
 
 ### Autonomous S22+ research session V1
+
+Use the closed WATCHDOG_W3 USB record under the
+[common qualification](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-watchdog-auto-recovery-qualification).
+Require authenticated re-entry refusal, automatic Download observation,
+automatic original-A dispatch, one transfer each, fresh rooted original-A
+health and the operator's separate confirmation bound to that closure
+of no key, cable or power action and no Upload or RDX screen.
+A diagnostic packet or a manual return cannot qualify a session.
+
+For the cycle candidate use the exact qualified eight-CPU registrar and
+driver. The WATCHDOG_W12 Image and SMP v1 DTB are the configuration and
+device-tree diff bases. The SESSION wire and permit rules apply without
+inheriting an attended trial's stall, retry or diagnostic exceptions.
 
 After W3 qualifies, one operator grant `APPROVE S22PLUS AUTONOMOUS SESSION V1 <runbook sha256> <days>d <runs>/day` (1 to 30 days, 1 to 96 candidate BOOT transfers per local calendar day) opens a session on this exact handset, driven per [the autonomous cycle runbook](../S22PLUS_AUTONOMOUS_CYCLE_V1.md). Within it the agent may design, build and qualify candidates and run them through the existing mainline RAM-v1 runner — candidate BOOT transfer, observation, release, Download, original-A transfer and fresh rooted health — without another approval per run, up to the daily run limit. No minimum interval between runs is set; the previous run must be durably closed with healthy original-A Android before the next candidate transfer. Each candidate must use a kernel with the qualified Gunyah watchdog driver, arm the watchdog from the coordinator before its experiment through the qualified one-shot permit owner, and keep the guardian and the standard return route, and pass its H0 tests, VM qualification, isolated Odin parse and the mechanical denylist check before its transfer. The agent may vary modules, overlays, kernel source and configuration, PID1/coordinator code and MMIO, DCS and memory access within the candidate. The adopted single MAX77705 `COM_USB` route write and the reviewed protected B-only UFS admission are permitted fixed effects.
 
