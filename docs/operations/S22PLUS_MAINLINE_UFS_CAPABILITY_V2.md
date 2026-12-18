@@ -914,8 +914,10 @@ host or logical unit.
 Reset-pin preparation follows the selected report mode
 (V7/V8/V9/V10/V11/V12 exact configuration/latch, earlier modes legacy output/high).
 SCSI/media commands, fDeviceInit, LU/partition access, media-backed filesystems,
-ICE/key operations, display clients, general commands or shell, persistent
-installation and unattended effects remain excluded. Uncertain requests retain their slots and never replay.
+ICE/key operations, display clients, general commands or shell, installation
+(persistent installation under the original ML030 link profile; any
+installation under the ML031–ML035 successors) and unattended effects remain
+excluded. Uncertain requests retain their slots and never replay.
 
 Issuance and completion are distinct. Link success requires fresh completion,
 result zero and the device-present transition. A received request, missing
