@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex fresh-session PASS_GO, FYG8 autonomous SESSION V1 revision 164, delta 44277758f8999a8c318cfe54c911c762b7c31129f867ba4cd74d892d37c72b65 at 065ebedb59 against 3c182dddaa. No blocking findings. No device authority or replay.",
+  "reviewer": "Independent Codex fresh-session PASS_GO, FYG8 autonomous SESSION V1 revision 166, delta 7326966fc855f5c6a807f6a78893e0d76b1bc5fde0709d4dd21f63e05ce9433b at 723690191e against ef0455ae11. No blocking findings. No device authority or replay.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "4804902915c8f86f495dedc356de8045fe538df61da2466411fc7fc63a353c0d",
-      "size": 26405
+      "sha256": "9fb8b4d0d96041e1bd5780d9b5bab63286914c8b962fd7c6b9dbca8915d911d4",
+      "size": 26597
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "62730aeab803b0dd65480829209e1298d8b9ca97ae8e64435c23dc4fb81892b9",
-      "size": 359077
+      "sha256": "a86d18d7f0025152eff64fce66880b50df2bbe5bb2786009a317a5999158c231",
+      "size": 300282
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "f125472a67ec92040a21d8ae8904564fbb36ea61883c90bc24dae582b238618a",
-      "size": 260166
+      "sha256": "eca6d9f5142256d205708bfc91595c17cf9bee98aeb388828e57f056ad83aad1",
+      "size": 184127
     },
     {
       "path": "workspace/public/src/device-action/bindings/s22plus_v2_attended_catalog.json",
@@ -43,6 +43,11 @@
       "path": "workspace/public/src/device-action/bindings/s22plus_v2_bridge_catalog.json",
       "sha256": "862f0f4dddc6110189e0d9f075e40b1e0a410b79d586f95f81da4bed4c781427",
       "size": 570
+    },
+    {
+      "path": "workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_catalog.json",
+      "sha256": "dd4e8c8c84e1859a67f71adcc17b61b8f0068d2c599d2e6b5c38eb84f03e8ccf",
+      "size": 1522
     },
     {
       "path": "workspace/public/src/device-action/bindings/s22plus_v2_control_catalog.json",
@@ -275,6 +280,11 @@
       "size": 3465
     },
     {
+      "path": "workspace/public/src/mainline/s22plus_root_handoff_h0/panel_off.py",
+      "sha256": "182500bd21e739a9974a3964294e95bfca7e9378222b5915d3fc5be651a2c901",
+      "size": 13562
+    },
+    {
       "path": "workspace/public/src/mainline/s22plus_root_handoff_h0/resident/build_m4_handset_io.py",
       "sha256": "3ee5fe9935eede95175135c514c7b61537dbca008062b012d320d2d8773851c2",
       "size": 3013
@@ -360,9 +370,14 @@
       "size": 22556
     },
     {
+      "path": "workspace/public/src/platform/base_v2/battery.py",
+      "sha256": "3178ec4b15623811cd354ff4aa3682fea0a6b3dd3240886c46511ad6b6d0857b",
+      "size": 7595
+    },
+    {
       "path": "workspace/public/src/platform/controllers/fyg8_attended/attended.py",
-      "sha256": "b297cd3622d0f769ab5ae11f2fea439fd2c434bc179698205ee5e7f8034faa42",
-      "size": 5178
+      "sha256": "be7ebb0aa01d89eadc613f12568503112658397f5d3ec3bfa5ab0f6b4a186989",
+      "size": 5600
     },
     {
       "path": "workspace/public/src/platform/controllers/fyg8_attended/lan/baseline.py",
@@ -380,14 +395,19 @@
       "size": 12457
     },
     {
+      "path": "workspace/public/src/platform/soak12h/bv21.py",
+      "sha256": "eed148cc45c6f210cedb92803801235b84b7b2dd0b59832fa23a9b8383c75a6b",
+      "size": 2796
+    },
+    {
       "path": "workspace/public/src/platform/soak12h/classify.py",
-      "sha256": "b8adc19c483b83253fa9173067bfdfe2ee9f6378009ac25f0b471559db3afaa6",
-      "size": 12343
+      "sha256": "6ebdb29ccd3f714e5eb4354c85b79b1512386780b3126d415cd38a09f22448cc",
+      "size": 12505
     },
     {
       "path": "workspace/public/src/platform/soak12h/probe.py",
-      "sha256": "1dcbb842dc603e05fefc4b1d1f0234aa3de25d989c72469e645de313091f7ff6",
-      "size": 9499
+      "sha256": "7e79c7e523402d0721eedd2eea4e9d327d2fe5c7475e1469778b3711764d5dc8",
+      "size": 9711
     },
     {
       "path": "workspace/public/src/scripts/analysis/s22plus_fyg8_p319_max77705_irq_dt_audit.py",
@@ -423,6 +443,11 @@
       "path": "workspace/public/src/scripts/revalidation/device_action_read_dependencies_v1.py",
       "sha256": "1dce848730c36905132de49ad57e87525eef0dbe7a7340cf2bb7048aaa7ffd1b",
       "size": 1586
+    },
+    {
+      "path": "workspace/public/src/scripts/revalidation/s22plus_autonomous_inspect_v1.py",
+      "sha256": "6f2b3aaa4f87317217862dfa62ddf540d65c39253d6ce54d190d649308ccf3d5",
+      "size": 13684
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_boot_only_f1_transport.py",
@@ -546,8 +571,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_early_station_v1.py",
-      "sha256": "5eac365f5c4a6d2ebcba612be483d4247a7be2d0e08a22546d86410406d4bd06",
-      "size": 10643
+      "sha256": "5361442d7057bfc849e5916563eb71929665c0dc54e0607890f06ca0ded8de9a",
+      "size": 15229
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_fyg8_p324_typec_lane_binding.py",
@@ -606,8 +631,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "8192e53f8b450517c43b174ea633501071c9ea08026024c749eccab7517d90f7",
-      "size": 86531
+      "sha256": "4440bb03a200875b7bf9fc027754fbf3729c6753a1a7d3e2c07d4ea90b43e2fb",
+      "size": 87705
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -631,8 +656,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py",
-      "sha256": "e8b317007bf20d4a5cfa0e5cfe5d34c2db47ff034f6b1b7be92351d54f2fcd94",
-      "size": 90183
+      "sha256": "6ec96b37fc5868cb6f507573d1b31fd19122ca13724c2d7ca986044bd090c9f6",
+      "size": 90324
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_access_v1.py",
@@ -876,8 +901,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_soak12h_owner_v1.py",
-      "sha256": "0ab85a44bf7baedc6a2ed451d7a2c45991676ae40ea1a640802761e7ffd5665f",
-      "size": 5681
+      "sha256": "6950b82be901ba422d7a7d04fe62730700aed4b036a32d57f7ecb43a2e046413",
+      "size": 7357
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_switch_root_profile_v1.py",
@@ -891,8 +916,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_attended_registry.py",
-      "sha256": "e9dbdf3e2557d7ee5e9aae0518be11d9dfc6c1cb6d366c30e098f69976df572a",
-      "size": 40154
+      "sha256": "dc56e13de8a723623b9b744667078d3dc91a7ea33fac7c35e5ec1929a6fbc92a",
+      "size": 50937
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_service_start.py",
