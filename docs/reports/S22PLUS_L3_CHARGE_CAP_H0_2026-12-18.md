@@ -3,8 +3,9 @@
 18 December 2026 · Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8 · H0
 at `89ce5ce4d3`, contract 166. Offline inspection and arithmetic only.
 No device contact, network, new cell data or change to active policy.
-See the [19 December review response](#revision-167-review-response) for
-the revised proposal and outstanding hardware requirements.
+See the [revision 169 proposal](#revision-169-proposal) and the
+[original review response](#revision-167-review-response) for outstanding
+hardware requirements.
 
 ## Decision
 
@@ -402,10 +403,31 @@ L0, L1, L2 and L4 bodies and the SESSION denylist remain unchanged.
 The draft registers no operation and cannot rebind an existing owner.
 The first independent review returned **HOLD** on findings 2–4.
 
+## Revision 169 proposal
+
+19 December 2026 · [L3 draft for revision 169](../operations/S22PLUS_L3_CHARGE_CAP_REV169_PROPOSAL.patch)
+· SHA-256 `e7439c69723746badbab7b09c9819f3b9ac11a59ebfe2fdfeaeb3454d692d358`.
+
+Revision 167 went to the BV2-12H successor at `ecf506a3ea`. The ACM
+successor reserves revision 168. In a scratch copy of main at `df7bec633f`,
+`activation-rev168.patch` reproduced all three supplied projections byte
+for byte. The L3 draft then applied cleanly. Both patches passed strict
+whitespace checks and reversed to their exact inputs.
+
+The projected revision 169 capability has SHA-256
+`8c931e3967f8db6aebbae982f4f498cecac30358e2f5a8b0b8518594abcd772b`.
+The root pins the projected details at
+`6ad70adf2c010f4ba0c32a3956126b3b1c315b459c725eb81408548157a0eeb9`.
+
+**Independent renumbering review · PASS_GO.** The `oai` review covered
+only the revision change and preservation of r2. The L3 section and
+target contract match r2 byte for byte. L0, L1, L2 and L4 match the ACM
+projection. The proposal remains unapplied and grants no device authority.
+
 ## Revision 167 review response
 
-19 December 2026 · [Revised draft](../operations/S22PLUS_L3_CHARGE_CAP_REV167_PROPOSAL.patch)
-against revision 166 at `a8987a039a`, patch SHA-256
+19 December 2026 · The original r2 draft at `3d25e0c6e3` targeted
+revision 166 at `a8987a039a`. Its patch SHA-256 was
 `0460e688650b451eea1312b22a5c17db3063a0389b787fc0f3324088cf2593dd`.
 The original patch and `oai-review-rev167-r1.md` remain in the private
 directory above. Only the operator may apply a contract change. This

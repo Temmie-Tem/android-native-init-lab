@@ -4,12 +4,12 @@ diff --git a/AGENTS.md b/AGENTS.md
 @@ -1,8 +1,8 @@
  # AGENTS.md - repository operating contract
  
--Contract-Revision: **166** (supersedes revision 165; 2026-12-18)
+-Contract-Revision: **168** (supersedes revision 167; 2026-12-19)
 -
--Revision 166 selects FYG8 base v2 L0 and L1 for one combined RAM soak.
-+Contract-Revision: **167** (supersedes revision 166; 2026-12-19)
+-Revision 168 selects FYG8 base v2 L0 and L1 for one ACM successor RAM soak.
++Contract-Revision: **169** (supersedes revision 168; 2026-12-19)
 +
-+Revision 167 allows one attended FYG8 charge voltage decrease under L3.
++Revision 169 allows one attended FYG8 charge voltage decrease under L3.
  
  The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
  
@@ -17,8 +17,8 @@ diff --git a/AGENTS.md b/AGENTS.md
  edit remains H0 only.
  
  The incorporated details have SHA-256:
--`a86d18d7f0025152eff64fce66880b50df2bbe5bb2786009a317a5999158c231`.
-+`518bca83f5bee8cec7e9b2d885ff5b6ce1f05841736e4acf88f48d8b5d40a7a3`.
+-`b2c7c72159f0b75186f8d430a1f11e565d4b9c0dd61db641b8d445082cf64602`.
++`6ad70adf2c010f4ba0c32a3956126b3b1c315b459c725eb81408548157a0eeb9`.
  Verify that digest with existing hash tooling when first reading details for a
  device action, or after their bytes change; reuse the verified unchanged input.
  A missing, unread applicable section or mismatched digest blocks that device
@@ -44,12 +44,12 @@ diff --git a/docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md b/docs/operations
  Uncertain candidate execution never replays. New prospective repeat operations
  are permitted only by the explicit closed-health exception below.
  
-@@ -3511,12 +3512,22 @@
- Only for `BV2-12H` on SM-S906N/g0q/S906NKSS7FYG8 after healthy
- `soak12h-20261217-2` closure, specialize continuous attendance for one
- 46,500 s attended operation. Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
--through L1 only, SHA-256 `0d3770cc3b185eef08ea0d49e01f8086e06f371b67b865f15251fc8a20d951c2`.
-+through L1 only, SHA-256 `43041979deedf54a027f124a40a21a2d0439f0cab9ab54460a77c251d1db57c7`.
+@@ -3512,12 +3513,22 @@
+ closure of the revision 167 operation, specialize continuous attendance
+ for one 46,500 s attended successor with the optional read-only ACM
+ diagnostic and unchanged WLAN-first boot order. Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
+-through L1 only, SHA-256 `4767dcdd90bb00617c5907f550dd7368fa1ab6cddd0ba8489682b6108f9f09b3`.
++through L1 only, SHA-256 `8c931e3967f8db6aebbae982f4f498cecac30358e2f5a8b0b8518594abcd772b`.
  Its first 30 minutes, absence conditions and automatic return apply.
  Operation review holds only for denylisted or permanently damaging
  effects or loss of both automatic return and later
@@ -74,8 +74,8 @@ diff --git a/docs/operations/S22PLUS_BASE_V2_CAPABILITY.md b/docs/operations/S22
 @@ -1,15 +1,16 @@
  # S22+ base v2 · integrated resident server
  
--**S22PLUS_BASE_V2_CAPABILITY · revision 166 · L0 and L1 active.**
-+**S22PLUS_BASE_V2_CAPABILITY · revision 167 · L0 and L1 active.**
+-**S22PLUS_BASE_V2_CAPABILITY · revision 168 · L0 and L1 active.**
++**S22PLUS_BASE_V2_CAPABILITY · revision 169 · L0 and L1 active.**
  Only the operator's Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8.
 -Only BV2-12H is selected. L2–L4 and every prospective exception in them
 -remain inactive draft text. No storage, charging control, resident boot,
@@ -94,7 +94,7 @@ diff --git a/docs/operations/S22PLUS_BASE_V2_CAPABILITY.md b/docs/operations/S22
  exclude the affected effect. Passing a layer grants no successor run.
  
  **Review.** Apply the [common rules](../../AGENTS.md), [incorporated details](DEVICE_ACTION_CONTRACT_DETAILS.md)
-@@ -171,9 +172,9 @@
+@@ -200,9 +201,9 @@
  **Excluded throughout.** No general raw access, arbitrary shell as control,
  partition-table changes, RPMB, EFS, persist, modem, bootloader, fuse, secure
  memory, hypervisor writes, firmware updates, unreviewed crash/dump, Android
@@ -107,7 +107,7 @@ diff --git a/docs/operations/S22PLUS_BASE_V2_CAPABILITY.md b/docs/operations/S22
  loss or recovery drift. Protect evidence and the recovery owner.
  
  ## L0 · integration without media
-@@ -273,8 +274,6 @@
+@@ -302,8 +303,6 @@
  that cuts diagnostics or a reset loop takes shared recovery. Buddy coverage and
  panic destination require physical evidence.
  
@@ -116,7 +116,7 @@ diff --git a/docs/operations/S22PLUS_BASE_V2_CAPABILITY.md b/docs/operations/S22
  ## L2 · one dedicated writable filesystem
  
  **Approved in intent only, 18 December.** Reserve existing LU0 GPT entry 41
-@@ -327,54 +326,116 @@
+@@ -356,54 +355,116 @@
  read-only before rotation. No writes on panic, during recovery of an uncertain
  volume or in the initial nonce test. Never delay watchdog or return for a log.
  
