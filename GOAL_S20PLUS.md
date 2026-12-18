@@ -794,6 +794,8 @@ resident rollback and fresh rooted health are proved, both replays are false,
 the shared guard is released, and its global candidate claim remains consumed.
 Its detailed revision and incident history remains in the binding target
 contract and named reports rather than this current-state goal.
+Sections consumed by December 18 are preserved in
+[the December 18 goal history](docs/archive/goals/GOAL_S20PLUS_2026-12-18.md).
 
 ## Current P0 PID1 Odin F1 state
 

@@ -3460,6 +3460,10 @@ blocked-driver/kernel recovery or PID1 failure recovery. Source-bound H0 tests,
 independent review, fresh qualification/preparation and returned attended F1
 approval remain required. No unattended capability or device effect is granted.
 
+The consumed P355–P361 display comparisons, the P372–P374 display batch and
+the P370 planned host handoff that P371 inherited are preserved verbatim in
+the [December 18 target history](../../archive/contracts/S22PLUS_FYG8_TARGET_CONTRACT_2026-12-18.md). They grant no authority.
+
 **P371 attended fixed STATUS observations.** P370 remains consumed and never
 replayable. The new unit retains its one planned handoff, original child and
 sixty-second budget. After resumed authentication it supports exactly two
@@ -3697,6 +3701,8 @@ file/directory-fsynced before parsing; parsers accept only its immutable handle,
 The [attended RAM backup profile](../S22PLUS_MAINLINE_RAM_BACKUP_V1.md) is
 review-gated for its exact new BOOT candidate and predecessor. The returned
 single-task approval and current readiness precede Android departure and candidate execution.
+The three spent next-owner selections (passive, routed, RAM sample progress)
+are preserved in the [December 18 target history](../../archive/contracts/S22PLUS_FYG8_TARGET_CONTRACT_2026-12-18.md).
 
 ## Prospective installed-root file backup
 

@@ -551,6 +551,8 @@ the goal through ML050 in
 [the ML050 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML050_MAINLINE_UFS_2026-11-19.md),
 and the goal through ML069 in
 [the ML069 snapshot](docs/archive/roadmaps/GOAL_THROUGH_ML069_MAINLINE_UFS_2026-11-29.md).
+Sections consumed by December 18 are preserved in
+[the December 18 goal history](docs/archive/goals/GOAL_2026-12-18.md).
 They retain ML001–ML069 research/diagnostic history, exact report links,
 proof limits, completed-unit summaries, the UFS link series table, the USB
 route and route-timer series, and the earlier vendor-route snapshots. The
