@@ -2780,41 +2780,27 @@ are preserved in the [December 18 target history](../../archive/contracts/S22PLU
 
 ## Prospective installed-root file backup
 
-Only the separately reviewed and exact-bound candidate in the [installed Debian file backup clause](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-one-installed-debian-file-backup-over-usb) is eligible after the named healthy closure, within its one-operation attended limits. No physical candidate is currently activated by this clause.
+The [original export, M4 and APT selections](../../archive/contracts/S22PLUS_SERVICE_2026-12-18.md)
+are consumed. Their original owners, ordered prerequisites, private evidence
+and limits remain specific to each operation. No replay, new permit or
+change to the recovery owner follows from the references below.
 
-The original file export closed healthy before a read permit. Only the one calibration-instrumented successor in the [incorporated file backup clause](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-one-installed-debian-file-backup-over-usb) may next be qualified and separately approved.
-
-The calibrated file backup is consumed. Its verified PC restore and healthy
-original Android closure may serve the single M4 service-file successor
-under the [incorporated common scope](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-m4-one-service-file-across-two-boots).
-That successor requires separate activation and a fresh exact attended grant.
-
-The M4 two-boot operation is consumed. Its authenticated first-boot release
-and healthy original Android closure may be used by the [cold readback
-successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-cold-readback-of-the-m4-service-file)
-after separate activation and an exact attended grant.
-
-The cold M4 readback is consumed and closed healthy before media admission.
-The [local service and direct LAN readback](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-local-service-and-direct-lan-readback)
-may qualify the single successor with local read-only startup and authenticated
-LAN reporting under a new exact attended grant.
-
-The [shared supplicant reply directory successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-local-lan-readback-with-a-shared-supplicant-reply-directory)
-may qualify once after that local LAN owner closed healthy. Its separate exact
-attended grant retains the same read-only service, one LAN exchange and
-original-owner return.
-
-The shared-supplicant LAN readback is consumed and closed healthy. One distinct lighttpd candidate may qualify under the [installed lighttpd scope](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-installed-lighttpd-from-official-debian-https). Activation requires its separately reviewed carrier and owner and fresh exact attended approval.
-
-The consumed first official HTTPS APT trial closed healthy before package write admission. One fresh BOOT with the early RAM interpreter link may qualify under the [RAM station interpreter successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#ram-station-interpreter-successor). Require its separately reviewed owner and fresh exact attended approval.
-
-The first RAM-interpreter APT successor closed healthy before write admission. One separately reviewed [read-only APT progress diagnosis](../DEVICE_ACTION_CONTRACT_DETAILS.md#read-only-apt-progress-diagnosis) may qualify with its own exact candidate, original recovery owner and fresh attended grant.
-
-The read-only APT stage diagnostic closed healthy after the zero-write release. One [staged official APT installation](../DEVICE_ACTION_CONTRACT_DETAILS.md#staged-official-apt-installation) may qualify with a separately reviewed BOOT, owner and fresh exact attended grant.
-
-The staged installation closed healthy before write admission. One separately reviewed [eighth-stage APT failure successor](../DEVICE_ACTION_CONTRACT_DETAILS.md#terminal-failure-in-the-eighth-apt-stage) may qualify with its own BOOT, owner and fresh exact attended approval.
-
-The stage-eight installation owner closed healthy after accepting the write permit. The [mountless Android inspection](../DEVICE_ACTION_CONTRACT_DETAILS.md#mountless-android-inspection-after-the-apt-write-permit) may run once through the reviewed standalone `s22plus_apt_cold_inspection_v1.py` owner with a separately returned exact attended statement. It requires a same-boot rooted health bracket and neither boots Debian nor opens a disk writer.
+- The [file export](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-one-installed-debian-file-backup-over-usb) closed before a read permit.
+  The calibration-instrumented successor is also consumed. Preserve the
+  verified PC restore and healthy Android closure.
+- Keep the [M4](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-m4-one-service-file-across-two-boots) signed first-boot release
+  distinct from a second-boot readback. The [cold readback](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-cold-readback-of-the-m4-service-file)
+  closed before media admission. Both the [local LAN](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-local-service-and-direct-lan-readback)
+  and [shared-directory](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-local-lan-readback-with-a-shared-supplicant-reply-directory) trials closed healthy.
+- The initial [lighttpd](../DEVICE_ACTION_CONTRACT_DETAILS.md#s22-installed-lighttpd-from-official-debian-https) trial and
+  [RAM interpreter](../DEVICE_ACTION_CONTRACT_DETAILS.md#ram-station-interpreter-successor) successor closed before write
+  admission. The [progress diagnosis](../DEVICE_ACTION_CONTRACT_DETAILS.md#read-only-apt-progress-diagnosis) closed after
+  zero-write release. The [staged trial](../DEVICE_ACTION_CONTRACT_DETAILS.md#staged-official-apt-installation) closed before
+  write admission. The [stage-eight owner](../DEVICE_ACTION_CONTRACT_DETAILS.md#terminal-failure-in-the-eighth-apt-stage) accepted a write
+  permit and closed healthy. The [stock inspection](../DEVICE_ACTION_CONTRACT_DETAILS.md#mountless-android-inspection-after-the-apt-write-permit)
+  was a separate observation by the standalone `s22plus_apt_cold_inspection_v1.py`
+  owner. It required a same-boot rooted health bracket and neither booted
+  Debian nor opened a disk writer.
 
 Following the consumed APT installation and successful stock inspection, one separately reviewed [read-only installed lighttpd service boot](../DEVICE_ACTION_CONTRACT_DETAILS.md#read-only-installed-lighttpd-service-boot) may qualify with its own exact BOOT, fresh attended approval and original-A return.
 
@@ -2834,11 +2820,11 @@ The [local installed service startup across one ordinary reboot](../DEVICE_ACTIO
 
 The [PC USB three-minute installed service and battery observation](../DEVICE_ACTION_CONTRACT_DETAILS.md#pc-usb-three-minute-installed-service-and-battery-observation) applies only to its exact single-boot successor and fresh attended grant.
 
-The [ten-minute installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#ten-minute-installed-service-and-battery-observation-on-pc-usb) uses one separately enrolled candidate and one fresh attended grant.
-
-The [thirty-minute installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#thirty-minute-installed-service-and-battery-observation-on-pc-usb) uses one separately enrolled successor with its own finite attended grant.
-
-The [one-hour installed service and battery observation on PC USB](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-hour-installed-service-and-battery-observation-on-pc-usb) requires its own exact candidate and finite attended grant.
+The [three longer PC USB operations](../../archive/contracts/S22PLUS_SERVICE_2026-12-18.md) are consumed.
+Their [ten-minute](../DEVICE_ACTION_CONTRACT_DETAILS.md#ten-minute-installed-service-and-battery-observation-on-pc-usb), [thirty-minute](../DEVICE_ACTION_CONTRACT_DETAILS.md#thirty-minute-installed-service-and-battery-observation-on-pc-usb) and
+[one-hour](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-hour-installed-service-and-battery-observation-on-pc-usb)
+limits and exceptions do not transfer. Keep the one-hour closure separate
+from the three-minute conditions used by the safety-sample loss rehearsal.
 
 The [short attended safety-sample loss rehearsal](../DEVICE_ACTION_CONTRACT_DETAILS.md#short-attended-safety-sample-loss-rehearsal) requires its own exact candidate, review and finite attended grant. It does not activate unattended F1.
 
