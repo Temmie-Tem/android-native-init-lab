@@ -6,17 +6,18 @@ import shutil
 import subprocess
 import sys
 
+import build_l0 as l0
 from build_l0 import HERE, ROOT, SRC, SK, PRIVATE, DTB, sk, build, only, require, sha, read, pin, publish
 
-HOME = sk.OUT / "s22plus-base-v2-l1-h0-20261218"
+HOME = l0.HOME / "integrated-kernel"
 IMAGE = HOME / "kernel/arch/arm64/boot/Image"
-L0 = ROOT.parent / "android-native-init-lab-basev2/workspace/private/outputs/s22plus-base-v2-h0-20261218"
+L0 = l0.HOME
 LIB = PRIVATE / "analysis/s22plus-wifi-20261129/followup/dhcp-reprobe/dns-libs"
 LIBS = ("libnftables.so.1", "libnftnl.so.11", "libmnl.so.0", "libjansson.so.4",
         "libxtables.so.12", "libgmp.so.10")
 DONORS = {
-    "vm": ("vm02", "71eb994b0565c2eb4fe938ce82f2abc801339c7c384b887bfeceb9177fa9c4a0"),
-    "board": ("board01", "b1526618f820bdfe1b02d543627d39c53fb8d52e0bfb06a4709e84b6204a501c"),
+    "vm": ("telemetry-vm01", "de2e1c6b7a8e46737292c71a0f506f410e9b95fe5085e1a3e28d3146ccfca299"),
+    "board": ("recheck-board01", "d2a0e93028d3e5f6db36de754f2e45929307305805af56910fe17f66297d159c"),
 }
 
 
@@ -67,6 +68,18 @@ def check_modules(ram):
     require(not expected, "missing module rebuild")
 
 
+def add_service(ram, src, virtual):
+    ram["init"] = ((src/"init").read_bytes(), *ram["init"][1:])
+    if not virtual:
+        check_modules(ram)
+    additions = {"lib/aarch64-linux-gnu/"+name: (LIB/name).read_bytes() for name in LIBS}
+    additions.update({name: (src/name).read_bytes() for name in ("l1-filter", "l1-time")})
+    additions["l1.nft"] = policy(src, virtual)
+    require(not additions.keys() & ram.keys(), "member collision")
+    for name, data in additions.items():
+        ram[name] = (data, 0o100400 if name.endswith(".nft") else 0o100500, 0, 0, 0)
+
+
 def overlay(src, kind):
     virtual = kind == "vm"
     refdir, digest = DONORS[kind]
@@ -75,13 +88,19 @@ def overlay(src, kind):
     require(sha(receipt) == digest, "L0 receipt")
     old = read(receipt)
     require(sha(ref/"init.cpio.gz") == old["archive"] and sha(DTB) == old["dtb"] and
-            old["vm"] is virtual and old["duration"] == 300, "L0 inputs")
+            old["vm"] is virtual and old["duration"] == 300 and old["wire"] == "BV21" and
+            old["credentials"] == ("PUBLIC_VM" if virtual else "INERT_BOARD"), "L0 inputs")
+    require(sha(ref/"transport") == old["transport"], "L0 relay")
     src.mkdir(mode=0o700)
     for name, expected in old["generated"].items():
         shutil.copyfile(ref/name, src/name)
         require(sha(src/name) == expected, "L0 generated input")
+    shutil.copyfile(ref/"transport", src/"transport")
     if virtual:
         shutil.copytree(ref/"keys", src/"keys")
+    else:
+        (src/"meter").mkdir()
+        shutil.copyfile(ref/"meter/pc_service_power.ko", src/"meter/pc_service_power.ko")
     ram = sk.unpack((ref/"init.cpio.gz").read_bytes())
     if virtual:
         # Force one real BusyBox renewal inside the short VM observation.
@@ -92,43 +111,37 @@ def overlay(src, kind):
     init = src/"init.c"
     code = only(init.read_text(), "    deadline=120000;",
                 '    child("/l1-filter",NULL);\n    deadline=120000;')
-    # The worker has completed STA1. Do not pass the protocol socket to SNTP.
-    code = only(code, "        first_request();", """        first_request();
-        close(7);
-        pid_t sync_pid=fork();
-        if (!sync_pid) { execl("/l1-time","l1-time",NULL); _exit(1); }
-        int sync_status;
-        if (sync_pid<0 || waitpid(sync_pid,&sync_status,0)!=sync_pid ||
-            !WIFEXITED(sync_status) || (WEXITSTATUS(sync_status)!=0 &&
-            WEXITSTATUS(sync_status)!=2)) _exit(95);""")
+    # One non-restarting time worker per boot, before the watchdog opens.
+    # It runs in parallel with the service. No network wait in a feed loop.
+    code = only(code, "    return sk02();", """    pid_t timer=fork();
+    if (!timer) {
+        helper(parent);
+        execl("/l1-time","l1-time",NULL);
+        _exit(95);
+    }
+    if (timer<0) return 15;
+    return sk02();""")
     init.write_text(code)
     flags = ["-DSTATION_VM", "-DBACKUP_VM", "-DCANARY_H0_VM"] if virtual else []
     commands = [
         compile_arm(src, "init", ["-static", "-ffunction-sections", "-fdata-sections",
                     "-Wl,--gc-sections", "-Wno-unused-function", "-Wno-misleading-indentation",
                     "-I", SRC/"native-init", "-I", SK, "-I", SRC/"mainline/s22plus_soak_h0",
-                    "-DSOAK_DURATION=300", *flags, init, SK/"meter.c"]),
+                    "-DSOAK_DURATION=300", *flags, init, src/"meter.c"]),
         compile_arm(src, "l1-filter", [HERE/"l1_filter.c", LIB/LIBS[0], f"-Wl,-rpath-link,{LIB}"]),
         compile_arm(src, "l1-time", ["-static", HERE/"l1_time.c"]),
     ]
-    ram["init"] = ((src/"init").read_bytes(), *ram["init"][1:])
-    if not virtual:
-        check_modules(ram)
-    additions = {"lib/aarch64-linux-gnu/"+name: (LIB/name).read_bytes() for name in LIBS}
-    additions.update({name: (src/name).read_bytes() for name in ("l1-filter", "l1-time")})
-    additions["l1.nft"] = policy(src, virtual)
-    require(not additions.keys() & ram.keys(), "member collision")
-    for name, data in additions.items():
-        ram[name] = (data, 0o100400 if name.endswith(".nft") else 0o100500, 0, 0, 0)
+    add_service(ram, src, virtual)
     raw = sk.archive(ram)
     (src/"init.cpio.gz").write_bytes(raw)
     require(sk.unpack(raw) == ram, "newc roundtrip")
     paths = [HERE/name for name in ("build_l1.py", "l1.nft", "l1_filter.c", "l1_time.c",
-                                     "l1.config", "build_l1_kernel.sh")]
-    paths += [LIB/name for name in LIBS] + [SK/"meter.c", SK/"meter.h",
+                                     "l1.config", "build_l1_kernel.sh", "build_l1_modules.sh")]
+    paths += [LIB/name for name in LIBS] + [src/"meter.c", src/"meter.h",
               SRC/"native-init/s22plus_fyg8_max77705_result_parser.inc.c",
               SRC/"mainline/s22plus_soak_h0/guard.h"]
     return dict(vm=virtual, duration=300, device_actions=0, authority=False, donor=pin(receipt),
+                layer="L1", wire="BV21", credentials=old["credentials"], transport=old["transport"],
                 sources=[pin(p) for p in paths], commands=commands, archive=sha(src/"init.cpio.gz"),
                 init=sha(init.with_suffix("")), dtb=sha(DTB), files={k:build.sha(v[0]) for k,v in ram.items()},
                 generated={k:sha(src/k) for k in old["generated"]})
@@ -151,7 +164,7 @@ def bind():
 
 def destination(name):
     dest = HOME/name
-    require(ROOT.name == "android-native-init-lab-l1" and dest.parent == HOME and
+    require(ROOT.name == "android-native-init-lab-basev2" and dest.parent == HOME and
             dest.resolve() == dest, "private L1 run")
     dest.mkdir(mode=0o700)
     return dest
@@ -163,9 +176,12 @@ if __name__ == "__main__":
     kind = sys.argv[1]
     dest = destination(sys.argv[2])
     src = dest/kind
-    info = overlay(src, kind)
     vm = bind()
+    info = overlay(src, kind)
+    again = overlay(dest/"repeat", kind)
+    require(again["archive"] == info["archive"], "L1 rebuild mismatch")
     publish(src/"build-sk02.json", dict(info, kernel=sha(IMAGE), config=sha(HOME/"kernel/.config")))
     if kind == "vm":
-        vm.HOME = dest
-        vm.run(src)
+        import host_tail
+        with host_tail.capture():
+            l0.qualify(src)

@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../../../.." && pwd)
 outputs=$root/../android-native-init-lab/workspace/private/outputs
 base=$(realpath "$outputs/s22plus-performance-h0-20261214")
-out=$root/workspace/private/outputs/s22plus-base-v2-l1-h0-20261218
+out=$root/workspace/private/outputs/s22plus-base-v2-h0-20261218/integrated-kernel
 b=$out/kernel
 [[ $(realpath -m "$out") == "$out" ]]
 mkdir -p "$out"

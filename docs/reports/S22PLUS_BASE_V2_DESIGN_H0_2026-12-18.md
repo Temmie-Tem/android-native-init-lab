@@ -33,7 +33,15 @@ The old payload has no r4 module. A lit splash is plausible, not measured.
 | Wi-Fi, SSH, HTTP and ring, `4c927c4ccf` | Run-2 build receipt `8397459d2c8404e974015eccde63dffa1d4ca764eabc73a0ba882272c592567e`, station `0bad9253323c08fc5a0bbd96cd8b77ba218282aa7c963dfe1b25a008e5545baf`, sshd `92ab0b03133151a40e95fabd42059450ed00ba4de0e07e8f2b73ce320f2bb077`, generated endpoint `f981b67b70b7b7c9e681a272e00adb431d9a652390ba61600669c734ec02b13f`. |
 | [Soak diagnostics](S22PLUS_V2_SOAK12H_DELIVERY_H0_2026-12-17.md) | Meter `9c0306ec235ff4e0e1b1a890d9875daaa96a446f97239b5a1abd6dafa2697d48`, PC power module `f279fe7a26e6f3d087d7b5b2c6115e74a284ef7cac7b7dcd5c343db3c3cf208d`. 17 CPU zones, battery, link/lease, watchdog, memory and log counters. No skin sensor guarantee. |
 
-## Current L0 · BV21 battery telemetry
+## Integrated L0 + L1
+
+The [integration record and contract delta](S22PLUS_BASE_V2_INTEGRATION_H0_2026-12-18.md)
+supersede the build identities below. The recheck-only L0 replaces just
+brcmfmac. The combined board uses the protected kernel, that same module
+and the BV21 meter. Its PC observer keeps authenticated USB snapshots.
+Neither archive carries working board credentials.
+
+## Round 3 L0 · BV21 battery telemetry
 
 **H0 passed on fixtures. No device admission.** The board and VM share the
 [acquisition decoder](../../workspace/public/src/platform/base_v2/battery.inc)
@@ -138,7 +146,7 @@ once each. The output is under
 including handoff, 1,051 copy comparisons and three QEMU entry cases
 (EL1/EL2 entered, EL3 refused).
 
-The current BV21 commands use new output names from the worktree root. Each VM uses
+The standalone BV21 commands use new output names from the worktree root. Each VM uses
 restricted loopback endpoints, no tap, disk or device forwarding. For the
 last command use the trial directory printed by the positive VM.
 
@@ -204,11 +212,12 @@ The old W3 proof and normal SK02 return do not cover this change.
 
 ## Layer choices and unresolved risks
 
-* **L0 → L1.** Keep the short service constant. The retained config forces
-  `panic=0`, has no soft/hard detector or pstore, and builds nftables,
-  conntrack and nft_ct as modules. Rebuild the forced line and matching
-  modules together. Require actual PMU delivery and a conflict-free RAM
-  reservation before claiming detector or ramoops coverage.
+* **L0 → L1.** The integrated kernel forces `panic=5` and builds in inet
+  filtering, conntrack and nft_ct. Hard-lockup detection depends on a
+  second CPU. Real eight-core coverage and reset disposition remain open.
+  No exclusive RAM region supports pstore. The guest clock steps once
+  after the first valid time sample and slews thereafter. All safety
+  deadlines stay independent of wall time.
 * **L2.** The [link policy](../operations/S22PLUS_MAINLINE_UFS_CAPABILITY_V2.md)
   does not admit arbitrary media I/O. The [static Android32 table](S22PLUS_ANDROID32_AND_MINIMAL_ANDROID_H0_2026-09-16.md),
   [physical mount](S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md)

@@ -22,7 +22,7 @@ def panel_order(log):
             "panel, guardian or shutdown order")
 
 
-def check_build(folder, kind):
+def check_build(folder, kind, kernel=KERNEL):
     src = folder/kind
     info = read(src/"build-sk02.json")
     for ref in info["sources"]+[info["donor"]]:
@@ -31,7 +31,7 @@ def check_build(folder, kind):
         require(sha(src/name)==digest,"changed generated source")
     require(info["vm"] is (kind=="vm") and info["duration"]==lab.SECONDS and
             info["wire"]=="BV21" and info["credentials"]==("PUBLIC_VM" if kind=="vm" else "INERT_BOARD") and
-            info["kernel"]==sha(KERNEL) and info["dtb"]==sha(DTB) and
+            info["kernel"]==sha(kernel) and info["dtb"]==sha(DTB) and
             info["archive"]==sha(src/"init.cpio.gz")==sha(folder/"repeat/init.cpio.gz") and
             info["init"]==sha(src/"init")==sha(folder/"repeat/init"),"build or repeat")
     ram = sk.unpack((src/"init.cpio.gz").read_bytes())
@@ -72,18 +72,24 @@ def replay(vm_dir, trial, model):
         return evidence, proof, battery_rows(decoder.ring.rows)
 
 
-def collect(board_dir, vm_dir, trial):
-    board = check_build(board_dir,"board")
-    model = check_build(vm_dir,"vm")
+def check_package(board_dir, board, integrated=False):
     package = board_dir/"carrier/carrier.json"
     record = read(package)
-    require(record["build"]==board and record["runtime"]==carrier.inputs(board_dir/"board"),
+    require(record["build"]==board and record["runtime"]==carrier.inputs(board_dir/"board", integrated),
             "carrier inputs")
     for ref in record["evidence"]+[record["source"],record["ap"],record["boot"]]:
         verify(ref, maximum=128<<20)
+    return record
+
+
+def collect(board_dir, vm_dir, trial, kernel=KERNEL):
+    board = check_build(board_dir,"board",kernel)
+    model = check_build(vm_dir,"vm",kernel)
+    package = board_dir/"carrier/carrier.json"
+    record = check_package(board_dir, board, kernel != KERNEL)
     evidence, proof, readings = replay(vm_dir,trial,model)
     loader = board_dir/"carrier/loader"
-    paths = [KERNEL, DTB, KERNEL.parents[3]/".config", KERNEL.parents[3]/"include/config/kernel.release",
+    paths = [kernel, DTB, kernel.parents[3]/".config", kernel.parents[3]/"include/config/kernel.release",
              lab.R4/"module"/build.PANEL_MODULE,lab.R4/"kernel-result.json",loader/"command.json",
              lab.DONOR/"pkg-run2/carrier.json",OUT/"s22plus-abl-dt-d0-20261027-1/live.fdt",
              OUT/"s22plus_magisk_root_boot_only/boot.img",carrier.TOOLS/"gdb-deps/root/usr/bin/gdb-multiarch",

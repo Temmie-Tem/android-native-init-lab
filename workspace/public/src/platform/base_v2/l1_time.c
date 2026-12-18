@@ -1,5 +1,5 @@
-/* A single bounded SNTPv4 sample after the station gateway check. No DNS,
- * clock steps, RTC writes, or clearing STA_UNSYNC (kernel RTC discipline). */
+/* One worker per RAM boot, started once after the station witness.
+ * No DNS, RTC writes or clearing STA_UNSYNC (kernel RTC discipline). */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <stdint.h>
@@ -33,7 +33,7 @@ static int64_t stamp(const uint32_t *t)
     return s * US + ((ntohl(t[1]) * US) >> 32);
 }
 
-int main(void)
+static int sample(int stepped)
 {
     uint32_t q[12] = {htonl(0x23000000)}, r[12];
     int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0), one = 1;
@@ -59,15 +59,39 @@ int main(void)
         end - start > US || transmit - receive > end - start)
         goto unavailable;
     int64_t utc = transmit + (end - start - (transmit - receive)) / 2;
-    struct timex tx = {.modes = ADJ_OFFSET_SINGLESHOT, .offset = utc - wall};
-    if (adjtimex(&tx) < 0)
-        goto unavailable;
-    /* A large cold-start offset cannot converge in a five-minute slew.
-     * Report the independent UTC anchor without claiming convergence. */
-    fprintf(stderr, "L1 NTP slew_us=%lld utc_us=%lld boot_us=%lld\n",
-            (long long)(utc - wall), (long long)utc, (long long)end);
-    return 0;
+    if (!stepped) {
+        struct timespec ts = {.tv_sec = utc / US, .tv_nsec = utc % US * 1000};
+        if (clock_settime(CLOCK_REALTIME, &ts))
+            goto unavailable;
+    } else {
+        struct timex tx = {.modes = ADJ_OFFSET_SINGLESHOT, .offset = utc - wall};
+        if (adjtimex(&tx) < 0)
+            goto unavailable;
+    }
+    close(fd);
+    fprintf(stderr, "L1 NTP %s_us=%lld utc_us=%lld boot_us=%lld\n",
+            stepped ? "slew" : "step", (long long)(utc - wall),
+            (long long)utc, (long long)end);
+    return 1;
 unavailable:
+    if (fd >= 0)
+        close(fd);
     fprintf(stderr, "L1 NTP unavailable\n");
-    return 2;
+    return 0;
+}
+
+int main(void)
+{
+    int stepped = 0;
+    struct timespec due;
+    if (clock_gettime(CLOCK_BOOTTIME, &due))
+        return 1;
+    for (int i = 0; i < 5; ++i) {
+        if (i && clock_nanosleep(CLOCK_BOOTTIME, TIMER_ABSTIME, &due, NULL))
+            return 1;
+        if (sample(stepped))
+            stepped = 1;
+        due.tv_sec += 60;
+    }
+    return stepped ? 0 : 2;
 }

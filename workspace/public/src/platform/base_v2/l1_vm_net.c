@@ -153,15 +153,9 @@ static long pending(void)
     return t.offset;
 }
 
-static void sample(int valid, int cold)
+static void sample(int s, int valid, int cold)
 {
-    int s = endpoint(peer,SOCK_DGRAM,APT_HOST_IP,123);
-    pid_t child=fork();
-    if (!child) {
-        execl("/l1-time","l1-time",NULL);
-        _exit(111);
-    }
-    assert(child>0 && ready(s,2000));
+    assert(ready(s,65000));
     uint32_t q[12],r[12]={htonl(0x24020000)};
     struct sockaddr_in src;
     socklen_t size=sizeof src;
@@ -174,13 +168,14 @@ static void sample(int valid, int cold)
     r[8]=r[10]=htonl(2208988800ULL+(cold ? 2208988800ULL : ts.tv_sec+1));
     r[9]=r[11]=htonl(((uint64_t)ts.tv_nsec<<32)/1000000000);
     assert(sendto(s,r,sizeof r,0,(void *)&src,size)==sizeof r);
-    assert(status(child)==(valid?0:2));
-    close(s);
+    usleep(300000);
     long offset=pending();
+    struct timespec now;
+    assert(!clock_gettime(CLOCK_REALTIME,&now));
     if (!valid)
-        assert(offset==0);
+        assert(offset==0 && now.tv_sec<500);
     else if (cold)
-        assert(offset>2100000000000000L);
+        assert(offset==0 && now.tv_sec>=2208988800LL && now.tv_sec<=2208988801LL);
     else {
         assert(offset>900000 && offset<1100000);
         sleep(3);
@@ -200,13 +195,22 @@ int main(void)
     udp(67,1);
     udp(APT_CONTROL_PORT,1);
     udp(9999,0);
-    sample(0,0);
-    sample(1,0);
+    int s = endpoint(peer,SOCK_DGRAM,APT_HOST_IP,123);
     struct timespec cold = {.tv_sec=300};
     assert(!clock_settime(CLOCK_REALTIME,&cold));
-    sample(1,1);
+    pid_t child=fork();
+    if (!child) {
+        execl("/l1-time","l1-time",NULL);
+        _exit(111);
+    }
+    assert(child>0);
+    sample(s,0,1);  /* Wrong origin must not consume the step. */
+    sample(s,1,1);  /* First valid server timestamp is in era 1. */
+    sample(s,1,0);
+    sample(s,1,0);
+    close(s);
     ip("link","set","wlan0","down");
-    assert(command((char *[]){"/l1-time",NULL})==2);
+    assert(status(child)==0);
     run("/l1-filter","show");
     puts("L1 network PASS");
 }

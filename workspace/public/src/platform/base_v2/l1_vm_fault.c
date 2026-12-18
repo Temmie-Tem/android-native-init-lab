@@ -46,8 +46,14 @@ static int __init induce(void)
 		mdelay(45000);
 		preempt_enable();
 	}
+	if (fault == 3) {
+		/* Stop just this virtual CPU's timer. The buddy must detect it. */
+		local_irq_disable();
+		mdelay(45000);
+		local_irq_enable();
+	}
 	return 0;
 }
 module_init(induce);
 MODULE_LICENSE("GPL");
-MODULE_DESCRIPTION("L1 QEMU virt-only panic and soft lockup fixture");
+MODULE_DESCRIPTION("L1 QEMU virt-only panic and lockup fixture");

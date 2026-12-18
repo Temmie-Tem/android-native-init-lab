@@ -42,13 +42,14 @@ def fixture(folder, src, mode):
     (folder/"init.cpio.gz").write_bytes(sk.archive(ram))
 
 
+REASONS = {"soft": "softlockup: hung tasks", "direct": "L1 direct", "hard": "Hard LOCKUP"}
 RESET = re.compile(r"arm_psci_call PSCI Call x0=0x0*(?:84000009|c4000012) ")
 
 
 def check_fault(mode, lines, times):
     boots = re.findall(r"^L1 boot (\S+)$", lines, re.M)
     require(len(boots)==2 and uuid.UUID(boots[0]) != uuid.UUID(boots[1]), "second boot")
-    reason = {"soft": "softlockup: hung tasks", "direct": "L1 direct"}[mode]
+    reason = REASONS[mode]
     require(lines.count("L1 induce ") == lines.count("L1 panic ") == 1 and
             f"L1 induce {mode}\n" in lines and f"L1 panic {reason}\n" in lines and
             "L1 failure" not in lines, "panic reason")
@@ -66,9 +67,23 @@ def check_fault(mode, lines, times):
     delta = times["panic"]-times["induce"]
     delay = times["reset"]-times["panic"]
     restart = times["boot2"]-times["reset"]
-    require((0 <= delta < 2 if mode=="direct" else 8 < delta < 20) and
+    limits = {"direct": 0 <= delta < 2, "soft": 8 < delta < 20, "hard": 4 < delta < 24}
+    require(limits[mode] and
             4.8 <= delay < 6 and 0 < restart < 8, "detection or reboot interval")
     return dict(to_panic=delta, panic_to_reset=delay, reset_to_pid1=restart)
+
+
+def check_time(lines):
+    actions = re.findall(r"^L1 NTP (unavailable|step_us|slew_us)", lines, re.M)
+    require(actions == ["unavailable", "step_us", "slew_us", "slew_us", "unavailable"],
+            "first successful time step and subsequent slews")
+    times = [tuple(map(int, row)) for row in re.findall(
+        r"^L1 NTP (?:step|slew)_us=(-?\d+) utc_us=(\d+) boot_us=(\d+)$", lines, re.M)]
+    require(len(times) == 3 and times[0][0] > 2100000000000000 and
+            2208988800000000 <= times[0][1] < 2208988802000000 and
+            all(900000 < row[0] < 1100000 and 59000000 < row[2]-prev[2] < 61000000
+                for prev, row in zip(times, times[1:])), "era, rate or offset")
+    return dict(step_us=times[0][0], slews_us=[t[0] for t in times[1:]])
 
 
 def run(folder, src, mode):
@@ -93,7 +108,7 @@ def run(folder, src, mode):
         try:
             sel.register(p.stdout, selectors.EVENT_READ)
             raw = b""
-            while time.monotonic()-start < 60:
+            while time.monotonic()-start < (275 if mode == "network" else 60):
                 if not sel.select(1):
                     continue
                 data = os.read(p.stdout.fileno(), 4096)
@@ -124,9 +139,12 @@ def run(folder, src, mode):
     lines = log.read_text(errors="replace")
     if mode == "network":
         require("L1 network PASS\n" in lines, "packet test")
-        result = {}
+        result = check_time(lines)
     else:
         result = check_fault(mode, lines, times)
+        first, second = re.findall(r"^L1 boot (\S+)$", lines, re.M)
+        result.update(previous_boot=first, next_boot=second, panic_reason=REASONS[mode],
+                      reason_source="QEMU_PL011", usb_tail=None)
     publish(folder/"result.json", dict(mode=mode, times=times, result=result,
         authority=False, device_actions=0, console=pin(log), command=list(map(str,cmd)),
         kernel=sha(IMAGE), archive=sha(folder/"init.cpio.gz"), source=pin(src/"build-sk02.json")))
@@ -135,7 +153,7 @@ def run(folder, src, mode):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    require(len(sys.argv)==4 and sys.argv[1] in ("network","direct","soft"), "MODE VM_DIR NEW_DIR")
+    require(len(sys.argv)==4 and sys.argv[1] in ("network", *REASONS), "MODE VM_DIR NEW_DIR")
     src = HOME/sys.argv[2]
     require(src.parent == HOME and src.resolve()==src, "VM directory")
     run(destination(sys.argv[3]), src/"vm", sys.argv[1])

@@ -26,6 +26,10 @@ DONOR = OUT / sk.HOME.name
 R4 = OUT / build.R4.relative_to(sk.OUT)
 KERNEL = OUT / build.PERF_KERNEL.relative_to(sk.OUT)
 DTB = OUT / build.DTB.relative_to(sk.OUT)
+WIFI = PRIVATE/"analysis/s22plus-wifi-completion-20261217/build-fixed/brcmfmac/brcmfmac.ko"
+WIFI_MEMBER = "network/modules/brcmfmac.ko"
+SHIPPED = "2bdde2fb8c49e5d478006f0477d8b826ff9ae962d40239316d5ca0334945a335"
+RECHECK = "a5528bd739c618d1fa70c095b95cfe83b5ffd54c4daf1b106dd82acefe35b63a"
 SECONDS = 300
 BUILD_IDS = {
     "board": "8397459d2c8404e974015eccde63dffa1d4ca764eabc73a0ba882272c592567e",
@@ -76,6 +80,12 @@ def specialize(folder):
         path.write_text(text)
 
 
+def replace_wifi(ram):
+    shipped, *metadata = ram[WIFI_MEMBER]
+    require(build.sha(shipped) == SHIPPED, "unexpected station module")
+    ram[WIFI_MEMBER] = (build.checked(WIFI, RECHECK), *metadata)
+
+
 def overlay(ram, virtual, folder=None):
     require(not {build.PANEL_MODULE, "model-panel-result"}.intersection(ram), "duplicate panel")
     if virtual:
@@ -86,6 +96,7 @@ def overlay(ram, virtual, folder=None):
         name = "model-panel-result"
     else:
         h0_identity.scrub_board(ram)
+        replace_wifi(ram)
         module = "pc-power/pc_service_power.ko"
         ram[module] = ((folder/"meter/pc_service_power.ko").read_bytes(), *ram[module][1:])
         name = build.PANEL_MODULE
@@ -146,6 +157,7 @@ def construct(folder, virtual, reuse=None):
                *(ROOT/Path(x["path"]).relative_to(PRIVATE.parents[1]) for x in info["sources"])]
     sources.extend(HERE/n for n in ("battery.inc","battery.py","h0_identity.py"))
     if not virtual:
+        sources.append(WIFI)
         sources.extend(sk.IN/"long/meter"/name for name in battery.METER)
         sources.extend(folder/"meter"/name for name in battery.METER)
         sources.extend([SRC/"mainline/s22plus_soak_h0/completion.py",

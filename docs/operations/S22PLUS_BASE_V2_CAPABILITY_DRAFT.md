@@ -197,8 +197,9 @@ references cannot be dispatched by this draft.
 | Linux 7.2.11 performance Image | `3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c` |
 | SMP g0q DTB | `2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19` |
 | r4 module | `b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6` |
-| Board build record, including all guest member digests | `2c573723f9e4495e0198e0293c2240c2028e10ed50aaa8f1c8a537f31307bf9e` |
-| Integrated BOOT | `4f2dda9cf9ae015901af97620b53b6339571dbdd505c2007135a9f6c99c85018` |
+| brcmfmac, completion recheck on by default | `a5528bd739c618d1fa70c095b95cfe83b5ffd54c4daf1b106dd82acefe35b63a` |
+| Board build record, including all guest member digests | `d2a0e93028d3e5f6db36de754f2e45929307305805af56910fe17f66297d159c` |
+| L0 BOOT | `37bae1e5b43a70df499d1fe25eb6184f95aa58b083ebb584289a24a6dbaaee82` |
 
 Run RAM PID 1, SMP8, default schedutil, station DHCP maintenance, OpenSSH
 banner only and authenticated HTTP checks. No UFS phase, login, general
@@ -218,6 +219,13 @@ path loss, reset, corrupt chronology, WLAN silence ≥90 s or USB silence
 ≥330 s. A fallback pull is evidence only. Require 11 samples, six successful
 service pairs, two USB pulls and clean return for the short positive case.
 
+On each accepted USB ring pull retain the last 32 available rows privately
+on the PC, with boot identity, sequence and digest of the durable raw trace
+prefix. Preserve earlier snapshots across loss or reboot. Record a panic or
+lockup reason only from direct same-boot evidence. Otherwise leave it unknown.
+Never infer the missing tail or a cause from silence. No extra guest writes,
+polls or reset requests for evidence collection.
+
 VM must show station, panel success and refusal, probes and both healthy
 disarm and armed failure return. Handset must show the shared conditions,
 governor on all policies and uninterrupted same-boot service. Hardware, reset
@@ -227,29 +235,43 @@ governor and shutdown evidence before handset admission.
 
 ## L1 · service protection
 
+These H0 replacements retain the L0 DTB, r4, station modules and BV21 wire.
+The same provisioning and dispatch exclusions apply.
+
+| Object | SHA-256 |
+| --- | --- |
+| Protected Image | `feb2fb3f88c2f1b0e38363ce73b608104b591364488ff06b2df58e2a8eb0e39d` |
+| Resolved kernel config | `f7e65db3501aa6150bd649c6a12db462198b08640ab76b359491c3dd91ccc7b8` |
+| Board build record including filter, rules, time client and peers | `649c7fddeef737bb35432da24ac256f976cb30ae462651d5dcbe2fcc425b3c18` |
+| L0 + L1 BOOT | `784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db` |
+
 Bind a matching rebuilt Image/config, DTB, module dependency closure and
 signatures, nft userspace and rules digest, time client/peer policy, detector
 configuration and any reserved-memory map. Atomically load an inet table
-before exposing services. Drop unsolicited input and forwarding. Accept
+before exposing services. Default drop input, forward and output. Accept
 loopback, established/related replies, interface-scoped DHCP, necessary ICMP,
 the bound USB control and diagnostic peer, authorized WLAN HTTP/SSH probes
 and time replies. Limit egress to these flows, station witness and the pinned
 LAN NTP peer. No WAN serving, forwarding, RTC write or grant clock derived
-from NTP. Slew guest time and keep deadlines monotonic.
+from NTP. One worker after the station witness may step CLOCK_REALTIME
+once on the first successful validated sync per boot. Slew only thereafter.
+In the short trial use five attempts 60 s apart with one-second I/O bounds.
+A bad or missing reply triggers no correction. Treat time as untrusted
+on loss. The LAN source is unauthenticated. Keep deadlines on BOOTTIME.
 
 Set effective `panic=5` in the forced command line. Enable soft and hard
 lockup detection with panic and verify actual per-CPU coverage under Gunyah.
-A missing PMU interrupt or unsupported backend leaves hard-lockup coverage
-open. Never displace the independent watchdog. Optional ramoops only with
-a proven non-overlapping reserved RAM range surviving warm reset, bounded
-private records and no firmware/UFS backend. Otherwise omit it.
+Use the selected buddy detector and hung-task panic. A stopped cluster or
+single CPU may defeat buddy checks. Never displace the independent watchdog.
+Omit pstore and ramoops. No exclusive retained region is established.
 
-VM test allowed and denied traffic, renewal, clock skew, panic reboot,
-stalled progress and unavailable detector/storage. Handset check rules,
-time convergence, counter activity, services and controlled return.
+VM test allowed and denied traffic, renewal, cold step, slew, invalid and
+missing time replies, panic, soft and hard lockup resets, stalled progress
+and unavailable detector/storage. Handset check rules, time convergence,
+counter activity, services and controlled return.
 Any deliberate fault needs its own already covered failure class. A filter
-that cuts diagnostics or a reset loop takes shared recovery. PMU delivery,
-panic destination and RAM retention require physical evidence.
+that cuts diagnostics or a reset loop takes shared recovery. Buddy coverage and
+panic destination require physical evidence.
 
 ## L2 · one dedicated writable filesystem
 
@@ -295,6 +317,13 @@ must recover exactly the expected bytes. VM exercise bounds, overflow,
 mixed requests, expiry races, torn writes and loss of power. On handset
 require counters, readback and both healthy closes. General Debian writes,
 crash consistency and production wear remain open.
+
+**Later crash log, design only.** After storage qualification, a separately
+bound file plan may reserve two preallocated 16 KiB slots on native_data for
+the tail above. Alternate checksummed generations with boot and release ID,
+sync and verify within the L2 write budget. Inspect the previous valid slot
+read-only before rotation. No writes on panic, during recovery of an uncertain
+volume or in the initial nonce test. Never delay watchdog or return for a log.
 
 ## L3 · lowering-only charge voltage, still denied
 
