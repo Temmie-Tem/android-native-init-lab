@@ -1,8 +1,8 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **166** (supersedes revision 165; 2026-12-18)
+Contract-Revision: **167** (supersedes revision 166; 2026-12-19)
 
-Revision 166 selects FYG8 base v2 L0 and L1 for one combined RAM soak.
+Revision 167 selects FYG8 base v2 L0 and L1 for one successor RAM soak.
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -33,7 +33,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`a86d18d7f0025152eff64fce66880b50df2bbe5bb2786009a317a5999158c231`.
+`5d399768385bef079941f7040a18076473fb53bb06ab8b3c8bb86dd5b6929066`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device

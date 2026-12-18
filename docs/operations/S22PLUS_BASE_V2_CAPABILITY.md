@@ -1,6 +1,6 @@
 # S22+ base v2 · integrated resident server
 
-**S22PLUS_BASE_V2_CAPABILITY · revision 166 · L0 and L1 active.**
+**S22PLUS_BASE_V2_CAPABILITY · revision 167 · L0 and L1 active.**
 Only the operator's Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8.
 Only BV2-12H is selected. L2–L4 and every prospective exception in them
 remain inactive draft text. No storage, charging control, resident boot,
@@ -32,10 +32,13 @@ or drift. A changed functional input gets a fresh build and affected checks.
 A checker repair replays the retained evidence. Keep the source version and
 evidence location in the close record.
 
-**BV2-12H.** Use the existing V2 attended mainline RAM V1 owner after
-the healthy, consumed SK02 run 2 closure. One new 46,500 s attended grant,
-one operation, one candidate BOOT and its reserved original-A return.
-No automatic SESSION, second launch, grant extension or repeat. Require
+**BV2-12H.** The first operation remains consumed. After its healthy
+closure (`closed.json` SHA-256 `4ac69581f85fbc9f7bedfcddaa7fc4feb82b74aaab883a5c85d5c2fd07750565`),
+use a fresh V2 attended mainline RAM V1 owner for one successor with
+delivery seal SHA-256 `08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a`.
+One new 46,500 s attended grant covers one operation, one candidate
+BOOT and its reserved original-A return.
+No automatic SESSION, relaunch, grant extension or repeat. Require
 same-host foreground D0 within 300 s and preflight, VM qualification, offline
 isolated archive parse, denylist checks and current execution and terminal review.
 Bind the provisioned BOOT, AP and sealed delivery in the reviewed
