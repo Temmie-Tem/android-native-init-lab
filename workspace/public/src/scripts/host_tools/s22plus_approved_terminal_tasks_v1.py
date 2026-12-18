@@ -210,7 +210,7 @@ BACKEND_RUNTIME_IMPORTS = (
 
 
 def review_sources(root):
-    from s22plus_v2_attended_registry import LINK02_CATALOG, LINK02_OBSERVER, SOAK_SOURCES
+    from s22plus_v2_attended_registry import LINK02_CATALOG, LINK02_OBSERVER, SOAK_SOURCES, BV2_SOURCES
     paths=[root / name for name in (
         'AGENTS.md', 'docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md',
         'docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md',
@@ -229,7 +229,7 @@ def review_sources(root):
         'workspace/public/src/device-action/bindings/s22plus_v2_reread_catalog.json',
         'workspace/public/src/device-action/bindings/s22plus_v2_mountns_catalog.json',
         'workspace/public/src/device-action/bindings/s22plus_v2_listener_catalog.json',
-        LINK02_CATALOG, *LINK02_OBSERVER, *SOAK_SOURCES,
+        LINK02_CATALOG, *LINK02_OBSERVER, *SOAK_SOURCES, *BV2_SOURCES,
         'workspace/public/src/scripts/revalidation/s22plus_v2_service_start.py',
         'workspace/public/src/device-action/bindings/s22plus_v2_early_usb_catalog.json',
         'workspace/public/src/scripts/revalidation/s22plus_early_station_v1.py',

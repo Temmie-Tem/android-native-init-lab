@@ -10,9 +10,9 @@
  | --- | --- | --- | --- |
 --- a/docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md
 +++ b/docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md
-@@ -59,4 +59,9 @@
- B seal and watchdog disarm. Real measurement and protection remain active.
- No automatic-session enrollment or reuse follows.
+@@ -50,4 +50,9 @@
+ No approval, registration, candidate or exception transfers. No replay
+ or change to an existing recovery owner follows from these headings.
 +
 +### FYG8 base v2 design routing only
 +

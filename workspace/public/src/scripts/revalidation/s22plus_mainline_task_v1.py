@@ -275,9 +275,9 @@ def needs_properties(task):
 
 def session_precondition(task, properties):
     """Apply the same study-specific limit at readiness and final preflight."""
-    from s22plus_v2_attended_registry import SOAK_SCHEMA
+    from s22plus_v2_attended_registry import SOAK_SCHEMA, BV2_SCHEMA
     return (target.session_precondition(properties) and
-            (task['N'].get('schema') != SOAK_SCHEMA or 0 <= properties['battery_temp_decic'] < 450))
+            (task['N'].get('schema') not in (SOAK_SCHEMA, BV2_SCHEMA) or 0 <= properties['battery_temp_decic'] < 450))
 
 
 def session_authority(root):
@@ -731,8 +731,9 @@ def validate_task(root,task,*,live=False,recovery=False,require_android=True):
             from s22plus_mainline_m4_v1 import OBSERVED, EARLY, BRIDGE, LINK, CONTROL, READYFD, REREAD, MOUNTNS, LISTENER, LINK02
             from s22plus_mainline_m4_v1 import SOAK
             if release(task['N']) in SOAK.values():
-                from s22plus_v2_attended_registry import soak_adopted
-                require(soak_adopted(root), 'SK02 scope not adopted')
+                from s22plus_v2_attended_registry import BV2_SCHEMA, bv2_adopted, soak_adopted
+                adopted = bv2_adopted if task['N']['schema']==BV2_SCHEMA else soak_adopted
+                require(adopted(root), 'soak scope not adopted')
             if release(task['N']) in LINK02.values():
                 require(b'### One attended FYG8 V2 LINK-02 failure diagnostic' in details and
                         b'#one-attended-fyg8-v2-link-02-failure-diagnostic' in read_bytes(root/tasks.TARGET_CONTRACT),

@@ -104,7 +104,11 @@ def mirror(root):
 def package(folder, stage, integrated=False):
     board = folder/"board"
     dest = folder/"carrier"
-    runtime = inputs(board, integrated)
+    if integrated and folder.parent == HOME/"activation":
+        from bv2_12h import runtime as duration_runtime
+        runtime = duration_runtime(folder)
+    else:
+        runtime = inputs(board, integrated)
     pkg.OUT, pkg.IN = OUT, sk.IN
     if stage == "loader":
         dest.mkdir(mode=0o700)

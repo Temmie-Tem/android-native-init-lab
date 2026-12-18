@@ -137,6 +137,8 @@ def observe_slot(io, due):
 
 
 class Probe:
+    protocol = None  # Legacy SK02 unless the bound owner selects BV21.
+
     def __init__(self, folder, key, ports, watch, duration, scale):
         self.folder, self.key, self.ports, self.watch = folder, key, ports, watch
         self.duration, self.scale = duration, scale
@@ -194,6 +196,7 @@ class Probe:
             self.http_start = at
         elif op == "U":
             self.usb_start = at
+        maximum = self.protocol.MAX_REPLY if self.protocol else MAX_REPLY
         raw = bytearray()
         error = None
         timeout = self.permit_seconds if op == "A" else 2
@@ -204,12 +207,12 @@ class Probe:
                 self.connect(s, slot)
                 if op != "S":
                     s.sendall(msg)
-                while len(raw) <= MAX_REPLY:
+                while len(raw) <= maximum:
                     left = (deadline-clock())/1e9
                     if left <= 0:
                         raise TimeoutError()
                     s.settimeout(left)
-                    chunk = s.recv(min(4096, MAX_REPLY+1-len(raw)))
+                    chunk = s.recv(min(4096, maximum+1-len(raw)))
                     if not chunk:
                         break
                     raw.extend(chunk)
@@ -222,7 +225,8 @@ class Probe:
             return None
         if op == "S":
             return True if raw.startswith(b"SSH-2.0-OpenSSH_") and raw.endswith(b"\r\n") else None
-        reply = decode(bytes(raw), token, self.key)
+        decoder = self.protocol.decode if self.protocol else decode
+        reply = decoder(bytes(raw), token, self.key)
         self.ring.accept(op, reply)
         return reply
 

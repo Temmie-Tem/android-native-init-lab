@@ -614,14 +614,21 @@ def pending_soak(links,listeners):
 
 
 def validate_soak(value,version,artifacts):
-    row=read(ROOT/SOAK_CATALOG)
-    prior=read(ROOT/SOAK_PRIOR_CATALOG)
-    station=read(ROOT/LISTENER_CATALOG)
-    require(version.schema==SOAK_SCHEMA and version.scope==SOAK_SCOPE and version.owner==SOAK_OWNER
-            and version.previous_owner==SOAK_PRIOR_OWNER and version.ap==row['ap']==value['ap']['sha256']
+    base = version.schema == BV2_SCHEMA
+    row = bv2_catalog(ROOT)[0] if base else read(ROOT/SOAK_CATALOG)
+    prior = read(ROOT/(SOAK_CATALOG if base else SOAK_PRIOR_CATALOG))
+    station = read(ROOT/LISTENER_CATALOG)
+    owner, parent, family = ((BV2_OWNER, SOAK_OWNER, 'BV21') if base else
+                             (SOAK_OWNER, SOAK_PRIOR_OWNER, 'SK02'))
+    if base:
+        require(row['seal'] and version.previous==BV2_PREVIOUS and value['boot']['sha256']==row['boot']
+                and value['reference']==BV2_REFERENCE and value['study']==BV2_ID,
+                'unsealed or mismatched BV2 successor')
+    require(version.schema in (SOAK_SCHEMA,BV2_SCHEMA) and version.scope==SOAK_SCOPE and version.owner==owner
+            and version.previous_owner==parent and version.ap==row['ap']==value['ap']['sha256']
             and version.seal==row['seal'] and value['after']==row['after']==prior['ap']
             and value['station']==row['station']==station['ap']
-            and value['variant']=='SK02' and value['schema']=='s22plus-ram-soak-v1'
+            and value['variant']==family and value['schema']=='s22plus-ram-soak-v1'
             and value['authority'] is False and value['device_actions']==0 and value['duration']==43200
             and value['port']==47649 and value['control_port']==48479 and
             network_digest(value['network'])==station['network_sha256']
@@ -630,7 +637,7 @@ def validate_soak(value,version,artifacts):
             and value['runtime_sources']['init']['sha256']!=station['init'],'wrong SK02 delivery')
     if not artifacts:
         return
-    old_image=read(ROOT/SOAK_PRIOR_OWNER/'task-1/task.json')['N']
+    old_image=read(ROOT/parent/'task-1/task.json')['N']
     require(old_image['qualification']['sha256']==prior['seal'] and old_image['ap']['sha256']==prior['ap'],
             'wrong SK02 predecessor delivery')
     old=read(verify(old_image['qualification']))
@@ -641,9 +648,12 @@ def validate_soak(value,version,artifacts):
             'reused SK02 station credential')
     proof=read(verify(value['qualification']))
     lan=read(verify(value['lan_identity']))
-    require(proof['schema']=='SK02' and proof['status']=='H0_ONLY' and proof['authority'] is False and
+    # The delivery cannot hash its own catalog seal. The service and
+    # terminal review inventories bind the final catalog separately.
+    observer = SOAK_SOURCES[1:] + ((SOAK_CATALOG, *BV2_SOURCES[1:]) if base else ())
+    require(proof['schema']==family and proof['status']=='H0_ONLY' and proof['authority'] is False and
             proof['device_actions']==0 and proof['ap']==value['ap'] and
-            proof['observer']==[pin(ROOT/n) for n in SOAK_SOURCES[1:]] and
+            proof['observer']==[pin(ROOT/n) for n in observer] and
             proof['lan_identity']==value['lan_identity'] and lan['plan']==value['lan_plan'] and
             set(proof['records'])=={'realtime','model'} and
             value['qemu']==[proof['records'][k] for k in ('realtime','model')], 'wrong SK02 proof')
@@ -653,6 +663,10 @@ def validate_soak(value,version,artifacts):
                 raw['report']['end']==seconds and raw['report']['samples']==seconds//30+1 and
                 raw['report']['verdict']==('HEALTHY_12H' if key=='model' else None) and
                 (key=='model' or raw['report']['elapsed_s']>=1800), 'unqualified SK02 schedule')
+        if base:
+            require(read(verify(raw['source']))['wire']=='BV21' and
+                    b'BASE_V2 panel DONE 4/4' in verify(raw['console']).read_bytes(),
+                    'wrong BV21 rehearsal')
         verify(raw['trace'])
         verify(raw['console'])
     require(len(proof['ram'])==2,'missing RAM admission qualification')
@@ -663,4 +677,131 @@ def validate_soak(value,version,artifacts):
                 and not guard['device_actions'], 'wrong RAM admission qualification')
     carrier=read(verify(proof['carrier']))
     require(all(carrier[k]==value[k] for k in ('ap','member','network','runtime_sources','odin')) and
-            read(verify(carrier['build']))['vm'] is False,'unbound SK02 carrier')
+            read(verify(carrier['build']))['vm'] is False,'unbound soak carrier')
+    if base:
+        guest = read(verify(carrier['build']))
+        verify_bv2_payload(value, guest)
+        require(carrier['boot']==value['boot'] and guest['credentials']=='PROVISIONED'
+                and guest['duration']==43200 and guest['wire']=='BV21'
+                and guest['archive']==value['runtime_sources']['initramfs']['sha256']
+                and guest['init']==value['runtime_sources']['init']['sha256']
+                and guest['kernel']==value['runtime_sources']['kernel']['sha256']
+                and guest['dtb']==value['runtime_sources']['dtb']['sha256']
+                and guest['files']['network/modules/brcmfmac.ko']==row['wifi']
+                and guest['files']['g0q_dsi0_panel_off.ko']=='b1bcb1e661f50f6fa0842539442992a26eda282de558a800e9abb3cf669181a6'
+                and guest['files']['pc-power/pc_service_power.ko']=='f270be024bb5b1e0381fda10b2415ecabf0cedd3d9478988a5f9b64f2f1ac09d',
+                'wrong BV21 guest or meter')
+
+
+# Base v2 is a successor, never an alias for the consumed SK02 release.
+BV2_ID = 'BV2-12H'
+BV2_SCHEMA = 's22plus-mainline-v2-bv2-12h'
+BV2_OWNER = 'workspace/private/outputs/s22plus-bv2-12h-attended-1'
+BV2_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_catalog.json'
+BV2_CAPABILITY = 'docs/operations/S22PLUS_BASE_V2_CAPABILITY.md'
+BV2_SOURCES = (BV2_CATALOG, 'workspace/public/src/platform/base_v2/battery.py',
+               'workspace/public/src/platform/soak12h/bv21.py',
+               'workspace/public/src/scripts/revalidation/s22plus_autonomous_inspect_v1.py')
+BV2_PREVIOUS = '35ed321ce0a51aed63af3dbefc81405762c428f423f6d3baf6c5c327e5b7f768'
+BV2_REFERENCE = dict(
+    manifest='43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a',
+    boot='784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db',
+    ap='538cc649151977819fc37fb4a9af6060745f544d628b4c33c26e3ed18c722694')
+
+
+def bv2_catalog(root):
+    ref = pin(root/BV2_CATALOG)
+    row = read(verify(ref))
+    prior = read(root/SOAK_CATALOG)
+    fixed = dict(id=BV2_ID, target=TARGET, family='BV21', after=prior['ap'],
+                 previous=BV2_PREVIOUS, station=prior['station'], reference=BV2_REFERENCE,
+                 grant_seconds=SOAK_GRANT, duration_seconds=43200, operation_budget=1,
+                 attended_seconds=1800, epoch='authenticated-service', recovery_mode='attended',
+                 panel='r4-required-before-promotion', absence='after-attended-start',
+                 wifi='a5528bd739c618d1fa70c095b95cfe83b5ffd54c4daf1b106dd82acefe35b63a')
+    require(prior['id']==SOAK_ID and prior['family']=='SK02' and
+            prior['ap']=='a7c77e76897a279ab546a438b2a60044b81ea9dde2d8010ca945a0f861bc618e' and
+            set(row)=={*fixed,'state','h0','boot','ap','seal'} and
+            all(type(row[k]) is type(v) and row[k]==v for k,v in fixed.items()),
+            'wrong BV2-12H operation or lineage')
+    fixture = row['h0']
+    require(fixture == dict(
+        manifest='32f8c401713b3eb208ab6cf6c163a7a8de6fa11e144c6c64f6e78854accfc051',
+        boot='f6cc417d9197e46c4113f1f739b321c15ff0981be8697351d4c987e687916342',
+        ap='95588c8e42b39a99d691977aaf0a3e74d7cbb03e6616b046251e975f1a2460c2',
+        build='776ed5db888e7634acfd534cbe5834cd231721f93484c8f4b3442443fcc4b304'), 'invalid BV2 H0 identity')
+    keys = ('boot','ap','seal')
+    if row['state']=='PENDING_DELIVERY':
+        require(all(row[k] is None for k in keys), 'unsealed BV2 image')
+    else:
+        excluded = {*BV2_REFERENCE.values(), *fixture.values(), prior['ap'], prior['seal'], prior['station']}
+        require(row['state']=='PENDING_CONTRACT' and all(type(row[k]) is str and
+                re.fullmatch('[a-f0-9]{64}',row[k]) and row[k] not in excluded for k in keys)
+                and len({row[k] for k in keys})==3, 'fixture, reused or partial BV2 delivery')
+    return row,ref['sha256']
+
+
+def load_bv2(release):
+    row, checksum = bv2_catalog(ROOT)
+    if row['seal'] is None:
+        return {},checksum
+    review = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_'+checksum+'_review.json'
+    delivery = 'workspace/private/outputs/s22plus-bv2-12h-board-1/sealed/delivery.json'
+    version = release(BV2_SCHEMA,row['ap'],row['seal'],delivery,BV2_OWNER,BV2_PREVIOUS,
+                      SOAK_OWNER,SOAK_SCOPE,review,'AUTHENTICATED_BV21_TRACE')
+    return {BV2_ID:version},checksum
+
+
+def bv2_adopted(root):
+    capability = root/BV2_CAPABILITY
+    if not capability.is_file() or capability.is_symlink():
+        return False
+    details = read_bytes(root/'docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md')
+    target = read_bytes(root/'docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md')
+    agents = read_bytes(root/'AGENTS.md')
+    scope = read_bytes(capability)
+    return (b'Contract-Revision: **166**' in agents and b'### One FYG8 base v2 soak' in details and b'### FYG8 base v2' in target
+            and b'#one-fyg8-base-v2-soak' in target and b'L0 and L1 active.' in scope
+            and b'## Inactive draft only' in scope and BV2_CAPABILITY.encode() in agents
+            and all(BV2_ID.encode() in data for data in (target, details, scope))
+            and digest(scope).encode() in details and digest(details).encode() in agents)
+
+
+def pending_bv2(root):
+    row, receipt = bv2_catalog(root)
+    missing = []
+    if not row['seal']:
+        missing.append('qualified provisioned BV21 BOOT/AP and delivery seal')
+    prior = root/SOAK_OWNER/'task-1/closed.json'
+    if not prior.is_file() or prior.is_symlink() or pin(prior)['sha256'] != BV2_PREVIOUS:
+        missing.append('exact SK02 run 2 healthy closure in execution checkout')
+    if not bv2_adopted(root):
+        missing.append('base v2 contract adoption')
+    return dict(study=BV2_ID, state=row['state'], catalog=receipt, missing=missing,
+                authority=False, device_actions=0)
+
+
+def verify_bv2_payload(value, guest):
+    """Check actual BOOT and embedded files, never just the sidecar claim."""
+    from s22plus_autonomous_inspect_v1 import unpack_boot, initramfs_entries
+    limit = 128 << 20
+    verify(value['boot'], maximum=limit)
+    actual = unpack_boot(verify(value['ap'], maximum=limit).read_bytes())
+    require(actual['image_sha256']==value['boot']['sha256'], 'BV2 BOOT/AP mismatch')
+    parts = value['runtime_sources']
+    require(parts['kernel']['sha256']=='feb2fb3f88c2f1b0e38363ce73b608104b591364488ff06b2df58e2a8eb0e39d'
+            and parts['dtb']['sha256']=='2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19',
+            'different protected kernel or DTB')
+    embedded = {k:verify(parts[k], maximum=limit).read_bytes() for k in ('kernel','dtb','initramfs')}
+    for key,blob in embedded.items():
+        require(actual['kernel'].count(blob)==1, 'BV2 embedded '+key)
+    entries,_ = initramfs_entries(embedded['initramfs'])
+    files = {item['name']:digest(item['data']) for item in entries}
+    require(len(entries)==len(files) and files==guest['files'] and files['init']==guest['init']
+            and files['transport']==parts['transport']['sha256']
+            and files['l1-filter']=='1132eb22c179659be5d076fc0491820dc34c1a796a7272b3743e503c620b640b'
+            and files['l1-time']=='5530523f14e0ad29d3d7fb5b651aeac7cdfd137db04413d28f4e5eef2efd3ced'
+            and files['l1.nft']=='55fcfcc3eb7441b9c3b0af411031ca07a49e96365115388bad48a521f45fe5fe',
+            'different BV2 archive, service or filter')
+    require(not any(b'BASE-V2-H0-NOT-A-CREDENTIAL' in entry['data'] for entry in entries),
+            'inert BV2 identity')

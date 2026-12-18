@@ -1,0 +1,196 @@
+"""BV2-12H without a task, transport, real credentials or a device."""
+import base64
+import contextlib
+import hmac
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+PLATFORM = ROOT/"workspace/public/src/platform"
+with patch.object(sys, "path", [str(PLATFORM/"controllers/fyg8_attended"),
+                               str(PLATFORM/"soak12h"), str(PLATFORM/"base_v2"), *sys.path]), patch.dict(sys.modules):
+    import attended
+    import s22plus_soak12h_owner_v1 as owner
+    import s22plus_v2_attended_registry as reg
+    import bv21
+    import classify
+    import probe
+    import bv2_12h as build
+    import s22plus_autonomous_inspect_v1 as inspect
+    import s22plus_mainline_task_v1 as tasks
+m4 = attended.m4
+KEY = bytes(range(32))
+
+
+class Registration(unittest.TestCase):
+    def setUp(self):
+        self.catalog = reg.read(ROOT/reg.BV2_CATALOG)
+        self.catalog.update(ap=None,boot=None,seal=None,state="PENDING_DELIVERY")
+        read = reg.read
+        self.enterContext(patch.object(reg,"read",side_effect=lambda p:
+            self.catalog if p==ROOT/reg.BV2_CATALOG else read(p)))
+        self.enterContext(patch.dict(sys.modules,s22plus_v2_attended_registry=reg,
+                                     s22plus_mainline_m4_v1=m4))
+
+    def test_no_task_even_when_adopted(self):
+        self.assertFalse(reg.load_bv2(m4.Release)[0])
+        for mode in ("prepare","inspect","verify-readiness"):
+            buf = io.StringIO()
+            with (patch.object(reg,"bv2_adopted",return_value=True),
+                  patch.object(attended,"prepare",side_effect=AssertionError),
+                  patch.object(attended,"inspect",side_effect=AssertionError),
+                  patch.object(sys,"argv",["attended.py",mode,"--study","BV2-12H"]),
+                  contextlib.redirect_stdout(buf), self.assertRaises(SystemExit) as exc):
+                attended.main()
+            status = json.loads(buf.getvalue())
+            self.assertEqual(exc.exception.code,2)
+            self.assertFalse(status["authority"] or status["device_actions"])
+            self.assertIn("delivery seal",str(status["missing"]))
+
+    def test_wrong_scope_lineage_and_placeholders(self):
+        for key,bad in (("target","other"),("id",reg.SOAK_ID),("operation_budget",True),
+                        ("operation_budget",2),("recovery_mode","automatic"),
+                        ("duration_seconds",300),("grant_seconds",45900),
+                        ("attended_seconds",1799),("epoch","wall time"),
+                        ("panel","optional"),("wifi","00"*32),("previous","00"*32),
+                        ("reference",{}),("h0",{}),("after",self.catalog["station"]),
+                        ("ap","ff"*32),("state","READY")):
+            with self.subTest(key=key),patch.dict(self.catalog,{key:bad}),self.assertRaises(ValueError):
+                reg.bv2_catalog(ROOT)
+        for fixture in ("reference","h0"):
+            with patch.dict(self.catalog,state="PENDING_CONTRACT",ap=self.catalog[fixture]["ap"],
+                            boot=self.catalog[fixture]["boot"],seal="ff"*32),self.assertRaises(ValueError):
+                reg.load_bv2(m4.Release)
+
+    def test_delivery_cannot_replace_adoption_or_closure(self):
+        self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32)
+        with (patch.object(reg,"bv2_adopted",return_value=False),
+              patch.object(Path,"is_file",return_value=False)):
+            status=reg.pending_bv2(ROOT)
+        self.assertEqual(status["missing"],["exact SK02 run 2 healthy closure in execution checkout",
+                                            "base v2 contract adoption"])
+        self.assertFalse(status["authority"] or status["device_actions"])
+
+    def test_prospective_uses_same_budget_and_distinct_owner(self):
+        self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32)
+        versions, _ = reg.load_bv2(m4.Release)
+        release = versions[reg.BV2_ID]
+        self.assertEqual(release.previous_owner,reg.SOAK_OWNER)
+        self.assertNotEqual(release.owner,reg.SOAK_OWNER)
+        self.assertEqual(release.previous,reg.BV2_PREVIOUS)
+        others = tuple(v for v in m4.V2_ATTENDED if v.schema != reg.BV2_SCHEMA)
+        image=dict(schema=release.schema,ap=dict(sha256=release.ap),
+                   qualification=dict(sha256=release.seal))
+        with (patch.object(m4,"SOAK",versions), patch.object(m4,"BV2",versions),
+              patch.dict(m4.V2_DATA,versions), patch.dict(m4.EARLY,versions),
+              patch.object(m4,"V2_ATTENDED",(*others,release))):
+            self.assertEqual(m4.release(image),release)
+            self.assertTrue(tasks.needs_properties(dict(N=image)))
+            self.assertEqual(tasks.task_seconds(image,tasks.profile),46500)
+            self.assertTrue(tasks.profile.timed_return(image))
+            with self.assertRaises(ValueError):
+                m4.session_study(ROOT,image)
+            for field in ("ap","qualification"):
+                with self.assertRaises(ValueError):
+                    m4.release(dict(image,**{field:dict(sha256=release.previous)}))
+            self.assertEqual(m4.watchdog_minutes(release),720)
+            self.assertTrue(set(reg.BV2_SOURCES) <= set(m4.watchdog_sources(release)))
+        with patch.object(tasks.target,"session_precondition",return_value=True):
+            for temp,ok in ((0,True),(449,True),(450,False),(-1,False)):
+                self.assertEqual(tasks.session_precondition(dict(N=dict(schema=reg.BV2_SCHEMA)),
+                                                           dict(battery_temp_decic=temp)),ok)
+
+    def test_no_cross_protocol_owner(self):
+        grant = dict(recovery_mode="attended",operation_budget=1,opened_ns=0,deadline_ns=46500*10**9)
+        with patch.object(owner.apt_release_owner,"binding",return_value=(grant,7)):
+            req = dict(N=dict(schema=reg.BV2_SCHEMA,ap={}))
+            value = dict(study=reg.BV2_ID,duration=43200,variant="BV21",ap={})
+            self.assertEqual(owner.active(None,req,value),7)
+            for change in (dict(study=reg.SOAK_ID),dict(variant="SK02"),dict(duration=300)):
+                with self.assertRaises(ValueError):
+                    owner.active(None,req,dict(value,**change))
+
+    def test_inconsistent_boot_carrier(self):
+        with (patch.dict(sys.modules,s22plus_autonomous_inspect_v1=inspect),
+              patch.object(reg,"verify",return_value=Path(__file__)),
+              patch.object(inspect,"unpack_boot",return_value=dict(image_sha256="11"*32)),
+              self.assertRaisesRegex(ValueError,"BOOT/AP mismatch")):
+            reg.verify_bv2_payload(dict(boot=dict(sha256="22"*32),ap={}), {})
+
+    def test_member_exclusion(self):
+        a = {"init":(b"before",1), "other":(b"same",1)}
+        b = dict(a,init=(b"after",1))
+        build.check_delta(a,b,True)
+        for changed in (a,dict(b,other=(b"drift",1)),dict(b,init=(b"after",2)),dict(b,extra=(b"x",1))):
+            with self.assertRaises(ValueError):
+                build.check_delta(a,changed,True)
+
+
+def sample(n):
+    elapsed = (n-1)*30000
+    fields = dict(seq=n,elapsed=elapsed,boot=60000+elapsed,uptime=60+elapsed//1000,
+                  battery=31000,soc=97,current=-6250,available=1024,slab=512,processes=1,
+                  cpu=42000,kick_ok=1,kicks=6*n,link=1,rssi=-50,bitrate=60000,lease=50000-elapsed//1000)
+    return bv21.battery.ROW.pack(*(fields.get(k,0) for k in probe.FIELDS),
+        1,123,*([0]*30),*([42000]*17),3906250,59990+elapsed,0x38)
+
+
+def trace():
+    events=[]
+    cursor=0
+    def exchange(op,due,ns):
+        nonlocal cursor
+        token=f"{op}/{cursor:08x}/{len(events):032x}"
+        if op=="S":
+            raw=b"SSH-2.0-OpenSSH_fixture\r\n"
+        else:
+            head=0 if op=="A" else due//30+1
+            body=probe.HEADER.pack(b"BV21",b"B"*16,head,0 if op=="A" else due*1000+5000,0)
+            if op=="U":
+                body+=b"".join(sample(i) for i in range(cursor+1,head+1))
+                cursor=head
+            body+=hmac.digest(KEY,token.encode()+body,"sha256")
+            raw=f"HTTP/1.0 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode()+body
+        events.extend([dict(ns=ns,start=op,due=due,token=token),
+                       dict(ns=ns+1,end=op,raw=base64.b64encode(raw).decode(),error=None)])
+    exchange("A",0,1)
+    events.append(dict(ns=4,epoch=3))
+    for t in range(0,43201,60):
+        at=3+(t+5)*10**9
+        exchange("H",t,at)
+        exchange("S",t,at+2)
+        if not t%300:
+            exchange("U",t,at+4)
+    events.append(dict(ns=at+6,finished=43200))
+    return events
+
+
+class Schedule(unittest.TestCase):
+    def test_complete_bv21_schedule_and_bad_key(self):
+        self.enterContext(patch.dict(sys.modules,probe=probe))
+        events=trace()
+        decoder=classify.Replay(events,1,key=KEY,permit_seconds=100)
+        decoder.protocol=bv21
+        report=decoder.assess(43200)
+        self.assertEqual(report["counts"],dict(A=1,H=721,S=721,U=145,W=0))
+        self.assertEqual((report["samples"],report["wraps"],report["verdict"]),(1441,45,"HEALTHY_12H"))
+        with self.assertRaises(ValueError):
+            bv21.validate([*decoder.ring.rows[:-1],dict(decoder.ring.rows[-1],
+                           gauge_ms=decoder.ring.rows[-2]["gauge_ms"])])
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp).resolve()
+            path=folder/"trace.jsonl"
+            path.write_bytes(b"".join(json.dumps(e).encode()+b"\n" for e in events))
+            decoder.folder,decoder.trace,decoder.boot=folder,path,decoder.ring.boot
+            tail=reg.read(Path(bv21.retain(decoder)["path"]))
+            self.assertEqual([r["seq"] for r in tail["rows"]],list(range(1410,1442)))
+        for key,protocol in ((None,bv21),(bytes(32),bv21),(KEY,None)):
+            replay=classify.Replay(events,1,key=key,permit_seconds=100)
+            replay.protocol=protocol
+            with self.assertRaises(ValueError):
+                replay.assess(43200)

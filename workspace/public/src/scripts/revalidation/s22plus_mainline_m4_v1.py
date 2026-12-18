@@ -340,6 +340,8 @@ LINK02, LINK02_SHA = attended_registry.load_link02(Release, LISTENER, LINK)
 BRIDGE.update(LINK02)
 V2_DATA.update(LINK02)
 SOAK, SOAK_SHA = attended_registry.load_soak(Release, LINK02, LISTENER)
+BV2, BV2_SHA = attended_registry.load_bv2(Release)
+SOAK.update(BV2)
 EARLY.update(SOAK)
 V2_DATA.update(SOAK)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
@@ -350,6 +352,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.BV2_CATALOG)['sha256']==BV2_SHA,
+            'BV2-12H catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.SOAK_CATALOG)['sha256']==SOAK_SHA,
             'SK02 catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.LINK02_CATALOG)['sha256']==LINK02_SHA,
@@ -518,7 +522,8 @@ def watchdog_sources(version):
     sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
     if version in SOAK.values():
         return (*watchdog_sources(LISTENER['listener-20261216-1']), attended_registry.LINK02_CATALOG,
-                *attended_registry.SOAK_SOURCES)
+                *attended_registry.SOAK_SOURCES,
+                *(attended_registry.BV2_SOURCES if version in BV2.values() else ()))
     if is_session(version):
         # One session review covers the same reachable registry and observers for every candidate.
         return tuple(sorted({path for study in V2_DATA.values() for path in watchdog_sources(study)}))
@@ -792,7 +797,18 @@ def verify_predecessor(root, base, previous, version=WARM):
         check_v2_mode(root, version, False)
     if version in V2_ATTENDED:
         _, value = delivery(root, version)
-        if version in SOAK.values():
+        if version in BV2.values():
+            parent = read(root/attended_registry.SOAK_CATALOG)
+            prior = root/attended_registry.SOAK_OWNER/'task-1'
+            require(version.previous_owner == attended_registry.SOAK_OWNER and
+                    value['after'] == task['N']['ap']['sha256'] == parent['ap'] and
+                    task['N']['schema'] == attended_registry.SOAK_SCHEMA and
+                    task['N']['qualification']['sha256'] == parent['seal'] and
+                    closed['task']['sha256'] == 'e25fbc939fd24804c1772627ce1bb7da02f5ab740b7384ba045246019730395b' and
+                    closed['current_android_terminal'] == pin(prior/'operation-0001/terminal.json') and
+                    closed['operation'] == pin(prior/'operation-0001/operation.json') and
+                    len(health['captures']) == 7, 'BV2-12H requires closed healthy SK02 run 2')
+        elif version in SOAK.values():
             parent = read(root/attended_registry.SOAK_PRIOR_CATALOG)
             prior = root/attended_registry.SOAK_PRIOR_OWNER/'task-1'
             require(version.previous_owner == attended_registry.SOAK_PRIOR_OWNER and value['after'] == parent['ap']

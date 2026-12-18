@@ -1,4 +1,4 @@
-"""One SK02 observation after same-owner STA1. No task creation, flash or recovery API."""
+"""One SK02 or BV21 observation after same-owner STA1. No task creation, flash or recovery API."""
 import hmac
 import ipaddress
 import json
@@ -9,7 +9,7 @@ import time
 import uuid
 
 from s22plus_native_records_v3 import clock, host_boot, pin, publish, read, require, verify
-from s22plus_v2_attended_registry import SOAK_GRANT, SOAK_STATUS
+from s22plus_v2_attended_registry import SOAK_GRANT, SOAK_STATUS, BV2_ID, BV2_SCHEMA
 from mainline.s22plus_root_handoff_h0 import apt_release_owner
 
 SOURCE = Path(__file__).resolve().parents[2]/"platform/soak12h"
@@ -46,6 +46,12 @@ class Observer(probe.Probe):
         super().__init__(folder, key, (8080,8080,2222), watch, 43200, 1)
         self.routes, self.boot = routes, boot
 
+    def exchange(self, op, due):
+        result = super().exchange(op, due)
+        if self.protocol and op=="U" and result and not self.ring.reset:
+            self.protocol.retain(self)
+        return result
+
     def wait_until(self, end, marker=None):
         if marker:
             self.watch()
@@ -75,9 +81,12 @@ class Observer(probe.Probe):
 
 def active(adapter, request, value):
     grant,bound=apt_release_owner.binding(adapter,request,value)
+    bv2 = request["N"].get("schema")==BV2_SCHEMA
+    if bv2:
+        require(value.get("study")==BV2_ID and value.get("duration")==43200, "wrong BV2 run")
     require(grant["recovery_mode"]=="attended" and grant["operation_budget"]==1 and
             grant["deadline_ns"]-grant["opened_ns"]==SOAK_GRANT*NS and
-            request["N"]["ap"]==value["ap"] and value["variant"]=="SK02","not the soak owner")
+            request["N"]["ap"]==value["ap"] and value["variant"]==("BV21" if bv2 else "SK02"),"not the soak owner")
     return bound
 
 
@@ -103,6 +112,9 @@ def collect(adapter,request,value,folder,guard,found,station,bound):
     require(clock()<bound["end_ns"],"expired STA1")
     intent=publish(folder/"soak-intent.json",dict(owner=window,station=station,at=clock()))
     prober=Observer(folder,key,live,routes,boot)
+    if value["variant"]=="BV21":
+        import bv21
+        prober.protocol=bv21
     result=prober.observe()
     publish(folder/"soak-end.json",dict(intent=intent,trace=pin(prober.trace),result=result,at=clock()))
 
@@ -121,9 +133,15 @@ def proof(adapter,request,value,folder,station,bound):
             planned["at"]<=events[0]["ns"]<=events[-1]["ns"]<=end["at"]<window["end_ns"],
             "soak trace time")
     replay=classify.Replay(events,1,permit_seconds=Observer.permit_seconds,key=key)
+    if value["variant"]=="BV21":
+        import bv21
+        replay.protocol=bv21
     report=replay.assess(43200)
+    if replay.protocol:
+        replay.protocol.validate(replay.ring.rows)
     require(replay.ring.boot==boot and not report["reset"] and report["verdict"] and
             all(report[k]==end["result"][k] for k in ("end","samples","counts","reset","transient")),
             "unbound soak observation")
-    return dict(status=SOAK_STATUS,station=station,report=report,receipt=receipt,
+    status = "AUTHENTICATED_BV21_TRACE" if replay.protocol else SOAK_STATUS
+    return dict(status=status,station=station,report=report,receipt=receipt,
                 virtual=False,boot=station["boot"],send_accepted=True,packet_received=station["packet_received"])
