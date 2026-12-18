@@ -785,11 +785,12 @@ current source/artifact bindings; they never recompile or run a VM.
 
 ## Closed hardware scope and one-operation admission
 
-This shared scope adopts the complete late hardware, witness, permit,
-original-deadline and physical-recovery conditions of common boundary 3's
-ML030 delegation. The existing ML034 bounded USB coverage conditions and
-ML035 no-display producer correction also apply. This adopts those conditions,
-not earlier artifact tables, approvals or consumed authority. The only return
+These are the shared conditions of common boundary 3 and the FYG8 target
+for the reviewed key-only capability. ML030–ML035 are consumed. No prior
+artifact table, approval, journal, candidate or single-run authority transfers.
+The [version table](#version-table) and each version's explicit changes govern
+the baseline below. A separately adopted successor changes only its stated
+conditions. The only return
 specialization for V4/V5 is the narrow pre-overlay class below. V6/V7/V8/V9/V10/V11/V12 additionally
 select the fixed automatic attempt above. The V5 diagnostic access, V6 HCE
 handoff, V7 exact reset-configuration, V8 disabled-readiness and V9 initial
@@ -797,31 +798,273 @@ completion acknowledgement, V10 existing-read CFG1 diagnostics and V11 ordered
 CFG1 selection plus V12 terminal link IRQ observation are limited to their
 preceding fixed conditions; earlier report modes retain their meanings.
 
-One healthy-Android-origin operation may transfer one boot-only N, authenticate
-the first response within 120 seconds of its launch, then obtain a fresh
-same-socket witness at least 300 seconds after sealing that response. It must
-prove the same boot, kernel, DT, RAM SysVinit PID 1 and observer, at least
-300 seconds of additional guest uptime and zero block devices before the
-single durable module permit. The original 540-second host and guest ceilings
-and 15-second module submission/command budget remain unchanged.
+### One owner and one operation
 
-The sole fixed module retains the held-USB SH1/CN0 confirmation, fixed GDSC,
-clock, PM8350 supply and the selected report mode's reset-pin preparation
-(V7/V8/V9/V10/V11/V12 exact configuration/latch, earlier modes legacy output/high), qualified v4
-Waipio PHY, six fixed local UniPro commands and at most one DME_LINK_STARTUP.
-No generic UFS host/PHY/ICE or SCSI discovery path may bind the device. The
-common SCSI library may remain compiled; this module registers no host or LU.
-SCSI/media commands, fDeviceInit, LU/partition access, media-backed filesystems,
-ICE/key operations, display clients, general commands and unattended effects
-remain excluded. Uncertain requests retain their slots and never replay.
-
-The existing physical-attach predicates and cue/control interlock remain
-unchanged. The separately reviewed capture wrapper below only preserves the
-fixed caller's raw result and suppresses late operator text. Current health, exact target/lane/host and original-A/recovery
+Current health, exact target/lane/host and original-A/recovery
 checks precede effects. A new candidate requires validated prior healthy
 closure and no unresolved owner. One N and one original A total are shared by
 normal and physical return; neither failure nor later observation creates a
 second attempt. There is no standing grant or same-candidate repeat lane.
+
+Require the independently reviewed exact artifact and source closure,
+fresh target, host, health and rollback checks, a separately returned
+one-operation 1800-second approval, current attendance and usable physical
+Download recovery throughout. The owner retains the Process-v2 transport,
+lease, durable consumption and original-A recovery boundaries. Preparation
+and review alone authorize no effect.
+
+### Prepared attach caller
+
+Where the original physical attach condition applies, use the fixed caller
+with the operation-local attach lock. Validate its imports and commands
+before N. Use only existing sealed evidence.
+
+The reviewed `s22plus_mainline_attach_cue_v1.py` caller uses only the existing
+[bounded physical attach condition](S22PLUS_MAINLINE_RAM_V1.md#runtime-and-observation)
+and operation-local interlock. Both owner/source/artifact guards finish before
+selection and full validation of the latest complete census. Journal and
+forbidden states are checked after the guard and after census validation.
+The final latest-census, selected raw-integrity and remaining-window checks
+remain mandatory. A newer census in that final short check still refuses;
+present, failed, partial, changed or other-topology data cannot use old absence.
+No new device acquisition, background observer, target lease or time extension
+is introduced.
+
+Raw-complete N, completed installation, the active original window with more
+than 60 seconds remaining, exact ENOENT/no-child evidence, no selected endpoint
+or request, no stop/return/terminal/active transfer, and current matching
+grant/consumption/F1 owner remain required. Load the CLI and prepare the exact
+operation path and non-overwriting private stdout/stderr capture before N.
+Retain both streams and exit status before interpretation, including refusal
+phase and selected/latest census paths when available.
+
+Display only `CUE_RECORDED_DISPLAY_NOW`, immediately while more than 60 seconds
+remain. `CUE_RECORDED_DO_NOT_DISPLAY`, nonzero exit or output failure supplies
+no instruction or automatic retry. Preserve any durable cue; publication or
+delivery uncertainty is not absence. Only actual operator completion or
+cancellation resolves the original interlock, before any separate physical
+Download instruction. Silence and USB absence prove neither resolution nor
+health. The command grants no replay of a cue, request, control or transfer.
+
+Before N, explain the possible one-time phone-end detach for
+about three seconds, same cable/port/orientation and no buttons, with explicit
+instruction to wait for the actual cue. Aim to invoke the existing caller near
+N+25 seconds while its guards hold. This is operational planning, not evidence
+of UDC readiness or permission to bypass a guard. Request prompt completion;
+N+55 seconds is a diagnostic aim, not a new gate or a physical timestamp.
+
+First endpoint selection and authenticated base, five-minute witness, permit,
+link and return remain separate results. Optional existing-host-journal analysis
+after closure must join host boot and clocks; descriptors never substitute for
+authenticated evidence or retroactively prove a physical-action timestamp.
+
+The [fixed capture wrapper](#fixed-capture-of-the-reconnect-caller) retains
+its own capture and suppression rules. It adds no instruction or retry.
+
+### Witness and dispatch
+
+One boot-only N from healthy original-A Android runs the qualified
+four-package Debian RAM SysVinit root with the fixed direct witness child.
+The host must verify the second authenticated witness before issuing the
+separately authenticated one-shot module permit. PID 1 remains RAM SysVinit.
+The fixed module loads only once, after that permit.
+
+The first authenticated response must arrive within 120 seconds of the
+original N launch. The host seals complete bounded raw bytes before
+interpreting them. On the same socket it waits at least 300 seconds after
+sealing that response before generating and sending the new challenge.
+The guest checks at least 300 seconds of additional uptime, the same
+boot, kernel, DT, PID 1 and observer, and zero block devices.
+The original launch plus 540 seconds and the finite grant bound every late
+host request. Guest observation, module dispatch and EOF/restart remain
+within its absolute 540-second boot-time ceiling. The module has its own
+15-second absolute deadline for new submissions and command issue.
+
+The source-bound owner must durably consume the one permit before sending
+it. The intent binds the operation, candidate, both witnesses and nonces,
+boot, endpoint, original deadlines, target and grant. The witness verifies
+the fixed module file on the descriptor passed to finit_module. The module
+retains the request/completion records and reached hardware state until the attended
+return. Ambiguous posted writes retain their slot. A complete authenticated
+result preserves the syscall errno and the bounded status prefix even when
+the status read fails.
+
+### Late hardware
+
+The module may use the held active g0q USB path solely to confirm existing
+SH1/CN0 fabric votes. It may acquire the fixed UFS GDSC, clocks, host reset,
+shared L5 reference and separate PM8350 L6, L7, L9 and S12 votes. It may
+pulse only the already-output UFS device reset on GPIO 210, program the
+qualified v4 Waipio PHY and symbol clocks, enable HCE and issue the six
+fixed local UniPro commands and at most one DME_LINK_STARTUP. The 15-second
+absolute kernel budget covers new resource submission and command issue.
+A late completion can settle a previously triggered request. An uncertain
+slot retains its request storage and cannot be replayed or reused. The
+generic UFS, PHY, ICE and SCSI drivers stay disabled, except under the
+separately adopted upstream handover in the common details. Media commands,
+fDeviceInit, LU discovery, partition access, media-backed filesystem activity and key
+operations are excluded. No use of another target or another UFS profile
+is delegated.
+For this clause, disabled means no generic UFS host/PHY/ICE binding or
+SCSI discovery/command path to the UFS device. The retained common SCSI
+library may remain compiled; the fixed late module registers no SCSI
+host or logical unit.
+
+Reset-pin preparation follows the selected report mode
+(V7/V8/V9/V10/V11/V12 exact configuration/latch, earlier modes legacy output/high).
+SCSI/media commands, fDeviceInit, LU/partition access, media-backed filesystems,
+ICE/key operations, display clients, general commands and unattended effects
+remain excluded. Uncertain requests retain their slots and never replay.
+
+Issuance and completion are distinct. Link success requires fresh completion,
+result zero and the device-present transition. A received request, missing
+USB endpoint or successful coverage alone cannot establish a physical link.
+Loss of the observer, an ambiguous slot or transfer, or an unresolved module
+outcome stops new commands under the original owner.
+
+### Ordinary interconnect producer correction
+
+The exact source-pinned preparation removes the unused display BCM objects
+and their registrations: SH0/SH1 from `gem_noc_bcms`, ACV/MC0 from
+`mc_virt_bcms`, and MM0/MM1 from `mmss_noc_bcms`. All node definitions,
+links, binding indices and normal BCMs remain unchanged. The fixed reduced DT
+has no enabled DISP consumer; normal ICC paths cannot enter its disjoint
+display graph. Its eleven providers select the same apps voter. The retained
+debugfs write client is compiled out and this fixed RAM root offers no general
+command or display client.
+
+This changes ordinary boot-time ICC command production: the removed aliases
+no longer send initial or sync-state votes to the same command-DB addresses
+as normal BCMs. Normal USB/DDR requests and keepalive floors can therefore
+remain effective in the command stream. This is a prospective kernel behavior
+change, not a cache-only correction or a proven historical electrical cause.
+It does not introduce an explicit refresh vote, alternate voter, generic
+deduplication, regulator value, command address or extra late module action.
+The unchanged fixed DT is bound by SHA-256
+`f918d3094e31428fa3f44fcc919934dbbcd819e48020c2bd129d952fb21346a0`.
+Enabling a display/non-DT client or changing these assumptions requires a new
+scope and review; this capability cannot silently discard that client's votes.
+
+An unchanged observer must reject unknown, pending or incorrect confirmations;
+filtering duplicate producers out of observation is forbidden.
+
+### USB admission and its evidence
+
+All existing USB controller/driver identity, runtime-active PM, ICC path and
+request, and completed ordinary BCM vote predicates remain required. Coverage
+never resumes a device, creates a vote, changes a command cache or issues an
+ordinary RPMh request. The ordinary-request prohibition remains specific to
+the module's issuing task; calling that prohibition as a diagnostic is forbidden
+because it latches failure.
+
+After the single original `g0q_rpmh_begin`, and before any overlay, rail
+registration or hardware probe, only these unsuccessful trylocks may cause
+another complete coverage attempt: the USB device lock, ICC bandwidth lock,
+global BCM-voter lock and selected voter's lock. Every failed leaf releases
+all locks and PM/device references before a sleep or retry. Every other
+identity, path, driver, PM, pending-commit, unknown/value or run-state failure
+ends coverage immediately. There is no hardware-command retry.
+
+At most 25 complete attempts are admitted inside a 250-millisecond local
+interval and the original absolute 15-second deadline. Sleep requests are at
+most 10 milliseconds and clamped to the remaining interval/deadline. Both
+limits are checked before each attempt and again after a successful coverage;
+a late success releases its acquired references and admits no hardware action.
+Scheduling may delay return, but does not extend admission. No second begin,
+deadline reset, overlay retry, PM resume or vote submission is added.
+
+The ML034/ML035 encoding below describes the original two diagnostic words.
+The 21-field count and version-2 AP selection apply only to those declarations.
+The shared capability selects exactly the matching module and observer
+through the version table, including its version-specific evidence rules.
+
+The ML034/ML035 module emits exactly 21 decimal fields in the existing authenticated
+256-byte payload. The first 19 retain their meaning. Word 20 packs final reason
+in bits 0–7, first observed retryable lock reason in bits 8–15, total attempted
+coverage calls in bits 16–23 and zero in bits 24–31. Word 21 contains only the
+final failure's fixed scalar detail, zero after successful coverage. Details
+use fixed indices/flags, API returns and lock-protected BCM values clamped to
+0, 1, 2 or at least 3; no address, pointer or unrestricted dump is included.
+Zero attempts is valid only for a run-state/deadline rejection before the first
+call. A successful coverage can still precede a stage-zero or later operation
+failure and is never sufficient for link success or normal return.
+
+For ML034/ML035 the exact independently qualified AP selects version 2. Legacy candidates keep
+their 19-field version 1; there is no length-based autodetection or fallback.
+Load/read errors retain their original raw/errno path and are not invented
+coverage reports. The unchanged guest forwards the bounded raw payload; the
+host validates the reason, detail, retry history and full original link result.
+
+### Original return and physical recovery
+
+The successful-link path below is the baseline. The narrow pre-effect
+extension and version-specific automatic attempt retain their separate
+conditions and deadlines. Neither mechanism authorizes replay. Bind the
+candidate and boot to the late control. Host control and guest EOF/restart
+must fit both original 540-second ceilings and the unextended grant.
+
+Normal return requires a successfully verified link result, complete power
+command settlement and released USB reference. The one late Download
+control is authenticated on the original socket and binds the SHA-256 of
+that entire signed result. The owner must durably record its exact control
+before sending it and check the current original grant at dispatch.
+The guest uses the fixed reboot-mode binding and exactly one
+`restart2("download")` after the authenticated command and the required EOF.
+The final clock check remains immediately before the syscall.
+
+The fixed SDAM reboot reason, existing SCM NODUMP shutdown and ordinary
+cold-default PSCI reset retain the exact qualified effects described in the
+[normal Download policy](S22PLUS_MAINLINE_RAM_V1.md#optional-normal-download-from-packaged-debian-ram).
+The host must observe the exact Download ticket before original A. The
+normal arrival window is at most 600 seconds from its durable Download
+intent, further limited by the original grant. All ordinary and recovery
+paths share the same one-shot N and A transfer history.
+
+An incomplete or uncertain witness, permit, module result or return does
+not permit a reconnect, repeated control or repeated transfer. The original
+owner follows its durable journal and attended physical Download/original-A
+recovery where available. Fresh final-health observation may follow a
+failed read under the existing reviewed health-only continuation. It cannot
+repeat a completed A transfer. Closure requires exact original-A rooted
+Android health and settlement of the task-owned network profile.
+
+### Session records and qualification
+
+The retained Session branch uses the existing `mainline-download` action.
+It records one Session effect-intent for the bounded compound operation before GO.
+The conditional Download records its separate no-clobber return intent
+and unique `ml030-return-intent` journal stage under that original intent.
+The current Session check and original deadline remain required immediately
+before each send. A second same-step Session intent remains forbidden.
+
+The execution implementation must reuse the existing Process-v2 target,
+transport, lease, consumed-candidate and original-A recovery boundaries.
+Qualification must exercise the real selected producer, consumer and
+failure paths, including partial results and a final result followed by a
+failed normal return. Link completion, Download arrival, A transfer and
+final health must remain independently reportable facts.
+
+Candidate-only validation and cue code must not become prerequisites for
+original-A recovery or health-only continuation. The mandatory recovery
+dependencies under [review reuse](#authority-recovery-and-review-reuse)
+remain unchanged.
+
+For the retained ML035 producer correction, the original H0 evidence
+keeps its scope. It is reused for unchanged machinery.
+Exact retained producer functions, full SM8450 tables and normal
+paths must reproduce the old defect and qualify the correction in H0 while
+preserving negative confirmation cases. Original source artifacts stay
+immutable. Source review covers the changed ordinary ICC behavior as well as
+unchanged late module admission, normal return and physical recovery.
+
+
+For V6 and every later adopted version the child owns the single restart.
+The [automatic attempt and original-owner recovery](#v6v7v8v9v10v11v12-automatic-download-attempt-and-original-owner-recovery)
+conditions above govern early commit, unclear results and fallback. The
+555/570-second guest schedule and original N-launch-plus-660-second host
+arrival cap apply there. The baseline 600-second arrival rule does not
+replace that cap or curtail separately preauthorized recovery. The original
+540-second research ceilings remain.
 
 ## Narrow normal-return extension
 

@@ -316,109 +316,43 @@ grant are required; original-A recovery and consumed no-replay remain intact.
 
 ### ML030 mainline UFS link V1
 
-The operator-adopted [ML030 mainline UFS link policy](../S22PLUS_MAINLINE_UFS_LINK_V1.md)
-selects the separately incorporated common boundary-3 delegation for one
-attended boot-only experiment on this exact target. It admits only the
-policy's qualified ML030 four-package RAM root and fixed late module.
-The same-boot five-minute witness, 540-second host/guest ceilings, 15-second
-module budget, six fixed local UniPro commands and one link attempt define
-the complete new hardware scope. SCSI, media, partition, ICE/key and
-media-backed filesystem operations remain excluded.
-
-This target adoption is gated on independent review of the actual execution
-and recovery implementation. The current RAM variants do not select this
-schema. A live ML030 owner must bind this policy and the common details,
-its exact artifact closure, the existing target lease/consumption/transport,
-fresh health and rollback evidence, and a returned finite one-operation
-1800-second approval with attendance. Normal late Download is bound to
-the authenticated final link result and settled power/USB state. The
-original physical Download recovery, one original A total, final rooted
-health and no-replay boundaries remain mandatory. The separate normal
-return and fallback share the original durable owner. Existing grants
-cannot be repinned or reused for ML030.
+[ML030 policy](../S22PLUS_MAINLINE_UFS_LINK_V1.md) · [CONSUMED](../../reports/S22PLUS_MAINLINE_ML030_RUN_2026-11-07.md)
 
 ### ML031 mainline UFS link followup V1
 
-The operator-adopted [ML031 followup](../S22PLUS_MAINLINE_UFS_LINK_FOLLOWUP_V1.md)
-selects the separate common boundary-3 delegation for its single fresh
-candidate on this exact target. It retains the preceding ML030 closed
-hardware, observation, permit, return and recovery conditions, including
-120/300/540/15-second bounds, one link attempt and one original A total.
-Its reviewed exact source/artifact admission, fresh target/health/rollback
-checks and separately returned one-operation 1800-second attended approval
-remain mandatory. The fixed cue caller uses only the existing bounded attach
-condition and operation-local interlock, with no added device command or
-window extension. ML030 remains consumed; no old approval, source binding or
-journal may be repinned. This adoption does not admit any further successor.
+[ML031 policy](../S22PLUS_MAINLINE_UFS_LINK_FOLLOWUP_V1.md) · [CONSUMED](../../reports/S22PLUS_MAINLINE_ML031_RUN_2026-11-09.md)
 
 ### ML032 mainline UFS link refreshed-census followup V1
 
-The operator-adopted [ML032 followup](../S22PLUS_MAINLINE_UFS_LINK_CUE_REFRESH_V1.md)
-selects its separate common boundary-3 delegation for one fresh candidate on
-this exact target. The closed ML030 hardware, witness, permit, return and
-recovery scope remains unchanged, including 120/300/540/15-second bounds,
-one link attempt, one N and one original A total. Exact reviewed source and
-artifact admission, fresh target/health/rollback checks, usable Download
-recovery, a separately returned one-operation 1800-second approval and current
-attendance remain mandatory. The corrected cue caller selects the latest
-census after owner guards and retains final latest/raw/state/deadline checks
-and the existing interlock. It adds no device effect or time extension.
-ML030 and ML031 remain consumed, and no old approval, source binding or journal
-may be repinned. No further successor is admitted by this adoption.
+[ML032 policy](../S22PLUS_MAINLINE_UFS_LINK_CUE_REFRESH_V1.md) · [CONSUMED](../../reports/S22PLUS_MAINLINE_ML032_RUN_2026-11-09.md)
 
 ### ML033 mainline UFS link timely-attach followup V1
 
-The operator-adopted [ML033 followup](../S22PLUS_MAINLINE_UFS_LINK_TIMED_ATTACH_V1.md)
-selects its separate common boundary-3 delegation for one fresh candidate on
-this exact target. The closed ML030 hardware, witness, permit, return and
-recovery scope remains unchanged: 120/300/540/15-second bounds, one link attempt,
-one N and one original A total. Exact reviewed source/artifact admission,
-fresh target/health/rollback checks, usable Download recovery, a separately
-returned one-operation 1800-second approval and current attendance remain
-mandatory. The unchanged cue caller retains all owner, latest-census,
-raw-integrity, state and deadline checks and its physical-action interlock.
-Approximate timing targets grant no exception or new device effect. Consumed
-ML028 and ML030–ML032 cannot be repinned or replayed; this adoption admits no
-further successor.
+[ML033 policy](../S22PLUS_MAINLINE_UFS_LINK_TIMED_ATTACH_V1.md) · [CONSUMED](../../reports/S22PLUS_MAINLINE_ML033_RUN_2026-11-10.md)
 
 ### ML034 mainline UFS link USB-admission followup V1
 
-The operator-adopted [ML034 followup](../S22PLUS_MAINLINE_UFS_LINK_USB_ADMISSION_V1.md)
-selects its separate common boundary-3 delegation for one fresh candidate on
-this exact target. Its new Image/module retain every USB/PM/ICC/BCM predicate
-and add only the fixed diagnostic report and pre-hardware trylock-only whole
-coverage recheck described by that policy. At most 25 attempts in 250ms and
-the original 15-second budget, complete unwind, immediate non-lock failure
-and late-success release are mandatory. No PM resume, vote, hardware retry or
-second begin is admitted. Exact independent review and source/artifact binding
-select version 2; legacy candidates retain their original report schemas.
-The closed ML030 hardware, witness, permit, normal-return and physical-recovery
-scope remains unchanged: 120/300/540/15-second bounds, one link attempt, one N
-and one original A total. Fresh target/health/rollback checks, usable Download
-recovery, a separately returned one-operation 1800-second approval and current
-attendance remain mandatory. The retained cue caller and physical interlock
-remain unchanged. Consumed ML028 and ML030–ML033 keep their original bindings
-and cannot replay; this adoption admits no further successor.
+[ML034 policy](../S22PLUS_MAINLINE_UFS_LINK_USB_ADMISSION_V1.md) · [CONSUMED](../../reports/S22PLUS_MAINLINE_ML034_RUN_2026-11-10.md)
 
 ### ML035 mainline UFS link BCM-alias followup V1
 
-The operator-adopted [ML035 followup](../S22PLUS_MAINLINE_UFS_LINK_BCM_ALIAS_V1.md)
-selects its separate common boundary-3 delegation for one new exact candidate.
-Its reviewed Image removes six unused display BCM objects/registrations from
-the fixed SM8450 GEM, MC and MMSS providers, preserving all node definitions,
-binding indices and normal BCMs. The exact no-display DT and disjoint graph
-bind the changed ordinary boot-time vote production. ML035's own exact
-qualification selects the unchanged version-2 report. The complete ML034 USB
-admission/report predicates and ML030 closed late-hardware, witness, permit,
-normal-return and physical-recovery conditions remain mandatory, including
-120/300/540/15-second bounds, one link attempt, one N and one original A total.
-Fresh exact source/artifact review, target/health/rollback checks, usable
-Download recovery, a separately returned one-operation 1800-second approval
-and current attendance are required. The cue caller and physical interlock
-remain unchanged. Consumed ML028 and ML030–ML034 retain their original bindings
-and cannot replay. No further successor is admitted by this adoption.
+[ML035 policy](../S22PLUS_MAINLINE_UFS_LINK_BCM_ALIAS_V1.md) · [CONSUMED](../../reports/S22PLUS_MAINLINE_ML035_RUN_2026-11-10.md)
 
 ### Reusable mainline UFS capability V2
+
+The [six original target adoptions](../../archive/contracts/S22PLUS_UFS_ML030_ML035_2026-12-18.md#target-adoption)
+each covered one exact attended boot-only candidate on this target. ML028
+and ML030–ML035 cannot be repinned or replayed. No old approval, source
+binding, journal or artifact table transfers to the shared scope.
+
+The shared scope retains the common ML030 witness, permit, hardware,
+normal-return and physical-recovery conditions, ML034 USB admission and
+ML035 no-display producer correction. The fixed caller, guarded latest
+census, final raw-integrity, state and deadline checks and physical
+interlock remain binding. Timing aims confer no authority. The shared
+policy states these conditions together under
+[one-operation admission](../S22PLUS_MAINLINE_UFS_CAPABILITY_V2.md#closed-hardware-scope-and-one-operation-admission).
+Only the separately adopted version and successor changes apply.
 
 The operator-selected [shared V2 scope](../S22PLUS_MAINLINE_UFS_CAPABILITY_V2.md)
 adopts the separate common boundary-3 delegation for the fixed reviewed

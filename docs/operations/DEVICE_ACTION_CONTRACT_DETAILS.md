@@ -537,11 +537,22 @@ permission to perform host-only work.
    actual finite F1 grant activate it. Later explicit metadata capture retains
    its separately declared bounds. The UFS profile alone does not qualify or
    authorize GPT mutation/restoration; the separate exact G2 exception is required.
-   Separately, the [S22+ mainline UFS link V1](S22PLUS_MAINLINE_UFS_LINK_V1.md)
-   delegates the following closed ML030 scope, adopted by the operator on
-   2026-11-06. Its named target adoption and reviewed implementation must
-   satisfy every condition below.
-   The S22+ target may adopt one distinct attended F1 mainline link experiment.
+   **S22+ FYG8 mainline UFS V2 — shared boundary-3 conditions.**
+   The following six one-candidate adoptions are CONSUMED.
+   [ML030](S22PLUS_MAINLINE_UFS_LINK_V1.md),
+   [ML031](S22PLUS_MAINLINE_UFS_LINK_FOLLOWUP_V1.md),
+   [ML032](S22PLUS_MAINLINE_UFS_LINK_CUE_REFRESH_V1.md),
+   [ML033](S22PLUS_MAINLINE_UFS_LINK_TIMED_ATTACH_V1.md),
+   [ML034](S22PLUS_MAINLINE_UFS_LINK_USB_ADMISSION_V1.md),
+   [ML035](S22PLUS_MAINLINE_UFS_LINK_BCM_ALIAS_V1.md).
+   Their [original clauses](../archive/contracts/S22PLUS_UFS_ML030_ML035_2026-12-18.md#common-details)
+   grant no successor. ML028 and ML030–ML035 retain their original policies,
+   artifacts, source bindings, approvals, consumption and journals without
+   repinning or replay. The following baseline applies only where adopted,
+   subject to the exact version and successor exceptions below. It grants
+   no independent operation.
+
+   **ML030 witness, hardware and original owner.**
    One boot-only N may boot the qualified four-package Debian RAM root and its
    fixed witness. The host must first authenticate its original response within
    120 seconds of N launch. On the same connection it may issue one fresh
@@ -581,7 +592,7 @@ permission to perform host-only work.
    cannot establish a physical link. Loss of the observer, ambiguous slot or
    transfer, or an unresolved module outcome stops new commands. The original
    owner may recover using physical Download and original A at most once in
-   its existing recovery state. On a fully verified normal path ML030 may use
+   its existing recovery state. On a fully verified normal path the owner may use
    one separately adopted late Download transaction on the original connection.
    It binds the authenticated final link result, settled power commands, released
    USB reference, candidate and boot before its single fixed restart2("download").
@@ -590,63 +601,8 @@ permission to perform host-only work.
    and arrival window then admit original A. Normal and physical paths share
    one original-A consumption history. Closure requires
    final rooted Android health and settlement of the task-owned network profile.
-   The distinct [ML031 mainline UFS link followup](S22PLUS_MAINLINE_UFS_LINK_FOLLOWUP_V1.md),
-   adopted by the operator on 2026-11-07, delegates one new exact ML031
-   candidate on the same S22+ FYG8 target. It inherits the complete preceding
-   ML030 hardware, observation, dispatch, normal-return and physical-recovery
-   conditions, substituting only its separately qualified candidate and own
-   source-bound task/grant. The 120-second first response, at least 300-second
-   same-boot interval, original 540-second host/guest ceilings, 15-second module
-   budget, six local UniPro commands and at most one link attempt are unchanged.
-   Its finite attended approval permits one operation in 1800 seconds, one N
-   and one original A total across normal and recovery paths. Its exact policy
-   and target adoption, fresh health and rollback evidence, reviewed owner and
-   separately returned approval are mandatory before any effect. No SCSI/media,
-   partition, filesystem or ICE/key action is added. The existing bounded
-   physical attach condition may be used through its prepared fixed caller;
-   it never extends a deadline or authorizes a reconnect/request/control replay.
-   ML030's original policy, artifact pins, approvals, consumption and journals
-   retain their identities. This separate followup cannot renew or replay ML030,
-   and another successor requires its own scope.
-   The distinct [ML032 refreshed-census followup](S22PLUS_MAINLINE_UFS_LINK_CUE_REFRESH_V1.md),
-   adopted by the operator on 2026-11-09, delegates one new exact ML032
-   candidate on the same S22+ FYG8 target. It inherits the complete preceding
-   ML030 hardware, observation, dispatch, normal-return and physical-recovery
-   conditions with its separately qualified artifact and own source-bound
-   task/grant. The 120/300/540/15-second bounds, six fixed local UniPro
-   commands, one link attempt, one N and one original A total are unchanged.
-   Its separately returned attended approval permits one operation in 1800
-   seconds. Exact common/target adoption, reviewed source/artifact admission,
-   fresh health/rollback and usable physical Download recovery remain required.
-   The corrected caller selects the latest sealed census after owner guards,
-   while retaining final latest/raw/state/deadline checks and the original
-   physical attach interlock. It adds no device command, window extension,
-   SCSI/media, partition, filesystem or ICE/key effect. Consumed ML030/ML031
-   artifacts, approvals, journals and source bindings retain their identities;
-   neither may replay, and a further successor requires its own scope.
-   The distinct [ML033 timely-attach followup](S22PLUS_MAINLINE_UFS_LINK_TIMED_ATTACH_V1.md),
-   adopted by the operator on 2026-11-10, delegates one new exact ML033
-   candidate on this same S22+ FYG8 target. It inherits the complete preceding
-   ML030 hardware, observation, dispatch, normal-return and physical-recovery
-   conditions with its separately qualified artifact and own source-bound
-   task/grant. The 120/300/540/15-second bounds, six fixed local UniPro
-   commands, one link attempt, one N and one original A total remain unchanged.
-   Its separately returned attended approval permits one operation in 1800
-   seconds. Exact common/target adoption, reviewed source/artifact admission,
-   fresh health/rollback and usable physical Download recovery remain required.
-   It uses the unchanged reviewed cue caller and original physical interlock;
-   approximate invocation/completion targets are operational planning, never
-   readiness proof, new admission gates or permission to bypass current checks.
-   No device command, window extension, SCSI/media, partition, filesystem or
-   ICE/key effect is added. Consumed ML028 and ML030–ML032 retain all original
-   artifacts, approvals, source bindings and journals and cannot replay.
-   Another successor requires its own scope.
-   The distinct [ML034 USB-admission followup](S22PLUS_MAINLINE_UFS_LINK_USB_ADMISSION_V1.md),
-   adopted for the operator's 2026-11-10 correction/next-experiment request,
-   delegates one new exact ML034 candidate on the same S22+ FYG8 target.
-   It inherits the complete preceding ML030 hardware, observation, dispatch,
-   normal-return and physical-recovery conditions with its separately reviewed
-   new Image/module and own qualified artifact, source-bound task and grant.
+
+   **ML034 USB admission.**
    All existing USB/PM/ICC/BCM guard predicates remain mandatory. Before any
    overlay/rail/probe effect, at most 25 whole coverage attempts within a
    250-millisecond admission interval and the original 15-second deadline may
@@ -654,38 +610,27 @@ permission to perform host-only work.
    selected-voter trylocks. Failed attempts fully release locks/references;
    all other failures stop immediately. Late success releases its references
    without admitting hardware. No resume, vote, hardware retry or second begin
-   is added. Two fixed scalar diagnostic words use the existing bounded
-   authenticated payload and are selected only by ML034's exact qualification.
-   The original 120/300/540/15-second bounds, six local UniPro commands,
-   one link attempt, one N and one original A total remain unchanged. A fresh
-   separately returned finite attended approval permits one operation in
-   1800 seconds. Exact common/target adoption, independent source/artifact
-   review, fresh health/rollback and usable physical Download recovery remain
-   required. The retained cue caller/interlock and no-replay rules remain.
-   No SCSI/media, partition, filesystem, ICE/key or unattended effect is added.
-   Consumed ML028 and ML030–ML033 retain their original artifact, approval,
-   source and journal identities. A further successor requires its own scope.
-   The distinct [ML035 BCM-alias followup](S22PLUS_MAINLINE_UFS_LINK_BCM_ALIAS_V1.md),
-   adopted for the operator's 2026-11-10 correction/next-experiment request,
-   delegates one new exact ML035 candidate on this same S22+ FYG8 target.
+   is added.
+   The two fixed scalar diagnostic words use the bounded authenticated
+   payload. Exact qualification selects the report. The 21-field version-2
+   report belongs to ML034 and ML035, with no change to legacy schemas.
+
+   **ML035 producer and retained attach caller.**
    Its independently reviewed Image removes only the six unused display BCM
    objects/registrations from the fixed SM8450 GEM, MC and MMSS providers;
    nodes, binding indices and normal BCMs remain unchanged. The exact reduced
    DT has no enabled DISP consumer or normal-to-DISP graph path. Ordinary
    boot-time ICC votes therefore omit those duplicate producers, retaining
    normal request/keepalive commands without an explicit refresh vote or
-   observer relaxation. ML035's own exact qualification selects the unchanged
-   21-field version-2 report. The complete ML034 USB admission conditions
-   and ML030 late hardware, observation, dispatch, return and recovery scope
-   apply unchanged: 120/300/540/15-second bounds, six local UniPro commands,
-   one link attempt, one N and one original A total. Its own reviewed exact
-   artifact/task binding, fresh health/rollback, usable Download recovery and
-   separately returned one-operation 1800-second attended approval remain
-   mandatory. No SCSI/media, partition, filesystem, ICE/key, display-client,
-   general-command or unattended effect is added. The unchanged cue caller,
-   physical interlock and no-replay rules remain binding. Consumed ML028 and
-   ML030–ML034 retain their original artifact, approval, source and journal
-   identities. A further successor requires its own scope.
+   observer relaxation.
+   The unchanged reviewed cue caller and operation-local physical interlock
+   remain binding. Select the latest sealed census after owner guards and
+   retain final latest/raw/state/deadline checks. Approximate invocation and
+   completion aims are planning only. They neither prove readiness nor change
+   admission. The caller adds no device command or window extension and
+   authorizes no reconnect or replay. No SCSI/media, partition,
+   filesystem, ICE/key, display-client, general-command or unattended effect is added.
+
    The separately reviewed [reusable late-UFS capability V2](S22PLUS_MAINLINE_UFS_CAPABILITY_V2.md),
    selected by the operator on 2026-11-10, delegates the same closed late
    hardware scope to fresh key-only candidates on this exact S22+ FYG8 target.
