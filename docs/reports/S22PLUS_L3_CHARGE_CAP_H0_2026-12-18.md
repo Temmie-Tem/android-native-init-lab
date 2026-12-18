@@ -3,6 +3,8 @@
 18 December 2026 · Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8 · H0
 at `89ce5ce4d3`, contract 166. Offline inspection and arithmetic only.
 No device contact, network, new cell data or change to active policy.
+See the [19 December review response](#revision-167-review-response) for
+the revised proposal and outstanding hardware requirements.
 
 ## Decision
 
@@ -189,8 +191,10 @@ Proposed **BV2-CV1**, a separate RAM comparison on the same PC USB
 source. The current L0 meter is read-only. This design supplies no
 writer, new observer permission, qualification or dispatch.
 
-1. **Before departure**, require a serviceable inspected pack with sufficient
-   measured reserve for recovery, verified supply and no alternate feed.
+1. **Before departure**, document physical pack inspection and a qualified
+   serviceability decision for this load and supply. Refuse swelling,
+   suspected damage, unresolved condition or inadequate measured reserve
+   for isolated recovery and shutdown. Verify the supply and exclude other feeds.
    Bind one unchanged load, cable, source mode, exact image, expected control
    bytes, ADC calibration, independent measurement limits and emergency
    isolation. Prove isolation also removes backfeed, with safe access to
@@ -249,12 +253,14 @@ writer, new observer permission, qualification or dispatch.
 7. **Stop and restore.** On failure, mismatch, uncertain effect, loss of
    supervision, reset, operator stop or deadline, end experimental work.
    No retry, compensating higher write, re-arm, mode toggle or extra
-   diagnostic transaction after a bus fault. On danger, mismatch,
-   uncertain write, lost supervision or failed return, immediately isolate
-   input and prioritize safe shutdown. On completion or stop trigger
-   reserved automatic Download and original-A return when safe. Keep only
-   unspent same-owner recovery, including physical Download if needed.
-   Never re-energize automatically or replay an uncertain transfer.
+   diagnostic transaction after a bus fault. On danger, safety trip,
+   mismatch, uncertain write, lost data or supervision, stalled Download
+   or failed Android return, immediately isolate every charging feed.
+   Isolation and safe shutdown override starting or continuing automatic
+   recovery. When safe, proceed immediately with the reserved Download
+   and original-A return or the same owner's unspent physical fallback.
+   Keep isolated inputs isolated. Never reconnect or re-energize automatically
+   or replay an uncertain transfer.
 
 **One call can retry.** M 81, 420–458 retries SMBus operations. Chg
 `0x46d8–0x4758` can also loop. Do not reuse either helper. U
@@ -385,7 +391,7 @@ ABI and semantic checks here cover field selection, identity, units and
 the limits of the getter. L3 wire, journal, return and physical behavior
 remain unconfirmed. No new executable or image was built.
 
-**Private proposal** under this worktree,
+**Superseded first draft** under this worktree,
 `workspace/private/outputs/s22plus-l3-charge-h0-20261218/s22plus-l3-charge-cap.patch`,
 SHA-256 `0f5ad3d861354f5d83856797af8942b7d961e67d1644c04f10b99dae1e4954a9`.
 It projects revision 167 from 166. The only exception is BV2-CV1.
@@ -394,10 +400,55 @@ together. Strict `git apply --check`, a private forward and reverse
 application, changed links and both projected SHA-256 bindings passed.
 L0, L1, L2 and L4 bodies and the SESSION denylist remain unchanged.
 The draft registers no operation and cannot rebind an existing owner.
-Keep it unapplied pending independent policy review and operator adoption.
+The first independent review returned **HOLD** on findings 2–4.
 
-**Remaining before a handset trial.** First qualify the cell, independent
-measurement, isolation and safe recovery. Establish exact control bytes
+## Revision 167 review response
+
+19 December 2026 · [Revised draft](../operations/S22PLUS_L3_CHARGE_CAP_REV167_PROPOSAL.patch)
+against revision 166 at `a8987a039a`, patch SHA-256
+`0460e688650b451eea1312b22a5c17db3063a0389b787fc0f3324088cf2593dd`.
+The original patch and `oai-review-rev167-r1.md` remain in the private
+directory above. Only the operator may apply a contract change. This
+proposal remains unapplied and creates no authority to run BV2-CV1.
+
+**Independent confirmation — PASS_GO for this draft only.** The reviewer
+found blockers 2–4 resolved and no remaining blocker for permanent damage,
+loss of both recoveries, scope departure, pin mismatch or internal
+contradiction. The reviewer independently verified both pins from the
+complete projected files. The private record `oai-review-rev167-r2.md`
+in the same directory has SHA-256
+`78be03e4f0fabed7181da2ff1c0bffed7eaa2030aa41ae8cbc2fc712b466759a`.
+
+| Finding | Resolution in the revised draft |
+| --- | --- |
+| 1 · Scope | Retained the single volatile decrease from the bound `0x13` or `0x0d` field to `0x04`, preserving MINVSYS. No unlock, compensating write, repeat or SESSION transfer. |
+| 2 · Containment | L3 admission requires qualified absolute limits and the strict trip inequality above, including uncertainty and the full sampling-to-isolation delay. Demonstrate containment for `0x14`, `0x24`, OR, MINVSYS and misaddressed writes, with independent protection against faster faults. Any unknown bound or unproved containment blocks departure. |
+| 3 · Cell | Require a documented physical inspection, qualified disposition and measured reserve. Swelling, suspected damage, uncertainty or insufficient reserve rules out the trial regardless of cycles or ASOC. |
+| 4 · Recovery | Common F1 and L3 give isolation and safe shutdown priority even during automatic return. Prove all-feed cutoff including backfeed and isolated same-owner recovery on the fixed data connection through stalls or failed return. No automatic reconnection, re-energization, replay or deadline extension. |
+| 5 · Wire | Independently check the replacement byte. Require one completed two-byte write ending in STOP and two completed messages for uncached readback. Exclude competing access, retries, retry-policy changes and diagnostics after a bus fault. |
+| 6 · Qualification | Require offline bus-model and V2 VM fault injection before registration. As the reviewer noted, distinguish read selectors from configuration writes and count the attempted write even if its ACK is lost. |
+| 7 · Acceptance | Bind independent cell measurements, three CC baselines, sustained CC-to-CV evidence, uncertainty-adjusted taper and voltage tolerance. Report register, regulation and protected return separately. Missing regulation or taper yields `NO_PROOF`. |
+| 8 · Reset | Retain containment during return. Firmware may request 4.35 V and Android probe 4.40 V. Neither request authorizes an experimental restore write. |
+| 9 · Pins | Recomputed both SHA-256 bindings from complete projected files and checked the links and patch against the unchanged revision 166 inputs. |
+
+The projected details pin the base v2 capability at
+`43041979deedf54a027f124a40a21a2d0439f0cab9ab54460a77c251d1db57c7`.
+The projected root pins the details at
+`518bca83f5bee8cec7e9b2d885ff5b6ce1f05841736e4acf88f48d8b5d40a7a3`.
+Strict `git apply --check --whitespace=error-all` passed. The L0, L1, L2
+and L4 bodies and SESSION denylist are unchanged.
+
+**Hardware still unqualified.** The operator needs a qualified pack
+assessment, calibrated independent battery-side voltage and signed-current
+measurement, cell and connector temperature sensors, and input voltage,
+current and mode monitoring. A USB meter alone cannot establish net cell
+current. The cutoff must demonstrably isolate every feed including
+backfeed within the measured safety budget, with independent protection
+for faster faults. Isolated Download, original-A recovery and health
+checks on the same connection remain unproved. No instrument, protection
+rating or response time is assumed.
+
+**Remaining implementation work.** Establish exact control bytes
 and lock state through a separately authorized bounded observer. Build
 and review the one-shot owner, raw evidence and return verification.
 In V2, model wrong chip/revision, all starting and protection values,
@@ -408,4 +459,4 @@ other path and no replay after restart. Requalify the exact image,
 archive, safety checks, observer and recovery before separate registration
 and fresh attended approval. The [current classifier](../../workspace/public/src/scripts/revalidation/s22plus_autonomous_cycle_v1.py#L200)
 still marks PMIC power for independent review. No existing soak, session,
-grant, VM success or private patch admits this effect.
+grant, VM success or draft patch admits this effect.
