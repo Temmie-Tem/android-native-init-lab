@@ -186,3 +186,30 @@ operator adopts the exact patch and verifies the merged bytes. The
 independent review grants no authority. Loss of the one-way shutdown
 report leaves disarm unproved. Physical enumeration, darkness, bite and
 handset endurance remain open. All 85 focused H0 checks passed.
+
+## PC dock reseal · 19 December 2026
+
+Revision 166 is now in force. Two readiness starts on the first
+preparation stopped during host checks. Neither produced a completed D0,
+approval, grant, dispatch or device effect. The original task directory
+was archived intact and its file inventory rechecked before preparing
+one fresh task at the registered path. Private records, including the
+prior delivery, inventory, fresh local address and route captures and
+review delta, are in `workspace/private/outputs/s22plus-bv2-12h-lan-reseal-20261219/`.
+
+The dock returned at ifindex 2 instead of 3. The existing qualifier
+verified the same name, MAC, IPv4 address and direct route. The strict
+watchdog and LAN checks passed on the host. **Pinning ifindex is fragile.**
+Dock reconnection or a boot-order race can renumber the interface. A
+follow-up should identify the PC link by name and MAC and resolve its
+current index at use time. This reseal retains the existing strict check.
+
+Only the LAN measurement and dependent pins changed. BOOT, AP, isolated
+parser evidence, code, credentials and VM inputs remain unchanged.
+Authenticated replay verified all 61 and 1,441 samples. The current
+delivery seal is `050d48357b96f8b88f224e80a2896c72cb67018e7d56de16fb6f860c824fc452`.
+Independent Codex returned **PASS_GO** with empty findings for the
+176-source execution review, 185-source SESSION V1 and 274-source
+terminal v193. Both worker pins remain unchanged. The delta from
+`89ce5ce4d3` is `6fb0a739d311e3c95014e58b013e664d1651baaa271fe1cd4068e55b8fcae911`.
+BV2 remains attended only. The fresh preparation grants no authority.

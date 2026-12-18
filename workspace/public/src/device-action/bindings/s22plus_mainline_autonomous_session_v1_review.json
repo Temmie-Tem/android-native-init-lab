@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex fresh-session PASS_GO, FYG8 autonomous SESSION V1 revision 166, delta 7326966fc855f5c6a807f6a78893e0d76b1bc5fde0709d4dd21f63e05ce9433b at 723690191e against ef0455ae11. No blocking findings. No device authority or replay.",
+  "reviewer": "Independent Codex PASS_GO for FYG8 autonomous SESSION V1 revision 166 at 89ce5ce4d3, delta 6fb0a739d311e3c95014e58b013e664d1651baaa271fe1cd4068e55b8fcae911, limited to the shared BV2 catalog pin refresh, with no blocking findings, BV2 automatic admission, device authority or replay.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -46,7 +46,7 @@
     },
     {
       "path": "workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_catalog.json",
-      "sha256": "dd4e8c8c84e1859a67f71adcc17b61b8f0068d2c599d2e6b5c38eb84f03e8ccf",
+      "sha256": "9f95fdb252c7043d1b07a67bae57179867dfb45f89e333722df8c02decdd4358",
       "size": 1522
     },
     {
