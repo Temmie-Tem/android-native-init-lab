@@ -408,8 +408,8 @@ BOOT-only owner cannot install rescue or close with a changed recovery hash.
   independently usable physical Download and a tested restore plan.
   No combined BOOT/RECOVERY package, remote rescue replacement, repartition,
   vbmeta change or other payload. Prove rescue boot and stock restoration
-  before considering a separate retained installation. Unknown transfer
-  state stops further writes under the common recovery rules.
+  before considering a separate retained installation. An interrupted
+  installation stops the experiment. The restoration rules below apply.
 * **Selection and exit.** One controlled PON recovery request (0x01) on
   a confirmed fallback and one qualified normal-return request (candidate
   0x14, absent from the present DTB) after verified repair. Only the pinned
@@ -418,8 +418,11 @@ BOOT-only owner cannot install rescue or close with a changed recovery hash.
   clearing and mode reset on exit. Bind LinuxLoader SHA-256
   `b1ee37a2be13a557fa05a6e603fa81c827b3d8be410df1a61145f050c67cde28`,
   logical 852- and 8,344-byte records, exact block rounding, affected
-  fields and qualified conditions. Unbounded or unexpected effects stop
-  selection. No Linux PARAM access, raw PMIC, IMEM or bootloader writes.
+  fields and qualified conditions. Entry, 0x14 exit and the associated
+  PARAM effects are unqualified and excluded until the exact transitions
+  and all implicit effects are proved within these limits and adopted.
+  Stop on unbounded or unexpected effects. No Linux PARAM access, raw
+  PMIC, IMEM or bootloader writes.
 * **misc/BCB.** Zero writes, including request, counting and clearing.
   A pending command or unexcluded implicit write prevents entry. No
   alternate selector or automatic substitution if PON fails.
@@ -431,9 +434,9 @@ BOOT-only owner cannot install rescue or close with a changed recovery hash.
   Close all other write windows. Accept only a verified immutable RAM copy.
   The kernel admits only that BOOT extent for the transaction and its
   readback, then closes the gate. No shell-accessible device or generic
-  writer. Preserve a separately bound physical Download restore. Partial
-  or uncertain writes park for that recovery, never replay. Remote kernel
-  staging cannot commit BOOT unattended.
+  writer. Preserve physical Download and the separately reserved original
+  BOOT restore. A partial or uncertain repair stops the experiment and
+  consumes the repair. Remote kernel staging cannot commit BOOT unattended.
 
 ### Failure counting and reset destination
 
@@ -441,30 +444,58 @@ Normal reboot, panic or watchdog reset re-enters BOOT by default. No
 pre-armed recovery cookie. In the early trusted initramfs, before installed
 PID 1, read a fixed two-record state on native_data. Bind magic, schema,
 sequence, signed release identity, current and known-good pairs, attempts,
-pending action, generation floor and checksum. Use preallocated bounded
-storage, one writer, alternating records, sync and verify before handoff,
-and directory fsync for any rename. Never count in firmware, misc, RPMB,
-the GPT gap or the boot images.
+pending action, generation floor and checksum. Carry the failed pair, its
+two spent attempts and the rescue and return dispositions forward in each
+successor record, including after promotion. Use the same preallocated
+bounded storage, one writer, alternating records, sync and verified readback
+before the dependent effect, and directory fsync for any rename. Never
+count in firmware, misc, RPMB, the GPT gap or the boot images.
 
-1. With consistent durable state and attempts below N (**N = 2**),
-   commit attempts + 1 before starting that pair. An interrupted attempt
-   remains spent. Each boot can consume one attempt. No update write repeats.
-2. Only a healthy installed Debian host PID 1 on the intended signed pair,
-   working storage, panel completion, supervised charging, watchdog progress,
-   authenticated SSH self-check and exact HTTP response for 300 s can
-   atomically promote the pair and clear attempts. Require the independent
-   observer during qualification. Preserve the previous compatible release.
-3. On next entry with N uncleared attempts, do not launch another root.
-   Commit rescue-pending before one controlled recovery reboot through
-   `mode-recovery` (0x01). A returned call, repeated pending state in BOOT
-   or ambiguous selection must not cause another request. Stay in a bounded
-   RAM diagnostic state or use preauthorized physical recovery.
-4. Unreadable or contradictory state, unsafe journal, ENOSPC or hung UFS
-   cannot safely record a one-shot decision. Do not reset the count or loop.
-   Provide the same RAM diagnostics from BOOT if reachable, otherwise
-   physical Download. A failure before the decision or watchdog arm cannot
-   be counted by this design. Never claim automatic recovery of arbitrary
-   kernel, DT or loader failures.
+Process the durable phase **before** the ordinary attempt count. For one
+failed release under its bound operation the limit is two ordinary launches,
+one rescue request, one exit request and one rollback launch. No reset,
+timeout, repair or change of owner replenishes these limits.
+
+1. **Ordinary BOOT.** With consistent state, no pending or failed transition
+   and attempts below N (**N = 2**), commit attempts + 1 for that pair before
+   handoff. An interrupted attempt remains spent. At N uncleared attempts
+   on the next entry, launch no ordinary root. Commit `rescue-pending`
+   with the exhausted pair and its recorded signed rollback pair before
+   the sole controlled `mode-recovery` request (0x01).
+2. **Rescue.** Only the proved first rescue entry matching that request
+   may act on `rescue-pending`. After the scoped work below, verify the signed
+   known-good BOOT and root together by identity, compatibility and
+   readback. Commit `return-pending` once, binding the failed release,
+   exact verified rollback pair, rescue boot, sequence and remaining
+   deadline. This consumes the single exit opportunity. Drain writes
+   before the qualified normal-boot request. No counter is cleared.
+3. **Returning BOOT.** Only the proved immediate BOOT successor of that
+   exit may use `return-pending`. Verify selector and PARAM disposition,
+   the exact running BOOT, signed root, record lineage, remaining scope
+   and deadline. With the failed count still at two, durably replace
+   `return-pending` with `return-spent` bound to this boot **before**
+   handing off to that rollback root once. No ordinary attempt or fresh
+   rescue is available. A cut after consumption spends the launch even
+   if PID 1 never starts.
+4. **Health commit.** Only the same boot's healthy installed Debian host
+   PID 1 on the admitted pair, with working storage, panel completion,
+   supervised charging, watchdog progress, authenticated SSH self-check
+   and exact HTTP response for 300 s, may atomically promote that pair
+   and clear its active attempts. Require independent observation during
+   qualification. Preserve the previous compatible release. A healthy
+   rollback retires the pending transition only. The failed pair remains
+   exhausted, the generation floor stays intact and neither a retry of
+   that pair nor a new rescue cycle is available to this operation.
+
+A returned reboot call, wrong destination, repeated rescue entry,
+`rescue-pending` in BOOT, `return-pending` in rescue on re-entry,
+`return-spent` without that health commit on a later boot, or a failed
+rollback launch ends this sequence. No second exit, launch or rescue
+cycle. Unreadable, torn, stale or contradictory state, unsafe journal,
+ENOSPC, hung UFS or an unprovable immediate successor also stops it.
+Never fall back to an older unspent record on uncertainty. A checksum
+alone cannot prove freshness or which boot followed a reset. If that
+proof is unavailable, exclude the transition.
 
 ### Rescue and resident operation
 
@@ -476,23 +507,18 @@ Keep its network material and pinned rollback catalog independent of the
 installed root. The rescue contains only the public keys needed to verify
 releases and authenticate operators, plus its own protected host identity
 and restricted network credentials. No public application. Start diagnostics
-before bounded media inspection. Support host-independent startup with a local guardian,
-including Wi-Fi when USB is unavailable. Retain both paths in qualification.
+before bounded media inspection. Support host-independent startup with
+a local guardian, including Wi-Fi when USB is unavailable. Retain both
+paths in qualification.
 
 Open native_data read-only with `noload` first. A separately budgeted L2
 file plan may select the verified previous compatible root once or repair
 only named server files from a signed image. No automatic fsck or format.
 Root updates populate an inactive slot, sync, verify, then publish pending
 state. No irreversible data migration before acceptance. Keep the last
-working pair and backup available. If rollback fails, stay in rescue for
-intervention. If rescue itself fails, stop for physical Download. Never
-alternate bad releases.
-
-After verification, commit one return-pending record with the exact pair,
-drain writes and use the qualified FYG8 normal-boot selector. Prove PARAM
-and reason disposition and the next BOOT identity. Do not assume an empty
-restart string clears Recovery. An already pending return encountered in
-rescue stops there. Fresh successful mainline health proves this transition only.
+working pair and backup available. Use only the return transition above.
+An empty restart string does not prove exit from Recovery. Successful
+mainline health proves that transition only.
 
 A finite resident trial replaces the short alarm and host permission loop
 with continuously supervised local progress, the shared feed and sensor
@@ -502,25 +528,71 @@ observation time and reserved exit budget. During testing, diagnostic loss
 ends the experiment. Physical Download remains the last resort in every
 state.
 
-**Automatic Android return remains mandatory until retirement.** Before any
-RECOVERY replacement, qualify a finite automatic return that preserves the
-original-A safety net through every reachable state, including a stalled
-guest, a failed update and each intermediate restore. Reserve separate
-journal-bound, single-use stock RECOVERY and original BOOT restores under
-one coordinating owner, full health checks and physical Download. Require
-verified ordering, independent deadlines and proof that neither restore
-depends on the affected root or rescue. Do not assume an intermediate
-reboot is safe. If this path is unavailable, stay on stock RECOVERY and
-keep L4 H0. A new health pin cannot substitute for actual stock restoration.
-Before retirement every trial, including the soak, ends on the shared
-seven-capture healthy Android closure. No waiver for a successful rescue.
+### Independent Android restoration before retirement
+
+**Automatic Android return remains mandatory until the operator applies
+retirement.** Stopping the experiment leaves the restoration owner active.
+Only explicitly covered failure trials may traverse the bounded resets
+above within the live scope. On completion, stop, loss of progress outside
+that bound or expiry, end experimental work and begin reserved return.
+The original coordinating owner on the PC retains its independent deadline,
+journal and reserved recovery through the shared seven-capture healthy
+Android closure, even after successful rescue or soak. It must act without
+relying on the affected guest, rescue, native_data or manual input.
+Keep all applicable attendance rules. RAM diagnostics cannot delay return.
+Physical Download stays available throughout. After retirement a failed
+sequence instead stops in bounded RAM diagnostics if reachable, with
+physical Download as the last resort.
+
+Before any RECOVERY replacement, prove automatic entry to or retention of
+identified Download and safe handoff through **every reachable state**.
+Bind one stock RECOVERY restore followed by one original-A BOOT restore,
+each separately reserved, journal-bound and single-use. Omit a step only
+if the binding requires no restore of that partition and proves it remained
+untouched and exact. Require quiescent writers, stable target, verified
+artifacts, remaining authority and budget for each effect. Prove safe
+selector disposition and continuity through any intermediate reset
+without launching an unverified image or causing an excluded implicit
+write. No new reset, selector, read or payload authority follows. A
+restore is distinct from the failed installation or repair.
+
+| State before retirement | Required disposition of the original owner |
+| --- | --- |
+| RECOVERY installation interrupted or uncertain | Consume the installation. Never repeat it or enter rescue. Once the transfer is proved quiescent and Download is independently bound, take the reserved stock RECOVERY step. |
+| BOOT repair partial or uncertain | Consume the repair. No return to mainline. Prove the rescue writer can no longer write, regain bound Download independently and start the stock sequence. |
+| Rescue fails to start, stalls, or selection, rollback or return fails | Abandon rescue and root launches. The independent owner must reach bound Download within its reserve and start the stock sequence without another rescue or exit request. |
+| Stock RECOVERY step | Journal before the one restore if needed. Require proved stock RECOVERY and safe Download continuity before the BOOT step. An interrupted or uncertain restore is spent. Only already allowed observation can establish the required state. Without proof the automatic path is blocked. |
+| Stock RECOVERY proved, original BOOT step outstanding | Resume at the unused BOOT step only. Revalidate the intermediate state, then journal before the one original-A restore if needed. Never repeat the RECOVERY step. |
+| Original BOOT step interrupted or uncertain | Treat its intent as spent. Only already allowed observation can establish exact original BOOT and retained stock RECOVERY. Without proof the automatic path is blocked. |
+| Both stock images proved | Complete only the reserved Android return and fresh final health. A consumed or uncertain return control cannot repeat. Missing healthy closure leaves the operation open. |
+
+An uncertain effect never replays, even after later observation. A missing
+prerequisite, unresolved restore or lost automatic route leaves only
+authorized observation and unused original-owner recovery within their
+limits. Preserve the journal and escalate to the operator for physical
+Download where necessary. Physical access grants no replacement transfer
+and cannot count as automatic return.
+
+**Uncovered states block L4 admission and retirement.** Early loader, DT
+or kernel failures before the counter or watchdog is reachable are
+physical-only in this design. An interrupted stock restore with no way
+to prove the required bytes also has no automatic completion path.
+Neither a working rescue nor attendance covers these gaps. Until each
+such state is proved unreachable or independently covered within existing
+authority, keep stock RECOVERY, L4 at H0 and Android in service. The
+current BOOT-only owner cannot supply this proof. A changed health pin
+cannot replace stock restoration.
 
 ### Qualification and retirement
 
 VM exercise every counter publication cut, stale manifest, wrong key,
 full or broken volume, N failures, interrupted update, failed return,
-missing network, stalled PID 1 and both rollback paths. Check that rescue
-runs with storage absent and the BOOT gate cannot target another partition.
+missing network, stalled PID 1 and both rollback paths. Check the single
+rollback launch and preserved history across every reset cut, including
+before and after consumption. Interrupt each installation, repair and
+restore step. Verify the owner continues only from unspent effects and
+rejects any uncovered path. Check that rescue runs with storage absent
+and the BOOT gate cannot target another partition.
 Handset stages require fresh admitted effects and attended physical exit.
 Demonstrate stock selection and exit, repeated reset dispositions, rescue
 boot and stock restore, then the retained pair with forced failures,
@@ -530,7 +602,9 @@ No automatic claim until those transitions close on FYG8.
 **Graduation requires 72 continuous hours (259,200 s) on L0–L4** in one
 mainline boot after the separate fault trials pass. Bind the exact
 qualified release, battery safeguards, PC peer, workload, supply, independent
-observer, budget and reserved automatic return. Replace the short sample
+observer, budget and reserved automatic return. The single downward CV
+comparison grants no 72-hour charging authority. Require separately
+authorized and qualified endurance protection. Replace the short sample
 count and alarms only in an admitted endurance profile. No reset, gap in
 required observations, safety trip, hidden recovery or unbounded growth.
 Verify panel darkness, application availability, authenticated management,
