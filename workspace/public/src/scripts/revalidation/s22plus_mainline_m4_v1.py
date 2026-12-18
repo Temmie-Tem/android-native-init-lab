@@ -798,16 +798,18 @@ def verify_predecessor(root, base, previous, version=WARM):
     if version in V2_ATTENDED:
         _, value = delivery(root, version)
         if version in BV2.values():
-            parent = read(root/attended_registry.SOAK_CATALOG)
-            prior = root/attended_registry.SOAK_OWNER/'task-1'
-            require(version.previous_owner == attended_registry.SOAK_OWNER and
+            parent = attended_registry.bv2_prior(root)
+            prior = root/attended_registry.BV2_PRIOR_OWNER/'task-1'
+            require(version.previous_owner == attended_registry.BV2_PRIOR_OWNER and
+                    previous['sha256'] == attended_registry.BV2_CLOSED and
                     value['after'] == task['N']['ap']['sha256'] == parent['ap'] and
-                    task['N']['schema'] == attended_registry.SOAK_SCHEMA and
+                    task['N']['schema'] == attended_registry.BV2_SCHEMA and
                     task['N']['qualification']['sha256'] == parent['seal'] and
-                    closed['task']['sha256'] == 'e25fbc939fd24804c1772627ce1bb7da02f5ab740b7384ba045246019730395b' and
+                    closed['task']['sha256'] == '7928a3ec1f6069b27c25ee34c23f2e50c67ddf5dc002dda1c4b07159276f41d8' and
                     closed['current_android_terminal'] == pin(prior/'operation-0001/terminal.json') and
                     closed['operation'] == pin(prior/'operation-0001/operation.json') and
-                    len(health['captures']) == 7, 'BV2-12H requires closed healthy SK02 run 2')
+                    closed['scientific_status'] == terminal['mainline']['status'] == 'NO_PROOF' and
+                    len(health['captures']) == 7, 'BV2-12H requires closed healthy BV21 run 1')
         elif version in SOAK.values():
             parent = read(root/attended_registry.SOAK_PRIOR_CATALOG)
             prior = root/attended_registry.SOAK_PRIOR_OWNER/'task-1'

@@ -1,12 +1,11 @@
 """Boot a spent VM and inject panel refusal. No simulated second grant."""
 import json
 import os
-import shutil
 import socket
 import subprocess
 import sys
 import time
-from provision import LAB, base, sk, read, pin, require, publish, verify, sha, l1
+from provision import LAB, base, read, pin, require, publish, verify, sha, l1, construct
 from qualification import run
 import panel_refusal
 
@@ -63,18 +62,12 @@ def panel(src,folder):
     info=read(src/"build-sk02.json")
     require(info["vm"] and info["credentials"]=="PUBLIC_VM" and
             info["archive"]==sha(src/"init.cpio.gz"),"VM donor")
-    guest.mkdir()
-    for name in ("board.inc","peer_constants.h"):
-        shutil.copyfile(src/name,guest/name)
-    shutil.copytree(src/"keys",guest/"keys")
-    ram=sk.unpack((src/"init.cpio.gz").read_bytes())
     raw=json.loads(base.build.checked(base.R4/"kernel-result.json",
         "27531551aa38307511f5f474ba88773f1389826eb2dfe145ce7dfc63a7305ee5"))["raw_lines"]["error-packet2"].encode()
     require(base.panel_off.decode(raw,1)["outcome"].startswith("ABORT"),"not negative")
-    ram["model-panel-result"]=(raw,*ram["model-panel-result"][1:])
-    (guest/"init.cpio.gz").write_bytes(sk.archive(ram))
-    info["files"]["model-panel-result"]=base.build.sha(raw)
-    publish(guest/"build-sk02.json",dict(info,archive=sha(guest/"init.cpio.gz"),negative="error-packet2"))
+    fault=read(verify(construct(guest,"realtime",panel_error=raw)))
+    require(fault["files"]==dict(info["files"],init=fault["init"]) and
+            fault["init"]!=info["init"],"panel refusal changed another member")
     try:
         run(guest,folder,"refusal")
     except ValueError:

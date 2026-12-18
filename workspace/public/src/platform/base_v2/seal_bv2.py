@@ -7,7 +7,7 @@ import re
 import sys
 import uuid
 
-from provision import DEST, HERE, LAB, SK, base, l1, pin, publish, read, require, sha, verify
+from provision import DEST, HERE, LAB, SK, base, l1, pin, publish, read, require, sha, verify, configure
 from external import MAIN, prior, registry
 from carrier import WORK, pkg, runtime, copy_private
 import bv21
@@ -15,6 +15,8 @@ import classify
 import station_vm as sta
 import qualify_ram
 import panel_refusal
+import s22plus_bv2_layout_v1 as layout
+from l1_vm import check_time
 
 
 def single(directory, pattern):
@@ -31,7 +33,7 @@ def repeat(source, rebuilt):
     for item in current["sources"]:
         verify(item)
     for key in ("vm","credentials","kernel","dtb","wire","scale","duration","generated",
-                "files","init","archive","transport","donor"):
+                "files","init","archive","transport","donor","layout_donor"):
         require(current[key]==original[key],"different repeat "+key)
     for ref in (source,rebuilt):
         root=verify(ref).parent
@@ -89,7 +91,7 @@ def replay(name,repeat_dir,seconds,scale):
         require(all(25000<=(b["gauge_ms"]-a["gauge_ms"])*scale<=35000
                     for a,b in zip(rows,rows[1:])), "model acquisition cadence")
     log=verify(data["console"]).read_bytes()
-    stages=[b"BV21 route accepted",b"SOAK VM listening",b"SOAK wire ready",
+    stages=[b"L1 nft rc=0",b"BV21 route accepted",b"SOAK VM listening",b"SOAK wire ready",
             b"BASE_V2 panel DONE 4/4",b"SOAK long ",b"SOAK stopped reason=0 disarm=0",
             f"SOAK return active=1 armed=0 rows={len(rows)} ".encode()]
     require(all(log.count(k)==1 for k in stages) and
@@ -132,11 +134,69 @@ def refusals(source,spent,panel):
     return refs
 
 
-def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial):
-    for name in (real,model,spent,panel,board_again,real_again,model_again,binding_trial):
+def predecessor():
+    parent=MAIN/registry.BV2_PRIOR_OWNER/"task-1"
+    closure=pin(parent/"closed.json")
+    require(closure["sha256"]==registry.BV2_CLOSED,"wrong BV21 closure")
+    closed=read(verify(closure))
+    require(closed["task"]==pin(parent/"task.json") and closed["terminal_state"]=="ANDROID_CLOSED_HEALTHY"
+            and closed["original_N_transfers_total"]==closed["original_A_transfers_total"]==1
+            and closed["scientific_status"]=="NO_PROOF","wrong BV21 predecessor")
+    old=read(verify(read(verify(closed["task"]))["N"]["qualification"]))
+    identity=prior()
+    require(old["ap"]["sha256"]==registry.bv2_prior(MAIN)["ap"] and
+            old["after"]==identity["ap"]["sha256"] and
+            all(old[k]==identity[k] for k in ("wifi_key","credentials","network")),
+            "wrong SK02/BV21 ancestry")
+    return old
+
+
+def layout_evidence(carrier, vm, extra, cases, old):
+    # Compare the actual archives used by the accepted trials to final AP
+    # bytes, including all symlinks and libraries, not rendered source trees.
+    report=layout.final_ap(carrier)
+    def archive(value):
+        return verify(value["runtime_sources"]["initramfs"],maximum=layout.LIMIT).read_bytes()
+    # Re-encode the sole permitted member delta, including metadata/order.
+    # This also rejects any other change that happens to pass the ELF walk.
+    expected=base.sk.unpack(archive(old))
+    l1.root_interpreter(expected)
+    require(base.sk.archive(expected)==archive(carrier),"non-loader change to board archive")
+    result=dict(board=report,checks={},prior=old["runtime_sources"]["initramfs"],
+                sources=[pin(HERE/k) for k in ("qualification.py","refusals.py","layout_cases.py",
+                         "layout_net_init.c","l1_vm_net.c","l1_vm.py","ram_cases.py")])
+    sources={key:read(verify(pair[0]))["source"] for key,pair in vm.items()}
+    sources["binding"]=extra["source"]
+    for key,ref in sources.items():
+        source=verify(ref)
+        raw=(source.parent/"init.cpio.gz").read_bytes()
+        result[key]=layout.match_vm(report,raw,read(source)["archive"])
+    for mode,folder in zip(("network","missing","reject"),cases,strict=True):
+        ref=pin(LAB/folder/"result.json")
+        case=read(verify(ref))
+        require(case["mode"]==mode and case["source"]==sources["realtime"]
+                and case["authority"] is False and case["device_actions"]==0
+                and case["kernel"]==carrier["runtime_sources"]["kernel"]["sha256"]
+                and case["archive"]==sha(LAB/folder/"init.cpio.gz"),"layout case identity")
+        log=verify(case["console"]).read_text()
+        if mode=="network":
+            require(case["rules"]==read(verify(carrier["build"]))["files"]["l1.nft"]
+                    and "L1 network PASS\n" in log and case["result"]==check_time(log),"packet evidence")
+        else:
+            symptom="exec /l1-filter errno=2" if mode=="missing" else "L1 nft rc=-1"
+            require(case["result"]=="UNARMED_RETURN" and symptom in log and
+                    "SOAK return active=0 armed=0 rows=0 " in log and
+                    not any(k in log for k in ("BV21 route accepted","SOAK VM listening","SOAK long ")),
+                    "early refusal evidence")
+        result["checks"][mode]=ref
+    return result
+
+
+def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial,network,missing,reject):
+    cases=(network,missing,reject)
+    for name in (real,model,spent,panel,board_again,real_again,model_again,binding_trial,*cases):
         require(name and "/" not in name and name not in (".",".."), "expected private directory name")
-    base.configure()
-    l1.bind()
+    configure()
     original=pin(WORK/"carrier.json")
     carrier=read(verify(original))
     board=DEST/board_again
@@ -165,12 +225,13 @@ def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial
             and extra["shutdown"]["disabled"] and extra["station"]["events"][1]["stage"]=="confirmed-rfkill-start",
             "missing post-route station confirmation")
     row,_=registry.bv2_catalog(base.ROOT)
-    old=prior()
+    old=predecessor()
     require(old["ap"]["sha256"]==row["after"] and row["state"]=="PENDING_DELIVERY"
             and not (MAIN/registry.BV2_OWNER).exists(),"wrong predecessor or existing owner")
     common=dict(authority=False,device_actions=0,lan_identity=old["lan_identity"],ap=carrier["ap"])
     require(read(verify(common["lan_identity"]))["plan"]==old["lan_plan"] and
             old["network"]==carrier["network"],"station network changed")
+    layouts=layout_evidence(carrier,vm,extra,cases,old)
     paths=(*registry.SOAK_SOURCES[1:],registry.SOAK_CATALOG,*registry.BV2_SOURCES[1:])
     # The runner consumes absolute paths in the execution checkout after
     # merge. Derive sizes and digests from the branch being reviewed.
@@ -191,7 +252,7 @@ def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial
     # Bind the reproducible build to the current generator, while retaining
     # the original package/parse provenance and exact delivered AP path.
     exact=publish(out/"carrier.json",dict(carrier,build=pin(board/"build-sk02.json"),original=original))
-    proof=publish(out/"qualification.json",dict(common,schema="BV21",status="H0_ONLY",observer=observer,
+    proof=publish(out/"qualification.json",dict(common,schema="BV21",status="H0_ONLY",observer=observer,layout=layouts,
         records=records,refusals=neg,carrier=exact,mechanical=scan,station_check=bound,
         ram=[copy_private(r,out/f"ram-{i}.json") for i,r in enumerate(guards)],source=pin(HERE/"seal_bv2.py")))
     value=dict(common,schema="s22plus-ram-soak-v1",variant="BV21",study=registry.BV2_ID,

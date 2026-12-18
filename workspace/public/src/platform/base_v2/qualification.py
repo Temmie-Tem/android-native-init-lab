@@ -3,15 +3,32 @@ import os
 import socket
 import sys
 from pathlib import Path
-from provision import LAB, HERE, SK, l1, only, read, require, sha, pin, publish
+from provision import (LAB, HERE, SK, l1, only, read, require, sha, pin, publish,
+                       board_layout, same_layout, donor, sk, layout_check)
 import bv21
+
+
+def check_view(src):
+    """Compare the unbooted fixture to the inert board without private identities."""
+    info=read(src/"build-sk02.json")
+    require(info["vm"] and info["credentials"]=="PUBLIC_VM" and info["wire"]=="BV21",
+            "public VM only")
+    blob=(src/"init.cpio.gz").read_bytes()
+    require(info["archive"]==l1.build.sha(blob),"VM archive drift")
+    ram=sk.unpack(blob)
+    same_layout(board_layout(),ram)
+    public=sk.unpack((donor("vm")[0]/"init.cpio.gz").read_bytes())
+    for name in (*sk.MEMBERS,"network/ssid","hostkey"):
+        require(ram[name]==public[name],"non-fixture identity")
+    require(ram["network/station.conf"][0]==l1.l0.h0_identity.SENTINEL,"non-fixture station")
+    return layout_check.Layout(layout_check.decode(blob)).audit()
 
 
 def run(src,folder,mode):
     require(os.environ["OUTER_NET"]!=os.readlink("/proc/self/ns/net") and
             set(n for i,n in socket.if_nameindex())=={"lo"},"isolated loopback only")
     info=read(src/"build-sk02.json")
-    require(info["vm"] and info["credentials"]=="PUBLIC_VM" and info["wire"]=="BV21","public VM only")
+    check_view(src)
     lab=l1.bind()
     sta=lab.sta.station
     program=Path(lab.__file__).read_text()

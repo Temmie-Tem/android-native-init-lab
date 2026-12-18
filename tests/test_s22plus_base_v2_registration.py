@@ -95,6 +95,7 @@ class Registration(unittest.TestCase):
               patch.object(Path,"is_file",return_value=False)):
             status=reg.pending_bv2(ROOT)
         self.assertEqual(status["missing"],["exact SK02 run 2 healthy closure in execution checkout",
+                                            "exact BV21 run 1 healthy closure in execution checkout",
                                             "base v2 contract adoption"])
         self.assertFalse(status["authority"] or status["device_actions"])
 
@@ -102,9 +103,9 @@ class Registration(unittest.TestCase):
         self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32)
         versions, _ = reg.load_bv2(m4.Release)
         release = versions[reg.BV2_ID]
-        self.assertEqual(release.previous_owner,reg.SOAK_OWNER)
-        self.assertNotEqual(release.owner,reg.SOAK_OWNER)
-        self.assertEqual(release.previous,reg.BV2_PREVIOUS)
+        self.assertEqual(release.previous_owner,reg.BV2_PRIOR_OWNER)
+        self.assertNotIn(release.owner,(reg.SOAK_OWNER,reg.BV2_PRIOR_OWNER))
+        self.assertEqual(release.previous,reg.BV2_CLOSED)
         others = tuple(v for v in m4.V2_ATTENDED if v.schema != reg.BV2_SCHEMA)
         image=dict(schema=release.schema,ap=dict(sha256=release.ap),
                    qualification=dict(sha256=release.seal))
@@ -126,6 +127,28 @@ class Registration(unittest.TestCase):
             for temp,ok in ((0,True),(449,True),(450,False),(-1,False)):
                 self.assertEqual(tasks.session_precondition(dict(N=dict(schema=reg.BV2_SCHEMA)),
                                                            dict(battery_temp_decic=temp)),ok)
+
+    def test_first_operation_is_consumed(self):
+        old=reg.bv2_prior(ROOT)
+        self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32)
+        for field in ("ap","seal","boot"):
+            with patch.dict(self.catalog,{field:old[field]}),self.assertRaises(ValueError):
+                reg.bv2_catalog(ROOT)
+        with patch.dict(self.catalog,previous=reg.BV2_PREVIOUS),self.assertRaises(ValueError):
+            reg.bv2_catalog(ROOT)
+        # Every revision-166 marker and both digest links are valid. Change
+        # just the consumed predecessor between the two adoption checks.
+        scope=b"BV2-12H L0 and L1 active.\n## Inactive draft only"
+        details=b"### One FYG8 base v2 soak\nBV2-12H "+reg.digest(scope).encode()
+        texts={ROOT/reg.BV2_CAPABILITY:scope,
+               ROOT/"AGENTS.md":b"Contract-Revision: **166** "+reg.BV2_CAPABILITY.encode()+reg.digest(details).encode(),
+               ROOT/"docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md":details,
+               ROOT/"docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md":
+                   b"### FYG8 base v2\nBV2-12H #one-fyg8-base-v2-soak"}
+        with patch.object(reg,"read_bytes",side_effect=texts.__getitem__):
+            with patch.dict(self.catalog,previous=reg.BV2_PREVIOUS):
+                self.assertTrue(reg.bv2_adopted(ROOT))
+            self.assertFalse(reg.bv2_adopted(ROOT))
 
     def test_no_cross_protocol_owner(self):
         grant = dict(recovery_mode="attended",operation_budget=1,opened_ns=0,deadline_ns=46500*10**9)

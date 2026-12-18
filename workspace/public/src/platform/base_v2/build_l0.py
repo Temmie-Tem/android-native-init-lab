@@ -41,7 +41,11 @@ def configure():
     require(ROOT.name == "android-native-init-lab-basev2" and HOME.resolve() == HOME,
             "isolated base-v2 worktree required")
     HOME.mkdir(mode=0o700, exist_ok=True)
-    os.environ.update(TMPDIR=str(HOME), GIT_OPTIONAL_LOCKS="0")
+    check_inputs(HOME)
+
+
+def check_inputs(scratch):
+    os.environ.update(TMPDIR=str(scratch), GIT_OPTIONAL_LOCKS="0")
     sk.IN = DONOR / "inputs"
     build.PERF_KERNEL, build.DTB = KERNEL, DTB
     require(sha(KERNEL) == build.PERF_SHA and

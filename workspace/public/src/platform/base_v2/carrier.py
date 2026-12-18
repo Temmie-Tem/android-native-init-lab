@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import sys
 
-from provision import DONORS, DEST, HERE, base, sk, l1, duration, pin, publish, read, require, sha, verify
+from provision import DONORS, DEST, HERE, base, sk, l1, duration, pin, publish, read, require, sha, verify, configure
 from external import MAIN, LIMIT
 from package_l0 import pkg, prepare_l1, TOOLS
 from stage_delivery import copy_private
@@ -29,8 +29,7 @@ def runtime(board):
 
 
 def package(stage, board):
-    base.configure()
-    l1.bind()
+    configure()
     require(board.parent==DEST and board.resolve()==board,"private board")
     files=runtime(board)
     pkg.IN=sk.IN

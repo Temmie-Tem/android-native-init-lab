@@ -4,6 +4,8 @@
 is consumed. [Return analysis](#bv2-12h-return-and-host-only-close) reproduced
 a missing ELF interpreter before WLAN or USB setup. The physical reset
 trigger remains unknown (`T/closed.json:1`, `O/terminal.json:1`, `H/pid1.log:1–7` below).
+The [repaired board](#root-interpreter-repair-and-board-layout-qualification)
+is an H0 successor. Revision 166 remains spent.
 
 **Initial H0 review · 18 December.** The operator selected one combined L0 + L1
 RAM soak. Revision 165 was then in force. The private revision 166 patch
@@ -487,7 +489,7 @@ trigger unknown without direct evidence (`I/kernel/.config:8637`,
 
 ### Proposed fix and qualification
 
-No fix or reseal was applied. For a separately authorized derivative,
+At close, no fix or reseal had been applied. For a separately authorized derivative,
 change just the root
 `/lib/ld-linux-aarch64.so.1` link target to
 `/network/lib/ld-linux-aarch64.so.1`. That executable already exists.
@@ -513,3 +515,168 @@ the one-write gate, watchdog and guardian ordering unchanged
    pre-USB route request, same-boot USB hello and observed OLED state.
    No short trial or repeat is authorized here (`C:11–13,35–49,72–79`,
    `R/s22plus_early_station_v1.py:116–125,267–290`, `O/terminal.json:1`).
+
+## Root interpreter repair and board layout qualification
+
+**19 December · H0 only.** The operator selected the link-only repair.
+The private root for the successor is `N = P/s22plus-bv2-12h-board-2`,
+with VM evidence in `Q = N/qualification`. In this section `V` means the
+new checkout's `workspace/public/src/scripts/revalidation`. The earlier
+prefixes still identify the first operation and its frozen source snapshot.
+
+### One changed member
+
+The builder now directs the early root interpreter to
+`/network/lib/ld-linux-aarch64.so.1`. Re-encoding the consumed board with
+that single target change reproduced the new packaged initramfs byte for
+byte. Its 109 members retain order and modes. PID1, all libraries, modules,
+firmware, kernel, DTB, station identity and the public BV21 domain are
+unchanged. The supplicant's private root still resolves through its own
+`/run/net` mount. The filter, WLAN witness, USB gate, watchdog and guardian
+ordering are unchanged (`L/base_v2/build_l1.py:75–95`,
+`L/base_v2/provision.py:36–55,163–198`, `L/base_v2/seal_bv2.py:154–167`,
+`B/init.c:183–205,303–322`, `N/board-repeat/build-sk02.json:1`).
+
+### How the VM now catches the fault
+
+The board and VM start with the same pinned, inert board02 archive.
+VM substitutions cover public identity slots, the simulated coordinator,
+virtio station and lease scripts, peer-specific rules and time helper.
+The original station ELFs, modules, firmware and library links remain in
+place. Simulated setup, radio scripts and panel data are materialized
+in guest RAM after filter exec. An initial H0 attempt exited 87 when
+PID1 read the simulated diagnostic selector before the observer created
+it. The VM now reads the same public selector from memory at that point
+(`L/base_v2/provision.py:36–87`, `Q/short01/serial.log:245`,
+`Q/rt02/init.c:110–125,145–153,210–214`).
+
+The final AP check locates the unique embedded archive in the verified
+BOOT and checks four views. The early root has no `/run/net`. The station
+has its bind mount and exported library path. The WPA chroot has its own
+loader link and bound station subtree. The service view uses normal root
+library directories. Resolution stays within those views, including
+recursive dependencies, with no host library fallback. An unsupported
+search rule, wrong ABI, missing interpreter, unresolved dependency, loop
+or layout mismatch stops qualification. The failed first AP remains a
+negative fixture. Keep this check while startup depends on packaged ELF
+paths and review it when namespaces, ABI or loaders change
+(`V/s22plus_bv2_layout_v1.py:24–221`, `tests/test_s22plus_bv2_layout.py:23–107`).
+
+The board, 1,800 s VM, 40× VM, short binding trial and panel-refusal VM
+all yielded layout digest
+`d3f7804ec2a2fc567639ff36b5144082c512df460d860bbca785e818ae0c2a73`.
+The check covers 63 ELF objects, with 13 relocatable modules and 50
+resolved userspace objects. The launch check was also rerun against the
+unchanged trial inputs after its addition. The seal compares the actual
+trial archives to the final AP (`L/base_v2/qualification.py:11–31`,
+`L/base_v2/seal_bv2.py:154–192`, `N/sealed/qualification.json:1`).
+
+### Failure and packet checks
+
+* A missing interpreter produced errno 2 and helper exit 82. A rejected
+  table produced nft return −1 and exit 1. Both returned unarmed before
+  route or USB, with zero rows. The VM guardian can power off before
+  PID1 prints its wait status, so these two fixtures report the failure
+  in the waiting observer (`Q/missing-02/console.log:2–4`,
+  `Q/reject-02/console.log:5–7`, `L/base_v2/layout_cases.py:36–85`).
+* The isolated packet test used the actual board rules and time helper.
+  It accepted bound HTTP, SSH, DHCP and the station witness, rejected the
+  other HTTP peer, LAN access to USB control, an unrelated UDP port and a
+  duplicate ruleset. One cold step and two slews passed. Both virtual NICs
+  were on an internal QEMU hub (`Q/network-01/console.log:2–21,49–50`,
+  `Q/network-01/result.json:1`, `L/base_v2/layout_cases.py:20–33,55–68`).
+* Spent permission denied re-entry. A panel error kept the short guardian
+  and armed watchdog without promotion. Both RAM guard modes recorded
+  one promotion and 21 refusals with no duplicate (`Q/spent02/refusal.json:1`,
+  `Q/panel03/refusal.json:1`, `N/sealed/ram-0.json:1`, `N/sealed/ram-1.json:1`).
+
+### Resealed candidate and timed checks
+
+| Artifact | SHA-256 |
+| --- | --- |
+| BOOT | `444a189e81c0c6e7697efae7887e57e00ce19a5655207304d5434d7792fcc92a` |
+| AP | `0257cacc525d1de184d26231b5f0af8765937aa2b6c30fece94e6233b550eca9` |
+| `N/sealed/qualification.json:1` | `5eec0c59cc27df18e7192c933c61327e3b40dd75eca83f6c81269593d63c8917` |
+| `N/sealed/delivery.json:1` | `08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a` |
+
+Both packages matched. There were 20 loader cases, 1,051 aligned copy
+cases, successful EL1 and EL2 entry, and EL3 rejection. The isolated Odin
+parser returned `ODIN_ACCEPTED_AP_NO_DEVICE`. All four mechanical classes
+passed. The two modules needing human review match the consumed board
+(`N/carrier/package/result.json:2–70`, `N/carrier/loader-tests/result.json:2–230`,
+`N/carrier/entry-tests/result.json:2–34`, `N/carrier/odin/result.json:1`,
+`N/review-inputs/mechanical.json:1`, `L/base_v2/seal_bv2.py:154–167,202–220`).
+
+| ARM64 VM | Observed seconds | Samples | H / S / U | Wraps | Shutdown kicks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Same-boot binding | 305.125 | 11 | 6 / 6 / 2 | 0 | 62 |
+| Real-time 1,800 s | 1,805.109 | 61 | 31 / 31 / 7 | 1 | 362 |
+| 40× model of 43,200 s | 1,080.231 | 1,441 | 721 / 721 / 145 | 45 | 8,643 |
+
+Each used one permit, with zero transient misses and verified shutdown.
+Only the model returned `HEALTHY_12H`. The 1,800 s and model traces passed
+authenticated replay against repeat builds with identical archive digests
+(`Q/binding02/trial-rfrpyadr/verified.json:1`, `N/sealed/realtime.json:1`,
+`N/sealed/model.json:1`, `L/base_v2/seal_bv2.py:28–103`). This still leaves
+handset station and USB attachment, actual panel darkness, 12 h endurance
+and wedged recovery unproved (`C:94–115,224–234`).
+
+### Successor admission
+
+**PENDING_CONTRACT.** The registered successor directory is
+`P/s22plus-bv2-12h-attended-h0-20261219-2`. It has not been created.
+The new catalog pins the closed BV21 operation as predecessor and
+preserves the first catalog byte for byte in
+`s22plus_v2_bv2_12h_run1_catalog.json`. SK02 supplies the unchanged
+identity. Run 1, its seal, approval, grant, operation and closure remain
+in place (`V/s22plus_v2_attended_registry.py:724–816`,
+`V/s22plus_mainline_m4_v1.py:778–812`, `T/closed.json:1`).
+
+Ordinary preparation requires adoption. Its final inspection validates
+the current binding again. Both inspection and the registered
+`attended.py prepare --study BV2-12H` returned only the missing
+base v2 adoption prerequisite. No successor task, approval
+line, D0, grant, dispatch or device action was produced
+(`L/controllers/fyg8_attended/attended.py:18–51,95–99`,
+`V/s22plus_v2_attended_registry.py:818–850`,
+`V/s22plus_mainline_task_v1.py:710–736`,
+`P/s22plus-bv2-12h-review-v195-20261219/inspect-pending.log:1`,
+`P/s22plus-bv2-12h-review-v195-20261219/prepare-pending.log:1`).
+
+Revision 166 authorized one operation after SK02, and N was transferred
+once. For another launch the operator would need to select the corrected
+successor after the healthy BV21 closure in `C:35–43` and
+`docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md:3509–3519`, update
+the incorporated capability digest, then bump `AGENTS.md:3–5` and its
+DETAILS pin at `AGENTS.md:35–36`. The existing FYG8 target link can remain
+if the study name and exception anchor stay unchanged
+(`docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md:53–58`).
+The adoption reader must match those reviewed successor terms before
+refreshing the contract-bound receipts and preparing a task. No contract
+bytes changed here (`V/s22plus_v2_attended_registry.py:818–834`).
+
+### Independent review and regression results
+
+An independent Codex reviewer returned **PASS_GO**, findings `[]`, on
+all three scopes against `2a2c0232b3`. The reviewed code and catalog diff
+is `adacd315772370032d2319a483cddec7377232428c40608b536e7b66403cc013`.
+The review bundle is `P/s22plus-bv2-12h-review-v195-20261219`, with
+`delta.json:1` SHA-256
+`21df544df444ba63ce07747a9352fa792fff0cd7dcb7cd309a663c13ee1d4252`.
+The three readers verified their ordered source lists. The resident
+worker did not change. BV2 remains excluded from automatic admission.
+
+| Record | Sources | SHA-256 |
+| --- | ---: | --- |
+| [Attended capability](../../workspace/public/src/device-action/bindings/s22plus_v2_bv2_04829a1fb6b74160173c1ca9cf35ebfd885208f28b6d4f62f42f61235cb2a0a5_review.json) | 178 | `9b73b826e97b426993d494cc7f60b95c816efbb08acb817275a5b94df1f524f9` |
+| [SESSION V1](../../workspace/public/src/device-action/bindings/s22plus_mainline_autonomous_session_v1_review.json) | 187 | `89d4962db8ef199c55ce400a584b89c9a6921c0a621006e0f9dd1767b04449da` |
+| [Selected terminal v195](../../workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_v195_review.json) | 276 | `97cc19be71700b19d846aedb793c2c0da8a024093b468be5b5b39b4859370f3d` |
+
+The reviewer noted that the initial spent-contract test would also have
+failed on missing markers. The revised fixture keeps both digest links
+and all markers valid while varying just the predecessor
+(`tests/test_s22plus_base_v2_registration.py:131–151`). All 393 focused
+tests passed, comprising 50 base/layout, 70 studies, 99 cycle, 113
+terminal, 44 recovery and 17 additional LINK02 tests. The ARM64 gate
+table covered 1,962 witnesses and 1,955,520 comparisons. Private logs
+are in the bundle's `final-tests/` directory.

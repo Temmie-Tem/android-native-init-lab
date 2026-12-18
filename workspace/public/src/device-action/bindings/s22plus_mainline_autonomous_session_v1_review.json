@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex PASS_GO for FYG8 autonomous SESSION V1 revision 166 at d9bc1baf07, delta ee75f4250982e8ddeb8ac95baa86370d6c02ad333f21b3aef7d965a11eb208b2, limited to the shared attended registry pin refresh, with no blocking findings, BV2 automatic admission, device authority or replay.",
+  "reviewer": "Independent Codex PASS_GO for the SESSION V1 source refresh, delta 21df544df444ba63ce07747a9352fa792fff0cd7dcb7cd309a663c13ee1d4252 against 2a2c0232b3, with BV2-12H excluded from automatic admission and no device authority, findings [].",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
@@ -46,6 +46,11 @@
     },
     {
       "path": "workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_catalog.json",
+      "sha256": "04829a1fb6b74160173c1ca9cf35ebfd885208f28b6d4f62f42f61235cb2a0a5",
+      "size": 1522
+    },
+    {
+      "path": "workspace/public/src/device-action/bindings/s22plus_v2_bv2_12h_run1_catalog.json",
       "sha256": "9f95fdb252c7043d1b07a67bae57179867dfb45f89e333722df8c02decdd4358",
       "size": 1522
     },
@@ -465,6 +470,11 @@
       "size": 37806
     },
     {
+      "path": "workspace/public/src/scripts/revalidation/s22plus_bv2_layout_v1.py",
+      "sha256": "39cfe9a73263aa667761f97ec855711e1eb679025561205747a1c2f382e2e623",
+      "size": 10425
+    },
+    {
       "path": "workspace/public/src/scripts/revalidation/s22plus_d0_receipt.py",
       "sha256": "9f8115ea0e619e1f2e15cee9bbd3bab4695373727601f5301cc288b94d8e42fb",
       "size": 6113
@@ -631,8 +641,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "4440bb03a200875b7bf9fc027754fbf3729c6753a1a7d3e2c07d4ea90b43e2fb",
-      "size": 87705
+      "sha256": "a655f8f8d1c528bb2722c90b4b39738aaa8572cec7fb0466e3d7c458a9f8c21d",
+      "size": 87881
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -916,8 +926,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_attended_registry.py",
-      "sha256": "a8ab2d317cd6476377f31e28f75692054c81a1d5832e668312c98b030561056a",
-      "size": 50949
+      "sha256": "9c4d493f4f246f82d11764743282ac37f4cbb76217a8cba3c73c6552e15c20c5",
+      "size": 53645
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_service_start.py",
