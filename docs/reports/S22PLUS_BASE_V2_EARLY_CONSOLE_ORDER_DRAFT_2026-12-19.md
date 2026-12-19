@@ -91,3 +91,29 @@ device opens no socket on it until the route is accepted.
 2. Is the early ttyACM before WLAN enough to retire the host-side Download
    watch as the only early-failure signal? No: it adds visibility and
    replaces nothing.
+
+## Option B offline results · 2026-12-19
+
+The [isolated candidate](../../workspace/public/src/platform/base_v2/acm_early/)
+changes only `/init` in the 109-member inert archive. PID1 requires both
+functions, binds once and finishes the existing three-second dwell and
+one-shot mux gate before starting the observer. A failed gate requests
+return. No registration, activation seal or contract change was made.
+
+In ARM64 QEMU the dummy ACM reader received kernel text after bind and
+before observer entry. With the root interpreter removed it received
+`exec-errno=2` before the guardian's simulated Download request. With no
+permit, `usb0` remained down without addresses or routes through return.
+The normal trial checked the same state at the WLAN challenge and on
+acceptance of `BV2ALLOW`, then observed the dummy NCM interface up.
+
+The retained virtio transport then carried the 300 s BV21 service trial.
+All 27 station events, panel DONE 4/4, 11 samples, 62 modeled watchdog
+kicks, clean disarm and authenticated shutdown passed. All 67 unit tests
+passed. Independent `oai` review returned `PASS_GO` for permanent damage,
+recovery loss, scope and internal consistency only.
+
+The VM models the MUIC and substitutes poweroff for Download. Dummy USB
+can enumerate independently of the modeled switch. Physical timing and
+mux retention remain unproved. Private evidence is under
+`workspace/private/outputs/s22plus-bv2-acm-early-20261219/`.
