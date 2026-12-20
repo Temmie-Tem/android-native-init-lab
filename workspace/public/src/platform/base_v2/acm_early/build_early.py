@@ -82,6 +82,66 @@ def build():
     print(audit)
 
 
+def observer_notes(folder, code):
+    code = only(code, '    child("/l1-filter",NULL);',
+                '    life->observing=1;\n    acm_note("observer",1);\n    child("/l1-filter",NULL);')
+    # Give a slow reader a second chance after printk replay. Signal only
+    # actual observer entry, never wait for enumeration or for the reader.
+    code = only(code, '    int announced=0;', '    int announced=0, snapshot=0;')
+    code = only(code, '        if(!announced && life->epoch)', '''        if(!snapshot && life->observing && now_ms()>=15000 && guardian_alive()){
+            snapshot=1;
+            acm_note("guardian-observer",1);
+        }
+        if(!announced && life->epoch)''')
+    guard = folder/"board_guard.inc"
+    guard.write_text(only(guard.read_text(), "struct life {", "struct life {\n    _Atomic int observing;"))
+    return code
+
+
+def render(folder, virtual, scale):
+    """Apply option B to the rendered ACM inputs, keeping the board member set."""
+    paths = folder/"init.c", folder/"board.inc"
+    code, board = overlay(*(p.read_text() for p in paths))
+    code = observer_notes(folder, code)
+    early = (HERE/"early.inc").read_text()
+    if virtual:
+        # Keep the exact member layout. Model only the platform checks, UDC
+        # and mailbox. The separate dummy_hcd trial exercises actual configfs.
+        fixture = (HERE/"fixture.inc").read_text().split("static void check_link(")[0]
+        # On a fresh VM boot vary only the emulated mux state. Keep the
+        # archive identical and emit the real 832-byte gate record on PL011.
+        report = (HERE/"fixture.inc").read_text().split("static void vm_report(void)")[1]
+        code = only(code, '#include "board.inc"', fixture+"static void vm_report(void)"+report)
+        code = only(code, '    if(!early_console()){', '''    /* CONFIG_CMDLINE_FORCE hides QEMU -append in /proc/cmdline.
+     * Read the virtual firmware property directly, only in this fixture. */
+    char args[4096]={0};
+    FILE *f=fopen("/sys/firmware/devicetree/base/chosen/bootargs","r");
+    if(f){
+        size_t n=fread(args,1,sizeof args,f);
+        assert(n<sizeof args && !ferror(f) && !fclose(f));
+        if(!strcmp(args,"bv2.retained_usb=1"))vm_control1=MX_COM_USB;
+    } else assert(errno==ENOENT);
+    if(!early_console()){''')
+        code = only(code, '    acm_note("guardian",1);', '    vm_report();\n    acm_note("guardian",1);')
+        early = only(early, '!guardian_alive() || !recovery_platform_ready() || usb()',
+                     '!guardian_alive()')
+    (folder/"early.inc").write_text(early)
+    paths[0].write_text(code)
+    paths[1].write_text(board)
+    if scale == 1:
+        # Same margins from authenticated service as the milestone schedule.
+        from provision import edit
+        for name, changes in {
+            "ram_guard.h": [("43420*NS_S", "2020*NS_S")],
+            "guardian_prefix.inc": [("43420000ULL", "2020000ULL"), ("43425000ULL", "2025000ULL")],
+            "init.c": [("until=43360000", "until=1960000")],
+            "watchdog.inc": [("now<43360000ULL", "now<1960000ULL")],
+            "radio_wire.inc": [("now_ms()<43349000", "now_ms()<1949000")],
+            "board_live.inc": [("now<43349000", "now<1949000"), ("now>=43349000", "now>=1949000")],
+        }.items():
+            edit(folder, name, *changes)
+
+
 if __name__ == "__main__":
     os.umask(0o077)
     build()

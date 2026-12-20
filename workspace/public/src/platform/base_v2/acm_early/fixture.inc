@@ -9,9 +9,10 @@ static int mx_raw_write(uint8_t, const uint8_t *, uint16_t);
 #include <ifaddrs.h>
 #include <assert.h>
 static uint8_t opcode;
+static uint8_t vm_control1 = MX_COM_OPEN;
 static uint64_t mx_now(void) { return now_ms(); }
 static uint8_t mx_udc_state(void) {
-    return mx.route_writes ? MX_UDC_CONFIGURED : MX_UDC_NOT_ATTACHED;
+    return vm_control1 == MX_COM_USB ? MX_UDC_CONFIGURED : MX_UDC_NOT_ATTACHED;
 }
 
 static int mx_raw_write(uint8_t addr, const uint8_t *p, uint16_t n)
@@ -19,6 +20,7 @@ static int mx_raw_write(uint8_t addr, const uint8_t *p, uint16_t n)
     assert(addr == MX_USBC_ADDR);
     if (n == 3) {
         assert(p[0] == MX_AP_DATAOUT0 && p[1] == MX_CTRL1_WRITE && p[2] == MX_COM_USB);
+        vm_control1 = p[2];
         dprintf(2,"VM COM_USB\n");
     }
     if (p[0] == MX_AP_DATAOUT0) opcode = p[1];
@@ -37,7 +39,7 @@ static int mx_raw_read(uint8_t addr, uint8_t reg, uint8_t *p, uint16_t n)
     case MX_AP_DATAIN0:
         assert(n == 2 && opcode);
         p[0] = opcode;
-        p[1] = mx.route_writes ? MX_COM_USB : MX_COM_OPEN;
+        p[1] = vm_control1;
         opcode = 0;
         break;
     }

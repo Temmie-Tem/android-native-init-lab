@@ -3,7 +3,7 @@ import os
 import socket
 import sys
 from pathlib import Path
-from provision import (LAB, HERE, SK, l1, only, read, require, sha, pin, publish,
+from provision import (EARLY, LAB, HERE, SK, l1, only, read, require, sha, pin, publish,
                        board_layout, same_layout, donor, sk, layout_check)
 import bv21
 
@@ -60,7 +60,7 @@ def run(src,folder,mode):
         # Additionally exercise the BV21 live owner's boot check inside
         # the TLS exchange before the station acknowledgment is emitted.
         program=only(program,'dict(sta.config(src),lan_plan=net)',
-                     'dict(sta.config(src),lan_plan=net,variant="BV21",study="BV2-12H")')
+                     'dict(sta.config(src),lan_plan=net,variant="BV21",study="%s")' % ("BV2-30M" if EARLY else "BV2-12H"))
     source=folder/"station_lab.py"
     source.write_text(program)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:

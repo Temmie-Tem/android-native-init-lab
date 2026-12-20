@@ -7,7 +7,7 @@ import re
 import sys
 import uuid
 
-from provision import ACM, DEST, HERE, LAB, SK, base, l1, pin, publish, read, require, sha, verify, configure
+from provision import EARLY, BOARD_SECONDS, DEST, HERE, LAB, SK, base, l1, pin, publish, read, require, sha, verify, configure
 from external import MAIN, prior, registry
 from carrier import WORK, pkg, runtime, copy_private
 import bv21
@@ -91,14 +91,14 @@ def replay(name,repeat_dir,seconds,scale):
         require(all(25000<=(b["gauge_ms"]-a["gauge_ms"])*scale<=35000
                     for a,b in zip(rows,rows[1:])), "model acquisition cadence")
     log=verify(data["console"]).read_bytes()
-    stages=[b"L1 nft rc=0",b"BV21 route accepted",b"SOAK VM listening",b"SOAK wire ready",
+    stages=[b"VM COM_USB",b"L1 nft rc=0",b"BV21 route accepted",b"SOAK VM listening",b"SOAK wire ready",
             b"BASE_V2 panel DONE 4/4",b"SOAK long ",b"SOAK stopped reason=0 disarm=0",
             f"SOAK return active=1 armed=0 rows={len(rows)} ".encode()]
     require(all(log.count(k)==1 for k in stages) and
             [log.index(k) for k in stages]==sorted(log.index(k) for k in stages),"return order")
     start,=re.findall(rb"SOAK long (\d+)",log)
     end,=re.findall(rb"SOAK return active=1 armed=0 rows=\d+ ms=(\d+)",log)
-    require(60000<=int(start)<105000 and
+    require((scale==40 or int(end)<1949000) and 60000<=int(start)<105000 and
             seconds*1000<=int(end)-int(start)<seconds*1000+20000,"supervisor clock")
     return ref,rebuilt
 
@@ -117,21 +117,55 @@ def ram(mode,board):
     return ref
 
 
-def refusals(source,spent,panel):
-    refs={}
-    for label,case in (("spent",spent),("panel",panel)):
+def mux_trial(console, initial):
+    """Compare the modeled bus attempts with the production BV21 decoder."""
+    from s22plus_early_station_v1 import admit_route, early_mux
+    from mainline.s22plus_canary_h0.max77705_route_record import OPEN, COM_USB
+    state = {"open": OPEN, "usb": COM_USB}[initial]
+    raw, = re.findall(r"^VM receipt ([0-9a-f]{1664})$", console, re.M)
+    observed = early_mux(admit_route(dict(raw=raw)))
+    require(observed == dict(initial=state, pre_read=state, writes=int(state==OPEN))
+            and console.count("VM COM_USB") == observed["writes"]
+            and console.index("VM receipt ") < console.index("L1 nft rc=0"),
+            "wrong VM mux state, write count or ordering")
+    if observed["writes"]:
+        require(console.index("VM COM_USB") < console.index("VM receipt "), "late VM mux write")
+    return observed
+
+
+def refusals(real, spent_usb, spent_open, panel):
+    trial = read(verify(real))
+    source = trial["source"]
+    original = pin(verify(real).parent/"route-consumed.json")
+    permit = read(verify(original))
+    require(permit["virtual"] and permit["boot"]==trial["station"]["boot"]
+            and permit["owner"]["fixture"]==read(verify(source))["archive"], "wrong VM permit")
+    boots = {permit["boot"]}
+    mux = dict(first=mux_trial(verify(trial["console"]).read_text(), "open"))
+    refs = {}
+    for label,case in (("usb",spent_usb), ("open",spent_open), ("panel",panel)):
         ref=pin(LAB/case/"refusal.json")
         data=read(verify(ref))
         require(data["source"]==source and data["vm"] and not data["device_actions"]
-                and not data["authority"],"different refusal fixture")
-        log=verify(data["console"]).read_bytes()
+                and not data["authority"] and verify(data["console"]).is_relative_to(LAB/case),
+                "different refusal fixture")
+        log=verify(data["console"])
         if label=="panel":
-            panel_refusal.verify_stop(log)
+            panel_refusal.verify_stop(log.read_bytes())
         else:
-            require(b"SOAK return active=0 armed=0 rows=0" in log and
-                    b"BV21 route accepted" not in log and b"SOAK long " not in log,"spent re-entry")
+            reentry = read(LAB/case/"reentry.json")
+            require(reentry["initial"]==label and reentry["original"]==original
+                    and reentry["spent"]==pin(LAB/case/"route-consumed.json")
+                    and read(verify(reentry["spent"]))==permit and reentry["boot"] not in boots,
+                    "different spent permission or duplicate boot")
+            boots.add(reentry["boot"])
+            lines=log.read_text()
+            require(data["result"]=="SPENT_REFUSED" and "SOAK return active=0 armed=0 rows=0" in lines
+                    and not any(k in lines for k in ("route accepted","SOAK VM listening","SOAK long ")),
+                    "spent re-entry")
+            mux[label]=mux_trial(lines,label)
         refs[label]=ref
-    return refs
+    return refs,mux
 
 
 def predecessor():
@@ -142,7 +176,8 @@ def predecessor():
     require(task["sha256"]==registry.BV2_PRIOR_TASK,"wrong BV21 task")
     image=read(verify(task))["N"]
     row=registry.bv2_prior(MAIN)
-    require(image["qualification"]["sha256"]==row["seal"]==registry.BV2_PRIOR_SEAL
+    require(image["schema"]==registry.BV2_PRIOR_SCHEMA and
+            image["qualification"]["sha256"]==row["seal"]==registry.BV2_PRIOR_SEAL
             and image["ap"]["sha256"]==row["ap"],"wrong BV21 predecessor")
     old=read(verify(image["qualification"]))
     identity=prior()
@@ -162,10 +197,8 @@ def layout_evidence(carrier, vm, extra, cases, old):
     # Re-encode the sole permitted member delta, including metadata/order.
     # This also rejects any other change that happens to pass the ELF walk.
     expected=base.sk.unpack(archive(old))
-    from acm import board
     init=verify(carrier["runtime_sources"]["init"])
-    require(init.read_bytes()==(board.BOARD/"init").read_bytes() and
-            sha(init)=="04c1457798a03d74e96272c3d9a63b69cdc0b5ff31d397192ea5f24fe074c6da"
+    require(sha(init)=="0a0e6bf9bcaed9819460422b6631dfb0975ebaddc2fdc51440cddeb812d83611"
             and carrier["runtime_sources"]["kernel"]["sha256"]==registry.ACM_KERNEL,
             "not the ACM overlay")
     expected["init"]=(init.read_bytes(),*expected["init"][1:])
@@ -200,10 +233,10 @@ def layout_evidence(carrier, vm, extra, cases, old):
     return result
 
 
-def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial,network,missing,reject):
-    require(ACM,"select BV2_ACM=1 for this successor")
+def seal(real,model,spent_usb,spent_open,panel,board_again,real_again,model_again,binding_trial,network,missing,reject):
+    require(EARLY and BOARD_SECONDS==registry.BV2_SECONDS,"select BV2_ACM=1 and BV2_EARLY=1")
     cases=(network,missing,reject)
-    for name in (real,model,spent,panel,board_again,real_again,model_again,binding_trial,*cases):
+    for name in (real,model,spent_usb,spent_open,panel,board_again,real_again,model_again,binding_trial,*cases):
         require(name and "/" not in name and name not in (".",".."), "expected private directory name")
     configure()
     original=pin(WORK/"carrier.json")
@@ -228,7 +261,7 @@ def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial
             audit["report"]["ap_sha256"]==carrier["ap"]["sha256"],"denylist input")
     guards=[ram(mode,board) for mode in ("standalone","user")]
     vm=dict(realtime=replay(real,real_again,1800,1),model=replay(model,model_again,43200,40))
-    rejected=refusals(read(verify(vm["realtime"][0]))["source"],spent,panel)
+    rejected,mux=refusals(vm["realtime"][0],spent_usb,spent_open,panel)
     bound=pin(single(LAB/binding_trial,"trial-*/verified.json"))
     extra=read(verify(bound))
     require(extra["vm"] is True and not extra["authority"] and not extra["device_actions"]
@@ -278,15 +311,18 @@ def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial
     for label,ref in rejected.items():
         data=read(verify(ref))
         console=copy(data["console"],label+"-console")
+        if label!="panel":
+            data["reentry"]=copy(pin(verify(ref).parent/"reentry.json"),label+"-reentry.json")
         neg[label]=record(label+".json",dict(data,console=console,original=ref))
     # Bind the reproducible build to the current generator, while retaining
     # the original package/parse provenance and exact delivered AP path.
     exact=record("carrier.json",shipped)
     proof=record("qualification.json",dict(common,schema="BV21",status="H0_ONLY",observer=observer,layout=layouts,
         records=records,refusals=neg,carrier=exact,mechanical=scan,station_check=bound,
+        mux_reentry=mux,
         ram=[copy(r,f"ram-{i}.json") for i,r in enumerate(guards)],source=pin(HERE/"seal_bv2.py")))
     value=dict(common,schema="s22plus-ram-soak-v1",variant="BV21",study=registry.BV2_ID,
-        station=row["station"],after=row["after"],reference=row["reference"],duration=43200,
+        station=row["station"],after=row["after"],reference=row["reference"],duration=BOARD_SECONDS,
         port=47649,control_port=48479,qualification=proof,qemu=list(records.values()),
         acm=True,previous_task=registry.BV2_PRIOR_TASK,binding=copy(pin(board/"binding"),"binding"),
         **{k:old[k] for k in ("wifi_key","credentials","lan_plan")},

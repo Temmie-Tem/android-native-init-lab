@@ -4,7 +4,7 @@ This does not enroll a SESSION candidate or issue any authority. The
 undecidable classes go to the independent attended execution reviewer.
 """
 import os
-from provision import DEST, read, verify, pin, publish, require
+from provision import DEST, EARLY, read, verify, pin, publish, require
 from external import MAIN, prior, LIMIT
 from provision import sk, build
 import s22plus_autonomous_cycle_v1 as cycle
@@ -20,7 +20,7 @@ def inspect():
     previous=prior()["runtime_sources"]["initramfs"]
     old=sk.unpack(verify(previous,maximum=LIMIT).read_bytes())
     slots={k:dict(sha256=build.sha(old[k][0])) for k in names}
-    manifest=dict(schema=cycle.CANDIDATE_SCHEMA,candidate_id="BV2-12H",steps=None,
+    manifest=dict(schema=cycle.CANDIDATE_SCHEMA,candidate_id="BV2-30M" if EARLY else "BV2-12H",steps=None,
         ap=carrier["ap"]["path"],ap_sha256=carrier["ap"]["sha256"],
         **{k:v["path"] for k,v in carrier["runtime_sources"].items() if k!="transport"})
     harness=cycle.Cycle(MAIN)

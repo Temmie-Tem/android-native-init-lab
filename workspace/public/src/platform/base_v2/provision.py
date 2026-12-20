@@ -9,6 +9,11 @@ import s22plus_bv2_layout_v1 as layout_check
 
 ACM = os.environ.get("BV2_ACM") == "1"
 DEST = sk.OUT/"s22plus-bv2-acm-12h-board" if ACM else base.OUT/"s22plus-bv2-12h-board-2"
+EARLY = os.environ.get("BV2_EARLY") == "1"
+if EARLY:
+    require(ACM, "early bind requires the ACM kernel")
+    DEST = sk.OUT/"s22plus-bv2-early-perboot-board"
+BOARD_SECONDS = 1800 if EARLY else 43200
 LAB = DEST/"qualification"
 INPUTS = l1.RETAINED/"activation"
 DONORS = {"board":"776ed5db888e7634acfd534cbe5834cd231721f93484c8f4b3442443fcc4b304",
@@ -63,6 +68,9 @@ def simulate(folder, ram, fixture, panel_error=None):
     body = ['static int vm_fixtures(void){']
     for dest,name in helpers.items():
         payload,mode,*_ = fixture[name]
+        if EARLY and dest=="setup":
+            # Rename only. The guest configures the virtual peer after BV2ALLOW.
+            payload=payload[:payload.index(b'"$b" ifconfig usb0')]
         if panel_error is not None and name=="model-panel-result":
             payload=panel_error
         require(0<len(payload)<=4096 and mode in (0o100555,0o100400),"VM fixture type")
@@ -165,7 +173,7 @@ def construct(folder, mode, *, panel_error=None):
     virtual = mode!="board"
     name = "vm" if virtual else "board"
     scale = 40 if mode=="model" else 1
-    seconds = {"model":43200,"board":43200,"realtime":1800,"short":300}[mode]
+    seconds = {"model":43200,"board":BOARD_SECONDS,"realtime":1800,"short":300}[mode]
     src,receipt,old = donor(name)
     ram = board_layout()
     layout = ram.copy()
@@ -184,10 +192,19 @@ def construct(folder, mode, *, panel_error=None):
         for name, overlay in (("board.inc", board.gadget), ("init.c", board.messages)):
             path = folder/name
             path.write_text(overlay(path.read_text()))
+    if EARLY:
+        from acm_early import build_early
+        build_early.render(folder, virtual, scale)
+        extra += ("early.inc",)
     if virtual:
         require(old["credentials"]=="PUBLIC_VM","private VM fixture")
         simulate(folder,ram,sk.unpack((src/"init.cpio.gz").read_bytes()),panel_error)
     flags = ["-DSTATION_VM","-DBACKUP_VM","-DCANARY_H0_VM"] if virtual else []
+    if EARLY and virtual:
+        # MX_FAKE assertions embed __FILE__. Use the original trial source
+        # name for every repeat, without changing or stripping assertions.
+        canonical = LAB/{"realtime":"rt01", "model":"model01", "short":"short01"}[mode]
+        flags.append(f"-fmacro-prefix-map={folder}={canonical}")
     cmd = l1.compile_arm(folder,"init",["-static","-ffunction-sections","-fdata-sections",
         "-Wl,--gc-sections","-Wno-unused-function","-Wno-misleading-indentation",
         "-I",SRC/"native-init","-I",SK,"-I",SRC/"mainline/s22plus_soak_h0",
@@ -208,6 +225,8 @@ def construct(folder, mode, *, panel_error=None):
     if ACM:
         sources.extend(board.HERE/name for name in ("board.py","boot.inc","build.sh","console.config"))
         sources.append(board.OUT/"kernel.sha256")
+    if EARLY:
+        sources.extend(build_early.HERE/k for k in ("build_early.py","early.inc","fixture.inc"))
     if scale==40:
         sources.append(SK/"station_model.py")
     if not virtual:

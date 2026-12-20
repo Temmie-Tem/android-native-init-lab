@@ -186,11 +186,16 @@ class RouteTimerSessionTests(unittest.TestCase):
         # An attended fallback whose bound happens to equal the window deadline.
         self.assertFalse(session.automatic_a(self.adapter, self.automatic_fixture(named=False)))
 
-    def test_gateway_does_not_pin_guest_build_sources(self):
+    def test_gateway_pins_only_the_shared_host_decoder_from_timer_sources(self):
         sys.path.insert(0, str(ROOT / 'workspace/public/src/scripts/host_tools'))
         import s22plus_approved_terminal_tasks_v1 as backend
         pinned = {str(p.relative_to(ROOT)) for p in backend.review_sources(ROOT)}
-        self.assertFalse(set(profile.MXT_GUEST) & pinned)
+        # review_sources excludes timer guest build inputs, then unions
+        # the M4 host modules. BV21 also decodes the signed mux record here.
+        from s22plus_mainline_m4_v1 import SOURCES
+        decoder = "workspace/public/src/mainline/s22plus_canary_h0/max77705_route_record.py"
+        self.assertIn(decoder, SOURCES)
+        self.assertEqual(set(profile.MXT_GUEST) & pinned, {decoder})
         self.assertNotIn(profile.MXT_MODULE, pinned)
 
     def test_no_exact_arrival_is_not_automatic(self):

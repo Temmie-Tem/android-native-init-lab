@@ -27,7 +27,7 @@ def events(mode, lines, data):
             b"Kernel panic" not in data, "unexpected failure")
     # RX comes only from the read-only ttyACM relay, after the virtio write.
     stages = [BOUND, "ACM open", "RX kernel", "VM COM_USB", "VM receipt ", OBSERVE]
-    notes = [b"Booting Linux on physical CPU", b"BV2 pid=1 guardian=1\n"]
+    notes = [b"Booting Linux on physical CPU", b"BV2 pid=1 guardian=1\n", b" observer=1\n"]
     if mode == "missing":
         require("L1 nft" not in lines and CHALLENGE not in lines and
                 len(re.findall(rb"BV2 pid=[2-9]\d* exec-errno=2\n|BV2 pid=1\d+ exec-errno=2\n", data)) == 1,
@@ -42,6 +42,8 @@ def events(mode, lines, data):
                    "SOAK VM listening", "SOAK wire ready", "BASE_V2 panel DONE 4/4",
                    "SOAK long ", "SOAK stopped reason=0 disarm=0", "SOAK observer 0\n",
                    "SOAK return active=1 armed=0 rows=11 ", REQUEST]
+        # Unlike the board, virtual WLAN need not wait for BOOTTIME +32 s.
+        ordered(data, [b" observer=1\n", b"BV2 pid=1 guardian-observer=1\n", b"BV2 pid=1 service=1\n"])
         notes += [b" usb-peer=1\n", b"BV2 pid=1 service=1\n"]
     else:
         require(not any(t in lines for t in ("route accepted", "VM allowed", "usb0=up",

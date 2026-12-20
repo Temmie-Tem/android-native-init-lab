@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from build_early import (HERE, OUT, acm, compile_arm, compile_init, only, pin,
-                         prepare, publish, read, require, sha, sk)
+                         observer_notes, prepare, publish, read, require, sha, sk)
 import station_soak_vm as lab
 import bv21
 from mainline.s22plus_native_data_backup_h0.receive_tls import admit_route
@@ -53,6 +53,12 @@ def fixture(folder, mode):
         if (!failure && memmem(stream,used,"exec-errno=2\n",13)) {
             failure=1; dprintf(2,"RX exec-errno=2\n");
         }'''))
+    if mode == "missing":
+        # The fatal exec note ends this relay's capture. It has already
+        # forwarded the entire chunk. Do not race virtio shutdown on the
+        # next write. PL011 independently records the guardian and return.
+        marker = r'dprintf(2,"RX exec-errno=2\n");'
+        edit(folder/"proof.c", (marker, marker+" _exit(0);"))
     compile_arm(folder, "proof", ["-static", folder/"proof.c"])
     board = folder/"board.inc"
     edit(board, ('"a600000.usb"', '"dummy_udc.0"'),
@@ -64,6 +70,7 @@ def fixture(folder, mode):
     # Only after checking the actual configured device, hand the usb0 name
     # to virtio so the retained station/TLS/service harness can reach it.
     init = folder/"init.c"
+    init.write_text(observer_notes(folder, init.read_text()))
     setup = re.search(r'char b\[\]=\{([0-9,]+)\}', init.read_text())[1]
     script = bytes(map(int, setup.split(','))).decode()
     script = only(script[:script.index('"$b" ifconfig usb0')], "name usb0", "name peer0")
