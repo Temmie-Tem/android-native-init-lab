@@ -2,7 +2,7 @@
 import os
 import shutil
 import sys
-from provision import DEST, LAB, SK, base, read, require, sha, only
+from provision import DEST, EARLY, LAB, SK, base, read, require, sha, only
 import qualify_ram as ram
 
 
@@ -20,8 +20,11 @@ def run(board,mode):
     shutil.copyfile(ram.SOAK/"guard.h",code/"guard.h")
     # Exercise the exact new 35 s edge on the existing stale-input case.
     fixture="ram_guard_test.c"
-    (code/fixture).write_text(only((SK/fixture).read_text(),
-        "w.battery_ms = 5000;", "w.battery_ms = 35000;"))
+    test=only((SK/fixture).read_text(),
+        "w.battery_ms = 5000;", "w.battery_ms = 35000;")
+    if EARLY:
+        test=only(test,"origin+43420*NS_S","origin+2020*NS_S")
+    (code/fixture).write_text(test)
     if mode=="standalone":
         dep="vmdeps/independent"
         shutil.copytree(base.OUT/ram.ROOT.name/dep,root/dep,symlinks=True)

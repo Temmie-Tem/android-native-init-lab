@@ -18,7 +18,7 @@ class Evidence(unittest.TestCase):
                "VM receipt fake\nVM observer usb0=down\n")
     end = ("SOAK return active=0 armed=0 rows=0 ms=5900\n"
            "VM guardian Download request\nVM return usb0=down\n")
-    data = b"Booting Linux on physical CPU\nBV2 pid=1 guardian=1\n"
+    data = b"Booting Linux on physical CPU\nBV2 pid=1 guardian=1\nBV2 pid=61 observer=1\n"
 
     def test_missing_needs_host_bytes_before_return(self):
         rx = "RX exec-errno=2\n"
@@ -55,7 +55,7 @@ SOAK observer 0
 SOAK return active=1 armed=0 rows=11 ms=369000
 VM guardian Download request
 """
-        data = self.data + b"BV2 pid=61 usb-peer=1\nBV2 pid=1 service=1\n"
+        data = self.data + b"BV2 pid=61 usb-peer=1\nBV2 pid=1 guardian-observer=1\nBV2 pid=1 service=1\n"
         trial.events("normal", lines, data)
         for row in ("VM configured usb0=up\n", "SOAK VM listening\n", "SOAK long 60000\n"):
             with self.assertRaises(ValueError):

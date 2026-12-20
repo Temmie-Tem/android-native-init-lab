@@ -7,7 +7,7 @@ import re
 import sys
 import uuid
 
-from provision import ACM, DEST, HERE, LAB, SK, base, l1, pin, publish, read, require, sha, verify, configure
+from provision import EARLY, BOARD_SECONDS, DEST, HERE, LAB, SK, base, l1, pin, publish, read, require, sha, verify, configure
 from external import MAIN, prior, registry
 from carrier import WORK, pkg, runtime, copy_private
 import bv21
@@ -91,14 +91,14 @@ def replay(name,repeat_dir,seconds,scale):
         require(all(25000<=(b["gauge_ms"]-a["gauge_ms"])*scale<=35000
                     for a,b in zip(rows,rows[1:])), "model acquisition cadence")
     log=verify(data["console"]).read_bytes()
-    stages=[b"L1 nft rc=0",b"BV21 route accepted",b"SOAK VM listening",b"SOAK wire ready",
+    stages=[b"VM COM_USB",b"L1 nft rc=0",b"BV21 route accepted",b"SOAK VM listening",b"SOAK wire ready",
             b"BASE_V2 panel DONE 4/4",b"SOAK long ",b"SOAK stopped reason=0 disarm=0",
             f"SOAK return active=1 armed=0 rows={len(rows)} ".encode()]
     require(all(log.count(k)==1 for k in stages) and
             [log.index(k) for k in stages]==sorted(log.index(k) for k in stages),"return order")
     start,=re.findall(rb"SOAK long (\d+)",log)
     end,=re.findall(rb"SOAK return active=1 armed=0 rows=\d+ ms=(\d+)",log)
-    require(60000<=int(start)<105000 and
+    require((scale==40 or int(end)<1949000) and 60000<=int(start)<105000 and
             seconds*1000<=int(end)-int(start)<seconds*1000+20000,"supervisor clock")
     return ref,rebuilt
 
@@ -128,7 +128,10 @@ def refusals(source,spent,panel):
         if label=="panel":
             panel_refusal.verify_stop(log)
         else:
-            require(b"SOAK return active=0 armed=0 rows=0" in log and
+            # This proves network refusal only. The modeled pre-WLAN
+            # switch is reachable again on this fresh RAM boot.
+            require(log.count(b"VM COM_USB")==1 and
+                    b"SOAK return active=0 armed=0 rows=0" in log and
                     b"BV21 route accepted" not in log and b"SOAK long " not in log,"spent re-entry")
         refs[label]=ref
     return refs
@@ -142,7 +145,8 @@ def predecessor():
     require(task["sha256"]==registry.BV2_PRIOR_TASK,"wrong BV21 task")
     image=read(verify(task))["N"]
     row=registry.bv2_prior(MAIN)
-    require(image["qualification"]["sha256"]==row["seal"]==registry.BV2_PRIOR_SEAL
+    require(image["schema"]==registry.BV2_PRIOR_SCHEMA and
+            image["qualification"]["sha256"]==row["seal"]==registry.BV2_PRIOR_SEAL
             and image["ap"]["sha256"]==row["ap"],"wrong BV21 predecessor")
     old=read(verify(image["qualification"]))
     identity=prior()
@@ -162,10 +166,8 @@ def layout_evidence(carrier, vm, extra, cases, old):
     # Re-encode the sole permitted member delta, including metadata/order.
     # This also rejects any other change that happens to pass the ELF walk.
     expected=base.sk.unpack(archive(old))
-    from acm import board
     init=verify(carrier["runtime_sources"]["init"])
-    require(init.read_bytes()==(board.BOARD/"init").read_bytes() and
-            sha(init)=="04c1457798a03d74e96272c3d9a63b69cdc0b5ff31d397192ea5f24fe074c6da"
+    require(sha(init)=="0b5f82e2b4c5c7f752a43cf684ca276fe8cae34ed30640ac641ef8582a3f8d78"
             and carrier["runtime_sources"]["kernel"]["sha256"]==registry.ACM_KERNEL,
             "not the ACM overlay")
     expected["init"]=(init.read_bytes(),*expected["init"][1:])
@@ -201,7 +203,7 @@ def layout_evidence(carrier, vm, extra, cases, old):
 
 
 def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial,network,missing,reject):
-    require(ACM,"select BV2_ACM=1 for this successor")
+    require(EARLY and BOARD_SECONDS==registry.BV2_SECONDS,"select BV2_ACM=1 and BV2_EARLY=1")
     cases=(network,missing,reject)
     for name in (real,model,spent,panel,board_again,real_again,model_again,binding_trial,*cases):
         require(name and "/" not in name and name not in (".",".."), "expected private directory name")
@@ -284,9 +286,10 @@ def seal(real,model,spent,panel,board_again,real_again,model_again,binding_trial
     exact=record("carrier.json",shipped)
     proof=record("qualification.json",dict(common,schema="BV21",status="H0_ONLY",observer=observer,layout=layouts,
         records=records,refusals=neg,carrier=exact,mechanical=scan,station_check=bound,
+        mux_reentry="MODELED_REPEATED_BEFORE_SPENT_REFUSAL",
         ram=[copy(r,f"ram-{i}.json") for i,r in enumerate(guards)],source=pin(HERE/"seal_bv2.py")))
     value=dict(common,schema="s22plus-ram-soak-v1",variant="BV21",study=registry.BV2_ID,
-        station=row["station"],after=row["after"],reference=row["reference"],duration=43200,
+        station=row["station"],after=row["after"],reference=row["reference"],duration=BOARD_SECONDS,
         port=47649,control_port=48479,qualification=proof,qemu=list(records.values()),
         acm=True,previous_task=registry.BV2_PRIOR_TASK,binding=copy(pin(board/"binding"),"binding"),
         **{k:old[k] for k in ("wifi_key","credentials","lan_plan")},

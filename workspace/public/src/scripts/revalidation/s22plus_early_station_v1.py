@@ -54,7 +54,10 @@ def hello_info(value,cert,nonce,hello,*,virtual=False):
     if virtual:
         require(hello[140:972]==b'\2\0\0\0\1'+bytes(827),'unexpected VM device')
     else:
-        admit_route(route)
+        record=admit_route(route)
+        if value.get("variant")=="BV21":
+            require(record["gate"]=="written" and record["route_writes"]==1,
+                    "missing early mux receipt")
     return boot,digest(hello)
 
 def stage(cert,chain,i,prior,body,sig):
@@ -191,8 +194,9 @@ def owner(adapter,request,value):
     require(grant['recovery_mode']=='attended' and grant['operation_budget']==1 and
             request['N']['ap']==value['ap'] and value['variant'] in ('STA1','SK02','BV21'),'not the station owner')
     if value.get('acm') is True:
-        from s22plus_v2_attended_registry import BV2_ACM_SEAL, BV2_SCHEMA
+        from s22plus_v2_attended_registry import BV2_ACM_SEAL, BV2_SCHEMA, BV2_ID, BV2_SECONDS
         require(value['variant']=='BV21' and request['N']['schema']==BV2_SCHEMA and
+                value['study']==BV2_ID and value['duration']==BV2_SECONDS and
                 request['N']['qualification']['sha256']==BV2_ACM_SEAL, 'wrong ACM delivery')
         b=dict(b,diagnostic_end_ns=b['end_ns'])
     return dict(b,end_ns=min(b['end_ns'],b['from_ns']+240*NS))
@@ -248,6 +252,12 @@ def collect(adapter,request,value,root,guard):
     finish_acm=None
     with receiver(value['lan_plan']) as udp:
         try:
+            # The matched diagnostic is independent of WLAN. Start discovery
+            # before the departure grace period, never join or await it.
+            if value['variant']=='BV21' and value.get('acm') is True:
+                live()
+                with suppress(Exception):
+                    finish_acm=start_acm(folder,value,bound,access.target.lane.CANDIDATE_TOPOLOGY)
             # Let the outgoing Download generation depart. The guest cannot
             # start its independent NCM probe until guest time +32 seconds.
             import time
@@ -256,9 +266,6 @@ def collect(adapter,request,value,root,guard):
                 time.sleep(.2)
             if value['variant']=='BV21':
                 consume_route(udp,value,folder,live,bound)
-                if value.get('acm') is True:
-                    with suppress(Exception):
-                        finish_acm=start_acm(folder,value,bound,access.target.lane.CANDIDATE_TOPOLOGY)
             found=m4_collect.wait_endpoint(net,manifest,arrival,live)
             found=access.configure(plan,manifest,found,net,live,deadline_ns=arrival)
             def check(label):
@@ -310,11 +317,13 @@ def route_request(raw,value):
 
 
 def consume_route(udp,value,folder,guard,bound,*,virtual=False):
-    """First effect barrier. No second answer, including after a reset."""
+    """One-shot network permission. No second answer, including after a reset."""
     guard()
     until=min(bound['end_ns'],bound['from_ns']+128*NS)
-    require(virtual or (value['variant']=='BV21' and value['study']=='BV2-12H'),
-            'route permission is BV21 only')
+    if not virtual:
+        from s22plus_v2_attended_registry import BV2_ID, BV2_SECONDS
+        require(value['variant']=='BV21' and value['study']==BV2_ID and value['duration']==BV2_SECONDS,
+                'route permission is BV21 only')
     require(bound['from_ns']<=clock()<until,'outside route window')
     udp.settimeout(max(0,(until-clock())/NS))
     raw,peer=udp.recvfrom(97)
@@ -354,6 +363,12 @@ def verify_shutdown(value,folder,bound,station,*,virtual=False):
                                                          payload[:76],'sha256')), 'BV21 shutdown proof')
     ms=int.from_bytes(payload[64:72],'big')
     kicks=int.from_bytes(payload[72:76],'big')
-    require((60000 if virtual else 43260000)<=ms<43349000 and 0<kicks<=8700, 'shutdown limits')
+    if virtual:
+        require(60000<=ms<43349000 and 0<kicks<=8700, 'VM shutdown limits')
+    else:
+        from s22plus_v2_attended_registry import BV2_SECONDS, BV2_ID
+        require(value['study']==BV2_ID and value['duration']==BV2_SECONDS and
+                BV2_SECONDS*1000+60000<=ms<(BV2_SECONDS+149)*1000 and
+                0<kicks<=BV2_SECONDS//5+60, 'shutdown limits')
     return dict(disabled=True,ms=ms,kicks=kicks,route=pin(folder/'route-consumed.json'),
                 shutdown=pin(folder/'shutdown.json'))

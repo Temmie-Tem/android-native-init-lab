@@ -9,7 +9,7 @@ import time
 import uuid
 
 from s22plus_native_records_v3 import clock, host_boot, pin, publish, read, require, verify
-from s22plus_v2_attended_registry import SOAK_GRANT, SOAK_STATUS, BV2_ID, BV2_SCHEMA
+from s22plus_v2_attended_registry import SOAK_GRANT, SOAK_STATUS, BV2_ID, BV2_SCHEMA, BV2_SECONDS, BV2_GRANT
 from mainline.s22plus_root_handoff_h0 import apt_release_owner
 
 SOURCE = Path(__file__).resolve().parents[2]/"platform/soak12h"
@@ -42,8 +42,8 @@ class Observer(probe.Probe):
     permit_seconds = 100
     station_slots = True
 
-    def __init__(self, folder, key, watch, routes, boot):
-        super().__init__(folder, key, (8080,8080,2222), watch, 43200, 1)
+    def __init__(self, folder, key, watch, routes, boot, duration=43200):
+        super().__init__(folder, key, (8080,8080,2222), watch, duration, 1)
         self.routes, self.boot = routes, boot
 
     def exchange(self, op, due):
@@ -83,9 +83,9 @@ def active(adapter, request, value):
     grant,bound=apt_release_owner.binding(adapter,request,value)
     bv2 = request["N"].get("schema")==BV2_SCHEMA
     if bv2:
-        require(value.get("study")==BV2_ID and value.get("duration")==43200, "wrong BV2 run")
+        require(value.get("study")==BV2_ID and value.get("duration")==BV2_SECONDS, "wrong BV2 run")
     require(grant["recovery_mode"]=="attended" and grant["operation_budget"]==1 and
-            grant["deadline_ns"]-grant["opened_ns"]==SOAK_GRANT*NS and
+            grant["deadline_ns"]-grant["opened_ns"]==(BV2_GRANT if bv2 else SOAK_GRANT)*NS and
             request["N"]["ap"]==value["ap"] and value["variant"]==("BV21" if bv2 else "SK02"),"not the soak owner")
     return bound
 
@@ -111,12 +111,13 @@ def collect(adapter,request,value,folder,guard,found,station,bound,*,udp=None):
     live()
     require(clock()<bound["end_ns"],"expired STA1")
     intent=publish(folder/"soak-intent.json",dict(owner=window,station=station,at=clock()))
-    prober=Observer(folder,key,live,routes,boot)
+    duration=BV2_SECONDS if value["variant"]=="BV21" else 43200
+    prober=Observer(folder,key,live,routes,boot,duration)
     if value["variant"]=="BV21":
         import bv21
         prober.protocol=bv21.Service
     result=prober.observe()
-    if prober.protocol and result["end"]==43200 and result["samples"]==1441:
+    if prober.protocol and result["end"]==duration and result["samples"]==duration//30+1:
         # One best-effort report, never a request or retry. It cannot hold
         # the guardian, which has its own independent return channel.
         live()
@@ -147,10 +148,14 @@ def proof(adapter,request,value,folder,station,bound):
     if value["variant"]=="BV21":
         import bv21
         replay.protocol=bv21.Service
-    report=replay.assess(43200)
+    report=replay.assess(BV2_SECONDS if replay.protocol else 43200)
     if replay.protocol:
         bv21.validate(replay.ring.rows)
-        if report["verdict"]=="HEALTHY_12H":
+        # The shared classifier reserves HEALTHY_12H for milestones. Its
+        # complete short schedule has no verdict until disarm is verified.
+        if report["verdict"] is None:
+            require(report["end"]==BV2_SECONDS and report["samples"]==BV2_SECONDS//30+1
+                    and report["elapsed_s"]>=BV2_SECONDS, "incomplete feature trace")
             from s22plus_early_station_v1 import verify_shutdown
             note=verify_shutdown(value,folder,bound,station)
             stamp=read(verify(note["shutdown"]))["at"]
@@ -158,6 +163,7 @@ def proof(adapter,request,value,folder,station,bound):
             require(events[-1]["ns"]<=stamp<=end["at"] and last["kicks"]<=note["kicks"] and
                     0<=note["ms"]-last["boot"]<20000, "shutdown chronology")
             report["shutdown"]=note
+            report["verdict"]="HEALTHY_30M"
     require(replay.ring.boot==boot and not report["reset"] and report["verdict"] and
             all(report[k]==end["result"][k] for k in ("end","samples","counts","reset","transient")),
             "unbound soak observation")

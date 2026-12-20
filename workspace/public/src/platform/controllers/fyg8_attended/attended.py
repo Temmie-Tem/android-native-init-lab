@@ -19,7 +19,7 @@ def registration(study):
     version = {"pilot":m4.V2_PILOT,"loss":m4.V2_LOSS,**m4.V2_DATA}.get(study)
     require(version is not None and version in m4.V2_ATTENDED, "unregistered V2 study")
     if study == m4.attended_registry.BV2_ID:
-        require(not m4.attended_registry.pending_bv2(ROOT)["missing"], "pending BV2-12H")
+        require(not m4.attended_registry.pending_bv2(ROOT)["missing"], "pending BV2-30M")
     elif version in m4.SOAK.values():
         require(version.previous and m4.attended_registry.soak_adopted(ROOT),
                 "pending SK02 adoption or run 1 closure")
@@ -27,6 +27,12 @@ def registration(study):
     base = ROOT/version.owner
     require(base.parent == ROOT/"workspace/private/outputs" and base.resolve()==base, "indirect V2 owner")
     return version, base
+
+
+def expected_seconds(version):
+    if version in m4.BV2.values():
+        return m4.attended_registry.BV2_GRANT
+    return m4.attended_registry.SOAK_GRANT if version in m4.SOAK.values() else 2100
 
 
 def prepare(study="pilot"):
@@ -41,7 +47,7 @@ def prepare(study="pilot"):
     m4.verify_predecessor(ROOT, base, pin(previous/"closed.json"), version)
     tasks.capability(ROOT, image=image)
     require(not tasks.session_image(image) and tasks.task_seconds(image,tasks.profile) ==
-            (m4.attended_registry.SOAK_GRANT if version in m4.SOAK.values() else 2100),
+            expected_seconds(version),
             "unexpected approval mode")
     base.mkdir(mode=0o700)
     publish(base/"candidate.json", image)
@@ -58,7 +64,7 @@ def inspect(study="pilot", *, readiness=False):
     bound = entry.bundle(ROOT, base, current=True)
     task = read(verify(bound["task"]))
     require(task["recovery_mode"] == "attended" and task["operations"] == ["mainline-ram"] and
-            task["seconds"] == (m4.attended_registry.SOAK_GRANT if version in m4.SOAK.values() else 2100)
+            task["seconds"] == expected_seconds(version)
             and task["operation_budget"] == 1 and tasks.needs_properties(task)
             and task["N"] == m4.image_for(ROOT, version) and
             all(not (base/path).exists() for path in ("session-approval.json", "operator-approval.json",

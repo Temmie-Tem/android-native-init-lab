@@ -1,119 +1,139 @@
-# S22+ base v2 early console ordering — design draft (2026-12-19)
+# S22+ FYG8 base v2 early console ordering · 20 December 2026
 
-Status: **DRAFT, no authority.** Step 2 of the operator-approved two-step ACM
-plan. Step 1 (ACM console with unchanged BV2 ordering) is sealed in
-3a7a71fbbf and awaits rev 168. This draft feeds the next contract revision
-that needs one anyway; it changes no contract, task or image.
+**H0 only. The early console works in QEMU. Reset safety blocks handset admission.**
+This updates the [revision 168 successor](S22PLUS_BV2_ACM_SUCCESSOR_H0_2026-12-19.md)
+using the ACM worktree at `296927529d` plus this change. Keep the active
+owner and all four revision 168 contracts unchanged through healthy closure.
 
-## Problem
+## Why move the console
 
-In BV2 the console becomes visible only after:
+In the operator's live revision 168 capture, boot printk replay filled
+the 8 KiB u_serial kfifo. The stream reported `[missed 36919 bytes]`,
+then `usb-peer=1` at 45.67 s and `service=1` at 60.33 s. The early
+guardian note was lost. These are operator-supplied observations. They
+establish neither a missing guardian nor a terminal result.
 
-1. PID1 guardian
-2. observer `child("/l1-filter")`
-3. WLAN station (≥32 s, must finish before 85 s, `route.inc:39-41`)
-4. authenticated route (`BV2ROUTE`/`BV2ALLOW`, `route.inc:43-61`)
-5. the single UDC bind (`handset/board.inc:76-105`)
-6. the single MAX77705 `CONTROL1_W(COM_USB=0x09)` write, gated (`board.inc:177-192`)
+Run 1 had failed executing the filter before WLAN. With the revision 168
+order the console can become reachable only after that point. Even an
+earlier host open cannot recover bytes discarded before enumeration.
+[Option B](../../workspace/public/src/platform/base_v2/acm_early/)
+keeps the one composite, NCM first, ACM second. After guardian and
+platform readiness, PID1 binds once and completes the same three-second
+dwell and guarded MAX77705 CONTROL1 write (0x09) before observer entry.
+Gate failure requests return. No pending write passes to peer polling.
 
-Run 1 (2026-12-19 02:24) failed at step 2 (dangling root loader, `_exit(82)`).
-None of its ACM notes (`exec-errno`, `guardian`) could reach the host,
-because the bind comes 30–60 s after the failure point. An early-PID1 fault
-stays invisible in step 1's image too. Run 2 shows the console about 45 s
-after install.
+PID1 reports guardian startup. The observer reports entry before filter
+exec. PID1 emits one later joint note at or after boot +15 s only after
+observing that entry and checking guardian liveness. This gives a slow
+reader a second chance during normal startup. The original exec error
+remains best effort. Neither process waits for a reader or acknowledges
+serial input. Only the fixed notes and printk go to the console.
 
-## Why the current order exists
+The host starts the existing optional worker before the departure grace
+period and WLAN exchange. It polls for the exact bound port, serial and
+CDC ACM interface 02, opens read-only and preserves the first burst.
+It has no join or startup handshake. A blocked import, log failure,
+disconnect or silence cannot delay return or change the service verdict.
+The 64 MiB limit, private retention and original observation deadline
+remain. Host NCM configuration waits for the WLAN decision. Device usb0
+stays administratively down without address, route or listener until
+authenticated BV2ALLOW. Physical visibility and mux retention remain
+unproved.
 
-`route.inc:1`: "The NCM route cannot depend on a permit delivered through
-NCM." The host must decide on the USB network only from the WLAN-authenticated
-exchange. The bind waits for that decision so that no USB network appears
-before it.
+## Reset finding and scope
 
-The ACM console is output-only. It carries kernel console text and the
-`acm_note` lines, with no getty or login, and it reaches the host as
-`ttyACM*`. Making it visible early does not hand the device a network path,
-so it needs no WLAN permit.
+The [original one-shot design](S22PLUS_BV2_12H_ACTIVATION_H0_2026-12-18.md#reset-and-evidence)
+used durable WLAN consumption to guard the mux transaction itself.
+In option B a fresh RAM boot recreates the mux latch before that decision.
+A second boot with the modeled switch OPEN again emitted `VM COM_USB`,
+then received no permission and returned unarmed with zero rows.
+This is a modeled counterexample to the cross-reset guarantee. It does
+not establish what the physical switch retains. An earlier reset before
+the WLAN challenge also leaves the host without a consumed route.
 
-## Options
+The [catalog](../../workspace/public/src/device-action/bindings/s22plus_v2_bv2_early_catalog.json)
+reserves one fully attended operation. The exact AP cannot accept
+closure and parser receipts to become executable. Keep both fields null.
+Reconsider only a changed, separately reviewed implementation with a
+first-boot discriminator before binding and evidence of no second bind
+or write across resets on either side of the WLAN exchange. Do not use
+a new persistent marker, a blind retry or the console as permission.
+No new owner, grant, parser receipt or handset action was created.
 
-| | A: two-phase gadget | B: one early bind, NCM held down (recommended) |
-|---|---|---|
-| Bind | ACM-only bind at PID1 start; after the route, unbind, add `ncm.usb0`, rebind | one bind with ACM+NCM at PID1 start |
-| UDC binds | 2 (breaks "exactly one bind") | 1 (unchanged, earlier) |
-| COM_USB write | once, early | once, early |
-| NCM before route | absent | link present on both sides, device `usb0` administratively down; no address, route or listener until `BV2ALLOW` |
-| Host side | re-enumeration mid-boot; collector must survive it | `lan_plan` must not configure the NCM interface before the WLAN witness accepts (already true: the host decides from WLAN) |
-| New risk | rebind races and a second enumeration | the early COM_USB gate leaves the authenticated window |
+## Feature schedule and evidence
 
-**Recommendation: B.** It keeps the one-bind and one-write invariants and only
-moves them earlier. The safety property is restated from "no USB before the
-permit" to "no USB *network* before the permit": `usb0` stays down, and the
-device opens no socket on it until the route is accepted.
+BV2-30M selects 1,800 s of authenticated service after panel DONE and
+promotion. This matches real-time qualification, spans six complete
+five-minute pull intervals and wraps the 32-row ring. Longer operation
+would add little evidence about the initial console burst. The 5,100 s
+grant retains 893 s before the 4,207 s departure reserve, including
+late bite, restart, denied re-entry, Download detection, original A and
+seven health captures. Attendance covers return. The milestone shape
+retains 43,200 s and its 46,500 s envelope. No absence transfers.
 
-## B: proposed order
+| Artifact | SHA-256 |
+| --- | --- |
+| BOOT | `5c2cf871814d290d3240ae0bb3b047548b18e900a3c56c0faef954fcfe08b93f` |
+| AP | `5bda8fdfc1a8a57ff73192c578520d3ebf5676bf0e7272509a3b46ae2a530228` |
+| Delivery | `12923727d5114cabca7ea9156d3b82fb051a8647f78f67a8b811af207df2fb4d` |
+| Qualification | `011a98fa9eb06723221b2c0525a791f9ec0a8fb6c6c37478dd4e2482209406a2` |
+| Proposed revision 169 patch | `a9df94f39755da11ed5ebb60bd04892c29bd0e17707397d94d54cc72fda4a51a` |
 
-1. PID1 guardian (unchanged; an early observer exit still requests Download)
-2. composite create (`acm.console` + `ncm.usb0`), single UDC bind
-3. single `COM_USB` write. Gate redefined from "authenticated request" to
-   "UDC bound, pre-read healthy, at most once". `mx_route()` gates keep the
-   pre-read, status-unchanged and stale checks.
-4. `acm_note("guardian")`, then observer `child("/l1-filter")`. Its failure is
-   now visible on ttyACM before Download.
-5. WLAN station, authenticated route (unchanged timing bounds)
-6. `usb0` up plus route only after `BV2ALLOW`
-7. soak/service, panel off, watchdog (unchanged)
+Private evidence is under `workspace/private/outputs/`. The build used
+`BV2_ACM=1 BV2_EARLY=1`. The board, carrier, repeated builds, schedule
+traces, refusals and sealed delivery are in `s22plus-bv2-early-board/`.
+The delivery records the intended execution paths for private copies.
+The original records retain their H0 source paths. The patch, four
+projections, verifier, checks and redacted review are in
+`s22plus-bv2-early-rev169-20261220/`.
 
-## Contract surface (next revision)
+Only /init differs in the provisioned archive from the revision 168
+parent. The ACM kernel, DTB, read-only meter and station modules are
+unchanged. Only 61 acquisitions are consumed on the short board.
+The two BOOT packages and AP archives matched. Loader checks passed
+20 cases and 1,051 copies. QEMU accepted EL1 and EL2 and rejected EL3.
+The final AP and three schedule fixtures matched across 109 members,
+63 ELF objects and 50 resolved objects. Mapping the VM assertion source
+path back to its original name reproduced the two schedule builds
+byte for byte. Both RAM guards promoted once and rejected 21 cases each.
 
-- Base v2 capability: bind and COM_USB timing move before WLAN; the
-  "exactly one" counts are unchanged.
-- The NCM admission text moves from "bind after permit" to "`usb0` up after
-  permit".
-- The MAX77705 single-write gate moves from the authenticated window to the
-  bound-UDC window. It stays one write of the same register and value, so it
-  is no new device-effect class.
-- No change to the charger, battery, thermal or partition scope.
+| ARM64 VM | Elapsed service (s) | Rows | HTTP / SSH / USB |
+| --- | ---: | ---: | ---: |
+| Binding | 305.127 | 11 | 6 / 6 / 2 |
+| Real time | 1,805.097 | 61 | 31 / 31 / 7 |
+| Milestone model at 40× | 1,080.235 | 1,441 | 721 / 721 / 145 |
 
-## Verification plan
+The exact-layout VMs model the controller, switch and platform readiness,
+use virtual station and NCM transports and power off in place of Download.
+They retain the L1 filter and dynamic loader path. All three verified
+shutdown. Only the model supplies a 12-hour schedule verdict. The host
+requires authenticated disarm to label a complete feature trace
+`HEALTHY_30M`. Android closure remains separate. Packet filtering, time
+handling, missing loader, invalid rules and armed panel refusal were
+checked separately.
 
-- VM: the dummy_udc trial (`acm/vm.py`) checks the order bind → console text
-  → observer, and that `usb0` stays down until a simulated `BV2ALLOW`.
-- A fault fixture: an observer that cannot exec. It must show `exec-errno` on
-  ttyACM before the guardian's Download request.
-- Handset: one attended normal run. Pass = ttyACM text within ~5 s of kernel
-  start, NCM configured only after the route, run otherwise identical to BV2.
+The additional dummy_hcd fixtures in `s22plus-bv2-acm-early-20261219/`
+use a real virtual composite and an in-guest ACM reader. The normal
+stream (8,747 bytes) included guardian, observer, the later joint note
+and service. The private handoff pins all three accepted traces in
+`console-evidence.json`.
+The denied-permit case kept usb0 down. In the first missing-loader
+trial the reader captured exec errno 2 before simulated Download and
+then failed forwarding bytes during teardown. That run remains rejected.
+A fresh missing-loader fixture passed the unchanged checker, including
+receipt of the exec diagnostic before simulated return.
 
-## Open questions
+## Checks and review
 
-1. Does MAX77705 keep the COM_USB mux through the ~40 s before the host
-   configures NCM? Run 2 holds it for hours after the write, so this is
-   expected yes.
-2. Is the early ttyACM before WLAN enough to retire the host-side Download
-   watch as the only early-failure signal? No: it adds visibility and
-   replaces nothing.
+All 444 tests passed under `python3 -m unittest` in each of the original
+and projected contract views. These comprised 72 base v2, 99 cycle,
+70 study, 113 terminal, 44 recovery, 17 LINK-02 and 29 contract tests.
+The projection verified the delivery at the intended paths and refused
+execution enrollment. Python compilation, ARM64 file inspection,
+report links, Git diff and scratch patch checks passed.
 
-## Option B offline results · 2026-12-19
-
-The [isolated candidate](../../workspace/public/src/platform/base_v2/acm_early/)
-changes only `/init` in the 109-member inert archive. PID1 requires both
-functions, binds once and finishes the existing three-second dwell and
-one-shot mux gate before starting the observer. A failed gate requests
-return. No registration, activation seal or contract change was made.
-
-In ARM64 QEMU the dummy ACM reader received kernel text after bind and
-before observer entry. With the root interpreter removed it received
-`exec-errno=2` before the guardian's simulated Download request. With no
-permit, `usb0` remained down without addresses or routes through return.
-The normal trial checked the same state at the WLAN challenge and on
-acceptance of `BV2ALLOW`, then observed the dummy NCM interface up.
-
-The retained virtio transport then carried the 300 s BV21 service trial.
-All 27 station events, panel DONE 4/4, 11 samples, 62 modeled watchdog
-kicks, clean disarm and authenticated shutdown passed. All 67 unit tests
-passed. Independent `oai` review returned `PASS_GO` for permanent damage,
-recovery loss, scope and internal consistency only.
-
-The VM models the MUIC and substitutes poweroff for Download. Dummy USB
-can enumerate independently of the modeled switch. Physical timing and
-mux retention remain unproved. Private evidence is under
-`workspace/private/outputs/s22plus-bv2-acm-early-20261219/`.
+Independent `~/.local/bin/oai` review returned **PASS_GO for H0 only**
+on permanent damage, loss of both recoveries, scope, pins and internal
+consistency. It retained the cross-reset hold. The private handoff
+contains the redacted review input and verdict. No device authority
+or change to the revision 168 owner follows.

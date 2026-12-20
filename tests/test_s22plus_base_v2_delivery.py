@@ -209,7 +209,7 @@ class Permit(unittest.TestCase):
     def test_optional_acm_is_outside_station_proof(self):
         # Run the real station owner with fixture-only endpoints. An error
         # starting or ending ACM cannot prevent the primary proof or cleanup.
-        for case in ("normal","start-error","finish-error","legacy","primary-error"):
+        for case in ("normal","start-error","finish-error","legacy","primary-error","route-error"):
             with self.subTest(case=case), patch.dict(sys.modules, s22plus_mainline_access_v1=access,
                     s22plus_soak12h_owner_v1=owner, mainline=mainline):
                 from contextlib import ExitStack
@@ -241,7 +241,11 @@ class Permit(unittest.TestCase):
                     mock(station,"host_boot",return_value="fixture")
                     mock(station,"tls_context",return_value=(MagicMock(),None))
                     mock(station,"receiver")
-                    mock(station,"consume_route",side_effect=lambda *a:events.append("route"))
+                    def route(*args):
+                        events.append("route")
+                        if case=="route-error":
+                            raise ValueError("route refused")
+                    mock(station,"consume_route",side_effect=route)
                     mock(station,"start_acm",side_effect=start)
                     mock(station,"exchange")
                     mock(station,"decode",return_value=dict(packet_received={}))
@@ -259,18 +263,32 @@ class Permit(unittest.TestCase):
                     value=dict(ap=dict(sha256="fixture"),network=dict(host_ip="fixture",device_ip="fixture"),
                                variant="BV21",lan_plan={},acm=case!="legacy")
                     args=(MagicMock(),{},value,root,lambda:None)
+                    if case=="route-error":
+                        with self.assertRaisesRegex(ValueError,"route refused"):
+                            station.collect(*args)
+                        self.assertEqual(events,["start","route","finish","cleanup"])
+                        access.configure.assert_not_called()
+                        continue
                     if case=="primary-error":
                         with self.assertRaisesRegex(ValueError,"primary failed"):
                             station.collect(*args)
                     else:
                         self.assertEqual(station.collect(*args),"authenticated")
-                    expected=["route"]
+                    expected=[]
                     if case!="legacy":
                         expected.append("start")
-                    expected.append("primary")
+                    expected.extend(["route","primary"])
                     if case not in ("start-error","legacy"):
                         expected.append("finish")
                     self.assertEqual(events,expected+["cleanup"])
+
+    def test_feature_budget_keeps_bite_reentry_and_health(self):
+        ns=m4_collect.SECOND
+        args=dict(service_minutes=30,bv2_feature=True)
+        m4_collect.check_budget(5100*ns,"departure",893*ns,**args)
+        for kind,start,minutes in (("departure",893*ns+1,30),("reboot",0,30),("departure",0,720)):
+            with self.assertRaises(ValueError):
+                m4_collect.check_budget(5100*ns,kind,start,service_minutes=minutes,bv2_feature=True)
 
     def test_binding_is_scoped_to_predecessor(self):
         reference=registry.bv2_binding()

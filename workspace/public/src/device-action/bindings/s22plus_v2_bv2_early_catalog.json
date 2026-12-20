@@ -1,0 +1,37 @@
+{
+  "absence": "none",
+  "after": "c42051835d2449cda5b84234eee19802681fab794427430b9ecf1085c7dfc9d2",
+  "ap": "5bda8fdfc1a8a57ff73192c578520d3ebf5676bf0e7272509a3b46ae2a530228",
+  "attended_seconds": 1800,
+  "boot": "5c2cf871814d290d3240ae0bb3b047548b18e900a3c56c0faef954fcfe08b93f",
+  "diagnostic": "early-read-only-acm",
+  "duration_seconds": 1800,
+  "epoch": "authenticated-service",
+  "family": "BV21",
+  "grant_seconds": 5100,
+  "h0": {
+    "ap": "95588c8e42b39a99d691977aaf0a3e74d7cbb03e6616b046251e975f1a2460c2",
+    "boot": "f6cc417d9197e46c4113f1f739b321c15ff0981be8697351d4c987e687916342",
+    "build": "776ed5db888e7634acfd534cbe5834cd231721f93484c8f4b3442443fcc4b304",
+    "manifest": "32f8c401713b3eb208ab6cf6c163a7a8de6fa11e144c6c64f6e78854accfc051"
+  },
+  "id": "BV2-30M",
+  "kernel": "ac4f605ad97d25cfc7c8358c77dd1e7c53ef184aae87f91b3e9267d138db4591",
+  "operation_budget": 1,
+  "owner": "workspace/private/outputs/s22plus-bv2-early-attended-h0-20261220-1",
+  "panel": "r4-required-before-promotion",
+  "parse": null,
+  "previous": null,
+  "previous_task": "c65f9afc9a0f120a5a9a3fe27ad5858789774d01773370063e5f378efc57d480",
+  "recovery_mode": "attended",
+  "reference": {
+    "ap": "538cc649151977819fc37fb4a9af6060745f544d628b4c33c26e3ed18c722694",
+    "boot": "784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db",
+    "manifest": "43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a"
+  },
+  "seal": "12923727d5114cabca7ea9156d3b82fb051a8647f78f67a8b811af207df2fb4d",
+  "state": "PENDING_CONTRACT",
+  "station": "6a7733a0969ebf58bf25394b23994abed45d9ac57d1254f7a445ceaccf340912",
+  "target": "SM-S906N/g0q/S906NKSS7FYG8",
+  "wifi": "a5528bd739c618d1fa70c095b95cfe83b5ffd54c4daf1b106dd82acefe35b63a"
+}

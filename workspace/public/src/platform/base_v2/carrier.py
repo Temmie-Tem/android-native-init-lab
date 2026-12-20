@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import sys
 
-from provision import ACM, DONORS, DEST, HERE, base, sk, l1, duration, pin, publish, read, require, sha, verify, configure
+from provision import ACM, BOARD_SECONDS, DONORS, DEST, HERE, base, sk, l1, duration, pin, publish, read, require, sha, verify, configure
 from external import MAIN, LIMIT
 from package_l0 import pkg, prepare_l1, TOOLS
 from stage_delivery import copy_private
@@ -15,7 +15,7 @@ WORK=DEST/"carrier"
 def runtime(board):
     info=read(board/"build-sk02.json")
     require(not info["vm"] and info["credentials"]=="PROVISIONED" and
-            info["duration"]==43200 and info["scale"]==1 and info["wire"]=="BV21" and
+            info["duration"]==BOARD_SECONDS and info["scale"]==1 and info["wire"]=="BV21" and
             info["donor"]["sha256"]==DONORS["board"]
             and sha(l1.IMAGE)==info["kernel"] and sha(base.DTB)==info["dtb"] and
             sha(board/"transport")==info["transport"] and sha(board/"init")==info["init"] and

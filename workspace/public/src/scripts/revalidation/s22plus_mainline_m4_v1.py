@@ -353,7 +353,7 @@ def registered_v2(version):
 
 def catalog_current():
     require(pin(attended_registry.ROOT/attended_registry.BV2_CATALOG)['sha256']==BV2_SHA,
-            'BV2-12H catalog changed')
+            'BV2-30M catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.SOAK_CATALOG)['sha256']==SOAK_SHA,
             'SK02 catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.LINK02_CATALOG)['sha256']==LINK02_SHA,
@@ -508,6 +508,8 @@ def watchdog_variant(version, value=None):  # value kept for call-site symmetry
 
 
 def watchdog_minutes(version):
+    if version in BV2.values():
+        return attended_registry.BV2_SECONDS // 60
     if version in SOAK.values():
         return 720
     if version in WATCHDOG_MINUTES:
@@ -804,14 +806,14 @@ def verify_predecessor(root, base, previous, version=WARM):
             require(version.previous_owner == attended_registry.BV2_PRIOR_OWNER and
                     previous['sha256'] == attended_registry.bv2_catalog(root)[0]['previous'] and
                     value['after'] == task['N']['ap']['sha256'] == parent['ap'] and
-                    task['N']['schema'] == attended_registry.BV2_SCHEMA and
+                    task['N']['schema'] == attended_registry.BV2_PRIOR_SCHEMA and
                     task['N']['qualification']['sha256'] == parent['seal'] and
                     closed['task']['sha256'] == attended_registry.BV2_PRIOR_TASK and
                     closed['current_android_terminal'] == pin(prior/'operation-0001/terminal.json') and
                     closed['operation'] == pin(prior/'operation-0001/operation.json') and
                     closed['scientific_status'] == terminal['mainline']['status'] and
                     closed['scientific_status'] in ('NO_PROOF','AUTHENTICATED_BV21_TRACE') and
-                    len(health['captures']) == 7, 'BV2-12H ACM requires closed healthy BV21 run 2')
+                    len(health['captures']) == 7, 'BV2-30M requires closed healthy rev168 ACM')
         elif version in SOAK.values():
             parent = read(root/attended_registry.SOAK_PRIOR_CATALOG)
             prior = root/attended_registry.SOAK_PRIOR_OWNER/'task-1'

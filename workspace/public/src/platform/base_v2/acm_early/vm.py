@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from build_early import (HERE, OUT, acm, compile_arm, compile_init, only, pin,
-                         prepare, publish, read, require, sha, sk)
+                         observer_notes, prepare, publish, read, require, sha, sk)
 import station_soak_vm as lab
 import bv21
 from mainline.s22plus_native_data_backup_h0.receive_tls import admit_route
@@ -64,6 +64,7 @@ def fixture(folder, mode):
     # Only after checking the actual configured device, hand the usb0 name
     # to virtio so the retained station/TLS/service harness can reach it.
     init = folder/"init.c"
+    init.write_text(observer_notes(folder, init.read_text()))
     setup = re.search(r'char b\[\]=\{([0-9,]+)\}', init.read_text())[1]
     script = bytes(map(int, setup.split(','))).decode()
     script = only(script[:script.index('"$b" ifconfig usb0')], "name usb0", "name peer0")
