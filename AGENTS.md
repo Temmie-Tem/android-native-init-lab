@@ -1,8 +1,11 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **168** (supersedes revision 167; 2026-12-19)
+Contract-Revision: **169** (supersedes revision 168; 2026-12-20)
 
-Revision 168 selects FYG8 base v2 L0 and L1 for one ACM successor RAM soak.
+Revision 169 selects FYG8 base v2 L0 and L1 for one fully attended
+early ACM feature check. Only this profile permits at most one gated
+COM_USB write per candidate boot, skipped when CONTROL1 already
+shows COM_USB. No permit, transfer or operation is renewed.
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -33,7 +36,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`b2c7c72159f0b75186f8d430a1f11e565d4b9c0dd61db641b8d445082cf64602`.
+`f83671cdd274eb6c010b0bb2372b4266021cd52abaaeff68a72ec19965096c88`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -288,7 +291,7 @@ for expressly enrolled successors; historical grants remain consumed.
 ## Binding Target Registry
 
 For FYG8 only, apply the [base v2 L0 and L1 capability](docs/operations/S22PLUS_BASE_V2_CAPABILITY.md)
-under the [BV2-12H exception](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
+under the [BV2-30M conditions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
 
 | Target | Current state | Binding target contract | Live process |
 | --- | --- | --- | --- |

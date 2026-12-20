@@ -1,15 +1,15 @@
 # S22+ base v2 · integrated resident server
 
-**S22PLUS_BASE_V2_CAPABILITY · revision 168 · L0 and L1 active.**
+**S22PLUS_BASE_V2_CAPABILITY · revision 169 · L0 and L1 active.**
 Only the operator's Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8.
-Only BV2-12H is selected. L2–L4 and every prospective exception in them
+Only BV2-30M is selected. L2–L4 and every prospective exception in them
 remain inactive draft text. No storage, charging control, resident boot,
 remote publication, rescue installation or retirement is activated.
 
 ## One capability, five cumulative layers
 
-L0 and L1 run together in one RAM boot. Short trials and deliberate
-faults are H0 qualification cases only. Missing or changed bindings
+L0 and L1 run together in one RAM boot. All deliberate faults and short
+trials outside BV2-30M are H0 qualification cases only. Missing or changed bindings
 exclude the affected effect. Passing a layer grants no successor run.
 
 **Review.** Apply the [common rules](../../AGENTS.md), [incorporated details](DEVICE_ACTION_CONTRACT_DETAILS.md)
@@ -32,35 +32,31 @@ or drift. A changed functional input gets a fresh build and affected checks.
 A checker repair replays the retained evidence. Keep the source version and
 evidence location in the close record.
 
-**BV2-12H.** Reserve one ACM successor. The first two operations
-remain consumed. Preserve the second owner through its own healthy
-Android closure. Require predecessor task SHA-256 `ffbbb15ddfbbed26c8ef340c504eff9abbbc159209b5442a50f447dc1f5cc0b3`
-and its revision 167 delivery `08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a`.
-Before adoption for execution, pin that owner's exact healthy closure
-and the isolated final-path archive parse together in the reviewed
-catalog. Neither an open owner nor an absent receipt admits preparation.
+**BV2-30M.** Reserve one fully attended feature check after the revision
+168 ACM owner's exact healthy Android closure. The first two operations
+remain consumed. Keep the revision 168 owner and its recovery unchanged
+through closure. Require predecessor task SHA-256 `c65f9afc9a0f120a5a9a3fe27ad5858789774d01773370063e5f378efc57d480`
+and delivery SHA-256 `f958e62ecc4a9d5f9e1aa12180c59fbf3d7e9d07f687cb55016be817dbe44743`.
 Use only the fresh V2 attended mainline RAM V1 owner
-`workspace/private/outputs/s22plus-bv2-acm-12h-attended-h0-20261219-1` with
-BOOT SHA-256 `d331951b71a314661a2d8d63c9f88e55aff534921231bd9d7ff79542f40d527a`,
-AP SHA-256 `c42051835d2449cda5b84234eee19802681fab794427430b9ecf1085c7dfc9d2` and
-delivery seal SHA-256 `f958e62ecc4a9d5f9e1aa12180c59fbf3d7e9d07f687cb55016be817dbe44743`.
-One new 46,500 s attended grant covers one operation, one candidate
-BOOT and its reserved original-A return.
-No automatic SESSION, relaunch, grant extension or repeat. Require
-same-host foreground D0 within 300 s and preflight, VM qualification, offline
-isolated archive parse, denylist checks and current execution and terminal review.
-Bind the provisioned BOOT, AP and sealed delivery in the reviewed
-`s22plus_v2_bv2_acm_12h_catalog.json` entry. An empty seal or H0 placeholder
-admits no task. The reference hashes below identify build ancestry only.
+`workspace/private/outputs/s22plus-bv2-early-attended-h0-20261220-1` with
+BOOT SHA-256 `96a82a49a66620f3d411a20432b5920b67a44ef02279dd87b8242e26980c1be4`,
+AP SHA-256 `56d27c6a39fc10948c41360ffc70b19dc69a91e6c5f6e43b6d95b0618cda221b` and
+delivery seal SHA-256 `d7b16e38299928c6bd44dfe15e30ecb83b6d8980d43ad75d5f6fa2c7a74c588d`.
+One new 5,100 s grant covers one operation, one candidate BOOT and
+its reserved original-A return. No automatic SESSION, relaunch,
+grant extension or repeat. Before preparation require the exact closure
+and final-path isolated archive parse together in the reviewed
+`s22plus_v2_bv2_early_catalog.json`, current execution and terminal
+reviews, VM qualification and denylist checks. Require same-host
+foreground D0 within 300 s and preflight. No H0 artifact, empty seal
+or prior grant supplies authority.
 
-Attend departure, watch the OLED go dark and observe the first 1,800 s
-from the authenticated service epoch after panel completion. No calendar
-window carries over. Stop on refusal, uncertain darkness or failed health.
-Only after that uninterrupted interval may the operator be absent while PC USB charging
-power, independent observation and host recovery continue. Retain alerts,
-the original owner and physical Download availability on the operator's
-return. Absence defers hand recovery only. Stop and automatic return never
-wait for the operator.
+Attend departure, observe OLED darkness and remain physically present
+through all 1,800 s of authenticated service, return and final health.
+Stop on refusal, uncertain darkness or failed health. Keep PC USB
+charging power, independent observation, alerts, the original recovery
+owner and physical Download available throughout. No absence window.
+Stop and automatic return never wait for the operator.
 
 **Preflight and closure for Android-return trials.** Before departure require
 exact healthy original A, fresh same-boot rooted health including LOW,
@@ -82,8 +78,10 @@ requires operator intervention. Never substitute a full firmware transfer.
 
 **One-shot effects.** Journal intent before transfer, control, permit or
 mutation. Consume the boot-bound experiment permit durably before reply.
-A reset before L4 must encounter a spent permit and return without repeating
-the experiment or route write. The host cannot undo an uncertain effect.
+A reset before L4 never renews a consumed permit. Return without
+repeating the experiment or route write, except for the BV2-30M
+boot-local bind and mux rule below. A spent WLAN permit must deny
+network admission even when the switch is already routed. The host cannot undo an uncertain effect.
 Do not retry it on timeout, parser failure, lease turnover, reboot or later
 health. Only authorized bounded reads and remaining original-owner recovery
 may continue. Expiry or stop prevents new work and preserves reserved return.
@@ -93,8 +91,10 @@ after three equal failures.
 **Observation.** Keep one authenticated diagnostic path independent of the
 feature under test throughout every handset trial. Default to USB NCM, with
 the reviewed attach predicates and at most one MAX77705 CONTROL1 COM_USB
-route transaction (0x09), no uncertain retry. Authenticate the USB peer
-before station setup on USB-first trials. Establish the bound STA, lease, gateway and same-boot
+route transaction (0x09) per boot for BV2-30M, no uncertain retry. On USB-first network trials,
+authenticate the USB peer before station setup. BV2-30M keeps WLAN
+as the first authenticated network. Its earlier bind and mux selection
+provide only optional startup diagnostics before that exchange. Establish the bound STA, lease, gateway and same-boot
 station witness. When USB itself is under test, establish Wi-Fi diagnostics
 first, independent of USB permission and failure, or do not start that test.
 A USB-first image alone cannot test loss of initial USB. Retain time, boot,
@@ -102,20 +102,48 @@ sequence, challenge, MAC and cursor on diagnostic batches. Neither diagnostic
 path grants control. Loss of the independent path stops the experiment.
 Do not infer a reset from a missing packet.
 
-**Optional ACM console for this successor only.** Preserve the BV2
-boot order. Require WLAN permission and the second readiness check
-before the single UDC bind. Keep NCM first and the single COM_USB
-transaction in its existing peer window. Add only the printk console
-on ttyGS0 and fixed PID1 notes, with tty0 still primary. No serial
-shell, command channel, host application writes or additional route
-attempt. Keep the independent authenticated Wi-Fi evidence, NCM proof,
-deadlines, guardian and recovery requirements unchanged.
+**Early composite for BV2-30M only.** On each candidate boot, after
+guardian and platform readiness, create NCM first and ACM second.
+Require both functions and bind the UDC once. Before starting the
+observer or WLAN, allow at most one COM_USB write per boot.
+Read MAX77705 CONTROL1 via CONTROL1_R. If already COM_USB (0x09),
+skip the write and latch that decision before peer polling. If OPEN
+(0x3f), retain the three-second detached dwell and fresh pre-write
+read. Skip on COM_USB at that read too. Only OPEN on both reads
+can admit CONTROL1_W(0x09). Preserve identity, attach, stable status,
+command limits, freshness, strobe deadline and echo checks. Any
+other value at either read, failed gate or uncertain write requests
+return. Consume the attempt before bus I/O. Never rebind or retry
+within a boot.
 
-After the authenticated WLAN route decision the same owner may read
+On RAM re-entry repeat only this boot-local initialization under
+the same conditions. No persistent marker, new register, host
+command, deliberate reset or extra permit is admitted. Require
+VM evidence on the same archive of one gated write from OPEN on
+first boot, zero writes with COM_USB retained and one gated write
+with OPEN restored. Both spent-permit cases must return unarmed
+without starting service.
+
+Keep device usb0 administratively down with no address, route or
+listener through observer entry, L1 filter setup and WLAN bootstrap.
+Retain the station start window, platform readiness checks and
+authenticated BV2ROUTE exchange. Only same-boot BV2ALLOW following
+durable host consumption may admit device usb0 configuration. Host
+NCM configuration must wait for that WLAN decision. Require the
+signed receipt for either the gated write or the verified COM_USB
+skip and the same-boot USB TLS peer before service admission.
+Preserve independent WLAN evidence, deadlines, watchdog, panel and
+recovery. This checks console visibility during normal startup.
+No induced USB loss or reset.
+
+**Optional read-only capture.** Retain tty0 as primary, ttyGS0 printk
+and fixed PID1, observer and exec notes only. No serial shell, command
+channel, host application writes or guest wait for a reader. From the
+start of candidate observation the same owner may discover and open
 only the matching console on the bound port, serial and CDC ACM
-interface 02. Stop collection at the end of observation or its reserved
-return boundary, whichever comes first. Keep up to 64 MiB of raw
-output privately with the station evidence. Record absence, silence,
+interface 02, independently of WLAN. Stop at the end of observation
+or its reserved return boundary, whichever comes first. Keep up to
+64 MiB privately with the station evidence. Record absence, silence,
 loss or collector error as diagnostic information only. None can stop
 or extend the run. Console bytes cannot prove health, grant permission,
 replace authenticated observations or defer return.
@@ -182,6 +210,28 @@ An authenticated transport, package signature or rescue login never grants
 write authority. A key change requires the previous trust root or attended
 reprovisioning. A local generation record cannot defeat whole-media rollback.
 
+**BV2-30M budget.** Reserve 4,207 s at candidate intent. This includes
+240 s departure, 120 s USB, 2,025 s outer return, 32 s bite, 120 s restart,
+825 s refused re-entry, 105 s detection, 680 s restore and health and
+60 s spare. No dispatch if it does not fit. Use absolute guest BOOTTIME.
+Start with the 820 s alarm. Leave unpromoted startup by 165 s under
+scheduling. One credential-checked coordinator may promote at 60–<105 s
+only after same-boot authorization, RAM-only mount census in both
+namespaces, station readiness, fresh health, active watchdog and r4 DONE.
+Verify the 2,020 s alarm before retiring the short one. Never renew it.
+Observe 1,800 s from promotion, allow <20 s completion slack, stop feeds
+before 1,949 s and owner by 1,960 s. Retain the unchanged read-only
+meter module and consume only the 61 scheduled acquisitions. Request
+Download immediately at completion or stop and before the applicable
+alarm +5 s. A failed panel check after arm keeps the watchdog armed
+and the short guardian responsible for Download. Refused re-entry
+gets no promotion.
+
+**Milestone shape only.** Keep the following BV2-12H schedule for
+separate milestone selection. Its 46,500 s grant and revision 168
+attendance exception are unavailable to BV2-30M. No new milestone
+operation is selected.
+
 **BV2-12H budget.** Reserve 45,607 s at candidate intent. This includes
 240 s departure, 120 s USB, 43,425 s outer return, 32 s bite, 120 s restart,
 825 s refused re-entry, 105 s detection, 680 s restore and health and
@@ -244,8 +294,9 @@ Two misses stop the run even if a bounded WLAN fallback recovers evidence.
 Read retries never repeat the permit, advance a cursor twice or extend
 deadlines. Count transient misses separately. Stop on reset, corrupt
 chronology, WLAN silence ≥90 s or USB silence ≥330 s. Require continuous
-same-boot coverage of 1,441 BV21 rows, 721 WLAN slots and 145 scheduled
-USB pulls, clean disarm and the shared healthy Android close. No load
+same-boot coverage of 61 BV21 rows, 31 WLAN slots and seven scheduled
+USB pulls for BV2-30M. The separate milestone shape requires 1,441 rows,
+721 slots and 145 pulls. Require clean disarm and the shared healthy Android close. No load
 generation or induced fault.
 
 On each accepted USB ring pull retain the last 32 available rows privately

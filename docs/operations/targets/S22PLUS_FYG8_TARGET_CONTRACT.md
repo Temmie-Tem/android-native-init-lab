@@ -53,9 +53,13 @@ or change to an existing recovery owner follows from these headings.
 ### FYG8 base v2
 
 Select [S22PLUS_BASE_V2_CAPABILITY](../S22PLUS_BASE_V2_CAPABILITY.md)
-L0 and L1 together for `BV2-12H` only under the
+L0 and L1 together for `BV2-30M` only, fully attended under the
 [one-run exception](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
-L2–L4 remain inactive. No prior grant or absence window transfers.
+Only this successor may bind once and attempt at most one COM_USB
+write per candidate boot before WLAN. Skip the write on a CONTROL1
+read of COM_USB. Keep usb0 down until BV2ALLOW and all host permits
+one-shot across resets. L2–L4 remain inactive. No prior grant or
+absence window transfers.
 
 ### FYG8 SOAK12H
 
