@@ -1,6 +1,6 @@
 # S22+ base v2 · integrated resident server
 
-**S22PLUS_BASE_V2_CAPABILITY · revision 167 · L0 and L1 active.**
+**S22PLUS_BASE_V2_CAPABILITY · revision 168 · L0 and L1 active.**
 Only the operator's Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8.
 Only BV2-12H is selected. L2–L4 and every prospective exception in them
 remain inactive draft text. No storage, charging control, resident boot,
@@ -32,17 +32,25 @@ or drift. A changed functional input gets a fresh build and affected checks.
 A checker repair replays the retained evidence. Keep the source version and
 evidence location in the close record.
 
-**BV2-12H.** The first operation remains consumed. After its healthy
-closure (`closed.json` SHA-256 `4ac69581f85fbc9f7bedfcddaa7fc4feb82b74aaab883a5c85d5c2fd07750565`),
-use a fresh V2 attended mainline RAM V1 owner for one successor with
-delivery seal SHA-256 `08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a`.
+**BV2-12H.** Reserve one ACM successor. The first two operations
+remain consumed. Preserve the second owner through its own healthy
+Android closure. Require predecessor task SHA-256 `ffbbb15ddfbbed26c8ef340c504eff9abbbc159209b5442a50f447dc1f5cc0b3`
+and its revision 167 delivery `08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a`.
+Before adoption for execution, pin that owner's exact healthy closure
+and the isolated final-path archive parse together in the reviewed
+catalog. Neither an open owner nor an absent receipt admits preparation.
+Use only the fresh V2 attended mainline RAM V1 owner
+`workspace/private/outputs/s22plus-bv2-acm-12h-attended-h0-20261219-1` with
+BOOT SHA-256 `d331951b71a314661a2d8d63c9f88e55aff534921231bd9d7ff79542f40d527a`,
+AP SHA-256 `c42051835d2449cda5b84234eee19802681fab794427430b9ecf1085c7dfc9d2` and
+delivery seal SHA-256 `f958e62ecc4a9d5f9e1aa12180c59fbf3d7e9d07f687cb55016be817dbe44743`.
 One new 46,500 s attended grant covers one operation, one candidate
 BOOT and its reserved original-A return.
 No automatic SESSION, relaunch, grant extension or repeat. Require
 same-host foreground D0 within 300 s and preflight, VM qualification, offline
 isolated archive parse, denylist checks and current execution and terminal review.
 Bind the provisioned BOOT, AP and sealed delivery in the reviewed
-`s22plus_v2_bv2_12h_catalog.json` entry. An empty seal or H0 placeholder
+`s22plus_v2_bv2_acm_12h_catalog.json` entry. An empty seal or H0 placeholder
 admits no task. The reference hashes below identify build ancestry only.
 
 Attend departure, watch the OLED go dark and observe the first 1,800 s
@@ -93,6 +101,24 @@ A USB-first image alone cannot test loss of initial USB. Retain time, boot,
 sequence, challenge, MAC and cursor on diagnostic batches. Neither diagnostic
 path grants control. Loss of the independent path stops the experiment.
 Do not infer a reset from a missing packet.
+
+**Optional ACM console for this successor only.** Preserve the BV2
+boot order. Require WLAN permission and the second readiness check
+before the single UDC bind. Keep NCM first and the single COM_USB
+transaction in its existing peer window. Add only the printk console
+on ttyGS0 and fixed PID1 notes, with tty0 still primary. No serial
+shell, command channel, host application writes or additional route
+attempt. Keep the independent authenticated Wi-Fi evidence, NCM proof,
+deadlines, guardian and recovery requirements unchanged.
+
+After the authenticated WLAN route decision the same owner may read
+only the matching console on the bound port, serial and CDC ACM
+interface 02. Stop collection at the end of observation or its reserved
+return boundary, whichever comes first. Keep up to 64 MiB of raw
+output privately with the station evidence. Record absence, silence,
+loss or collector error as diagnostic information only. None can stop
+or extend the run. Console bytes cannot prove health, grant permission,
+replace authenticated observations or defer return.
 
 **Panel and watchdog.** Every layer, including resident and rescue starts,
 requires the exact reset-free r4 DSI0 shutdown once per boot. Keep its power,

@@ -3509,9 +3509,10 @@ or change to an existing recovery owner follows from these headings.
 ### One FYG8 base v2 soak
 
 Only for `BV2-12H` on SM-S906N/g0q/S906NKSS7FYG8 after healthy
-closure of the consumed first operation, specialize continuous attendance
-for one 46,500 s attended successor. Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
-through L1 only, SHA-256 `525c779a9329b0bc26dfc68c54ab9320c38cb629f7f0c20bffa2f4bbe0142d92`.
+closure of the revision 167 operation, specialize continuous attendance
+for one 46,500 s attended successor with the optional read-only ACM
+diagnostic and unchanged WLAN-first boot order. Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
+through L1 only, SHA-256 `4767dcdd90bb00617c5907f550dd7368fa1ab6cddd0ba8489682b6108f9f09b3`.
 Its first 30 minutes, absence conditions and automatic return apply.
 Operation review holds only for denylisted or permanently damaging
 effects or loss of both automatic return and later
