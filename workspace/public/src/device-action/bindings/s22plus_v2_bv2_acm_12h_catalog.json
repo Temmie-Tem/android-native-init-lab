@@ -20,8 +20,8 @@
   "operation_budget": 1,
   "owner": "workspace/private/outputs/s22plus-bv2-acm-12h-attended-h0-20261219-1",
   "panel": "r4-required-before-promotion",
-  "parse": null,
-  "previous": null,
+  "parse": "5c888564c275f3819d4b3c519118fd67c68ae4e8151bf17e0d23e6cbf4724ab0",
+  "previous": "4bd2f4ae24d2dd5db366cc5fa70993fbfa46e24e742f64b3b421e58a1fe41c7e",
   "previous_task": "ffbbb15ddfbbed26c8ef340c504eff9abbbc159209b5442a50f447dc1f5cc0b3",
   "recovery_mode": "attended",
   "reference": {
