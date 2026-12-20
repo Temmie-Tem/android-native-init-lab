@@ -10,7 +10,7 @@ from qualification import run
 import panel_refusal
 
 
-def spent(src,folder,old):
+def spent(src,folder,old,initial):
     info=read(src/"build-sk02.json")
     require(info["vm"] and info["credentials"]=="PUBLIC_VM" and info["wire"]=="BV21"
             and info["archive"]==sha(src/"init.cpio.gz"), "public VM only")
@@ -21,6 +21,9 @@ def spent(src,folder,old):
     publish(folder/"route-consumed.json",original)
     cmd,net,_=lab.command(src,folder/"lan.pcap",[lab.listen_port() for _ in range(4)])
     cmd=[v.replace("restrict=on","restrict=off") if str(v).startswith("user,id=lan,") else v for v in cmd]
+    require(initial in ("open","usb") and "-append" not in cmd, "unknown virtual mux state")
+    if initial=="usb":
+        cmd += ["-append","bv2.retained_usb=1"]
     value=dict(lab.sta.config(src),lan_plan=net)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, (folder/"console.log").open("xb") as out:
         udp.bind(("127.0.0.1",sta.LAN_PORT))
@@ -54,6 +57,8 @@ def spent(src,folder,old):
     require(b"SOAK return active=0 armed=0 rows=0" in console and
             all(k not in console for k in (b"route accepted",b"SOAK VM listening",b"SESSION_PANEL",b"SOAK long"))
             and read(folder/"route-consumed.json")==original, "route re-entry")
+    publish(folder/"reentry.json",dict(initial=initial,boot=request[0],
+            original=pin(old/"route-consumed.json"),spent=pin(folder/"route-consumed.json")))
     return "SPENT_REFUSED",folder/"console.log"
 
 
@@ -85,8 +90,10 @@ if __name__=="__main__":
     src,folder=LAB/a,LAB/b
     require(all(p.parent==LAB and p.resolve()==p for p in (src,folder)),"direct VM directory")
     if rest:
-        old,=(LAB/rest[0]).glob("trial-*")
-        result,console=spent(src,folder,old)
+        parent,initial=rest
+        require((LAB/parent).parent==LAB and (LAB/parent).resolve()==LAB/parent,"direct original VM")
+        old,=(LAB/parent).glob("trial-*")
+        result,console=spent(src,folder,old,initial)
     else:
         result,console=panel(src,folder)
     print(result,publish(folder/"refusal.json",dict(result=result,source=pin(src/"build-sk02.json"),

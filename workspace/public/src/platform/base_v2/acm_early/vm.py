@@ -53,6 +53,12 @@ def fixture(folder, mode):
         if (!failure && memmem(stream,used,"exec-errno=2\n",13)) {
             failure=1; dprintf(2,"RX exec-errno=2\n");
         }'''))
+    if mode == "missing":
+        # The fatal exec note ends this relay's capture. It has already
+        # forwarded the entire chunk. Do not race virtio shutdown on the
+        # next write. PL011 independently records the guardian and return.
+        marker = r'dprintf(2,"RX exec-errno=2\n");'
+        edit(folder/"proof.c", (marker, marker+" _exit(0);"))
     compile_arm(folder, "proof", ["-static", folder/"proof.c"])
     board = folder/"board.inc"
     edit(board, ('"a600000.usb"', '"dummy_udc.0"'),

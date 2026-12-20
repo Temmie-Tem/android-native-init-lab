@@ -11,6 +11,7 @@ with patch.object(sys, "path", [str(HERE), *sys.path]), patch.dict(sys.modules):
     import build_early as build
     sys.path.insert(0, str(HERE))
     import check as trial
+    import s22plus_early_station_v1 as station
 
 
 class Evidence(unittest.TestCase):
@@ -92,6 +93,8 @@ class Candidate(unittest.TestCase):
         fake = fake.replace('dprintf(2,"VM COM_USB\\n");', 'attempts++; if(fault==5)return -1;')
         fake = fake.replace("p[0] = opcode;", """
             if(mx.commands==2 && fault==2)return -1;
+            if(mx.commands==2 && fault==7)vm_control1=MX_COM_USB;
+            if(mx.commands==2 && fault==9)vm_control1=0x02;
             if(mx.commands==2 && fault==3)mx.last_cc0=0;
             p[0] = opcode;""")
         fake = fake.replace("case MX_CC_STATUS0:", """
@@ -111,18 +114,32 @@ static int fake_usb(void) { binds++; return fault==1; }
 """ + fake + r"""
 #include "early.inc"
 int main(void) {
-    for(fault=0;fault<=5;fault++) {
+    for(fault=0;fault<=9;fault++) {
+        /* Only a new simulated RAM boot resets the PID1 attempt. */
+        early_attempted=0;
+        vm_control1=fault==6 ? MX_COM_USB : fault==8 ? 0x02 : MX_COM_OPEN;
         clock_ms=1000; attempts=binds=opcode=0;
         memset(&mx,0,sizeof mx);
-        assert(early_console()==(fault==0));
+        assert(early_console()==(fault==0 || fault==6 || fault==7));
+        assert(!early_console());
         assert(binds==1 && attempts==(fault==0 || fault==5));
         if(fault==1)assert(!mx.commands);
         if(fault==2)assert(mx.gate==MX_GATE_PREREAD_FAILED);
         if(fault==3)assert(mx.gate==MX_GATE_STATUS_CHANGED);
         if(fault==4)assert(mx.gate==MX_GATE_STALE);
-        if(!fault || fault==5) {
+        if(fault==6 || fault==7) {
+            assert(mx.gate==MX_GATE_NOT_OPEN && mx.prewrite_ctrl1==MX_COM_USB);
+            assert(!mx.route_writes && !attempts);
+            assert(mx.commands==(fault==6 ? 1 : 2));
+        }
+        if(!fault || fault==6 || fault==7) {
+            unsigned char receipt[MX_RECORD_SIZE];
+            mx_fill(receipt);
+            assert(write(1,receipt,sizeof receipt)==sizeof receipt);
+        }
+        if(!fault || fault==5 || fault==6 || fault==7) {
             for(int i=0;i<30;++i) { clock_ms+=200; mx_tick(); }
-            assert(attempts==1 && mx.route_writes==1);
+            assert(attempts==(fault==0 || fault==5) && mx.route_writes==attempts);
         }
     }
 }
@@ -135,4 +152,14 @@ int main(void) {
                 self.board + main)
             build.compile_arm(root, "gate", ["-static", "-Wno-unused-function",
                               "-Wno-misleading-indentation", "-I", HERE, root/"gate.c"])
-            subprocess.run(["qemu-aarch64", root/"gate"], check=True, timeout=10)
+            raw = subprocess.check_output(["qemu-aarch64", root/"gate"], timeout=10)
+        # Replay actual producer bytes through the host admission path.
+        self.assertEqual(len(raw), 3*832)
+        def decode(data):
+            return station.early_mux(station.admit_route(dict(raw=data.hex())))
+        for i, (initial, pre_read, writes) in enumerate([(63,63,1), (9,9,0), (63,9,0)]):
+            record = raw[832*i:832*(i+1)]
+            self.assertEqual(decode(record), dict(initial=initial, pre_read=pre_read, writes=writes))
+            for offset, wrong in ((35,2), (41,2), (64+10,2), (21,0)):
+                with self.subTest(case=i,offset=offset), self.assertRaises(ValueError):
+                    decode(record[:offset]+bytes([wrong])+record[offset+1:])

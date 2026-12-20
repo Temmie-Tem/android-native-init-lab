@@ -1,9 +1,9 @@
 {
   "absence": "none",
   "after": "c42051835d2449cda5b84234eee19802681fab794427430b9ecf1085c7dfc9d2",
-  "ap": "5bda8fdfc1a8a57ff73192c578520d3ebf5676bf0e7272509a3b46ae2a530228",
+  "ap": "56d27c6a39fc10948c41360ffc70b19dc69a91e6c5f6e43b6d95b0618cda221b",
   "attended_seconds": 1800,
-  "boot": "5c2cf871814d290d3240ae0bb3b047548b18e900a3c56c0faef954fcfe08b93f",
+  "boot": "96a82a49a66620f3d411a20432b5920b67a44ef02279dd87b8242e26980c1be4",
   "diagnostic": "early-read-only-acm",
   "duration_seconds": 1800,
   "epoch": "authenticated-service",
@@ -29,7 +29,7 @@
     "boot": "784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db",
     "manifest": "43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a"
   },
-  "seal": "12923727d5114cabca7ea9156d3b82fb051a8647f78f67a8b811af207df2fb4d",
+  "seal": "d7b16e38299928c6bd44dfe15e30ecb83b6d8980d43ad75d5f6fa2c7a74c588d",
   "state": "PENDING_CONTRACT",
   "station": "6a7733a0969ebf58bf25394b23994abed45d9ac57d1254f7a445ceaccf340912",
   "target": "SM-S906N/g0q/S906NKSS7FYG8",

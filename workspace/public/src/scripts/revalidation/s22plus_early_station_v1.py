@@ -38,6 +38,33 @@ def exact(stream,n):
         buf.extend(chunk)
     return bytes(buf)
 
+def early_mux(record):
+    """Check the BV2 early gate after the shared signed route decoder."""
+    from mainline.s22plus_canary_h0.max77705_route_record import OPEN, COM_USB, PHYSICAL_UIC
+    events = record["events"]
+    require(record["adapter"]=="ok" and record["initial_uic_valid"] and events
+            and events[0]["kind"]=="begin" and events[0]["ctrl1_status"]=="ok"
+            and not events[0]["uic"] & PHYSICAL_UIC, "missing early CONTROL1 read")
+    first = events[0]["ctrl1"]
+    pre = [e for e in events if e["kind"]=="prewrite"]
+    writes = record["route_writes"]
+    if first == COM_USB:
+        require(not pre and not record["dwell_start_ms"], "retained mux entered write path")
+    else:
+        require(first==OPEN and len(pre)==1 and pre[0]["ctrl1_status"]=="ok"
+                and pre[0]["ctrl1"]==record["prewrite_ctrl1"]
+                and not pre[0]["uic"] & PHYSICAL_UIC and pre[0]["udc"]=="not attached"
+                and 0<record["dwell_start_ms"]<=pre[0]["t_ms"]-3000,
+                "invalid early mux dwell or pre-read")
+    if writes:
+        require(first==OPEN and writes==1 and record["gate"]=="written"
+                and record["prewrite_ctrl1"]==OPEN, "invalid early mux write")
+    else:
+        require(record["gate"]=="not-open" and record["prewrite_ctrl1"]==COM_USB,
+                "no confirmed COM_USB skip")
+    return dict(initial=first, pre_read=record["prewrite_ctrl1"], writes=writes)
+
+
 def hello_info(value,cert,nonce,hello,*,virtual=False):
     from cryptography.exceptions import InvalidSignature
     peer=cert.fingerprint(hashes.SHA256())
@@ -56,8 +83,7 @@ def hello_info(value,cert,nonce,hello,*,virtual=False):
     else:
         record=admit_route(route)
         if value.get("variant")=="BV21":
-            require(record["gate"]=="written" and record["route_writes"]==1,
-                    "missing early mux receipt")
+            early_mux(record)
     return boot,digest(hello)
 
 def stage(cert,chain,i,prior,body,sig):

@@ -108,7 +108,21 @@ def render(folder, virtual, scale):
         # Keep the exact member layout. Model only the platform checks, UDC
         # and mailbox. The separate dummy_hcd trial exercises actual configfs.
         fixture = (HERE/"fixture.inc").read_text().split("static void check_link(")[0]
-        code = only(code, '#include "board.inc"', fixture)
+        # On a fresh VM boot vary only the emulated mux state. Keep the
+        # archive identical and emit the real 832-byte gate record on PL011.
+        report = (HERE/"fixture.inc").read_text().split("static void vm_report(void)")[1]
+        code = only(code, '#include "board.inc"', fixture+"static void vm_report(void)"+report)
+        code = only(code, '    if(!early_console()){', '''    /* CONFIG_CMDLINE_FORCE hides QEMU -append in /proc/cmdline.
+     * Read the virtual firmware property directly, only in this fixture. */
+    char args[4096]={0};
+    FILE *f=fopen("/sys/firmware/devicetree/base/chosen/bootargs","r");
+    if(f){
+        size_t n=fread(args,1,sizeof args,f);
+        assert(n<sizeof args && !ferror(f) && !fclose(f));
+        if(!strcmp(args,"bv2.retained_usb=1"))vm_control1=MX_COM_USB;
+    } else assert(errno==ENOENT);
+    if(!early_console()){''')
+        code = only(code, '    acm_note("guardian",1);', '    vm_report();\n    acm_note("guardian",1);')
         early = only(early, '!guardian_alive() || !recovery_platform_ready() || usb()',
                      '!guardian_alive()')
     (folder/"early.inc").write_text(early)

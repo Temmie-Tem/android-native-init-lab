@@ -12,7 +12,7 @@ DEST = sk.OUT/"s22plus-bv2-acm-12h-board" if ACM else base.OUT/"s22plus-bv2-12h-
 EARLY = os.environ.get("BV2_EARLY") == "1"
 if EARLY:
     require(ACM, "early bind requires the ACM kernel")
-    DEST = sk.OUT/"s22plus-bv2-early-board"
+    DEST = sk.OUT/"s22plus-bv2-early-perboot-board"
 BOARD_SECONDS = 1800 if EARLY else 43200
 LAB = DEST/"qualification"
 INPUTS = l1.RETAINED/"activation"

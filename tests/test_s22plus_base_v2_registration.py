@@ -149,13 +149,12 @@ class Registration(unittest.TestCase):
         with patch.dict(self.catalog,previous=reg.BV2_PREVIOUS),self.assertRaises(ValueError):
             reg.bv2_catalog(ROOT)
 
-    def test_spent_refusal_cannot_qualify_a_repeated_mux_write(self):
-        self.catalog.update(state="PENDING_CONTRACT",ap=reg.BV2_REENTRY_AP,boot="22"*32,seal="33"*32)
-        with patch.object(reg,"bv2_adopted",return_value=True):
-            self.assertIn("one COM_USB write across resets (H0 hold)",reg.pending_bv2(ROOT)["missing"])
-        with patch.dict(self.catalog,previous="aa"*32,parse="bb"*32), self.assertRaisesRegex(
-                ValueError,"mux re-entry"):
-            reg.load_bv2(m4.Release)
+    def test_superseded_board_cannot_be_enrolled(self):
+        self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32)
+        for old in reg.BV2_RETIRED:
+            for key in ("ap","boot","seal"):
+                with patch.dict(self.catalog,{key:old}), self.assertRaises(ValueError):
+                    reg.load_bv2(m4.Release)
 
     def test_both_execution_pins_required(self):
         self.catalog.update(state="PENDING_CONTRACT",ap="11"*32,boot="22"*32,seal="33"*32)
@@ -224,14 +223,16 @@ class Registration(unittest.TestCase):
                                 m4.verify_predecessor(*args)
 
     def adopted(self, *, revision=169, previous=reg.BV2_PRIOR_TASK, seal="33"*32,
-                stale_scope=False, stale_details=False):
+                stale_scope=False, stale_details=False, old_rule=False, no_skip=False):
         # Recompute the enclosing pins even for an incorrect policy identity.
-        scope=(f"BV2-30M revision 169 · L0 and L1 active.\n"
+        bound="at most one COM_USB write per operation" if old_rule else "at most one COM_USB write per boot"
+        skip="" if no_skip else "CONTROL1_R shows COM_USB, skip the write"
+        scope=(f"{bound} {skip}\nBV2-30M revision 169 · L0 and L1 active.\n"
                f"{reg.BV2_OWNER} {Path(reg.BV2_CATALOG).name} {'11'*32} {'22'*32}\n"
                f"predecessor task SHA-256 `{previous}`\ndelivery seal SHA-256 `{seal}`\n"
                "## Inactive draft only").encode()
         details=(b"### One FYG8 base v2 soak\nBV2-30M one 5,100 s fully attended successor\n"+
-                 reg.digest(scope).encode())
+                 bound.encode()+reg.digest(scope).encode())
         agents=(f"Contract-Revision: **{revision}**\n{reg.BV2_CAPABILITY}\n{reg.digest(details)}").encode()
         texts={ROOT/reg.BV2_CAPABILITY:scope+b" " if stale_scope else scope,
                ROOT/"AGENTS.md":agents,
@@ -248,7 +249,7 @@ class Registration(unittest.TestCase):
         self.assertTrue(self.adopted())
         old=reg.bv2_prior(ROOT)
         for change in (dict(revision=168),dict(previous=reg.BV2_PREVIOUS),dict(seal=old["seal"]),
-                       dict(stale_scope=True),dict(stale_details=True)):
+                       dict(stale_scope=True),dict(stale_details=True),dict(old_rule=True),dict(no_skip=True)):
             with self.subTest(policy=change):
                 self.assertFalse(self.adopted(**change))
         for change in (dict(previous_task=reg.BV2_PREVIOUS),dict(seal=None),dict(seal=old["seal"]),dict(seal="ab"*32)):

@@ -707,9 +707,9 @@ def verify_soak_evidence(value, row, old, family):
     require(all(carrier[k]==value[k] for k in ('ap','member','network','runtime_sources','odin')) and
             read(verify(carrier['build']))['vm'] is False,'unbound soak carrier')
     if base:
-        if row['ap']==BV2_REENTRY_AP:
-            require(proof['mux_reentry']=='MODELED_REPEATED_BEFORE_SPENT_REFUSAL'
-                    and row['previous'] is None and row['parse'] is None, 'missing mux hold')
+        expected = dict(initial=0x3f, pre_read=0x3f, writes=1)
+        require(proof['mux_reentry']==dict(first=expected, open=expected,
+                usb=dict(initial=9, pre_read=9, writes=0)), 'wrong per-boot mux comparison')
         guest = read(verify(carrier['build']))
         layout=verify_bv2_payload(value, guest)
         require(layout==proof['layout']['board'], 'different BV21 board layout')
@@ -718,11 +718,21 @@ def verify_soak_evidence(value, row, old, family):
             require(proof['layout'][key]==read(verify(raw['source']))['archive'],
                     'different BV21 VM archive')
         verify_bv2_identity(value, old, guest)
-        for case,result in [('spent','SPENT_REFUSED'),('panel','UNPROMOTED_ARMED_RETURN')]:
+        real = read(verify(proof['records']['realtime']))
+        boots = {real['station']['boot']}
+        for case,result in [('usb','SPENT_REFUSED'),('open','SPENT_REFUSED'),
+                            ('panel','UNPROMOTED_ARMED_RETURN')]:
             check=read(verify(proof['refusals'][case]))
             require(check['result']==result and check['vm'] is True and not check['authority']
                     and not check['device_actions'], 'missing BV21 refusal')
             verify(check['console'])
+            if case!='panel':
+                reentry=read(verify(check['reentry']))
+                require(reentry['initial']==case and reentry['boot'] not in boots
+                        and reentry['original']==real['shutdown']['route']
+                        and reentry['spent']['sha256']==reentry['original']['sha256'],
+                        'wrong spent mux fixture')
+                boots.add(reentry['boot'])
         require(carrier['boot']==value['boot'] and guest['credentials']=='PROVISIONED'
                 and guest['duration']==row['duration_seconds'] and guest['wire']=='BV21'
                 and guest['archive']==value['runtime_sources']['initramfs']['sha256']
@@ -760,7 +770,7 @@ BV2_OWNER = 'workspace/private/outputs/s22plus-bv2-early-attended-h0-20261220-1'
 BV2_PRIOR_TASK = 'c65f9afc9a0f120a5a9a3fe27ad5858789774d01773370063e5f378efc57d480'
 BV2_PRIOR_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_acm_12h_catalog.json'
 BV2_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_early_catalog.json'
-BV2_BASE = 'workspace/private/outputs/s22plus-bv2-early-board/sealed'
+BV2_BASE = 'workspace/private/outputs/s22plus-bv2-early-perboot-board/sealed'
 ACM_COLLECTOR = 'workspace/public/src/platform/base_v2/acm/collect.py'
 ACM_KERNEL = 'ac4f605ad97d25cfc7c8358c77dd1e7c53ef184aae87f91b3e9267d138db4591'
 BV2_CAPABILITY = 'docs/operations/S22PLUS_BASE_V2_CAPABILITY.md'
@@ -773,8 +783,13 @@ BV2_SOURCES = (BV2_CATALOG, BV2_PRIOR_CATALOG, ACM_COLLECTOR,
 BV2_PREVIOUS = '35ed321ce0a51aed63af3dbefc81405762c428f423f6d3baf6c5c327e5b7f768'
 BV2_RUN1_CLOSED = '4ac69581f85fbc9f7bedfcddaa7fc4feb82b74aaab883a5c85d5c2fd07750565'
 BV2_PRIOR_SEAL = 'f958e62ecc4a9d5f9e1aa12180c59fbf3d7e9d07f687cb55016be817dbe44743'
-BV2_REENTRY_AP = '5bda8fdfc1a8a57ff73192c578520d3ebf5676bf0e7272509a3b46ae2a530228'
-BV2_ACM_SEAL = '12923727d5114cabca7ea9156d3b82fb051a8647f78f67a8b811af207df2fb4d'
+# The superseded H0 image cannot skip an already-routed controller.
+BV2_RETIRED = frozenset((
+    '5c2cf871814d290d3240ae0bb3b047548b18e900a3c56c0faef954fcfe08b93f',
+    '5bda8fdfc1a8a57ff73192c578520d3ebf5676bf0e7272509a3b46ae2a530228',
+    '12923727d5114cabca7ea9156d3b82fb051a8647f78f67a8b811af207df2fb4d',
+))
+BV2_ACM_SEAL = 'd7b16e38299928c6bd44dfe15e30ecb83b6d8980d43ad75d5f6fa2c7a74c588d'
 BV2_REFERENCE = dict(
     manifest='43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a',
     boot='784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db',
@@ -814,8 +829,6 @@ def bv2_catalog(root):
     prior = bv2_prior(root)
     donor = read(root/SOAK_CATALOG)
     # The parent is still running at seal time. Its task is immutable.
-    # Keep the parent and parser receipts separate from the model finding.
-    # Neither can make a pre-WLAN latch survive a fresh RAM boot.
     fixed = dict(prior, after=prior['ap'], previous_task=BV2_PRIOR_TASK,
                  owner=BV2_OWNER, kernel=ACM_KERNEL, diagnostic='early-read-only-acm',
                  id=BV2_ID, **BV2_SHAPES[BV2_ID]._asdict())
@@ -827,11 +840,6 @@ def bv2_catalog(root):
             all(type(row[k]) is type(v) and row[k]==v for k,v in fixed.items()),
             'wrong BV2-30M operation or lineage')
     pins = (row['previous'],row['parse'])
-    # This AP's fake-mailbox re-entry reached COM_USB before network refusal.
-    # Revisit only with a changed first-boot discriminator and zero writes on
-    # reset, including reset before the WLAN challenge. Never release this AP.
-    if row['ap']==BV2_REENTRY_AP:
-        require(pins==(None,None), 'early mux re-entry prevents enrollment')
     require(pins==(None,None) or (row['state']=='PENDING_CONTRACT' and
             all(type(k) is str and re.fullmatch('[0-9a-f]{64}', k) and
                 k not in (BV2_RUN1_CLOSED,BV2_PREVIOUS,BV2_PRIOR_TASK,
@@ -842,7 +850,7 @@ def bv2_catalog(root):
     if row['state']=='PENDING_DELIVERY':
         require(all(row[k] is None for k in keys), 'unsealed BV2 image')
     else:
-        excluded = {*BV2_REFERENCE.values(), *fixture.values(), prior['boot'], prior['ap'], prior['seal'],
+        excluded = {*BV2_RETIRED, *BV2_REFERENCE.values(), *fixture.values(), prior['boot'], prior['ap'], prior['seal'],
                     prior['station'],prior['after'],donor['ap'],donor['seal'],
                     '5a00401cf3e422695a8117a10f9ec7ab542cced64b7b3c1607bb597a198a5ff4',
                     '95d5198a4644613563d05d91c242b88e9e63a0088693a75673c36c3be3014bb7'}
@@ -874,6 +882,9 @@ def bv2_adopted(root):
     row = read(root/BV2_CATALOG)
     return (BV2_ACM_SEAL is not None and row['previous_task']==BV2_PRIOR_TASK and row['seal']==BV2_ACM_SEAL
             and b'Contract-Revision: **169**' in agents and b'### One FYG8 base v2 soak' in details
+            and b'at most one COM_USB write per boot' in details
+            and b'at most one COM_USB write per boot' in scope
+            and b'skip the write' in scope and b'CONTROL1_R' in scope
             and b'one 5,100 s fully attended successor' in details and b'### FYG8 base v2' in target
             and b'#one-fyg8-base-v2-soak' in target and 'revision 169 · L0 and L1 active.'.encode() in scope
             and f'predecessor task SHA-256 `{BV2_PRIOR_TASK}`'.encode() in scope
@@ -895,8 +906,6 @@ def bv2_parse(root):
 def pending_bv2(root):
     row, receipt = bv2_catalog(root)
     missing = []
-    if row['ap']==BV2_REENTRY_AP:
-        missing.append('one COM_USB write across resets (H0 hold)')
     if not row['seal']:
         missing.append('qualified provisioned BV21 BOOT/AP and delivery seal')
     prior = root/SOAK_OWNER/'task-1/closed.json'
