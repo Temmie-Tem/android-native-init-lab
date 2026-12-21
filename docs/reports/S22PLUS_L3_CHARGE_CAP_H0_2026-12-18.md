@@ -3,7 +3,7 @@
 18 December 2026 · Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8 · H0
 at `89ce5ce4d3`, contract 166. Offline inspection and arithmetic only.
 No device contact, network, new cell data or change to active policy.
-See the [revision 169 proposal](#revision-169-proposal) and the
+See the [revision 171 proposal](#revision-171-proposal) and the
 [original review response](#revision-167-review-response) for outstanding
 hardware requirements.
 
@@ -403,9 +403,37 @@ L0, L1, L2 and L4 bodies and the SESSION denylist remain unchanged.
 The draft registers no operation and cannot rebind an existing owner.
 The first independent review returned **HOLD** on findings 2–4.
 
-## Revision 169 proposal
+## Revision 171 proposal
 
-19 December 2026 · [L3 draft for revision 169](../operations/S22PLUS_L3_CHARGE_CAP_REV169_PROPOSAL.patch)
+21 December 2026 · [L3 draft for revision 171](../operations/S22PLUS_L3_CHARGE_CAP_REV171_PROPOSAL.patch)
+· SHA-256 `a7b6d2e2ed21d91295584c52bbd24fc259ddab74ac534082897255653946a431`.
+
+Revision 169 went to BV2-30M. In a private copy of main at `6c26602f25`,
+the early ACM fix `activation-rev170.patch` (SHA-256
+`8d06c807d47ad2894b1d5aaa5af00af96c8b7c4092112066b03dc1c77bf3d067`)
+reproduced all four supplied revision 170 files byte for byte.
+The L3 proposal supersedes 170 and preserves its FSA4480 conditions.
+No live contract changed and no operation is registered.
+
+The projected capability has SHA-256
+`f5ce2fac293b32767a457031d1255b4f3052161c86f1afc4ad2f0d63e8d38c4d`.
+The projected root pins the details at
+`be4b93ee7cd528efab3e529283b1c71d2f223b6b1f39edbad547eafbd6396aad`.
+Both patches passed strict forward and reverse application and restored
+the exact inputs. The L3 section and target denylist exception match
+the reviewed proposal byte for byte. BV2-CV1 inherits neither BV2-30M
+nor BV2-12H permissions.
+L0, L1, L2, L4 and the SESSION denylist are unchanged.
+
+**Independent local OpenAI review · PASS_GO for the draft only.**
+The reviewer verified both pins and found no blocker for permanent
+damage, loss of both recovery paths, scope departure, pin mismatch
+or internal contradiction. The review covers this projection on the
+specified revision 170 base and grants no adoption or device authority.
+
+## Superseded revision 169 proposal
+
+19 December 2026 · Original L3 draft at `68336ed2c0`
 · SHA-256 `e7439c69723746badbab7b09c9819f3b9ac11a59ebfe2fdfeaeb3454d692d358`.
 
 Revision 167 went to the BV2-12H successor at `ecf506a3ea`. The ACM

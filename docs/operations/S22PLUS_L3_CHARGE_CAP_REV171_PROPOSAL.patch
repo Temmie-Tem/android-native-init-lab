@@ -1,31 +1,29 @@
 diff --git a/AGENTS.md b/AGENTS.md
 --- a/AGENTS.md
 +++ b/AGENTS.md
-@@ -1,8 +1,8 @@
+@@ -1,6 +1,8 @@
  # AGENTS.md - repository operating contract
  
--Contract-Revision: **168** (supersedes revision 167; 2026-12-19)
--
--Revision 168 selects FYG8 base v2 L0 and L1 for one ACM successor RAM soak.
-+Contract-Revision: **169** (supersedes revision 168; 2026-12-19)
+-Contract-Revision: **170** (supersedes revision 169; 2026-12-21)
++Contract-Revision: **171** (supersedes revision 170; 2026-12-21)
 +
-+Revision 169 allows one attended FYG8 charge voltage decrease under L3.
++Revision 171 allows one attended FYG8 charge voltage decrease under L3.
  
- The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
- 
-@@ -33,7 +33,7 @@
+ Revision 170 selects FYG8 base v2 L0 and L1 for one fully attended
+ early ACM feature check. Only this profile permits at most one gated
+@@ -40,7 +42,7 @@
  edit remains H0 only.
  
  The incorporated details have SHA-256:
--`b2c7c72159f0b75186f8d430a1f11e565d4b9c0dd61db641b8d445082cf64602`.
-+`6ad70adf2c010f4ba0c32a3956126b3b1c315b459c725eb81408548157a0eeb9`.
+-`c423eb36cb40a1b0fd2a41e794350b4aa0f84b6bff1f24a2120775caa803245f`.
++`be4b93ee7cd528efab3e529283b1c71d2f223b6b1f39edbad547eafbd6396aad`.
  Verify that digest with existing hash tooling when first reading details for a
  device action, or after their bytes change; reuse the verified unchanged input.
  A missing, unread applicable section or mismatched digest blocks that device
-@@ -289,6 +289,8 @@
+@@ -296,6 +298,8 @@
  
  For FYG8 only, apply the [base v2 L0 and L1 capability](docs/operations/S22PLUS_BASE_V2_CAPABILITY.md)
- under the [BV2-12H exception](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
+ under the [BV2-30M conditions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
 +The separate [attended L3 exception](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-charge-comparison)
 +adds no run or SESSION authority.
  
@@ -44,13 +42,14 @@ diff --git a/docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md b/docs/operations
  Uncertain candidate execution never replays. New prospective repeat operations
  are permitted only by the explicit closed-health exception below.
  
-@@ -3512,12 +3513,22 @@
- closure of the revision 167 operation, specialize continuous attendance
- for one 46,500 s attended successor with the optional read-only ACM
- diagnostic and unchanged WLAN-first boot order. Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
--through L1 only, SHA-256 `4767dcdd90bb00617c5907f550dd7368fa1ab6cddd0ba8489682b6108f9f09b3`.
-+through L1 only, SHA-256 `8c931e3967f8db6aebbae982f4f498cecac30358e2f5a8b0b8518594abcd772b`.
- Its first 30 minutes, absence conditions and automatic return apply.
+@@ -3522,13 +3523,24 @@
+ on admission. Preserve all mandatory checks and immediate guardian
+ return on mandatory failure or uncertainty. No new delay, retry or register.
+ Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
+-through L1 only, SHA-256 `0fa568f81603786737d5a7a21db21d2a6195f334ef2ce12155a83cb16a1747a2`.
++through L1 only, SHA-256 `f5ce2fac293b32767a457031d1255b4f3052161c86f1afc4ad2f0d63e8d38c4d`.
+ No absence exception applies. Keep automatic return and physical recovery.
+ 
  Operation review holds only for denylisted or permanently damaging
  effects or loss of both automatic return and later
  physical Download plus original BOOT recovery. No other exception, new
@@ -60,10 +59,11 @@ diff --git a/docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md b/docs/operations
 +
 +For SM-S906N/g0q/S906NKSS7FYG8 only, apply the shared conditions and
 +L3 of the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md) pinned above
-+to BV2-CV1 only. Exclude all BV2-12H-specific terms. Electrical isolation
-+and safe shutdown take precedence over starting or continuing automatic
-+recovery. Otherwise ordinary attended F1 review and immediate recovery
-+apply. Preserve the original owner, deadlines and no-replay rules.
++to BV2-CV1 only. Exclude all terms specific to BV2-12H or BV2-30M.
++Electrical isolation and safe shutdown take precedence over starting or
++continuing automatic recovery. Otherwise ordinary attended F1 review
++and immediate recovery apply. Preserve the original owner, deadlines
++and no-replay rules.
 +This denylist exception registers no operation and changes no open owner.
  
  ### One FYG8 RAM soak
@@ -74,27 +74,26 @@ diff --git a/docs/operations/S22PLUS_BASE_V2_CAPABILITY.md b/docs/operations/S22
 @@ -1,15 +1,16 @@
  # S22+ base v2 · integrated resident server
  
--**S22PLUS_BASE_V2_CAPABILITY · revision 168 · L0 and L1 active.**
-+**S22PLUS_BASE_V2_CAPABILITY · revision 169 · L0 and L1 active.**
+-**S22PLUS_BASE_V2_CAPABILITY · revision 170 · L0 and L1 active.**
++**S22PLUS_BASE_V2_CAPABILITY · revision 171 · L0 and L1 active.**
  Only the operator's Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8.
--Only BV2-12H is selected. L2–L4 and every prospective exception in them
+-Only BV2-30M is selected. L2–L4 and every prospective exception in them
 -remain inactive draft text. No storage, charging control, resident boot,
 -remote publication, rescue installation or retirement is activated.
-+Only BV2-12H is selected. The L3 exception is confined to a
++Only BV2-30M is selected. The L3 exception is confined to a
 +separately registered attended comparison. No L3 operation is activated.
 +L2 and L4 remain inactive drafts. No storage, resident boot, remote
 +publication, rescue installation or retirement is activated.
  
  ## One capability, five cumulative layers
  
--L0 and L1 run together in one RAM boot. Short trials and deliberate
--faults are H0 qualification cases only. Missing or changed bindings
-+L0 and L1 run together in one RAM boot. Short trials other than BV2-CV1
-+and all deliberate faults stay H0 only. Missing or changed bindings
+ L0 and L1 run together in one RAM boot. All deliberate faults and short
+-trials outside BV2-30M are H0 qualification cases only. Missing or changed bindings
++trials outside BV2-30M and BV2-CV1 stay H0 only. Missing or changed bindings
  exclude the affected effect. Passing a layer grants no successor run.
  
  **Review.** Apply the [common rules](../../AGENTS.md), [incorporated details](DEVICE_ACTION_CONTRACT_DETAILS.md)
-@@ -200,9 +201,9 @@
+@@ -273,9 +274,9 @@
  **Excluded throughout.** No general raw access, arbitrary shell as control,
  partition-table changes, RPMB, EFS, persist, modem, bootloader, fuse, secure
  memory, hypervisor writes, firmware updates, unreviewed crash/dump, Android
@@ -107,7 +106,7 @@ diff --git a/docs/operations/S22PLUS_BASE_V2_CAPABILITY.md b/docs/operations/S22
  loss or recovery drift. Protect evidence and the recovery owner.
  
  ## L0 · integration without media
-@@ -302,8 +303,6 @@
+@@ -376,8 +377,6 @@
  that cuts diagnostics or a reset loop takes shared recovery. Buddy coverage and
  panic destination require physical evidence.
  
@@ -116,7 +115,7 @@ diff --git a/docs/operations/S22PLUS_BASE_V2_CAPABILITY.md b/docs/operations/S22
  ## L2 · one dedicated writable filesystem
  
  **Approved in intent only, 18 December.** Reserve existing LU0 GPT entry 41
-@@ -356,54 +355,116 @@
+@@ -430,54 +429,116 @@
  read-only before rotation. No writes on panic, during recovery of an uncertain
  volume or in the initial nonce test. Never delay watchdog or return for a log.
  
@@ -284,12 +283,13 @@ diff --git a/docs/operations/S22PLUS_BASE_V2_CAPABILITY.md b/docs/operations/S22
 diff --git a/docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md b/docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md
 --- a/docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md
 +++ b/docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md
-@@ -55,7 +55,14 @@
- Select [S22PLUS_BASE_V2_CAPABILITY](../S22PLUS_BASE_V2_CAPABILITY.md)
- L0 and L1 together for `BV2-12H` only under the
- [one-run exception](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
--L2–L4 remain inactive. No prior grant or absence window transfers.
-+L2 and L4 remain inactive. No prior grant or absence window transfers.
+@@ -61,8 +61,15 @@
+ one-shot across resets. Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic
+ in the initial mux check. Require the signed same-boot decision and
+ immediate return on mandatory failure or uncertainty.
+-L2–L4 remain inactive. No prior grant or
++L2 and L4 remain inactive. No prior grant or
+ absence window transfers.
 +
 +Exempt only the single L3 decrease in the
 +[attended BV2-CV1 comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-charge-comparison)
