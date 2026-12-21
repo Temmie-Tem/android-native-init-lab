@@ -594,12 +594,42 @@ def require_recovery_image(image):
             'M4 recovery identity differs')
 
 
-def check_w12_wifi_interface(image):
+def bv2_run_plan(value, grant):
+    """Keep the same host registration from foreground D0 through the last probe."""
+    ready_path = verify(grant['preapproval'])
+    ready = read(ready_path)
+    require(ready['task'] == grant['task'] and ready['host_boot'] == grant['host_boot'] == host_boot(),
+            'foreign BV2 LAN readiness')
+    return attended_registry.bv2_observed_plan(value, ready['network_permissions']['lan'], ready_path.parent)
+
+
+def check_w12_wifi_interface(image, *, grant=None):
     if watchdog_image(image):
         from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
         require_recovery_image(image)
         delivery_record = read(verify(image['qualification']))
-        require_wifi_interface(delivery_record['lan_plan'])
+        if image['schema'] == attended_registry.BV2_SCHEMA:
+            require(grant is not None, 'missing BV2 run registration')
+            require_wifi_interface(bv2_run_plan(delivery_record, grant))
+        else:
+            require_wifi_interface(delivery_record['lan_plan'])
+
+
+def bv2_collect(station, adapter, request, value, root, guard, grant):
+    from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
+    plan = bv2_run_plan(value, grant)
+    def checked():
+        guard()
+        try:
+            require_wifi_interface(plan)
+        except OSError as exc:
+            # A missing registration is a stop, not a transient probe miss.
+            raise ValueError('BV2 LAN interface disappeared') from exc
+    checked()
+    # The pinned station and soak observers consume the same run-local copy.
+    result = station.collect(adapter, request, dict(value, lan_plan=plan), root, checked)
+    checked()
+    return result
 
 
 def delivery(root, version=WARM):
@@ -1215,7 +1245,10 @@ def observe(adapter, request, guard):
         result = local_readback_owner.collect(adapter,request,value,root,guard)
     elif version in EARLY.values():
         import s22plus_early_station_v1 as station
-        result = station.collect(adapter,request,value,root,guard)
+        if version in BV2.values():
+            result = bv2_collect(station, adapter, request, value, root, guard, grant)
+        else:
+            result = station.collect(adapter,request,value,root,guard)
     elif watchdog_family(version):
         from mainline.s22plus_wdt_h0 import watchdog_owner
         result = watchdog_owner.collect(adapter, request, value, root, guard)

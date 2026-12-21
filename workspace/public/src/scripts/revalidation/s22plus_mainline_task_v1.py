@@ -964,19 +964,27 @@ def validate_operation(adapter,request,*,recovery=False):
         guard_station_grant(adapter.root, request['task'], grant)
 
 
-def host_ready(task,folder):
+def host_ready(task,folder,*,grant=None):
     if selected_profile(task['N']) is not profile:return None
     plan=task['mainline_access'];manifest=profile.image_binding(task['N'])
+    observation = None
     if profile.watchdog_image(task['N']):
-        from s22plus_mainline_m4_v1 import check_w12_wifi_interface
-        check_w12_wifi_interface(task['N'])
-        from s22plus_mainline_m4_v1 import v2_wire_release, registered_v2
-        if registered_v2(v2_wire_release(task['N'])):
-            from s22plus_v2_attended_registry import observe
-            value=read(verify(task['N']['qualification']))
-            link=read(verify(value['lan_identity']))
-            require(link['plan']==value['lan_plan'],'unbound LAN identity')
-            observe(plan,folder,link['plan'],link['station'],link['mac'])
+        from s22plus_mainline_m4_v1 import check_w12_wifi_interface, v2_wire_release, registered_v2, bv2_run_plan
+        from s22plus_v2_attended_registry import BV2_SCHEMA, bv2_link, observe
+        if task['N'].get('schema') == BV2_SCHEMA:
+            value = read(verify(task['N']['qualification']))
+            link = bv2_link(value)
+            # Only foreground readiness can select a registration. Preflight
+            # measures the same identity again against the grant's D0 index.
+            expected = link['plan'] if grant is None else bv2_run_plan(value, grant)
+            observation = observe(plan, folder, expected, link['station'], link['mac'], remeasure=grant is None)
+        else:
+            check_w12_wifi_interface(task['N'])
+            if registered_v2(v2_wire_release(task['N'])):
+                value=read(verify(task['N']['qualification']))
+                link=read(verify(value['lan_identity']))
+                require(link['plan']==value['lan_plan'],'unbound LAN identity')
+                observe(plan,folder,link['plan'],link['station'],link['mac'])
     validate_access(plan,ssh=profile.codec.has_ssh(manifest))
     if profile.lan_service_image(task['N']):
         from mainline.s22plus_installed_network_h0.local_readback_owner import preflight_socket
@@ -1008,6 +1016,10 @@ def host_ready(task,folder):
     addresses=access.host_command(plan,'ip',['-j','address','show'],folder,'preflight-addresses')
     access.network_conflicts(addresses,manifest)
     with socket.socket() as client:client.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,b'lo\0')
+    if observation is not None:
+        from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
+        require_wifi_interface(observation['plan'])
+        return dict(permissions=pin(value.receipt_path), lan=observation)
     return pin(value.receipt_path)
 
 
@@ -1023,7 +1035,11 @@ def preflight(adapter,request,guard):
     target.lane.revalidate_binding(task['lane'],source_topology=target.lane.SOURCE_TOPOLOGY)
     adapter.native_host(request).holders()
     folder=adapter.folder('preflight',create=True)
-    ready=host_ready(task,folder)
+    from s22plus_v2_attended_registry import BV2_SCHEMA
+    if task['N'].get('schema') == BV2_SCHEMA:
+        ready=host_ready(task,folder,grant=read(verify(request['grant'])))
+    else:
+        ready=host_ready(task,folder)
     android=adapter.android(request,folder,guard)
     android.health()
     extra={}
@@ -1093,7 +1109,19 @@ def validate_readiness(task,receipt,task_receipt,*,fresh):
         require(target.session_projection(properties['capture'],health,value['health'])==properties and
                 session_precondition(task, properties),'session device precondition is not met')
     if selected_profile(task['N']) is profile:
-        access.raw.require_success(access.raw.load_handle(verify(value['network_permissions'])))
+        from s22plus_v2_attended_registry import BV2_SCHEMA, bv2_observed_plan
+        permissions = value['network_permissions']
+        if task['N'].get('schema') == BV2_SCHEMA:
+            require(set(permissions)=={'permissions','lan'}, 'missing BV2 LAN evidence')
+            # Grant validation also runs on original-A recovery. Only admission
+            # and candidate guards may need the delivery or LAN captures.
+            if fresh:
+                from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
+                plan = bv2_observed_plan(read(verify(task['N']['qualification'])), permissions['lan'],
+                                         Path(receipt['path']).parent)
+                require_wifi_interface(plan)
+            permissions = permissions['permissions']
+        access.raw.require_success(access.raw.load_handle(verify(permissions)))
     else:require(value['network_permissions'] is None,'loader comparison has no network setup')
     rows=Journal(Path(task_receipt['path']).parent/'journal').rows()
     require(any(r['event']=='readiness-complete' and r['data']['result']==receipt for r in rows),

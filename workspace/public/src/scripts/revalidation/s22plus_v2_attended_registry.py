@@ -84,6 +84,38 @@ def observe(access_plan, folder, plan, peer, mac, *, remeasure=False):
     return dict(plan=selected,station=endpoint,mac=seen,address=first,route=second)
 
 
+def bv2_link(value):
+    """The sealed indices describe the build host's registration, not LAN identity."""
+    link = read(verify(value['lan_identity']))
+    def identity(plan):
+        return {key: plan[key] for key in ('interface', 'host')}
+    plan = identity(link['plan'])
+    require(plan == identity(value['lan_plan']) and
+            re.fullmatch(r'[A-Za-z0-9_-]{1,15}', plan['interface']) and plan['interface'] != 'lo' and
+            str(ipaddress.IPv4Interface(plan['host'])) == plan['host'] and
+            re.fullmatch(r'(?:[a-f0-9]{2}:){5}[a-f0-9]{2}', link['mac']), 'unbound BV2 LAN identity')
+    return dict(link, plan=plan)
+
+
+def bv2_observed_plan(value, observed, folder):
+    """Reconstruct the run's registration from its own raw host captures, even offline."""
+    import s22plus_mainline_access_v1 as access
+    from mainline.s22plus_installed_network_h0.lan import direct_route
+    link = bv2_link(value)
+    def output(key):
+        path = verify(observed[key])
+        require(path == folder / ('v2-lan-' + key + '.capture.json'), 'foreign BV2 LAN capture')
+        handle = access.raw.load_handle(path)
+        access.require_host(handle)
+        return access.raw.read_stdout(handle, maximum=262144)
+    index, mac = address(json.loads(output('address')), link['plan'], remeasure=True)
+    plan = dict(link['plan'], ifindex=index)
+    require(mac == link['mac'] == observed['mac'] and observed['station'] == link['station'] and
+            observed['plan'] == plan, 'BV2 LAN evidence differs')
+    direct_route(dict(station=link['station'], listening=True), plan, output('route'))
+    return plan
+
+
 def validate(value, version, *, artifacts):
     if version.scope==SOAK_SCOPE:
         return validate_soak(value,version,artifacts)
@@ -648,7 +680,7 @@ def validate_soak(value,version,artifacts):
     if base:
         require(pin(ROOT/parent/'task-1/closed.json')['sha256']==version.previous and
                 pin(ROOT/parent/'task-1/task.json')['sha256']==BV2_PRIOR_TASK and
-                value['lan_identity']==old['lan_identity'] and value['lan_plan']==old['lan_plan'],
+                value['lan_identity']==old['lan_identity'] and bv2_link(value)==bv2_link(old),
                 'BV21 prior owner or LAN drift')
         # The SK02 closure is the identity donor. The operational predecessor
         # is the spent BV21 image, never a second use of the SK02 release.
@@ -670,14 +702,14 @@ def verify_soak_evidence(value, row, old, family):
     """Check the sealed artifacts independently of predecessor closure and admission."""
     base = family == 'BV21'
     proof=read(verify(value['qualification']))
-    lan=read(verify(value['lan_identity']))
+    lan=bv2_link(value) if base else read(verify(value['lan_identity']))
     # The delivery cannot hash its own catalog seal. The service and
     # terminal review inventories bind the final catalog separately.
     observer = SOAK_SOURCES[1:] + ((SOAK_CATALOG, *BV2_SOURCES[1:]) if base else ())
     require(proof['schema']==family and proof['status']=='H0_ONLY' and proof['authority'] is False and
             proof['device_actions']==0 and proof['ap']==value['ap'] and
             proof['observer']==[pin(ROOT/n) for n in observer] and
-            proof['lan_identity']==value['lan_identity'] and lan['plan']==value['lan_plan'] and
+            proof['lan_identity']==value['lan_identity'] and (base or lan['plan']==value['lan_plan']) and
             set(proof['records'])=={'realtime','model'} and
             value['qemu']==[proof['records'][k] for k in ('realtime','model')], 'wrong SK02 proof')
     for key,seconds in (('realtime',1800),('model',43200)):

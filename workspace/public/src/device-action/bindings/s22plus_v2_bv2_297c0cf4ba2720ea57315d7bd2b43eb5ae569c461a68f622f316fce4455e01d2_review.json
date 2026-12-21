@@ -1,6 +1,6 @@
 {
   "findings": [],
-  "reviewer": "Independent Codex H0 review of S22PLUS_FYG8_V2_RAM_SOAK12H at 43a22bb37e for delta SHA-256 d70b7f886a57d7f65ecf63f1f88f1f5b3f0316cbea76cf4c4ed4d3e9c87062f7 returned PASS_GO with findings [] for the 179 ordered source pins and fully attended FYG8 BV2-30M scope only.",
+  "reviewer": "Independent Codex H0 review of FYG8 BV2-30M execution at cbc0ac6f7b plus delta d1d266dd867ceef68b9e3b1db9ae32a83a669a9d4e0fb6f4aa1835bf1e208d3d returned PASS_GO with no outstanding findings, all 179 ordered pins verified, the delivery seal unchanged and the recovery dependency fixed.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_FYG8_V2_RAM_SOAK12H",
   "sources": [
@@ -611,8 +611,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "8d569a76c4375f005f8f67a9878a9f932a35dcf788006c4b551abc5e784a227d",
-      "size": 88137
+      "sha256": "c0491ca67bba5b31b63092c8a22d92a163f2cbba9f82953dcc3cbd958163544c",
+      "size": 89633
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -636,8 +636,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py",
-      "sha256": "4d2df341ac1ab0bef30da26ca4c2327a8fac141f74059b7024315677ee0c23fd",
-      "size": 90393
+      "sha256": "dcacb9f99d3eb948a4466b53a473cbd6533e981b13fa1ff4caffd3caa29f9f6a",
+      "size": 92176
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_ufs_access_v1.py",
@@ -651,8 +651,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_adapter_v3.py",
-      "sha256": "ac954a8d5e77f4dd1a54a2e2441389402d7f34e7482f69c9c16b308ffc681545",
-      "size": 73685
+      "sha256": "d0e4cddb3309760bbd8342d4c7b551e710424f350c203de3b13e48b824c77c03",
+      "size": 73698
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_native_android_storage_v1.py",
@@ -891,8 +891,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_attended_registry.py",
-      "sha256": "b4fc0860a0ae7dba6ad8e64665ec730cced9a04c098b1dbb51b2f75ce66feb17",
-      "size": 58462
+      "sha256": "8d7997b69bf0d4295885e46890a329b5821d557b2c12e7f76c3705e80ab22e33",
+      "size": 60124
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_wifi_odin_preflight_v1.py",
