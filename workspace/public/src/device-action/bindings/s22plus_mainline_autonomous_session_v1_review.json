@@ -1,18 +1,18 @@
 {
   "findings": [],
-  "reviewer": "SESSION V1 `S22PLUS_AUTONOMOUS_SESSION_V1` PASS_GO, no blocking findings across 188 ordered pins and BV2-30M remains excluded from automatic admission at `8541ee2fb4`, delta SHA-256 `1e16d183eaf795bf32708686d5c45aab12abd0afa426b60e2774ff80af405e66`.",
+  "reviewer": "Independent Codex H0 review of S22PLUS_AUTONOMOUS_SESSION_V1 at 43a22bb37e for delta SHA-256 d70b7f886a57d7f65ecf63f1f88f1f5b3f0316cbea76cf4c4ed4d3e9c87062f7 returned PASS_GO with findings [] for the 188 ordered source pins with BV2-30M excluded from automatic SESSION admission.",
   "schema": "s22plus-mainline-ram-review-v1",
   "scope": "S22PLUS_AUTONOMOUS_SESSION_V1",
   "sources": [
     {
       "path": "AGENTS.md",
-      "sha256": "6976af0be777520e4321c6512861105871f00dbf412014a724633d72e1cf14a5",
-      "size": 26787
+      "sha256": "b595306406a1dfeed88b856180ad380c89b592a5c567809856127d68629b1542",
+      "size": 27015
     },
     {
       "path": "docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md",
-      "sha256": "f83671cdd274eb6c010b0bb2372b4266021cd52abaaeff68a72ec19965096c88",
-      "size": 300694
+      "sha256": "c423eb36cb40a1b0fd2a41e794350b4aa0f84b6bff1f24a2120775caa803245f",
+      "size": 300974
     },
     {
       "path": "docs/operations/DEVICE_ACTION_PROCESS_V2.md",
@@ -31,8 +31,8 @@
     },
     {
       "path": "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md",
-      "sha256": "5bf6bd1a61df6298e3209dc0c6e24ff8acd7703cec56cf5121cadfb2a6f1288a",
-      "size": 184368
+      "sha256": "312419f67e39040ca2258a21931dda05e3aa6da9f0f9dd46602ed26f34c62d34",
+      "size": 184557
     },
     {
       "path": "workspace/public/src/device-action/bindings/s22plus_v2_attended_catalog.json",
@@ -45,14 +45,14 @@
       "size": 570
     },
     {
-      "path": "workspace/public/src/device-action/bindings/s22plus_v2_bv2_acm_12h_catalog.json",
-      "sha256": "f2c235e42119d51144bb6aa7d7a259a013d2831efe7aa3a3fff96cde4d4c5513",
-      "size": 1893
-    },
-    {
       "path": "workspace/public/src/device-action/bindings/s22plus_v2_bv2_early_catalog.json",
       "sha256": "37486af97a2108b26a9848af6c612802dd9f5c09d7c427bef6bcfb2444469b61",
       "size": 1870
+    },
+    {
+      "path": "workspace/public/src/device-action/bindings/s22plus_v2_bv2_fsa_catalog.json",
+      "sha256": "297c0cf4ba2720ea57315d7bd2b43eb5ae569c461a68f622f316fce4455e01d2",
+      "size": 1868
     },
     {
       "path": "workspace/public/src/device-action/bindings/s22plus_v2_control_catalog.json",
@@ -586,8 +586,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_early_station_v1.py",
-      "sha256": "422a0e40af90643585c5d0857309b63c43608a195bb4812a5c539d8bfc6eefbe",
-      "size": 19361
+      "sha256": "596a7d72295aac2bc6a1d7fc4835d560d8838e827559c26122b9324377e5d7fe",
+      "size": 22501
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_fyg8_p324_typec_lane_binding.py",
@@ -646,8 +646,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py",
-      "sha256": "93eb3f9dbbd9a7c2387e533d618794c7df61a492d818959644840746ef6ccbbe",
-      "size": 88131
+      "sha256": "8d569a76c4375f005f8f67a9878a9f932a35dcf788006c4b551abc5e784a227d",
+      "size": 88137
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_mainline_profile_v1.py",
@@ -931,8 +931,8 @@
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_attended_registry.py",
-      "sha256": "902ab98351604376c5cad20bff447187d85ef0d02f72132dd228fda5660b12d5",
-      "size": 57492
+      "sha256": "b4fc0860a0ae7dba6ad8e64665ec730cced9a04c098b1dbb51b2f75ce66feb17",
+      "size": 58462
     },
     {
       "path": "workspace/public/src/scripts/revalidation/s22plus_v2_service_start.py",

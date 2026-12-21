@@ -20,8 +20,8 @@
   "operation_budget": 1,
   "owner": "workspace/private/outputs/s22plus-bv2-early-fsa-attended-h0-20261221-1",
   "panel": "r4-required-before-promotion",
-  "parse": null,
-  "previous": null,
+  "parse": "e1634b287d9bcdcbb8457844cda673266291c9d20df87c40440f90164780d744",
+  "previous": "4d92015deaf226710a4dd80e5a326da532f4c5f5a88e525af75c3d1528acd7f2",
   "previous_task": "e60b56cb6c6925258a961133aa76027f195dd7d7990b945224c1939231914137",
   "recovery_mode": "attended",
   "reference": {
