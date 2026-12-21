@@ -1,6 +1,6 @@
 # S22+ base v2 · integrated resident server
 
-**S22PLUS_BASE_V2_CAPABILITY · revision 169 · L0 and L1 active.**
+**S22PLUS_BASE_V2_CAPABILITY · revision 170 · L0 and L1 active.**
 Only the operator's Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8.
 Only BV2-30M is selected. L2–L4 and every prospective exception in them
 remain inactive draft text. No storage, charging control, resident boot,
@@ -33,20 +33,21 @@ A checker repair replays the retained evidence. Keep the source version and
 evidence location in the close record.
 
 **BV2-30M.** Reserve one fully attended feature check after the revision
-168 ACM owner's exact healthy Android closure. The first two operations
-remain consumed. Keep the revision 168 owner and its recovery unchanged
-through closure. Require predecessor task SHA-256 `c65f9afc9a0f120a5a9a3fe27ad5858789774d01773370063e5f378efc57d480`
-and delivery SHA-256 `f958e62ecc4a9d5f9e1aa12180c59fbf3d7e9d07f687cb55016be817dbe44743`.
+169 early ACM operation returned healthy with scientific NO_PROOF.
+All earlier operations remain consumed. Require the exact predecessor
+closure SHA-256 `4d92015deaf226710a4dd80e5a326da532f4c5f5a88e525af75c3d1528acd7f2`,
+predecessor task SHA-256 `e60b56cb6c6925258a961133aa76027f195dd7d7990b945224c1939231914137`
+and delivery SHA-256 `d7b16e38299928c6bd44dfe15e30ecb83b6d8980d43ad75d5f6fa2c7a74c588d`.
 Use only the fresh V2 attended mainline RAM V1 owner
-`workspace/private/outputs/s22plus-bv2-early-attended-h0-20261220-1` with
-BOOT SHA-256 `96a82a49a66620f3d411a20432b5920b67a44ef02279dd87b8242e26980c1be4`,
-AP SHA-256 `56d27c6a39fc10948c41360ffc70b19dc69a91e6c5f6e43b6d95b0618cda221b` and
-delivery seal SHA-256 `d7b16e38299928c6bd44dfe15e30ecb83b6d8980d43ad75d5f6fa2c7a74c588d`.
+`workspace/private/outputs/s22plus-bv2-early-fsa-attended-h0-20261221-1` with
+BOOT SHA-256 `4f27fbdfa5e07386d39666a33a0a21fc38622de35dc80202d9605b11944c0538`,
+AP SHA-256 `e5b6ac688535fd6e1143e6f581a12d52d382aff6b00979fc6cfe08d741333459` and
+delivery seal SHA-256 `de62bca04db72530bc3b40c8d9f354d675a8a0a1c5eff1adc0146ec57d6dc648`.
 One new 5,100 s grant covers one operation, one candidate BOOT and
 its reserved original-A return. No automatic SESSION, relaunch,
 grant extension or repeat. Before preparation require the exact closure
 and final-path isolated archive parse together in the reviewed
-`s22plus_v2_bv2_early_catalog.json`, current execution and terminal
+`s22plus_v2_bv2_fsa_catalog.json`, current execution and terminal
 reviews, VM qualification and denylist checks. Require same-host
 foreground D0 within 300 s and preflight. No H0 artifact, empty seal
 or prior grant supplies authority.
@@ -116,6 +117,26 @@ other value at either read, failed gate or uncertain write requests
 return. Consume the attempt before bus I/O. Never rebind or retry
 within a boot.
 
+Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic
+within the initial mux checks. Keep their original order and timing.
+Count failures at the read sites, retaining the cumulative I/O count
+and a separate three-bit failure mask. Each other required read,
+gate and write outcome remains mandatory. On mandatory failure or
+uncertainty request immediate guardian return. Never wait for a
+diagnostic, retry a transaction or add a probe delay.
+
+In RAM record the first failing stage and its BOOTTIME milliseconds
+(or no failure and the end of the initial checks), required initial
+read error count, initial CONTROL1 status, write or skip decision and
+whether the former aggregate check would have refused. On reaching
+the peer require these fields and the FSA mask in the signed same-boot
+route receipt. Verify signature, boot, time, counters, status, old
+verdict and actual decision against the gate events before service.
+Before peer authentication delivery is unproved. Keep pre-peer state
+in guest RAM only and never defer return. Require the fault matrix with
+each mandatory fault alone and mixed with FSA failures, both skip
+paths, one-write enforcement and both spent-permit VM cases.
+
 On RAM re-entry repeat only this boot-local initialization under
 the same conditions. No persistent marker, new register, host
 command, deliberate reset or extra permit is admitted. Require
@@ -137,7 +158,9 @@ recovery. This checks console visibility during normal startup.
 No induced USB loss or reset.
 
 **Optional read-only capture.** Retain tty0 as primary, ttyGS0 printk
-and fixed PID1, observer and exec notes only. No serial shell, command
+and fixed PID1, observer and exec notes only. At the 15 s
+guardian/observer snapshot include the FSA mask, mux decision and
+former aggregate verdict as fixed PID1 notes. No serial shell, command
 channel, host application writes or guest wait for a reader. From the
 start of candidate observation the same owner may discover and open
 only the matching console on the bound port, serial and CDC ACM

@@ -58,7 +58,10 @@ L0 and L1 together for `BV2-30M` only, fully attended under the
 Only this successor may bind once and attempt at most one COM_USB
 write per candidate boot before WLAN. Skip the write on a CONTROL1
 read of COM_USB. Keep usb0 down until BV2ALLOW and all host permits
-one-shot across resets. L2–L4 remain inactive. No prior grant or
+one-shot across resets. Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic
+in the initial mux check. Require the signed same-boot decision and
+immediate return on mandatory failure or uncertainty.
+L2–L4 remain inactive. No prior grant or
 absence window transfers.
 
 ### FYG8 SOAK12H

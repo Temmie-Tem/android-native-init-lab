@@ -1,11 +1,15 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **169** (supersedes revision 168; 2026-12-20)
+Contract-Revision: **170** (supersedes revision 169; 2026-12-21)
 
-Revision 169 selects FYG8 base v2 L0 and L1 for one fully attended
+Revision 170 selects FYG8 base v2 L0 and L1 for one fully attended
 early ACM feature check. Only this profile permits at most one gated
 COM_USB write per candidate boot, skipped when CONTROL1 already
-shows COM_USB. No permit, transfer or operation is renewed.
+shows COM_USB. Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic
+in the initial mux check. Preserve mandatory checks and immediate
+return on mandatory failure or uncertainty. Require the signed
+same-boot decision for service. No permit, transfer or operation
+is renewed.
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -36,7 +40,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`f83671cdd274eb6c010b0bb2372b4266021cd52abaaeff68a72ec19965096c88`.
+`c423eb36cb40a1b0fd2a41e794350b4aa0f84b6bff1f24a2120775caa803245f`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device

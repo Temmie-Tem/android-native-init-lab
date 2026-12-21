@@ -3509,7 +3509,7 @@ or change to an existing recovery owner follows from these headings.
 ### One FYG8 base v2 soak
 
 Only for `BV2-30M` on SM-S906N/g0q/S906NKSS7FYG8 after healthy
-closure of the revision 168 operation, select
+closure of the revision 169 operation, select
 one 5,100 s fully attended successor with a single early composite
 bind per candidate boot. Before WLAN allow at most one COM_USB write per boot
 to MAX77705 CONTROL1 (0x09). Read CONTROL1 first and skip the write
@@ -3517,8 +3517,12 @@ if already COM_USB. Only a fresh gated OPEN permits the write.
 Each actual RAM re-entry starts a new boot-local check. No retry
 within a boot, host-requested reset, renewed permit or second operation.
 Keep usb0 down until authenticated BV2ALLOW.
+Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic
+in the initial mux check. Require signed same-boot decision evidence
+on admission. Preserve all mandatory checks and immediate guardian
+return on mandatory failure or uncertainty. No new delay, retry or register.
 Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
-through L1 only, SHA-256 `bdcf130bd3daa05b2fb723bc4a81526586e9591ea408b94884209a110164d783`.
+through L1 only, SHA-256 `0fa568f81603786737d5a7a21db21d2a6195f334ef2ce12155a83cb16a1747a2`.
 No absence exception applies. Keep automatic return and physical recovery.
 
 Operation review holds only for denylisted or permanently damaging
