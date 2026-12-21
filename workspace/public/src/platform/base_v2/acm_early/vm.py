@@ -11,7 +11,6 @@ from build_early import (HERE, OUT, acm, compile_arm, compile_init, only, pin,
                          observer_notes, prepare, publish, read, require, sha, sk)
 import station_soak_vm as lab
 import bv21
-from mainline.s22plus_native_data_backup_h0.receive_tls import admit_route
 
 LAB = sk.OUT/"s22plus-bv2-acm-12h-board/qualification"
 VM = LAB/"short01"
@@ -112,7 +111,7 @@ $b ip link set peer0 name usb0
     publish(folder/"build-sk02.json", dict(vm=True, authority=False, device_actions=0,
             duration=300, mode=mode, kernel=info["kernel"], archive=sha(folder/"init.cpio.gz"),
             command=command, donor=pin(ref), sources=[pin(p) for p in
-            (HERE/"build_early.py", HERE/"vm.py", HERE/"fixture.inc", HERE/"early.inc", acm.HERE/"proof.c")]))
+            (HERE/"build_early.py", HERE/"vm.py", HERE/"fixture.inc", HERE/"diagnostic.inc", HERE/"early.inc", acm.HERE/"proof.c")]))
 
 
 def run(src, mode):
@@ -124,6 +123,7 @@ def run(src, mode):
     args = ["-device","virtio-serial-device","-chardev","file,id=usbconsole,path="+str(src/"acm.log"),
             "-device","virtserialport,chardev=usbconsole,name=printk"]
     program = only(HARNESS.read_text(), '    cmd += ["-object",', '    cmd += extra\n    cmd += ["-object",')
+    program = only(program, 'study="BV2-12H"', 'study="BV2-30M"')
     path = src/"station_lab.py"
     path.write_text(program)
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:

@@ -30,6 +30,8 @@ static int mx_raw_write(uint8_t addr, const uint8_t *p, uint16_t n)
 static int mx_raw_read(uint8_t addr, uint8_t reg, uint8_t *p, uint16_t n)
 {
     memset(p, 0, n);
+    /* Reproduce the three diagnostic failures on both healthy predecessors. */
+    if (addr == MX_FSA_ADDR) return -1;
     if (addr == MX_PMIC_ADDR) *p = reg ? MX_PMIC_REV_LOW3 : MX_PMIC_ID_EXPECTED;
     if (addr != MX_USBC_ADDR) return 0;
     switch (reg) {

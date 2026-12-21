@@ -56,7 +56,7 @@ def run(src,folder,mode):
         program=only(program,'watch,info["duration"],1).observe()', 'watch,info["duration" ],40).observe()')
         program=only(program,'trace.read_bytes().splitlines()],1,', 'trace.read_bytes().splitlines() ],40,')
         program=only(program,'(info["duration"]+170)*SECOND','(info["duration"]//40+170)*SECOND')
-    if mode=="binding":
+    if EARLY or mode=="binding":
         # Additionally exercise the BV21 live owner's boot check inside
         # the TLS exchange before the station acknowledgment is emitted.
         program=only(program,'dict(sta.config(src),lan_plan=net)',

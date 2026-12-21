@@ -65,7 +65,59 @@ def early_mux(record):
     return dict(initial=first, pre_read=record["prewrite_ctrl1"], writes=writes)
 
 
-def hello_info(value,cert,nonce,hello,*,virtual=False):
+def early_receipt(raw):
+    """Decode the signed BV2-30M extension without relaxing other route profiles."""
+    require(len(raw)==832 and raw[63]==170 and raw[21]==1, 'missing early diagnostic header')
+    # Signature verification covers the original bytes. Only the two reserved
+    # ranges belong to this extension. Apply the common checks to every other byte.
+    common = raw[:26]+bytes(2)+raw[28:56]+bytes(8)+raw[64:]
+    record = admit_route(dict(raw=common.hex()))
+    gate = early_mux(record)
+    mask = raw[22]
+    first, required = raw[26:28]
+    boot_ms = int.from_bytes(raw[56:60], 'little')
+    initial, decision, veto = raw[60:63]
+    require(mask < 8 and first == (mask & -mask).bit_length() and
+            all(not (mask & (1<<i)) or raw[23+i]==0 for i in range(3)),
+            'invalid FSA failure stage or data')
+    # BEGIN counters are frozen. The shared total may also include recorded
+    # gaps and failed mailbox reads later in the peer polling window.
+    # A failed command or strobe can also report 'io' without a failed
+    # read. Each gap accounts for one to three failed reads (status
+    # short-circuits). In a wrapped event ring only the lower bound survives.
+    errors = mask.bit_count()
+    events = record['events']
+    gaps = sum(e['kind']=='gap' for e in events)
+    reads = sum(e['ctrl1_status']=='io' for e in events)
+    require(required==0 and initial==0 and veto==int(bool(mask)) and
+            0<boot_ms<85000 and errors+gaps<=record['io_errors'] and
+            (record['events_total']>len(events) or record['io_errors']<=errors+3*gaps+reads),
+            'inconsistent early error evidence')
+    if gate['initial']==0x3f:
+        for event in events[1:]:
+            require(event['udc']=='not attached' and event['kind'] in ('udc','periodic','prewrite'),
+                    'lost coverage before early mux decision')
+            if event['kind']=='prewrite':
+                break
+    expected = 3 if gate['writes'] else (1 if gate['initial']==9 else 2)
+    require(decision==expected, 'inconsistent early mux decision')
+    return dict(**gate, first_stage=('none','fsa00','fsa04','fsa05')[first], boot_ms=boot_ms,
+                required_errors=required, initial_status=events[0]['ctrl1_status'],
+                decision=('return','skip-initial','skip-fresh','write')[decision],
+                old_aggregate_veto=bool(veto), fsa_mask=mask, io_errors=record['io_errors'])
+
+
+def check_route_boot(folder,value,bound,boot,virtual,receipt):
+    permit=read(folder/'route-consumed.json')
+    packet=bytes.fromhex(permit['raw'])
+    require(permit['boot']==boot==route_request(packet,value) and permit['owner']==bound and
+            permit['virtual'] is virtual, 'USB boot differs from route permission')
+    if receipt is not None:
+        require(receipt['boot_ms']+1000<=int.from_bytes(packet[56:64],'big'),
+                'diagnostic outside permitted boot')
+
+
+def hello_info(value,cert,nonce,hello,*,virtual=False,evidence=None):
     from cryptography.exceptions import InvalidSignature
     peer=cert.fingerprint(hashes.SHA256())
     task=verify(value['binding']).read_bytes()
@@ -78,7 +130,11 @@ def hello_info(value,cert,nonce,hello,*,virtual=False):
                nonce=nonce.hex(),peer=peer.hex())
     try:verify_route_signature(cert,route)
     except InvalidSignature as exc:raise ValueError('route signature') from exc
-    if virtual:
+    if value.get('variant')=='BV21' and value.get('study')=='BV2-30M':
+        receipt=early_receipt(hello[140:972])
+        if evidence is not None:
+            evidence['early_mux']=receipt
+    elif virtual:
         require(hello[140:972]==b'\2\0\0\0\1'+bytes(827),'unexpected VM device')
     else:
         record=admit_route(route)
@@ -145,12 +201,10 @@ def exchange(tls,udp,cert,value,folder,guard,bound,*,virtual=False):
     tls.sendall(b'STAREQ01'+nonce)
     prefix=exact(tls,973)
     hello=prefix+exact(tls,prefix[-1])
-    boot,chain=hello_info(value,cert,nonce,hello,virtual=virtual)
+    extra={}
+    boot,chain=hello_info(value,cert,nonce,hello,virtual=virtual,evidence=extra)
     if value.get("variant")=="BV21":
-        route=read(folder/'route-consumed.json')
-        require(route['boot']==boot==route_request(bytes.fromhex(route['raw']),value)
-                and route['owner']==bound and route['virtual'] is virtual,
-                'USB boot differs from route permission')
+        check_route_boot(folder,value,bound,boot,virtual,extra.get('early_mux'))
     guard()
     permit=dict(boot=boot,context=chain.hex(),nonce=nonce.hex(),hello=hello.hex(),
                 at=clock(),owner=bound,virtual=virtual)
@@ -176,7 +230,11 @@ def exchange(tls,udp,cert,value,folder,guard,bound,*,virtual=False):
 def decode(folder,value,bound,*,virtual=False):
     _,cert=tls_context(value)
     p=read(folder/'consumed.json')
-    boot,chain=hello_info(value,cert,bytes.fromhex(p['nonce']),bytes.fromhex(p['hello']),virtual=virtual)
+    extra={}
+    boot,chain=hello_info(value,cert,bytes.fromhex(p['nonce']),bytes.fromhex(p['hello']),
+                          virtual=virtual,evidence=extra)
+    if 'early_mux' in extra:
+        check_route_boot(folder,value,bound,boot,virtual,extra.get('early_mux'))
     require(p['context']==chain.hex() and boot==p['boot'] and p['owner']==bound and
             p['virtual'] is virtual and bound['from_ns']<=p['at']<bound['end_ns'],'wrong study context')
     last=p['at']
@@ -210,7 +268,7 @@ def decode(folder,value,bound,*,virtual=False):
         for row in rows[1:ORDER.index(b't')]:
             if row['stage']!='stopped':
                 row['stage']='confirmed-'+row['stage']
-    return dict(status=STATUS,boot=boot,events=rows,send_accepted=sent,packet_received=endpoint,
+    return dict(**extra,status=STATUS,boot=boot,events=rows,send_accepted=sent,packet_received=endpoint,
                 consumed=pin(folder/'consumed.json'),finished=pin(folder/'finished.json'),
                 next_unconfirmed=None if sent else STAGES[i],virtual=virtual)
 

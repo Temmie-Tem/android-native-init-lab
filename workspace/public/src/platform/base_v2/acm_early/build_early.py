@@ -18,6 +18,23 @@ def overlay(code, board):
     board = only(board, '    if((e=network("usb0")))return e;\n', '')
     board = only(board, '        acm_note("acm-unavailable",1);',
                  '        return ENODEV;')
+    # The retained donor is shared with historical profiles. Specialize
+    # only this rendering, with exact anchors for the two required read sites.
+    anchor = 'static int mx_read(uint8_t addr, uint8_t reg, uint8_t *value)'
+    board = only(board, anchor, (HERE/"diagnostic.inc").read_text()+"\n"+anchor)
+    for indent in (8, 16):
+        pad = ' ' * indent
+        original = '\n'+pad+'mx.io_errors++;\n'+pad+'return '
+        board = only(board, original, '\n'+pad+'mx.io_errors++;\n'+pad+
+                     'if (!mx.events_total) { early_diag.required++; first_error(REQUIRED_READ); }\n'+pad+'return ')
+    start = board.index('    mx.fsa_status = (uint8_t)(mx_read(MX_FSA_ADDR,')
+    end = board.index('    uint8_t value = 0, seen = 0, st = mx_ctrl1', start)
+    require(board[start:end].count('mx_read(') == 3 and
+            board[start:end].count('MX_FSA_ADDR') == 3, "unexpected FSA block")
+    board = board[:start] + '    fsa_observe();\n' + board[end:]
+    board = only(board, '    g_put32(out + 28, mx.events_total);',
+                 '    early_fill(out);\n    g_put32(out + 28, mx.events_total);')
+    code = only(code, '    report[0]=2;report[4]=1;', '    mx_fill(report);')
     start = board.index(' * Timeline: mx_begin()')
     board = board[:start] + """ * Begin only after the sole successful composite bind. The gate is
  * final before the observer forks. Peer polling can only observe.
@@ -76,7 +93,7 @@ def build():
     (folder/"init.cpio.gz").write_bytes(raw)
     publish(folder/"result.json", dict(authority=False, device_actions=0, credentials="INERT_BOARD",
             donor=pin(ref), kernel=pin(acm.IMAGE, maximum=64 << 20), command=command, layout=audit,
-            sources=[pin(HERE/"build_early.py"), pin(HERE/"early.inc")],
+            sources=[pin(HERE/"build_early.py"), pin(HERE/"early.inc"), pin(HERE/"diagnostic.inc")],
             generated=[pin(folder/name) for name in (*generated, "early.inc")],
             init=pin(folder/"init"), archive=pin(folder/"init.cpio.gz", maximum=32 << 20)))
     print(audit)
@@ -91,6 +108,9 @@ def observer_notes(folder, code):
     code = only(code, '        if(!announced && life->epoch)', '''        if(!snapshot && life->observing && now_ms()>=15000 && guardian_alive()){
             snapshot=1;
             acm_note("guardian-observer",1);
+            acm_note("fsa-mask",mx.fsa_status);
+            acm_note("mux-decision",early_diag.decision);
+            acm_note("old-veto",early_diag.old_veto);
         }
         if(!announced && life->epoch)''')
     guard = folder/"board_guard.inc"

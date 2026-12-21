@@ -813,7 +813,7 @@ def verify_predecessor(root, base, previous, version=WARM):
                     closed['operation'] == pin(prior/'operation-0001/operation.json') and
                     closed['scientific_status'] == terminal['mainline']['status'] and
                     closed['scientific_status'] in ('NO_PROOF','AUTHENTICATED_BV21_TRACE') and
-                    len(health['captures']) == 7, 'BV2-30M requires closed healthy rev168 ACM')
+                    len(health['captures']) == 7, 'BV2-30M requires closed healthy rev169 early ACM')
         elif version in SOAK.values():
             parent = read(root/attended_registry.SOAK_PRIOR_CATALOG)
             prior = root/attended_registry.SOAK_PRIOR_OWNER/'task-1'

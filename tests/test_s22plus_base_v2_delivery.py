@@ -8,6 +8,8 @@ import threading
 import unittest
 from unittest.mock import MagicMock, patch
 import uuid
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 
 ROOT=Path(__file__).resolve().parents[1]
 SRC=ROOT/"workspace/public/src"
@@ -102,6 +104,62 @@ class Permit(unittest.TestCase):
         save(payload[:44]+b"y"*12+payload[56:])
         with self.assertRaises(ValueError):
             verify()
+
+    def test_signed_early_receipt_before_go(self):
+        # A synthetic retained COM_USB boot with three diagnostic failures.
+        import struct
+        secret=ec.generate_private_key(ec.SECP256R1())
+        cert=MagicMock()
+        cert.public_key.return_value=secret.public_key()
+        cert.fingerprint.return_value=hashlib.sha256(b"fixture").digest()
+        value=dict(self.value,binding=self.value["wifi_key"],variant="BV21",study="BV2-30M")
+        raw=bytearray(832)
+        raw[0]=2
+        raw[16:23]=bytes([21,2,26,110,0,1,7])
+        raw[26]=1
+        raw[28]=2
+        raw[32:34]=bytes([1,3])
+        struct.pack_into("<I",raw,36,1013)
+        raw[40:42]=bytes([4,9])
+        raw[45:48]=bytes([130,161,8])
+        struct.pack_into("<IBBBB",raw,56,1000,0,1,1,170)
+        struct.pack_into("<IBBBBBBBBB",raw,64,13,0,128,29,130,161,39,9,0,0)
+        struct.pack_into("<IBBBBBBBBB",raw,80,1013,4,0,0,130,161,39,0,4,8)
+
+        def signed(record,boot=BOOT):
+            message=b"S22-FYG8-USB-ROUTE-v1"+cert.fingerprint()+KEY+boot.encode()+record
+            sig=secret.sign(message,ec.ECDSA(hashes.SHA256()))
+            return b"STAHEL01"+KEY*3+boot.encode()+record+bytes([len(sig)])+sig
+
+        self.consume(Datagram(self.folder,packet()))
+        hello=signed(raw)
+        evidence={}
+        boot,_=station.hello_info(value,cert,KEY,hello,evidence=evidence)
+        receipt=evidence["early_mux"]
+        self.assertEqual(receipt["decision"],"skip-initial")
+        self.assertTrue(receipt["old_aggregate_veto"])
+        station.check_route_boot(self.folder,value,self.bound,boot,True,receipt)
+        changed=bytearray(hello)
+        changed[140+56]^=1   # still a plausible time, but outside the signature
+        with self.assertRaisesRegex(ValueError,"signature"):
+            station.hello_info(value,cert,KEY,bytes(changed))
+        for offset,wrong in ((23,1),(26,2),(27,1),(33,2),(60,1),(61,3),(62,0),(63,0)):
+            forged=raw.copy()
+            forged[offset]=wrong
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                station.hello_info(value,cert,KEY,signed(forged))
+        late=raw.copy()
+        struct.pack_into("<I",late,56,STAMP)
+        for wrong in (signed(late),signed(raw,str(uuid.UUID(int=124)))):
+            tls=MagicMock()
+            tls.version.return_value="TLSv1.3"
+            tls.session_reused=False
+            tls.getpeercert.return_value=b"fixture"
+            tls.recv.side_effect=[wrong[:973],wrong[973:]]
+            with patch.object(station.secrets,"token_bytes",return_value=KEY), self.assertRaises(ValueError):
+                station.exchange(tls,None,cert,value,self.folder,lambda:None,self.bound,virtual=True)
+            tls.sendall.assert_called_once_with(b"STAREQ01"+KEY)
+            self.assertFalse((self.folder/"consumed.json").exists())
 
     def test_foreign_boot_is_refused_before_station_authorization(self):
         self.consume(Datagram(self.folder,packet()))

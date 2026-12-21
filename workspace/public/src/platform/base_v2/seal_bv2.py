@@ -58,7 +58,7 @@ def replay(name,repeat_dir,seconds,scale):
             and not data["authority"] and not data["device_actions"],"VM inputs")
     verify(data["observer"])
     owner=read(trial/"owner.json")
-    config=dict(sta.config(src),lan_plan=owner["network"])
+    config=dict(sta.config(src),lan_plan=owner["network"],variant="BV21",study=registry.BV2_ID)
     station=sta.station.decode(trial,config,owner,virtual=True)
     require(station==data["station"] and len(station["events"])==27 and station["send_accepted"]
             and owner["fixture"]==info["archive"],"station trace")
@@ -91,6 +91,7 @@ def replay(name,repeat_dir,seconds,scale):
         require(all(25000<=(b["gauge_ms"]-a["gauge_ms"])*scale<=35000
                     for a,b in zip(rows,rows[1:])), "model acquisition cadence")
     log=verify(data["console"]).read_bytes()
+    mux_trial(log.decode().replace("\r\n", "\n"), "open", station["early_mux"])
     stages=[b"VM COM_USB",b"L1 nft rc=0",b"BV21 route accepted",b"SOAK VM listening",b"SOAK wire ready",
             b"BASE_V2 panel DONE 4/4",b"SOAK long ",b"SOAK stopped reason=0 disarm=0",
             f"SOAK return active=1 armed=0 rows={len(rows)} ".encode()]
@@ -117,13 +118,18 @@ def ram(mode,board):
     return ref
 
 
-def mux_trial(console, initial):
+def mux_trial(console, initial, signed=None):
     """Compare the modeled bus attempts with the production BV21 decoder."""
-    from s22plus_early_station_v1 import admit_route, early_mux
+    from s22plus_early_station_v1 import early_receipt
     from mainline.s22plus_canary_h0.max77705_route_record import OPEN, COM_USB
     state = {"open": OPEN, "usb": COM_USB}[initial]
     raw, = re.findall(r"^VM receipt ([0-9a-f]{1664})$", console, re.M)
-    observed = early_mux(admit_route(dict(raw=raw)))
+    receipt = early_receipt(bytes.fromhex(raw))
+    require(receipt["fsa_mask"]==7 and receipt["io_errors"]==3 and receipt["old_aggregate_veto"],
+            "virtual FSA faults missing")
+    if signed is not None:
+        require(receipt==signed, "signed decision differs from early VM receipt")
+    observed = {k:receipt[k] for k in ("initial","pre_read","writes")}
     require(observed == dict(initial=state, pre_read=state, writes=int(state==OPEN))
             and console.count("VM COM_USB") == observed["writes"]
             and console.index("VM receipt ") < console.index("L1 nft rc=0"),
@@ -170,9 +176,12 @@ def refusals(real, spent_usb, spent_open, panel):
 
 def predecessor():
     parent=MAIN/registry.BV2_PRIOR_OWNER/"task-1"
-    # Never use a live owner's state as closure evidence. Only its immutable
-    # task, delivery and authenticated study identity are inputs to H0.
     task=pin(parent/"task.json")
+    closed=pin(parent/"closed.json")
+    previous=read(verify(closed))
+    require(closed["sha256"]==registry.BV2_PRIOR_CLOSED and previous["task"]==task
+            and previous["terminal_state"]=="ANDROID_CLOSED_HEALTHY",
+            "wrong rev169 closure")
     require(task["sha256"]==registry.BV2_PRIOR_TASK,"wrong BV21 task")
     image=read(verify(task))["N"]
     row=registry.bv2_prior(MAIN)
@@ -198,7 +207,7 @@ def layout_evidence(carrier, vm, extra, cases, old):
     # This also rejects any other change that happens to pass the ELF walk.
     expected=base.sk.unpack(archive(old))
     init=verify(carrier["runtime_sources"]["init"])
-    require(sha(init)=="0a0e6bf9bcaed9819460422b6631dfb0975ebaddc2fdc51440cddeb812d83611"
+    require(sha(init)=="004adcd67d18cb0dbbbaa78665feb4aec1b958b7b4a24320bd3424573b42a5bd"
             and carrier["runtime_sources"]["kernel"]["sha256"]==registry.ACM_KERNEL,
             "not the ACM overlay")
     expected["init"]=(init.read_bytes(),*expected["init"][1:])
@@ -268,6 +277,7 @@ def seal(real,model,spent_usb,spent_open,panel,board_again,real_again,model_agai
             and extra["report"]["samples"]==11 and extra["report"]["end"]==300
             and extra["shutdown"]["disabled"] and extra["station"]["events"][1]["stage"]=="confirmed-rfkill-start",
             "missing post-route station confirmation")
+    mux_trial(verify(extra["console"]).read_text(), "open", extra["station"]["early_mux"])
     row,_=registry.bv2_catalog(base.ROOT)
     old=predecessor()
     require(old["ap"]["sha256"]==row["after"] and row["state"]=="PENDING_DELIVERY"

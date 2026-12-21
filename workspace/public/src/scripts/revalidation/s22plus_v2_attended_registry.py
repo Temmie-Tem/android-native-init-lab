@@ -688,6 +688,12 @@ def verify_soak_evidence(value, row, old, family):
                 (key=='model' or raw['report']['elapsed_s']>=1800), 'unqualified SK02 schedule')
         if base:
             source=read(verify(raw['source']))
+            mux=raw['station']['early_mux']
+            require(mux==dict(initial=63,pre_read=63,writes=1,first_stage='fsa00',
+                    boot_ms=mux['boot_ms'],required_errors=0,initial_status='ok',decision='write',
+                    old_aggregate_veto=True,fsa_mask=7,io_errors=3) and
+                    type(mux['boot_ms']) is int and 0<mux['boot_ms']<119000,
+                    'missing signed VM FSA comparison')
             require(source['wire']=='BV21' and source['credentials']=='PUBLIC_VM' and
                     source['vm'] is True and source['duration']==seconds and
                     source['scale']==(40 if key=='model' else 1) and source['kernel']==ACM_KERNEL and
@@ -763,14 +769,15 @@ BV2_SHAPES = {
 }
 BV2_SECONDS = BV2_SHAPES[BV2_ID].duration_seconds
 BV2_GRANT = BV2_SHAPES[BV2_ID].grant_seconds
-BV2_PRIOR_SCHEMA = 's22plus-mainline-v2-bv2-12h'
 BV2_SCHEMA = 's22plus-mainline-v2-bv2-30m'
-BV2_PRIOR_OWNER = 'workspace/private/outputs/s22plus-bv2-acm-12h-attended-h0-20261219-1'
-BV2_OWNER = 'workspace/private/outputs/s22plus-bv2-early-attended-h0-20261220-1'
-BV2_PRIOR_TASK = 'c65f9afc9a0f120a5a9a3fe27ad5858789774d01773370063e5f378efc57d480'
-BV2_PRIOR_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_acm_12h_catalog.json'
-BV2_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_early_catalog.json'
-BV2_BASE = 'workspace/private/outputs/s22plus-bv2-early-perboot-board/sealed'
+BV2_PRIOR_SCHEMA = BV2_SCHEMA
+BV2_PRIOR_OWNER = 'workspace/private/outputs/s22plus-bv2-early-attended-h0-20261220-1'
+BV2_OWNER = 'workspace/private/outputs/s22plus-bv2-early-fsa-attended-h0-20261221-1'
+BV2_PRIOR_TASK = 'e60b56cb6c6925258a961133aa76027f195dd7d7990b945224c1939231914137'
+BV2_PRIOR_CLOSED = '4d92015deaf226710a4dd80e5a326da532f4c5f5a88e525af75c3d1528acd7f2'
+BV2_PRIOR_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_early_catalog.json'
+BV2_CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_bv2_fsa_catalog.json'
+BV2_BASE = 'workspace/private/outputs/s22plus-bv2-early-fsa-board/sealed'
 ACM_COLLECTOR = 'workspace/public/src/platform/base_v2/acm/collect.py'
 ACM_KERNEL = 'ac4f605ad97d25cfc7c8358c77dd1e7c53ef184aae87f91b3e9267d138db4591'
 BV2_CAPABILITY = 'docs/operations/S22PLUS_BASE_V2_CAPABILITY.md'
@@ -782,14 +789,17 @@ BV2_SOURCES = (BV2_CATALOG, BV2_PRIOR_CATALOG, ACM_COLLECTOR,
                'workspace/public/src/mainline/s22plus_root_handoff_h0/panel_off.py')
 BV2_PREVIOUS = '35ed321ce0a51aed63af3dbefc81405762c428f423f6d3baf6c5c327e5b7f768'
 BV2_RUN1_CLOSED = '4ac69581f85fbc9f7bedfcddaa7fc4feb82b74aaab883a5c85d5c2fd07750565'
-BV2_PRIOR_SEAL = 'f958e62ecc4a9d5f9e1aa12180c59fbf3d7e9d07f687cb55016be817dbe44743'
-# The superseded H0 image cannot skip an already-routed controller.
+BV2_PRIOR_SEAL = 'd7b16e38299928c6bd44dfe15e30ecb83b6d8980d43ad75d5f6fa2c7a74c588d'
+# Retire the older milestone and superseded pre-skip H0 image as well.
 BV2_RETIRED = frozenset((
+    'c42051835d2449cda5b84234eee19802681fab794427430b9ecf1085c7dfc9d2',
+    'd331951b71a314661a2d8d63c9f88e55aff534921231bd9d7ff79542f40d527a',
+    'f958e62ecc4a9d5f9e1aa12180c59fbf3d7e9d07f687cb55016be817dbe44743',
     '5c2cf871814d290d3240ae0bb3b047548b18e900a3c56c0faef954fcfe08b93f',
     '5bda8fdfc1a8a57ff73192c578520d3ebf5676bf0e7272509a3b46ae2a530228',
     '12923727d5114cabca7ea9156d3b82fb051a8647f78f67a8b811af207df2fb4d',
 ))
-BV2_ACM_SEAL = 'd7b16e38299928c6bd44dfe15e30ecb83b6d8980d43ad75d5f6fa2c7a74c588d'
+BV2_ACM_SEAL = 'de62bca04db72530bc3b40c8d9f354d675a8a0a1c5eff1adc0146ec57d6dc648'
 BV2_REFERENCE = dict(
     manifest='43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a',
     boot='784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db',
@@ -818,8 +828,8 @@ def identity_donor(root):
 
 def bv2_prior(root):
     ref=pin(root/BV2_PRIOR_CATALOG)
-    require(ref['sha256']=='f2c235e42119d51144bb6aa7d7a259a013d2831efe7aa3a3fff96cde4d4c5513',
-            'rev168 ACM catalog changed')
+    require(ref['sha256']=='37486af97a2108b26a9848af6c612802dd9f5c09d7c427bef6bcfb2444469b61',
+            'rev169 early ACM catalog changed')
     return read(verify(ref))
 
 
@@ -828,19 +838,19 @@ def bv2_catalog(root):
     row = read(verify(ref))
     prior = bv2_prior(root)
     donor = read(root/SOAK_CATALOG)
-    # The parent is still running at seal time. Its task is immutable.
+    # The prior BV2-30M operation is closed. Keep its catalog immutable.
     fixed = dict(prior, after=prior['ap'], previous_task=BV2_PRIOR_TASK,
-                 owner=BV2_OWNER, kernel=ACM_KERNEL, diagnostic='early-read-only-acm',
+                 owner=BV2_OWNER, kernel=ACM_KERNEL, diagnostic='early-acm-fsa',
                  id=BV2_ID, **BV2_SHAPES[BV2_ID]._asdict())
     for field in ('state','boot','ap','seal','previous','parse'):
         del fixed[field]
-    require(all(prior[k]==v for k,v in BV2_SHAPES[BV2_MILESTONE]._asdict().items()) and
-            prior['id']==BV2_MILESTONE and prior['owner']==BV2_PRIOR_OWNER and prior['seal']==BV2_PRIOR_SEAL and
+    require(all(prior[k]==v for k,v in BV2_SHAPES[BV2_ID]._asdict().items()) and
+            prior['id']==BV2_ID and prior['owner']==BV2_PRIOR_OWNER and prior['seal']==BV2_PRIOR_SEAL and
             set(row)=={*fixed,'state','boot','ap','seal','previous','parse'} and
             all(type(row[k]) is type(v) and row[k]==v for k,v in fixed.items()),
             'wrong BV2-30M operation or lineage')
     pins = (row['previous'],row['parse'])
-    require(pins==(None,None) or (row['state']=='PENDING_CONTRACT' and
+    require(pins==(None,None) or (row['state']=='PENDING_CONTRACT' and pins[0]==BV2_PRIOR_CLOSED and
             all(type(k) is str and re.fullmatch('[0-9a-f]{64}', k) and
                 k not in (BV2_RUN1_CLOSED,BV2_PREVIOUS,BV2_PRIOR_TASK,
                           prior['parse'],prior['previous'],prior['previous_task']) for k in pins)
@@ -881,12 +891,15 @@ def bv2_adopted(root):
     scope = read_bytes(capability)
     row = read(root/BV2_CATALOG)
     return (BV2_ACM_SEAL is not None and row['previous_task']==BV2_PRIOR_TASK and row['seal']==BV2_ACM_SEAL
-            and b'Contract-Revision: **169**' in agents and b'### One FYG8 base v2 soak' in details
+            and b'Contract-Revision: **170**' in agents and b'### One FYG8 base v2 soak' in details
             and b'at most one COM_USB write per boot' in details
             and b'at most one COM_USB write per boot' in scope
+            and all(b'Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic' in data
+                    for data in (agents,details,scope,target))
+            and f'closure SHA-256 `{BV2_PRIOR_CLOSED}`'.encode() in scope
             and b'skip the write' in scope and b'CONTROL1_R' in scope
             and b'one 5,100 s fully attended successor' in details and b'### FYG8 base v2' in target
-            and b'#one-fyg8-base-v2-soak' in target and 'revision 169 · L0 and L1 active.'.encode() in scope
+            and b'#one-fyg8-base-v2-soak' in target and 'revision 170 · L0 and L1 active.'.encode() in scope
             and f'predecessor task SHA-256 `{BV2_PRIOR_TASK}`'.encode() in scope
             and f'delivery seal SHA-256 `{BV2_ACM_SEAL}`'.encode() in scope
             and all(item.encode() in scope for item in (BV2_OWNER,row['boot'],row['ap'],Path(BV2_CATALOG).name))
@@ -913,7 +926,7 @@ def pending_bv2(root):
         missing.append('exact SK02 run 2 healthy closure in execution checkout')
     previous = root/BV2_PRIOR_OWNER/'task-1/closed.json'
     if not previous.is_file() or previous.is_symlink() or pin(previous)['sha256'] != row['previous']:
-        missing.append('exact rev168 ACM healthy closure in execution checkout')
+        missing.append('exact rev169 early ACM healthy closure in execution checkout')
     parse = root/BV2_BASE/'parse/result.json'
     if not row['parse'] or not parse.is_file() or parse.is_symlink() or pin(parse)['sha256'] != row['parse']:
         missing.append('isolated parse of final ACM AP')

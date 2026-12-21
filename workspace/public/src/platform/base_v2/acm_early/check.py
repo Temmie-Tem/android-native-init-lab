@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from build_early import HERE, OUT, acm, pin, publish, read, require, sha
-from mainline.s22plus_native_data_backup_h0.receive_tls import admit_route
+from s22plus_early_station_v1 import early_receipt
 from s22plus_native_records_v3 import verify
 
 BOUND = "VM bound usb0=down"
@@ -82,11 +82,16 @@ def check(folder):
     data = (folder/"acm.log").read_bytes()
     events(mode, lines, data)
     raw, = re.findall(r"^VM receipt ([0-9a-f]{1664})$", lines, re.M)
-    record = admit_route(dict(raw=raw))
-    require(record["gate"] == "written" and record["route_writes"] == 1, "mux receipt")
+    packet = bytes.fromhex(raw)
+    receipt = early_receipt(packet)
+    require(receipt["writes"] == 1 and receipt["fsa_mask"] == 7, "mux receipt")
+    if mode == "normal":
+        require(v["station"]["early_mux"] == receipt, "signed mux summary changed")
+        for marker in (b" fsa-mask=7", b" mux-decision=3", b" old-veto=1"):
+            require(marker in data, "missing diagnostic snapshot")
     publish(folder/"result.json", dict(mode=mode, authority=False, device_actions=0,
             source=pin(source), checker=pin(HERE/"check.py"), acm=pin(folder/"acm.log"),
-            console=pin(console), write_ms=record["write_ms"], **evidence))
+            console=pin(console), write_ms=int.from_bytes(packet[48:52],"little"), early_mux=receipt, **evidence))
     print(mode, "PASS", len(data), "ACM bytes")
 
 

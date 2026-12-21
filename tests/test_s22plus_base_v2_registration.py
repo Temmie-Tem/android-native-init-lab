@@ -104,7 +104,7 @@ class Registration(unittest.TestCase):
               patch.object(Path,"is_file",return_value=False)):
             status=reg.pending_bv2(ROOT)
         self.assertEqual(status["missing"],["exact SK02 run 2 healthy closure in execution checkout",
-                                            "exact rev168 ACM healthy closure in execution checkout",
+                                            "exact rev169 early ACM healthy closure in execution checkout",
                                             "isolated parse of final ACM AP",
                                             "base v2 contract adoption"])
         self.assertFalse(status["authority"] or status["device_actions"])
@@ -161,13 +161,14 @@ class Registration(unittest.TestCase):
         with self.assertRaises(ValueError):
             reg.bv2_parse(ROOT)
         for change in (dict(previous="aa"*32),dict(parse="bb"*32),
+                       dict(previous="aa"*32,parse="bb"*32),
                        dict(previous=reg.BV2_RUN1_CLOSED,parse="bb"*32),
                        dict(previous="aa"*32,parse="aa"*32)):
             with patch.dict(self.catalog,change), self.assertRaises(ValueError):
                 reg.load_bv2(m4.Release)
-        with patch.dict(self.catalog,previous="aa"*32,parse="bb"*32):
+        with patch.dict(self.catalog,previous=reg.BV2_PRIOR_CLOSED,parse="bb"*32):
             versions,_=reg.load_bv2(m4.Release)
-            self.assertEqual(versions[reg.BV2_ID].previous,"aa"*32)
+            self.assertEqual(versions[reg.BV2_ID].previous,reg.BV2_PRIOR_CLOSED)
             original=reg.pin
             path=ROOT/reg.BV2_BASE/"parse/result.json"
             with patch.object(reg,"pin",side_effect=lambda p:dict(sha256="cc"*32) if p==path else original(p)):
@@ -222,23 +223,25 @@ class Registration(unittest.TestCase):
                             with self.assertRaises(ValueError):
                                 m4.verify_predecessor(*args)
 
-    def adopted(self, *, revision=169, previous=reg.BV2_PRIOR_TASK, seal="33"*32,
-                stale_scope=False, stale_details=False, old_rule=False, no_skip=False):
+    def adopted(self, *, revision=170, previous=reg.BV2_PRIOR_TASK, seal="33"*32,
+                stale_scope=False, stale_details=False, old_rule=False, no_skip=False, bad_fsa=False):
         # Recompute the enclosing pins even for an incorrect policy identity.
         bound="at most one COM_USB write per operation" if old_rule else "at most one COM_USB write per boot"
         skip="" if no_skip else "CONTROL1_R shows COM_USB, skip the write"
-        scope=(f"{bound} {skip}\nBV2-30M revision 169 · L0 and L1 active.\n"
+        fsa="Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic"
+        scope=(f"{bound} {skip} {fsa} closure SHA-256 `{reg.BV2_PRIOR_CLOSED}`\nBV2-30M revision 170 · L0 and L1 active.\n"
                f"{reg.BV2_OWNER} {Path(reg.BV2_CATALOG).name} {'11'*32} {'22'*32}\n"
                f"predecessor task SHA-256 `{previous}`\ndelivery seal SHA-256 `{seal}`\n"
                "## Inactive draft only").encode()
-        details=(b"### One FYG8 base v2 soak\nBV2-30M one 5,100 s fully attended successor\n"+
+        details=(b"### One FYG8 base v2 soak\nBV2-30M one 5,100 s fully attended successor\n"+fsa.encode()+
                  bound.encode()+reg.digest(scope).encode())
-        agents=(f"Contract-Revision: **{revision}**\n{reg.BV2_CAPABILITY}\n{reg.digest(details)}").encode()
+        agents=(f"Contract-Revision: **{revision}**\n{fsa} {reg.BV2_CAPABILITY}\n{reg.digest(details)}").encode()
         texts={ROOT/reg.BV2_CAPABILITY:scope+b" " if stale_scope else scope,
                ROOT/"AGENTS.md":agents,
                ROOT/"docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md":details+b" " if stale_details else details,
                ROOT/"docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md":
-                   b"### FYG8 base v2\nBV2-30M #one-fyg8-base-v2-soak"}
+                   b"### FYG8 base v2\nBV2-30M #one-fyg8-base-v2-soak\n"+
+                   (b"FSA4480" if bad_fsa else fsa.encode())}
         with patch.object(reg,"read_bytes",side_effect=texts.__getitem__):
             return reg.bv2_adopted(ROOT)
 
@@ -248,8 +251,8 @@ class Registration(unittest.TestCase):
                             previous_task=reg.BV2_PRIOR_TASK,seal=reg.BV2_ACM_SEAL)
         self.assertTrue(self.adopted())
         old=reg.bv2_prior(ROOT)
-        for change in (dict(revision=168),dict(previous=reg.BV2_PREVIOUS),dict(seal=old["seal"]),
-                       dict(stale_scope=True),dict(stale_details=True),dict(old_rule=True),dict(no_skip=True)):
+        for change in (dict(revision=169),dict(previous=reg.BV2_PREVIOUS),dict(seal=old["seal"]),
+                       dict(stale_scope=True),dict(stale_details=True),dict(old_rule=True),dict(no_skip=True),dict(bad_fsa=True)):
             with self.subTest(policy=change):
                 self.assertFalse(self.adopted(**change))
         for change in (dict(previous_task=reg.BV2_PREVIOUS),dict(seal=None),dict(seal=old["seal"]),dict(seal="ab"*32)):
