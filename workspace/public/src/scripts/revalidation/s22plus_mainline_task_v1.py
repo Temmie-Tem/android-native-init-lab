@@ -291,9 +291,9 @@ def task_seconds(image, selected):
         from s22plus_mainline_m4_v1 import PC_TEN, PC_THIRTY, PC_HOUR, WATCHDOG_SECONDS, watchdog_image
         if watchdog_image(image):
             from s22plus_mainline_m4_v1 import SOAK, release
-            from s22plus_v2_attended_registry import SOAK_GRANT
+            from s22plus_v2_attended_registry import SOAK_GRANT, BV2_GRANT, BV2_SCHEMA
             if any(image.get('schema')==v.schema for v in SOAK.values()) and release(image) in SOAK.values():
-                return SOAK_GRANT
+                return BV2_GRANT if image['schema']==BV2_SCHEMA else SOAK_GRANT
             return WATCHDOG_SECONDS
         if image.get('schema')==PC_HOUR.schema:
             return 5100

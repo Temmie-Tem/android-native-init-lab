@@ -17,6 +17,9 @@
 #include <time.h>
 #include <unistd.h>
 #include "peer_constants.h"
+#ifndef L1_ROUTER
+#define L1_ROUTER APT_HOST_IP
+#endif
 
 static int home, peer;
 static char client[16], other[16];
@@ -83,6 +86,8 @@ static void setup(void)
     ip("link","set","wlan0","up");
     assert(!setns(peer, CLONE_NEWNET));
     ip("addr","add",APT_HOST_IP "/24","dev","usb0");
+    if (strcmp(L1_ROUTER, APT_HOST_IP))
+        ip("addr","add",L1_ROUTER "/24","dev","usb0");
     snprintf(cidr,sizeof cidr,"%s/24",other);
     ip("addr","add",cidr,"dev","usb0");
     ip("link","set","usb0","up");
@@ -129,9 +134,10 @@ static void tcp(const char *from, int port, int allowed)
 
 static void udp(int port, int allowed)
 {
-    int server = endpoint(peer,SOCK_DGRAM,APT_HOST_IP,port);
+    const char *host = port == 67 ? L1_ROUTER : APT_HOST_IP;
+    int server = endpoint(peer,SOCK_DGRAM,host,port);
     int probe = endpoint(home,SOCK_DGRAM,client,68);
-    struct sockaddr_in dst = addr(APT_HOST_IP,port);
+    struct sockaddr_in dst = addr(host,port);
     int sent = sendto(probe,"Q",1,0,(void *)&dst,sizeof dst);
     assert((sent==1 || (!allowed && errno==EPERM)) && ready(server,500)==allowed);
     if (allowed) {
@@ -213,4 +219,5 @@ int main(void)
     assert(status(child)==0);
     run("/l1-filter","show");
     puts("L1 network PASS");
+    return 0;
 }

@@ -5,12 +5,94 @@ import sys
 
 import bv2_12h as duration
 from bv2_12h import HOME, HERE, SRC, SK, base, build, l1, only, sk, pin, publish, read, require, sha, verify
+import s22plus_bv2_layout_v1 as layout_check
 
-DEST = base.OUT/"s22plus-bv2-12h-board-1"
-LAB = HOME/"qualification"
+ACM = os.environ.get("BV2_ACM") == "1"
+DEST = sk.OUT/"s22plus-bv2-acm-12h-board" if ACM else base.OUT/"s22plus-bv2-12h-board-2"
+EARLY = os.environ.get("BV2_EARLY") == "1"
+if EARLY:
+    require(ACM, "early bind requires the ACM kernel")
+    DEST = sk.OUT/"s22plus-bv2-early-perboot-board"
+BOARD_SECONDS = 1800 if EARLY else 43200
+LAB = DEST/"qualification"
+INPUTS = l1.RETAINED/"activation"
 DONORS = {"board":"776ed5db888e7634acfd534cbe5834cd231721f93484c8f4b3442443fcc4b304",
           "vm":"368c4aed407223b039fa17eecb51dbc25b7390ae5ba1e0cd2a5cafd4e3309085"}
 OVERLAY = ("route.inc","policies.inc")
+
+
+def configure():
+    require((ACM or base.ROOT == base.PRIVATE.parents[1]) and DEST.resolve() == DEST and
+            INPUTS.resolve() == INPUTS, "use main with retained base-v2 inputs")
+    DEST.mkdir(mode=0o700, exist_ok=True)
+    base.check_inputs(DEST)
+    l1.bind()
+
+
+def donor(name):
+    src = INPUTS/(name+"02")/name
+    receipt = pin(src/"build-sk02.json")
+    require(receipt["sha256"]==DONORS[name],"wrong duration donor")
+    old = read(verify(receipt))
+    require(old["vm"] is (name=="vm") and old["kernel"]==l1.L1_IMAGE_SHA and old["dtb"]==sha(base.DTB)
+            and old["archive"]==sha(src/"init.cpio.gz") and old["transport"]==sha(src/"transport"),"duration files")
+    return src,receipt,old
+
+
+def board_layout():
+    src,_,old = donor("board")
+    require(old["credentials"]=="INERT_BOARD","private VM donor")
+    ram = sk.unpack((src/"init.cpio.gz").read_bytes())
+    l1.root_interpreter(ram)
+    return ram
+
+
+# Only these payloads can differ in QEMU. The original ARM ELFs for iw,
+# wpa_cli and the supplicant remain in place, as do all modules and links.
+VM_SLOTS = layout_check.VM_SLOTS
+
+
+def same_layout(board, vm):
+    require(list(board)==list(vm), "VM member order or set differs")
+    for name,(data,*meta) in board.items():
+        other,*attrs = vm[name]
+        require(meta==attrs and (data==other or name in VM_SLOTS and meta[0]>>12==8),
+                "VM layout differs at "+name)
+
+
+def simulate(folder, ram, fixture, panel_error=None):
+    # Carry only the public VM hardware scripts in the simulated PID1.
+    # Materialize them in guest RAM *after* the original filter exec.
+    helpers = {"setup":"setup", "tool":"tool", "diag":"diag", "model-panel-result":"model-panel-result",
+               "vm-iw":"network/iw", "vm-wpa_cli":"network/wpa_cli"}
+    body = ['static int vm_fixtures(void){']
+    for dest,name in helpers.items():
+        payload,mode,*_ = fixture[name]
+        if EARLY and dest=="setup":
+            # Rename only. The guest configures the virtual peer after BV2ALLOW.
+            payload=payload[:payload.index(b'"$b" ifconfig usb0')]
+        if panel_error is not None and name=="model-panel-result":
+            payload=panel_error
+        require(0<len(payload)<=4096 and mode in (0o100555,0o100400),"VM fixture type")
+        body.append('    { static const unsigned char b[]={' + ','.join(map(str,payload)) + '};')
+        body.append(f'      int fd=open("/{dest}",O_WRONLY|O_CLOEXEC|O_CREAT|O_EXCL,0{mode&511:o});'
+                    ' if(fd<0 || write(fd,b,sizeof b)!=sizeof b || close(fd))return 1; }')
+    body.append('    return 0;\n}')
+    # PID1 can query the hang fixture before the observer first runs.
+    # Read that same public selector from memory until the scripts exist.
+    require(fixture["diag"][0]==b"diag=ok\n","wrong VM selector")
+    edit(folder,"init.c",('FILE *f=fopen("/diag","r");',
+         'char selector[]="diag=ok\\n"; FILE *f=fmemopen(selector,sizeof selector-1,"r");'),
+         ('static int system_vm_usb(void){child("/setup",NULL);return 0;}',
+         '\n'.join(body)+'\nstatic int system_vm_usb(void){if(vm_fixtures())return 1;child("/setup",NULL);return 0;}'))
+    for name in VM_SLOTS - {"init","network/station.conf"}:
+        payload=fixture[name][0]
+        if name=="network/station":
+            for prog in ("iw","wpa_cli"):
+                payload=only(payload.decode(),"/run/net/"+prog,"/vm-"+prog).encode()
+        ram[name]=(payload,*ram[name][1:])
+    # The inert station.conf is never opened by virtual hardware.
+    require(ram["network/station.conf"][0]==base.h0_identity.SENTINEL,"unexpected station secret")
 
 
 def edit(folder, file, *edits):
@@ -87,29 +169,46 @@ def render(folder, virtual, scale):
 static void gauge(void)"""))
 
 
-def construct(folder, mode):
+def construct(folder, mode, *, panel_error=None):
     virtual = mode!="board"
     name = "vm" if virtual else "board"
     scale = 40 if mode=="model" else 1
-    seconds = {"model":43200,"board":43200,"realtime":1800,"short":300}[mode]
-    src = HOME/(name+"02")/name
-    receipt = pin(src/"build-sk02.json")
-    require(receipt["sha256"]==DONORS[name],"wrong duration donor")
-    old = read(verify(receipt))
-    require(old["vm"] is virtual and old["kernel"]==sha(l1.IMAGE) and old["dtb"]==sha(base.DTB)
-            and old["archive"]==sha(src/"init.cpio.gz") and old["transport"]==sha(src/"transport"),"duration files")
+    seconds = {"model":43200,"board":BOARD_SECONDS,"realtime":1800,"short":300}[mode]
+    src,receipt,old = donor(name)
+    ram = board_layout()
+    layout = ram.copy()
     folder.mkdir(mode=0o700)
     for k,v in old["generated"].items():
         require(sha(src/k)==v,"duration input")
         shutil.copyfile(src/k,folder/k)
     shutil.copyfile(src/"transport",folder/"transport")
     render(folder,virtual,scale)
+    extra = ()
+    if ACM:
+        from acm import board
+        board.kernel()
+        shutil.copyfile(board.HERE/"boot.inc", folder/"boot.inc")
+        extra = ("boot.inc",)
+        for name, overlay in (("board.inc", board.gadget), ("init.c", board.messages)):
+            path = folder/name
+            path.write_text(overlay(path.read_text()))
+    if EARLY:
+        from acm_early import build_early
+        build_early.render(folder, virtual, scale)
+        extra += ("early.inc",)
+    if virtual:
+        require(old["credentials"]=="PUBLIC_VM","private VM fixture")
+        simulate(folder,ram,sk.unpack((src/"init.cpio.gz").read_bytes()),panel_error)
     flags = ["-DSTATION_VM","-DBACKUP_VM","-DCANARY_H0_VM"] if virtual else []
+    if EARLY and virtual:
+        # MX_FAKE assertions embed __FILE__. Use the original trial source
+        # name for every repeat, without changing or stripping assertions.
+        canonical = LAB/{"realtime":"rt01", "model":"model01", "short":"short01"}[mode]
+        flags.append(f"-fmacro-prefix-map={folder}={canonical}")
     cmd = l1.compile_arm(folder,"init",["-static","-ffunction-sections","-fdata-sections",
         "-Wl,--gc-sections","-Wno-unused-function","-Wno-misleading-indentation",
         "-I",SRC/"native-init","-I",SK,"-I",SRC/"mainline/s22plus_soak_h0",
         f"-DSOAK_DURATION={seconds}",*flags,folder/"init.c",folder/"meter.c"])
-    ram = sk.unpack((src/"init.cpio.gz").read_bytes())
     if virtual:
         shutil.copytree(src/"keys",folder/"keys")
         require(all(ram[k][0]==(folder/"keys"/v).read_bytes() for k,v in sk.MEMBERS.items()), "VM identity drift")
@@ -117,25 +216,32 @@ def construct(folder, mode):
         from external import provision
         provision(ram,folder)
     ram["init"] = ((folder/"init").read_bytes(), *ram["init"][1:])
+    same_layout(layout,ram)
     blob = sk.archive(ram)
     require(sk.unpack(blob)==ram,"archive mismatch")
     (folder/"init.cpio.gz").write_bytes(blob)
-    sources = [HERE/k for k in (*OVERLAY,"provision.py")]
+    sources = [HERE/k for k in (*OVERLAY,"provision.py","build_l1.py","build_l0.py")]
+    sources.append(base.ROOT/"workspace/public/src/scripts/revalidation/s22plus_bv2_layout_v1.py")
+    if ACM:
+        sources.extend(board.HERE/name for name in ("board.py","boot.inc","build.sh","console.config"))
+        sources.append(board.OUT/"kernel.sha256")
+    if EARLY:
+        sources.extend(build_early.HERE/k for k in ("build_early.py","early.inc","fixture.inc"))
     if scale==40:
         sources.append(SK/"station_model.py")
     if not virtual:
         sources.append(HERE/"external.py")
-    info=dict(old,donor=receipt,duration=seconds,scale=scale,command=cmd,archive=build.sha(blob),
+    info=dict(old,kernel=sha(l1.IMAGE),config=sha(l1.KERNEL/".config"),donor=receipt,layout_donor=pin(INPUTS/"board02/board/build-sk02.json"),
+        duration=seconds,scale=scale,command=cmd,archive=build.sha(blob),
         init=sha(folder/"init"),credentials="PUBLIC_VM" if virtual else "PROVISIONED",
         files={k:build.sha(v[0]) for k,v in ram.items()},
-        generated={k:sha(folder/k) for k in (*old["generated"],*OVERLAY)},sources=[pin(p) for p in sources])
+        generated={k:sha(folder/k) for k in (*old["generated"],*OVERLAY,*extra)},sources=[pin(p) for p in sources])
     return publish(folder/"build-sk02.json",info)
 
 
 if __name__=="__main__":
     os.umask(0o077)
-    base.configure()
-    l1.bind()
+    configure()
     mode, label = sys.argv[1:]
     root = DEST if mode=="board" else LAB
     root.mkdir(mode=0o700,exist_ok=True)

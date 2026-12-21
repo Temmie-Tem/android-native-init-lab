@@ -1,17 +1,16 @@
 """Boot a spent VM and inject panel refusal. No simulated second grant."""
 import json
 import os
-import shutil
 import socket
 import subprocess
 import sys
 import time
-from provision import LAB, base, sk, read, pin, require, publish, verify, sha, l1
+from provision import LAB, base, read, pin, require, publish, verify, sha, l1, construct
 from qualification import run
 import panel_refusal
 
 
-def spent(src,folder,old):
+def spent(src,folder,old,initial):
     info=read(src/"build-sk02.json")
     require(info["vm"] and info["credentials"]=="PUBLIC_VM" and info["wire"]=="BV21"
             and info["archive"]==sha(src/"init.cpio.gz"), "public VM only")
@@ -22,6 +21,9 @@ def spent(src,folder,old):
     publish(folder/"route-consumed.json",original)
     cmd,net,_=lab.command(src,folder/"lan.pcap",[lab.listen_port() for _ in range(4)])
     cmd=[v.replace("restrict=on","restrict=off") if str(v).startswith("user,id=lan,") else v for v in cmd]
+    require(initial in ("open","usb") and "-append" not in cmd, "unknown virtual mux state")
+    if initial=="usb":
+        cmd += ["-append","bv2.retained_usb=1"]
     value=dict(lab.sta.config(src),lan_plan=net)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, (folder/"console.log").open("xb") as out:
         udp.bind(("127.0.0.1",sta.LAN_PORT))
@@ -55,6 +57,8 @@ def spent(src,folder,old):
     require(b"SOAK return active=0 armed=0 rows=0" in console and
             all(k not in console for k in (b"route accepted",b"SOAK VM listening",b"SESSION_PANEL",b"SOAK long"))
             and read(folder/"route-consumed.json")==original, "route re-entry")
+    publish(folder/"reentry.json",dict(initial=initial,boot=request[0],
+            original=pin(old/"route-consumed.json"),spent=pin(folder/"route-consumed.json")))
     return "SPENT_REFUSED",folder/"console.log"
 
 
@@ -63,18 +67,12 @@ def panel(src,folder):
     info=read(src/"build-sk02.json")
     require(info["vm"] and info["credentials"]=="PUBLIC_VM" and
             info["archive"]==sha(src/"init.cpio.gz"),"VM donor")
-    guest.mkdir()
-    for name in ("board.inc","peer_constants.h"):
-        shutil.copyfile(src/name,guest/name)
-    shutil.copytree(src/"keys",guest/"keys")
-    ram=sk.unpack((src/"init.cpio.gz").read_bytes())
     raw=json.loads(base.build.checked(base.R4/"kernel-result.json",
         "27531551aa38307511f5f474ba88773f1389826eb2dfe145ce7dfc63a7305ee5"))["raw_lines"]["error-packet2"].encode()
     require(base.panel_off.decode(raw,1)["outcome"].startswith("ABORT"),"not negative")
-    ram["model-panel-result"]=(raw,*ram["model-panel-result"][1:])
-    (guest/"init.cpio.gz").write_bytes(sk.archive(ram))
-    info["files"]["model-panel-result"]=base.build.sha(raw)
-    publish(guest/"build-sk02.json",dict(info,archive=sha(guest/"init.cpio.gz"),negative="error-packet2"))
+    fault=read(verify(construct(guest,"realtime",panel_error=raw)))
+    require(fault["files"]==dict(info["files"],init=fault["init"]) and
+            fault["init"]!=info["init"],"panel refusal changed another member")
     try:
         run(guest,folder,"refusal")
     except ValueError:
@@ -92,8 +90,10 @@ if __name__=="__main__":
     src,folder=LAB/a,LAB/b
     require(all(p.parent==LAB and p.resolve()==p for p in (src,folder)),"direct VM directory")
     if rest:
-        old,=(LAB/rest[0]).glob("trial-*")
-        result,console=spent(src,folder,old)
+        parent,initial=rest
+        require((LAB/parent).parent==LAB and (LAB/parent).resolve()==LAB/parent,"direct original VM")
+        old,=(LAB/parent).glob("trial-*")
+        result,console=spent(src,folder,old,initial)
     else:
         result,console=panel(src,folder)
     print(result,publish(folder/"refusal.json",dict(result=result,source=pin(src/"build-sk02.json"),

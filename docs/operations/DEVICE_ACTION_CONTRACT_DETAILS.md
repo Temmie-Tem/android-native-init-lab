@@ -3508,11 +3508,19 @@ or change to an existing recovery owner follows from these headings.
 
 ### One FYG8 base v2 soak
 
-Only for `BV2-12H` on SM-S906N/g0q/S906NKSS7FYG8 after healthy
-`soak12h-20261217-2` closure, specialize continuous attendance for one
-46,500 s attended operation. Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
-through L1 only, SHA-256 `0d3770cc3b185eef08ea0d49e01f8086e06f371b67b865f15251fc8a20d951c2`.
-Its first 30 minutes, absence conditions and automatic return apply.
+Only for `BV2-30M` on SM-S906N/g0q/S906NKSS7FYG8 after healthy
+closure of the revision 168 operation, select
+one 5,100 s fully attended successor with a single early composite
+bind per candidate boot. Before WLAN allow at most one COM_USB write per boot
+to MAX77705 CONTROL1 (0x09). Read CONTROL1 first and skip the write
+if already COM_USB. Only a fresh gated OPEN permits the write.
+Each actual RAM re-entry starts a new boot-local check. No retry
+within a boot, host-requested reset, renewed permit or second operation.
+Keep usb0 down until authenticated BV2ALLOW.
+Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
+through L1 only, SHA-256 `bdcf130bd3daa05b2fb723bc4a81526586e9591ea408b94884209a110164d783`.
+No absence exception applies. Keep automatic return and physical recovery.
+
 Operation review holds only for denylisted or permanently damaging
 effects or loss of both automatic return and later
 physical Download plus original BOOT recovery. No other exception, new

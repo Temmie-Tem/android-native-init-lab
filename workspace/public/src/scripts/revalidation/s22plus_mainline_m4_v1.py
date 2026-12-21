@@ -353,7 +353,7 @@ def registered_v2(version):
 
 def catalog_current():
     require(pin(attended_registry.ROOT/attended_registry.BV2_CATALOG)['sha256']==BV2_SHA,
-            'BV2-12H catalog changed')
+            'BV2-30M catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.SOAK_CATALOG)['sha256']==SOAK_SHA,
             'SK02 catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.LINK02_CATALOG)['sha256']==LINK02_SHA,
@@ -508,6 +508,8 @@ def watchdog_variant(version, value=None):  # value kept for call-site symmetry
 
 
 def watchdog_minutes(version):
+    if version in BV2.values():
+        return attended_registry.BV2_SECONDS // 60
     if version in SOAK.values():
         return 720
     if version in WATCHDOG_MINUTES:
@@ -647,7 +649,8 @@ def binding(root, image, *, artifact_bytes=False):
             for receipt in value['runtime_sources'].values():
                 verify(receipt, maximum=128 << 20)
             require(member_receipt(value['ap']) == value['member'], 'M4 BOOT member changed')
-            verify_evidence(root, value['ap'], read(verify(value['odin'])))
+            parse = attended_registry.bv2_parse(root) if version in BV2.values() else value['odin']
+            verify_evidence(root, value['ap'], read(verify(parse)))
             tls_context(value)
             watchdog_owner.keys(value)
             for result in value['qemu']:
@@ -798,16 +801,19 @@ def verify_predecessor(root, base, previous, version=WARM):
     if version in V2_ATTENDED:
         _, value = delivery(root, version)
         if version in BV2.values():
-            parent = read(root/attended_registry.SOAK_CATALOG)
-            prior = root/attended_registry.SOAK_OWNER/'task-1'
-            require(version.previous_owner == attended_registry.SOAK_OWNER and
+            parent = attended_registry.bv2_prior(root)
+            prior = root/attended_registry.BV2_PRIOR_OWNER/'task-1'
+            require(version.previous_owner == attended_registry.BV2_PRIOR_OWNER and
+                    previous['sha256'] == attended_registry.bv2_catalog(root)[0]['previous'] and
                     value['after'] == task['N']['ap']['sha256'] == parent['ap'] and
-                    task['N']['schema'] == attended_registry.SOAK_SCHEMA and
+                    task['N']['schema'] == attended_registry.BV2_PRIOR_SCHEMA and
                     task['N']['qualification']['sha256'] == parent['seal'] and
-                    closed['task']['sha256'] == 'e25fbc939fd24804c1772627ce1bb7da02f5ab740b7384ba045246019730395b' and
+                    closed['task']['sha256'] == attended_registry.BV2_PRIOR_TASK and
                     closed['current_android_terminal'] == pin(prior/'operation-0001/terminal.json') and
                     closed['operation'] == pin(prior/'operation-0001/operation.json') and
-                    len(health['captures']) == 7, 'BV2-12H requires closed healthy SK02 run 2')
+                    closed['scientific_status'] == terminal['mainline']['status'] and
+                    closed['scientific_status'] in ('NO_PROOF','AUTHENTICATED_BV21_TRACE') and
+                    len(health['captures']) == 7, 'BV2-30M requires closed healthy rev168 ACM')
         elif version in SOAK.values():
             parent = read(root/attended_registry.SOAK_PRIOR_CATALOG)
             prior = root/attended_registry.SOAK_PRIOR_OWNER/'task-1'

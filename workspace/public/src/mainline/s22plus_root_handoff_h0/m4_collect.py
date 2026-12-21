@@ -21,17 +21,19 @@ USB_WINDOW = 120 * SECOND
 DOWNLOAD_OBSERVATION = 105 * SECOND
 
 
-def check_budget(deadline, kind, now, boot_seen=None, *, ten_minutes=False, thirty_minutes=False, service_minutes=None):
+def check_budget(deadline, kind, now, boot_seen=None, *, ten_minutes=False, thirty_minutes=False, service_minutes=None, bv2_feature=False):
     """A proved current boot retains its original fallback; a reboot starts a new budget."""
     require(not (ten_minutes and thirty_minutes), 'ambiguous guest budget')
     if service_minutes is None:
         service_minutes = 30 if thirty_minutes else (10 if ten_minutes else 3)
-    if service_minutes == 720:
+    if bv2_feature:
+        require(service_minutes == 30, 'wrong BV2 feature reserve')
+    if service_minutes == 720 or bv2_feature:
         require(kind=='departure' and not ten_minutes and not thirty_minutes and boot_seen is None,
                 'SK02 is a single guest departure')
         # One late bite plus the refused short re-entry. Keep one minute
         # beyond the full original-owner Download and health allowance.
-        span = int(ODIN_TIMEOUT_SECONDS*SECOND) + USB_WINDOW + (43425+32+120+825+60)*SECOND
+        span = int(ODIN_TIMEOUT_SECONDS*SECOND) + USB_WINDOW + (service_minutes*60+225+32+120+825+60)*SECOND
         require(now + span + ANDROID_RESERVE + DOWNLOAD_OBSERVATION <= deadline,
                 'insufficient SK02 late-reset reserve')
         return
