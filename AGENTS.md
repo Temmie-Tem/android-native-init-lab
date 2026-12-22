@@ -1,17 +1,14 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **171** (supersedes revision 170; 2026-12-21)
+Contract-Revision: **172** (supersedes revision 171 for FYG8 only)
 
-Revision 171 allows one attended FYG8 charge voltage decrease under L3.
-
-Revision 170 selects FYG8 base v2 L0 and L1 for one fully attended
-early ACM feature check. Only this profile permits at most one gated
-COM_USB write per candidate boot, skipped when CONTROL1 already
-shows COM_USB. Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic
-in the initial mux check. Preserve mandatory checks and immediate
-return on mandatory failure or uncertainty. Require the signed
-same-boot decision for service. No permit, transfer or operation
-is renewed.
+For new S22+ FYG8 device work only, the lean contract and runner in the
+binding registry replace the device, precedence, review and reporting
+rules below, the incorporated device details and all older S22+ profiles.
+The permanent repository and evidence boundaries and host development
+rules still apply. Preserve every pending recovery under its original
+terms, with no new experiment until it closes. Do not reuse old grants.
+No other target changes.
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -180,9 +177,7 @@ Within an operator-selected research goal, continue across topic boundaries.
 Use a verified milestone to select the next unmet objective; use a healthy
 negative to choose a changed comparison or independent in-scope work. An
 ordinary topic transition is not a new permission request. Device effects
-follow their actual scope and finite owner. The S22+ attended mainline
-goal delegation in the incorporated details permits a cross-topic parent
-for expressly enrolled successors; historical grants remain consumed.
+follow their actual scope and finite owner.
 
 ## Review Rules
 
@@ -296,14 +291,9 @@ for expressly enrolled successors; historical grants remain consumed.
 
 ## Binding Target Registry
 
-For FYG8 only, apply the [base v2 L0 and L1 capability](docs/operations/S22PLUS_BASE_V2_CAPABILITY.md)
-under the [BV2-30M conditions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
-The separate [attended L3 exception](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-charge-comparison)
-adds no run or SESSION authority.
-
 | Target | Current state | Binding target contract | Live process |
 | --- | --- | --- | --- |
-| Samsung Galaxy S22+ FYG8 (`SM-S906N` / `g0q` / `S906NKSS7FYG8`) | [GOAL.md](GOAL.md) | [S22+ contract](docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md) | [Process v2](docs/operations/DEVICE_ACTION_PROCESS_V2.md) |
+| Samsung Galaxy S22+ FYG8 (`SM-S906N` / `g0q` / `S906NKSS7FYG8`) | [GOAL.md](GOAL.md) | [S22+ lean contract](docs/operations/S22PLUS_LEAN_CONTRACT.md) | [Lean runner](workspace/public/src/scripts/revalidation/s22plus_lean.py) |
 | Samsung Galaxy A90 5G | [GOAL_A90.md](GOAL_A90.md) | [A90 contract](docs/operations/targets/A90_TARGET_CONTRACT.md) | Target sections `A90 D1 Resident Session`, `A90 F1 Resident Install`, `Attended F1 Pre-Handoff` |
 | Samsung Galaxy S20+ 5G (`SM-G986N` / `y2q` / `G986NKSS8IYC2`) | `GOAL_S20PLUS.md` | `docs/operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md` | Active exact-target routine D0/D1 including payload-free Download return; classic-fastboot census ordinals 1/2 consumed, with ordinal 2 four-query PASS and healthy return; fastboot-boot support F1 consumed with NO_PROOF healthy return; retained-T2 TWRP-fastbootd census consumed and first staged preparation probe consumed with NO_PROOF healthy return; staged fastbootd preparation Q1 consumed with PASS healthy return; TWRP-fastbootd census Q2 consumed with NO_PROOF healthy return; attended fixed root-health D0 active; attended boot-only bootstrap, resident Magisk, and recovery-canary B0 F1 active; recovery-canary T0 and TWRP T1 F2 candidates consumed; TWRP T2 recovery retained and candidate consumed; reviewed attended native-canary R1 active; PMSG warm-reboot marker D1 V1 activated, consumed and closed `NO_PROOF` healthy with its trial path retired, V2 dormant and shelved after a second review returned blocking findings; last_kmsg observation D0 defined and dormant pending its first independent review; P1 PID1 witness consumed NO_PROOF with resident rollback and final health complete; its one-run recovery exception is closed; retained-T2 TWRP baseline qualified and default for prospective native-init owners adopting its reviewed profile |
 
@@ -330,10 +320,7 @@ linked policy; an abbreviated routing cell does not remove a limit or grant.
 | F1 boot-only transfer | [Common F1 Invariants](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#common-f1-invariants), Process v2 and the selected target's actual process. |
 | Bounded attended F1 session | [Bounded Attended F1 Sessions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#bounded-attended-f1-sessions); reviewed target/runner activation and a finite explicit grant; physical attendance remains required. |
 | Conditional unattended F1 | [Conditional Autonomous F1](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#conditional-autonomous-f1); actual failure-specific automatic recovery is required. |
-| Task-scoped S22+ research | [Proportional research V1](docs/operations/S22PLUS_PROPORTIONAL_RESEARCH_V1.md); one finite scope grant, spontaneous machine-bound candidates, bounded reobservation, prospective closed-health repeats and explicit attended/deferred recovery. |
-| S22+ deferred physical F1 | [Exact native-baseline exception](docs/operations/S22PLUS_NATIVE_BASELINE_DEFERRED_RECOVERY_V1.md) |
 | F2/T1/T2 or fastboot exception | Complete permanent-boundary exception and tier/target conditions; consumed actions remain consumed. |
-| S22+ exact named profiles (mainline UFS link/capability, G2 GPT, native_data backup, native ext4, Debian boot/handoff/services/APT, native root, journal recovery and their successors) | [S22+ profile routing index](docs/operations/S22PLUS_PROFILE_ROUTING_INDEX.md); read the linked policy and the details for each profile. The index adds no permission. |
 | X | Forbidden; remain H0. |
 
 Do not split a higher-risk action into lower-tier commands. A device-connected
