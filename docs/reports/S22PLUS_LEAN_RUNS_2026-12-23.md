@@ -44,3 +44,13 @@ show which mechanism reset the phone. The 5 s gap to USB loss matches
 watchdog is armed (about the first 60 s) is still uncovered. The runner sent
 no command between the panic and Download. **Operator confirmation afterwards:**
 nobody was near the phone during this run.
+
+## Run 3: memory baseline with every reservation intact
+
+`b47c32ce…`, 07:05:35 start. `ANDROID_CLOSED_HEALTHY`, station `HEALTHY_30M`,
+console `DATA`. Image A of the
+[RDX pair](S22PLUS_DT_RECLAIM_RDX_H0_2026-12-23.md) (AP `f8e28b7c…`).
+At 41.98 s the kernel reported MemTotal 6,945,044 KiB (6,782 MiB) and
+MemAvailable 6,729,572 KiB (6,572 MiB). Image B, with the 173 MiB RDX region
+released, is compared against these two numbers. Expect about 6,955 MiB total
+if the whole region becomes ordinary memory. B has not run on the phone.
