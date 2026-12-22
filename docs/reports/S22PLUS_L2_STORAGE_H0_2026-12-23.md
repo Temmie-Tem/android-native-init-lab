@@ -6,9 +6,182 @@ nonce transaction through a fully mediated FYG8 UFS stack, then independent
 read-only readback on a second boot. Neither a new partition nor a format is
 needed. General writable Debian and resident boot remain separate work.
 
-## Lean runner successor · read-only handset image
+## Verified file backup candidate · BV2-L2-EXPORT-30M
 
-**Prepared offline, never dispatched.** This successor uses the live lean
+**H0 only. No handset backup was taken in this work.** Use the
+[export overlay and receiver](../../workspace/public/src/platform/base_v2/l2/export/)
+with the retained early-ACM reader. No task, grant, live preflight,
+dispatch, live contract change or update to the queued artifact.
+
+**Queue warning, measured on virt.** The older RO VM omitted the early
+station's `MS_NODEV` mount on `/run`. Repeating that reader with the actual
+mount flags failed with ESTALE (116), seven reads and zero mutations.
+The handset bootstrap puts its temporary block nodes on that mount.
+Expect the old image to fail before inspection unless its runtime view
+differs. Hold it for the operator to decide. The export image gives each
+unshared, private probe a 64 KiB tmpfs for its two nodes, leaving the
+station's mount untouched. The Debian data mount itself stays `nodev`.
+
+### Handset behavior
+
+* Keep the 1,800 s BV21 station, original signed observation, ACM,
+  independent guardian, panel, thermal and return behavior. Same guarded
+  UFS module and LU0 entry 41. No write window, flush, discard, fsck,
+  journal replay, target executable or general file request. Start one
+  helper before the watchdog fd exists. It waits for the permitted, armed
+  service epoch and runs independently of the watchdog loop.
+* Recheck both GPT copies, device identity, ext4 and JBD2, fixed files
+  and read-only flags on the already loaded driver. The second mount has
+  the same `ro,noload` options. The isolated December GNU tar capsule sees
+  only its own root and a nonrecursive bind of the installed tree. Use
+  numeric owners, permissions, hard and symbolic links, mtime, sparse
+  files, ACLs, xattrs and SELinux PAX records. No runtime overlays, network
+  in the archiver, filenames on ACM or staging data on UFS. Abort on
+  diagnostics, unsupported types, dirty state, overflow or incomplete
+  release. Seal the memory file, unmount normally, reopen exclusively and
+  recheck the unchanged clean superblock before listening.
+* Emit `export-status`, release and five counters on ACM. The signed
+  manifest carries the boot UUID and post-release counts in order of
+  admitted writes, SCSI allowed/denied and queries allowed/denied.
+  Query refusals can be legitimate. Require zero writes, positive reads
+  and zero SCSI refusals. The first probe's signed R1 field remains separate.
+  These are release snapshots, not lifetime counts.
+* TCP 47650 is limited to the two existing lab peers by the RAM firewall
+  and interface-bound listeners. The sender runs as a separate non-root
+  UID in a chroot. TLS 1.3 uses fresh per-image client and server identities
+  with exact certificate pins. The server's Ed25519 key signs the exact
+  JSON bytes. The manifest includes member metadata and logical content
+  hashes, whole PAX SHA-256 including extended metadata, and 1 MiB chunk
+  hashes. Bounds are 20,000 members, 384 MiB each for archive and total
+  logical content, 8 MiB manifest, 180 s tar alarm, 12 connections,
+  1,152 MiB archive traffic, 20 s per MiB and 1,200 s server lifetime.
+  The parent stops work by epoch +1,450 s or earlier on stop/failure.
+  No restart extends these limits.
+
+### PC use in a later authorized run
+
+Keep the entire delivery and backup private. This is a full installed
+filesystem copy and can contain credentials. On this worktree the companion
+is `workspace/public/src/platform/base_v2/l2/export/receive.py`. In a
+separate process after the live station has published `finished.json`,
+give it the private `delivery.json` and that run's `station/` directory.
+The lean runner does not launch it. Preserve absolute private references
+or re-pin them when copying into the runner's root. Use the same PC clock,
+delivery and station proof. Never use a prior run as a live source.
+
+The receiver checks the signed STA1 chain, authenticated datagram, clean
+initial probe and exact manifest boot. It tries NCM first, then the
+same-boot LAN source after transport loss. Auth or digest failure stops.
+Re-running in that boot rehashes the private prefix, discards any incomplete
+chunk and requests the verified offset for the identical signed snapshot.
+No cross-boot continuation. Only full verification publishes `files.tar`
+beside `manifest.signed` in `workspace/private/l2export/backup-<boot>/`.
+The signed file is the JSON body followed by its 64-byte signature.
+`--offline` skips the connection for an already received archive.
+
+The receiver extracts only in an isolated ARM64 VM, from a read-only tar
+drive into a fresh disposable 1 GiB ext4 disk. After ordinary unmount,
+re-export from a read-only mount and compare every member including ACL
+and xattr records. Require read-only e2fsck and a separate networkless
+read-only boot with RAM inittab and test service. Match the inode of
+`/proc/1/exe` to restored `/sbin/init`. A normal station result alone
+does not establish backup success.
+
+### Private delivery and measurements
+
+The final private tree is
+`workspace/private/outputs/s22plus-l2-export-30m/`. Use only its matching
+`station-fields.json`, `delivery.json` including `member`, and key files.
+BV21 duration is 1,800 s, with a 3,287 s return budget. The queued RO
+delivery is separate.
+
+| Final artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `AP.tar.md5` | 44,492,841 | `d6662b4152baa6fc59ade504c2da195b948b4a1e6c2c8770e67e0ec63be5e905` |
+| sole `boot.img.lz4` | 44,482,939 | `610e941436b1d0eead31601fa5fe07239560cbf914221bc859044ae4fb2a858e` |
+| `boot.img` | 100,663,296 | `484656e1e0ca17fc708940342c4c95b34f748fff33ca02ab4aa9592f554a95f8` |
+| `delivery.json` | 2,996 | `a9df77821beb045f746e26e8203af60e81fe7039ddbf3d9c22579ee927d2cdda` |
+
+**Measured H0.** Private inputs and logs are in
+`workspace/private/l2export/`. Two deterministic packs agreed. The loader
+passed 20 cases and three GDB entry tests. The copied live lean BOOT reader
+and station accepted the result offline using retained LAN evidence.
+Wrong BOOT, duration and ACM were rejected. No live preflight. ARM64 builds,
+`file`, Python byte-compilation, 12 receiver cases and 45 UFS regressions
+passed. All QEMU calls used the shared lock with a 3,600 s wait and
+separate timeouts. The private packaging and delivery adapters are in
+`tools/` alongside `board/`, `carrier/`, `lean/` and `vm/`.
+
+* [December 5](S22PLUS_DEBIAN_FILE_BACKUP_2026-12-05.md#verified-handset-copy)
+  measured 206,018,560 bytes (196.47 MiB), 9,081 members and 14.323 s from
+  permit to authenticated completion over SSH, or 13.72 MiB/s effective.
+  The calibration rate was 23,588,070 B/s. The copied tar rehashed to
+  `f52a8053df3d8414b88bd7b72b852481b79b7cb4e61c2fbd5850810d4bbb7943`.
+* The VM restored that archive onto the full-size sparse ext4 model,
+  then opened the GPT disk with decoys, the reader's virtio submission
+  guard, station-style `nodev` runtime and disposable identities. The
+  packaged ARM64 TCP server ran on two guest loopback addresses. Only
+  encrypted records traversed the virtio test relay. No host network.
+  Earlier relay trials timed out between connections and closed the port
+  before the final ACK. Explicit connection boundaries and keeping the
+  port open until guest exit fixed both harness failures.
+* In `vm/run4/` an untrusted client failed. A forced break left four
+  verified MiB. The second route resumed at chunk 4. The two valid TLS
+  attempts took 8.330 s together, excluding staging and the first refused
+  client. The archive matched December byte-for-byte by SHA-256. The signed
+  manifest was 1,246,188 bytes including the signature. Both inspections
+  released, with 9,834 allowed model reads, zero mutation attempts and
+  zero refused requests. A second disposable restore matched all 9,081
+  members with zero differences, passed `e2fsck -fn` and booted Debian PID 1.
+* Six more VM cases stopped without export or mutation. Moved entry and
+  wrong disk returned ESTALE, ext4 RECOVER and pending JBD2 returned
+  EUCLEAN, missing status returned ENOENT, and an unavailable archiver
+  failed with EIO after a successful first observation and clean second
+  release. These tests model block submission, not physical UFS.
+
+**Inferred planning size and time.** For an unchanged installation allow
+about 207.3 MB for archive plus signed manifest. At the old calibration
+rate the archive alone would take 8.73 s. Use the measured 14.323 s as a
+historical end-to-end reference. This image adds staging and signing before
+transfer. Current tree size, USB and Wi-Fi timing, battery, thermal margin
+and sustained service under load are unknown. Wi-Fi fallback needs the
+initial BV21 route and continued service. It cannot replace station startup
+or prevent a guardian stop. A healthy first run plus a verified PC restore
+would establish one current, off-device, file-level recovery source and
+zero admitted writes through release. It cannot prove handset restoration,
+raw sector rollback, power-loss durability or a writable resident root.
+
+### Smallest later write, plan only
+
+After healthy closure, retain both backups. Verify the current signed
+archive, restore comparison, VM boot and absence of the test path. Require
+separate explicit operator approval outside the lean runner for **any**
+UFS mutation. Qualify the actual write guard, exact current inode 8 map,
+directory and filesystem pins, budget and flush path described below.
+On LU0 GPT entry 41 `native_data` alone, exclusively create
+`/var/lib/.s22-l2-nonce`, root-owned 0600, one link, with 64 fresh
+privately retained random bytes. Fsync file and parent, sync, unmount,
+flush, release and record the post-release identity and counters. The first
+RW mount can change metadata irreversibly before creation. No replay on
+error or uncertainty. Restore original BOOT and establish healthy closure.
+On a distinct RO-only boot with the new pins, require a clean journal,
+exact path, type, ownership, mode, length and all 64 bytes, zero writes,
+release and healthy return. No cleanup write in either step.
+
+If unsuccessful, keep the partition offline and preserve evidence.
+Original BOOT alone cannot restore Debian. Under separate recovery authority
+restore damaged files and metadata from the verified pre-test archive,
+including removing only a proven new nonce if reverting. For filesystem
+loss, first reconstruct and verify a fresh image off-device. Reprovisioning
+entry 41 alone and extracting that archive would itself be destructive and
+needs a separately qualified writer and new identity pins. Require offline
+fsck, read-only re-export comparison and fresh RO verification before use.
+Never restore over uncertain identity or damage to the GPT. The file copy
+does not preserve free space, inode numbers, journal history or exact sectors.
+
+## Earlier lean runner image · read-only inspection
+
+**Prepared offline at that stage.** See the queue warning above. This image uses the lean
 contract selected in the main checkout (revision 173). The earlier RW VM
 experiment below stays disabled. The proposed handset step tests the reader
 only. No live preflight, grant, task, registration, contact with a handset or
