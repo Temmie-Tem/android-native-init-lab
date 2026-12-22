@@ -261,6 +261,21 @@ def _empty(odin, folder, guard):
     require(not b0.parse_download_listing(listing.decode()) and not _ports(), 'unexpected Download endpoint')
 
 
+def _boot_script(boot_id):
+    """The retained BOOT check with this boot's block number.
+
+    The kernel hands out 259:N in probe order, so N is not an identity. The
+    by-name link, sda23, partition 23, its size and PARTNAME=boot still are.
+    """
+    text = boot.template().replace(boot.io.ZERO_BOOT, boot_id)
+    old = 'sys=/sys/dev/block/259:7\n'
+    require(text.count(old) == 1 and text.count('259:7') == text.count('103:7') == 4, 'BOOT check changed')
+    text = text.replace(old, 'minor=$(/system/bin/cat /sys/class/block/sda23/dev)\nminor=${minor#259:}\n'
+                             'case "$minor" in ""|*[!0-9]*) exit 1;; esac\n'
+                             'low=$(printf %x "$minor")\nsys=/sys/dev/block/259:$minor\n')
+    return text.replace('259:7', '259:$minor').replace('103:7', '103:$low')
+
+
 def _android(folder, adb, target, guard, *, first=None, minimum=None, continuous=True):
     serial_hash = target['serial_sha256']
     deadline = clock()+180*NS
@@ -300,7 +315,7 @@ def _android(folder, adb, target, guard, *, first=None, minimum=None, continuous
             return
         HEALTH._validate_snapshot_binding(pre, row)
         generation = _snapshot(folder)
-        script = boot.template().replace(boot.io.ZERO_BOOT, pre['boot_id'])
+        script = _boot_script(pre['boot_id'])
         suffix = f'-{index}' if index else ''
         out = command(['shell', 'su', '-c', shlex.quote(script)], 'root-boot'+suffix, 30, 256)
         require(boot.decode('completed', 0, out, b'')['current_boot_match'] is True, 'wrong resident BOOT')

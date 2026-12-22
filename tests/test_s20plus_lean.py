@@ -1089,3 +1089,14 @@ class RealLaunchTests(unittest.TestCase):
             finally:
                 os.close(tool)
                 os.close(lock)
+
+class BootNumberTests(unittest.TestCase):
+    def test_block_number_is_read_each_boot(self):
+        script = lean._boot_script('4be06728-0000-0000-0000-000000000000')
+        self.assertNotRegex(script, '(259|103):7')
+        self.assertEqual(script.count('259:$minor'), 4-0)
+        self.assertEqual(script.count('103:$low'), 4)
+        for kept in ('partition")" = 23', 'size")" = 131072', 'PARTNAME=boot', 'DEVNAME=sda23', '/by-name/boot'):
+            self.assertIn(kept, script)
+        self.assertEqual(subprocess.run(['sh', '-n'], input=script.encode()).returncode, 0)
+
