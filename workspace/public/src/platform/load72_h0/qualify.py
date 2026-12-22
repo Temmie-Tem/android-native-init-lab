@@ -75,7 +75,7 @@ def trial(home, base, cmd, mode):
     args[args.index("-initrd")+1] = initrd
     timeout = {"sustained": "1900", "slab": "320"}.get(mode, "100")
     with (case/"console").open("xb") as out:
-        subprocess.run(["flock", LOCK, "timeout", "-k", "5", timeout,
+        subprocess.run(["flock", "-w", "3600", LOCK, "timeout", "-k", "5", timeout,
                         *args], check=True, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
                        env=dict(LD_LIBRARY_PATH=str(home/"qemu/usr/lib/x86_64-linux-gnu"), LANG="C"))
     console = (case/"console").read_bytes()

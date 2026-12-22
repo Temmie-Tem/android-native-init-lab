@@ -195,7 +195,7 @@ meter, watchdog and return budget, bounded trace handling and matching
 replay. Avoid re-reading and hashing the growing trace at every pull by
 maintaining the same prefix digest incrementally. No active path changed.
 
-## VM results and reproduction
+## Initial isolated VM results and reproduction
 
 **Measured.** Seven final ARM64 boots passed in
 `workspace/private/outputs/load72-4rehw1fa/`. The default emitted zero
@@ -254,12 +254,290 @@ the actual C producer, synced raw stream, MAC, chronology, negative
 fixtures and retained trace comparisons. Physical HOST, ROUTE, DISPLAY
 and RETURN are outside this fixture.
 
-**Unknown and operator decision.** The optional `--sustained` VM profile
+**Initial scope.** The optional `--sustained` VM profile
 (six 300 s steps), real Wi-Fi, sensor lag, board overhead, actual 72 h
-stability and recovery under load remain untested. Decide whether to
+stability and recovery under load were untested. The proposal was to
 pursue the separate 30-minute load trial first, with the proposed limits,
-then the 72 h baseline with hourly cache evidence. Both need a future
-scope and integration. The live L0/L1 profile excludes load. A handset
-version needs the real fresh sensor source, isolated PC endpoint and
-filter, authenticated same-boot diagnostic drain independent of health,
-and validated timing and return. No physical authority follows from H0.
+then the 72 h baseline with hourly cache evidence. See the subsequent
+integration below. The live L0/L1 profile excludes load. No physical authority follows from H0.
+
+## Early-ACM image integration
+
+**Scope.** These are two additional unregistered, private FYG8 board builds.
+Neither has a seal, grant, task, operator session or registration. The
+original 12 h and early-ACM owners stay consumed. The following design
+supersedes the initial VM's HTTP exchange and its storage estimate for
+these images. No change to the live runner or target selection.
+
+[Board overlay](../../workspace/public/src/platform/load72_h0/images.py) ·
+[phone worker](../../workspace/public/src/platform/load72_h0/study.inc) ·
+[lab PC](../../workspace/public/src/platform/load72_h0/lab_pc.py) ·
+[BOOT packager](../../workspace/public/src/platform/load72_h0/package_study.py)
+
+The local inputs are verified copies of early-FSA `board02`, the
+`qualification/rt02` public VM, and the matching retained Image, DTB and
+delivery. The board keeps the privately provisioned station, TLS relay,
+panel r4, read-only meter interface, watchdog and automatic Download
+guardian. The ordered archive changes PID 1, the per-study binding and
+one L1 outbound rule. Only the 72 h build also replaces the read-only
+meter module. Each PC delivery carries its own local absolute paths.
+The host client key stays outside the guest.
+
+**Station and workload.** Preserve early ACM, the signed same-boot mux
+decision, WLAN bootstrap, one BV2ALLOW, NCM, pinned TLS, 27 signed station
+stages, LAN witness, single A permit and panel/policy evidence. The workload
+has no watchdog descriptor. The observer creates it before opening that
+descriptor. No payload flows before promotion. The only new connection
+is from the phone on wlan0 to the pinned PC, TCP 18080, bound to the
+interface with routing disabled. Preserve the existing health, DHCP,
+time and return paths. No new inbound port on the phone. Derive an
+auxiliary key from the station key, signed route boot and nonce, and
+the study binding. Keep study frames and counters outside BV21.
+
+The **load** image runs one connection with mutual HMAC confirmation
+and length-fixed 1 MiB transfers. The phone selects the direction. TX
+requires a full comparison on the PC before acknowledgment. RX requires
+a full comparison on the phone. Six 300 s slots begin with a 3 s offset
+from promotion. Each works for 295 s, leaving 5 s between offers for the
+outstanding block and summary. The last cutoff is service second 1,798.
+Require six authenticated `LD72` summaries, matching PC counts and the
+earlier 5 Mb/s floor. The coordinator checks worker progress, the 5 s
+transfer deadline and the tighter 65 °C zone and 42 °C battery limits
+on its normal ≤200 ms target tick. The worker also checks shared health
+between blocks. Keep the original sensor-age stops. Missing work cannot
+disarm the watchdog. Armed stop keeps the descriptor and signals the
+independent return path. A blocked transfer cannot delay that decision.
+
+The **baseline** image issues no bulk offer or CPU work. The coordinator
+hands the 73 selected rows to a separate process with a nonblocking local
+send. Each triggers one bounded slabinfo snapshot and a short PC connection
+carrying the authenticated `SL72` record. Verify sequence, BOOTTIME and
+aggregate slab against the corresponding BV21 row. No retry, feed credit
+or delay to recovery. Incomplete auxiliary evidence precludes complete
+cache attribution even if the service observation succeeds.
+
+### Duration and evidence limits
+
+| Limit | Load | Baseline |
+|---|---:|---:|
+| Service seconds | 1,800 | 259,200 |
+| BV21 rows / WLAN slots / scheduled pulls | 61 / 31 / 7 | 8,641 / 4,321 / 865 |
+| Maximum watchdog step count | 420 | 51,900 |
+| Feed and wire cutoff, boot s | 1,949 | 259,349 |
+| Owner cutoff / long alarm / outer return, boot s | 1,960 / 2,020 / 2,025 | 259,360 / 259,420 / 259,425 |
+| Delivery `return_seconds` | 3,400 | 260,800 |
+| Auxiliary raw maximum | 960 bytes | 9,575,264 bytes |
+
+Keep the original 820 s early alarm and 60–<105 s promotion. The 30 m
+build consumes 61 reads from the retained module. The 72 h module was
+cross-compiled against the matching ACM configuration and symbols with
+8,641 acquisitions through boot second 259,350, preserving the 25–35 s
+interval and read-only semantics. The 32-bit millisecond fields fit.
+
+The lean observer separates the 240 s startup bound from service through
+the return deadline less 105 s. The later lean revision reserves 1,487 s
+above the study duration. Both deliveries include 1,600 s. Lean checks
+the shutdown MAC and route, duration +60 to <duration +149 s of BOOTTIME,
+positive kick count ≤duration/5 + 60, no kick regression and a final
+row less than 20 s before shutdown. Lean pins and reopens the station
+trace at **32 MiB** and calls the duration-aware replay directly.
+The older standalone classifier CLI's 4 MiB and 12 h limits remain
+unchanged. Plan for the earlier 1 GiB total PC allowance, but only a
+station trace within the lean limit is admissible. The hourly raw
+records use a separate file. No traffic bodies are logged.
+
+### What the first handset run would show
+
+**Prospective.** Use the 30-minute image first if this work is adopted.
+The PC needs the [lean study hook](../../workspace/public/src/platform/load72_h0/lean_study.patch)
+and its two Python modules `lab_pc.py` and `load72.py`. The hook is a
+separate patch for the inactive lean branch. It wraps only the two new
+studies, opens the listener on the measured interface before A and uses
+the signed station source and route. It cannot answer a route permit,
+select a phase, retry a failed transfer, disarm the watchdog or delay
+return waiting for a study report. Stock lean checks the delivery but
+does not start this listener. Without a PC peer, expect early armed return
+on the load build and missing cache diagnostics on the baseline.
+
+* **Startup.** Look for optional ACM diagnostics, then the authenticated
+  same-boot mux receipt, station stages and WLAN witness. Failure before
+  promotion yields no load result. ACM text can be incomplete. The signed
+  panel sequence records four starts and completions. Actual OLED darkness
+  remains a physical observation.
+* **Work.** During normal service the PC receives 31 scheduled WLAN pairs
+  and seven scheduled USB pulls containing 61 distinct BV21 rows. The rows
+  cover hottest zone, battery, current, charger, link, RSSI, lease, memory
+  and watchdog progress. The separate private `station/study.raw` contains
+  six 160-byte authenticated phase summaries on completion. The PC writes
+  `station/study.json` with whole bodies, goodput, completion gaps, worker
+  runtimes and sampled temperatures. CPU-only phases have no bulk traffic.
+  A short or incomplete prefix proves only completed phases. A sudden stop
+  between health rows may leave its exact cause unknown.
+* **End.** A full health trace plus the verified same-boot shutdown note
+  supports lean's `HEALTHY_30M`. Look independently for the six workload
+  results. The handset should request Download. Only the existing return
+  owner can restore original BOOT and verify Android. Missing shutdown,
+  expired scope or service loss cannot establish a clean service finish.
+  A separate `ANDROID_CLOSED_HEALTHY` would establish restoration. Neither
+  an ACM log nor a VM shutdown proves physical return.
+* **Later baseline.** Expect `HEALTHY_72H` only with complete service and
+  shutdown evidence. Independently require the 73 matching cache records
+  for hourly attribution. A 30-minute result cannot qualify a different
+  image for unattended use.
+
+The station exchange authenticates its session. Retaining the original
+outer BOOT signature and footer does not authenticate a changed payload.
+
+### Private artifacts and offline verification
+
+**Measured.** Both independent packs per image were byte-identical.
+Each AP is 40,867,881 bytes, with the single regular member
+`boot.img.lz4` expanding to the checked 100,663,296-byte BOOT. Paths
+below are relative to this worktree's `workspace/private/outputs/bv2-load72/`.
+
+| File | SHA-256 |
+|---|---|
+| `delivery-load/AP.tar.md5` | `14f3d7724feab0429c2a91378c929a7253c225ad7b8f4787e54f0a959826865b` |
+| `delivery-load/boot.img` | `955207d7b9a9255a9e1da8baddb5b92fbfeb9b3838e86189e5732621dbeafc61` |
+| `delivery-load/delivery.json` | `5c9e0d2273cd4f615348bc80f6cd11bb1bc47945e6078ecf99d07a6b180c0391` |
+| `delivery-slab/AP.tar.md5` | `e5185d7ece2665717e3de8a8d7c0968076be641e34600ddf32f635d5294c3cb2` |
+| `delivery-slab/boot.img` | `d0982f517245a9ac3adeade4fedc886e8e757831348f67af835ef81af1424fa3` |
+| `delivery-slab/delivery.json` | `ff39ce7eb0696dfc603dd5f05dedf5ba8eb39d5a8b67bd49febec129024a166d` |
+
+Both used early-ACM kernel
+`ac4f605ad97d25cfc7c8358c77dd1e7c53ef184aae87f91b3e9267d138db4591`.
+Each loader passed 20 ARM64 instruction cases and 1,051 aligned-copy
+checks in the retained qualification. QEMU verified EL1 and EL2 entry
+and EL3 refusal for each. The final embedded 109-member layout matched
+its public-credential VM counterpart. Private provisioning never ran
+in QEMU. The board and VM differ in their modeled hardware and identities.
+
+[Delivery checks](../../workspace/public/src/platform/load72_h0/check_delivery.py)
+used original private copies from `s22-lean` at `25586f5973` and
+`0f427a1134`. Both APs passed each copy's pinned deterministic-member
+and decompressed BOOT check and Station constructor through actual
+certificate and LAN identity validation. For each, wrong AP, wrong BOOT
+and insufficient return time were refused. The check deliberately raises
+at the first LAN measurement. No session, authorization, preflight,
+physical observer or recovery call was made. The optional peer patch
+applied separately without fuzz to a disposable copy of the latter
+owner. Its hook ran with a synthetic six-phase PC stream. A subsequent
+interruption test confirmed that the hook shuts down an already accepted
+connection as well as the listener. The unmodified lean constructor checks do not test the network hook.
+
+### Integrated VM measurements
+
+[Locked namespace harness](../../workspace/public/src/platform/load72_h0/run_vm.sh) ·
+[observer](../../workspace/public/src/platform/load72_h0/station_vm_run.py) ·
+[model clock](../../workspace/public/src/platform/load72_h0/accelerated.py)
+
+**Real time, `real03/`.** The signed 27-stage station exchange and panel
+fixture completed. From the A response to the last scheduled probe took
+1,805.124 s. All 61 acquisitions, 31 HTTP responses, 31 SSH banners and
+seven USB pulls succeeded, with zero transient misses. Replay reproduced
+the 47,331-byte trace and seven tails totaling 120,679 bytes. The final
+row recorded 359 kicks. The authenticated shutdown reported 362 at
+boot 1,868.721 s after verified disable. The VM guardian recorded
+`active=1 armed=0` and powered off.
+
+| Phase | Complete MiB | Mb/s | Worst completed block gap ms | CPU time per worker s |
+|---|---:|---:|---:|---|
+| TX | 18,094 | 514.52 | 60 | — |
+| RX | 33,234 | 945.04 | 36 | — |
+| One worker | 0 | — | — | 288.052 |
+| Two workers | 0 | — | — | 281.061 / 280.548 |
+| TX + two workers | 11,114 | 316.04 | 108 | 141.820 / 142.562 |
+| RX + two workers | 26,144 | 743.43 | 39 | 189.040 / 190.069 |
+
+Maximum observed worker progress gap was 328 ms. The simulated zone
+maximum and battery were 38.016 and 31.0 °C. The 960-byte study trace
+contains all six authenticated results. Rates measure the isolated
+virtio/SLIRP path and host contention. No physical rate, thermal headroom
+or handset recovery is implied.
+
+An initial VM host marker type mismatch timed out before A. The second
+boot stopped on a failed payload write and recorded armed return at
+64.039 s. A timeout-mode Python socket could return only the first TCP
+segment. The PC now assembles the full expected length under a deadline.
+A segmented-stream test reproduces that requirement. The same guest
+then completed the full window. The previous short fault boots remain
+separate. Host tests on the compiled board source's exact health and
+worker predicates covered the two thermal boundaries, stale gauge and
+zone, progress loss, missed transfer deadline, incomplete completion
+and worker exit. No fault was induced on a handset.
+
+**Accelerated baseline, `model01/`.** The signed station advanced through
+259,200 logical seconds in 918.098 wall seconds including setup and return.
+All 8,641 distinct BV21 rows passed replay. The ring wrapped 270 times.
+All 4,321 HTTP checks succeeded. The model received **831 SSH banners and
+3,490 temporary SSH refusals**. Every missed banner was a 26-byte explicit
+refusal. All 865 USB pulls succeeded, with no WLAN fallback, HTTP miss,
+reset or USB miss. Per the existing station rule, verified HTTP covers a
+banner miss. Continuous SSH availability remains unproved. Rapid connection
+churn is a plausible explanation. No sshd policy was relaxed.
+
+The last row recorded 51,840 kicks at boot 259,260.041 s. Shutdown
+authenticated 51,842 at 259,268.828 s. The simulated guardian recorded
+`active=1 armed=0` and 8,641 rows. The **6,496,065-byte** wall trace
+reopened under the copied lean owner's 32 MiB bound. Replaying original
+raw prefixes through BV21 retention produced 865 matching tails totaling
+21,001,926 bytes, largest 24,463 bytes. The previous 2 MiB whole-trace
+pin would have failed. Both integrated trials used one startup request.
+
+All 73 slab frames matched BV21 sequence, aggregate slab and boot time.
+The 1,284,070-byte stream had 161 caches per frame. Reads took
+0.958–4.807 ms, median 1.584 ms. VM slab at logical hours 0, 24, 48
+and 72 was 11,652, 13,236, 13,324 and 13,360 KiB. The +1,708 KiB
+aggregate included +1,568 KiB nominal cache change and +140 KiB residual.
+The largest nominal changes were nf_conntrack +488 and tw_sock_TCP +164
+KiB. These are **model observations**. TCP timers run on the emulator's
+wall clock, connection arrivals are compressed and the diagnostic socket
+itself adds work. This cannot attribute either historical handset curve.
+
+**Clock and proof boundaries.** Only the VM substitutes a clock after
+promotion. It advances through coordinator polls and pauses at each
+scheduled PC slot for actual authenticated contact, with a separate wall
+timeout. Gauge, thermal, association and hourly lease renewal inputs
+are simulated. All host transactions and their wall timestamps remain
+in the trace. Replay projects the slot origins onto logical time and
+keeps measured transaction latencies. The lean station copy's virtual
+shutdown branch is fixed to 12 h and 8,700 kicks. The model adapter uses
+the same function with its duration-specific window branch for the two
+numeric limits, retaining virtual identity, source, route and MAC checks.
+The real-time VM used the original virtual branch. The shared classifier
+returns no standalone verdict at these durations. These are H0 schedule,
+wire and return checks. No physical lean verdict was issued.
+
+### Recheck and decision
+
+The private build root also holds `inputs/`, copied early-ACM renders
+and metadata, `kbuild/` with the ACM source and module build inputs,
+`canary/` with the retained loader source and patch, `tools/` and two
+private lean source copies. All VM invocations used the shared lock
+with a 3,600 s wait, one VM at a time. To recheck the existing files
+offline from this worktree:
+
+```sh
+L=workspace/public/src/platform/load72_h0
+python3 -B -m unittest tests/test_s22plus_load72_h0.py tests/test_s22plus_load72_station.py tests/test_s22plus_base_v2_integration.py
+python3 -B "$L/check_delivery.py" lean-0f427a1134 load
+python3 -B "$L/check_delivery.py" lean-0f427a1134 slab
+```
+
+The 16 focused tests, Python compilation, shell syntax, report links and
+diff checks passed. The integrated VM used the PC transfer and frame
+logic directly. The later host guard and interruption wiring were tested
+separately on synthetic streams, without repeating either guest run. For a new H0 build, `images.py meter` builds the
+extended module once. `images.py MODE NAME` and its `--vm` variant
+render separate board and virtual archives. The retained names are
+`board-load`, `vm-load`, `board-slab` and `vm-slab`. The locked
+harness takes the virtual archive directory name and a fresh output
+name. Packaging uses `package_study.py loader MODE`, `run_vm.sh entry MODE`,
+then the pack and deliver stages. Keep existing outputs intact.
+
+**Operator decision.** Review the two inactive profiles, tighter load
+limits and PC hook together before considering a first attended load
+trial. Separately decide whether to pursue the 72 h baseline and its
+attendance conditions. The current contract and all prior permits remain
+unchanged. Hardware thermal response, actual radio load, physical automatic
+return, sustained SSH and 72 h behavior are unknown.
