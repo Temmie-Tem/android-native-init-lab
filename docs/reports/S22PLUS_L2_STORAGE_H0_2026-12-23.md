@@ -1,10 +1,151 @@
 # FYG8 base v2 L2 storage · 23 December 2026
 
-**H0 only, disabled.** The phone has already mounted and written the installed
+**H0 only. Handset writes disabled.** The phone has already mounted and written the installed
 Debian filesystem. The smallest missing base v2 proof is one clean, bounded
 nonce transaction through a fully mediated FYG8 UFS stack, then independent
 read-only readback on a second boot. Neither a new partition nor a format is
 needed. General writable Debian and resident boot remain separate work.
+
+## Lean runner successor · read-only handset image
+
+**Prepared offline, never dispatched.** This successor uses the live lean
+contract selected in the main checkout (revision 173). The earlier RW VM
+experiment below stays disabled. The proposed handset step tests the reader
+only. No live preflight, grant, task, registration, contact with a handset or
+change to an existing operator session was made.
+
+### Private delivery
+
+Files are under `workspace/private/outputs/s22plus-l2-ro-30m/` in this worktree.
+Keep the entire directory private. It contains the station credentials.
+
+| File or AP member | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `AP.tar.md5` | 41,031,721 | `b8a5eb4ff07b631539e208db87ad83d5cb9baf1395d782b7ea284e75b039da1d` |
+| sole `boot.img.lz4` | 41,027,301 | `be87bcdd5ce81a2e49d321f19675c5ec28e0c96c3bbe13acfece7dbf148c3f55` |
+| `boot.img` | 100,663,296 | `5f3ec91e45e912801a61d1db6282314eb8654feba58267befb437684b0e36ff5` |
+| `delivery.json` | 2,271 | `1f65e180ab3538db76361e6fffb03f8bd15b5d77ead8737c8eb063edc15b2f10` |
+
+[Delivery builder and reader check](../../workspace/public/src/platform/base_v2/l2/ro/delivery_ro.py)
+includes the decompressed BOOT reference and compressed `member` reference.
+`station-fields.json` supplies candidate fields only. BV21 study
+`BV2-L2-RO-30M` requests 1,800 s and a 3,287 s return window. Absolute
+private references belong to this tree. Moving to another runner root
+requires local copies and re-pinning the destination paths, including
+the station reference. An image-specific prior grant cannot be reused.
+
+### What the image does
+
+[Build](../../workspace/public/src/platform/base_v2/l2/ro/build_ro.py)
+starts from the revision 170 early-ACM FSA board02 rendering, retained
+7.2.11 kernel `ac4f605a…`, DTB, WLAN, transport, thermal controls, dark
+panel and independent return owner. Only PID 1 changes in the original
+archive. Add the guarded composite `14bfe485…`, private P398 GPT pair
+and filesystem UUID. No writable L2 window, installer, journal tool or
+installed executable enters this path.
+
+* Rebuild the retained SMP station handover (source record `da6fd6ac…`)
+  against the ACM kernel. The image has no built-in UFS host driver.
+  The [extra policy](../../workspace/public/src/platform/base_v2/l2/ro/policy.h)
+  intersects the original SCSI and device-management guards. Only discovery
+  and bounded LU0 reads from the two GPT regions or entry 41 pass. Check
+  direction, transfer length, CDB and composed UPIU. Refuse data-out,
+  WRITE, UNMAP, FORMAT, MODE SELECT, cache sync, START STOP and unclassified
+  commands. Recheck the reserved queue. NOP, standard descriptor/attribute/
+  flag reads and volatile fDeviceInit are allowed. Persistent query changes
+  are denied. The original counters count SCSI and management refusals
+  separately. Probe attribute refusals are expected from ML066–069.
+  The write-admission field is zero by construction in this read-only build.
+* The [reader](../../workspace/public/src/platform/base_v2/l2/ro/observe.inc)
+  runs after the authenticated early route, no earlier than boot +60 s.
+  The module worker has 8 s. The parent waits at most 12 s, capped at boot
+  +95 s, ahead of the normal +103 s service decision. The original independent
+  guardian remains in RAM. A failed probe stops service startup.
+* Require the bound UFS host's LU0, exact 4 KiB capacity, both GPT images
+  including GUIDs and CRCs, and kernel partition 41, name and extents as
+  below. Omit the old gap read. Bind the admitted Debian first block to
+  the [30-minute read-only result](S22PLUS_RESIDENT_APT_RETENTION_QEMU_2026-12-04.md#physical-thirty-minute-service-and-battery-trial-on-pc-usb)
+  (`7be029a3…`). Check RECOVER before rejecting a changed digest. Reject
+  dirty ext4, pending or erroneous JBD2 and unsupported layouts with EUCLEAN.
+  Inspect the current journal header through inode 8. This RO observation
+  does not qualify a complete write-time extent map.
+* Mount privately with `ro,noload,nodev,nosuid,noexec,noatime,nodiscard,noinit_itable,errors=remount-ro`.
+  Hash only `/etc/os-release` (16 KiB, including the known Debian link
+  to `/usr/lib/os-release`), `/var/lib/dpkg/status` (8 MiB) and
+  `/usr/bin/dpkg` (4 MiB). Require root-owned single-link regular files,
+  beneath the mount without crossing filesystems or following arbitrary
+  symlinks. Record block and inode totals and free counts. Ordinary unmount,
+  exclusive reopen and unchanged clean first block precede success.
+  No personal paths, directory census, raw file contents or journal replay.
+
+### Signed observation and interpretation
+
+After the attempt the observer emits fixed `l2-*` counters and `BV2 L2`
+hashes to the existing ACM printk path. In the existing 164-byte station
+datagram, bytes [25,57) carry a 32-byte randomized observation. The first
+16 bytes are big-endian `>2sBBIHHHH` with R1, errno, release, SCSI admitted,
+writes admitted, SCSI refused, queries admitted and queries refused. The
+remaining 16 are the prefix of SHA-256 over a fresh 32-byte salt and the
+fixed result, including the filesystem counts and three file digests.
+The existing packet MAC and ECDSA-signed terminal **s** event bind the
+whole datagram to the authenticated boot. No new network endpoint or
+host response. A missing counter read is unknown, never measured zero.
+
+Use [read_ro.py](../../workspace/public/src/platform/base_v2/l2/ro/read_ro.py)
+offline with the private delivery, station evidence directory and optional
+ACM printk log. It checks the original signed chain and packet before
+decoding and compares the ACM commitment if supplied. A missing signed
+packet leaves the signed result unknown. Only the post-probe snapshot is
+signed. It does not count later commands during the soak or shutdown.
+
+### Measured H0 results
+
+* [Ten ARM64 disk boots](../../workspace/public/src/platform/base_v2/l2/ro/vm_ro.py)
+  used the ACM kernel, real reader and [virtio submission check](../../workspace/public/src/platform/base_v2/l2/ro/virt_ro.inc)
+  on writable-backed disposable disks with 40 decoys. All reported **zero
+  non-read submissions and zero refusals**. Whole-disk comparisons covered
+  255,202,426,880 logical bytes on each case with no change. Success matched
+  all three hashes and released. RECOVER, pending JBD2 and damaged superblock
+  returned EUCLEAN. Moved, wrong disk GUID, wrong partition GUID, wrong name
+  and bad backup CRC returned ESTALE. Missing dpkg status returned ENOENT
+  after clean release. The VM substitutes the adapter and console sink.
+  A separate diskless boot loaded the actual module to its expected non-g0q
+  ENODEV refusal. It did not exercise physical UFS.
+* [Command checks](../../workspace/public/src/platform/base_v2/l2/ro/check_ro.c)
+  passed across all 256 SCSI opcodes and 131,072 query opcode, ID and
+  direction combinations. [Synthetic signature tests](../../workspace/public/src/platform/base_v2/l2/ro/check_signed.py)
+  joined all ten VM observations using disposable keys and the copied lean
+  stage and packet readers. All 40 altered inputs failed. These were offline
+  fixtures, not a handset TLS session.
+* The retained loader passed 20 ARM64 cases, 1,051 alignment cases and
+  three QEMU entry tests (EL1, EL2, EL3 refusal). Two independent packages
+  matched. Re-opened the sole AP member, embedded kernel, DTB, initramfs and
+  station inputs. The copied lean reader accepted candidate BOOT and BV21
+  station fields using retained LAN captures. A shorter return budget,
+  wrong BOOT and wrong ACM identity all failed. 45 existing UFS tests passed.
+  ABI, IO, SEMANTIC, PERSIST and RETURN checks cover the VM paths only.
+* Private inputs and runs are in `workspace/private/l2ro/`, including
+  `donor/`, `kbuild/`, `src/`, `ufs/`, `board/`, `vm-ch6o8xqd/`,
+  `abi-tgbpxswa/`, `lean/`, `loader-tools/` and `carrier/`.
+  The local loader entry harness uses GDB over stdio with no TCP listener.
+  All VM commands took the shared vm2 lock with a 3,600 s wait and a
+  separate timeout. No connected preflight ran.
+
+### What remains unknown
+
+The first successful attended run would establish **one** read-only
+inspection and clean release on this FYG8 handset, the measured command
+counts at release, then separately 30 minutes of protected RAM service
+and original-BOOT recovery if those observations close healthy. Require
+both the signed result and matching ACM data to claim the full file and
+counter observation. It would not establish a writable root, installed
+Debian execution, sustained mounted operation or crash recovery.
+
+Any later write still needs **separate explicit operator approval outside
+the lean runner**, a refreshed off-device backup and tested restore,
+independent review of the exact write machinery, qualified inode 8 map,
+actual hard-limit and teardown bounds, one consumed nonce intent and a
+separate cold RO verification. A healthy Android return restores BOOT only.
 
 ## Measured on the handset in earlier runs
 
@@ -26,7 +167,7 @@ needed. General writable Debian and resident boot remain separate work.
   Those two service boots were read-only. The installation boot lacked a
   signed release. Android health alone cannot establish clean ext4.
 
-## Disabled implementation
+## Earlier disabled writable implementation
 
 [RAM mount helper](../../workspace/public/src/platform/base_v2/l2/mount.inc)
 has no caller in any handset build. Mode zero returns before media access.
@@ -91,7 +232,7 @@ the maximum window available. They are **not worst-case bounds**. A stall
 or unexpectedly large journal transaction can still hit the immutable hard
 limits. No extension, replay or controlled reset on uncertain release.
 
-## Independent review follow-up
+## Earlier writable VM review follow-up
 
 The original helper at `29fee7c434` ran against the new fault fixtures
 before the fixes. Private logs are under `workspace/private/l2/review-sj1yfl7c/`.
