@@ -21,8 +21,9 @@ CAPTURES = (MAIN/'workspace/private/outputs/s22plus-bv2-early-fsa-attended-h0-20
 
 def prepare_reader():
     LEAN.mkdir(mode=0o700,exist_ok=True)
-    for name in ('lean','lean_station','early_station_v1','v2_attended_registry'):
-        path=MAIN/'workspace/public/src/scripts/revalidation'/f's22plus_{name}.py'
+    for name in ('lean_boot','s22plus_lean','s22plus_lean_station','s22plus_early_station_v1',
+                 's22plus_v2_attended_registry','s22plus_soak12h_owner_v1'):
+        path=MAIN/'workspace/public/src/scripts/revalidation'/f'{name}.py'
         if not (LEAN/path.name).exists():
             shutil.copyfile(path,LEAN/path.name)
         require(sha(LEAN/path.name)==sha(path),'lean reader changed')
@@ -56,6 +57,7 @@ def check(fields):
     lean,peer=reader()
     with lean._pin(fields['ap'],'candidate') as ap:
         member=lean._check_boot(ap,fields['boot_sha256'])
+    require(read(verify(fields['station']))['member']==member,'wrong BOOT member')
     with tempfile.TemporaryDirectory(dir=WORK) as scratch, patch.object(peer.lan,'observe',replay):
         folder=Path(scratch)
         view=peer.Station(LAB,fields,folder)
@@ -70,7 +72,7 @@ def check(fields):
     return member
 
 
-def create(board, package, dest):
+def create(board, package, dest, study='BV2-RAM-SYSTEMD-30M'):
     lean,peer=reader()
     dest.mkdir(mode=0o700)
     old=read(WORK/'delivery.json')
@@ -100,7 +102,9 @@ def create(board, package, dest):
     for k in ('server.crt','client.crt'):
         require(verify(value['credentials'][k]).read_bytes()==ram['identity/'+k][0],'TLS certificate')
     (dest/'binding').write_bytes(ram['identity/binding'][0])
-    value.update(study='BV2-RAM-SYSTEMD-30M',ap=ap,boot=boot,binding=pin(dest/'binding'))
+    with lean._pin(ap,'candidate') as candidate:
+        member=lean._check_boot(candidate,boot['sha256'])
+    value.update(study=study,ap=ap,boot=boot,member=member,binding=pin(dest/'binding'))
     delivery=publish(dest/'delivery.json',value)
     fields=dict(ap=ap,boot_sha256=boot['sha256'],acm_serial=value['network']['serial'],
                 station=delivery,return_seconds=value['duration']+peer.RETURN_MARGIN)
