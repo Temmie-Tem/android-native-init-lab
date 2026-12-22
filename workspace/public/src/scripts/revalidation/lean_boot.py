@@ -9,7 +9,36 @@ import time
 
 import device_action_raw_capture_v1 as capture
 import s22plus_boot_verify as boot
-from s22plus_native_records_v3 import digest, require
+from s22plus_native_records_v3 import digest, read, require
+
+
+def check_away(runs, grant, *, before_cue=False):
+    """Under the target lease, only explicit operator checks clear earlier stops."""
+    checked = grant.get('checked_runs', [])
+    require(isinstance(checked, list) and isinstance(grant.get('hands_off', []), list),
+            'expected operator lists')
+    if not runs.exists():
+        return
+    for folder in runs.iterdir():
+        if folder.name in checked:
+            continue
+        names = {p.name for p in folder.iterdir()}
+        recovered = any(name.startswith('recover-') for name in names)
+        if 'result.json' in names:
+            result = read(folder/'result.json')
+        elif 'download.json' in names:
+            # A crash can leave just the bound departure and a later recover().
+            result = read(folder/'download.json')
+        elif not recovered:
+            continue  # preflight only
+        else:
+            result = {}
+        if result.get('attendance') == 'attended':
+            continue
+        require(not recovered and result.get('status') == 'ANDROID_CLOSED_HEALTHY'
+                and (not before_cue or (result.get('arrival') == 'before_cue'
+                                        and result.get('return_by') != 'keys')),
+                f'operator check required for run {folder.name}')
 
 
 def registry_table(text):

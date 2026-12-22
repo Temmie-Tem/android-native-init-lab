@@ -7,7 +7,8 @@ station is a path/size/sha256 reference to the BV21 delivery. A repeat may
 reference this data through the digest of a retained closed task.
 The operator alone supplies
 workspace/private/s22plus-lean-session.json with device (target.TARGET),
-target, scope, end_unix (seconds), attendance and, if unattended, hands_off
+target, scope, end_unix (seconds), attendance (attended, unattended or mixed:
+attended only when run is called with present=True) and hands_off
 (paths of physical results the operator confirms needed no intervention).
 """
 from contextlib import contextmanager
@@ -19,6 +20,7 @@ import time
 import uuid
 
 import consumed_candidate_registry_v1 as registry
+from lean_boot import check_away
 import s22plus_boot_only_f1_transport as transport
 import s22plus_boot_verify as boot
 import s22plus_mainline_auto_recovery_v1 as recovery
@@ -63,7 +65,7 @@ def _grant(path):
     require(private_path(ROOT, path) == ROOT/SESSION and not path.stat().st_mode & 0o077,
             'expected private operator session')
     value = read(path)
-    require(set(value) - {'hands_off', 'ap_sha256'} == {'device', 'target', 'scope', 'end_unix', 'attendance'},
+    require(set(value) - {'hands_off', 'ap_sha256', 'checked_runs'} == {'device', 'target', 'scope', 'end_unix', 'attendance'},
             'unexpected session fields')
     return value
 
@@ -73,7 +75,7 @@ def load_task(path):
     task = read(private_path(ROOT, Path(path)))
     if 'repeat_from' not in task:
         return task
-    require(set(task) == {'repeat_from', 'scope', 'min_battery_pct', 'return_seconds',
+    require(set(task)-{'unattended'} == {'repeat_from', 'scope', 'min_battery_pct', 'return_seconds',
                           'ap_sha256', 'boot_sha256', 'delivery_sha256'}, 'unexpected repeat fields')
     source = task['repeat_from']
     closed = private_path(ROOT, ROOT/source['path'])
@@ -91,12 +93,15 @@ def load_task(path):
             and value['boot']['sha256'] == task['boot_sha256'], 'wrong retained image')
     return dict(target=old['target'], recovery_evidence=old['recovery_evidence'], station=delivery,
                 ap=value['ap'], acm_serial=value['network']['serial'], boot_sha256=task['boot_sha256'],
-                scope=task['scope'], min_battery_pct=task['min_battery_pct'], return_seconds=task['return_seconds'])
+                **{k: task[k] for k in ('scope', 'min_battery_pct', 'return_seconds', 'unattended') if k in task})
 
 
-def _authorize(task, grant):
+def _authorize(task, grant, present=False):
+    """Return how this run counts. `present` repeats the operator's own word for this run."""
     mode = grant['attendance']
-    require(set(task)-{'station'} == {'min_battery_pct', 'target', 'scope', 'ap', 'boot_sha256', 'acm_serial', 'return_seconds',
+    if mode == 'mixed':
+        mode = 'attended' if present is True else 'unattended'
+    require(set(task)-{'station', 'unattended'} == {'min_battery_pct', 'target', 'scope', 'ap', 'boot_sha256', 'acm_serial', 'return_seconds',
                           'recovery_evidence'}, 'unexpected task fields')
     require(grant['device'] == target.TARGET and grant['target'] == task['target']
             and set(task['target']) == {'serial', 'topology'} and task['target']['topology'] == LANE
@@ -110,6 +115,8 @@ def _authorize(task, grant):
             and isinstance(task['acm_serial'], str) and task['acm_serial'].strip(),
             'missing independent diagnostic or invalid return window')
     if mode == 'unattended':
+        check_away(ROOT/RUNS, grant)
+        proved = False
         for path in grant.get('hands_off', []):
             path = private_path(ROOT, Path(path))
             require(path.parent.parent == ROOT/RUNS and path.name == 'result.json',
@@ -117,10 +124,16 @@ def _authorize(task, grant):
             result = read(path)
             if (result.get('attendance') == 'attended'
                     and result['status'] == 'ANDROID_CLOSED_HEALTHY' and result['candidate'] == 'TRANSFERRED'
-                    and result['target'] == task['target'] and result['scope'] == task['scope']
-                    and result['ap_sha256'] == task['ap']['sha256']):
-                return
-        raise ValueError('no demonstrated automatic return for this image')
+                    and result['target'] == task['target'] and result['scope'] == task['scope']):
+                if result['ap_sha256'] == task['ap']['sha256']:
+                    return mode
+                proved = True
+        # Another image needs the proved return and a stated reason why its
+        # return path is the same. The contract lists what may never use this.
+        reason = task.get('unattended')
+        require(grant['attendance'] == 'mixed' and proved and isinstance(reason, str) and reason.strip(),
+                'no demonstrated automatic return for this image')
+    return mode
 
 
 def _pin(item, label):
@@ -281,14 +294,12 @@ def _flash(folder, odin, ap, deadline, previous, guard, intent, *, original=Fals
         target.transfer_completed(handle)
 
 
-def run(task_path, grant_path):
+def run(task_path, grant_path, *, present=False):
     """One call, no grant issuance, automatic retry or legacy task preparation."""
     _selected()
     grant_path = Path(grant_path)
     grant = _grant(grant_path)
     task = load_task(task_path)
-    _authorize(task, grant)
-    end = clock() + int((grant['end_unix'] - time.time()) * NS)
 
     def authorized():
         _selected()
@@ -297,6 +308,8 @@ def run(task_path, grant_path):
 
     with registry.target_session_lease(ROOT):
         registry.require_no_f1_owner(ROOT)
+        attendance = _authorize(task, grant, present)
+        end = clock() + int((grant['end_unix'] - time.time()) * NS)
         profile = read(ROOT/tasks.PROFILE)
         rollback = profile['rollback']['ap'].copy()
         rollback['path'] = str(private_path(ROOT, ROOT/rollback['path']))
@@ -361,7 +374,7 @@ def run(task_path, grant_path):
                     os.fsync(space.fileno())
                 sync_dir(folder)
                 return _cycle(task, folder, lane, client, start, collect, odin, original, safe,
-                              budget, station, authorized, grant['attendance'])
+                              budget, station, authorized, attendance)
             finally:
                 if not (ROOT/registry.F1_OWNER).exists():
                     (folder/RESERVE).unlink(missing_ok=True)
@@ -378,7 +391,7 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         before = target.usb_snapshot(LANE, folder)
         binding = publish(folder/'download.json', dict(before=before, lane=lane, android=client.android,
             adb=client.tool, odin=odin.receipt(), target=client.target, start=start['boot_id_sha256'],
-            candidate_ap=task['ap'], return_seconds=task['return_seconds']))['sha256']
+            candidate_ap=task['ap'], return_seconds=task['return_seconds'], attendance=attendance))['sha256']
         budget(105)
         # Atomic no-replace publication avoids a torn shared owner on ENOSPC.
         publish(ROOT/registry.F1_OWNER, registry._f1_owner_value(folder, binding))
@@ -466,7 +479,7 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
     publish(folder/'result.json', result)
     if result['status'] == 'ANDROID_CLOSED_HEALTHY':
         registry.retire_f1_owner(ROOT, folder, binding)
-    return dict(status=result['status'], candidate=result['candidate'], diagnostic=result['diagnostic'],
+    return dict(status=result['status'], attendance=attendance, candidate=result['candidate'], diagnostic=result['diagnostic'],
                 station=result.get('station'),
                 evidence=str(folder.relative_to(ROOT)))
 
@@ -559,7 +572,8 @@ def recover():
             never_left = unused and not restore and not intent.exists()
             _health(attempt/'final', saved['adb'], saved['target'], android,
                     None if never_left else saved['start'], odin, guard)
-            result = dict(status='ANDROID_CLOSED_HEALTHY', restored=restore, evidence=str(attempt.relative_to(ROOT)))
+            result = dict(status='ANDROID_CLOSED_HEALTHY', restored=restore,
+                          attendance=saved.get('attendance', 'unknown'), evidence=str(attempt.relative_to(ROOT)))
             publish(attempt/'result.json', result)
             registry.retire_f1_owner(ROOT, folder, binding)
             return result
