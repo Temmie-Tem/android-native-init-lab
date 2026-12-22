@@ -42,5 +42,5 @@ verdict when the phone resets during observation.
 show which mechanism reset the phone. The 5 s gap to USB loss matches
 `panic=5`. This covers one panic in steady service. A hang before the
 watchdog is armed (about the first 60 s) is still uncovered. The runner sent
-no command between the panic and Download. Whether anyone touched the phone is
-the operator's to confirm.
+no command between the panic and Download. **Operator confirmation afterwards:**
+nobody was near the phone during this run.
