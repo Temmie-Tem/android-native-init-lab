@@ -1,0 +1,6 @@
+[Unit]
+Description=Periodic HoneyDispatch collector
+
+[Timer]
+OnActiveSec=5min
+OnUnitInactiveSec=5min

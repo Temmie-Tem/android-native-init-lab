@@ -1,0 +1,36 @@
+# Local accounts must exist. Replace only this table, in one transaction.
+destroy table inet honeydispatch
+table inet honeydispatch {
+    # Empty until populated privately for the selected network.
+    set clients { type ipv4_addr; }
+    set destinations { type ipv4_addr; }
+    set gateways { type ipv4_addr; }
+    set home { type ipv4_addr; flags interval; }
+    set special {
+        type ipv4_addr; flags interval;
+        elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
+            169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24,
+            192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24,
+            203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4 }
+    }
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname "wlan0" ip saddr @clients tcp dport 18080 accept
+        tcp dport 18080 counter drop
+    }
+    chain collector {
+        ip daddr @special counter drop
+        ip daddr @home counter drop
+        ip daddr @gateways counter drop
+        oifname "wlan0" ip daddr @destinations rt ip nexthop @gateways fib daddr type unicast tcp dport { 80, 443 } ct direction original ct state { new, established } counter accept
+        counter drop
+    }
+    chain output {
+        type filter hook output priority filter; policy accept;
+        # Default deny for all three workload accounts, including IPv6.
+        meta skuid "hdapp" counter drop
+        meta skuid "hdproxy" oifname "wlan0" ip daddr @clients tcp sport 18080 ct direction reply ct state established counter accept
+        meta skuid "hdproxy" counter drop
+        meta skuid "hdfetch" jump collector
+    }
+}

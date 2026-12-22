@@ -1,0 +1,22 @@
+[Unit]
+Description=HoneyDispatch unprivileged Wi-Fi HTTP frontend
+Requires=honey-app.service
+BindsTo=honey-firewall.service
+After=honey-app.service honey-firewall.service
+
+[Service]
+User=hdproxy
+Group=hdproxy
+SupplementaryGroups=hdapp
+RuntimeDirectory=hdproxy
+RuntimeDirectoryMode=0700
+ExecStart=/usr/sbin/nginx -e stderr -c /etc/honeydispatch/nginx.conf
+RestrictAddressFamilies=AF_INET AF_UNIX
+SocketBindDeny=any
+SocketBindAllow=ipv4:tcp:18080
+InaccessiblePaths=-/var/lib/hdlogs -/var/lib/hdstore
+MemoryMax=48M
+CPUQuota=15%
+TasksMax=6
+Restart=on-failure
+RestartSec=10s
