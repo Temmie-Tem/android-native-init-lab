@@ -60,6 +60,9 @@ def services(folder, ports, boot, key, due):
                       stdin=sp.DEVNULL,capture_output=True,timeout=6)
         require(result.returncode==0 and result.stdout==b'1000\n','SSH command failed')
         print(interface, due, 'HTTP and pinned SSH PASS',flush=True)
+        if len(ports)==9:
+            from honey_pc import trial
+            trial(LOCAL,http,ssh,ports[7 if interface=='usb' else 8],WORK/'vm-client',path,boot,key)
 
 
 def command(src, trace, ports):
@@ -75,6 +78,8 @@ def command(src, trace, ports):
             if 'id=lan,' in option:
                 option=option.replace('restrict=on','restrict=off')
                 extra=[(ports[6],8081)]
+            if len(ports)==9:
+                extra.append((ports[8 if 'id=lan,' in option else 7],18080))
             cmd[i]=option+''.join(f',hostfwd=tcp:{LOCAL}:{p}-{prefix}:{guest}' for p,guest in extra)
     require('-drive' not in cmd and '-blockdev' not in cmd,'disk attached')
     return cmd,net,ip
@@ -85,9 +90,13 @@ def run(src, folder, fault):
             [n for i,n in socket.if_nameindex()]==['lo'],'isolated loopback required')
     console=folder/'console.log'
     trace=folder/'lan.pcap'
-    ports=[lab.listen_port() for _ in range(7)]
+    honey=fault=='honey'
+    ports=[lab.listen_port() for _ in range(9 if honey else 7)]
     cmd,net,ip=command(src,trace,ports)
     value=dict(sta.config(src),lan_plan=net,variant='BV21',study='BV2-RAM-SYSTEMD-30M',duration=1800)
+    if honey:
+        from honey_ram import STUDY
+        value['study']=STUDY
     ctx,cert=station.tls_context(value)
     now=probe.clock()
     bound=dict(from_ns=now,end_ns=now+145*10**9,kernel=sha(WORK/'Image'),fixture=sha(src/'init.cpio.xz'),network=net)
@@ -156,7 +165,7 @@ def run(src, folder, fault):
                     return reply
 
             observer=Observer(folder,key,ports,watch,1800,1)
-            if fault!='normal':
+            if fault not in ('normal','honey'):
                 observer.wait_until(0,b'VM_USB_READY')
                 observer.exchange('A',0)
                 return
@@ -192,11 +201,12 @@ def validate(folder,mode):
         require(step==i and 0<=now-sample<5000 and now<end,'feed without health')
         if i:
             require(0<now-feeds[i-1][1]<15000 and sample>feeds[i-1][2],'stale or duplicate feed')
-    if mode=='normal':
+    if mode in ('normal','honey'):
         require((active,armed,rows)==(1,0,61) and feeds and 'SOAK stopped reason=0 disarm=0' in lines
                 and read(folder/'verified.json')['shutdown']['kicks']==len(feeds),'no clean disarm')
-    elif mode in ('hung','network'):
-        marker={'hung':'RAM frozen PID 1','network':'RAM lost WLAN address'}[mode]
+    elif mode in ('hung','network','app','proxy'):
+        marker={'hung':'RAM frozen PID 1','network':'RAM lost WLAN address'}.get(
+            mode,f'RAM failed honey-{mode}.service')
         require(marker in lines and lines.rfind('RAM feed')<lines.index(marker)
                 and (active,armed,rows)==(1,1,1) and len(feeds)==1 and
                 end-feeds[0][1]<15000 and 'disarm=0' not in lines,'armed return')
@@ -205,8 +215,12 @@ def validate(folder,mode):
         if mode=='spent':
             require('BV21 route accepted' not in lines and 'SOAK wire ready' not in lines,'permit replay')
         else:
-            marker={'missing':'RAM stop ram-root','unit':'RAM broken unit','full':'RAM full tmpfs'}[mode]
+            marker={'missing':'RAM stop ram-root','unit':'RAM broken unit','full':'RAM full tmpfs',
+                    'quota':'RAM full hdlogs'}[mode]
             require(marker in lines and 'SOAK wire ready' in lines,'wrong startup failure')
+            if mode=='quota':
+                require('RAM routed EPERM x4' in lines and 'RAM full hdstore' in lines
+                        and 'Failed to start honey-app.service' in lines,'unexpected quota failure')
     print('VM',mode,'PASS',len(feeds),'feeds, return at',end,'ms',flush=True)
 
 
