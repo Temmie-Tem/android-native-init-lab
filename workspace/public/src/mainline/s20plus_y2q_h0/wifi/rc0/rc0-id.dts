@@ -1,24 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Separate H0 image only. The PCI bus and endpoint stay unpublished. */
-#include "sm8250-samsung-y2q-h0.dts"
+#include "ram-acm-7/baseline.dts"
 #include "wifi/y2q-wifi.dtsi"
-
-&{/chosen} {
-	bootargs = "rdinit=/init cpuidle.off=1";
-};
-
-/* Same nine properties as the 6.18 consolidated y2q board. */
-&usb_1_hsphy {
-	qcom,hs-disconnect-bp = <2156>;
-	qcom,squelch-detector-bp = <(-2090)>;
-	qcom,hs-amplitude-bp = <2670>;
-	qcom,pre-emphasis-duration-bp = <20000>;
-	qcom,pre-emphasis-amplitude-bp = <30000>;
-	qcom,hs-rise-fall-time-bp = <(-4100)>;
-	qcom,hs-crossover-voltage-microvolt = <0>;
-	qcom,hs-output-impedance-micro-ohms = <0>;
-	qcom,ls-fs-output-impedance-bp = <0>;
-};
 
 &y2q_wlan_enable {
 	status = "okay";
