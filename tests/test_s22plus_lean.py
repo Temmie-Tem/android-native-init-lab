@@ -1,4 +1,5 @@
 """Host-only lean runner tests. No grant file, connected process or live registry."""
+import json
 import errno
 import os
 import sys
@@ -546,6 +547,50 @@ class LeanTests(unittest.TestCase):
         self.task['ap'] = self.ap('swapped')
         with self.assertRaisesRegex(ValueError, 'automatic return'):
             self.trial()
+
+    def swapped(self):
+        self.trial()
+        self.session.return_value.update(attendance='mixed',
+            hands_off=[str(next((self.root/lean.RUNS).glob('*/result.json')))])
+        self.task_path = self.task_path.with_name('swap.json')
+        self.task['ap'] = self.ap('swapped')
+
+    def test_new_image_away_needs_a_stated_same_return(self):
+        self.swapped()
+        for reason in (None, '', '  ', True):
+            self.task.pop('unattended', None)
+            if reason is not None:
+                self.task['unattended'] = reason
+            with self.assertRaisesRegex(ValueError, 'automatic return'):
+                lean._authorize(self.task, self.session.return_value)
+        self.task['unattended'] = 'same guardian, kernel and DTB'
+        self.assertEqual(lean._authorize(self.task, self.session.return_value), 'unattended')
+        self.session.return_value['hands_off'] = []
+        with self.assertRaisesRegex(ValueError, 'automatic return'):
+            lean._authorize(self.task, self.session.return_value)
+
+    def test_mixed_counts_as_attended_only_on_true(self):
+        self.swapped()
+        self.assertEqual(lean._authorize(self.task, self.session.return_value, True), 'attended')
+        for word in (False, None, 1, 'yes'):
+            with self.assertRaisesRegex(ValueError, 'automatic return'):
+                lean._authorize(self.task, self.session.return_value, word)
+
+    def test_one_failure_away_stops_the_rest(self):
+        self.swapped()
+        self.task['unattended'] = 'same return'
+        folder = self.root/lean.RUNS/'away'
+        folder.mkdir()
+        result = folder/'result.json'
+        result.write_text(json.dumps(dict(attendance='unattended', status='RECOVERY_FAILED')))
+        with self.assertRaisesRegex(ValueError, 'operator check'):
+            lean._authorize(self.task, self.session.return_value)
+        self.assertEqual(lean._authorize(self.task, self.session.return_value, True), 'attended')
+        result.write_text(json.dumps(dict(attendance='unattended', status='ANDROID_CLOSED_HEALTHY')))
+        self.assertEqual(lean._authorize(self.task, self.session.return_value), 'unattended')
+        (folder/'recover-1').mkdir()
+        with self.assertRaisesRegex(ValueError, 'operator check'):
+            lean._authorize(self.task, self.session.return_value)
 
     def test_insufficient_battery(self):
         self.fail = 'low'

@@ -1,4 +1,5 @@
 """Disposable host-only S20+ lean trials. No real endpoints, tools or grants."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -987,13 +988,46 @@ class Trial(unittest.TestCase):
             self.trial()
         self.commands.assert_not_called()
 
-    def test_unattended_rejects_keys_and_unknown(self):
-        for by in ('keys', 'unknown'):
-            self.grant['attendance'] = 'attended'
-            result = self.trial(lambda: by)
-            self.grant.update(attendance='unattended', hands_off=[result['evidence']+'/result.json'])
-            with self.assertRaisesRegex(ValueError, 'attended'):
-                self.trial()
+    def test_unattended_rejects_keys(self):
+        result = self.trial(lambda: 'keys')
+        self.grant.update(attendance='unattended', hands_off=[result['evidence']+'/result.json'])
+        with self.assertRaisesRegex(ValueError, 'attended'):
+            self.trial()
+
+    def test_operator_listing_confirms_an_unreported_return(self):
+        result = self.trial()
+        self.assertEqual(result['return_by'], 'unknown')
+        self.grant.update(attendance='mixed', hands_off=[result['evidence']+'/result.json'])
+        task = lean.load_task(self.private/'task.json')
+        self.assertEqual(lean._authorize(task, self.grant), 'unattended')
+        self.assertEqual(lean._authorize(task, self.grant, True), 'attended')
+        other = dict(task, ap=dict(sha256='0'*64))
+        with self.assertRaisesRegex(ValueError, 'attended'):
+            lean._authorize(other, self.grant)
+        self.assertEqual(lean._authorize(dict(other, unattended='same timer'), self.grant), 'unattended')
+
+    def test_failed_close_needs_a_healthy_recover_beside_it(self):
+        evidence = self.root/lean.ROOT/self.trial()['evidence']/'result.json'
+        task = lean.load_task(self.private/'task.json')
+        saved = json.loads(evidence.read_text())
+        evidence.chmod(0o600)
+        evidence.write_text(json.dumps(dict(saved, status='RECOVERY_FAILED')))
+        self.assertIsNone(lean._returned(evidence, task))
+        (evidence.parent/'recover-1').mkdir()
+        (evidence.parent/'recover-1/result.json').write_text(json.dumps(dict(status=OK)))
+        self.assertTrue(lean._returned(evidence, task))
+
+    def test_one_failure_away_stops_the_rest(self):
+        result = self.trial()
+        self.grant.update(attendance='mixed', hands_off=[result['evidence']+'/result.json'])
+        task = lean.load_task(self.private/'task.json')
+        folder = lean.ROOT/lean.RUNS/'away'
+        folder.mkdir()
+        for bad in (dict(status='RECOVERY_FAILED'), dict(status=OK, arrival='after_cue')):
+            (folder/'result.json').write_text(json.dumps(dict(bad, attendance='unattended')))
+            with self.assertRaisesRegex(ValueError, 'operator check'):
+                lean._authorize(task, self.grant)
+            self.assertEqual(lean._authorize(task, self.grant, True), 'attended')
 
     def test_only_same_attended_image_can_qualify(self):
         result = self.trial(lambda: 'self')

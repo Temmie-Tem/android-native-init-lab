@@ -7,7 +7,8 @@ station is a path/size/sha256 reference to the BV21 delivery. A repeat may
 reference this data through the digest of a retained closed task.
 The operator alone supplies
 workspace/private/s22plus-lean-session.json with device (target.TARGET),
-target, scope, end_unix (seconds), attendance and, if unattended, hands_off
+target, scope, end_unix (seconds), attendance (attended, unattended or mixed:
+attended only when run is called with present=True) and hands_off
 (paths of physical results the operator confirms needed no intervention).
 """
 from contextlib import contextmanager
@@ -94,9 +95,27 @@ def load_task(path):
                 scope=task['scope'], min_battery_pct=task['min_battery_pct'], return_seconds=task['return_seconds'])
 
 
-def _authorize(task, grant):
+def _stopped():
+    """One unattended run that needed help ends unattended work under this grant."""
+    session = ROOT/SESSION
+    since = session.stat().st_mtime if session.exists() else 0
+    for path in (ROOT/RUNS).glob('*/result.json'):
+        folder = path.parent
+        if path.stat().st_mtime < since:
+            continue
+        result = read(path)
+        if result.get('attendance') == 'unattended' and (
+                result['status'] != 'ANDROID_CLOSED_HEALTHY' or any(folder.glob('recover-*'))):
+            return True
+    return False
+
+
+def _authorize(task, grant, present=False):
+    """Return how this run counts. `present` repeats the operator's own word for this run."""
     mode = grant['attendance']
-    require(set(task)-{'station'} == {'min_battery_pct', 'target', 'scope', 'ap', 'boot_sha256', 'acm_serial', 'return_seconds',
+    if mode == 'mixed':
+        mode = 'attended' if present is True else 'unattended'
+    require(set(task)-{'station', 'unattended'} == {'min_battery_pct', 'target', 'scope', 'ap', 'boot_sha256', 'acm_serial', 'return_seconds',
                           'recovery_evidence'}, 'unexpected task fields')
     require(grant['device'] == target.TARGET and grant['target'] == task['target']
             and set(task['target']) == {'serial', 'topology'} and task['target']['topology'] == LANE
@@ -110,6 +129,8 @@ def _authorize(task, grant):
             and isinstance(task['acm_serial'], str) and task['acm_serial'].strip(),
             'missing independent diagnostic or invalid return window')
     if mode == 'unattended':
+        require(not _stopped(), 'an unattended run needed help, operator check required')
+        proved = False
         for path in grant.get('hands_off', []):
             path = private_path(ROOT, Path(path))
             require(path.parent.parent == ROOT/RUNS and path.name == 'result.json',
@@ -117,10 +138,16 @@ def _authorize(task, grant):
             result = read(path)
             if (result.get('attendance') == 'attended'
                     and result['status'] == 'ANDROID_CLOSED_HEALTHY' and result['candidate'] == 'TRANSFERRED'
-                    and result['target'] == task['target'] and result['scope'] == task['scope']
-                    and result['ap_sha256'] == task['ap']['sha256']):
-                return
-        raise ValueError('no demonstrated automatic return for this image')
+                    and result['target'] == task['target'] and result['scope'] == task['scope']):
+                if result['ap_sha256'] == task['ap']['sha256']:
+                    return mode
+                proved = True
+        # Another image needs the proved return and a stated reason why its
+        # return path is the same. The contract lists what may never use this.
+        reason = task.get('unattended')
+        require(proved and isinstance(reason, str) and reason.strip(),
+                'no demonstrated automatic return for this image')
+    return mode
 
 
 def _pin(item, label):
@@ -281,13 +308,13 @@ def _flash(folder, odin, ap, deadline, previous, guard, intent, *, original=Fals
         target.transfer_completed(handle)
 
 
-def run(task_path, grant_path):
+def run(task_path, grant_path, *, present=False):
     """One call, no grant issuance, automatic retry or legacy task preparation."""
     _selected()
     grant_path = Path(grant_path)
     grant = _grant(grant_path)
     task = load_task(task_path)
-    _authorize(task, grant)
+    attendance = _authorize(task, grant, present)
     end = clock() + int((grant['end_unix'] - time.time()) * NS)
 
     def authorized():
@@ -361,7 +388,7 @@ def run(task_path, grant_path):
                     os.fsync(space.fileno())
                 sync_dir(folder)
                 return _cycle(task, folder, lane, client, start, collect, odin, original, safe,
-                              budget, station, authorized, grant['attendance'])
+                              budget, station, authorized, attendance)
             finally:
                 if not (ROOT/registry.F1_OWNER).exists():
                     (folder/RESERVE).unlink(missing_ok=True)

@@ -79,23 +79,60 @@ def _grant(path):
     return grant
 
 
-def _authorize(task, grant):
+def _stopped():
+    """One unattended run that needed help ends unattended work under this grant."""
+    session = ROOT/SESSION
+    since = session.stat().st_mtime if session.exists() else 0
+    for path in (ROOT/RUNS).glob('*/result.json'):
+        folder = path.parent
+        if path.stat().st_mtime < since:
+            continue
+        result = read(path)
+        if result.get('attendance') == 'unattended' and (
+                result['status'] != 'ANDROID_CLOSED_HEALTHY' or any(folder.glob('recover-*'))
+                or result.get('arrival') not in (None, 'before_cue')):
+            return True
+    return False
+
+
+def _returned(path, task):
+    """An attended self-return. The operator lists a run only after confirming hands off."""
+    prior = read(path)
+    if not (prior['attendance'] == 'attended' and prior['candidate'] == prior['restore'] == 'TRANSFERRED'
+            and prior.get('arrival') == 'before_cue' and prior['return_by'] != 'keys'
+            and prior['target'] == task['target'] and prior['scope'] == task['scope']):
+        return None
+    # A host-side check may have failed after the restore. recover() then
+    # wrote the healthy close beside the original result.
+    closes = [prior, *(read(p) for p in path.parent.glob('recover-*/result.json'))]
+    return prior if any(c['status'] == 'ANDROID_CLOSED_HEALTHY' for c in closes) else None
+
+
+def _authorize(task, grant, present=False):
+    """Return how this run counts. `present` repeats the operator's own word for this run."""
     require(grant['device'] == DEVICE and grant['target'] == task['target']
-            and grant['scope'] == task['scope'] and grant['attendance'] in ('attended', 'unattended')
+            and grant['scope'] == task['scope'] and grant['attendance'] in ('attended', 'unattended', 'mixed')
             and grant.get('ap_sha256', task['ap']['sha256']) == task['ap']['sha256'], 'session mismatch')
     require(type(grant['end_unix']) is int and time.time() < grant['end_unix'], 'expired session')
-    if grant['attendance'] == 'unattended':
+    mode = grant['attendance']
+    if mode == 'mixed':
+        mode = 'attended' if present is True else 'unattended'
+    if mode == 'unattended':
+        require(not _stopped(), 'an unattended run needed help, operator check required')
+        proved = False
         for entry in grant.get('hands_off', []):
             path = private_path(ROOT, ROOT/entry)
             require(path.parent.parent == ROOT/RUNS and path.name == 'result.json', 'expected original run')
-            prior = read(path)
-            if (prior['attendance'] == 'attended' and prior['status'] == 'ANDROID_CLOSED_HEALTHY'
-                    and prior['candidate'] == prior['restore'] == 'TRANSFERRED'
-                    and prior.get('arrival') == 'before_cue' and prior['return_by'] == 'self'
-                    and prior['target'] == task['target']
-                    and prior['scope'] == task['scope'] and prior['ap_sha256'] == task['ap']['sha256']):
-                return
-        raise ValueError('no attended self-return for this image')
+            prior = _returned(path, task)
+            if prior:
+                if prior['ap_sha256'] == task['ap']['sha256']:
+                    return mode
+                proved = True
+        # Another image needs the proved return and a stated reason why its
+        # return path is the same. The contract lists what may never use this.
+        reason = task.get('unattended')
+        require(proved and isinstance(reason, str) and reason.strip(), 'no attended self-return for this image')
+    return mode
 
 
 def _pinned_json(path, expected):
@@ -134,7 +171,7 @@ def _proved(ref, target):
 
 def load_task(path):
     task = read(private_path(ROOT, ROOT/path))
-    require(set(task) == {'scope', 'target', 'min_battery_pct', 'return_seconds', 'pair', 'recovery'}
+    require(set(task)-{'unattended'} == {'scope', 'target', 'min_battery_pct', 'return_seconds', 'pair', 'recovery'}
             and isinstance(task['scope'], str) and task['scope'].strip()
             and set(task['target']) == {'serial_sha256', 'topology'} and task['target']['topology'] == LANE
             and type(task['min_battery_pct']) is int and 1 <= task['min_battery_pct'] <= 100
@@ -641,12 +678,12 @@ def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error
     return {k: v for k, v in result.items() if k not in ('target', 'scope', 'boot_id_sha256')}
 
 
-def run(task_path, grant_path, *, report_return=None):
+def run(task_path, grant_path, *, report_return=None, present=False):
     _selected()
     path = Path(grant_path)
     grant = _grant(path)
     task = load_task(task_path)
-    _authorize(task, grant)
+    attendance = _authorize(task, grant, present)
     end = clock()+int((grant['end_unix']-time.time())*NS)
     with registry.target_session_lease(ROOT), _tool('ADB') as adb, _tool('ODIN') as odin, _original() as original:
         registry.require_no_f1_owner(ROOT)
@@ -671,7 +708,7 @@ def run(task_path, grant_path, *, report_return=None):
         require(_serial() == task['target']['serial_sha256'], 'unexpected Android handset')
         serial, start, before = _android(d0, adb, task['target'], budget, minimum=task['min_battery_pct'])
         _empty(odin, d0, budget)
-        saved = dict(task=task, start=start, before=before, lane=lane, attendance=grant['attendance'])
+        saved = dict(task=task, start=start, before=before, lane=lane, attendance=attendance)
         publish(folder/'download.json', saved)
         owner = _owned(folder, saved)
 
