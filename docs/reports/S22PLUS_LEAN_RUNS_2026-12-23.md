@@ -1,0 +1,46 @@
+# S22+ first runs under the lean contract, 23 December 2026
+
+The operator applied revision 172 (`d470ae89c4`) and saved one 24-hour
+attended grant. Both runs below used that one grant and the
+[lean runner](../../workspace/public/src/scripts/revalidation/s22plus_lean.py).
+Times are KST. Private evidence is under `workspace/private/runs/s22plus-lean/`.
+
+## Run 1: repeat of the BV2-30M image
+
+`adacd730…`, 05:54:33 to 06:28:22. `ANDROID_CLOSED_HEALTHY`, station
+`HEALTHY_30M`, console `DATA`. The image is the one that passed on
+[the previous run](S22PLUS_BV2_30M_FSA_RUN_2026-12-23.md) (AP `e5b6ac68…`).
+Service started at 60.325 s and ended with `status=0` at 1,869.214 s, against
+60.324 s and 1,869.203 s before. This qualifies the new runner's normal path
+on the handset: checks, transfer, signed station, console, return and health.
+
+## Run 2: one deliberate kernel panic
+
+`c68bf23f…`, 06:28:41 to 06:38:10. `ANDROID_CLOSED_HEALTHY`. The
+[image](S22PLUS_DT_RECLAIM_RDX_H0_2026-12-23.md#panic-recovery-check-built-with-the-same-packager)
+(AP `a93a5c75…`) adds only a sysrq crash from PID 1, five minutes after service.
+
+| Host time | Kernel uptime | Observation |
+| --- | --- | --- |
+| 06:29:32 | | Candidate transfer complete |
+| ~06:30:57 | 60.329 s | Service started |
+| ~06:35:57 | 360.335 s | `panic-test=1`, then the console stopped |
+| 06:36:02 | | USB gone |
+| 06:36:33 | 4.819 s | Same image running again, new boot |
+| | 15.048 s | CONTROL1 was OPEN again. One write in this boot |
+| ~06:37:09 | 40.867 s | `status=2048`, no service in the second boot |
+| 06:37:13 | | Samsung Download on the same connector |
+| 06:37:17 | | Original BOOT transfer complete |
+| 06:38:10 | | Rooted Android healthy, original BOOT verified |
+
+**Measured.** After the panic the phone restarted, did not repeat the
+experiment, and reached Download 71 s after USB was lost, 76 s after the panic
+note. The host then restored Android. `station` is `BOTH_LOST`, the expected
+verdict when the phone resets during observation.
+
+**Limits.** The console stopped before any panic text, so the log does not
+show which mechanism reset the phone. The 5 s gap to USB loss matches
+`panic=5`. This covers one panic in steady service. A hang before the
+watchdog is armed (about the first 60 s) is still uncovered. The runner sent
+no command between the panic and Download. Whether anyone touched the phone is
+the operator's to confirm.
