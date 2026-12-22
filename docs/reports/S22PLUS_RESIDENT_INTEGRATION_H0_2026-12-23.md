@@ -1,5 +1,233 @@
 # S22+ FYG8 resident Debian integration · 23 December 2026
 
+## Experiment 1 built · diskless base v2 with systemd
+
+**Measured in QEMU.** One continuous 1,800 s run and six fault boots
+passed with the final kernel. The BOOT-only AP fits. Handset operation
+remains untested. The
+[earlier persistent-root VM](#handoff-and-health) below is a separate
+prototype. Its fake disk, startup limit, attempt counter and five-minute
+test stop do not ship in this AP. No handset operation, registration,
+approval, contract change or Android retirement took place.
+
+### Private deliverables and fit
+
+The private directory is
+`workspace/private/outputs/s22plus-resident-ram30-20261223/`.
+`station-fields.json` supplies the lean task's AP, BOOT digest, station
+pin, ACM identity and minimum 3,287 s return window. It deliberately
+omits a target, grant and recovery authorization. Paths are absolute
+in this worktree. Recreate private pins if the files move.
+Keep the AP and the entire directory private. They contain lab secrets.
+
+| Object | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `AP.tar.md5` | 42,311,721 | `1bcd9dacacc2b68b41259d32c114cff22baf906c7d21c03c06df5c9aa1932014` |
+| `boot.img` | 100,663,296 | `4aa36e9751040fb750ba06dda3a000059fdda14fe21ac264cd29701a28799117` |
+| `delivery.json` | 2,272 | `18a5cec1d95e291c9698ebd8811c3de26e2b7614f5d5bfd84c0b1a791b8706cc` |
+| ARM64 Linux Image | 44,243,456 | `3ba97f7c218a4fcea2b1268e144c752b80ef7ce31aaca11c348b604744d86bca` |
+| FYG8 DTB | 141,732 | `2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19` |
+| Board early init | 861,440 | `0f30d253c59cae211c802ebcb77984501ec2e2a25e2c7503f2c1c002975576ba` |
+| Board initramfs, XZ | 18,258,696 | `ca100148903e1cecd45d3f451c8f4cdc5abe95841784a2ec253509e10ba799ae` |
+| uniLoader with payload | 62,694,224 | `3222ad20137200afdcd1a6333f0d449ff674e82480794c564aaa48cb4fdc083a` |
+| VM initramfs, XZ | 18,247,764 | `376cf6e1673e13af2ab2f11778a2ff717f02754254edb366c7ecf4e72922b6f9` |
+
+**Measured.** Two packaging runs agreed byte for byte. The AP has only
+`boot.img.lz4`. The boot-v4 image fits 96 MiB exactly after padding,
+with 36,521,856 bytes between vbmeta and the footer. Its retained outer
+signature does not authenticate this modified payload. No other partition
+is needed. The first gzip archive fit BOOT but exceeded the 24,031,232-byte
+initrd gap in RAM by 6,313,586 bytes. XZ with the ARM64 filter and CRC32
+leaves 5,772,536 bytes in that gap. Decompression reproduced the same
+74,553,524-byte newc archive. The loader passed all 20 placement and
+execution cases and 1,051 aligned copy checks. Actual QEMU entry reached
+the expected location at EL1 and EL2 and rejected EL3. Physical placement
+and cache behavior remain unknown.
+
+### What runs
+
+The [build](../../workspace/public/src/platform/base_v2/resident_ram/ram_build.py)
+uses the final revision 170 FSA early-ACM board and rt02 renderings.
+The [kernel build](../../workspace/public/src/platform/base_v2/resident_ram/build.sh)
+uses the retained sources and a separate output directory. The embedded
+config matches the build config, SHA-256
+`8285e6b9f9d207220aa2ca459b2db5eaa30adbb0572bcdd62d003a452b3e9934`.
+The only change from ACM is disabling `BLK_DEV_SD`. UFS host, MMC,
+NVMe block, USB storage and virtio block drivers are disabled. None of
+the 13 packaged modules supplies storage. Their release strings match
+`7.2.11-g0q-ram-h0` and their strong imports resolve against kernel and
+module exports. Physical module loading is untested.
+
+The [RAM root](../../workspace/public/src/platform/base_v2/resident_ram/root.py)
+contains 115 entries and 33,870,123 bytes of file data assembled from
+the retained Debian 13 arm64 model. It uses systemd 257.13, OpenSSH 10.0p1,
+nginx 1.26.3, BusyBox and the required libraries. No block mount, overlay
+driver, package transaction or download is involved. Logs, machine ID,
+host keys and changes disappear on reset. The volatile journal is capped
+at 16 MiB with 2 MiB files. There is no updater in this reduced image.
+
+The [handoff](../../workspace/public/src/platform/base_v2/resident_ram/handoff.inc)
+keeps the original RAM guardian, station, DHCP worker, filter, time client,
+TLS relay, meter and watchdog coordinator. After the signed same-boot
+exchange and authenticated A request, early PID 1 moves its own API
+mounts and executes systemd as host PID 1. The other RAM views stay
+independent. The guardian tracks the coordinator by pidfd. Its RAM
+mount check admits systemd's cgroup2, securityfs and BPF virtual mounts
+at their fixed paths. Failure or loss of the coordinator still requests
+Download. The existing 820 s and 2,020 s absolute alarms remain in place.
+
+Systemd's watchdogs are disabled. A separate child checks the PID 1
+executable, five active units through a fresh manager call, an actual
+pinned non-root SSH command and an exact HTTP response. A successful
+check publishes its start time. Health must be younger than 5 s at
+arm, kick and normal disable. The 5 s kick period thus requires new
+progress for each feed. The station still checks live guardian, contacts,
+radio, lease, battery, CPU temperatures and sample ages. Its single
+hardware owner retains the armed descriptor on failure. There is no
+blind feed while Debian starts. The observer must reach health before
+boot +103 s and complete the original promotion before +105 s.
+The existing panel sequence follows the first verified kick.
+
+### Lab access and verification
+
+Both USB networking and Wi-Fi admit the bound PC to SSH on TCP 2222 and
+nginx on TCP 8081. TCP 8080 remains the authenticated BV21 observer.
+The non-root `lab` account uses public keys only. Root login, forwarding,
+passwords, keyboard-interactive login and user RC are disabled. Its
+trial client key is owner-only at
+`workspace/private/scratch/ram30/board-client`, separate from the VM
+key and absent from the AP. It is a locally generated, unencrypted
+trial key, unsuitable as a permanent admin identity.
+
+Each boot generates new Ed25519 host and local probe keys. Fetch
+`/host` from nginx and use the [host verifier](../../workspace/public/src/platform/base_v2/resident_ram/exercise.py)
+`host_key(body, boot, key)` with the UUID from that boot's authenticated
+station trace and the delivery's verified Wi-Fi key bytes. It checks
+the domain, UUID and HMAC before returning the public key. Use the
+verified key with host alias `ram` and strict host checking on both links.
+The proof cannot grant service or extend contact time. The root URL
+returns exactly `resident-ok` and one newline.
+
+The [offline delivery check](../../workspace/public/src/platform/base_v2/resident_ram/delivery.py)
+used byte-identical private copies from main commit `573dadc07b`.
+Lean `_pin` and `_check_boot` accepted the sole AP member and decoded
+BOOT digest. `Station` and its preflight accepted the new binding,
+credential pins, TLS context, duration, identity and LAN evidence.
+Only the live LAN observation was replaced with retained address and
+route captures. The real reader checked the captures twice. A shorter
+return window, a different BOOT hash and an empty ACM identity were
+rejected. No live preflight, session selection or dispatch was tested.
+
+### VM observations
+
+The [isolated harness](../../workspace/public/src/platform/base_v2/resident_ram/run.sh)
+uses the same kernel, two emulated NICs, 768 MiB RAM, no drive and
+no external route. The VM uses test identities and substitutes for
+the physical mux, wireless hardware, panel, sensors, Gunyah and
+Download. VM poweroff is the return endpoint. The Debian subtrees
+differ only in the authorized PC key and three service stderr settings.
+Measurements below are from `workspace/private/scratch/ram30/`.
+
+**Full run, `full30/`.** All 27 signed station events passed. The
+guest reported Debian ready at 16.078 s, first modeled feed at 60.032 s,
+modeled panel completion and alarm promotion at 60.037 s. The PC measured
+1,805.140 s from the authenticated service start through the final probe
+at slot +5 s. All 61 samples, 31 WLAN HTTP challenges, 31 SSH banners
+and seven USB pulls passed with zero transient misses, fallback reads
+or resets. Separately, at minutes 0, 5, 10, 15, 20 and 25, both
+emulated links returned the exact application body and UID 1000 via
+host-pinned SSH. The key stayed constant on these 12 logins and differed
+on another boot. All eight modified host proofs were rejected.
+
+The 362 modeled feeds used strictly increasing health samples. Maximum
+sample age at feed was 2.991 s and maximum gap was 5.018 s. The host
+verified the authenticated BV2CLOSE at boot +1,868.881 s with the same
+kick count. The guardian reported unarmed return at +1,868.884 s.
+The short-run classifier leaves its standalone verdict null. The VM
+result combines trace replay, shutdown verification and guardian state.
+It supplies no physical lean-runner verdict.
+
+| Private VM record | SHA-256 |
+| --- | --- |
+| `full30/trace.jsonl` | `eee1291cdb13c1e9cd4e2e7ef08f915f52602d3327b7200cbd7b9ad63a4098d7` |
+| `full30/verified.json` | `ba8c7307a24c421a506d62eb455ca3fb7dd0c85ea4b647b9fac6333790bc46b4` |
+
+| Final kernel fault | Observation and return time from boot |
+| --- | --- |
+| Failed HTTP unit | Real failed unit, no feed, 16.549 s |
+| Next boot with a spent host decision | Second publication refused, no allow response, service or feed, 21.756 s |
+| Missing Debian root | Handoff refused, no feed, 11.482 s |
+| Full key-generation tmpfs | Key creation failed, no feed, 15.001 s |
+| Frozen PID 1 alone | One feed at 60.017 s. Armed return at 64.798 s |
+| Removed WLAN address | One feed at 60.032 s. Armed return at 61.041 s |
+
+A separate preliminary run with the original ACM kernel and gzip used
+a deliberate host-observer pause after the 300 s slot. The guest requested
+armed return at 455.290 s, consistent with 90 s of WLAN silence.
+The resumed host observed the stopped VM. This partial trace supplies
+no time to the final run. An initial startup race reached a listening
+check before sshd had bound its socket. The probe now waits for both
+daemon PID files during startup and still requires both real responses.
+
+**Checks.** ABI, ARTIFACT and WIRE were checked by ARM64 compilation
+and file inspection, double packaging, embedded-byte comparisons,
+signed exchange and trace replay. SEMANTIC and RETURN were checked
+with the actual systemd manager, services, negative boots and simulated
+endpoint. All 33 early-ACM, L1 and existing resident VM regressions
+passed with the source directory on the Python path. The initial
+early-ACM test invocation lacked that import path. No test assertion
+changed. Physical transport and recovery remain unconfirmed.
+
+### Reproduction from fresh private scratch
+
+Use the [RAM source directory](../../workspace/public/src/platform/base_v2/resident_ram/)
+from the repository root. The scripts expect the retained ACM kernel
+source and early renderings, sealed station inputs, loader tools and
+Debian disk used here. Fresh trial keys change the hashes. Keep the
+tested output separate. Each VM command takes the shared lock and
+timeout inside `run.sh`.
+
+```sh
+ram=workspace/public/src/platform/base_v2/resident_ram
+"$ram/build.sh"
+python3 -B "$ram/ram_build.py" board
+python3 -B "$ram/ram_build.py" vm
+python3 -B "$ram/package.py" loader
+"$ram/run.sh" loader
+python3 -B "$ram/package.py" pack
+python3 -B "$ram/delivery.py"
+python3 -B "$ram/fixtures.py"
+"$ram/run.sh" vm-unit fail-unit unit
+"$ram/run.sh" vm-final fail-spent spent
+for fault in missing full hung network; do
+    "$ram/run.sh" "vm-$fault" "fail-$fault" "$fault"
+done
+"$ram/run.sh" vm-final full30 normal
+```
+
+### What the first handset run can establish
+
+An attended run can measure the actual early-ACM decision, signed WLAN
+and USB startup, time to Debian readiness, inter-kick gaps, panel and
+power results, 30 minutes of same-boot service, controlled Download and
+original Android restoration. Test the signed host pin, login and exact
+HTTP response on both physical links separately. The lean observer's
+SSH banner alone cannot establish a login. Check the actual PID 1 and
+hostname through the non-root account. Record independent panel darkness,
+the final disarm note, physical reset destination and fresh Android health.
+A lost or unverified transition stops the trial. No old decision is renewed.
+
+**Unknown.** Hardware timing, actual firmware and module behavior, sustained
+power, physical Download and restoration remain unproved for this AP.
+The host's one-shot decision prevents a second service grant. A RAM boot
+cannot count hard resets before reaching the host. Keep the physical exit
+and rollback path. The operator still has to decide whether to adopt and
+authorize this exact attended trial. The existing RAM profile is spent
+and its banner-only scope cannot cover a login. No persistent installation
+or unattended operation follows from this result.
+
+## Earlier persistent-root prototype
+
 **Measured in ARM64 virt. All 11 boots passed.** Debian systemd 257 ran
 as host PID 1 with a separate RAM return path. No change
 to the [base v2 capability](../operations/S22PLUS_BASE_V2_CAPABILITY.md),
