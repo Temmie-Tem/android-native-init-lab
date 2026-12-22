@@ -1,6 +1,8 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **170** (supersedes revision 169; 2026-12-21)
+Contract-Revision: **171** (supersedes revision 170; 2026-12-21)
+
+Revision 171 allows one attended FYG8 charge voltage decrease under L3.
 
 Revision 170 selects FYG8 base v2 L0 and L1 for one fully attended
 early ACM feature check. Only this profile permits at most one gated
@@ -40,7 +42,7 @@ activates it and all required live inputs are current. An unactivated policy
 edit remains H0 only.
 
 The incorporated details have SHA-256:
-`c423eb36cb40a1b0fd2a41e794350b4aa0f84b6bff1f24a2120775caa803245f`.
+`be4b93ee7cd528efab3e529283b1c71d2f223b6b1f39edbad547eafbd6396aad`.
 Verify that digest with existing hash tooling when first reading details for a
 device action, or after their bytes change; reuse the verified unchanged input.
 A missing, unread applicable section or mismatched digest blocks that device
@@ -296,6 +298,8 @@ for expressly enrolled successors; historical grants remain consumed.
 
 For FYG8 only, apply the [base v2 L0 and L1 capability](docs/operations/S22PLUS_BASE_V2_CAPABILITY.md)
 under the [BV2-30M conditions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
+The separate [attended L3 exception](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-charge-comparison)
+adds no run or SESSION authority.
 
 | Target | Current state | Binding target contract | Live process |
 | --- | --- | --- | --- |

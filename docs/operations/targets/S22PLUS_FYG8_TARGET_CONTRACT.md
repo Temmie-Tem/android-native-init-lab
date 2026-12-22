@@ -61,8 +61,15 @@ read of COM_USB. Keep usb0 down until BV2ALLOW and all host permits
 one-shot across resets. Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic
 in the initial mux check. Require the signed same-boot decision and
 immediate return on mandatory failure or uncertainty.
-L2–L4 remain inactive. No prior grant or
+L2 and L4 remain inactive. No prior grant or
 absence window transfers.
+
+Exempt only the single L3 decrease in the
+[attended BV2-CV1 comparison](../DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-charge-comparison)
+from the charger denylist.
+Require separate registration, qualification and fresh attended approval.
+All other charger, battery and thermal changes remain denied. The
+SESSION denylist applies in full to every session including V2 studies.
 
 ### FYG8 SOAK12H
 

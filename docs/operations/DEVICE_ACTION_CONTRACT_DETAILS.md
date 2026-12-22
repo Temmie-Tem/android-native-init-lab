@@ -1681,7 +1681,8 @@ binding for each candidate within its explicit grant. The separately activated
 S22+ proportional-research scope below also permits spontaneous in-scope
 candidate selection under one original task approval.
 The retired trial grants no approval waiver. Once candidate execution begins,
-rollback never waits, except under the exact S22+ deferred-physical modes below.
+rollback never waits, except under the exact S22+ deferred-physical modes below
+or for [BV2-CV1 electrical safety](#one-attended-fyg8-charge-comparison).
 Uncertain candidate execution never replays. New prospective repeat operations
 are permitted only by the explicit closed-health exception below.
 
@@ -3522,13 +3523,24 @@ in the initial mux check. Require signed same-boot decision evidence
 on admission. Preserve all mandatory checks and immediate guardian
 return on mandatory failure or uncertainty. No new delay, retry or register.
 Incorporate the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md)
-through L1 only, SHA-256 `0fa568f81603786737d5a7a21db21d2a6195f334ef2ce12155a83cb16a1747a2`.
+through L1 only, SHA-256 `f5ce2fac293b32767a457031d1255b4f3052161c86f1afc4ad2f0d63e8d38c4d`.
 No absence exception applies. Keep automatic return and physical recovery.
 
 Operation review holds only for denylisted or permanently damaging
 effects or loss of both automatic return and later
 physical Download plus original BOOT recovery. No other exception, new
 partition payload, replay or change to an open owner.
+
+### One attended FYG8 charge comparison
+
+For SM-S906N/g0q/S906NKSS7FYG8 only, apply the shared conditions and
+L3 of the [base v2 capability](S22PLUS_BASE_V2_CAPABILITY.md) pinned above
+to BV2-CV1 only. Exclude all terms specific to BV2-12H or BV2-30M.
+Electrical isolation and safe shutdown take precedence over starting or
+continuing automatic recovery. Otherwise ordinary attended F1 review
+and immediate recovery apply. Preserve the original owner, deadlines
+and no-replay rules.
+This denylist exception registers no operation and changes no open owner.
 
 ### One FYG8 RAM soak
 

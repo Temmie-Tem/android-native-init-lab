@@ -1,15 +1,16 @@
 # S22+ base v2 · integrated resident server
 
-**S22PLUS_BASE_V2_CAPABILITY · revision 170 · L0 and L1 active.**
+**S22PLUS_BASE_V2_CAPABILITY · revision 171 · L0 and L1 active.**
 Only the operator's Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8.
-Only BV2-30M is selected. L2–L4 and every prospective exception in them
-remain inactive draft text. No storage, charging control, resident boot,
-remote publication, rescue installation or retirement is activated.
+Only BV2-30M is selected. The L3 exception is confined to a
+separately registered attended comparison. No L3 operation is activated.
+L2 and L4 remain inactive drafts. No storage, resident boot, remote
+publication, rescue installation or retirement is activated.
 
 ## One capability, five cumulative layers
 
 L0 and L1 run together in one RAM boot. All deliberate faults and short
-trials outside BV2-30M are H0 qualification cases only. Missing or changed bindings
+trials outside BV2-30M and BV2-CV1 stay H0 only. Missing or changed bindings
 exclude the affected effect. Passing a layer grants no successor run.
 
 **Review.** Apply the [common rules](../../AGENTS.md), [incorporated details](DEVICE_ACTION_CONTRACT_DETAILS.md)
@@ -273,9 +274,9 @@ guardian responsible for Download. Refused re-entry gets no promotion.
 **Excluded throughout.** No general raw access, arbitrary shell as control,
 partition-table changes, RPMB, EFS, persist, modem, bootloader, fuse, secure
 memory, hypervisor writes, firmware updates, unreviewed crash/dump, Android
-configuration changes or out-of-table rates or rails. No charger, protection
-or thermal changes except the precise prospective L3 effect if explicitly
-adopted. Stop for suspected forbidden effects, ambiguity, unexplained control
+configuration changes or out-of-table rates or rails. No charger, battery,
+protection or thermal changes except the single L3 decrease below.
+Stop for suspected forbidden effects, ambiguity, unexplained control
 loss or recovery drift. Protect evidence and the recovery owner.
 
 ## L0 · integration without media
@@ -376,8 +377,6 @@ Any deliberate fault needs its own already covered failure class. A filter
 that cuts diagnostics or a reset loop takes shared recovery. Buddy coverage and
 panic destination require physical evidence.
 
-## Inactive draft only · L2–L4
-
 ## L2 · one dedicated writable filesystem
 
 **Approved in intent only, 18 December.** Reserve existing LU0 GPT entry 41
@@ -430,54 +429,116 @@ sync and verify within the L2 write budget. Inspect the previous valid slot
 read-only before rotation. No writes on panic, during recovery of an uncertain
 volume or in the initial nonce test. Never delay watchdog or return for a log.
 
-## L3 · lowering-only charge voltage, still denied
+## L3 · one attended charge voltage decrease
 
-**Primary candidate, no permission yet.** The operator has no smart plug.
-Evaluate one 4.20 V CV ceiling on the aged FYG8 battery, on the bound PC
-supply. Samsung's aged target is 4.29 V. The comparison is 90 mV lower
-and 150 mV below the normal firmware request. No SOC percentage or safe
-lifetime follows. No clock timer or external relay is assumed.
+**BV2-CV1 only.** Exempt one volatile MAX77705 charger CV decrease
+from the denylist on this FYG8 handset. Require a separately qualified
+V2 RAM-only BOOT, shared binding, observation, panel, watchdog and
+Android-return conditions, prior healthy closure, current D0 and preflight,
+independent review of the exact execution and recovery paths and a
+fresh finite one-operation grant. Attend continuously through protected
+Android return. No SESSION, BV2-12H, absence, L2, L4, repeat or
+endurance authority transfers.
 
-**Exact operator lift required.** Only for the named attended comparison,
-except from the charger-change ban a single masked, volatile decrease of
-MAX77705 charger CNFG_04 bits 5:0 to 0x04 under the conditions below.
-Allow only its fixed read-only identification, protection-state, CV,
-neighboring-control and measurement checks in the reviewed observer.
-The grant must bind one operation, board and chip identity, supply,
-unmodified controls, measurement cadence, deadline, tolerance, safety
-limits and verified Android return. One attempt, no renewal on reset.
-The operator must apply this exact exception before any write. No other
-denylist change. No unlock, relock, enable, charge-off, input or charge
-current, termination, timer, thermal policy, gauge, battery protection,
-PD/PPS, OTP, generic driver probe or second writer. A locked field or
-necessary extra write ends the comparison.
+Bind the PC USB supply, cable, mode, load, expected bytes, calibration,
+tolerances, cadence and absolute deadlines including reserved recovery.
+Limit the comparison to 300 s from the first baseline sample. Restrict
+L3 bus reads to the existing meter, identity below and charger 0xb2–0xb5
+and 0xb7–0xc3 under fixed budgets. No unlock, relock, mode, current,
+termination, timer, gauge, protection, thermal, PD/PPS, OTP or other
+charger change. No generic probe or second writer.
 
-1. Require a serviceable cell, a verified supply and no competing owner.
-   Cross-check calibrated VCELL, signed cell current, battery and connector
-   temperature, SOC and charger status before admission. Require the
-   approved stable temperature and voltage band, sufficient recovery charge
-   and an independent observer able to stop the trial. Keep actual current
-   flow distinct from the charger state. Refuse ambiguous, reserved, low
-   voltage or already lower/equal codes. Admit only the exact expected
-   normal 4.35 V (0x13) or aged 4.29 V (0x0d) encoding, with all other
-   bits unchanged.
-2. Journal once, read immediately before the change, preserve bits 7:6
-   and verify immediate fresh uncached readback of the complete byte and
-   unchanged adjacent controls. Recheck throughout the window. Require
-   independently measured voltage/current response consistent with the
-   cap, load and initial cell voltage. No taper or regulation evidence
-   means no proof. The L0 ring by itself cannot control this experiment.
-3. Stop on any failed comparison, unexpected charging, increasing voltage
-   beyond calibrated bounds, loss of measurements, supply change, reset,
-   protection fault or thermal trip. Stop at the tighter approved limit,
-   at latest on reaching the stock 42 °C wired warm boundary, and refuse
-   cold charging outside the validated band. Retain all stricter shared
-   stops. On completion or stop, remove load and automatically revert to
-   verified protected Android through the reserved Download owner. Confirm
-   restored Android policy, CV, temperature and current. Never restore a
-   higher setting directly or reapply on reboot. Firmware can request
-   4.35 V before Android, so a failed return needs immediate attended
-   supply isolation and safe shutdown. No automatic re-energization.
+**Before registration.** Pass offline bus-model and V2 VM fault injection
+for wrong chip or revision, all starting bytes and protection states,
+contention, corrupt writes, lost ACK, hidden retries, stale data, current
+and thermal faults, reset at each intent boundary and stalled return.
+Prove zero charger writes on refusal, at most one on the wire otherwise
+and no replay after restart.
+
+**Before departure.** Require documented physical pack inspection and a
+qualified finding of serviceability under the intended charge conditions.
+Refuse swelling, suspected damage, unresolved condition or insufficient
+measured reserve for isolated recovery and shutdown. Cycle count and
+ASOC alone cannot qualify the pack.
+
+Require calibrated independent monitoring and cutoff from before departure
+through protected return at a faster cadence than the 30 s evidence rows.
+Measure battery-side voltage and signed current, cell and connector
+temperatures, input voltage, current and mode. Bind qualified absolute
+electrical and thermal limits and trips. Bound each sensor's uncertainty,
+sample interval, acquisition and detection latency and physical isolation
+time. Include all delays in the worst change before isolation.
+For each rising hazard require
+`trip + uncertainty + worst rise during detection and isolation < qualified limit`.
+Apply the converse to cold and reserve. Demonstrate containment within
+limits under worst credible write faults including bit flips to 0x14 or 0x24,
+OR instead of replacement (0x17 from 0x13), changed MINVSYS and wrong
+register or slave. Require independently proven protection wherever a
+fault can outrun the monitor. Refuse any missing bound or unproved containment.
+
+Prequalify isolation of every charging feed including backfeed and safe
+shutdown even with Linux or the host stalled. Demonstrate a same-owner
+path through Download, original-A restore and health checks with input
+isolated, including physical fallback if automatic return stalls. Keep
+the bound data connection unchanged. Cover cutoff during transfer,
+stalled Download and failed Android return. Refuse a path that requires
+unsafe power restoration.
+
+**Comparison.** Require one exclusive kernel owner on FYG8 994000.i2c
+and zero adapter retries. Exclude competing raw I²C access, retrying
+helpers and retry-policy changes. Cross-check calibrated meter readings,
+SOC and charger status with independent measurements. Keep the battery
+temperature interval including uncertainty inside [18,42) °C and the
+approved band. Require verified, stable, adequate wired input and unchanged
+load. Refuse other feeds, bypass, faults, unknown controls or uncertain
+recovery.
+
+1. Take synchronized 30 s rows (acquisition ≤3 s, age <5 s). Require
+   healthy constant current (CC), net cell current above uncertainty and
+   stable VCELL in the approved band strictly below 4.20 V including
+   uncertainty at 0, 30 and 60 s. Require seven-bit 0x66 registers
+   0x00/0x01 = 0x15/0x02 exactly and charger 0x69
+   CNFG_06 (0xbd) [3:2] already 3. Admit only the bound full CNFG_04
+   (0xbb) byte with [5:0] equal to 0x13 (4.35 V) or 0x0d (4.29 V).
+2. After the third row durably consume the attempt before dispatch.
+   Under bus lock recheck all predicates and read 0xbd then 0xbb afresh.
+   Compute `new = (old & 0xc0) | 0x04`. Independently verify unchanged
+   MINVSYS [7:6] and [5:0] = 0x04 (4.20 V). Send exactly one seven-bit
+   I²C write to 0x69, two bytes `[0xbb, new]` then STOP. Require one
+   completed message. Immediately under lock issue a 0xbb selector on
+   0x69 and a repeated START for an uncached one-byte read. Require two
+   completed messages, whole byte equal to `new` and unchanged identity,
+   protection and neighboring controls. Recheck each post row (90…270 s).
+   Never retry the write at any layer or resume the comparison after
+   refusal. Ambiguous completion spends the attempt. No further bus
+   diagnostics after a bus fault.
+3. Stop on failed checks, uncertainty, mismatch, loss of data or supervision,
+   supply change, unexpected charging, out-of-band voltage, protection or
+   thermal trip, reset, operator stop or deadline. Retain stricter shared stops.
+   End load on completion or stop. Immediately isolate all feeds on danger,
+   safety trip, mismatch, uncertain write, loss of data or supervision,
+   stalled Download or failed Android return. Electrical isolation and
+   safe shutdown override starting or continuing automatic recovery.
+   When safe, immediately follow the reserved automatic Download and
+   original-A return or its physical fallback. Once isolated, keep input
+   isolated. Use only unspent same-owner recovery from the durable journal.
+   No automatic reconnection or re-energization, direct revert or
+   reapplication. The cap is unproved across reset. Firmware may request
+   4.35 V and Android probe may request 4.40 V.
+
+**Results.** Report separately the register change (completed write and
+sustained exact checks), effective cap and protected return. The cap
+requires that register result, measured CC-to-CV (0xb4[3:0] from 1 to 2),
+independent agreement across ≥3 consecutive fresh CV rows spanning ≥60 s
+and a drop in positive cell current from CC exceeding combined uncertainty.
+Exclude starvation, throttling, overshoot and oscillation. Prebind tolerance T
+from regulation and measurement evidence. Require `2T < 90 mV` and
+`abs(Vcell − 4200 mV) + voltage uncertainty ≤ T` in those rows.
+Missing regulation or taper is `NO_PROOF`. Never extend the window.
+Require seven-capture healthy closure and separately approved read-only
+checks of restored Android policy, effective CV, voltage, current and
+temperatures against preflight, qualified for side effects and error
+reporting. Require all three results without faults or gaps for success.
 
 Wrong encoding, ignored writes, thermal drift, prolonged high voltage or
 a boot loop can permanently damage the cell or cause swelling and thermal
