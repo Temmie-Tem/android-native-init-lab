@@ -130,7 +130,8 @@ def hello_info(value,cert,nonce,hello,*,virtual=False,evidence=None):
                nonce=nonce.hex(),peer=peer.hex())
     try:verify_route_signature(cert,route)
     except InvalidSignature as exc:raise ValueError('route signature') from exc
-    if value.get('variant')=='BV21' and value.get('study')=='BV2-30M':
+    # Charge and soak builds can carry the same signed early-route extension.
+    if value.get('variant')=='BV21' and (value.get('study')=='BV2-30M' or hello[140+63]==170):
         receipt=early_receipt(hello[140:972])
         if evidence is not None:
             evidence['early_mux']=receipt
@@ -198,6 +199,7 @@ def exchange(tls,udp,cert,value,folder,guard,bound,*,virtual=False):
     require(tls.version()=='TLSv1.3' and not tls.session_reused and
             digest(tls.getpeercert(True))==cert.fingerprint(hashes.SHA256()),'unverified USB')
     nonce=secrets.token_bytes(32)
+    guard()
     tls.sendall(b'STAREQ01'+nonce)
     prefix=exact(tls,973)
     hello=prefix+exact(tls,prefix[-1])
@@ -316,9 +318,15 @@ def start_acm(folder, value, bound, topology):
 
 
 def collect(adapter,request,value,root,guard):
+    bound=owner(adapter,request,value)
+    collect_bound(adapter,request,value,root,guard,bound)
+    return proof(adapter,request,value,root)
+
+
+def collect_bound(adapter,request,value,root,guard,bound,*,window=None):
+    """Shared wire path. A lean window has its own ACM worker and absolute end."""
     import s22plus_mainline_access_v1 as access
     from mainline.s22plus_root_handoff_h0 import m4_collect
-    bound=owner(adapter,request,value)
     folder=root/'station'
     folder.mkdir(mode=0o700)
     plan=adapter.configuration(request)['mainline_access']
@@ -338,7 +346,7 @@ def collect(adapter,request,value,root,guard):
         try:
             # The matched diagnostic is independent of WLAN. Start discovery
             # before the departure grace period, never join or await it.
-            if value['variant']=='BV21' and value.get('acm') is True:
+            if window is None and value['variant']=='BV21' and value.get('acm') is True:
                 live()
                 with suppress(Exception):
                     finish_acm=start_acm(folder,value,bound,access.target.lane.CANDIDATE_TOPOLOGY)
@@ -349,7 +357,10 @@ def collect(adapter,request,value,root,guard):
                 live()
                 time.sleep(.2)
             if value['variant']=='BV21':
-                consume_route(udp,value,folder,live,bound)
+                if window is None:
+                    consume_route(udp,value,folder,live,bound)
+                else:
+                    consume_route(udp,value,folder,live,bound,window=window)
             found=m4_collect.wait_endpoint(net,manifest,arrival,live)
             found=access.configure(plan,manifest,found,net,live,deadline_ns=arrival)
             def check(label):
@@ -371,6 +382,9 @@ def collect(adapter,request,value,root,guard):
                     route=read(folder/'route-consumed.json')
                     require(route['source']==read(verify(trace['packet_received']))['source'],
                             'route peer differs from station')
+                    if window is not None:
+                        soak.collect_bound(value,folder,guard,found,trace,bound,window,udp)
+                        return soak.proof_bound(value,folder,trace,bound,window)
                     soak.collect(adapter,request,value,folder,guard,found,trace,bound,udp=udp)
                 else:
                     soak.collect(adapter,request,value,folder,guard,found,trace,bound)
@@ -379,7 +393,6 @@ def collect(adapter,request,value,root,guard):
                 with suppress(Exception):
                     finish_acm()
             access.cleanup(m4_collect._PhaseNetwork(adapter,net),request)
-    return proof(adapter,request,value,root)
 
 def proof(adapter,request,value,root):
     bound=owner(adapter,request,value)
@@ -400,13 +413,14 @@ def route_request(raw,value):
     return boot
 
 
-def consume_route(udp,value,folder,guard,bound,*,virtual=False):
+def consume_route(udp,value,folder,guard,bound,*,virtual=False,window=None):
     """One-shot network permission. No second answer, including after a reset."""
     guard()
     until=min(bound['end_ns'],bound['from_ns']+128*NS)
     if not virtual:
         from s22plus_v2_attended_registry import BV2_ID, BV2_SECONDS
-        require(value['variant']=='BV21' and value['study']==BV2_ID and value['duration']==BV2_SECONDS,
+        expected = (BV2_ID, BV2_SECONDS) if window is None else (window['study'], window['duration'])
+        require(value['variant']=='BV21' and (value['study'], value['duration']) == expected,
                 'route permission is BV21 only')
     require(bound['from_ns']<=clock()<until,'outside route window')
     udp.settimeout(max(0,(until-clock())/NS))
@@ -432,7 +446,7 @@ def consume_route(udp,value,folder,guard,bound,*,virtual=False):
     return boot
 
 
-def verify_shutdown(value,folder,bound,station,*,virtual=False):
+def verify_shutdown(value,folder,bound,station,*,virtual=False,window=None):
     permit=read(folder/'route-consumed.json')
     raw=bytes.fromhex(permit['raw'])
     note=read(folder/'shutdown.json')
@@ -451,8 +465,9 @@ def verify_shutdown(value,folder,bound,station,*,virtual=False):
         require(60000<=ms<43349000 and 0<kicks<=8700, 'VM shutdown limits')
     else:
         from s22plus_v2_attended_registry import BV2_SECONDS, BV2_ID
-        require(value['study']==BV2_ID and value['duration']==BV2_SECONDS and
-                BV2_SECONDS*1000+60000<=ms<(BV2_SECONDS+149)*1000 and
-                0<kicks<=BV2_SECONDS//5+60, 'shutdown limits')
+        study, seconds = (BV2_ID, BV2_SECONDS) if window is None else (window['study'], window['duration'])
+        require(value['study']==study and value['duration']==seconds and
+                seconds*1000+60000<=ms<(seconds+149)*1000 and
+                0<kicks<=seconds//5+60, 'shutdown limits')
     return dict(disabled=True,ms=ms,kicks=kicks,route=pin(folder/'route-consumed.json'),
                 shutdown=pin(folder/'shutdown.json'))

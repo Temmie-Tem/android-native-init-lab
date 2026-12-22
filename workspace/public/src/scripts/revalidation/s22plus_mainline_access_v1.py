@@ -526,7 +526,7 @@ def observe(adapter,request,guard):
 def cleanup(adapter,request):
     """Owned UUID only, after A handling. Never a precondition for device recovery."""
     try:
-        if profile.m4_image(request.get('N', {})) and not getattr(adapter, 'm4_phase_network', False):
+        if not getattr(adapter, 'm4_phase_network', False) and profile.m4_image(request.get('N', {})):
             from mainline.s22plus_root_handoff_h0.m4_collect import cleanup_network
             return cleanup_network(adapter, request, adapter.folder(profile.SELECTION))
         return _cleanup(adapter,request)
