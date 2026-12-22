@@ -1,0 +1,42 @@
+--- a/core.c
++++ b/core.c
+@@ -99,0 +100,5 @@
++	/* H0 build: no fixed host or autonomous ID-pin fallback. */
++	if (mode == USB_DR_MODE_HOST ||
++	    (mode == USB_DR_MODE_OTG && !device_property_read_bool(dev, "usb-role-switch")))
++		return -EPERM;
++
+@@ -294 +299 @@
+-	if (dwc->dr_mode != USB_DR_MODE_OTG)
++	if (dwc->dr_mode != USB_DR_MODE_OTG || mode != DWC3_GCTL_PRTCAP_DEVICE)
+--- a/drd.c
++++ b/drd.c
+@@ -454,19 +454,6 @@
+-	u32 mode;
+-
+-	switch (role) {
+-	case USB_ROLE_HOST:
+-		mode = DWC3_GCTL_PRTCAP_HOST;
+-		break;
+-	case USB_ROLE_DEVICE:
+-		mode = DWC3_GCTL_PRTCAP_DEVICE;
+-		break;
+-	default:
+-		if (dwc->role_switch_default_mode == USB_DR_MODE_HOST)
+-			mode = DWC3_GCTL_PRTCAP_HOST;
+-		else
+-			mode = DWC3_GCTL_PRTCAP_DEVICE;
+-		break;
+-	}
+-
+-	dwc3_pre_set_role(dwc, role);
+-	dwc3_set_mode(dwc, mode);
++
++	if (role != USB_ROLE_DEVICE && role != USB_ROLE_NONE)
++		return -EPERM;
++
++	dwc3_pre_set_role(dwc, USB_ROLE_DEVICE);
++	dwc3_set_mode(dwc, DWC3_GCTL_PRTCAP_DEVICE);
+@@ -522 +509 @@
+-	dwc3_role_switch.allow_userspace_control = true;
++	dwc3_role_switch.allow_userspace_control = false;
