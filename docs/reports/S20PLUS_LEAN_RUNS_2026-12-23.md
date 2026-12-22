@@ -27,8 +27,9 @@ reboot command never started. Android stayed up and closed healthy. Fixed in
 sent nothing and showed no cue. The time fits 150 s of kernel uptime plus the
 boot and reset paths. **Inferred.** PID 1 and its timer were alive at 150 s
 and IYC2 accepted the Download reason. No earlier S20+ candidate returned
-this way. Only the operator can confirm that no key was pressed, so the runner
-recorded `return_by: unknown`.
+this way. The runner recorded `return_by: unknown` because it cannot see the
+keys. **Operator confirmation afterwards:** nobody touched the S20+ during the
+run.
 
 **Open.** USB never enumerated with OPP and the mux code combined. The RAM
 record was gone on the first Android boot (`no_record`), so this run does not
