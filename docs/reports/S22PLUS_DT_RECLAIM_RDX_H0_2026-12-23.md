@@ -4,9 +4,160 @@
 
 **Measured in a VM** — removing the 173 MiB carve-out increased MemTotal by
 176,812 KiB (172.67 MiB). **Unknown on the phone** — both the net gain and
-whether the AP owns any of these pages at Linux entry. Keep RDX reserved on
-hardware. The two private BOOT images are inert, unsealed and unregistered.
+whether the AP owns the interval at Linux entry. The selected comparison
+now has two provisioned early-ACM BV21 deliveries. Both are unregistered.
 No handset operation, live controller change or new authority.
+
+## Selected 30-minute A/B comparison
+
+**Built, unregistered.** Under `workspace/private/outputs/rdx-pair/`,
+`A/delivery/` and `B/delivery/` each contain a BOOT-only `AP.tar.md5`,
+`boot.img`, `delivery.json` and the private station inputs. A keeps all 50
+reservations. B deletes only retained-6, with the other 49 nodes and all
+non-RDX DT properties equal. Each requests 1,800 seconds of service.
+These are the comparison images. The earlier inert `rdx-h0` pair below
+was for development and lacks A.
+
+[Pair builder](../../workspace/public/src/platform/base_v2/dtmem/pair.py) ·
+[late helper](../../workspace/public/src/platform/base_v2/dtmem/late.inc) ·
+[page test](../../workspace/public/src/platform/base_v2/dtmem/rdx_pages.c)
+
+| SHA-256 | A, intact | B, RDX released |
+|---|---|---|
+| AP.tar.md5 | `f8e28b7c8d9914c32044b6ba641736427b07783c6dec4500369d87be559b0355` | `a982ff0d174c7545b0e2fbedc9dd4dcd120a15787a2bc1e56444e3516558968f` |
+| boot.img | `e8bde9e20b4d682842f9cf85984da1e65ad5495d812d1d74cd3a3eb79cd73020` | `f81bce676004276d4266f5cf88bffd22b73d34a0135e44705fba5c5386224e86` |
+| delivery.json | `5dfb3e4a578ffd928a0da72b92e0bfe83d9ff127daba991efe6cc95a5487d383` | `eb6228dcd06cfbb92c432ae557a27b621c3771ec9d2f952d53b13fdf60cb016b` |
+| DTB | `2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19` | `72dd97150211a4bd2f7fedeba2513d77630c987136c751745429000a0aba818e` |
+| initramfs | `f094aec1e2be733aa0edbe4cf863d66138fa585e8d53c41cc099d78df78291f0` | `53a456f26e65642dd5839ac4769f92b7c80580f50c6e7934fd290789b8abfd2b` |
+| PID 1 | `c8e541c166088931788362be5ba60bef1b25c4b2d23e602edbf99edba47a45c2` | `0487df857dcda7a671d336cc33b56031e924120e3b6dcd9051ea3edacf224cbe` |
+| uniLoader | `aa6d9a4265b3adc207a113aaa7722985fce174f36b9b7e9a1bbe4a1a8cc8c51f` | `0a086141e48f68e2c0027d92c0dcc6c0fb11c2fa51ffc49b0e535304bcbc1d1a` |
+| rdx_pages.ko | absent | `84806fcbd95162126bab2d0c5cd7f3462e82d0049137e98890f8d7b54e163ff3` |
+
+**Measured provenance.** Both use the December 21 early-FSA board's exact
+generated sources before applying the common probe and comparison edits.
+The same retained ACM Image and config, transport, watchdog, early mux,
+thermal limits and station policies are in both. The build used local copies
+of the matching ACM source tree, generated headers, scripts and Module.symvers.
+The two initramfs archives differ only in PID 1, fresh per-image study
+bindings and station authentication keys, and the B-only module. The provisioned donor
+supplies the existing TLS identity, Wi-Fi configuration and network constants.
+The private client key remains host-side. Do not publish these directories.
+
+**Lean compatibility measured offline.** Using local copies of the inactive
+`s22-lean` files, both APs passed `_pin` and `_check_boot`, including the
+single deterministic boot.img.lz4 member and 96 MiB BOOT digest. Each
+`Station` reached its first LAN measurement, where the test stopped
+before any live observation. On each delivery the constructor rejected
+a swapped delivery, wrong BOOT, wrong ACM identity and one second below
+the minimum return window. Both mutual TLS 1.3 handshakes ran in memory.
+Checks covered all seven network constants, embedded station inputs and
+ELF dependencies (109/110 members, 13/14 modules, 50 resolved objects each).
+Private `accept.py` and `accept-final.log` record the rerun against
+`s22-lean` commit `0f427a1134`. The tested runner file SHA-256 was
+`f79a56cb4a6544eaffe54c949902e47d4d4bfa1b869c85ff78b1718d8ac83587`,
+station file `07ea4760097470bb0373b52f62e16179c0b63b69aff074f579fd1c20fa1496e2`.
+The test used this worktree as the private root and intercepted only the
+LAN measurement boundary in the station constructor.
+
+Use the **new-delivery** station input, with the corresponding AP, BOOT
+digest and ACM identity from the same private delivery. The station's
+minimum `return_seconds` is 3,287 (1,800 + 1,487). This is separate from
+the host recovery and authorization budgets. Absolute paths bind these
+receipts to this worktree. A different execution root would require local
+copies and rebinding paths and delivery hashes there. No other worktree
+was modified. No task, session, catalog entry, grant or dispatch was created.
+No new evidence of handset LAN readiness or automatic restoration exists.
+
+### What B tests
+
+**Measured implementation.** Both PID 1 builds attempt `rdx-boot=0/1`
+as soon as the early mounts are up and `rdx-acm=0/1` immediately after
+early ACM succeeds (A/B). The earlier message relies on printk replay.
+The common probe emits numeric `mem-total-kib` and `mem-available-kib`
+before service. The lean station does not issue the optional authenticated
+M pull. The full snapshot stays behind that request. ACM messages may
+be lost and provide no authenticated service or contact credit.
+
+Only B forks a one-shot helper from PID 1 at service epoch +75 s.
+It checks the armed service, recent sensor, watchdog and network activity
+including a post-start diagnostic contact, and declines to start from +80 s.
+Its `rdx-load` note precedes the module call. No watchdog descriptor is
+passed to the helper. A load error or verification failure signals failure
+to the existing supervisor. No retries. A skip or fork error is inconclusive.
+
+The module takes ordinary order-zero, nonblocking allocations, holding
+each until cleanup. The cap is the smaller of one quarter of initial free
+pages and 1 GiB. Every 256 allocations it checks for 256 MiB free and a
+4 s sampling limit. It also stops on allocation failure or 44,288 hits.
+Only allocated pages with frame numbers in the exact half-open interval
+enter the test list. No address-directed allocation, PFN-to-page lookup,
+raw mapping or access to unallocated content. Normal allocation itself
+can use the released memory before this point, including at early boot.
+
+`rdx-before` reports scanned and selected counts immediately before
+writes. The module fills every 64-bit word of each selected 4 KiB page
+with a page- and word-specific pattern. A memory barrier separates writes
+from a second page-by-page verification pass. An 8 s elapsed limit from
+module entry is checked between pages. `rdx-after` records the verified
+count, selected count and status before freeing every held allocation.
+Cleanup is outside the time check and bounded by the allocation count.
+`rdx-return` carries the loader errno after cleanup. No cache bypass or
+DMA coherency test. Only a positive verified count with equal selected
+count and zero status proves the sampled comparison. Zero hits prove
+nothing about writable RDX pages. Full coverage requires all 44,288.
+A five-case native fixture checked both interval edges, no hits, a changed
+word, timeout and low memory, including cleanup and untouched outside pages.
+
+### Measured on the new pair in QEMU
+
+Four diskless runs used the shared VM lock. The two 15 s exact uniLoader
+traces (`A.trace`, `B.trace`) again reached reserved-memory scanning,
+`memblock_free_all` and `kernel_init`. Both show `__ipi_send_mask`,
+`do_translation_fault` and `die_kernel_fault` before any evidence of
+userspace init. The board/virt interrupt-controller mismatch discussed
+below remains a plausible explanation. Neither board boot reached the
+page test in this model.
+
+The other two runs used the same Image, the earlier virt DT projections
+and a fixture PID 1 with each new guest's observer code. The B fixture
+also used the actual packaged module and helper with simulated healthy
+service inputs and the real 75 s delay. Each authenticated snapshot
+matched its numeric printk notes. Five invalid requests and four altered
+reply or challenge checks per guest were rejected. PL011 carried fixture
+traffic. The notes were read from the kernel log, so these tests do not
+prove arrival over physical ACM.
+
+| One sample before the helper | A | B | B − A |
+|---|---:|---:|---:|
+| MemTotal, KiB | 715,812 | 892,624 | +176,812 |
+| MemAvailable, KiB | 639,496 | 797,724 | +158,228 |
+| CmaTotal, KiB | 32,768 | 32,768 | 0 |
+
+B scanned 53,971 allocations. **38,549 of 44,288 RDX pages were selected
+and all 38,549 verified** (150.58 MiB, 87.04%). The other 5,739 were
+untested. The before and after messages were 1.100 s apart, with status
+and loader return both zero. A had no page-test module. Both fixtures
+powered off. Private evidence is in `vm-A/` and `vm-B/` under the pair
+root, including `notes.log`, raw replies and decoded text. The fixtures
+did not simulate 30 minutes of station operation or a handset restore.
+
+### Expected results and interpretation
+
+**Inference.** A should retain NOMAP for RDX. B should merge the interval
+into System RAM and gain close to 173 MiB of MemTotal before the late test.
+Compare at the same stage with equal CMA and bank geometry. MemAvailable
+is workload-dependent and may drop temporarily during sampling. A clean
+30-minute service with no verified pages establishes no write coverage.
+A sample pass cannot exclude a later firmware or reset-time reader.
+
+| Observation | Interpretation |
+|---|---|
+| A succeeds, B stops before the first marker | Possible early mapping or allocation fault. Missing ACM, boot failure and a lost note remain alternatives. |
+| B reports load but no before note | Check module load and ordinary allocation pressure before attributing anything to the test stores. |
+| B loses progress between before and after | Look for synchronous external abort or SError, interconnect protection faults or a hypervisor stage-2 denial identifying this exact physical interval. A translated virtual fault address alone is insufficient. |
+| After shows −5 or verified less than selected | −5 means a word mismatch. −110 means timeout. A mismatch while held suggests another writer, aliasing or memory failure. It cannot name firmware by itself. |
+| Firmware or hypervisor explicitly attributes this interval to another owner, or a correlated DMA fault names the bus master and matching physical mapping | Strong ownership evidence. Retain the assignment, syndrome and timing. An IOVA alone is insufficient. |
+| Watchdog reset, disconnected station, missing logs or successful Android return alone | No attribution to RDX. An independent recovery observation says nothing about page ownership. |
 
 ## What stock actually releases
 
@@ -77,6 +228,25 @@ returned the full page count later in boot. Deleting the DT reservation
 permits early mapping and allocation before a driver can check policy or
 zero the range. Neither historical free establishes this earlier handoff.
 
+**State on this phone.** The saved October cmdline also reports
+`sec_debug.dump_sink=0x0` and the bootconfig has
+`androidboot.em.rdx_dump=false`. The later December 23 preflight in
+`s22plus-bv2-early-fsa-attended-h0-20261221-1/task-1/operation-0001/io-preflight/session-properties.stdout.bin`
+again reports `ro.boot.debug_level=0x4f4c` (raw SHA-256
+`9c8b8b9c7856ac1fd377ce1f23766d6e05565d9eb18abe0a569a8923e2836d4f`).
+It did not reread force_upload. That run's saved ACM log still lists
+retained-6 as NOMAP at line 56 and shows service at boot +60.324 s.
+The last combined evidence supports ordinary LOW with forced upload off.
+The current bootloader latch, a future crash path and any later operator
+changes are unknown. An upload offset does not indicate active upload.
+
+**B has no runtime dependence on sec_debug.** It always omits RDX. The ACM
+kernel forces its own command line, uses the linked DTB, and has no Samsung
+RDX release driver. The inactive runner's separate LOW precondition does
+not establish force_upload. The safety inference depends on firmware no
+longer needing the pages. Forced upload or active dump retention would
+undercut that inference. Even LOW plus zero cannot establish early release.
+
 **Unknown.** We lack a firmware lifetime guarantee from bootloader handoff
 through reset, AP assignment evidence from Gunyah and secure firmware, and
 evidence that no DMA, SMMU mapping, dump producer or warm-reset reader still
@@ -84,7 +254,7 @@ uses these bytes. The kernel starts 1 MiB above RDX. That gap proves
 placement only. A clean boot, System RAM label or missing remoteproc class
 cannot answer ownership or preservation of crash evidence.
 
-## Build and audit
+## Earlier inert build and audit
 
 The private root below is `workspace/private/outputs/rdx-h0/` in this worktree.
 [rdx.py](../../workspace/public/src/platform/base_v2/dtmem/rdx.py) uses
@@ -121,7 +291,7 @@ the outer ramdisk and trailer. Each contains the expected uniLoader and
 exactly one copy each of the Image, DTB and inner archive. Retained
 signature bytes do not authenticate the modified images.
 
-## Observation and VM evidence
+## Earlier observation and VM evidence
 
 The optional [guest probe](../../workspace/public/src/platform/base_v2/dtmem/memory.inc)
 takes one pre-service snapshot in the wire child before its uid drop.
@@ -230,9 +400,8 @@ Investigate the separate 44 MiB stock gap in the mixed secure-heap node
 on the host before splitting anything. Never count the entire 70 MiB
 as available. Keep all KEEP and UNKNOWN nodes unchanged.
 
-**Operator decision.** Favor a separately reviewed observation with all
-reservations intact before considering any physical reclaim. Decide whether
-to pursue that baseline and firmware ownership evidence. Neither private
-image here is that baseline. A VM cannot reproduce Samsung boot policy,
-Gunyah assignment, secure-world activity, independent DMA, reset retention,
-handset service timing or recovery.
+**Operator decision.** The comparison is prepared. I recommend A first. Any physical
+use and its recovery arrangements remain a separate operator decision.
+The inactive runner and unregistered packages provide no such authority.
+A VM cannot reproduce Samsung boot policy, Gunyah assignment, secure-world
+activity, independent DMA, reset retention, handset service timing or recovery.

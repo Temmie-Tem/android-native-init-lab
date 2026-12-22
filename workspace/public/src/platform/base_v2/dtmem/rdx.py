@@ -62,8 +62,7 @@ def observation(folder):
     endpoint.write_text(only(code, "    return life->failed ?", "    if (op=='M') return 0;\n    return life->failed ?"))
 
 
-def build(name, probe):
-    dest = HOME/name
+def render(dest):
     dest.mkdir(mode=0o700)
     donor = INPUT/"board-r167"
     require(sha(donor/"result.json") == early.BASE_SHA, "ACM donor")
@@ -75,6 +74,12 @@ def build(name, probe):
         require(sha(src) == item["sha256"], "generated source drift")
         shutil.copyfile(src, dest/src.name)
     early.render(dest, False, 1)
+    return donor
+
+
+def build(name, probe):
+    dest = HOME/name
+    donor = render(dest)
     if probe:
         observation(dest)
     early.compile_init(dest, 1800)
@@ -84,6 +89,10 @@ def build(name, probe):
     archive.write_bytes(sk.archive(ram))
     tree = dest/"rdx.dtb"
     delete_rdx(tree)
+    loader(dest, archive, tree, release=True)
+
+
+def loader(dest, archive, tree, *, release):
     kernel = INPUT/"kernel"
     image = kernel/"kernel"
     config = pin(kernel/".config")
@@ -102,7 +111,7 @@ def build(name, probe):
     publish(dest/"result.json", dict(vm=False, dtb=pin(tree), initrd_address=build_loader.INITRD,
             kernel_release=(kernel/"include/config/kernel.release").read_text().strip(),
             inputs=[config, pin(dest/"init")], initramfs=pin(archive, maximum=32 << 20)))
-    build_loader.build(INPUT/"base", dest, dest, dest/"loader", rdx_h0=True)
+    build_loader.build(INPUT/"base", dest, dest, dest/"loader", rdx_h0=release)
 
 
 if __name__ == "__main__":
