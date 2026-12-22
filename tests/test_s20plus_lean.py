@@ -1,8 +1,10 @@
 """Disposable host-only S20+ lean trials. No real endpoints, tools or grants."""
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -12,13 +14,15 @@ with patch.object(sys, 'path', [str(ROOT/'workspace/public/src/scripts/revalidat
     from build_s22plus_direct_p3_boot import lz4_frame_store
     from test_s22plus_boot_verify import ap_with_members
     import test_s20plus_g986n_connector_acm as connector
+    import lean_boot
     import s20plus_lean as lean
     from s22plus_native_records_v3 import digest, pin, publish, read
 
 b0, raw = lean.b0, lean.raw
-writer = raw.acquire_command
 observe = lean._observe
 read_grant = lean._grant
+proved = lean._proved
+lane = lean._lane
 TABLE = ('\n## Binding Target Registry\n\n| Target | Current state | Binding target contract | Live process |\n'
          '| --- | --- | --- | --- |\n')
 OK = 'ANDROID_CLOSED_HEALTHY'
@@ -28,6 +32,59 @@ USBFS = '/dev/bus/usb/002/'
 
 class Death(BaseException):
     pass
+
+
+class Capture(unittest.TestCase):
+    def test_regular_file_capture_and_bounds(self):
+        with tempfile.TemporaryDirectory(dir=ROOT/'workspace/private/scratch') as tmp:
+            folder = Path(tmp)
+            with lean_boot._exclusive(folder) as fd:
+                code = ("import os,stat; assert os.getsid(0) == os.getpid(); "
+                        "assert stat.S_ISREG(os.fstat(1).st_mode); os.write(1, b'123456789')")
+                lean_boot.capture_transfer([sys.executable, '-B', '-c', code], folder,
+                                           maximum=8, timeout=5, env={}, fd=fd, before_spawn=lambda: None)
+            handle = raw.load_handle(folder/'odin.capture.json')
+            self.assertTrue(handle.output_exceeded)
+            self.assertEqual(raw.read_stdout(handle, maximum=8), b'12345678')
+            self.assertEqual(handle.returncode, 0)
+
+    def test_killed_parent_leaves_child_with_output_and_exclusive_lock(self):
+        child = """
+import os, time
+for i in range(500):
+    if os.path.exists('proceed'):
+        os.write(1, b'survived')
+        break
+    time.sleep(0.01)
+"""
+        parent = """
+import os, sys, subprocess
+from pathlib import Path
+import lean_boot
+spawn = subprocess.Popen
+def launch(*a, **kw):
+    spawn(*a, **kw)
+    os._exit(0)
+subprocess.Popen = launch
+with lean_boot._exclusive(Path.cwd()) as fd:
+    lean_boot.capture_transfer([sys.executable, '-B', '-c', sys.argv[1]], Path.cwd(),
+                               timeout=5, maximum=4096, env={}, fd=fd, before_spawn=lambda: None)
+"""
+        with tempfile.TemporaryDirectory(dir=ROOT/'workspace/private/scratch') as tmp:
+            folder = Path(tmp)
+            subprocess.run([sys.executable, '-B', '-c', parent, child], cwd=tmp, check=True, timeout=10,
+                           env={'PYTHONPATH': str(Path(lean_boot.__file__).parent)})
+            with self.assertRaises(BlockingIOError), lean_boot._exclusive(folder):
+                self.fail('orphan lost its lock')
+            (folder/'proceed').touch()
+            for _ in range(500):
+                try:
+                    with lean_boot._exclusive(folder):
+                        self.assertEqual((folder/'odin.stdout.bin').read_bytes(), b'survived')
+                        return
+                except BlockingIOError:
+                    time.sleep(0.01)
+            self.fail('child lock was never released')
 
 
 class Trial(unittest.TestCase):
@@ -76,15 +133,16 @@ class Trial(unittest.TestCase):
         self.fake(lean, 'KEYS', 4)
         self.fake(lean, 'clock', side_effect=lambda: self.t*lean.NS)
         self.fake(lean.time, 'sleep', side_effect=self.tick)
-        self.fake(lean.os, 'posix_fallocate', side_effect=lambda fd, *_: os.write(fd, b'reserved'))
+        self.space = self.fake(lean, '_allocate_stream', side_effect=lambda fd, _: os.write(fd, b'reserved'))
         self.fake(lean, 'USB', self.root/'usb')
-        self.fake(lean, '_lane', return_value='lane')
+        self.lane = self.fake(lean, '_lane', return_value=dict(host='host', generation='gen', physical='pair'))
         self.observer = self.fake(lean, '_observe', return_value='LINE')
         self.fake(lean.usbfs, 'snapshot_node', side_effect=lambda path, **kw:
                   SimpleNamespace(birth_time_ns=self.generation, path=path, st_ino=self.generation))
         self.fake(lean.usbfs, 'immutable_identity', side_effect=lambda v: v.path+str(v.birth_time_ns))
         self.fake(lean.download, 'endpoint_stat', side_effect=lambda p: (1, self.generation, 3, 4))
-        self.spawn = self.fake(raw.subprocess, 'Popen', side_effect=AssertionError('unexpected child'))
+        self.spawn = self.fake(raw.subprocess, 'Popen', side_effect=self.transfer)
+        self.allocate = self.fake(lean_boot, '_allocate_stream', side_effect=self.reserve)
         self.commands = self.fake(raw, 'acquire_command', side_effect=self.command)
         self.fake(lean, 'print', create=True)
         self.effects = []
@@ -94,7 +152,6 @@ class Trial(unittest.TestCase):
         self.level, self.temp = 80, 290
         self.boot = '00000000-0000-0000-0000-000000000001'
         self.android()
-        self.addCleanup(self.spawn.assert_not_called)
 
     def ap(self, name, extra=()):
         path = self.private/name/'AP.tar.md5'
@@ -129,20 +186,34 @@ class Trial(unittest.TestCase):
             self.return_at = None
             self.download()
 
-    def command(self, argv, path, name, **kwargs):
-        if self.failure == 'open-'+path.name and name == 'odin':
-            (path/'odin.stdout.bin').touch()
-            raise OSError('stream failure')
-        if self.failure == 'expire-streams' and path.name == 'candidate' and name == 'odin':
+    def reserve(self, fd, limit):
+        path = Path(os.readlink(f'/proc/self/fd/{fd}')).parent
+        if self.failure == 'expire-streams' and path.name == 'candidate':
             self.now.return_value = self.grant['end_unix']
-            return writer(argv, path, name, **kwargs)
-        if name == 'odin' and self.failure == 'swap-'+path.name:
-            return writer(argv, path, name, **kwargs)
-        kwargs['before_spawn']()
+        if self.failure == 'full-'+path.name:
+            raise OSError('disk full')
+
+    def transfer(self, argv, **kwargs):
+        self.assertEqual(argv[0], str(b0.ODIN))
+        self.assertTrue(kwargs['start_new_session'])
+        path = Path(os.readlink(f"/proc/self/fd/{kwargs['stdout']}")).parent
+        return self.commands(argv, path, 'odin', **kwargs)
+
+    def command(self, argv, path, name, **kwargs):
+        if name != 'odin':
+            kwargs['before_spawn']()
+        if argv[0] == str(b0.ADB):
+            self.assertEqual(kwargs['env']['ADB_SERVER_SOCKET'], 'tcp:5037')
+        else:
+            self.assertEqual(kwargs['env'], b0.ODIN_FIXED_ENV)
         if '-s' in argv:
             self.assertEqual(argv[2], 'fixture')
         out = b''
         if name == 'odin':
+            def completed(out, code=0):
+                os.write(kwargs['stdout'], out)
+                return SimpleNamespace(poll=lambda: code, returncode=code)
+
             role = path.name
             self.assertEqual(argv[1:], ['--reboot', '-a', self.pair['archives'][
                 'candidate' if role == 'candidate' else 'rollback']['ap']['path'], '-d', USBFS+f'{self.generation:03}'])
@@ -151,7 +222,7 @@ class Trial(unittest.TestCase):
             self.effects.append(role)
             if self.failure == 'parse-'+role:
                 out = b'Reboot into normal mode\nFail parse '+os.fsencode(argv[3])+b'\n'
-                return raw.publish_captured_bytes(path, name, stdout=out, returncode=1)
+                return completed(out, 1)
             if role == 'candidate':
                 if self.failure != 'stale':
                     self.port('2-2', self.generation)
@@ -165,12 +236,19 @@ class Trial(unittest.TestCase):
                     self.boot = self.boot[:-1]+str(int(self.boot[-1])+1)
                 self.android()
                 if self.failure == 'partial':
-                    return raw.publish_captured_bytes(path, name, stdout=b'Fail parse', returncode=1)
+                    return completed(b'Fail parse', 1)
             if self.failure == 'dead-'+role:
                 raise Death
             if self.failure == role:
                 raise TimeoutError
-            out = b'Setup Connection Upload Binaries boot.img.lz4 100% Close Connection'
+            out = (b'Reboot into normal mode\nCheck file : '+os.fsencode(argv[3])+b'\n'
+                   +os.fsencode(argv[5])+b'\nSetup Connection\ninitializeConnection\nReceive PIT Info\n'
+                   b'success getpit\nUpload Binaries\nboot.img.lz4\n(46%)\r(93%)\r(100%)\rClose Connection\n')
+            if role == 'candidate' and self.failure == 'wrong-output':
+                out = out.replace(os.fsencode(argv[5]), (USBFS+'099').encode())
+            if role == 'restore' and self.failure == 'bad-close':
+                out = out.replace(b'Close Connection', b'FAIL\nClose Connection')
+            return completed(out)
         elif name == 'download':
             self.effects.append(name)
             if self.failure != 'home':
@@ -184,7 +262,7 @@ class Trial(unittest.TestCase):
             if self.failure == 'home':
                 raise TimeoutError
         elif argv[1] == '-l':
-            self.assertFalse((lean.USB/'2-1.3').exists())
+            self.assertFalse(lean._ports() - {'2-2'})
             if name != 'empty':
                 out = (USBFS+f'{self.generation:03}\n').encode()
         elif name.startswith('inventory'):
@@ -199,7 +277,7 @@ class Trial(unittest.TestCase):
                    f'boot_completed=1\nbootanim=stopped\nselinux=Enforcing\nboot_id={self.boot}\n').encode()
         elif name == 'first-id':
             out = (self.boot+'\n').encode()
-        elif name == 'root-boot':
+        elif name.startswith('root-boot'):
             if self.failure == 'dead-'+('initial' if path.name == 'd0' else 'health'):
                 raise Death
             wrong = self.failure == ('bad-start' if path.name == 'd0' else 'bad-return')
@@ -240,6 +318,91 @@ class Trial(unittest.TestCase):
         result = self.trial(lambda: 'keys')
         self.assertEqual((result['status'], result['arrival'], result['return_by']), (OK, 'after_cue', 'keys'))
         lean.print.assert_called_once()
+
+    def test_reset_during_keys_waits_for_new_stable_download(self):
+        self.failure = 'keys'
+        lean.KEYS = 40
+        settled = []
+
+        def tick(seconds):
+            self.tick(seconds)
+            if seconds == lean.KEY_SETTLE:
+                settled.append(self.generation)
+                if len(settled) == 1:
+                    self.download()
+
+        lean.time.sleep.side_effect = tick
+        result = self.trial(lambda: 'keys')
+        self.assertEqual((result['status'], result['arrival'], result['return_by']), (OK, 'after_cue', 'keys'))
+        self.assertEqual(settled, [3, 4])
+        self.assertEqual(self.effects, EFFECTS)
+
+    def test_after_cue_report_is_not_unattended_proof(self):
+        self.failure = 'keys'
+        result = self.trial(lambda: 'self')
+        self.assertEqual(result['arrival'], 'after_cue')
+        self.grant.update(attendance='unattended', hands_off=[result['evidence']+'/result.json'])
+        with self.assertRaisesRegex(ValueError, 'attended'):
+            self.trial()
+
+    def test_reappears_at_deadline_without_cue(self):
+        self.task['return_seconds'] = 2
+        result = self.trial()
+        self.assertEqual((result['status'], result['arrival'], result['return_by']), (OK, 'before_cue', 'unknown'))
+        lean.print.assert_not_called()
+
+    def test_early_download_already_present_after_transfer(self):
+        def early(argv, path, name, **kwargs):
+            output = self.command(argv, path, name, **kwargs)
+            if name == 'odin' and path.name == 'candidate':
+                self.return_at = None
+                self.download()
+            return output
+        self.commands.side_effect = early
+        result = self.trial()
+        self.assertEqual((result['status'], result['arrival'], result['return_by']), (OK, 'before_cue', 'unknown'))
+        self.assertEqual(self.effects, EFFECTS)
+        lean.print.assert_not_called()
+
+    def test_android_appears_during_wait_without_download(self):
+        self.failure = 'late'
+        def tick(seconds):
+            self.tick(seconds)
+            if self.t == 3:
+                self.boot = self.boot[:-1]+'2'
+                self.generation += 1
+                self.android()
+        lean.time.sleep.side_effect = tick
+        result = self.trial(lambda: 'self')
+        self.assertEqual((result['status'], result['return_by']), (OK, 'unknown'))
+        self.assertNotIn('arrival', result)
+        self.assertEqual(self.effects, EFFECTS[:2])
+        lean.print.assert_not_called()
+
+    def test_magisk_ready_after_boot_completed(self):
+        def starting(argv, path, name, **kwargs):
+            if name == 'root-boot' and path.name != 'd0':
+                kwargs['before_spawn']()
+                return raw.publish_captured_bytes(path, name, stdout=b'', stderr=b'su not ready', returncode=1)
+            return self.command(argv, path, name, **kwargs)
+        self.commands.side_effect = starting
+        result = self.trial()
+        self.assertEqual((result['status'], result['recorder']['state']), (OK, 'no_record'))
+        names = [c.args[2] for c in self.commands.call_args_list]
+        self.assertEqual(names.count('first-id'), 1)
+        self.assertLess(names.index('root-boot-1'), names.index('recorder'))
+        self.assertEqual(self.effects, EFFECTS)
+
+    def test_reboot_while_waiting_for_magisk_loses_first_log(self):
+        def reboot(argv, path, name, **kwargs):
+            if name == 'root-boot' and path.name != 'd0':
+                self.boot = self.boot[:-1]+'3'
+                raise raw.RawCaptureError('su transport lost')
+            return self.command(argv, path, name, **kwargs)
+        self.commands.side_effect = reboot
+        result = self.trial()
+        self.assertEqual((result['status'], result['recorder']['state']), (OK, 'unknown'))
+        self.assertNotIn('recorder', [c.args[2] for c in self.commands.call_args_list])
 
     def test_no_enumeration_does_not_prove_self(self):
         self.observer.return_value = None
@@ -313,6 +476,68 @@ class Trial(unittest.TestCase):
         self.assertEqual(lean.recover(report_return=lambda:'keys')['status'], OK)
         self.assertEqual(self.effects, EFFECTS)
 
+    def test_host_reboot_same_physical_connector_only(self):
+        self.failure = 'dead-candidate'
+        with self.assertRaises(Death):
+            self.trial()
+        # A new host can reuse the old bus number, devnum and inode.
+        self.return_at = None
+        self.port('2-2', self.generation, **b0.DOWNLOAD_USB)
+        self.lane.return_value = dict(host='host', generation='new', physical='pair')
+        self.assertEqual(lean.recover()['status'], 'RECOVERY_FAILED')
+        self.lane.return_value = dict(host='next', generation='new', physical='different')
+        self.assertEqual(lean.recover()['status'], 'RECOVERY_FAILED')
+        self.assertEqual(self.effects, EFFECTS[:2])
+        self.lane.return_value = dict(host='next', generation='new', physical='pair')
+        result = lean.recover(report_return=lambda: 'self')
+        self.assertEqual((result['status'], result['return_by']), (OK, 'unknown'))
+        self.assertEqual(self.effects, EFFECTS)
+
+    def test_real_connector_fingerprint_preserves_port_paths(self):
+        from dataclasses import replace
+        fixture = connector.ConnectorTest()
+        fixture.root, fixture.usb = self.root, self.root/'buses'
+        typec = self.root/'typec'
+        port = typec/'port0'
+        port.mkdir(parents=True)
+        fixture.usb.mkdir()
+        fixture.add_port(2, 2, '3.10', port)
+        fixture.add_port(1, 4, '2.00', port)
+        current = lean.Connector.bind(lean.TOPOLOGY, fixture.usb, typec)
+        binding = self.fake(lean, '_connector', return_value=current)
+        before = lane()
+        binding.return_value = replace(current, inode=current.inode+1)
+        self.assertNotEqual(before['generation'], lane()['generation'])
+        self.assertEqual(before['physical'], lane()['physical'])
+        binding.return_value = replace(current, usb2=replace(current.usb2, node=fixture.usb/'1-5'))
+        self.assertNotEqual(before['physical'], lane()['physical'])
+
+    def test_no_first_id_before_host_death_no_later_log(self):
+        self.failure = 'dead-restore'
+        with self.assertRaises(Death):
+            self.trial()
+        self.boot = self.boot[:-1]+'3'
+        result = lean.recover(report_return=lambda: 'self')
+        self.assertEqual((result['status'], result['return_by'], result['recorder']['state']),
+                         (OK, 'unknown', 'unknown'))
+        self.assertFalse({'first-id', 'recorder'} & {c.args[2] for c in self.commands.call_args_list})
+        self.assertEqual(self.effects, EFFECTS)
+
+    def test_disk_full_after_departure_saves_space_for_original(self):
+        self.failure = 'full-candidate'
+        result = self.trial()
+        self.assertEqual((result['status'], result['candidate']), (OK, 'NOT_SENT'))
+        self.assertEqual(self.effects, ['download', 'restore'])
+
+    def test_full_before_restore_has_no_transfer_intent(self):
+        self.failure = 'full-restore'
+        result = self.trial()
+        self.failure = ''
+        self.assertEqual((result['status'], result['restore']), ('RECOVERY_FAILED', 'NOT_SENT'))
+        self.assertFalse((self.root/result['evidence']/'restore/intent.json').exists())
+        self.assertEqual(lean.recover()['status'], OK)
+        self.assertEqual(self.effects, EFFECTS)
+
     def test_failed_boot_keys_and_no_enumeration(self):
         self.failure = 'keys'
         self.observer.return_value = None
@@ -344,6 +569,7 @@ class Trial(unittest.TestCase):
         self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
         self.assertEqual(self.effects, EFFECTS[:2])
         self.assertTrue(lean.OWNER.exists())
+        lean.print.assert_called_once()
 
     def test_s22_already_in_download(self):
         self.other()
@@ -355,6 +581,20 @@ class Trial(unittest.TestCase):
         self.failure = 'peer'
         self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
         self.assertEqual(self.effects, ['download'])
+        lean.print.assert_not_called()
+
+    def test_second_download_during_return_clears_before_restore(self):
+        def tick(seconds):
+            self.tick(seconds)
+            if self.t == 3:
+                self.other()
+            if self.t == 5:
+                (lean.USB/'2-1.3/idProduct').write_text('6860')
+        lean.time.sleep.side_effect = tick
+        result = self.trial()
+        self.assertEqual(result['status'], OK)
+        self.assertEqual(self.effects, EFFECTS)
+        lean.print.assert_not_called()
 
     def test_s22_arrives_during_candidate_intent(self):
         def peer(path, value):
@@ -384,6 +624,39 @@ class Trial(unittest.TestCase):
         self.assertEqual((result['candidate'], result['status']), ('UNCERTAIN', OK))
         self.assertEqual(self.effects, EFFECTS)
 
+    def test_interrupted_child_blocks_automatic_recovery_too(self):
+        held = []
+        def interrupt(argv, path, name, **kwargs):
+            output = self.command(argv, path, name, **kwargs)
+            if name == 'odin' and path.name == 'candidate':
+                held.append(os.dup(kwargs['pass_fds'][0]))
+                raise KeyboardInterrupt
+            return output
+        self.commands.side_effect = interrupt
+        try:
+            with self.assertRaises(BlockingIOError):
+                self.trial()
+            self.assertEqual(self.effects, EFFECTS[:2])
+            with self.assertRaises(BlockingIOError):
+                lean.recover()
+        finally:
+            for fd in held:
+                os.close(fd)
+        self.assertEqual(lean.recover()['status'], OK)
+        self.assertEqual(self.effects, EFFECTS)
+
+    def test_odin_printed_different_endpoint_is_not_success(self):
+        self.failure = 'wrong-output'
+        result = self.trial(lambda: 'self')
+        self.assertEqual((result['candidate'], result['return_by'], result['status']), ('UNCERTAIN','unknown', OK))
+        self.assertEqual(self.effects, EFFECTS)
+
+    def test_odin_error_after_100_percent_never_replays(self):
+        self.failure = 'bad-close'
+        self.assertEqual(self.trial()['restore'], 'UNCERTAIN')
+        self.assertEqual(lean.recover()['status'], OK)
+        self.assertEqual(self.effects, EFFECTS)
+
     def test_uncertain_restore(self):
         self.failure = 'restore'
         self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
@@ -409,9 +682,13 @@ class Trial(unittest.TestCase):
         self.assertEqual(self.effects, EFFECTS+['restore'])
 
     def test_missing_restore_stream(self):
-        self.failure = 'open-restore'
-        self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
-        self.failure = ''
+        original = raw._open_stream
+        def fail(path):
+            if path.parent.name == 'restore' and path.name == 'odin.stderr.bin':
+                raise OSError('stream failure')
+            return original(path)
+        with patch.object(raw, '_open_stream', side_effect=fail):
+            self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
         self.assertEqual(lean.recover()['status'], OK)
         self.assertEqual(self.effects, EFFECTS)
 
@@ -442,6 +719,50 @@ class Trial(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'wrong BOOT'):
             self.trial()
         self.commands.assert_not_called()
+
+    def test_original_cannot_be_sent_as_both_transfers(self):
+        original = self.pair['archives']['rollback']
+        self.pair['archives']['candidate'] = original
+        (self.private/'candidate/AP.tar.md5').write_bytes(b0.ROLLBACK_AP.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'duplicates original'):
+            self.trial()
+        self.commands.assert_not_called()
+
+    def test_physical_recovery_requires_same_port_and_rollback_endpoint(self):
+        root = self.private/'recovery'
+        root.mkdir()
+        identity = dict(serial_sha256=self.task['target']['serial_sha256'], topology_sha256=digest(b'usb:2-2'),
+                        target=b0.TARGET, boot_id_sha256=digest(b'pre'))
+        endpoint = dict(device=USBFS+'024', endpoint_identity=[7, 2, 3, 4], endpoint_sha256=digest((USBFS+'024').encode()),
+                        topology_sha256=lean.TOPOLOGY, usb=dict(b0.DOWNLOAD_USB, serial_absent=True))
+        receipt = dict(label='rollback', returncode=0, ap=dict(sha256=b0.ROLLBACK_AP_SHA256),
+                       command_shape=['odin4', '--reboot', '-a', 'AP.tar.md5', '-d', 'USBFS'],
+                       endpoint_path_sha256=endpoint['endpoint_sha256'], endpoint_pre_identity=[7, 2, 3, 5])
+        common = dict(binding_sha256=digest(b'run'))
+        data = {
+            'preflight': identity,
+            'final-health': dict(common, health=dict(identity, boot_id_sha256=digest(b'post')),
+                                 rollback_transfer_completed=True, rollback_outcome_proved=True, resident_boot_healthy=True),
+            'terminal': dict(common, rollback_attempts=1, rollback_replay_permitted=False, rollback_transfer_completed=True),
+            'physical-rollback-arrival': dict(common, branch='attended-entry', endpoint=endpoint),
+            'rollback-result': dict(common, kind='rollback', receipt=receipt, replay_permitted=False,
+                                    classification='odin_transfer_completed'),
+        }
+        def verify(name):
+            directory = root/name
+            directory.mkdir()
+            pins = {k: publish(directory/(k+'.json'), v)['sha256'] for k,v in data.items()}
+            proved(dict(path=str(directory.relative_to(self.root)), sha256=pins), self.task['target'])
+
+        verify('good')
+        # The older transport accepts a second topology. This runner may not.
+        other, = lean.download.EXPECTED_DOWNLOAD_TOPOLOGY_SHA256 - {lean.TOPOLOGY}
+        with patch.dict(endpoint, topology_sha256=other), self.assertRaisesRegex(ValueError, 'physical'):
+            verify('other-port')
+        with patch.dict(receipt, endpoint_pre_identity=[7, 8, 3, 5]), self.assertRaisesRegex(ValueError, 'physical'):
+            verify('different-device')
+        with patch.dict(receipt, label='candidate'), self.assertRaisesRegex(ValueError, 'physical'):
+            verify('different-ap')
 
     def test_extra_partition(self):
         part = self.ap('other', [('recovery.img.lz4', b'x')])
@@ -522,6 +843,8 @@ class Trial(unittest.TestCase):
         self.fake(lean, 'publish', side_effect=die)
         with self.assertRaises(Death):
             self.trial()
+        folder = Path(read(lean.OWNER)['run_dir'])
+        self.assertEqual(read(folder/'restore/intent.json')['arrival'], 'before_cue')
         self.assertEqual(lean.recover()['status'], 'RECOVERY_FAILED')
         self.assertEqual(self.effects, EFFECTS[:2])
         self.assertTrue(lean.OWNER.exists())
@@ -587,7 +910,9 @@ class Trial(unittest.TestCase):
 
     def test_expiry_before_candidate(self):
         self.failure = 'expire-streams'
-        self.assertEqual(self.trial()['status'], OK)
+        result = self.trial(lambda: 'self')
+        self.assertEqual((result['status'], result['arrival'], result['return_by']),
+                         (OK, 'initial_download', 'unknown'))
         self.assertEqual(self.effects, ['download', 'restore'])
 
     def test_hot(self):
@@ -603,7 +928,7 @@ class Trial(unittest.TestCase):
         self.assertFalse(self.effects)
 
     def test_no_storage(self):
-        lean.os.posix_fallocate.side_effect = OSError()
+        self.space.side_effect = OSError()
         with self.assertRaises(OSError):
             self.trial()
         self.assertFalse(self.effects)
@@ -625,6 +950,25 @@ class Trial(unittest.TestCase):
         path.touch(mode=0o600)
         with patch.object(lean, 'read', return_value=dict(self.grant, revoked=True)), self.assertRaises(ValueError):
             read_grant(path)
+
+    def test_missing_grant(self):
+        self.session.side_effect = read_grant
+        with self.assertRaises(FileNotFoundError):
+            self.trial()
+        self.commands.assert_not_called()
+
+    def test_checkout_relative_paths_without_packaging_worktree(self):
+        self.pair['archives']['candidate']['ap']['path'] = '/gone/packaged/AP.tar.md5'
+        self.pair['archives']['rollback']['ap']['path'] = '/gone/rollback/AP.tar.md5'
+        self.task['pair'] = publish(self.private/'candidate/pair.json', self.pair)
+        self.task['pair']['path'] = 'workspace/private/candidate/pair.json'
+        publish(self.private/'task.json', self.task)
+        task = lean.load_task('workspace/private/task.json')
+        self.assertEqual(task['ap']['path'], str(self.private/'candidate/AP.tar.md5'))
+        (self.root/lean.SESSION).touch(mode=0o600)
+        with patch.object(lean, 'read', return_value=self.grant) as read_session:
+            self.assertEqual(read_grant(lean.SESSION), self.grant)
+            read_session.assert_called_once_with(self.root/lean.SESSION)
 
     def test_withdrawn_at_candidate_dispatch(self):
         def withdraw(path, value):

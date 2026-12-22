@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import select
 import shlex
@@ -22,7 +23,8 @@ import uuid
 import consumed_candidate_registry_v1 as registry
 import device_action_raw_capture_v1 as raw
 from lean_boot import (
-    DispatchRefused, _exclusive, _local_rejection, _unused_restore, check_boot, registry_table,
+    DispatchRefused, _allocate_stream, _exclusive, _local_rejection, _unused_restore,
+    capture_transfer, check_boot, registry_table,
 )
 import s20plus_g986n_boot_only_f1_transport_v1 as transport
 import s20plus_g986n_boot_recovery_canary_b0_f1 as b0
@@ -32,7 +34,7 @@ import s20plus_g986n_p0_pid1_usb_observer as acm
 import s20plus_g986n_route_incident_boot_staged_d0 as boot
 from s20plus_g986n_twrp_observe_source_view_v1 import CAMPAIGN_GUARD
 from s22plus_native_records_v3 import (
-    canonical, clock, digest, private_path, publish, read, read_bytes, require, sync_dir,
+    canonical, clock, digest, host_boot, private_path, publish, read, read_bytes, require, sync_dir,
 )
 import s22plus_odin_usbfs_identity as usbfs
 
@@ -55,6 +57,7 @@ BOOT_SIZE = 64 << 20
 NS = 10**9
 TRANSFER = 240
 KEYS = 300
+KEY_SETTLE = 10
 RESERVE = 'restore.space'
 READER = ROOT/'workspace/public/src/mainline/s20plus_y2q_h0/usb-route-receipt/reader.py'
 
@@ -67,7 +70,8 @@ def _selected():
 
 
 def _grant(path):
-    require(private_path(ROOT, path) == ROOT/SESSION and not path.stat().st_mode & 0o077,
+    path = private_path(ROOT, ROOT/path)
+    require(path == ROOT/SESSION and not path.stat().st_mode & 0o077,
             'expected private operator session')
     grant = read(path)
     require(set(grant)-{'hands_off', 'ap_sha256'} == {'device', 'target', 'scope', 'end_unix', 'attendance'},
@@ -87,7 +91,8 @@ def _authorize(task, grant):
             prior = read(path)
             if (prior['attendance'] == 'attended' and prior['status'] == 'ANDROID_CLOSED_HEALTHY'
                     and prior['candidate'] == prior['restore'] == 'TRANSFERRED'
-                    and prior['return_by'] == 'self' and prior['target'] == task['target']
+                    and prior.get('arrival') == 'before_cue' and prior['return_by'] == 'self'
+                    and prior['target'] == task['target']
                     and prior['scope'] == task['scope'] and prior['ap_sha256'] == task['ap']['sha256']):
                 return
         raise ValueError('no attended self-return for this image')
@@ -112,6 +117,9 @@ def _proved(ref, target):
     require(all(v['binding_sha256'] == end['binding_sha256'] for v in (final, arrival, result))
             and end['rollback_attempts'] == 1 and end['rollback_replay_permitted'] is result['replay_permitted'] is False
             and arrival['branch'] == 'attended-entry' and result['classification'] == 'odin_transfer_completed'
+            and result['kind'] == receipt['label'] == 'rollback' and receipt['returncode'] == 0
+            and receipt['command_shape'] == ['odin4', '--reboot', '-a', 'AP.tar.md5', '-d', 'USBFS']
+            and endpoint['device'].startswith('/dev/bus/usb/002/')
             and receipt['endpoint_path_sha256'] == endpoint['endpoint_sha256']
             and receipt['endpoint_pre_identity'][:3] == endpoint['endpoint_identity'][:3]
             and receipt['ap']['sha256'] == b0.ROLLBACK_AP_SHA256
@@ -119,12 +127,13 @@ def _proved(ref, target):
             final['resident_boot_healthy'] is True and last['target'] == start['target'] == b0.TARGET
             and last['boot_id_sha256'] != start['boot_id_sha256']
             and last['serial_sha256'] == start['serial_sha256'] == target['serial_sha256']
-            and last['topology_sha256'] == start['topology_sha256'] == endpoint['topology_sha256'] == TOPOLOGY,
+            and last['topology_sha256'] == start['topology_sha256'] == endpoint['topology_sha256']
+            == TOPOLOGY == digest(LANE.encode()),
             'unproved physical recovery')
 
 
 def load_task(path):
-    task = read(private_path(ROOT, Path(path)))
+    task = read(private_path(ROOT, ROOT/path))
     require(set(task) == {'scope', 'target', 'min_battery_pct', 'return_seconds', 'pair', 'recovery'}
             and isinstance(task['scope'], str) and task['scope'].strip()
             and set(task['target']) == {'serial_sha256', 'topology'} and task['target']['topology'] == LANE
@@ -150,6 +159,7 @@ def load_task(path):
         with _pin(item, role) as ap:
             require(check_boot(transport, ap, expected, BOOT_SIZE, original=original) == part['only_member'],
                     'BOOT member mismatch')
+        require(original or expected != b0.ROLLBACK_BOOT_SHA256, 'candidate duplicates original BOOT')
         return item
 
     inspect('rollback', b0.ROLLBACK_AP)
@@ -188,7 +198,17 @@ def _connector():
 
 
 def _lane():
-    return digest(json.dumps(asdict(_connector()), sort_keys=True, default=str).encode())
+    mapping = asdict(_connector())
+
+    def fingerprint():
+        return digest(json.dumps(mapping, sort_keys=True, default=str).encode())
+
+    generation = fingerprint()
+    # sysfs inodes are meaningful only within one host boot. Retain both
+    # reciprocal hub paths, versions and the physical Type-C path across boots.
+    for item in (mapping, mapping['superspeed'], mapping['usb2']):
+        del item['inode']
+    return dict(host=host_boot(), generation=generation, physical=fingerprint())
 
 
 def _serial():
@@ -215,6 +235,10 @@ def _snapshot(folder):
     return dict(path=path, inode=value.st_ino, birth=value.birth_time_ns, identity=usbfs.immutable_identity(value))
 
 
+def _adb_env():
+    return dict(b0.ODIN_FIXED_ENV, ADB_SERVER_SOCKET='tcp:5037', HOME=pwd.getpwuid(os.geteuid()).pw_dir)
+
+
 def _read(tool, args, folder, label, guard, timeout=10, maximum=32768):
     def check():
         transport.revalidate_pinned_path(tool)
@@ -222,17 +246,22 @@ def _read(tool, args, folder, label, guard, timeout=10, maximum=32768):
 
     handle = raw.acquire_command([str(tool.path), *args], folder, label, timeout=timeout,
         stdout_maximum=maximum, stderr_maximum=4096, before_spawn=check,
+        env=_adb_env() if tool.path == b0.ADB else b0.ODIN_FIXED_ENV,
         executable=f'/proc/self/fd/{tool.descriptor}', pass_fds=(tool.descriptor,))
     raw.require_success(handle)
     return raw.read_stdout(handle, maximum=maximum)
 
 
 def _empty(odin, folder, guard):
-    require(not _ports() and not _read(odin, ['-l'], folder, 'empty', guard) and not _ports(),
-            'unexpected Download endpoint')
+    def empty():
+        guard()
+        require(not _ports(), 'unexpected Download endpoint')
+    empty()
+    listing = _read(odin, ['-l'], folder, 'empty', empty)
+    require(not b0.parse_download_listing(listing.decode()) and not _ports(), 'unexpected Download endpoint')
 
 
-def _android(folder, adb, target, guard, *, first=None, minimum=None):
+def _android(folder, adb, target, guard, *, first=None, minimum=None, continuous=True):
     serial_hash = target['serial_sha256']
     deadline = clock()+180*NS
     index = 0
@@ -248,36 +277,54 @@ def _android(folder, adb, target, guard, *, first=None, minimum=None):
         data = command(['exec-out', 'sh', '-c', HEALTH.PUBLIC_SHELL_ARGUMENT], name, 20)
         return HEALTH.parse_public_snapshot((0, data, b''))
 
-    while True:
+    def ready():
+        nonlocal serial
+        listing = _read(adb, ['devices', '-l'], folder, f'inventory-{index}', guard)
+        rows = HEALTH.parse_inventory(listing.decode())
+        if not any(r['state'] == 'device' and digest(r['serial'].encode()) == serial_hash for r in rows):
+            return
+        row = HEALTH.select_exact_target(rows)
+        serial = row['serial']
+        require(digest(serial.encode()) == serial_hash, 'different handset')
+        HEALTH._validate_devpath_binding(row, LANE)
+        require(command(['get-devpath'], f'port-{index}') == (LANE+'\n').encode(), 'wrong port')
+        if first is not None and continuous and not (first/'first-id.stdout.bin').exists():
+            # Never replace a lost capture or start this observation after a gap.
+            _read(adb, ['-s', serial, 'shell', 'cat /proc/sys/kernel/random/boot_id'],
+                  first, 'first-id', selected, 10, 64)
+        try:
+            pre = snapshot(f'public-{index}')
+        except HEALTH.RootHealthD0Error:
+            if first is None:
+                raise
+            return
+        HEALTH._validate_snapshot_binding(pre, row)
+        generation = _snapshot(folder)
+        script = boot.template().replace(boot.io.ZERO_BOOT, pre['boot_id'])
+        suffix = f'-{index}' if index else ''
+        out = command(['shell', 'su', '-c', shlex.quote(script)], 'root-boot'+suffix, 30, 256)
+        require(boot.decode('completed', 0, out, b'')['current_boot_match'] is True, 'wrong resident BOOT')
+        return pre, generation
+
+    serial = None
+    while clock() < deadline:
         guard()
         if _serial() == serial_hash:
-            listing = _read(adb, ['devices', '-l'], folder, f'inventory-{index}', guard)
-            rows = HEALTH.parse_inventory(listing.decode())
-            if any(r['state'] == 'device' and digest(r['serial'].encode()) == serial_hash for r in rows):
-                row = HEALTH.select_exact_target(rows)
-                serial = row['serial']
-                require(digest(serial.encode()) == serial_hash, 'different handset')
-                HEALTH._validate_devpath_binding(row, LANE)
-                require(command(['get-devpath'], f'port-{index}') == (LANE+'\n').encode(), 'wrong port')
-                if first is not None and not (first/'first-id.stdout.bin').exists():
-                    # Use the raw writer's exclusive streams as the first observation.
-                    # A lost result must never let a later boot supply this ID.
-                    _read(adb, ['-s', serial, 'shell', 'cat /proc/sys/kernel/random/boot_id'],
-                          first, 'first-id', selected, 10, 64)
-                try:
-                    pre = snapshot(f'public-{index}')
+            try:
+                health = ready()
+                if health:
+                    pre, generation = health
                     break
-                except HEALTH.RootHealthD0Error:
-                    if first is None:
-                        raise
-        require(first is not None and clock() < deadline, 'rooted Android not ready')
+            except raw.RawCaptureError:
+                # ADB and Magisk su can come up after boot_completed. Retry
+                # only reads, with new capture names and the full identity check.
+                if first is None:
+                    raise
+        require(first is not None, 'rooted Android not ready')
         time.sleep(2)
         index += 1
-    HEALTH._validate_snapshot_binding(pre, row)
-    generation = _snapshot(folder)
-    script = boot.template().replace(boot.io.ZERO_BOOT, pre['boot_id'])
-    out = command(['shell', 'su', '-c', shlex.quote(script)], 'root-boot', 30, 256)
-    require(boot.decode('completed', 0, out, b'')['current_boot_match'] is True, 'wrong resident BOOT')
+    else:
+        raise TimeoutError('rooted Android not ready')
     if minimum is not None:
         props = ('cat /proc/sys/kernel/random/boot_id /sys/class/power_supply/battery/capacity '
                  '/sys/class/power_supply/battery/temp')
@@ -342,20 +389,39 @@ def _observe(folder, nonce):
         os.close(fd)
 
 
-def _wait(folder, previous, deadline, guard, observe=None, *, restoring=False):
+def _lingering(previous):
+    if previous is None:
+        return False
+    path = _node_path()
+    return path == previous['path'] and download.endpoint_stat(path)[1] == previous['inode']
+
+
+def _wait(folder, previous, deadline, guard, observe=None, *, home=None):
     while clock() < deadline:
         guard()
-        if download.read_small(USB/PORT/'idProduct') == '685d' and _ports() == {PORT}:
+        if home and home():
+            return None
+        ports = _ports()
+        if not home:
+            require(not ports - {PORT}, 'another Samsung in Download')
+        if ports == {PORT}:
             try:
-                # Ignore a lingering old node, even if the transfer result was lost.
-                path = _node_path()
-                if path != previous['path'] or download.endpoint_stat(path)[1] != previous['inode']:
-                    if restoring:
+                # Never mistake an old node or a ctime change for a new arrival.
+                if not _lingering(previous):
+                    if home:
                         (folder/RESERVE).unlink(missing_ok=True)
                     current = _snapshot(folder)
-                    if current['birth'] > previous['birth'] and clock() < deadline:
+                    if previous is None or current['birth'] > previous['birth']:
+                        if home:
+                            # Allow key release and a possible second reset. A
+                            # replacement generation gets its own full interval.
+                            time.sleep(KEY_SETTLE)
+                            guard()
+                            if _ports() != {PORT} or _snapshot(folder) != current:
+                                continue
                         return current
-            except (FileNotFoundError, usbfs.UsbfsEndpointDeparture):
+            except (FileNotFoundError, usbfs.UsbfsIdentityError):
+                # A disappearing node or udev metadata change is not a ticket.
                 pass
         if observe:
             observe()
@@ -363,20 +429,31 @@ def _wait(folder, previous, deadline, guard, observe=None, *, restoring=False):
     raise TimeoutError('no fresh Download on the bound connector')
 
 
-def _completed(folder):
+def _completed(folder, ap):
     handle = raw.load_handle(folder/'odin.capture.json')
     out = raw.read_stdout(handle, maximum=b0.MAX_RAW_BYTES)
     err = raw.read_stderr(handle, maximum=b0.MAX_RAW_BYTES)
-    return not err and b0.classify_odin_capture(handle, out, err) == 'odin_transfer_completed'
+    if err or b0.classify_odin_capture(handle, out, err) != 'odin_transfer_completed':
+        return False
+    # B0 checks substrings. Also bind the direct tool's transcript to the
+    # actual AP and USBFS selector, including the order of the final progress.
+    prefix = (b'Reboot into normal mode\nCheck file : '+os.fsencode(ap['path'])+b'\n'
+              +os.fsencode(read(folder/'intent.json')['path'])+b'\nSetup Connection\n'
+              b'initializeConnection\nReceive PIT Info\nsuccess getpit\nUpload Binaries\nboot.img.lz4\n')
+    return out.startswith(prefix) and re.fullmatch(
+        rb'(?:\([0-9]{1,2}%\)\r)*\(100%\)\rClose Connection\n', out[len(prefix):]) is not None
 
 
-def _flash(folder, tool, ap, current, guard, fd, deadline):
+def _flash(folder, tool, ap, current, guard, fd, deadline, *, arrival=None):
     raw.prepare_capture_dir(folder.parent, folder.name)
 
     def identify(label):
         def census(argv, timeout, maximum):
+            def sole():
+                guard()
+                require(_ports() == {PORT} and _node_path() == current['path'], 'Download moved')
             require(_ports() == {PORT} and argv == [str(tool.path), '-l'], 'ambiguous Download')
-            return 0, _read(tool, ['-l'], folder, label, guard, timeout, maximum), b''
+            return 0, _read(tool, ['-l'], folder, label, sole, timeout, maximum), b''
         endpoint = download.identify_download(census, sys_root=USB)
         require(endpoint['topology_sha256'] == TOPOLOGY and endpoint['device'] == current['path']
                 and _snapshot(folder) == current, 'wrong Download generation')
@@ -387,30 +464,32 @@ def _flash(folder, tool, ap, current, guard, fd, deadline):
 
     def launch():
         require(b0.same_download_session(ticket, identify('recheck')), 'different Download')
-        publish(folder/'intent.json', current)
+        guard()
+        publish(folder/'intent.json', dict(current, arrival=arrival) if arrival else current)
         try:
-            # Last hook after stream creation and durable intent. No post-send
-            # probe of a disappearing node can invalidate a completed capture.
-            require(_snapshot(folder) == current and _ports() == {PORT}
-                    and all(download.read_small(USB/PORT/k) == v for k, v in b0.DOWNLOAD_USB.items())
-                    and not download.read_small(USB/PORT/'serial'), 'Download changed at dispatch')
+            # No more capture writes or subprocesses between intent and send.
             transport.revalidate_pinned_path(tool)
             transport.revalidate_pinned_path(ap)
+            require(_ports() == {PORT}
+                    and all(download.read_small(USB/PORT/k) == v for k, v in b0.DOWNLOAD_USB.items())
+                    and not download.read_small(USB/PORT/'serial') and _node_path() == current['path']
+                    and list(download.endpoint_stat(current['path'])[:3]) == ticket['endpoint_identity'][:3],
+                    'Download changed at dispatch')
             guard()
             require(clock() < deadline, 'late dispatch')
         except Exception as exc:
             raise DispatchRefused('stopped before transfer') from exc
 
-    raw.acquire_command(command, folder, 'odin', timeout=TRANSFER, env=b0.ODIN_FIXED_ENV,
-        stdout_maximum=b0.MAX_RAW_BYTES, stderr_maximum=b0.MAX_RAW_BYTES, pass_fds=(fd,), before_spawn=launch)
-    require(_completed(folder), 'uncertain BOOT transfer')
+    capture_transfer(command, folder, timeout=TRANSFER, env=b0.ODIN_FIXED_ENV,
+                     maximum=b0.MAX_RAW_BYTES, fd=fd, before_spawn=launch)
+    require(_completed(folder, dict(path=str(ap.path))), 'uncertain BOOT transfer')
 
 
 def _state(folder, ap):
     if not (folder/'intent.json').exists() or _local_rejection(folder, ap):
         return 'NOT_SENT'
     try:
-        if _completed(folder):
+        if _completed(folder, ap):
             return 'TRANSFERRED'
     except (OSError, ValueError, raw.RawCaptureError):
         pass
@@ -450,7 +529,7 @@ def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error
         result['experiment_error'] = error
 
     def guard():
-        require(read(OWNER) == _owned(folder, saved) and _lane() == saved['lane'], 'recovery owner or lane changed')
+        require(read(OWNER) == _owned(folder, saved) and _lane() == lane, 'recovery owner or lane changed')
 
     def home():
         return _serial() == target['serial_sha256']
@@ -463,38 +542,54 @@ def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error
                 result['diagnostic'] = 'FAILED'
 
     try:
+        lane = _lane()
+        restarted = lane['host'] != saved['lane']['host']
+        require(lane == saved['lane'] or (resumed and restarted
+                and lane['physical'] == saved['lane']['physical']), 'different recovery connector')
         guard()
         unused = _unused_restore(folder, dict(path=str(b0.ROLLBACK_AP)))
         if unused and state == 'NOT_SENT':
             # Allow an accepted reboot to depart before choosing read-only close.
-            until = clock()+30*NS
+            until = clock()+90*NS
             while clock() < until and home():
                 time.sleep(1)
         if unused and not home():
             previous = saved['before'] if state == 'NOT_SENT' else read(folder/'candidate/intent.json')
+            if restarted:
+                # The previous host's usbfs coordinates and timestamps cannot
+                # identify a device on this boot. Rebind only for original BOOT.
+                previous = None
             deadline = clock()+task['return_seconds']*NS
+            arrival = 'in_recovery' if resumed else 'before_cue'
             try:
                 current = _wait(attempt, previous, deadline, guard,
-                                observe if state == 'TRANSFERRED' and not resumed else None, restoring=True)
-                result['arrival'] = 'in_recovery' if resumed else 'before_cue'
+                                observe if state == 'TRANSFERRED' and not resumed else None,
+                                home=home)
             except TimeoutError:
-                try:
-                    print(f'S20+ Download missing. Use the physical Download keys. Waiting {KEYS} seconds.', flush=True)
-                except OSError:
-                    pass
-                deadline = clock()+KEYS*NS
-                current = _wait(attempt, previous, deadline, guard, restoring=True)
-                result['arrival'] = 'after_cue'
-            with _original() as original:
-                if resumed:
-                    check_boot(transport, original, b0.ROLLBACK_BOOT_SHA256, BOOT_SIZE, original=True)
-                _flash(attempt/'restore', odin, original, current, guard, fd, clock()+45*NS)
-                result['restore'] = 'TRANSFERRED'
+                guard()
+                ports = _ports()
+                if not home() and (not ports or (ports == {PORT} and _lingering(previous))):
+                    try:
+                        print('S20+ only. Use the physical Download keys and release all keys as soon as '
+                              f'Download appears. Waiting {KEYS} seconds.', flush=True)
+                        arrival = 'after_cue'
+                    except OSError:
+                        arrival = 'cue_unknown'
+                current = _wait(attempt, previous, clock()+KEYS*NS, guard, home=home)
+            if current is not None:
+                if state == 'NOT_SENT':
+                    arrival = 'initial_download'
+                with _original() as original:
+                    if resumed:
+                        check_boot(transport, original, b0.ROLLBACK_BOOT_SHA256, BOOT_SIZE, original=True)
+                    _flash(attempt/'restore', odin, original, current, guard, fd, clock()+45*NS, arrival=arrival)
+                    result['restore'] = 'TRANSFERRED'
         elif not unused:
             result['restore'] = 'PRIOR_INTENT'
         (folder/RESERVE).unlink(missing_ok=True)
         changed = state != 'NOT_SENT' or result['restore'] != 'NOT_SENT'
-        serial, boot_id, generation = _android(attempt, adb, target, guard, first=folder)
+        serial, boot_id, generation = _android(attempt, adb, target, guard, first=folder,
+                                               continuous=not resumed or result['restore'] == 'TRANSFERRED')
         require(not changed or boot_id != saved['start'], 'unchanged Android boot')
         if state != 'NOT_SENT':
             try:
@@ -504,20 +599,22 @@ def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error
                 result['recorder'] = _record(folder, adb, serial, boot_id, task['nonce'], same)
             except (Exception, KeyboardInterrupt) as exc:
                 result['recorder_error'] = type(exc).__name__
-        _empty(odin, attempt, guard)
         guard()
-        require(home() and _snapshot(attempt) == generation, 'Android departed')
+        require(home() and PORT not in _ports() and _snapshot(attempt) == generation, 'Android departed')
         result.update(status='ANDROID_CLOSED_HEALTHY', boot_id_sha256=boot_id)
     except (Exception, KeyboardInterrupt) as exc:
         result['recovery_error'] = type(exc).__name__
         if (attempt/'restore/intent.json').exists():
             result['restore'] = _state(attempt/'restore', dict(path=str(b0.ROLLBACK_AP)))
+    if (attempt/'restore/intent.json').exists():
+        result['arrival'] = read(attempt/'restore/intent.json')['arrival']
     if (folder/'descriptor.json').exists() and result['diagnostic'] == 'UNKNOWN':
         result['diagnostic'] = 'DESCRIPTOR'
-    if result['status'] == 'ANDROID_CLOSED_HEALTHY' and state != 'NOT_SENT' and report_return:
+    if (result['status'] == 'ANDROID_CLOSED_HEALTHY' and result['attendance'] == 'attended'
+            and state == result['restore'] == 'TRANSFERRED' and report_return):
         try:
             reported = report_return()
-            if reported in ('self', 'keys'):
+            if reported == 'keys' or (reported == 'self' and not resumed):
                 result['return_by'] = reported
         except (Exception, KeyboardInterrupt):
             pass
@@ -552,7 +649,7 @@ def run(task_path, grant_path, *, report_return=None):
                 transport.revalidate_pinned_path(tool)
             require(_lane() == lane and _grant(path) == grant, 'lane changed or session withdrawn')
             # Two transfers, guest, keys, endpoint checks, Android and recorder.
-            need = extra+2*TRANSFER+task['return_seconds']+KEYS+540
+            need = extra+2*TRANSFER+task['return_seconds']+KEYS+KEY_SETTLE+540
             require(clock()+need*NS <= end and time.time()+need <= grant['end_unix'], 'insufficient return time')
 
         budget(105)
@@ -584,12 +681,13 @@ def run(task_path, grant_path, *, report_return=None):
             problem = None
             try:
                 with (folder/RESERVE).open('xb') as space:
-                    os.posix_fallocate(space.fileno(), 0, 64 << 20)
+                    _allocate_stream(space.fileno(), 64 << 20)
                     os.fsync(space.fileno())
                 sync_dir(folder)
                 handle = raw.acquire_command([str(adb.path), '-s', serial, 'reboot', 'download'],
                     d0, 'download', timeout=15, stdout_maximum=16384, stderr_maximum=16384,
-                    before_spawn=departure, pass_fds=(fd,))
+                    before_spawn=departure, pass_fds=(fd,), env=_adb_env(),
+                    executable=f'/proc/self/fd/{adb.descriptor}')
                 raw.require_success(handle)
                 deadline = clock()+90*NS
                 current = _wait(folder, saved['before'], deadline, candidate)
@@ -602,6 +700,9 @@ def run(task_path, grant_path, *, report_return=None):
             finally:
                 if not OWNER.exists():
                     (folder/RESERVE).unlink(missing_ok=True)
+        # A child can survive an interrupted wait. As on explicit recovery,
+        # use a new open file description so its inherited lock excludes us.
+        with _exclusive(folder) as fd:
             return _finish(folder, saved, adb, odin, fd, report_return, error=problem)
 
 

@@ -1,7 +1,11 @@
 """Target-independent checks for the two lean BOOT owners. No device selection."""
 from contextlib import contextmanager
+import ctypes
 import fcntl
 import os
+from pathlib import Path
+import subprocess
+import time
 
 import device_action_raw_capture_v1 as capture
 import s22plus_boot_verify as boot
@@ -43,6 +47,56 @@ def _exclusive(folder):
 
 class DispatchRefused(ValueError):
     """Only raised by the raw writer's callback before it can spawn a child."""
+
+
+def _allocate_stream(fd, limit):
+    # Linux FALLOC_FL_KEEP_SIZE reserves blocks without creating any bytes
+    # that could be confused with child output after a crash before intent.
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.fallocate(fd, 1, ctypes.c_longlong(0), ctypes.c_longlong(limit)):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def capture_transfer(argv, folder, *, timeout, maximum, env, fd, before_spawn):
+    """Keep the transfer's lock and output alive independently of the parent."""
+    writer = capture.RawCaptureWriter(folder, 'odin', stdout_maximum=maximum,
+                                     stderr_maximum=maximum, argv0_name=Path(argv[0]).name)
+    streams = writer.stream_fds()
+    code = failure = None
+    timed_out = exceeded = False
+    try:
+        for stream in streams:
+            _allocate_stream(stream, maximum)
+        before_spawn()
+        # A pipe would lose its reader on owner death. A failed write in the
+        # parent could also terminate the tool during a partition transfer.
+        child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=streams[0], stderr=streams[1],
+                                 env=env, pass_fds=(fd,), start_new_session=True)
+        deadline = time.monotonic()+timeout
+        while child.poll() is None:
+            remaining = deadline-time.monotonic()
+            timed_out = remaining <= 0
+            exceeded = max(writer.current_sizes()) > maximum
+            if timed_out or exceeded:
+                capture._terminate(child)
+                break
+            try:
+                child.wait(timeout=min(remaining, 0.25))
+            except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                continue
+        code = child.returncode
+    except BaseException as exc:
+        failure = type(exc).__name__
+        raise
+    finally:
+        sizes = writer.current_sizes()
+        exceeded |= max(sizes) > maximum
+        writer.stdout_size, writer.stderr_size = (min(n, maximum) for n in sizes)
+        for stream, size in zip(streams, sizes):
+            os.ftruncate(stream, min(size, maximum))
+        writer.finalize(returncode=code, timed_out=timed_out, output_exceeded=exceeded,
+                        producer_error_type=failure)
 
 
 def _local_rejection(attempt, ap):
