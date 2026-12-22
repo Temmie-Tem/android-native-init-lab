@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **172** (supersedes revision 171 for FYG8 only)
+Contract-Revision: **173** (supersedes revision 172 for S20+ IYC2 only)
 
 For new S22+ FYG8 device work only, the lean contract and runner in the
 binding registry replace the device, precedence, review and reporting
@@ -8,7 +8,14 @@ rules below, the incorporated device details and all older S22+ profiles.
 The permanent repository and evidence boundaries and host development
 rules still apply. Preserve every pending recovery under its original
 terms, with no new experiment until it closes. Do not reuse old grants.
-No other target changes.
+
+For new S20+ IYC2 device work only, the S20+ lean contract and runner in
+the binding registry replace the device, precedence, review and reporting
+rules below, the incorporated device details and all older S20+ profiles.
+Keep permanent repository and evidence boundaries and host development
+rules. Preserve pending recovery under its original terms and block new
+experiments until it closes. No old grant or consumed run is renewed.
+The FYG8 selection above and A90 rules are unchanged.
 
 The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
 
@@ -295,7 +302,7 @@ follow their actual scope and finite owner.
 | --- | --- | --- | --- |
 | Samsung Galaxy S22+ FYG8 (`SM-S906N` / `g0q` / `S906NKSS7FYG8`) | [GOAL.md](GOAL.md) | [S22+ lean contract](docs/operations/S22PLUS_LEAN_CONTRACT.md) | [Lean runner](workspace/public/src/scripts/revalidation/s22plus_lean.py) |
 | Samsung Galaxy A90 5G | [GOAL_A90.md](GOAL_A90.md) | [A90 contract](docs/operations/targets/A90_TARGET_CONTRACT.md) | Target sections `A90 D1 Resident Session`, `A90 F1 Resident Install`, `Attended F1 Pre-Handoff` |
-| Samsung Galaxy S20+ 5G (`SM-G986N` / `y2q` / `G986NKSS8IYC2`) | `GOAL_S20PLUS.md` | `docs/operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md` | Active exact-target routine D0/D1 including payload-free Download return; classic-fastboot census ordinals 1/2 consumed, with ordinal 2 four-query PASS and healthy return; fastboot-boot support F1 consumed with NO_PROOF healthy return; retained-T2 TWRP-fastbootd census consumed and first staged preparation probe consumed with NO_PROOF healthy return; staged fastbootd preparation Q1 consumed with PASS healthy return; TWRP-fastbootd census Q2 consumed with NO_PROOF healthy return; attended fixed root-health D0 active; attended boot-only bootstrap, resident Magisk, and recovery-canary B0 F1 active; recovery-canary T0 and TWRP T1 F2 candidates consumed; TWRP T2 recovery retained and candidate consumed; reviewed attended native-canary R1 active; PMSG warm-reboot marker D1 V1 activated, consumed and closed `NO_PROOF` healthy with its trial path retired, V2 dormant and shelved after a second review returned blocking findings; last_kmsg observation D0 defined and dormant pending its first independent review; P1 PID1 witness consumed NO_PROOF with resident rollback and final health complete; its one-run recovery exception is closed; retained-T2 TWRP baseline qualified and default for prospective native-init owners adopting its reviewed profile |
+| Samsung Galaxy S20+ 5G (`SM-G986N` / `y2q` / `G986NKSS8IYC2`) | [GOAL_S20PLUS.md](GOAL_S20PLUS.md) | [S20+ lean contract](docs/operations/S20PLUS_LEAN_CONTRACT.md) | [Lean runner](workspace/public/src/scripts/revalidation/s20plus_lean.py) |
 
 Targets, profiles, rollback identities, transports, approvals, and health
 evidence never transfer between rows. Without an exact matching contract,
@@ -314,8 +321,6 @@ linked policy; an abbreviated routing cell does not remove a limit or grant.
 | H0 host analysis/build/tests/docs | Root development rules; selected target/goal for target-specific work. Do not load unrelated live protocols. |
 | D0 bounded connected reads or D1 control | [Proportional Device Actions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#proportional-device-actions) and the target's named profile; read any invoked permanent-boundary exception. |
 | Reusable unattended D1 | [Bounded Machine-Controlled D1](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#bounded-machine-controlled-d1); target activation, finite grant, safe-stop or demonstrated recovery evidence. |
-| S20+ autonomous research | [S20+ delegation](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#s20-bounded-autonomous-research-delegation); its separate limits and attendance rules. |
-| S20+ PMSG ordinary-reboot transaction | `S20PLUS_PMSG_WARM_REBOOT_D1_DELEGATION_V1` in the D1 definition; single transaction, not a reusable autonomous session. |
 | R1 persistent privileged-data experiment | [Common R1 Invariants](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#common-r1-invariants) and its exact target lane. |
 | F1 boot-only transfer | [Common F1 Invariants](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#common-f1-invariants), Process v2 and the selected target's actual process. |
 | Bounded attended F1 session | [Bounded Attended F1 Sessions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#bounded-attended-f1-sessions); reviewed target/runner activation and a finite explicit grant; physical attendance remains required. |
@@ -347,9 +352,3 @@ are scoped to the current action and reusable while their inputs are unchanged.
   Record the source version and evidence location in the existing close record
   so later audit does not depend on the moving working tree. Routine narrative
   may be a concise commit body; do not duplicate it across per-run documents.
-
-For S20+ deferred-worker run `run-1795780019923307510` only, boundary 7 admits the [single incident recovery](docs/operations/S20PLUS_DEFERRED_WORKER_ONE_RUN_RECOVERY_2026-11-27.md) under all its conditions, the matching target section, independent execution review and a fresh finite attended incident grant. The earlier physical observation stays consumed.
-
-For S20+ GPIO reservation run `run-1795893866079887990` only, boundary 7 admits the [single original boot recovery](docs/operations/S20PLUS_RESERVED_GPIO_ONE_RUN_RECOVERY_2026-11-29.md) under its complete conditions, matching target section, independent review and fresh finite attended grant. The original observation remains consumed.
-
-For S20+ G4 run `run-1796264156113436101` only, boundary 7 admits the [single original boot recovery](docs/operations/S20PLUS_OPP_ONE_RUN_RECOVERY_2026-12-03.md) under all its conditions, the matching target section, independent execution review and a new exact attended incident grant. The original physical observation remains consumed.
