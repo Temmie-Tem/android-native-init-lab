@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* H0 companion to sm8250-samsung-y2q-h0.dts. No calibration selected. */
+&tlmm {
+	y2q_wl_reg_on: wlan-enable-state {
+		pins = "gpio90";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	y2q_host_wake: wlan-host-wake-state {
+		pins = "gpio150";
+		function = "gpio";
+		input-enable;
+		bias-disable;
+	};
+};
+
+&{/} {
+	y2q_wlan_enable: regulator-wlan-enable {
+		compatible = "regulator-fixed";
+		regulator-name = "y2q-wlan-enable";
+		pinctrl-names = "default";
+		pinctrl-0 = <&y2q_wl_reg_on>;
+		gpio = <&tlmm 90 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <200000>;
+		status = "disabled";
+	};
+};
+
+&pcie0_phy {
+	/* sm8250.dtsi provides PIPE, REFGEN, AUX, CFG and Wi-Fi CLKREF. */
+	vdda-phy-supply = <&vreg_l5a_0p88>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+	status = "disabled";
+};
+
+&pcie0_default_state {
+	/* Stock marks PCI WAKE# on GPIO81 NC. WLAN host wake is separate. */
+	/delete-node/ wake-pins;
+};
+
+&pcie0 {
+	/* Keep the SoC's internal DesignWare MSI banks and SMMU map. */
+	/delete-property/ wake-gpios;
+	perst-gpios = <&tlmm 79 GPIO_ACTIVE_LOW>;
+	max-link-speed = <1>;
+	status = "disabled";
+};
+
+&pcieport0 {
+	compatible = "pciclass,0604";
+	/* Logical WL_REG_ON switch consumed by generic PCI slot power control. */
+	wlan-enable-supply = <&y2q_wlan_enable>;
+	status = "disabled";
+
+	y2q_wlan: wifi@0 {
+		compatible = "pci14e4,4475";
+		reg = <0x10000 0 0 0 0>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&y2q_host_wake>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <150 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "host-wake";
+		/* brcm,board-type requires one confirmed IYC2 module variant. */
+		status = "disabled";
+	};
+};
