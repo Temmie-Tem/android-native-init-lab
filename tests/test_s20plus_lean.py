@@ -299,13 +299,13 @@ class Trial(unittest.TestCase):
             raise AssertionError(name)
         return raw.publish_captured_bytes(path, name, stdout=out)
 
-    def trial(self, report=None):
+    def trial(self, report=None, *, present=False):
         path = self.private/'candidate/pair.json'
         task = self.private/'task.json'
         if not path.exists():
             self.task['pair'] = publish(path, self.pair)
             publish(task, self.task)
-        return lean.run(task, self.root/lean.SESSION, report_return=report)
+        return lean.run(task, self.root/lean.SESSION, report_return=report, present=present)
 
     def test_self_return(self):
         result = self.trial(lambda: 'self')
@@ -1005,17 +1005,68 @@ class Trial(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'attended'):
             lean._authorize(other, self.grant)
         self.assertEqual(lean._authorize(dict(other, unattended='same timer'), self.grant), 'unattended')
+        self.grant['hands_off'] = []
+        with self.assertRaisesRegex(ValueError, 'attended'):
+            lean._authorize(dict(other, unattended='same timer'), self.grant)
 
     def test_failed_close_needs_a_healthy_recover_beside_it(self):
-        evidence = self.root/lean.ROOT/self.trial()['evidence']/'result.json'
+        self.failure = 'bad-return'
+        evidence = self.root/self.trial()['evidence']/'result.json'
         task = lean.load_task(self.private/'task.json')
-        saved = json.loads(evidence.read_text())
-        evidence.chmod(0o600)
-        evidence.write_text(json.dumps(dict(saved, status='RECOVERY_FAILED')))
         self.assertIsNone(lean._returned(evidence, task))
         (evidence.parent/'recover-1').mkdir()
         (evidence.parent/'recover-1/result.json').write_text(json.dumps(dict(status=OK)))
+        self.assertIsNone(lean._returned(evidence, task))
+        self.failure = ''
+        self.assertEqual(lean.recover()['status'], OK)
         self.assertTrue(lean._returned(evidence, task))
+
+    def test_keys_reported_at_health_recheck_disqualify_return(self):
+        self.failure = 'bad-return'
+        result = self.trial()
+        self.failure = ''
+        self.assertEqual(lean.recover(report_return=lambda: 'keys')['return_by'], 'keys')
+        self.grant.update(attendance='mixed', hands_off=[result['evidence']+'/result.json'])
+        with self.assertRaisesRegex(ValueError, 'attended'):
+            self.trial()
+
+    def test_recovered_crash_stops_away_even_after_renewal(self):
+        self.grant['attendance'] = 'mixed'
+        proof = self.trial(present=True)
+        self.assertEqual(proof['attendance'], 'attended')
+        self.grant['hands_off'] = [proof['evidence']+'/result.json']
+        self.failure = 'dead-health'
+        with self.assertRaises(Death):
+            self.trial(present='yes')
+        folder = Path(read(lean.OWNER)['run_dir'])
+        self.assertFalse((folder/'result.json').exists())
+        self.failure = ''
+        closed = lean.recover()
+        self.assertEqual((closed['status'], closed['attendance']), (OK, 'unattended'))
+        self.grant['end_unix'] += 3600
+        with self.assertRaisesRegex(ValueError, 'operator check'):
+            self.trial()
+        self.assertEqual(self.effects, EFFECTS*2)
+        self.grant['checked_runs'] = [folder.name]
+        self.assertEqual(self.trial()['attendance'], 'unattended')
+
+    def test_away_keys_even_before_cue_stop_renewed_session(self):
+        proof = self.trial()
+        self.grant.update(attendance='mixed', hands_off=[proof['evidence']+'/result.json'])
+        helped = self.trial(lambda: 'keys')
+        self.assertEqual((helped['arrival'], helped['return_by']), ('before_cue', 'keys'))
+        os.utime(self.root/helped['evidence']/'result.json', (1, 1))
+        self.grant['end_unix'] += 3600
+        with patch.object(lean, 'SESSION', self.private/'task.json'):
+            with self.assertRaisesRegex(ValueError, 'operator check'):
+                self.trial()
+        self.assertEqual(self.trial(present=True)['attendance'], 'attended')
+
+    def test_fixed_unattended_grant_keeps_original_proof_rules(self):
+        proof = self.trial()
+        self.grant.update(attendance='unattended', hands_off=[proof['evidence']+'/result.json'])
+        with self.assertRaisesRegex(ValueError, 'attended'):
+            self.trial(present=True)
 
     def test_one_failure_away_stops_the_rest(self):
         result = self.trial()

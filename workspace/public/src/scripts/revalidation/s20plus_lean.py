@@ -24,7 +24,7 @@ import consumed_candidate_registry_v1 as registry
 import device_action_raw_capture_v1 as raw
 from lean_boot import (
     DispatchRefused, _allocate_stream, _exclusive, _local_rejection, _unused_restore,
-    capture_transfer, check_boot, registry_table,
+    capture_transfer, check_away, check_boot, registry_table,
 )
 import s20plus_g986n_boot_only_f1_transport_v1 as transport
 import s20plus_g986n_boot_recovery_canary_b0_f1 as b0
@@ -74,38 +74,31 @@ def _grant(path):
     require(path == ROOT/SESSION and not path.stat().st_mode & 0o077,
             'expected private operator session')
     grant = read(path)
-    require(set(grant)-{'hands_off', 'ap_sha256'} == {'device', 'target', 'scope', 'end_unix', 'attendance'},
+    require(set(grant)-{'hands_off', 'ap_sha256', 'checked_runs'} == {'device', 'target', 'scope', 'end_unix', 'attendance'},
             'unexpected session fields')
     return grant
-
-
-def _stopped():
-    """One unattended run that needed help ends unattended work under this grant."""
-    session = ROOT/SESSION
-    since = session.stat().st_mtime if session.exists() else 0
-    for path in (ROOT/RUNS).glob('*/result.json'):
-        folder = path.parent
-        if path.stat().st_mtime < since:
-            continue
-        result = read(path)
-        if result.get('attendance') == 'unattended' and (
-                result['status'] != 'ANDROID_CLOSED_HEALTHY' or any(folder.glob('recover-*'))
-                or result.get('arrival') not in (None, 'before_cue')):
-            return True
-    return False
 
 
 def _returned(path, task):
     """An attended self-return. The operator lists a run only after confirming hands off."""
     prior = read(path)
     if not (prior['attendance'] == 'attended' and prior['candidate'] == prior['restore'] == 'TRANSFERRED'
-            and prior.get('arrival') == 'before_cue' and prior['return_by'] != 'keys'
+            and prior.get('arrival') == 'before_cue' and prior['return_by'] in ('self', 'unknown')
+            and prior['evidence'] == str(path.parent.relative_to(ROOT))
             and prior['target'] == task['target'] and prior['scope'] == task['scope']):
         return None
-    # A host-side check may have failed after the restore. recover() then
-    # wrote the healthy close beside the original result.
-    closes = [prior, *(read(p) for p in path.parent.glob('recover-*/result.json'))]
-    return prior if any(c['status'] == 'ANDROID_CLOSED_HEALTHY' for c in closes) else None
+    # Only a health recheck of this same completed restore can supply the close.
+    healthy = prior['status'] == 'ANDROID_CLOSED_HEALTHY'
+    for p in path.parent.glob('recover-*/result.json'):
+        close = read(p)
+        if close.get('return_by') == 'keys':
+            return None
+        if (prior['status'] == 'RECOVERY_FAILED' and close.get('status') == 'ANDROID_CLOSED_HEALTHY'
+                and close.get('restore') == 'PRIOR_INTENT' and close.get('return_by') == 'unknown'
+                and close.get('evidence') == str(p.parent.relative_to(ROOT))
+                and all(close.get(k) == prior[k] for k in ('target', 'scope', 'ap_sha256', 'attendance', 'candidate'))):
+            healthy = True
+    return prior if healthy else None
 
 
 def _authorize(task, grant, present=False):
@@ -118,20 +111,22 @@ def _authorize(task, grant, present=False):
     if mode == 'mixed':
         mode = 'attended' if present is True else 'unattended'
     if mode == 'unattended':
-        require(not _stopped(), 'an unattended run needed help, operator check required')
+        check_away(ROOT/RUNS, grant, before_cue=True)
         proved = False
         for entry in grant.get('hands_off', []):
             path = private_path(ROOT, ROOT/entry)
             require(path.parent.parent == ROOT/RUNS and path.name == 'result.json', 'expected original run')
             prior = _returned(path, task)
-            if prior:
+            if prior and (grant['attendance'] == 'mixed' or (
+                    prior['return_by'] == 'self' and prior['status'] == 'ANDROID_CLOSED_HEALTHY')):
                 if prior['ap_sha256'] == task['ap']['sha256']:
                     return mode
                 proved = True
         # Another image needs the proved return and a stated reason why its
         # return path is the same. The contract lists what may never use this.
         reason = task.get('unattended')
-        require(proved and isinstance(reason, str) and reason.strip(), 'no attended self-return for this image')
+        require(grant['attendance'] == 'mixed' and proved and isinstance(reason, str) and reason.strip(),
+                'no attended self-return for this image')
     return mode
 
 
@@ -662,11 +657,11 @@ def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error
         result['arrival'] = read(attempt/'restore/intent.json')['arrival']
     if (folder/'descriptor.json').exists() and result['diagnostic'] == 'UNKNOWN':
         result['diagnostic'] = 'DESCRIPTOR'
-    if (result['status'] == 'ANDROID_CLOSED_HEALTHY' and result['attendance'] == 'attended'
-            and state == result['restore'] == 'TRANSFERRED' and report_return):
+    if result['status'] == 'ANDROID_CLOSED_HEALTHY' and report_return:
         try:
             reported = report_return()
-            if reported == 'keys' or (reported == 'self' and not resumed):
+            if reported == 'keys' or (reported == 'self' and result['attendance'] == 'attended'
+                    and not resumed and state == result['restore'] == 'TRANSFERRED'):
                 result['return_by'] = reported
         except (Exception, KeyboardInterrupt):
             pass
@@ -683,11 +678,11 @@ def run(task_path, grant_path, *, report_return=None, present=False):
     path = Path(grant_path)
     grant = _grant(path)
     task = load_task(task_path)
-    attendance = _authorize(task, grant, present)
-    end = clock()+int((grant['end_unix']-time.time())*NS)
     with registry.target_session_lease(ROOT), _tool('ADB') as adb, _tool('ODIN') as odin, _original() as original:
         registry.require_no_f1_owner(ROOT)
         require(not os.path.lexists(OWNER) and not os.path.lexists(CAMPAIGN_GUARD), 'pending S20+ owner')
+        attendance = _authorize(task, grant, present)
+        end = clock()+int((grant['end_unix']-time.time())*NS)
         folder = private_path(ROOT, ROOT/RUNS/uuid.uuid4().hex, exists=False)
         for directory in (folder.parent.parent, OWNER.parent, folder.parent, folder):
             directory.mkdir(mode=0o700, exist_ok=directory != folder)

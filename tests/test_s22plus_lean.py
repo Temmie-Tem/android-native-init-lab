@@ -170,10 +170,10 @@ class LeanTests(unittest.TestCase):
                 raise AssertionError(name)
         return io.raw.publish_captured_bytes(path, name, stdout=out.encode())
 
-    def trial(self):
+    def trial(self, *, present=False):
         if not self.task_path.exists():
             lean.publish(self.task_path, self.task)
-        return lean.run(self.task_path, self.root/lean.SESSION)
+        return lean.run(self.task_path, self.root/lean.SESSION, present=present)
 
     def test_inactive_and_ambiguous_refuse_before_grant(self):
         for text in ('', TABLE+ROW+'\n'+ROW, TABLE+'<!--\n'+ROW+'\n-->',
@@ -576,6 +576,62 @@ class LeanTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'automatic return'):
                 lean._authorize(self.task, self.session.return_value, word)
 
+    def test_mixed_crash_and_recovery_keep_away_stop(self):
+        grant = self.session.return_value
+        grant.update(attendance='mixed')
+        first = self.root/self.trial(present=True)['evidence']
+        grant['hands_off'] = [str(first/'result.json')]
+        self.fail = 'dead-candidate'
+        with self.assertRaises(ProcessDeath):
+            self.trial(present=1)
+        folder = Path(lean.read(self.root/registry.F1_OWNER)['run_dir'])
+        self.assertFalse((folder/'result.json').exists())
+        recovered = lean.recover()
+        self.assertTrue(recovered['restored'])
+        self.fail = None
+        grant['end_unix'] += 3600
+        with self.assertRaisesRegex(ValueError, 'operator check'):
+            self.trial()
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore']*2)
+        self.assertEqual(lean.read(first/'download.json')['attendance'], 'attended')
+        self.assertEqual(lean.read(folder/'download.json')['attendance'], 'unattended')
+        self.assertEqual(recovered['attendance'], 'unattended')
+        self.assertEqual(self.trial(present=True)['attendance'], 'attended')
+        grant['checked_runs'] = [first.name]
+        with self.assertRaisesRegex(ValueError, 'operator check'):
+            self.trial()
+        grant['checked_runs'] = [folder.name]
+        self.assertEqual(self.trial()['attendance'], 'unattended')
+
+    def test_stop_checked_inside_lease_even_for_old_result_mtime(self):
+        first = self.root/self.trial()['evidence']
+        self.session.return_value.update(attendance='mixed', hands_off=[str(first/'result.json')])
+        lease = registry.target_session_lease
+        def intervening_run(root):
+            folder = root/lean.RUNS/'intervening'
+            folder.mkdir()
+            result = folder/'result.json'
+            lean.publish(result, dict(attendance='unattended', status='RECOVERY_FAILED'))
+            os.utime(result, (1, 1))
+            return lease(root)
+        # A newer file stands in for the session timestamp. No grant is written.
+        with patch.object(lean, 'SESSION', self.task_path), patch.object(
+                registry, 'target_session_lease', side_effect=intervening_run):
+            with self.assertRaisesRegex(ValueError, 'operator check'):
+                self.trial()
+        self.assertEqual(self.calls.count('download'), 1)
+
+    def test_only_explicit_mixed_grant_extends_image_coverage(self):
+        self.swapped()
+        self.task['unattended'] = 'same guardian'
+        grant = self.session.return_value
+        grant['attendance'] = 'unattended'
+        with self.assertRaisesRegex(ValueError, 'automatic return'):
+            lean._authorize(self.task, grant, True)
+        grant.update(attendance='mixed', hands_off={grant['hands_off'][0]: False})
+        with self.assertRaises(ValueError):
+            lean._authorize(self.task, grant)
+
     def test_one_failure_away_stops_the_rest(self):
         self.swapped()
         self.task['unattended'] = 'same return'
@@ -768,6 +824,8 @@ class LeanTests(unittest.TestCase):
                       **{k:self.task[k] for k in ('scope','min_battery_pct','return_seconds','boot_sha256')})
         lean.publish(self.task_path, repeat)
         self.assertEqual(lean.load_task(self.task_path), self.task)
+        lean.publish(folder/'repeat.json', dict(repeat, unattended='same guardian'))
+        self.assertEqual(lean.load_task(folder/'repeat.json'), dict(self.task, unattended='same guardian'))
         for key in ('boot_sha256', 'ap_sha256', 'delivery_sha256'):
             path = folder/key
             lean.publish(path, dict(repeat, **{key:'0'*64}))
