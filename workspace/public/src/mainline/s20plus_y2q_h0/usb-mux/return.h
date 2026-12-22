@@ -13,7 +13,21 @@
 #include <time.h>
 
 #define RETURN_S 150
+#define SLOT_S 6
 #define PON_ROOT "/sys/bus/platform/drivers/qcom-pon/"
+
+/* The return time also carries one result, because the December 23 trial
+ * showed a working return but no USB and no surviving RAM record. The main
+ * thread sets this before 140 s. The phone returns at 150 + 6 * slot seconds.
+ *  0       main thread never finished, 1 it stopped early (no UDC, gadget)
+ *  2..13   1 + route_result, except the groups below
+ * 14..18   SE0 not registered, first failing word 0..4
+ * 19       SE0 registered but the adapter was unusable
+ * 20..23   switch verified on USB, 24..27 already on USB; plus UDC state
+ *          0 not attached, 1 configured, 2 any other, 3 unreadable
+ * 28..33   connection check refused: 0 UDC state, 1 bus read, 2 BC status,
+ *          3 CC state, 4 CC flags, 5 pending interrupts */
+static volatile unsigned return_slot;
 
 struct dent64 {
     unsigned long long ino, off;
@@ -68,12 +82,15 @@ static int open_store(const char **why)
 
 static int return_thread(void *unused)
 {
-    const struct timespec until = {RETURN_S, 0};
+    struct timespec until = {RETURN_S - 10, 0};
     struct timespec rest = {RETURN_S, 0};
     const char *why;
     long r;
 
     (void)unused;
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == EINTR)
+        ;
+    until.tv_sec = RETURN_S + SLOT_S * (return_slot < 34 ? return_slot : 0);
     while ((r = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL)) == EINTR)
         ;
     if (r) /* late, never early */

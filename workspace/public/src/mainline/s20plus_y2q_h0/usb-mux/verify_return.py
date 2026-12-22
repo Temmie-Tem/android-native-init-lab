@@ -12,21 +12,21 @@ import time
 from verify import boot, power, usb
 
 PON = "/soc@0/spmi@c440000/pmic@0/pon@800"
-# writes, final PID 1 stage, guest restarts
+# writes, final PID 1 stage, guest restarts, allowed result slots (return.h)
 CASES = {
-    "return": (1, None, True),
-    "return-routed": (1, None, True),
-    "return-no-udc": (1, None, True),
-    "write-fail": (1, b"REASON_NOT_VERIFIED", False),
-    "lost-write": (1, b"REASON_NOT_VERIFIED", False),
-    "no-pon": (0, b"NO_PON", False),
+    "return": (1, None, True, {14}),
+    "return-routed": (1, None, True, {20, 21, 22}),
+    "return-no-udc": (1, None, True, {1}),
+    "write-fail": (1, b"REASON_NOT_VERIFIED", False, {14}),
+    "lost-write": (1, b"REASON_NOT_VERIFIED", False, {14}),
+    "no-pon": (0, b"NO_PON", False, {14}),
     # The main thread never comes back from its first bus transfer.
-    "stuck": (1, None, True),
+    "stuck": (1, None, True, {0}),
 }
 
 
 def check(exp, case):
-    writes, stage, restarts = CASES[case]
+    writes, stage, restarts, slots = CASES[case]
     boot.verify_package(exp)
     out = exp / ("return-" + case)
     out.mkdir()
@@ -37,8 +37,7 @@ def check(exp, case):
         subprocess.run(["fdtput", *args], check=True)
 
     put("-ts", dt, "/", "compatible", "samsung,y2q", "lab,y2q-download", "linux,dummy-virt")
-    if case != "return-no-udc":
-        put(dt, "/", "lab,cable-fixed")
+    put(dt, "/", "lab,cable-fixed" if case != "return-no-udc" else "lab,no-udc")
     if case in ("return-routed", "stuck"):
         for node, flag in [("/", "routed" if case != "stuck" else "hang-bus"), (power.RSC, "tcs-completion"), (power.SE, "adapter")]:
             put(dt, node, "lab," + flag)
@@ -55,8 +54,7 @@ def check(exp, case):
     cmd = usb.vm.qemu() + ["-no-reboot", "-serial", "file:" + str(out/"serial.log"),
         "-kernel", exp/model/"arch/arm64/boot/Image", "-dtb", dt,
         "-initrd", exp/"candidate/initrd.gz",
-        "-append", "console=ttyAMA0 cpuidle.off=1 rdinit=/init"
-                   + (" initcall_blacklist=dummy_hcd_init" if case == "return-no-udc" else "")]
+        "-append", "console=ttyAMA0 cpuidle.off=1 rdinit=/init"]
     for path, addr in loads + [(usb.REFERENCE/"seed.ram", usb.vm.BASE-usb.vm.GUARD)]:
         cmd += ["-device", f"loader,file={path},addr={addr:#x},force-raw=on"]
     begin = time.monotonic()
@@ -66,7 +64,7 @@ def check(exp, case):
         try:
             final = b"Restarting system" if restarts else b"stage=" + stage
             while final not in log():
-                if guest.poll() is not None or time.monotonic() - begin > 230:
+                if guest.poll() is not None or time.monotonic() - begin > 400:
                     raise RuntimeError("no final PID 1 stage")
                 time.sleep(.2)
             seen = time.monotonic() - begin
@@ -81,13 +79,17 @@ def check(exp, case):
                 guest.wait(timeout=8)
     text = log()
     assert b"Kernel panic" not in text and seen >= 145
+    slot = (seen - 150) / 6
+    assert round(slot) in slots and -0.05 < slot - round(slot) < 0.45, seen
     assert text.count(b"Y2Q_MODEL write 88f 2b") == writes == text.count(b"Y2Q_MODEL write ")
     assert (b"Restarting system" in text) is restarts
+    if case == "return-no-udc":
+        assert b"stage=UDC_NOT_PRESENT" in text
     if case == "stuck":
         assert text.count(b"Y2Q_MODEL hang") == 1 and b"ACM_" not in text
     if case == "return-routed":
         assert text.count(b"Y2Q_MAIL trigger 6") == 1
-    result = dict(case=case, wall_s=round(seen, 1), writes=writes, stage=stage and stage.decode(),
+    result = dict(case=case, wall_s=round(seen, 1), slot=round(slot), writes=writes, stage=stage and stage.decode(),
                   restarted=restarts)
     (out/"result.json").write_text(json.dumps(result) + "\n")
     print(result, flush=True)

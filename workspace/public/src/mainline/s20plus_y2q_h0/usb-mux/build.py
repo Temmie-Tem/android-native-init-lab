@@ -51,6 +51,7 @@ def prepare_mux(c, returns=False):
     if returns:
         # Last, so every existing PID 1 ending also reaches the return.
         parts.append((HERE / "return.patch").read_bytes())
+        parts.append((HERE / "slot.patch").read_bytes())
     for data in parts:
         subprocess.run(["patch", "--batch", "--fuzz=0", "-p1"], input=data, cwd=c, check=True)
     path = src / "drivers/pmdomain/qcom/Kconfig"
