@@ -1,0 +1,39 @@
+--- a/init.c
++++ b/init.c
+@@ -87 +87,3 @@
++#include "mux.h"
++
+ static _Noreturn void send_witness(void)
+@@ -89,3 +91,11 @@
+     /* The only ACM function in this initramfs allocated the first port. */
+-    static const char marker[] = "\n" WITNESS " stage=ACM_READY\n";
++    char marker[256];
++    int len = snprintf(marker, sizeof marker,
++        "\n" WITNESS " se0=%08x,%08x,%08x,%08x,%08x status=%02x%02x%02x%02x%02x first=%03x"
++        " route=%02x%02x%02x%02x%02x%02x%02x%02x\n",
++        se0[0], se0[1], se0[2], se0[3], se0[4],
++        initial[0], initial[1], initial[2], initial[3], initial[4], first_route,
++        sample.stage, sample.result, sample.have_before, sample.before,
++        sample.tx, sample.reply, sample.have_after, sample.after);
++    if (len < 0 || (size_t)len >= sizeof marker) park("ACM_FORMAT", 0);
+     const int fd = open("/dev/ttyGS0", O_WRONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+@@ -101,4 +111,4 @@
+         park("ACM_TERMIOS_FAILED", errno);
+-    for (unsigned int attempt = 0; attempt < 120; ++attempt) {
+-        if (write(fd, marker, sizeof(marker) - 1) == (ssize_t)sizeof(marker) - 1)
++    for (unsigned int attempt = 0; attempt < 120 && boot_ms() < 150000; ++attempt) {
++        if (write(fd, marker, (size_t)len) == len)
+             ++complete_writes;
+@@ -117,8 +127,10 @@
+     mount_runtime();
+-    for (unsigned int attempt = 0; attempt < 20; ++attempt) {
++    publish(UDC_WAIT);
++    for (unsigned int attempt = 0; attempt < 360; ++attempt) {
+         if (access("/sys/class/udc/" UDC, F_OK) == 0) {
+             create_gadget();
++            mux_once();
+             send_witness();
+         }
+-        sleep(1);
++        usleep(250000);
+     }
