@@ -78,6 +78,10 @@ class Observer(probe.Probe):
         stream.setsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE,1)
         stream.bind((source,0))
         stream.connect((peer,self.ports[slot]))
+        # The initial permit connection alone can block for 100 s.
+        # Refuse a withdrawn or expired session before sending its request.
+        self.stop_check()
+        self.watch()
 
 
 def active(adapter, request, value):

@@ -1,4 +1,6 @@
 """Host-only lean runner tests. No grant file, connected process or live registry."""
+import errno
+import os
 import sys
 import tempfile
 import unittest
@@ -19,6 +21,10 @@ io = lean.target
 download_identity = io.download_identity
 registry = lean.registry
 transition = lean.transition
+wait_download = lean._wait_download
+sole_download = lean._sole_download
+acquire_command = io.raw.acquire_command
+read_grant = lean._grant
 TABLE = ('\n## Binding Target Registry\n\n| Target | Current state | Binding target contract | Live process |\n'
          '| --- | --- | --- | --- |\n')
 ROW = ('| Samsung Galaxy S22+ FYG8 (`SM-S906N` / `g0q` / `S906NKSS7FYG8`) | [GOAL.md](GOAL.md) '
@@ -71,6 +77,9 @@ class LeanTests(unittest.TestCase):
         self.fake(io.lane, 'revalidate_binding')
         self.fake(io, 'usb_snapshot', side_effect=self.snapshot)
         self.fake(io, 'wait_departure')
+        self.download = self.fake(lean, '_wait_download')
+        self.fake(lean, '_sole_download', return_value=True)
+        self.home = self.fake(lean, '_android_present', return_value=True)
         self.fake(io, 'download_identity', return_value='bound')
         self.fake(io.MainlineReturnAndroid, 'wait_ready')
         self.fake(lean.recovery, 'ticket_generation',
@@ -87,7 +96,8 @@ class LeanTests(unittest.TestCase):
         self.generation = 1
 
     def ap(self, name, extra=()):
-        p = self.root/'workspace/private'/(name+'.tar.md5')
+        p = self.root/'workspace/private'/name/'AP.tar.md5'
+        p.parent.mkdir()
         payload = lz4_frame_store(name[0].encode()*64)
         p.write_bytes(ap_with_members([('boot.img.lz4', payload), *extra]))
         return lean.pin(p)
@@ -119,7 +129,10 @@ class LeanTests(unittest.TestCase):
             self.calls.append(path.name)
             if self.fail == 'dead-'+path.name:
                 raise ProcessDeath
-            if self.fail == 'parse' and path.name == 'restore':
+            if self.fail == 'parse-'+path.name:
+                out = b'Reboot into normal mode\nFail parse '+argv[argv.index('-a')+1].encode()+b'\n'
+                return io.raw.publish_captured_bytes(path, name, stdout=out, returncode=1)
+            if self.fail == 'truncated' and path.name == 'restore':
                 return io.raw.publish_captured_bytes(path, name, stdout=b'Fail parse', returncode=1)
             if self.fail == path.name:
                 raise TimeoutError('uncertain transfer')
@@ -128,6 +141,7 @@ class LeanTests(unittest.TestCase):
             out = 'Setup Connection Upload Binaries boot.img.lz4 100% Close Connection'
         elif name == 'download':
             self.calls.append('download')
+            self.home.return_value = False
             if self.fail == 'dead-download':
                 raise ProcessDeath
             if self.fail == 'expire-in-download':
@@ -136,6 +150,7 @@ class LeanTests(unittest.TestCase):
             boot = '00000000-0000-0000-0000-00000000000' + (
                 '2' if path.name == 'final' and self.fail != 'same-boot' else '1')
             if name == 'battery':
+                self.home.return_value = True
                 out = boot+'\n'+('12' if self.fail == 'low' else '80')
             elif name == 'session-properties':
                 out = f'boot_id={boot}\ndebug_level=0x4f4c\nbattery_temp_decic={self.temp}'
@@ -180,6 +195,65 @@ class LeanTests(unittest.TestCase):
             self.trial()
         self.raw.assert_not_called()
 
+    def test_grant_rejects_ignored_revocation(self):
+        # Read a simulated object only. Never issue a grant.
+        path = self.root/lean.SESSION
+        path.touch(mode=0o600)
+        with patch.object(lean, 'read', return_value=dict(self.session.return_value, revoked=True)):
+            with self.assertRaisesRegex(ValueError, 'session fields'):
+                read_grant(path)
+
+    def test_image_limited_grant(self):
+        self.session.return_value['ap_sha256'] = self.original['sha256']
+        with self.assertRaisesRegex(ValueError, 'scope'):
+            self.trial()
+        self.raw.assert_not_called()
+
+    def test_expiry_during_owner_fsync(self):
+        publish = lean.publish
+        def expire(path, value):
+            result = publish(path, value)
+            if path == self.root/registry.F1_OWNER:
+                self.now.return_value = 2_000_000_000
+            return result
+        with patch.object(lean, 'publish', side_effect=expire), self.assertRaisesRegex(ValueError, 'expired'):
+            self.trial()
+        self.assertFalse(self.calls)
+        registry.require_no_f1_owner(self.root)
+
+    def test_expiry_opening_candidate_streams(self):
+        # Use the real raw command writer. The child must never be spawned.
+        def command(argv, path, name, **kwargs):
+            if name == 'odin' and path.name == 'candidate':
+                self.now.return_value = 2_000_000_000
+                return acquire_command(argv, path, name, **kwargs)
+            return self.command(argv, path, name, **kwargs)
+        self.raw.side_effect = command
+        with patch.object(io.raw.subprocess, 'Popen') as spawn:
+            self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
+        spawn.assert_not_called()
+        self.assertEqual(self.calls, ['download', 'restore'])
+
+    def test_generation_change_after_restore_intent_does_not_consume_send(self):
+        def command(argv, path, name, **kwargs):
+            if name == 'odin' and path.name == 'restore':
+                return acquire_command(argv, path, name, **kwargs)
+            return self.command(argv, path, name, **kwargs)
+        def change(port, folder):
+            snapshot = self.snapshot()
+            if folder.name == 'restore' and (folder/'intent.json').exists():
+                snapshot['identity'] = 'different-generation'
+            return snapshot
+        self.raw.side_effect = command
+        io.usb_snapshot.side_effect = change
+        with patch.object(io.raw.subprocess, 'Popen') as spawn:
+            self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
+        spawn.assert_not_called()
+        self.raw.side_effect = self.command
+        io.usb_snapshot.side_effect = self.snapshot
+        self.assertTrue(lean.recover()['restored'])
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
     def test_scope_mismatch(self):
         self.task['scope'] = 'changed'
         with self.assertRaisesRegex(ValueError, 'scope'):
@@ -213,6 +287,13 @@ class LeanTests(unittest.TestCase):
     def test_bad_candidate_hash(self):
         self.task['ap']['sha256'] = '0'*64
         with self.assertRaises(lean.transport.F1TransportError):
+            self.trial()
+        self.raw.assert_not_called()
+
+    def test_misnamed_ap_fails_before_download(self):
+        src = Path(self.task['ap']['path'])
+        self.task['ap']['path'] = str(src.rename(src.with_name('candidate.AP.tar.md5')))
+        with self.assertRaisesRegex(ValueError, 'AP name'):
             self.trial()
         self.raw.assert_not_called()
 
@@ -316,8 +397,147 @@ class LeanTests(unittest.TestCase):
         self.session.return_value['attendance'] = 'unattended'
         with self.assertRaisesRegex(ValueError, 'automatic return'):
             self.trial()
-        self.raw.assert_not_called()
-        self.session.return_value['attendance'] = 'attended'
+
+    def test_unattended_cannot_qualify_itself(self):
+        self.trial()
+        first = next((self.root/lean.RUNS).glob('*/result.json'))
+        self.session.return_value.update(attendance='unattended', hands_off=[str(first)])
+        second = self.root/self.trial()['evidence']/'result.json'
+        self.session.return_value['hands_off'] = [str(second)]
+        with self.assertRaisesRegex(ValueError, 'automatic return'):
+            self.trial()
+        self.assertEqual(self.calls.count('candidate'), 2)
+
+    def test_full_before_departure(self):
+        self.fake(lean.os, 'posix_fallocate', side_effect=OSError(errno.ENOSPC, 'full'))
+        with self.assertRaises(OSError):
+            self.trial()
+        self.assertFalse(self.calls)
+        registry.require_no_f1_owner(self.root)
+
+    def test_space_survives_candidate_failure_and_is_released_for_restore(self):
+        def command(argv, path, name, **kwargs):
+            if name == 'odin':
+                reserved = path.parent/lean.RESERVE
+                if path.name == 'candidate':
+                    self.assertGreater(reserved.stat().st_blocks, 0)
+                    raise OSError(errno.ENOSPC, 'full')
+                self.assertFalse(reserved.exists())
+            return self.command(argv, path, name, **kwargs)
+        self.raw.side_effect = command
+        self.assertEqual(self.trial()['status'], 'ANDROID_CLOSED_HEALTHY')
+        self.assertEqual(self.calls, ['download', 'restore'])
+
+    def test_restore_stream_open_failure_before_intent(self):
+        def command(argv, path, name, **kwargs):
+            if path.name == 'restore' and name == 'odin':
+                (path/'odin.stdout.bin').touch()
+                raise OSError(errno.ENOSPC, 'full')
+            return self.command(argv, path, name, **kwargs)
+        self.raw.side_effect = command
+        self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
+        self.raw.side_effect = self.command
+        self.assertTrue(lean.recover()['restored'])
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
+    def test_owner_interrupted_before_reboot_no_flash_of_healthy_android(self):
+        publish = lean.publish
+        def stop(path, value):
+            result = publish(path, value)
+            if path == self.root/registry.F1_OWNER:
+                raise ProcessDeath
+            return result
+        with patch.object(lean, 'publish', side_effect=stop), self.assertRaises(ProcessDeath):
+            self.trial()
+        self.home.return_value = True
+        io.wait_departure.side_effect = TimeoutError()
+        self.fail = 'same-boot'
+        self.assertFalse(lean.recover()['restored'])
+        self.assertFalse(self.calls)
+        registry.require_no_f1_owner(self.root)
+
+    def test_android_swap_during_owner_publication(self):
+        self.home.side_effect = [False]
+        with self.assertRaisesRegex(ValueError, 'Android moved'):
+            self.trial()
+        self.assertFalse(self.calls)
+        registry.require_no_f1_owner(self.root)
+
+    def test_expiry_during_delayed_android_departure(self):
+        self.fail = 'expire-in-download'
+        self.home.side_effect = [True, True, False]
+        self.assertEqual(self.trial()['status'], 'ANDROID_CLOSED_HEALTHY')
+        self.assertEqual(self.calls, ['download', 'restore'])
+
+    def test_recovery_waits_for_orphan_child_and_full_guest_window(self):
+        self.task['return_seconds'] = 3400
+        self.fail = 'dead-candidate'
+        with self.assertRaises(ProcessDeath):
+            self.trial()
+        folder = Path(lean.read(self.root/registry.F1_OWNER)['run_dir'])
+        with lean._exclusive(folder), self.assertRaises(BlockingIOError):
+            lean.recover()
+        self.assertTrue((folder/lean.RESERVE).is_file())
+        self.assertTrue(lean.recover()['restored'])
+        self.assertGreater(self.wait.call_args.kwargs['timeout_sec'], 3300)
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
+    def test_late_download_on_bound_port_only(self):
+        self.foreign_download()
+        dev = self.root/'2-1.3'/'devnum'
+        previous = dict(snapshot=dict(path='/dev/bus/usb/002/009', st_ino=123))
+        # Old Download is still present, then absent. Another Samsung
+        # remains in Download while the target is missing.
+        product = dev.with_name('idProduct')
+        def tick(_):
+            if product.exists():
+                if dev.read_text() == '10':
+                    (self.root/'2-2'/'idProduct').unlink()
+                else:
+                    product.unlink()
+            else:
+                dev.write_text('10')
+                product.write_text('685d')
+        self.fake(lean, 'USB_ROOT', self.root)
+        lean._sole_download.side_effect = sole_download
+        self.fake(lean.time, 'sleep', side_effect=tick)
+        self.fake(lean, 'clock', side_effect=range(1, 20))
+        real_stat = os.stat
+        def stat(path, **kwargs):
+            return SimpleNamespace(st_ino=123) if path == previous['snapshot']['path'] else real_stat(path, **kwargs)
+        with patch.object(os, 'stat', side_effect=stat):
+            wait_download(12, lambda: None, previous)
+        self.assertEqual(dev.read_text(), '10')
+        self.assertEqual(lean.time.sleep.call_count, 3)
+
+    def test_other_phone_arrives_after_census(self):
+        lean._sole_download.side_effect = [False, True]
+        self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
+        self.assertEqual(self.calls, ['download', 'restore'])
+
+    def test_second_download_during_ticket_recheck(self):
+        def ambiguous(*args, **kwargs):
+            transition.EndpointGenerationTracker().observe((('phone', 'one'), ('other', 'two')))
+        self.check.side_effect = ambiguous
+        self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
+        self.assertEqual(self.calls, ['download'])
+        self.check.side_effect = None
+        self.assertTrue(lean.recover()['restored'])
+        self.assertEqual(self.calls, ['download', 'restore'])
+
+    def test_parse_failure_uses_pre_download_generation_for_return(self):
+        self.fail = 'parse-candidate'
+        self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
+        self.assertEqual(self.download.call_args.args[2]['snapshot']['birth_time_ns'], 1)
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
+    def test_truncated_parse_is_not_proof_of_no_transfer(self):
+        self.fail = 'truncated'
+        self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
+        self.assertFalse(lean.recover()['restored'])
+        self.assertEqual(self.calls.count('restore'), 1)
+
+    def test_unattended_requires_exact_image(self):
         self.trial()
         evidence = next((self.root/lean.RUNS).glob('*/result.json'))
         self.session.return_value.update(attendance='unattended', hands_off=[str(evidence)])
@@ -418,7 +638,7 @@ class LeanTests(unittest.TestCase):
         self.assertEqual(self.calls.count('restore'), 1)
 
     def test_recover_after_proved_local_parse_rejection(self):
-        self.fail = 'parse'
+        self.fail = 'parse-restore'
         self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
         self.fail = None
         self.assertTrue(lean.recover()['restored'])
@@ -488,6 +708,29 @@ class LeanTests(unittest.TestCase):
         called.assert_called_once()
         self.assertEqual((result['diagnostic'], result['station']), ('DATA', 'HEALTHY_30M'))
 
+    def test_repeat_uses_closed_task_data_without_old_authority(self):
+        self.station_fixture()
+        folder = self.task_path.parent/'old'
+        folder.mkdir()
+        image = dict(ap=self.task['ap'], qualification=self.task['station'])
+        old = dict(target=self.task['target'], N=image, recovery_evidence=self.task['recovery_evidence'],
+                   operations=['mainline-ram'], seconds=5100, operation_budget=1, recovery_mode='attended')
+        closed = lean.publish(folder/'closed.json', dict(task=lean.publish(folder/'task.json', old),
+            terminal_state='ANDROID_CLOSED_HEALTHY', grant='consumed'))
+        repeat = dict(repeat_from=dict(path=str((folder/'closed.json').relative_to(self.root)),
+                                      sha256=closed['sha256']),
+                      ap_sha256=image['ap']['sha256'], delivery_sha256=image['qualification']['sha256'],
+                      **{k:self.task[k] for k in ('scope','min_battery_pct','return_seconds','boot_sha256')})
+        lean.publish(self.task_path, repeat)
+        self.assertEqual(lean.load_task(self.task_path), self.task)
+        for key in ('boot_sha256', 'ap_sha256', 'delivery_sha256'):
+            path = folder/key
+            lean.publish(path, dict(repeat, **{key:'0'*64}))
+            with self.assertRaisesRegex(ValueError, 'wrong retained'):
+                lean.load_task(path)
+        self.session.assert_not_called()
+        self.raw.assert_not_called()
+
     def test_lan_loss_during_soak_preserves_restore(self):
         self.station_fixture(43200)
         def disconnect(adapter, request, value, folder, guard, bound, *, window):
@@ -498,6 +741,90 @@ class LeanTests(unittest.TestCase):
         called.assert_called_once()
         self.assertEqual((result['station'], result['status']), ('NO_PROOF', 'ANDROID_CLOSED_HEALTHY'))
         self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
+    def test_thermal_stop_holds_automatic_restore_until_safe(self):
+        self.station_fixture()
+        with patch.object(bv.Station, 'collect', return_value='THERMAL_STOP'):
+            self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
+        self.assertEqual(self.calls, ['download', 'candidate'])
+        self.assertTrue(lean.recover()['restored'])
+
+    def test_bv2_refused_reentry_reserve(self):
+        self.station_fixture()
+        self.task['return_seconds'] = 1800 + bv.RETURN_MARGIN - 1
+        with self.assertRaisesRegex(ValueError, 'duration'):
+            self.trial()
+        self.raw.assert_not_called()
+
+    def test_withdrawal_during_service_connect_stops_permit(self):
+        from unittest.mock import MagicMock
+        with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+            import s22plus_soak12h_owner_v1 as soak
+        stream = MagicMock()
+        def withdrawn(*args):
+            self.session.side_effect = ValueError('revoked')
+        stream.connect.side_effect = withdrawn
+        self.fake(soak.socket, 'if_nametoindex', return_value=7)
+        obs = soak.Observer(self.task_path.parent, bytes(32), self.session,
+                            [('fixture',7,'local','remote')], bytes(16))
+        with patch.object(soak.socket, 'socket') as sock, self.assertRaisesRegex(ValueError, 'revoked'):
+            sock.return_value.__enter__.return_value = stream
+            obs.exchange('A', 0)
+        stream.sendall.assert_not_called()
+
+    def test_bv21_replay_with_panel_startup_and_authenticated_shutdown(self):
+        # Use the actual A extension, per-boot key derivation, 336-byte
+        # rows, slot decoder and shutdown MAC for both study names.
+        import base64
+        import hmac
+        import uuid
+        with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+            import s22plus_soak12h_owner_v1 as soak
+            import bv21
+            import test_s22plus_base_v2_registration as samples
+            from test_s22plus_dsi0_panel_off import frame
+        self.enterContext(patch.dict(sys.modules, probe=soak.probe, bv21=bv21))
+        key = bytes(range(32))
+        boot = str(uuid.UUID(bytes=b'B'*16))
+        session = hmac.digest(key, b'SK02'+b'B'*16, 'sha256')
+        policies = (b'0:0 1 2 3:schedutil\n', b'4:4 5 6:schedutil\n', b'7:7:schedutil\n')
+        for study in ('BV2-30M', 'charge-stop'):
+            folder = self.task_path.parent/study
+            folder.mkdir()
+            (folder/'key').write_bytes(key)
+            value = dict(variant='BV21', study=study, duration=1800, wifi_key=lean.pin(folder/'key'))
+            window = dict(study=study, duration=1800, from_ns=0, end_ns=3000*lean.NS)
+            bound = dict(window, end_ns=240*lean.NS)
+            def record(name, **data):
+                return lean.publish(folder/(name+'.json'), data)
+            trace = dict(boot=boot, send_accepted=True, virtual=False, events=[dict(ms=50000)]*27,
+                         consumed=record('consumed', boot=boot, owner=bound, at=1),
+                         finished=record('finished', at=1), packet_received=record('received', source='fixture'))
+            route = b'BV2ROUTE'+boot.encode()+b'x'*12+(50000).to_bytes(8, 'big')
+            record('route-consumed', raw=(route+hmac.digest(key,route,'sha256')).hex(),
+                   boot=boot, owner=bound, virtual=False, at=0, source='fixture')
+            with patch.object(samples, 'KEY', session):
+                events = samples.trace(1800)
+            body = soak.probe.HEADER.pack(b'BV21', b'B'*16, 0, 0, 0)
+            body += b''.join(s.ljust(32,b'\0') for s in policies)+frame()
+            body += hmac.digest(session, events[0]['token'].encode()+body, 'sha256')
+            raw = f'HTTP/1.0 200 OK\r\nContent-Length: {len(body)}\r\n\r\n'.encode()+body
+            events[1]['raw'] = base64.b64encode(raw).decode()
+            path = folder/'trace.jsonl'
+            path.write_bytes(b''.join(lean.canonical(event) for event in events))
+            end = events[-1]['ns']+2
+            intent = record('soak-intent', station=trace, owner=window, at=1)
+            result = dict(end=1800, samples=61, counts=dict(A=1,H=31,S=31,U=7,W=0),
+                          reset=False, transient=dict(H=0,S=0,U=0))
+            record('soak-end', intent=intent, trace=lean.pin(path), result=result, at=end)
+            close = b'BV2CLOSE'+route[8:]+(1865000).to_bytes(8,'big')+(366).to_bytes(4,'big')
+            record('shutdown', at=end-1, source='fixture', raw=(close+hmac.digest(key,close,'sha256')).hex())
+            report = soak.proof_bound(value,folder,trace,bound,window)['report']
+            self.assertEqual((report['verdict'], report['samples']), ('HEALTHY_30M', 61))
+            self.assertTrue(report['shutdown']['disabled'])
+            (folder/'shutdown.json').unlink()
+            with self.assertRaises(FileNotFoundError):
+                soak.proof_bound(value,folder,trace,bound,window)
 
     def test_lan_drift_before_departure(self):
         fixture = self.station_fixture()

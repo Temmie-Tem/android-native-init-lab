@@ -199,6 +199,7 @@ def exchange(tls,udp,cert,value,folder,guard,bound,*,virtual=False):
     require(tls.version()=='TLSv1.3' and not tls.session_reused and
             digest(tls.getpeercert(True))==cert.fingerprint(hashes.SHA256()),'unverified USB')
     nonce=secrets.token_bytes(32)
+    guard()
     tls.sendall(b'STAREQ01'+nonce)
     prefix=exact(tls,973)
     hello=prefix+exact(tls,prefix[-1])

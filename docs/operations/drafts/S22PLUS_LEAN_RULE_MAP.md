@@ -44,7 +44,7 @@ Read against the [root](../../../AGENTS.md), [common details](../DEVICE_ACTION_C
 | Shared runner lock, pending owner, intent before effect and no uncertain retry | Move to code | Serialize control and retain the unresolved owner across process loss. |
 | AP size, digest, single member, decoded BOOT digest and demonstrated restore | Move to code | Check task and retained profile bytes and existing recovery evidence before D0. |
 | Current health, battery, LOW, Type-C binding, departure and fresh Download generation | Move to code | Check the physical route while the action is still preventable. |
-| Per-image automatic return for unattended operation | Keep | The operator identifies hands-off handset results for the same device, scope and image. |
+| Per-image automatic return for unattended operation | Keep | The operator identifies an earlier attended hands-off return that closed healthy for the same device, scope and image. |
 | Bounded waits, original restore, changed boot and full Android health | Move to code | The same pending owner can finish after interruption without replaying an uncertain transfer. |
 | Independent diagnostics, raw-first captures and private result | Move to code | Save passive ACM and transport observations independently of the experiment outcome. |
 | Sensor freshness, watchdog, charge controls and storage restrictions at runtime | Move to code | The guest must enforce these during loss of host contact. |
@@ -57,13 +57,24 @@ Read against the [root](../../../AGENTS.md), [common details](../DEVICE_ACTION_C
 The [runner](../../../workspace/public/src/scripts/revalidation/s22plus_lean.py) keeps
 ACM independent. A task can add `station` with the path, size and SHA-256 of
 its private BV21 delivery. The measured interface index stays fixed for that run.
-A station failure never gates return. Set `min_battery_pct` for the workload and
-`return_seconds` for the guest plus its fallback and Download window. The host
-cannot enforce guest limits or force a wedged guest to reset.
+Loss of station evidence never gates return. A reported thermal trip holds
+automatic restoration until the operator makes the hardware safe and invokes
+`recover()`. Set `min_battery_pct` for the workload. BV21 needs `return_seconds`
+of at least the service duration plus 1,487 s for startup, watchdog reset,
+refused re-entry and Download detection. The host cannot enforce guest limits
+or force a wedged guest to reset.
+
+A repeat can reference the retained `closed.json` by path and SHA-256 in
+`repeat_from`. It takes handset and recovery inputs from the bound task and
+checks the requested delivery, AP and BOOT hashes. Old grants stay consumed.
+The operator can restrict a session to one image with `ap_sha256`.
 
 After host process loss, `recover()` uses only the pending lean owner, the
-saved physical lane and original BOOT. A complete local parse rejection proves
-the transfer never began. A timeout, lost result or partial output does not.
+saved physical lane and original BOOT. A confirmed pre-spawn refusal or
+complete, path-matched local parse rejection proves the transfer never began.
+A timeout, lost result or partial output does not. After possible transfer,
+require a different Android boot. If neither transfer was attempted and the
+original Android is still running, recheck it without rebooting or flashing.
 Only fresh healthy Android closes an owner. Never restart the experiment to recover.
 
 Operator custody of the private session file, actual attendance and the absence

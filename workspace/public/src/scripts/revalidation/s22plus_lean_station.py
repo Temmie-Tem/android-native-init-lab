@@ -7,6 +7,10 @@ import s22plus_v2_attended_registry as lan
 from s22plus_native_records_v3 import clock, host_boot, pin, private_path, read, require, verify
 from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
 
+# USB startup, outer timer overhead, late bite, second startup, refused
+# re-entry, spare time and Download detection. See m4_collect.check_budget.
+RETURN_MARGIN = 120 + 225 + 32 + 120 + 825 + 60 + 105
+
 
 class Station:
     def __init__(self, root, task, folder):
@@ -19,7 +23,7 @@ class Station:
                 and value['network']['serial'] == task['acm_serial'] and value['acm'] is True
                 and isinstance(value['study'], str) and value['study'].strip()
                 and type(seconds) is int and 0 < seconds <= 72*3600 and seconds % 300 == 0
-                and task['return_seconds'] >= seconds + 345, 'wrong BV21 delivery or duration')
+                and task['return_seconds'] >= seconds + RETURN_MARGIN, 'wrong BV21 delivery or duration')
         for item in (value['lan_identity'], value['wifi_key'], value['binding'],
                      *value['credentials'].values()):
             private_path(root, Path(item['path']))

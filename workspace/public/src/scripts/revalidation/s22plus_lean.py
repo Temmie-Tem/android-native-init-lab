@@ -3,11 +3,16 @@
 run(task_path, grant_path) reads private JSON. The task supplies target (V3
 serial/topology), scope, ap (path/size/sha256), boot_sha256, acm_serial,
 return_seconds, min_battery_pct and retained V3 recovery_evidence. Optional
-station is a path/size/sha256 reference to the BV21 delivery. The operator alone supplies
+station is a path/size/sha256 reference to the BV21 delivery. A repeat may
+reference this data through the digest of a retained closed task.
+The operator alone supplies
 workspace/private/s22plus-lean-session.json with device (target.TARGET),
 target, scope, end_unix (seconds), attendance and, if unattended, hands_off
 (paths of physical results the operator confirms needed no intervention).
 """
+from contextlib import contextmanager
+import fcntl
+import os
 from pathlib import Path
 import threading
 import time
@@ -23,7 +28,7 @@ import s22plus_odin_transition_core as transition
 from s22plus_early_station_v1 import load_acm
 from mainline.s22plus_root_handoff_h0.m4_collect import ANDROID_RESERVE
 from s22plus_native_records_v3 import (
-    canonical, clock, digest, pin, private_path, publish, read, read_bytes, require, sync_dir,
+    canonical, clock, digest, pin, private_path, publish, read, read_bytes, require, sync_dir, verify,
 )
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -34,6 +39,8 @@ BOOT_SIZE = 96 << 20
 ADB = Path('/usr/bin/adb')
 NS = 10**9
 LANE = target.lane.SOURCE_TOPOLOGY
+USB_ROOT = Path('/sys/bus/usb/devices')
+RESERVE = 'restore.space'
 
 
 def _selected():
@@ -55,7 +62,36 @@ def _selected():
 def _grant(path):
     require(private_path(ROOT, path) == ROOT/SESSION and not path.stat().st_mode & 0o077,
             'expected private operator session')
-    return read(path)
+    value = read(path)
+    require(set(value) - {'hands_off', 'ap_sha256'} == {'device', 'target', 'scope', 'end_unix', 'attendance'},
+            'unexpected session fields')
+    return value
+
+
+def load_task(path):
+    """Resolve immutable BV21 inputs only. No old control, grant or result is reused."""
+    task = read(private_path(ROOT, Path(path)))
+    if 'repeat_from' not in task:
+        return task
+    require(set(task) == {'repeat_from', 'scope', 'min_battery_pct', 'return_seconds',
+                          'ap_sha256', 'boot_sha256', 'delivery_sha256'}, 'unexpected repeat fields')
+    source = task['repeat_from']
+    closed = private_path(ROOT, ROOT/source['path'])
+    require(closed.name == 'closed.json' and pin(closed)['sha256'] == source['sha256'],
+            'wrong retained closure')
+    prior = read(closed)
+    require(prior['terminal_state'] == 'ANDROID_CLOSED_HEALTHY'
+            and prior['task'] == pin(closed.with_name('task.json')), 'wrong retained task')
+    old = read(verify(prior['task']))
+    delivery = old['N']['qualification']
+    private_path(ROOT, Path(delivery['path']))
+    require(delivery['sha256'] == task['delivery_sha256'], 'wrong retained delivery')
+    value = read(verify(delivery))
+    require(value['ap'] == old['N']['ap'] and value['ap']['sha256'] == task['ap_sha256']
+            and value['boot']['sha256'] == task['boot_sha256'], 'wrong retained image')
+    return dict(target=old['target'], recovery_evidence=old['recovery_evidence'], station=delivery,
+                ap=value['ap'], acm_serial=value['network']['serial'], boot_sha256=task['boot_sha256'],
+                scope=task['scope'], min_battery_pct=task['min_battery_pct'], return_seconds=task['return_seconds'])
 
 
 def _authorize(task, grant):
@@ -66,6 +102,7 @@ def _authorize(task, grant):
             and set(task['target']) == {'serial', 'topology'} and task['target']['topology'] == LANE
             and mode in ('attended', 'unattended')
             and isinstance(task['scope'], str) and task['scope'].strip()
+            and ('ap_sha256' not in grant or grant['ap_sha256'] == task['ap']['sha256'])
             and grant['scope'] == task['scope'], 'device, scope or attendance mismatch')
     require(type(grant['end_unix']) is int and time.time() < grant['end_unix'], 'expired session')
     require(type(task['return_seconds']) is int and 0 < task['return_seconds'] <= 72*3600+3300
@@ -78,7 +115,8 @@ def _authorize(task, grant):
             require(path.parent.parent == ROOT/RUNS and path.name == 'result.json',
                     'expected handset result')
             result = read(path)
-            if (result['status'] == 'ANDROID_CLOSED_HEALTHY' and result['candidate'] == 'TRANSFERRED'
+            if (result.get('attendance') == 'attended'
+                    and result['status'] == 'ANDROID_CLOSED_HEALTHY' and result['candidate'] == 'TRANSFERRED'
                     and result['target'] == task['target'] and result['scope'] == task['scope']
                     and result['ap_sha256'] == task['ap']['sha256']):
                 return
@@ -91,7 +129,9 @@ def _pin(item, label):
 
 
 def _check_boot(ap, expected, *, original=False):
-    require(ap.path.name.endswith('.tar.md5'), 'invalid AP name')
+    # This Odin computes the trailer offset from the basename. The parser
+    # below requires the 41-byte trailer ending in "  AP.tar\n".
+    require(ap.path.name == 'AP.tar.md5', 'invalid AP name')
     payload = transport.read_boot_only_member(ap, label='BOOT', require_deterministic_metadata=not original)
     image = boot.decompress_lz4_stream_python(payload, expected_size=BOOT_SIZE, maximum=BOOT_SIZE)
     require(digest(image) == expected, 'BOOT digest mismatch')
@@ -107,7 +147,8 @@ def check_empty_download(odin, folder):
             executable='/proc/self/fd/'+str(exe.descriptor), pass_fds=(exe.descriptor,),
             before_spawn=lambda: transport.revalidate_pinned_path(exe))
         target.raw.require_success(handle)
-        require(not target.raw.read_stdout(handle, maximum=8192), 'unexpected Download device')
+        require(not target.raw.read_stdout(handle, maximum=8192)
+                and not target.raw.read_stderr(handle, maximum=4096), 'unexpected Download device or diagnostic')
 
 
 def _battery(client, start, minimum):
@@ -119,8 +160,79 @@ def _battery(client, start, minimum):
             and minimum <= int(level) <= 100, 'battery recovery reserve not established')
 
 
+def _sole_download():
+    """Reject a second Samsung even if it arrived after Odin's census."""
+    ports = [p.name for p in USB_ROOT.glob('*-*') if ':' not in p.name
+             and target.sysfs_field(p, 'idVendor', optional=True) == '04e8'
+             and target.sysfs_field(p, 'idProduct', optional=True) == '685d']
+    return ports == [LANE.removeprefix('usb:')]
+
+
+def _wait_download(deadline, guard, previous):
+    # Avoid accumulating thousands of full-bus captures during a long
+    # guest boot. This is only a wakeup hint. The measured census, lane
+    # identity and strictly newer node birth remain mandatory.
+    node = USB_ROOT/LANE.removeprefix('usb:')
+    old = previous['snapshot']
+    while clock() < deadline:
+        ready = False
+        try:
+            if target.sysfs_field(node, 'idProduct') == '685d' and _sole_download():
+                # The previous Download may still be disconnecting. Do
+                # not consume the wait on it, even after a lost result.
+                bus, dev = (int(target.sysfs_field(node, k)) for k in ('busnum', 'devnum'))
+                path = f'/dev/bus/usb/{bus:03d}/{dev:03d}'
+                ready = path != old['path'] or os.stat(path, follow_symlinks=False).st_ino != old['st_ino']
+        except FileNotFoundError:
+            pass
+        if ready:
+            guard()
+            return
+        time.sleep(min(1, max(0, (deadline-clock())/NS)))
+    raise TimeoutError('Download did not arrive on the bound port')
+
+
+def _android_present(device):
+    # Android exposes its serial. Download does not.
+    node = USB_ROOT/LANE.removeprefix('usb:')
+    return target.sysfs_field(node, 'serial', optional=True) == device['serial']
+
+
+def _still_home(device, previous, folder, guard):
+    if not _android_present(device):
+        return False
+    # An accepted reboot can leave the old Android visible for a few
+    # seconds. Give departure its normal window before choosing health.
+    try:
+        target.wait_departure(previous, folder, deadline_ns=clock()+30*NS, guard=guard)
+    except TimeoutError:
+        pass
+    return _android_present(device)
+
+
+@contextmanager
+def _exclusive(folder):
+    # Inherited by the transfer process. A killed Python owner must not
+    # release the lane to recover() while its child is still running.
+    fd = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+class DispatchRefused(ValueError):
+    """Only raised by the raw writer's callback before it can spawn a child."""
+
+
 def _flash(folder, odin, ap, deadline, previous, guard, intent, *, original=False):
-    target.wait_departure(previous, folder.parent, deadline_ns=min(deadline, clock()+30*NS), guard=guard)
+    if not original:
+        target.wait_departure(previous, folder.parent, deadline_ns=min(deadline, clock()+30*NS), guard=guard)
+    _wait_download(deadline, guard, previous)
+    if original:
+        # Keep the reserve out of reach of ACM while the handset is absent.
+        (folder.parent/RESERVE).unlink(missing_ok=True)
     endpoints = folder/'endpoints'
     with transition.transaction_session(endpoints) as lease:
         def observer():
@@ -146,15 +258,26 @@ def _flash(folder, odin, ap, deadline, previous, guard, intent, *, original=Fals
             require(current['snapshot']['path'] == ticket.device and current['identity'] == ticket.device_identity,
                     'different Download generation')
             publish(folder/'intent.json', current)
-            guard()
-            require(clock() < deadline, 'late dispatch')
-            intent(current)
+            try:
+                transport.revalidate_pinned_path(ap)
+                transport.revalidate_pinned_path(odin)
+                require(_sole_download() and target.download_identity(ticket.device) == identity,
+                        'Download changed at dispatch')
+                latest = target.usb_snapshot(LANE, folder)
+                require(latest['identity'] == current['identity'] and latest['snapshot']['path'] == ticket.device,
+                        'Download generation changed at dispatch')
+                guard()
+                require(clock() < deadline, 'late dispatch')
+                intent(current)
+            except Exception as exc:
+                raise DispatchRefused('stopped before transfer') from exc
 
-        _, handle = transport.execute_odin_boot_only(odin.path, ap.path, ticket.device,
-            odin_size=odin.size, odin_sha256=odin.sha256, ap_size=ap.size, ap_sha256=ap.sha256,
-            label='original' if original else 'candidate', require_deterministic_metadata=not original,
-            capture_dir=folder, capture_name='odin', stdout_name='stdout.bin', stderr_name='stderr.bin',
-            before_launch=launch)
+        # Both pinned APs were decoded before departure. Use the fixed BOOT
+        # command with the raw producer's *last* hook, after opening streams.
+        command = transport.build_odin_boot_only_command(odin.path, ap.path, ticket.device)
+        with _exclusive(folder.parent) as fd:
+            handle = target.raw.acquire_command(command, folder, 'odin', timeout=transport.ODIN_TIMEOUT_SECONDS,
+                stdout_maximum=8 << 20, stderr_maximum=8 << 20, pass_fds=(fd,), before_spawn=launch)
         target.transfer_completed(handle)
 
 
@@ -163,7 +286,7 @@ def run(task_path, grant_path):
     _selected()
     grant_path = Path(grant_path)
     grant = _grant(grant_path)
-    task = read(private_path(ROOT, Path(task_path)))
+    task = load_task(task_path)
     _authorize(task, grant)
     end = clock() + int((grant['end_unix'] - time.time()) * NS)
 
@@ -191,8 +314,9 @@ def run(task_path, grant_path):
             collect = load_acm().diagnostic
             authorized()
             folder = private_path(ROOT, ROOT/RUNS/uuid.uuid4().hex, exists=False)
-            folder.mkdir(mode=0o700, parents=True)
-            sync_dir(folder.parent)
+            for directory in (folder.parent.parent, folder.parent, (ROOT/registry.F1_OWNER).parent, folder):
+                directory.mkdir(mode=0o700, exist_ok=directory != folder)
+                sync_dir(directory.parent)
             publish(folder/'task.json', task)
             station = None
             if 'station' in task:
@@ -207,48 +331,74 @@ def run(task_path, grant_path):
 
             def admit():
                 safe()
-                authorized()
                 if station:
                     station.check()
+                authorized()
 
             client = target.Android(adb, task['target'], android, folder/'d0', guard=admit)
             start = client.health()
+            check_empty_download(odin.receipt(), folder/'d0')
+            if station:
+                station.preflight()
             props = client.session_properties()
             require(target.session_precondition(props) and props['battery_temp_decic'] < 450,
                     'unsafe battery temperature or debug mode')
             _battery(client, start, task['min_battery_pct'])
-            check_empty_download(odin.receipt(), folder/'d0')
-            if station:
-                station.preflight()
             reserve = ANDROID_RESERVE + (task['return_seconds'] + int(transport.ODIN_TIMEOUT_SECONDS))*NS
 
             def budget(seconds):
                 admit()
-                require(clock()+reserve+seconds*NS <= end, 'insufficient recovery time')
+                needed = reserve+seconds*NS
+                require(clock()+needed <= end and time.time()+needed/NS <= grant['end_unix'],
+                        'insufficient recovery time')
 
             budget(105)
-            return _cycle(task, folder, lane, client, start, collect, odin, original, safe, budget, station, authorized)
+            # Keep actual blocks on the journal filesystem for restoration,
+            # even if observations or an unrelated writer consume free space.
+            try:
+                with (folder/RESERVE).open('xb') as space:
+                    os.posix_fallocate(space.fileno(), 0, 64 << 20)
+                    os.fsync(space.fileno())
+                sync_dir(folder)
+                return _cycle(task, folder, lane, client, start, collect, odin, original, safe,
+                              budget, station, authorized, grant['attendance'])
+            finally:
+                if not (ROOT/registry.F1_OWNER).exists():
+                    (folder/RESERVE).unlink(missing_ok=True)
 
 
-def _cycle(task, folder, lane, client, start, collect, odin, original, safe, budget, station, authorized):
+def _cycle(task, folder, lane, client, start, collect, odin, original, safe, budget, station, authorized, attendance):
     previous = binding = launched = None
     stop = threading.Event()
     result = dict(target=task['target'], scope=task['scope'], ap_sha256=task['ap']['sha256'],
-                  candidate='NOT_SENT', status='RECOVERY_FAILED')
+                  attendance=attendance, candidate='NOT_SENT', status='RECOVERY_FAILED')
 
     def departure():
         nonlocal previous, binding
         before = target.usb_snapshot(LANE, folder)
         binding = publish(folder/'download.json', dict(before=before, lane=lane, android=client.android,
-            adb=client.tool, odin=odin.receipt(), target=client.target, start=start['boot_id_sha256']))['sha256']
+            adb=client.tool, odin=odin.receipt(), target=client.target, start=start['boot_id_sha256'],
+            candidate_ap=task['ap'], return_seconds=task['return_seconds']))['sha256']
         budget(105)
-        registry.begin_f1_owner(ROOT, folder, binding)
+        # Atomic no-replace publication avoids a torn shared owner on ENOSPC.
+        publish(ROOT/registry.F1_OWNER, registry._f1_owner_value(folder, binding))
+        registry.require_f1_owner(ROOT, folder, binding)
+        try:
+            require(_android_present(client.target)
+                    and target.usb_snapshot(LANE, folder)['identity'] == before['identity'],
+                    'Android moved before Download')
+            budget(105)
+        except (Exception, KeyboardInterrupt):
+            # Still inside before_spawn. No control was submitted.
+            registry.retire_f1_owner(ROOT, folder, binding)
+            raise
         previous = before
 
     def intent(generation):
         nonlocal previous, launched
-        launched = clock()
         registry.require_f1_owner(ROOT, folder, binding)
+        authorized()
+        launched = clock()
         previous = generation
         result['candidate'] = 'UNCERTAIN'
 
@@ -257,7 +407,11 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         safe()
 
     try:
-        client.download(before_dispatch=departure)
+        with _exclusive(folder) as fd, _pin(client.tool, 'ADB') as tool:
+            handle = target.raw.acquire_command([str(tool.path), '-s', client.target['serial'], 'reboot', 'download'],
+                client.directory, 'download', timeout=15, stdout_maximum=16384, stderr_maximum=16384,
+                before_spawn=departure, pass_fds=(fd,))
+            target.raw.require_success(handle)
         with _pin(task['ap'], 'candidate') as ap:
             _flash(folder/'candidate', odin, ap, clock()+90*NS, previous, lambda: budget(0), intent)
             result['candidate'] = 'TRANSFERRED'
@@ -265,6 +419,9 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         if previous is None:
             raise
         result['experiment_error'] = type(exc).__name__
+        if launched is not None and _local_rejection(folder/'candidate', task['ap']):
+            previous = read(folder/'download.json')['before']
+            result['candidate'] = 'NOT_SENT'
 
     # A failed observer cannot cancel the reserved return.
     deadline = clock() + task['return_seconds']*NS
@@ -286,9 +443,15 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         except (Exception, KeyboardInterrupt) as exc:
             result.update(station='NO_PROOF', station_error=type(exc).__name__)
     try:
-        _flash(folder/'restore', odin, original, deadline, previous, owned,
-               lambda _: stop.set(), original=True)
-        _health(folder/'final', client.tool, task['target'], client.android, start['boot_id_sha256'], odin, owned)
+        require(result.get('station') != 'THERMAL_STOP', 'make hardware safe before recovery')
+        already_home = launched is None and _still_home(task['target'], previous, folder, owned)
+        if already_home:
+            (folder/RESERVE).unlink(missing_ok=True)
+        else:
+            _flash(folder/'restore', odin, original, deadline, previous, owned,
+                   lambda _: stop.set(), original=True)
+        _health(folder/'final', client.tool, task['target'], client.android,
+                None if already_home else start['boot_id_sha256'], odin, owned)
         result['status'] = 'ANDROID_CLOSED_HEALTHY'
     except (Exception, KeyboardInterrupt) as exc:
         result['recovery_error'] = type(exc).__name__
@@ -311,11 +474,26 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
 def _health(folder, adb, device, android, start, odin, guard):
     final = target.MainlineReturnAndroid(adb, device, android, folder, guard=guard)
     final.wait_ready(deadline_ns=clock()+180*NS)
-    require(final.health()['boot_id_sha256'] != start, 'unchanged Android boot')
+    boot_id = final.health()['boot_id_sha256']
+    require(start is None or boot_id != start, 'unchanged Android boot')
     check_empty_download(odin.receipt(), folder)
 
 
-def _unused_restore(folder):
+def _local_rejection(attempt, ap):
+    try:
+        raw = target.raw.load_handle(attempt/'odin.capture.json')
+        if raw.timed_out or raw.output_exceeded or target.raw.read_stderr(raw, maximum=8 << 20):
+            return False
+        out = target.raw.read_stdout(raw, maximum=8 << 20)
+        if raw.producer_error_type == DispatchRefused.__name__:
+            return raw.returncode is None and not out
+        return (raw.returncode == 1 and raw.producer_error_type is None
+                and out == b'Reboot into normal mode\nFail parse '+os.fsencode(ap['path'])+b'\n')
+    except (OSError, ValueError, target.raw.RawCaptureError):
+        return False
+
+
+def _unused_restore(folder, ap):
     """Only a complete local parse rejection proves a launched tool never started a session."""
     for base in (folder, *(p for p in folder.iterdir() if p.name.startswith('recover-'))):
         attempt = base/'restore'
@@ -323,18 +501,14 @@ def _unused_restore(folder):
             names = {p.name for p in attempt.iterdir()}
         except FileNotFoundError:
             continue
-        if not names.intersection({'intent.json', 'odin.capture.json', 'stdout.bin', 'stderr.bin'}):
+        # The raw writer opens streams before the no-replace intent. No
+        # subprocess can have started if publication never happened.
+        if 'intent.json' not in names:
+            if any((attempt/n).stat().st_size for n in names & {'odin.stdout.bin', 'odin.stderr.bin',
+                                                                   'stdout.bin', 'stderr.bin'}):
+                return False
             continue
-        if not {'intent.json', 'odin.capture.json'} <= names:
-            return False
-        try:
-            raw = target.raw.load_handle(attempt/'odin.capture.json')
-        except (OSError, target.raw.RawCaptureError):
-            return False
-        if (raw.returncode != 1 or raw.timed_out or raw.output_exceeded or raw.producer_error_type
-                or target.raw.read_stderr(raw, maximum=8 << 20)
-                or target.raw.read_stdout(raw, maximum=8 << 20).strip() not in
-                (b'Fail parse', b'Fail parse AP.tar.md5')):
+        if not _local_rejection(attempt, ap):
             return False
     return True
 
@@ -350,6 +524,12 @@ def recover():
         binding = digest(canonical(saved))
         registry.require_f1_owner(ROOT, folder, binding)
         require(saved['target']['topology'] == LANE, 'wrong recovery lane')
+        # The shared lease excludes other Python owners. Check orphaned
+        # children from both the first call and interrupted recoveries.
+        for base in (folder, *folder.glob('recover-*')):
+            with _exclusive(base):
+                pass
+        (folder/RESERVE).unlink(missing_ok=True)
         attempt = folder/('recover-'+uuid.uuid4().hex)
         attempt.mkdir(mode=0o700)
         sync_dir(folder)
@@ -361,17 +541,24 @@ def recover():
                 transport.revalidate_pinned_path(odin)
 
             guard()
-            restore = _unused_restore(folder)
+            unused = _unused_restore(folder, android['ap'])
+            intent = folder/'candidate/intent.json'
+            home = unused and (_android_present(saved['target']) if intent.exists() else
+                               _still_home(saved['target'], saved['before'], attempt, guard))
+            restore = unused and not home
             if restore:
-                intent = folder/'candidate/intent.json'
-                previous = read(intent) if intent.exists() else saved['before']
+                previous = saved['before']
+                if intent.exists() and not _local_rejection(folder/'candidate', saved['candidate_ap']):
+                    previous = read(intent)
                 with _pin(android['ap'], 'original') as original:
                     require(_check_boot(original, android['partition_sha256']['boot'], original=True)
                             == android['member'], 'changed original BOOT')
-                    _flash(attempt/'restore', odin, original, clock()+120*NS, previous,
+                    _flash(attempt/'restore', odin, original, clock()+max(120, saved['return_seconds'])*NS, previous,
                            guard, lambda _: None, original=True)
             # A crash anywhere after restore intent leaves only a fresh read of Android health.
-            _health(attempt/'final', saved['adb'], saved['target'], android, saved['start'], odin, guard)
+            never_left = unused and not restore and not intent.exists()
+            _health(attempt/'final', saved['adb'], saved['target'], android,
+                    None if never_left else saved['start'], odin, guard)
             result = dict(status='ANDROID_CLOSED_HEALTHY', restored=restore, evidence=str(attempt.relative_to(ROOT)))
             publish(attempt/'result.json', result)
             registry.retire_f1_owner(ROOT, folder, binding)
