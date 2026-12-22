@@ -1,0 +1,25 @@
+[Unit]
+Description=HoneyDispatch local WSGI backend
+BindsTo=var-lib-hdlogs.mount honey-firewall.service
+After=var-lib-hdlogs.mount honey-firewall.service
+
+[Service]
+Type=notify
+User=hdapp
+Group=hdapp
+RuntimeDirectory=hdapp
+RuntimeDirectoryMode=0750
+StateDirectory=hdlogs/data
+StateDirectoryMode=0710
+LoadCredential=seed:/etc/honeydispatch/canary.seed
+Environment=HONEYDISPATCH_UNIX_SOCKET=/run/hdapp/http.sock HONEYDISPATCH_SOCKET_MODE=0660
+Environment=HONEYDISPATCH_STORAGE_ROOT=/var/lib/hdlogs/data HONEYDISPATCH_ACTIVE_MAX_FILE_BYTES=2097152
+ExecStart=/usr/bin/python3 -IB /opt/honeydispatch/start.py app
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/var/lib/hdstore
+MemoryMax=160M
+CPUQuota=40%
+TasksMax=32
+Restart=on-failure
+RestartSec=10s

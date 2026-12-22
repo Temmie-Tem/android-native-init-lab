@@ -1,0 +1,6 @@
+[Unit]
+Description=Periodic HoneyDispatch archive
+
+[Timer]
+OnActiveSec=1h
+OnUnitInactiveSec=1h

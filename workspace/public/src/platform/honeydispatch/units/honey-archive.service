@@ -1,0 +1,21 @@
+[Unit]
+Description=Seal and expire HoneyDispatch logs as their owner
+BindsTo=var-lib-hdlogs.mount honey-firewall.service
+After=var-lib-hdlogs.mount honey-firewall.service
+
+[Service]
+Type=oneshot
+User=hdapp
+Group=hdapp
+StateDirectory=hdlogs/data
+StateDirectoryMode=0710
+Environment=HONEYDISPATCH_STORAGE_ROOT=/var/lib/hdlogs/data HONEYDISPATCH_RAW_RETENTION_HOURS=72
+ExecStart=/usr/bin/python3 -IB /opt/honeydispatch/start.py archive
+ExecStart=/usr/sbin/logrotate -s /var/lib/hdlogs/data/rotate.state /etc/honeydispatch/logrotate.conf
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/var/lib/hdstore
+MemoryMax=80M
+CPUQuota=10%
+TasksMax=4
+TimeoutStartSec=2min

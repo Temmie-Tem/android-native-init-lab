@@ -1,0 +1,9 @@
+[Unit]
+Description=HoneyDispatch workloads
+
+[Slice]
+CPUQuota=75%
+MemoryHigh=320M
+MemoryMax=384M
+MemorySwapMax=0
+TasksMax=64
