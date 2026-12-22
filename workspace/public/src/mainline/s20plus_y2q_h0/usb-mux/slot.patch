@@ -1,0 +1,51 @@
+--- a/init.c
++++ b/init.c
+@@ -37,0 +38,2 @@
++#include "return.h"
++
+@@ -40,0 +43 @@
++    if (!return_slot) return_slot = 1;
+@@ -45,2 +47,0 @@
+-#include "return.h"
+-
+@@ -90,0 +92,36 @@
++static unsigned udc_slot(void)
++{
++    char state[32];
++    int n = read_attr("/sys/class/udc/" UDC "/state", state, sizeof state);
++    if (n <= 0) return 3;
++    if (n == 13 && !memcmp(state, "not attached\n", 13)) return 0;
++    return n == 11 && !memcmp(state, "configured\n", 11) ? 1 : 2;
++}
++
++static unsigned skip_slot(void)
++{
++    static const unsigned char none[sizeof initial];
++    const unsigned pin = initial[1] >> 6;
++    if (!memcmp(initial, none, sizeof none)) return udc_slot() ? 0 : 1;
++    if (initial[0] != 0x81 && initial[0] != 0x82) return 2;
++    if ((initial[1] & 7) != 1 || (pin != 1 && pin != 2)) return 3;
++    return initial[2] ? 4 : initial[3] || initial[4] ? 5 : 0;
++}
++
++/* Refreshed by the witness loop, so the UDC state is the last one seen. */
++static void set_slot(void)
++{
++    static const unsigned ok[] = {0x09010000, 2, 0x0c000000, 0x03000000, 0x0c030000};
++    unsigned slot = 1 + sample.result;
++    if (sample.stage != FINISHED) return;
++    if (sample.result == VERIFIED) slot = 20 + udc_slot();
++    else if (sample.result == ALREADY_USB) slot = 24 + udc_slot();
++    else if (sample.result == SKIP) slot = 28 + skip_slot();
++    else if (sample.result == NO_ADAPTER) {
++        unsigned i = 0;
++        while (i < 5 && se0[i] == ok[i]) i++;
++        slot = 14 + i;
++    }
++    return_slot = slot;
++}
++
+@@ -114,0 +152 @@
++        set_slot();
+@@ -136,0 +175 @@
++            set_slot();
