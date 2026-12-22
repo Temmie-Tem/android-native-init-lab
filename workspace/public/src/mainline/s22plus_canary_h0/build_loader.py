@@ -10,7 +10,7 @@ import struct
 import subprocess
 from elftools.elf.elffile import ELFFile
 
-from prepare import HERE, ROOT, digest, require, run, config_values, uncovered, merged, audit_candidate
+from prepare import HERE, ROOT, digest, require, run, config_values, uncovered, merged, audit_candidate, RDX
 import retained_marker as marker
 
 # Keep staging above the retained FYG8 ABL source envelope. Its normal EFI
@@ -33,7 +33,7 @@ def range_include(ranges):
         f'\t.quad {a:#x}, {b:#x}\n' for a,b in ranges)
 
 
-def build(base,prepared,init,output,reuse=False,kernel_label='kernel-1'):
+def build(base,prepared,init,output,reuse=False,kernel_label='kernel-1',*,rdx_h0=False):
     base,prepared,init,output=[p.resolve() for p in (base,prepared,init,output)]
     require(output.is_relative_to(ROOT/'workspace/private'),'private loader output')
     lock=json.loads((HERE/'sources.json').read_text())
@@ -59,7 +59,7 @@ def build(base,prepared,init,output,reuse=False,kernel_label='kernel-1'):
             'initramfs kernel release differs')
     for item in ir['inputs']:require(digest(item['path'])==item['sha256'],'initramfs source/input changed')
     require(digest(prep['live_fdt']['path'])==prep['live_fdt']['sha256'],'retained live FDT changed')
-    dt_audit=audit_candidate(prep['live_fdt']['path'],ir['dtb']['path'])
+    dt_audit=audit_candidate(prep['live_fdt']['path'],ir['dtb']['path'],rdx_h0=rdx_h0)
     for record in [ir['initramfs'],ir['dtb']]:require(digest(record['path'])==record['sha256'],'member changed')
     require(digest(kr['image'])==kr['sha256'],'kernel changed')
     marked=kr.get('retained_marker')
@@ -177,7 +177,8 @@ def build(base,prepared,init,output,reuse=False,kernel_label='kernel-1'):
     payload_end=PAYLOAD+kr['runtime_size'];dtb_end=DTB+int(effective['CONFIG_FDT_BUF_SIZE'])
     extents={'loader-runtime-and-copy':(TEXT,stage_end),'kernel-runtime':(PAYLOAD,payload_end),
              'rewritten-dtb':(DTB,dtb_end),'initramfs':(INITRD,INITRD+ir['initramfs']['size'])}
-    reserved=prep['candidate_reservations']
+    # Even in the Linux reclaim experiment keep all loader writes out of RDX.
+    reserved=prep['candidate_reservations'] + ([RDX] if rdx_h0 else [])
     for name,(start,end) in extents.items():
         require(not uncovered([(start,end)],prep['memory_banks']),name+' outside RAM')
         require(all(end<=a or start>=b for a,b in reserved),name+' intersects reservation')
