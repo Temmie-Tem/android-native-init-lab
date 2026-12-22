@@ -1,0 +1,20 @@
+--- a/init.c
++++ b/init.c
+@@ -2,1 +2,1 @@
+-#define _DEFAULT_SOURCE
++#define _GNU_SOURCE
+@@ -43,1 +43,3 @@
++#include "return.h"
++
+ static void mount_runtime(void)
+@@ -124,2 +126,4 @@
+     dprintf(STDERR_FILENO, WITNESS " stage=INIT_ENTERED\n");
++    const int armed = arm_return();
++    if (armed) park("RETURN_NOT_ARMED", armed);
+     mount_runtime();
+--- a/linux-6.18/drivers/power/reset/y2q-pon-download.inc
++++ b/linux-6.18/drivers/power/reset/y2q-pon-download.inc
+@@ -13,1 +13,2 @@
+-	if (task_pid_nr(current) != 1 || count != 9 || memcmp(buf, "download\n", 9))
++	/* Any thread of the global init process. */
++	if (task_tgid_nr(current) != 1 || count != 9 || memcmp(buf, "download\n", 9))
