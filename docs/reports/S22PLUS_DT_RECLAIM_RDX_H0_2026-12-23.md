@@ -405,3 +405,15 @@ use and its recovery arrangements remain a separate operator decision.
 The inactive runner and unregistered packages provide no such authority.
 A VM cannot reproduce Samsung boot policy, Gunyah assignment, secure-world
 activity, independent DMA, reset retention, handset service timing or recovery.
+
+## Panic recovery check built with the same packager
+
+[panic.py](../../workspace/public/src/platform/base_v2/dtmem/panic.py) keeps
+all reservations and adds one block to the PID 1 loop: five minutes after
+the station service starts it writes `c` to `/proc/sysrq-trigger`.
+**Measured in a VM** with the exact phone kernel (`ac4f605ad97d`): a panic
+at about 3 s ended in a reset 10.4 s after launch. The same init without a
+panic was still running when stopped at 40 s. The lean runner's offline checks accepted the
+delivery. **Unknown on the phone:** the reset destination after a panic, and
+the re-entry that must refuse the spent permit and request Download.
+AP `a93a5c754822e605…`, BOOT `64d8305830c68c84…`, unregistered.
