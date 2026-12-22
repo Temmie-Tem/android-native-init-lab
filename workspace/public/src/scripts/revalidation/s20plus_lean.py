@@ -686,7 +686,7 @@ def run(task_path, grant_path, *, report_return=None):
                 sync_dir(folder)
                 handle = raw.acquire_command([str(adb.path), '-s', serial, 'reboot', 'download'],
                     d0, 'download', timeout=15, stdout_maximum=16384, stderr_maximum=16384,
-                    before_spawn=departure, pass_fds=(fd,), env=_adb_env(),
+                    before_spawn=departure, pass_fds=(adb.descriptor, fd), env=_adb_env(),
                     executable=f'/proc/self/fd/{adb.descriptor}')
                 raw.require_success(handle)
                 deadline = clock()+90*NS

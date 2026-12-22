@@ -1052,3 +1052,40 @@ def interrupted(step):
 
 for step in ('download', 'candidate', 'restore', 'health', 'recorder'):
     setattr(Trial, 'test_dead_'+step, interrupted(step))
+
+class RealLaunchTests(unittest.TestCase):
+    """Every launch through a held descriptor must hand that descriptor over."""
+
+    def test_reboot_keeps_the_pinned_tool_open(self):
+        import ast
+        tree = ast.parse(Path(lean.__file__).read_text())
+        seen = 0
+        for call in ast.walk(tree):
+            if not (isinstance(call, ast.Call) and getattr(call.func, 'attr', '') == 'acquire_command'):
+                continue
+            words = {k.arg: ast.unparse(k.value) for k in call.keywords}
+            if 'executable' in words:
+                seen += 1
+                name = words['executable'].split('{')[1].split('}')[0]
+                self.assertIn(name, words['pass_fds'])
+        self.assertEqual(seen, 2)
+
+    def test_real_child_through_both_launchers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp).resolve()
+            tool = os.open('/bin/echo', os.O_RDONLY)
+            lock = os.open(tmp, os.O_DIRECTORY)
+            try:
+                one = lean.raw.prepare_capture_dir(tmp, 'one')
+                handle = lean.raw.acquire_command(['/bin/echo', 'reboot'], one, 'x', timeout=5,
+                    stdout_maximum=64, stderr_maximum=64, pass_fds=(tool, lock),
+                    env=lean._adb_env(), executable=f'/proc/self/fd/{tool}')
+                self.assertEqual(lean.raw.read_stdout(lean.raw.require_success(handle), maximum=64), b'reboot\n')
+                two = lean.raw.prepare_capture_dir(tmp, 'two')
+                lean_boot.capture_transfer(['/bin/echo', 'sent'], two, timeout=5, maximum=1 << 16,
+                    env=lean.b0.ODIN_FIXED_ENV, fd=lock, before_spawn=lambda: None)
+                kept = lean.raw.require_success(lean.raw.load_handle(two/'odin.capture.json'))
+                self.assertEqual(lean.raw.read_stdout(kept, maximum=64), b'sent\n')
+            finally:
+                os.close(tool)
+                os.close(lock)
