@@ -24,9 +24,9 @@ typedef uint64_t u64;
 static unsigned samples;
 static bool stopped;
 static struct {
-    u8 mode, prot, ok, input, rev;
+    u8 mode, prot, ok, input, rev, live_detail;
     int calls, writes, fail, mismatch, delay, log_fail, show;
-    int busy, claimed, locked, contention, drift, sample_fail;
+    int busy, claimed, locked, contention, drift, sample_fail, detail_drift;
 } bus;
 static struct device_node { int n; } node;
 static struct device { struct device_node *of_node; } dev={&node};
@@ -101,7 +101,8 @@ static int __i2c_transfer(struct i2c_adapter *a,struct i2c_msg *m,int n)
         *m[1].buf=reg ? bus.rev : 0x15;
     } else {
         assert(m->addr==0x69);
-        *m[1].buf=i2c_smbus_read_byte_data(&charger,reg);
+        *m[1].buf=reg==0xb4 ? bus.live_detail^bus.detail_drift :
+                  i2c_smbus_read_byte_data(&charger,reg);
         if (reg==0xb7) {
             now+=bus.delay;
             *m[1].buf^=bus.writes ? bus.mismatch : bus.drift;
@@ -152,6 +153,7 @@ static int custom(unsigned raw, int trial, int stop, int resume)
     samples=row.seq;
     charge_stamp=row.gauge_ms;
     charge_soc=raw;
+    charge_detail=bus.live_detail=row.charger_detail;
     struct battery_reading b={.raw_soc=raw,.mode=control.mode,.ok=control.ok,
         .input=control.input,.prot=control.prot,.end_ms=charge_stamp};
     return charge_step(&state,&meter,&row,&b,trial,stop,resume);
@@ -172,8 +174,76 @@ static void next(void)
     row.current_ua=bus.mode==4 ? 0 : 50000;
 }
 
+static void trial_until(unsigned seq)
+{
+    reset(5);
+    while (row.seq<seq) {
+        assert(step(75*256,1));
+        next();
+    }
+}
+
+static void current_limits(void)
+{
+    /* Equality is allowed. Changing direction or returning inside resets
+     * the consecutive count. The third bad row wins over re-enable. */
+    for (int sign=0;sign<2;sign++) {
+        int edge=sign ? 30000 : -300000;
+        int bad=sign ? 30001 : -300001;
+        trial_until(23);
+        int sequence[]={bad,bad,edge,bad,bad,-bad*11,bad,bad,bad};
+        for (int i=0;i<9;i++) {
+            row.current_ua=sequence[i];
+            assert(step(75*256,1)==(i<8));
+            next();
+        }
+        assert(bus.writes==1 && bus.mode==4 && state.failed);
+        assert(!step(75*256,1) && bus.writes==1);
+        reset(4);
+        for (int i=0;i<3;i++) {
+            row.current_ua=bad;
+            assert(step(77*256,0)==(i<2));
+            next();
+        }
+        assert(!bus.writes);
+    }
+}
+
+static void resume_cases(void)
+{
+    for (unsigned i=0;i<16;i++) {
+        trial_until(31);
+        row.charger_detail=0x30+i;
+        assert(step(75*256,1)==(i==8));
+        assert(bus.writes==1+(i==8));
+        /* Detail changed between the coordinator and locked transfer. */
+        reset(4); bus.detail_drift=8^i;
+        assert(step(75*256,0)==(i==8));
+        assert(bus.writes==(i==8));
+        reset(4);
+        control=(struct charge_sample){0x5c,0x60,0x6c,4};
+        charge_detail=bus.live_detail=0x30+i;
+        assert((charge_change(&adapter,now+750)==0)==(i==8));
+        assert(bus.writes==(i==8));
+    }
+    for (unsigned positive=1;positive<=4;positive++) {
+        trial_until(32);
+        assert(state.resume_left==3 && bus.writes==2);
+        for (unsigned j=1;j<=3;j++) {
+            row.current_ua=j==positive ? 781 : j==1 ? -10000 : 0;
+            row.charger_detail=j==positive ? 0x31 : 0x38;
+            assert(step(75*256,1)==(j<3 || positive<=3));
+            next();
+        }
+        assert(!state.resume_left && state.inconclusive==(positive==4));
+        assert(step(75*256,1)==(positive<=3) && bus.writes==2);
+    }
+}
+
 int main(void)
 {
+    current_limits();
+    resume_cases();
     for (int i=0;i<256;i++) {
         reset(i);
         int allowed=i==4 || i==5;
@@ -185,13 +255,13 @@ int main(void)
             reset(5);
             bus.mismatch=i;
             assert(!step(80*256,0) && bus.writes==1);
-            assert(!step(80*256,0) && bus.calls==8);
+            assert(!step(80*256,0) && bus.calls==9);
         }
     }
-    for (int i=1;i<=8;i++) {
+    for (int i=1;i<=9;i++) {
         reset(5);
         bus.fail=i;
-        assert(!step(80*256,0) && bus.calls==i && bus.writes==(i>=7));
+        assert(!step(80*256,0) && bus.calls==i && bus.writes==(i>=8));
         assert(!step(80*256,0) && bus.calls==i);
     }
     reset(5);
@@ -238,18 +308,19 @@ int main(void)
     reset(5); adapter.retries=1; assert(!step(80*256,0) && !bus.calls);
     reset(5); bus.drift=0x10; assert(!step(80*256,0) && !bus.writes);
     reset(5); bus.sample_fail=0xb7; assert(!step(80*256,0) && !bus.writes);
-    reset(4); row.current_ua=781; assert(!step(80*256,0) && !bus.writes);
+    reset(4); row.current_ua=781; assert(step(80*256,0) && !bus.writes);
     reset(4); row.charger_detail=0x31; assert(!step(80*256,0) && !bus.writes);
     reset(5); row.charger_detail=0x34; assert(!step(50*256,1) && !bus.writes);
     reset(5); row.current_ua=0; assert(!step(50*256,1) && !bus.writes);
     reset(5); assert(!step(40*256-1,1) && !bus.writes);
-    reset(5); assert(!step(60*256+1,1) && !bus.writes);
+    reset(5); assert(!step(75*256+1,1) && !bus.writes);
     reset(5); assert(step(40*256,1));
-    for (int i=2;i<=30;i++) { next(); assert(step(60*256,1)); }
+    for (int i=2;i<=30;i++) { next(); assert(step(75*256,1)); }
     next(); assert(!step(80*256,1) && bus.writes==1 && bus.mode==4);
     reset(5); bus.show=1;
     struct battery_reading r;
     assert(!battery_decode(&r,"E1 4 -5",1,now,now));
+    assert(!battery_decode(&r,"P3 1 60000 60000 31417 12800 51200 0 59 92 96 108 4",1,now,now));
     assert(!battery_decode(&r,"P3 1 59999 59999 31417 12800 51200 64 49 92 96 108 5",1,now,now));
     for (int i=1;i<=61;i++) {
         char line[128];
@@ -264,6 +335,7 @@ int main(void)
         row.soc=r.soc;
         samples=i;
         charge_soc=r.raw_soc;
+        charge_detail=bus.live_detail=r.detail;
         charge_stamp=r.end_ms;
         assert(!charge_snapshot(&charger,now+3000));
         assert(charge_step(&state,&meter,&row,&r,1,80,75));
@@ -271,6 +343,6 @@ int main(void)
         next();
     }
     assert(!step(50*256,1) && bus.writes==2);
-    puts("PASS 256 modes, 256 protections, 255 corrupt readbacks, 8 bus faults, policy and 61 trial rows");
+    puts("PASS 256 modes, 256 protections, 255 corrupt readbacks, 9 bus faults, 16 resume details, current limits, recovery and 61 trial rows");
     return 0;
 }

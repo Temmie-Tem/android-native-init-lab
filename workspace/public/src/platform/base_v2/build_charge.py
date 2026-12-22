@@ -1,4 +1,4 @@
-"""Inert base v2 H0 build. No provision, seal, registration or live entry."""
+"""Base v2 H0 build. Inert by default. No seal, registration or live entry."""
 import argparse
 import os
 from pathlib import Path
@@ -30,7 +30,7 @@ def charge_meter(folder):
         ("static int read_gauge(", "static int charge_snapshot(struct i2c_client *,u64);\nstatic int read_gauge("),
         ("if (*detail<0) rc=*detail;", "if (*detail<0) rc=*detail;\n            else rc=charge_snapshot(charger,deadline);"),
         ("static int overlay_id;", 'static int overlay_id;\n#include "charge_bus.inc"'),
-        ("atomic64_set(&completed_ms, end);", "charge_soc=gauge.soc_raw; charge_stamp=end;\n    atomic64_set(&completed_ms, end);"),
+        ("atomic64_set(&completed_ms, end);", "charge_detail=detail; charge_soc=gauge.soc_raw; charge_stamp=end;\n    atomic64_set(&completed_ms, end);"),
         ('"P2 %u %llu %llu %d %u %u %u %u', '"P3 %u %llu %llu %d %u %u %u %u %u %u %u %u'),
         ("gauge.current_raw,detail);", "gauge.current_raw,detail,control.ok,control.input,control.prot,control.mode);"),
     ]:
@@ -39,7 +39,8 @@ def charge_meter(folder):
     return completion.module(dest, early.acm.KERNEL).read_bytes()
 
 
-def build(folder, mode="off", stop=80, resume=75):
+def build(folder, mode="off", stop=80, resume=75, *, station=False):
+    require(not station or mode == "trial", "station is trial-only")
     require(mode in ("off", "soc", "trial") and 0 <= resume < stop <= 100, "charge options")
     src = early.BASE
     require(sha(src/"result.json") == early.BASE_SHA, "inert ACM donor")
@@ -67,10 +68,7 @@ def build(folder, mode="off", stop=80, resume=75):
              (".end_ms=end,", ".raw_soc=soc, .ok=ok, .input=input, .prot=prot, .mode=mode, .end_ms=end,"))
         edit(folder, "board_live.inc",
              ("static int sk02(void)", '#include "charge_stop.inc"\nstatic int sk02(void)'),
-             ("            life->ring[(row.seq-1)%SLOTS]=row;", """            if (!charge_row(&m,&row,r)) {
-                acm_note("charge-stop-failed",row.seq);
-                break;
-            }
+             ("            life->ring[(row.seq-1)%SLOTS]=row;", """            if (!charge_row(&m,&row,r)) break;
             life->ring[(row.seq-1)%SLOTS]=row;"""))
         flags = [f"-DCHARGE_TRIAL={int(mode=='trial')}", f"-DCHARGE_STOP={stop}",
                  f"-DCHARGE_RESUME={resume}"]
@@ -81,6 +79,9 @@ def build(folder, mode="off", stop=80, resume=75):
     if mode != "off":
         key = "pc-power/pc_service_power.ko"
         ram[key] = (charge_meter(folder), *ram[key][1:])
+    if station:
+        from external import provision
+        provision(ram, folder)
     raw = sk.archive(ram)
     require(sk.unpack(raw) == ram, "archive round trip")
     early.acm.layout.Layout(early.acm.layout.decode(raw)).audit()
@@ -95,5 +96,7 @@ if __name__ == "__main__":
     parser.add_argument("--charge", choices=("off","soc","trial"), default="off")
     parser.add_argument("--stop", type=int, default=80)
     parser.add_argument("--resume", type=int, default=75)
+    parser.add_argument("--station", action="store_true",
+                        help="use retained private BV21 identities for the trial")
     args = parser.parse_args()
-    build(sk.OUT/args.directory, args.charge, args.stop, args.resume)
+    build(sk.OUT/args.directory, args.charge, args.stop, args.resume, station=args.station)

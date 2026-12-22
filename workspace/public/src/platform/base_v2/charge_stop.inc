@@ -1,10 +1,17 @@
 /* FYG8 H0. The non-restarting coordinator decides once per meter row.
  * Only the meter can perform the reserved bus transaction. */
 enum { BUCK = 4, BUCK_CHARGE = 5 };
+enum {
+    OFF_POSITIVE_LIMIT_UA = 30000,
+    OFF_DISCHARGE_LIMIT_UA = 300000,
+    OFF_LIMIT_ROWS = 3,
+    RESUME_ROWS = 3
+};
 struct charge_state {
     unsigned seq, stamp;
     uint8_t expected;
-    int failed;
+    unsigned positive_rows, discharge_rows, resume_left;
+    int failed, inconclusive;
 };
 
 #ifndef CHARGE_MODEL
@@ -45,15 +52,21 @@ static int charge_step(struct charge_state *s, const struct meter *m,
               (!s->expected || old==s->expected) &&
               (b->prot&0x0c)==0x0c && (b->ok&0x60)==0x40 && (b->input&0x60)==0x60 &&
               (r->charger_detail&0xf0)==0x30;
-    /* A matching register alone cannot prove that charging stopped.
-     * No positive-current tolerance is qualified yet. */
-    if (old==BUCK && ((r->charger_detail&15)<=2 || r->current_ua>0)) valid=0;
+    /* With CHGIN valid, only the OFF detail may precede re-enable.
+     * Never treat a suspension, timer fault or watchdog expiry as idle. */
+    if (old==BUCK && r->charger_detail!=0x38) valid=0;
+    if (old==BUCK_CHARGE && (r->charger_detail&15)==0x0b) valid=0;
+    s->positive_rows=old==BUCK && r->current_ua>OFF_POSITIVE_LIMIT_UA ?
+                     s->positive_rows+1 : 0;
+    s->discharge_rows=old==BUCK && r->current_ua < -OFF_DISCHARGE_LIMIT_UA ?
+                      s->discharge_rows+1 : 0;
+    if (s->positive_rows>=OFF_LIMIT_ROWS || s->discharge_rows>=OFF_LIMIT_ROWS) valid=0;
     unsigned target=old;
     if (trial) {
         /* Baseline, off at 30 s, on at 900 s, observe through 1800 s. */
         if (raw_soc>=stop*256 || r->seq>61 ||
             (r->seq<=2 && (old!=BUCK_CHARGE || (r->charger_detail&15)!=1 ||
-                           r->current_ua<=0 || raw_soc<40*256 || raw_soc>60*256)) ||
+                           r->current_ua<=0 || raw_soc<40*256 || raw_soc>75*256)) ||
             r->elapsed_ms<(r->seq-1)*30000 || r->elapsed_ms>=(r->seq-1)*30000+5000)
             valid=0;
         if (r->seq==2) target=BUCK;
@@ -76,14 +89,27 @@ static int charge_step(struct charge_state *s, const struct meter *m,
             }
         }
     }
-    char line[256];
+    /* The switch row measures pre-write current. Count only the next
+     * three fresh rows, even if mode readback was immediately successful. */
+    if (trial && result) {
+        if (old==BUCK && target==BUCK_CHARGE) s->resume_left=RESUME_ROWS;
+        else if (s->resume_left) {
+            if (r->current_ua>0) s->resume_left=0;
+            else if (!--s->resume_left) {
+                s->inconclusive=1;
+                result=0;
+            }
+        }
+    }
+    char line[288];
     int n=snprintf(line,sizeof line,
         "<6>BV2 charge seq=%u ms=%u mode=%02x want=%02x attempt=%d rb=%d pass=%d "
         "ua=%d uv=%u soc256=%u batt_mc=%d cpu_mc=%d skin_mc=%d "
-        "b2=%02x b3=%02x b4=%02x bd=%02x\n",
+        "b2=%02x b3=%02x b4=%02x bd=%02x%s\n",
         r->seq,r->elapsed_ms,old,target,attempted,readback,result,r->current_ua,
         r->voltage_uv,raw_soc,r->battery_mc,r->cpu_mc,r->skin_mc,
-        b->ok,b->input,r->charger_detail,b->prot);
+        b->ok,b->input,r->charger_detail,b->prot,
+        s->inconclusive?" resume=INCONCLUSIVE":s->resume_left?" resume=PENDING":"");
     if (n<=0 || (size_t)n>=sizeof line || !charge_log(line,n) || !result) return 0;
     s->seq=r->seq;
     s->stamp=r->gauge_ms;
@@ -97,6 +123,8 @@ static int charge_row(const struct meter *m, const struct sample *r,
                       const struct battery_reading *b)
 {
     static struct charge_state state;
-    return charge_step(&state,m,r,b,CHARGE_TRIAL,CHARGE_STOP,CHARGE_RESUME);
+    int ok=charge_step(&state,m,r,b,CHARGE_TRIAL,CHARGE_STOP,CHARGE_RESUME);
+    if (!ok) acm_note(state.inconclusive?"charge-inconclusive":"charge-stop-failed",r->seq);
+    return ok;
 }
 #endif

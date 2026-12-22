@@ -3,7 +3,7 @@ struct charge_sample {
     unsigned ok, input, prot, mode;
 };
 static struct charge_sample control;
-static unsigned charge_owner, charge_stamp, charge_soc;
+static unsigned charge_owner, charge_stamp, charge_soc, charge_detail;
 static int charge_adapter;
 
 /* All four reads use the meter's existing 0x69 reservation. */
@@ -38,6 +38,8 @@ static int charge_change(struct i2c_adapter *a, u64 deadline)
     int rc=-EIO;
     if ((control.mode!=4 && control.mode!=5) || (control.ok&0x60)!=0x40 ||
         (control.input&0x60)!=0x60 || (control.prot&12)!=12) return -EINVAL;
+    if ((control.mode==4 && charge_detail!=0x38) ||
+        (charge_detail&15)==0x0b) return -EINVAL;
     struct i2c_client *top=i2c_new_dummy_device(a,0x66);
     if (IS_ERR(top)) return PTR_ERR(top);
     struct i2c_client *chg=i2c_new_dummy_device(a,0x69);
@@ -47,7 +49,8 @@ static int charge_change(struct i2c_adapter *a, u64 deadline)
             struct i2c_msg msg={.addr=0x69,.len=2,.buf=bytes};
             if (!a->retries && charge_read(a,0x66,0,0x15) && charge_read(a,0x66,1,2) &&
                 charge_read(a,0x69,0xb2,control.ok) && charge_read(a,0x69,0xb3,control.input) &&
-                charge_read(a,0x69,0xbd,control.prot) && charge_read(a,0x69,0xb7,control.mode) &&
+                charge_read(a,0x69,0xbd,control.prot) && charge_read(a,0x69,0xb4,charge_detail) &&
+                charge_read(a,0x69,0xb7,control.mode) &&
                 !a->retries && boot_ms()<deadline && __i2c_transfer(a,&msg,1)==1 &&
                 charge_read(a,0x69,0xb7,control.mode^1)) rc=0;
             i2c_unlock_bus(a,I2C_LOCK_SEGMENT);
