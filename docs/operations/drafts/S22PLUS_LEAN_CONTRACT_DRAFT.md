@@ -14,10 +14,10 @@ recovery between devices. Preserve existing open recovery owners.
   expired or revoked grant. Stop new experiments on expiry, revocation or
   loss of required attendance. Finish the reserved recovery.
 - For attended runs the operator must be able to enter Download physically.
-  For unattended runs require a demonstrated automatic return to Download
-  or healthy Android on this handset with this exact image under the
-  relevant failure conditions. A simulation or routine reboot cannot
-  establish recovery from a stall.
+  For unattended runs require one earlier attended run of this exact image
+  on this handset that returned and closed healthy without a hand on the
+  phone. That does not prove recovery from every stall. A wedged phone then
+  waits for the operator with all further runs stopped.
 - Require one independent review only when code affecting the charger,
   PMIC, partition writes, recovery or watchdog changes. Review the changed
   behavior once. Image swaps and bug fixes need no contract amendment.
@@ -29,6 +29,7 @@ recovery between devices. Preserve existing open recovery owners.
   separate explicit operator approval outside this runner.
 - Preserve the bootloader, Download entry, hardware protections and physical
   recovery route. Never program fuses or make irreversible hardware changes.
+- Keep candidate clocks, voltage rails and panel brightness within stock limits. Turn the panel off for runs over 10 minutes.
 - Only switch charging on or off. Never raise voltage or current or change
   setpoints. Stop at thermal limits or loss of required thermal readings.
   Enforce the thermal stop on the handset even if host contact fails.
@@ -38,6 +39,7 @@ recovery between devices. Preserve existing open recovery owners.
 
 ## Each run
 
+- Before departure reserve enough battery and time to restore BOOT and verify Android health.
 - Hold one target lock through final health. Before departure verify the
   exact handset, firmware, healthy starting state, retained original BOOT
   hash, both APs and a demonstrated, currently usable Download restore path.

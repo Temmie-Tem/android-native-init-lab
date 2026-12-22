@@ -141,7 +141,7 @@ def diagnostic(folder, port, serial, deadline, stop):
     """One optional stream. The result never enters the authenticated decoder."""
     if not re.fullmatch(r"\d+-\d+(?:\.\d+)*", port) or not serial:
         raise ValueError("unbound ACM identity")
-    if not 0 < deadline - boottime() <= 46500:
+    if not 0 < deadline - boottime() <= 72*3600+3300:
         raise ValueError("invalid ACM window")
     if stop.is_set():
         return

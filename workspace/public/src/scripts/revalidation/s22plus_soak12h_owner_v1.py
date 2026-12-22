@@ -20,6 +20,7 @@ import classify
 require(all(Path(lib.__file__).resolve() == SOURCE/(lib.__name__+".py") for lib in (probe, classify)),
         "unexpected soak decoder")
 NS=10**9
+TRACE_MAX = 32 << 20  # 72 h of authenticated rows plus probe framing.
 
 
 def permitted(station, value, bound):
@@ -91,7 +92,10 @@ def active(adapter, request, value):
 
 
 def collect(adapter,request,value,folder,guard,found,station,bound,*,udp=None):
-    window=active(adapter,request,value)
+    collect_bound(value,folder,guard,found,station,bound,active(adapter,request,value),udp)
+
+
+def collect_bound(value,folder,guard,found,station,bound,window,udp):
     ip,boot,key=permitted(station,value,bound)
     lan=value["lan_plan"]
     net=value["network"]
@@ -111,7 +115,7 @@ def collect(adapter,request,value,folder,guard,found,station,bound,*,udp=None):
     live()
     require(clock()<bound["end_ns"],"expired STA1")
     intent=publish(folder/"soak-intent.json",dict(owner=window,station=station,at=clock()))
-    duration=BV2_SECONDS if value["variant"]=="BV21" else 43200
+    duration=value["duration"] if value["variant"]=="BV21" else 43200
     prober=Observer(folder,key,live,routes,boot,duration)
     if value["variant"]=="BV21":
         import bv21
@@ -128,19 +132,22 @@ def collect(adapter,request,value,folder,guard,found,station,bound,*,udp=None):
             pass
         else:
             publish(folder/"shutdown.json",dict(raw=raw.hex(),source=peer[0],at=clock()))
-    publish(folder/"soak-end.json",dict(intent=intent,trace=pin(prober.trace),result=result,at=clock()))
+    publish(folder/"soak-end.json",dict(intent=intent,trace=pin(prober.trace, maximum=TRACE_MAX),result=result,at=clock()))
 
 
 def proof(adapter,request,value,folder,station,bound):
-    window=active(adapter,request,value)
+    return proof_bound(value,folder,station,bound,active(adapter,request,value))
+
+
+def proof_bound(value,folder,station,bound,window):
     _,boot,key=permitted(station,value,bound)
     intent=pin(folder/"soak-intent.json")
     planned=read(verify(intent))
     receipt=pin(folder/"soak-end.json")
     end=read(verify(receipt))
     require(planned["station"]==station and planned["owner"]==window and
-            end["intent"]==intent and end["trace"]==pin(folder/"trace.jsonl"),"changed soak intent")
-    events=[json.loads(line) for line in verify(end["trace"]).read_bytes().splitlines()]
+            end["intent"]==intent and end["trace"]==pin(folder/"trace.jsonl", maximum=TRACE_MAX),"changed soak intent")
+    events=[json.loads(line) for line in verify(end["trace"], maximum=TRACE_MAX).read_bytes().splitlines()]
     require(events and read(verify(station["finished"]))["at"]<=planned["at"]<bound["end_ns"] and
             planned["at"]<=events[0]["ns"]<=events[-1]["ns"]<=end["at"]<window["end_ns"],
             "soak trace time")
@@ -148,22 +155,23 @@ def proof(adapter,request,value,folder,station,bound):
     if value["variant"]=="BV21":
         import bv21
         replay.protocol=bv21.Service
-    report=replay.assess(BV2_SECONDS if replay.protocol else 43200)
+    duration=value["duration"] if replay.protocol else 43200
+    report=replay.assess(duration)
     if replay.protocol:
         bv21.validate(replay.ring.rows)
         # The shared classifier reserves HEALTHY_12H for milestones. Its
         # complete short schedule has no verdict until disarm is verified.
-        if report["verdict"] is None:
-            require(report["end"]==BV2_SECONDS and report["samples"]==BV2_SECONDS//30+1
-                    and report["elapsed_s"]>=BV2_SECONDS, "incomplete feature trace")
+        if report["verdict"] in (None, "HEALTHY_12H"):
+            require(report["end"]==duration and report["samples"]==duration//30+1
+                    and report["elapsed_s"]>=duration, "incomplete feature trace")
             from s22plus_early_station_v1 import verify_shutdown
-            note=verify_shutdown(value,folder,bound,station)
+            note=verify_shutdown(value,folder,bound,station,window=window if "study" in window else None)
             stamp=read(verify(note["shutdown"]))["at"]
             last=replay.ring.rows[-1]
             require(events[-1]["ns"]<=stamp<=end["at"] and last["kicks"]<=note["kicks"] and
                     0<=note["ms"]-last["boot"]<20000, "shutdown chronology")
             report["shutdown"]=note
-            report["verdict"]="HEALTHY_30M"
+            report["verdict"]={1800:"HEALTHY_30M",43200:"HEALTHY_12H",259200:"HEALTHY_72H"}.get(duration,"HEALTHY")
     require(replay.ring.boot==boot and not report["reset"] and report["verdict"] and
             all(report[k]==end["result"][k] for k in ("end","samples","counts","reset","transient")),
             "unbound soak observation")

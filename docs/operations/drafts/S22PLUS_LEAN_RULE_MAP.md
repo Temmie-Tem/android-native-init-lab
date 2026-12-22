@@ -12,10 +12,10 @@ Each row describes a residual risk even when both APs pass inspection.
 | Existing protection | Proposed treatment | What the operator would accept |
 | --- | --- | --- |
 | SESSION mechanical denylist and independent review of undecidable effects | Drop | A BOOT archive can contain code that writes UFS, changes rails or disables protection. The host checks the envelope and trusts the selected code. |
-| FYG8 clock and rail tables, panel command list, brightness ceiling and mandatory panel-off result | Drop | An out-of-range setting or prolonged static display can damage hardware before rollback. The general damage prohibition remains. |
+| Fixed panel command list and visual darkness check | Drop | Stock limits and panel-off remain mandatory. A reported shutdown sequence alone cannot prove darkness or prevent a dangerous command. |
 | Mandatory W3 sequence, exact watchdog configuration, fault matrix and signed re-entry refusal | Drop | Even a demonstrated return can miss an early stall, reset loop or different failure class. The exact image still needs relevant handset evidence for unattended use. |
-| Independent authenticated observer throughout, service admission and immediate stop on lost telemetry | Drop | A passive console can vanish along with the kernel. Only the image can enforce thermal shutdown or return while the host is blind. |
-| Fixed recovery reserve, heartbeat, parked recovery and automated same-owner continuation | Drop | Host failure or a short window can strand the handset. The pending owner blocks another run but this runner cannot resume it. |
+| Mandatory authenticated service observer on every image | Drop | The optional BV21 path authenticates its permits and shutdown. In ACM-only trials the host can lose visibility when the kernel stalls. |
+| Heartbeat and automatic takeover after host loss | Drop | The operator must invoke recovery explicitly after process death. An uncertain restore permits only health checks. |
 | Historical global AP consumption ban and daily session limits | Drop | A fresh call after healthy closure can repeat an image or accumulate flash wear. An unresolved transfer never authorizes another attempt. |
 
 ## Disposition by group
@@ -30,6 +30,8 @@ Read against the [root](../../../AGENTS.md), [common details](../DEVICE_ACTION_C
 | Exact handset, firmware, isolation, physical Download fallback | Keep | An ambiguous endpoint can send BOOT to the wrong handset or prevent recovery. |
 | BOOT-only transfer, UFS and other partition exclusions, immutable hardware protections | Keep | Boot rollback cannot undo damage elsewhere. Separate operator approval is required for other writes. |
 | G2, ext4, Debian installation, APT, R1, package changes, L2 storage and L4 rescue exceptions | Drop | None conveys write authority to the lean runner. |
+| Stock clock, rail and brightness limits, panel off beyond ten minutes | Keep | The guest must enforce these even when the host loses visibility. |
+| Battery and time reserve before departure | Keep | Check the task’s minimum battery percentage on the same boot and allow time for transfer, return and final health. |
 | Charger and PMIC protection, thermal stop | Keep | Allow charging on/off only and stop when readings are unsafe or lost. |
 | L3 voltage decrease exception | Drop | Even a decrease changes the setpoint. |
 | Credentials, identifiers, raw logs and personal data | Keep | Sensitive material stays local and private. |
@@ -43,19 +45,26 @@ Read against the [root](../../../AGENTS.md), [common details](../DEVICE_ACTION_C
 | AP size, digest, single member, decoded BOOT digest and demonstrated restore | Move to code | Check task and retained profile bytes and existing recovery evidence before D0. |
 | Current health, battery, LOW, Type-C binding, departure and fresh Download generation | Move to code | Check the physical route while the action is still preventable. |
 | Per-image automatic return for unattended operation | Keep | The operator identifies hands-off handset results for the same device, scope and image. |
-| Bounded waits, single original restore, changed boot and full Android health | Move to code | Expiry ends new work while recovery can finish. |
+| Bounded waits, original restore, changed boot and full Android health | Move to code | The same pending owner can finish after interruption without replaying an uncertain transfer. |
 | Independent diagnostics, raw-first captures and private result | Move to code | Save passive ACM and transport observations independently of the experiment outcome. |
 | Sensor freshness, watchdog, charge controls and storage restrictions at runtime | Move to code | The guest must enforce these during loss of host contact. |
-| Exact mux sequence, service protocols, LAN filtering, deployment and remote access | Drop | This path starts no network service or remote management channel. |
+| Signed mux receipt, same-boot permits, LAN registration and service trace | Move to code | BV21 binds the measured LAN interface through station collection and verifies USB samples and shutdown. |
+| Deployment, public access and general remote administration | Drop | Neither path grants these capabilities. |
 | Required timeline vocabulary, per-run report commits and goal updates | Drop | Keep private evidence and report failure without a paperwork dependency. |
 
 ## Scope of the implementation
 
-The [runner](../../../workspace/public/src/scripts/revalidation/s22plus_lean.py) covers
-self-returning RAM trials with ACM independent of the experiment. USB or console
-failure studies need another observer. A silent console leaves boot progress unknown.
-The host waits for Download and verifies the restored Android boot. It cannot force
-a wedged guest to reset. A verified return says nothing about feature success.
+The [runner](../../../workspace/public/src/scripts/revalidation/s22plus_lean.py) keeps
+ACM independent. A task can add `station` with the path, size and SHA-256 of
+its private BV21 delivery. The measured interface index stays fixed for that run.
+A station failure never gates return. Set `min_battery_pct` for the workload and
+`return_seconds` for the guest plus its fallback and Download window. The host
+cannot enforce guest limits or force a wedged guest to reset.
+
+After host process loss, `recover()` uses only the pending lean owner, the
+saved physical lane and original BOOT. A complete local parse rejection proves
+the transfer never began. A timeout, lost result or partial output does not.
+Only fresh healthy Android closes an owner. Never restart the experiment to recover.
 
 Operator custody of the private session file, actual attendance and the absence
 of physical intervention are trusted inputs. File permissions alone cannot prove
