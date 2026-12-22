@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Offline only. Append to the decompiled FYG8 SMP DT and compile with -@.
+ * A binary overlay cannot delete the USB2-only clock selection.
+ */
+#include <dt-bindings/clock/qcom,gcc-sm8450.h>
+#include <dt-bindings/phy/phy-qcom-qmp.h>
+#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
+
+&{/soc@0/rsc@17a00000/regulators-0} {
+	vdd-l1-l4-supply = <&ss_s11b>;
+
+	ss_s11b: smps11 {
+		regulator-min-microvolt = <952000>;
+		regulator-max-microvolt = <952000>;
+	};
+
+	ss_l1b: ldo1 {
+		regulator-min-microvolt = <912000>;
+		regulator-max-microvolt = <912000>;
+		regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+	};
+};
+
+/* Regenerate the old output symbol for the numbered USB endpoint. */
+&{/__symbols__} {
+	/delete-property/ usb_1_qmpphy_out;
+};
+
+&{/soc@0/phy@88e8000} {
+	vdda-phy-supply = <&ss_l1b>;
+	vdda-pll-supply = <&{/soc@0/rsc@17a00000/regulators-0/ldo6}>;
+	assigned-clocks = <&{/soc@0/clock-controller@100000} GCC_USB3_PRIM_PHY_AUX_CLK>;
+	assigned-clock-rates = <19200000>;
+	status = "okay";
+	/delete-property/ orientation-switch;
+
+	ports {
+		port@0 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			/delete-node/ endpoint;
+
+			/* Fixed normal orientation, USB only. No Type-C policy. */
+			usb_1_qmpphy_out: endpoint@1 {
+				reg = <1>;
+				data-lanes = <1 0>;
+			};
+		};
+	};
+};
+
+&{/soc@0/usb@a600000} {
+	dr_mode = "peripheral";
+	maximum-speed = "super-speed";
+	phys = <&{/soc@0/phy@88e3000}>,
+	       <&{/soc@0/phy@88e8000} QMP_USB43DP_USB3_PHY>;
+	phy-names = "usb2-phy", "usb3-phy";
+	/delete-property/ qcom,select-utmi-as-pipe-clk;
+
+	/* Retain both assigned rates. Select PIPE explicitly on this GCC. */
+	assigned-clocks = <&{/soc@0/clock-controller@100000} GCC_USB30_PRIM_MOCK_UTMI_CLK>,
+			  <&{/soc@0/clock-controller@100000} GCC_USB30_PRIM_MASTER_CLK>,
+			  <&{/soc@0/clock-controller@100000} GCC_USB3_PRIM_PHY_PIPE_CLK_SRC>;
+	assigned-clock-parents = <0>, <0>, <&{/soc@0/phy@88e8000} QMP_USB43DP_USB3_PIPE_CLK>;
+};
