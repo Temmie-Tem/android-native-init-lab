@@ -124,7 +124,15 @@ def collect_bound(value,folder,guard,found,station,bound,window,udp):
     if value["variant"]=="BV21":
         import bv21
         prober.protocol=bv21.Service
-    result=prober.observe()
+    if "study" in window and value["study"] in ("BV2-LOAD-30M", "BV2-SLAB-72H"):
+        sys.path.insert(0, str(SOURCE.parent/"load72_h0"))
+        try:
+            import lab_pc
+        finally:
+            sys.path.pop(0)
+        result=lab_pc.observe(prober,value,folder,ip,station,live)
+    else:
+        result=prober.observe()
     if prober.protocol and result["end"]==duration and result["samples"]==duration//30+1:
         # One best-effort report, never a request or retry. It cannot hold
         # the guardian, which has its own independent return channel.
