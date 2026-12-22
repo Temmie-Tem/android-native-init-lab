@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* VM-only test module. No PCI device, MMIO, firmware or network required. */
+#include <crypto/sha2.h>
+#include <linux/hex.h>
 #include <linux/module.h>
 #include <linux/unaligned.h>
 #include <linux/of.h>
@@ -108,12 +110,11 @@ static int check_station(void)
 
 static int __init y2q_test(void)
 {
-	static const char * const boards[] = {
-		"samsung,y2q-1rh_es41_b1", "samsung,y2q-1rh_es42_b1",
-		"samsung,y2q-1rh_es43_b1", "samsung,y2q-CS01_semco_b1",
-	};
-	static const char duplicate[] = "samsung,y2q-1rh_es41_b1\0samsung,y2q-1rh_es41_b1";
-	static const char conflict[] = "samsung,y2q-1rh_es42_b1\0samsung,y2q-CS01_semco_b1";
+	static const char duplicate[] = Y2Q_BOARD "\0" Y2Q_BOARD;
+	static const char conflict[] = Y2Q_BOARD "\0samsung,y2q-1rh_es42_b1";
+	static const char digest[] =
+		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+	struct firmware sample = { .data = (const u8 *)"abc", .size = 3 };
 	struct device_driver *driver;
 	struct pci_driver *pci;
 	const struct pci_device_id *id;
@@ -127,16 +128,25 @@ static int __init y2q_test(void)
 	CHECK(!y2q_chip_matches(0x4475, 43752, 5));
 	CHECK(!y2q_chip_matches(0x4475, 0x4375, 4));
 	CHECK(!y2q_chip_matches(0x4475, 0x4375, 6));
-	for (unsigned int i = 0; i < ARRAY_SIZE(boards); i++) {
-		char expected[64];
-		const struct y2q_calibration *result = y2q_select(boards[i], strlen(boards[i]) + 1);
-
-		snprintf(expected, sizeof(expected), ".%s.txt", boards[i]);
-		CHECK(result && !strcmp(result->suffix, expected));
-	}
+	CHECK(y2q_function(0x028000, 5));
+	CHECK(!y2q_function(0x028001, 5));
+	CHECK(!y2q_function(0x028000, 4));
+	CHECK(y2q_file_matches(&sample, digest));
+	sample.data = (const u8 *)"abd";
+	CHECK(!y2q_file_matches(&sample, digest));
+	CHECK(!y2q_file_matches(NULL, digest));
+	CHECK(y2q_select(Y2Q_BOARD, sizeof(Y2Q_BOARD)));
+	CHECK(!strcmp(Y2Q_SUFFIX, ".samsung,y2q-CS01_semco_b1.txt"));
+#define REFUSE(board) CHECK(!y2q_select(board, sizeof(board)))
+	REFUSE("samsung,y2q-1rh_es41_b1");
+	REFUSE("samsung,y2q-1rh_es42_b1");
+	REFUSE("samsung,y2q-1rh_es43_b1");
+	REFUSE("samsung,y2q-semco_sem_e43_cs51");
+	REFUSE("samsung,y2q-CS01_semco_b1");
+#undef REFUSE
 	CHECK(!y2q_select(NULL, 0));
 	CHECK(!y2q_select("", 1));
-	CHECK(!y2q_select(boards[0], strlen(boards[0])));
+	CHECK(!y2q_select(Y2Q_BOARD, strlen(Y2Q_BOARD)));
 	CHECK(!y2q_select(duplicate, sizeof(duplicate)));
 	CHECK(!y2q_select(conflict, sizeof(conflict)));
 	CHECK(!y2q_select("samsung,y2q", sizeof("samsung,y2q")));
@@ -144,9 +154,9 @@ static int __init y2q_test(void)
 	/* One stock-sized tail, exactly full, then one byte over. */
 	CHECK(Y2Q_SEED_BYTES == 128);
 	CHECK(y2q_ram_fits(0x370000, 0x170000, 0x200000, 0x200000,
-			    0x200000 - 8044, 7908 + Y2Q_SEED_BYTES + 8));
+			    0x200000 - 9948, 9812 + Y2Q_SEED_BYTES + 8));
 	CHECK(!y2q_ram_fits(0x370000, 0x170000, 0x200000, 0x200000,
-			     0x200000 - 8043, 7908 + Y2Q_SEED_BYTES + 8));
+			     0x200000 - 9947, 9812 + Y2Q_SEED_BYTES + 8));
 	CHECK(!y2q_ram_fits(0x36ffff, 0x170000, 0x200000, 0x200000, 4, 256));
 	CHECK(!y2q_ram_fits(0x400000, 0x200000, 0x200000, 0x200000, 4, 256));
 	CHECK(!y2q_ram_fits(0x400000, 0x170000, 0x200000, 0x200004, 4, 256));
@@ -165,6 +175,7 @@ static int __init y2q_test(void)
 		return -ENOMEM;
 	stub->vendor = 0x14e4;
 	stub->device = 0x4475;
+	stub->revision = 5;
 	stub->class = PCI_CLASS_NETWORK_OTHER << 8;
 	id = pci_match_id(pci->id_table, stub);
 	rc = id ? pci->probe(stub, id) : -ENOENT;

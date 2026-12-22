@@ -11,7 +11,8 @@ w=$(mktemp -d "$d/dt.XXXXXX")
 printf '#include "sm8250-samsung-y2q-h0.dts"\n' > "$w/base.dts"
 cp "$w/base.dts" "$w/wifi.dts"
 printf '#include "wifi/y2q-wifi.dtsi"\n' >> "$w/wifi.dts"
-for b in base wifi; do
+cp "$y/wifi/rc0/rc0-id.dts" "$w/id.dts"
+for b in base wifi id; do
     timeout 20 aarch64-linux-gnu-gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
         -I "$y" -I "$k/scripts/dtc/include-prefixes" -I "$k/arch/arm64/boot/dts/qcom" \
         "$w/$b.dts" -o "$w/$b.pp"
@@ -19,7 +20,9 @@ for b in base wifi; do
         "$w/$b.pp" 2> "$w/$b.log" || { cat "$w/$b.log"; exit 1; }
 done
 diff -u "$w/base.log" "$w/wifi.log"
-get() { timeout 3 fdtget -t "$1" "$w/wifi.dtb" "$2" "$3"; }
+diff -u "$w/base.log" "$w/id.log"
+dtb=$w/wifi.dtb
+get() { timeout 3 fdtget -t "$1" "$dtb" "$2" "$3"; }
 node() { get s /__symbols__ "$1"; }
 ref() { get u "$(node "$1")" phandle; }
 n=0
@@ -74,11 +77,34 @@ expect u "$wifi" interrupt-parent "$(ref tlmm)"
 expect u "$wifi" interrupts "150 4"
 absent() {
     local list
-    list=$(timeout 3 fdtget "$1" "$w/wifi.dtb" "$2")
+    list=$(timeout 3 fdtget "$1" "$dtb" "$2")
     if grep -Fxq "$3" <<< "$list"; then echo "unexpected $2 $3"; exit 1; fi
     ((++n))
 }
+absent -p "$rc" samsung,y2q-rc0-id-only
 absent -p "$rc" wake-gpios
 absent -l "$pins" wake-pins
-absent -p "$wifi" brcm,board-type
+expect s "$wifi" brcm,board-type samsung,y2q-semco_sem_e43_cs53
+expect s "$rc" pinctrl-names "default sleep"
+expect u "$rc" pinctrl-0 "$(ref pcie0_default_state)"
+expect u "$rc" pinctrl-1 "$(ref y2q_clkreq_sleep)"
+expect s "$(node y2q_clkreq_sleep)" pins gpio80
+expect s "$(node y2q_clkreq_sleep)" function gpio
+expect u "$(node y2q_clkreq_sleep)" bias-pull-up ""
+expect u "$(node y2q_clkreq_sleep)" input-enable ""
+# The ID-only DTS powers the switch directly. It never publishes a slot.
+dtb=$w/id.dtb
+for path in "$rc" "$phy" "$en"; do expect s "$path" status okay; done
+for path in "$port" "$wifi" "$(node pcie1)" "$(node pcie2)" "$(node ufs_mem_hc)" "$(node ufs_mem_phy)"; do
+    expect s "$path" status disabled
+done
+expect u "$rc" samsung,y2q-rc0-id-only ""
+expect u "$rc" wlan-enable-supply "$(ref y2q_wlan_enable)"
+expect u "$rc" phys "$(ref pcie0_phy)"
+expect u "$rc" perst-gpios "$(ref tlmm) 79 1"
+expect u "$rc" max-link-speed 1
+expect u "$(node tlmm)" gpio-reserved-ranges "20 4 40 4"
+expect s /chosen bootargs "rdinit=/init cpuidle.off=1"
+expect s "$(node usb_1_dwc3)" dr_mode peripheral
+expect s "$(node usb_1_dwc3)" maximum-speed high-speed
 echo "$n DT checks passed, identical compiler diagnostics ($(wc -l < "$w/wifi.log") lines)"

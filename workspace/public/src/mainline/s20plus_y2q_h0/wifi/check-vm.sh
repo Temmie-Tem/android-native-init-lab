@@ -14,6 +14,7 @@ work=$(mktemp -d "$d/check.XXXXXX")
 cp "$here/test_y2q.c" "$work/"
 sed -n '1,4p
         /^#define BRCMF_FW_MAX_NVRAM_SIZE/,/^void brcmf_fw_nvram_free/{ /^void brcmf_fw_nvram_free/!p; }
+        /^static bool y2q_file_matches/,/^}/p
         /^struct brcmf_fw {/,/^};/p
         /^static int brcmf_fw_request_nvram_done/,/^}/p' "$src/firmware.c" > "$work/nvram.inc"
 printf 'obj-m := test_y2q.o\nccflags-y += -I%s -I%s/../include\n' "$src" "$src" > "$work/Makefile"

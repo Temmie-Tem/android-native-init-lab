@@ -32,7 +32,7 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/y2q.h b/drivers/ne
 new file mode 100644
 --- /dev/null
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/y2q.h
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,63 @@
 +// SPDX-License-Identifier: ISC
 +/* SM-G986N. ChipCommon revision and PCI configuration revision are distinct. */
 +#ifndef BRCMF_Y2Q_H
@@ -52,32 +52,19 @@ new file mode 100644
 +	       chip == BRCM_CC_4375_CHIP_ID && rev == Y2Q_B1_REV;
 +}
 +
-+struct y2q_calibration {
-+	const char *board;
-+	const char *suffix;
-+	u16 bytes;
-+};
++/* Exact IYC2 CID. CS51 shares a filename but is not the fitted module. */
++#define Y2Q_BOARD "samsung,y2q-semco_sem_e43_cs53"
++#define Y2Q_SUFFIX ".samsung,y2q-CS01_semco_b1.txt"
 +
-+/* One complete OF string. A second value (even a duplicate) is ambiguous. */
-+static inline const struct y2q_calibration *y2q_select(const char *board, int len)
++static inline bool y2q_select(const char *board, int len)
 +{
-+#define CAL(type, size) { "samsung,y2q-" type, ".samsung,y2q-" type ".txt", size }
-+	static const struct y2q_calibration variants[] = {
-+		CAL("1rh_es41_b1", 13085),
-+		CAL("1rh_es42_b1", 11231),
-+		CAL("1rh_es43_b1", 13058),
-+		CAL("CS01_semco_b1", 13340),
-+	};
-+#undef CAL
-+	unsigned int i;
++	return board && len == sizeof(Y2Q_BOARD) &&
++	       !memcmp(board, Y2Q_BOARD, sizeof(Y2Q_BOARD));
++}
 +
-+	if (!board || len <= 1 || board[len - 1])
-+		return NULL;
-+	for (i = 0; i < ARRAY_SIZE(variants); i++)
-+		if (strlen(variants[i].board) + 1 == len &&
-+		    !memcmp(board, variants[i].board, len))
-+			return &variants[i];
-+	return NULL;
++static inline bool y2q_function(u32 class, u8 revision)
++{
++	return class == (PCI_CLASS_NETWORK_OTHER << 8) && revision == 5;
 +}
 +
 +/* IYC2 writes the token at physical RAM end. Reject a different usable
@@ -144,7 +131,7 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c b/drivers/n
  	ci->pub.chiprev = (regdata & CID_REV_MASK) >> CID_REV_SHIFT;
 +	/* Check before core enumeration, passive mode or reset. */
 +	if ((devid == BRCM_PCIE_4375_DEVICE_ID || ci->pub.chip == BRCM_CC_4375_CHIP_ID) &&
-+	    !y2q_chip_matches(devid, ci->pub.chip, ci->pub.chiprev))
++	    (!y2q_chip_matches(devid, ci->pub.chip, ci->pub.chiprev) || (regdata & CID_PKG_MASK)))
 +		return -ENODEV;
 +
  	socitype = (regdata & CID_TYPE_MASK) >> CID_TYPE_SHIFT;
@@ -190,7 +177,7 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/n
  	bool in_irq;
  	struct pci_dev *pdev;
  	char fw_name[BRCMF_FW_NAME_LEN];
-+	const struct y2q_calibration *y2q;
++	bool y2q;
  	char nvram_name[BRCMF_FW_NAME_LEN];
  	char clm_name[BRCMF_FW_NAME_LEN];
  	char txcap_name[BRCMF_FW_NAME_LEN];
@@ -360,13 +347,13 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/n
  	brcmf_pcie_bus_console_read(devinfo, true);
  	brcmf_fw_crashed(dev);
  	device_release_driver(dev);
-@@ -2779,15 +2829,25 @@
+@@ -2779,15 +2829,31 @@
  		{ ".txcap_blob", devinfo->txcap_name },
  	};
  
 +	/* One named calibration, one STA image and one mandatory CLM. */
 +	if (devinfo->y2q)
-+		fwnames[BRCMF_PCIE_FW_NVRAM].extension = devinfo->y2q->suffix;
++		fwnames[BRCMF_PCIE_FW_NVRAM].extension = Y2Q_SUFFIX;
 +
  	fwreq = brcmf_fw_alloc_request(devinfo->ci->chip, devinfo->ci->chiprev,
  				       brcmf_pcie_fwnames,
@@ -380,18 +367,23 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/n
  	fwreq->items[BRCMF_PCIE_FW_CODE].type = BRCMF_FW_TYPE_BINARY;
  	fwreq->items[BRCMF_PCIE_FW_NVRAM].type = BRCMF_FW_TYPE_NVRAM;
 +	if (devinfo->y2q) {
-+		fwreq->items[BRCMF_PCIE_FW_NVRAM].y2q_nvram_size = devinfo->y2q->bytes;
++		fwreq->items[BRCMF_PCIE_FW_NVRAM].y2q_nvram_size = 13340;
++		fwreq->items[BRCMF_PCIE_FW_CODE].y2q_sha256 =
++			"1676f46ce56b96f58dc70de08beaab4ab3362ee6dd751465a8d6a0023c3c54ad";
++		fwreq->items[BRCMF_PCIE_FW_NVRAM].y2q_sha256 =
++			"d0ed64700eae288b8dba0faf712829df99386dd1aabd3ef76b756f7b15307af5";
++		fwreq->items[BRCMF_PCIE_FW_CLM].y2q_sha256 =
++			"2ba5cce619d35903f6c33e0e11a1395b5753066e52411b9db136efa109bd2349";
 +		fwreq->items[BRCMF_PCIE_FW_CLM].type = BRCMF_FW_TYPE_BINARY;
 +		return fwreq;
 +	}
  	fwreq->items[BRCMF_PCIE_FW_NVRAM].flags = BRCMF_FW_REQF_OPTIONAL;
  	if (brcmf_pcie_is_g0q(devinfo))
  		fwreq->items[BRCMF_PCIE_FW_NVRAM].flags |= BRCMF_FW_REQF_G0Q_NVRAM;
-@@ -3069,9 +3129,34 @@
+@@ -3069,9 +3135,32 @@
  	struct brcmf_pciedev *pcie_bus_dev;
  	struct brcmf_core *core;
  	struct brcmf_bus *bus;
-+	const struct y2q_calibration *cal = NULL;
 +	bool y2q = of_machine_is_compatible("samsung,y2q");
 +
 +	if (y2q || pdev->device == BRCM_PCIE_4375_DEVICE_ID) {
@@ -402,14 +394,13 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/n
 +
 +		if (!y2q || pdev->vendor != BRCM_PCIE_VENDOR_ID_BROADCOM ||
 +		    pdev->device != BRCM_PCIE_4375_DEVICE_ID ||
-+		    (pdev->class >> 8) != PCI_CLASS_NETWORK_OTHER ||
++		    !y2q_function(pdev->class, pdev->revision) ||
 +		    !of_device_is_available(np) ||
 +		    !of_device_is_compatible(np, "pci14e4,4475") ||
 +		    pci_domain_nr(pdev->bus) || pdev->bus->number != 1 || pdev->devfn)
 +			return -ENODEV;
 +		board = of_get_property(np, "brcm,board-type", &len);
-+		cal = y2q_select(board, len);
-+		if (!cal || brcmf_mp_global.firmware_path[0] ||
++		if (!y2q_select(board, len) || brcmf_mp_global.firmware_path[0] ||
 +		    of_property_present(np, "brcm,cal-blob"))
 +			return -EINVAL;
 +		domain = iommu_get_domain_for_dev(&pdev->dev);
@@ -423,24 +414,24 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/n
  		id = pci_match_id(brcmf_pcie_devid_table, pdev);
  		if (!id) {
  			pci_err(pdev, "Error could not find pci_device_id for %x:%x\n", pdev->vendor, pdev->device);
-@@ -3106,6 +3191,7 @@
+@@ -3106,6 +3195,7 @@
  
  	spin_lock_init(&devinfo->tcm_lock);
  	devinfo->pdev = pdev;
-+	devinfo->y2q = cal;
++	devinfo->y2q = y2q;
  	pcie_bus_dev = NULL;
  	devinfo->ci = brcmf_chip_attach(devinfo, pdev->device,
  					&brcmf_pcie_buscore_ops);
-@@ -3163,6 +3249,8 @@
+@@ -3163,6 +3253,8 @@
  	if (brcmf_pcie_is_g0q(devinfo)) {
  		devinfo->tcm_windowed = true;
  		WRITE_ONCE(devinfo->tcm_error, -EAGAIN);
 +	}
-+	if (cal || brcmf_pcie_is_g0q(devinfo)) {
++	if (y2q || brcmf_pcie_is_g0q(devinfo)) {
  		/* Protocol attachment chooses its DMA buffer before GET_REVINFO. */
  		bus->chip = devinfo->ci->chip;
  		bus->chiprev = devinfo->ci->chiprev;
-@@ -3573,6 +3661,7 @@
+@@ -3573,6 +3665,7 @@
  	BRCMF_PCIE_DEVICE(BRCM_PCIE_4366_5G_DEVICE_ID, BCA),
  	BRCMF_PCIE_DEVICE(BRCM_PCIE_4371_DEVICE_ID, WCC),
  	BRCMF_PCIE_DEVICE(BRCM_PCIE_43596_DEVICE_ID, CYW),
@@ -451,18 +442,28 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c b/drivers/n
 diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.h b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.h
 --- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.h
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.h
-@@ -56,6 +56,7 @@
+@@ -56,6 +56,8 @@
  	const char *path;
  	enum brcmf_fw_type type;
  	u16 flags;
 +	u16 y2q_nvram_size; /* IYC2 raw file length, zero for other boards */
++	const char *y2q_sha256;
  	union {
  		const struct firmware *binary;
  		struct {
 diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c
 --- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c
-@@ -394,7 +394,7 @@
+@@ -3,6 +3,8 @@
+  * Copyright (c) 2013 Broadcom Corporation
+  */
+ 
++#include <crypto/sha2.h>
++#include <linux/hex.h>
+ #include <linux/efi.h>
+ #include <linux/kernel.h>
+ #include <linux/slab.h>
+@@ -394,7 +396,7 @@
   */
  static void *brcmf_fw_nvram_strip(const u8 *data, size_t data_len,
  				  u32 *new_length, u16 domain_nr, u16 bus_nr,
@@ -471,7 +472,7 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c b/drive
  {
  	struct nvram_parser nvp;
  	u32 pad;
-@@ -433,7 +433,7 @@
+@@ -433,7 +435,7 @@
  
  	pad = nvp.nvram_len;
  	/* Samsung DHD adds the list terminator after padding the entries. */
@@ -480,7 +481,7 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c b/drive
  		*new_length = roundup(nvp.nvram_len, 4) + sizeof(u32);
  	else
  		*new_length = roundup(nvp.nvram_len + 1, 4);
-@@ -554,6 +554,13 @@
+@@ -554,6 +556,13 @@
  
  	cur = &fwctx->req->items[fwctx->curpos];
  
@@ -494,7 +495,7 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c b/drive
  	if (fw && fw->data) {
  		data = (u8 *)fw->data;
  		data_len = fw->size;
-@@ -574,7 +581,8 @@
+@@ -574,7 +583,8 @@
  		nvram = brcmf_fw_nvram_strip(data, data_len, &nvram_length,
  					     fwctx->req->domain_nr,
  					     fwctx->req->bus_nr, fwctx->dev,
@@ -504,6 +505,40 @@ diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c b/drive
  
  	if (free_bcm47xx_nvram)
  		bcm47xx_nvram_release_contents(data);
+@@ -594,6 +604,21 @@
+ 	return -ENOENT;
+ }
+ 
++/* Compare the raw IYC2 files before any stripping or board overrides. */
++static bool y2q_file_matches(const struct firmware *fw, const char *hex)
++{
++#if IS_REACHABLE(CONFIG_CRYPTO_LIB_SHA256)
++	u8 expected[SHA256_DIGEST_SIZE], actual[SHA256_DIGEST_SIZE];
++
++	if (!fw || !fw->data || !fw->size || hex2bin(expected, hex, sizeof(expected)))
++		return false;
++	sha256(fw->data, fw->size, actual);
++	return !memcmp(actual, expected, sizeof(actual));
++#else
++	return false;
++#endif
++}
++
+ static int brcmf_fw_complete_request(const struct firmware *fw,
+ 				     struct brcmf_fw *fwctx)
+ {
+@@ -601,6 +626,11 @@
+ 	int ret = 0;
+ 
+ 	brcmf_dbg(TRACE, "firmware %s %sfound\n", cur->path, fw ? "" : "not ");
++
++	if (cur->y2q_sha256 && !y2q_file_matches(fw, cur->y2q_sha256)) {
++		release_firmware(fw);
++		return -EBADMSG;
++	}
+ 
+ 	switch (cur->type) {
+ 	case BRCMF_FW_TYPE_NVRAM:
 diff --git a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
 --- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
 +++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c

@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* H0 companion to sm8250-samsung-y2q-h0.dts. No calibration selected. */
+/* H0 companion to sm8250-samsung-y2q-h0.dts. IYC2 CS53, still off. */
 &tlmm {
+	y2q_clkreq_sleep: pcie0-clkreq-sleep-state {
+		pins = "gpio80";
+		function = "gpio";
+		input-enable;
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
 	y2q_wl_reg_on: wlan-enable-state {
 		pins = "gpio90";
 		function = "gpio";
@@ -45,6 +53,8 @@
 	/* Keep the SoC's internal DesignWare MSI banks and SMMU map. */
 	/delete-property/ wake-gpios;
 	perst-gpios = <&tlmm 79 GPIO_ACTIVE_LOW>;
+	pinctrl-names = "default", "sleep";
+	pinctrl-1 = <&y2q_clkreq_sleep>;
 	max-link-speed = <1>;
 	status = "disabled";
 };
@@ -63,7 +73,7 @@
 		interrupt-parent = <&tlmm>;
 		interrupts = <150 IRQ_TYPE_LEVEL_HIGH>;
 		interrupt-names = "host-wake";
-		/* brcm,board-type requires one confirmed IYC2 module variant. */
+		brcm,board-type = "samsung,y2q-semco_sem_e43_cs53";
 		status = "disabled";
 	};
 };
