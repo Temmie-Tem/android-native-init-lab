@@ -27,6 +27,17 @@ static int control(const char *val, const struct kernel_param *kp)
     if (sysfs_streq(val, "begin") && selected && !refused && !failures &&
         l2_open(&gate, now, now+60000000000ULL))
         rc = 0;
+    if (sysfs_streq(val, "reserve") && !refused && !failures && l2_nonce_room(&gate, now))
+        rc = 0;
+    /* VM-only depletion after mount. T/C consume workload headroom.
+     * X/K force the absolute deadline/block ceiling before teardown. */
+    if (gate.until && val[0] && !val[1] && strchr("TCXK", val[0])) {
+        if (*val == 'T') gate.until = min_t(u64, gate.until, now+10000000000ULL);
+        if (*val == 'C') gate.blocks += 12288;
+        if (*val == 'X') gate.until = now;
+        if (*val == 'K') gate.blocks = 16384;
+        rc = 0;
+    }
     if (sysfs_streq(val, "end")) {
         if (now < gate.until && gate.blocks && gate.flushes && !pending && !failures && !refused)
             rc = 0;

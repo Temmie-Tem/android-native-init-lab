@@ -72,7 +72,8 @@ def build(out):
                     'ARCH=arm64', 'CROSS_COMPILE=aarch64-linux-gnu-', 'modules'], check=True)
     for src, name in [('vm.c', 'init'), ('check_gate.c', 'policy')]:
         subprocess.run(['aarch64-linux-gnu-gcc', '-static', '-O2', '-Wall', '-Wextra', '-Werror',
-                        '-Wno-unused-function', '-DL2_GATE_VM', HERE/src, '-o', out/name], check=True)
+                        '-Wno-unused-function', '-DL2_GATE_VM',
+                        *(['-Wl,--wrap=mount,--wrap=fsync'] if name == 'init' else []), HERE/src, '-o', out/name], check=True)
     info = subprocess.check_output(['file', out/'init', out/'policy', mod/'virtio_blk.ko'], text=True)
     require(info.count('ARM aarch64') == 3 and info.count('statically linked') == 2, info)
     print(info, flush=True)
@@ -150,10 +151,14 @@ def fixture(out, full=False):
         debug(fs, f'fallocate /filler 0 {free-1}', True)
         require(re.search(r'Free blocks:\s+0\b', debug(fs, 'stats')), 'nonempty free pool')
     check_fs(fs)
+    itable = int(re.search(r'located at block (\d+), offset 0x0700', debug(fs, 'imap <8>'))[1])
+    leaf = int(re.search(r'\(ETB0\):(\d+)', debug(fs, 'stat <8>'))[1])
     table = pair()
     disk = out/(name+'.raw')
     with disk.open('xb') as f, fs.open('rb') as src:
         head = src.read(BLOCK)
+        inode8 = os.pread(src.fileno(), 256, itable*BLOCK+0x700)
+        extents = os.pread(src.fileno(), BLOCK, leaf*BLOCK)
         f.truncate(SIZE)
         f.write(table[:6*BLOCK])
         f.seek(SIZE-9*BLOCK)
@@ -171,6 +176,7 @@ def fixture(out, full=False):
         f.write(os.urandom(SIZE-END-9*BLOCK))
     extent_copy(fs, disk, 0, END-FIRST, FIRST)
     return disk, dict(pair=table, first=head, uuid=head[1128:1144], journal=struct.pack('<Q', journal),
+                      itable=struct.pack('<Q', itable), inode8=inode8, leaf=extents,
                       dir=struct.pack('<Q', ino), nonce=NONCE)
 
 
@@ -195,17 +201,30 @@ def boot(out, name, orig, pins, mode='W', expect=0, cut=0):
     log = out/(name+'.log')
     lib = qemu/'usr/lib/x86_64-linux-gnu'
     env = dict(QEMU_MODULE_DIR=str(lib/'qemu'), LD_LIBRARY_PATH=str(lib), LANG='C')
-    with log.open('xb') as f, subprocess.Popen(['flock', LOCK, *cmd], env=env, start_new_session=True,
+    parked = mode in 'HXK'
+    limit = '9' if parked else '120'
+    with log.open('xb') as f, subprocess.Popen(['flock', '-w', '3600', LOCK,
+            'timeout', '--foreground', '-k', '3', limit, *cmd], env=env, start_new_session=True,
             stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT) as proc:
         try:
-            status = proc.wait(timeout=120)
+            status = proc.wait(timeout=3730)
         finally:
             if proc.poll() is None:
                 os.killpg(proc.pid, signal.SIGKILL)
     raw = log.read_text(errors='replace')
     print(name, re.findall('L2 .*', raw), flush=True)
-    require(status == 0 and 'L2 FAIL' not in raw, str(log))
-    compare(orig, disk, whole=not cut and expect != errno.ENOSPC and (expect or mode != 'W'))
+    require(status == (124 if parked else 0) and 'L2 FAIL' not in raw, str(log))
+    writes = mode in 'MHTCXK' or expect == errno.ENOSPC or (not expect and mode == 'W')
+    compare(orig, disk, whole=not cut and not writes)
+    if parked:
+        row, = re.findall(r'^L2 parked (.*)$', raw, re.M)
+        rc, held, events, blocks, flushes, refused, pending, failed = map(int, row.split())
+        require(rc == expect and held == (mode == 'H') and events and not pending and not failed
+                and (blocks == 16384 if mode == 'K' else blocks < 16384)
+                and (mode == 'H' or refused) and not re.search('x0=0x0*8400000[89] ', raw), str(log))
+        return disk
+    if mode == 'M':
+        require('L2 final flush 1' in raw, 'missing flush after failed mount')
     if cut:
         tag = f'x0=0x0000000084000009 x1=0x{cut:016x} x2=0x0+(8a|91) x3=0x0+4c32 '
         require('L2 start W' in raw and 'L2 done' not in raw and re.search(tag, raw), 'no tagged cut')
@@ -219,7 +238,7 @@ def boot(out, name, orig, pins, mode='W', expect=0, cut=0):
         row, = re.findall(r'^L2 done (.*)$', raw, re.M)
         rc, events, blocks, flushes, refused, pending, failed = map(int, row.split())
         require(rc == expect and refused == pending == failed == 0, str(log))
-        if expect == errno.ENOSPC or (not expect and mode == 'W'):
+        if writes:
             require(0 < blocks <= 16384 and 0 < flushes < events, 'write/flush')
         else:
             require(events == blocks == flushes == 0, 'unexpected writes')
@@ -287,8 +306,37 @@ def aliases(out, saved, fs, pins):
         boot(out, name, bad, dict(pins, first=first(bad)), 'V', expected)
 
 
+def remap(out, base, pins):
+    # Swap only the last two blocks. Even e2fsck, the first block, inode 8
+    # and the journal header still match. Only its external leaf changes.
+    fs = out/'remap.ext4'
+    clone(out/'clean.ext4', fs)
+    last = struct.unpack_from('<I', pins['inode8'], 4)[0]//BLOCK-1
+    a, b = [int(debug(fs, f'bmap <8> {n}').splitlines()[-1]) for n in (last-1, last)]
+    debug(fs, f'bmap <8> {last-1} {b}', True)
+    debug(fs, f'bmap <8> {last} {a}', True)
+    check_fs(fs)
+    require(int(debug(fs, f'bmap <8> {last}').splitlines()[-1]) == a != b, 'journal swap')
+    bad = out/'remap-input.raw'
+    clone(base, bad)
+    offset = struct.unpack_from('<I', pins['inode8'], 56)[0]*BLOCK
+    extent_copy(fs, bad, offset, offset+BLOCK, FIRST+offset)
+    boot(out, 'remap', bad, pins, 'R', errno.EUCLEAN)
+
+
+FAULTS = [('late', 'M', errno.EIO), ('held', 'H', errno.EBUSY),
+          ('time-reserve', 'T', errno.EAGAIN), ('cap-reserve', 'C', errno.EAGAIN),
+          ('expired', 'X', errno.EUCLEAN), ('capped', 'K', errno.EUCLEAN)]
+
+
 def suite(out):
     base, pins = fixture(out)
+    remap(out, base, pins)
+    for name, mode, expect in FAULTS:
+        disk = boot(out, name, base, pins, mode, expect)
+        if mode in 'MTC':
+            fs = extracted(out, disk)
+            require('File not found' in debug(fs, 'stat /var/lib/.s22-l2-nonce'), 'nonce created')
     boot(out, 'policy', base, pins, 'G')
     boot(out, 'off', base, pins, '0')
     boot(out, 'ro', base, pins, 'R')
@@ -328,7 +376,8 @@ def suite(out):
         os.pwrite(f.fileno(), post['first'][1024:1536], FIRST+1024)
     require(first(torn) not in (pins['first'], post['first']), 'no torn generation')
     boot(out, 'torn', torn, dict(pins, first=first(torn)), expect=errno.EUCLEAN)
-    for n in range(1, 27):
+    events = int(re.search(r'^L2 done 0 (\d+) ', (out/'write.log').read_text(), re.M)[1])
+    for n in range(1, events+1):
         cut = boot(out, f'cut-{n}', base, pins, cut=n)
         # No new post-write pin, no RW resume and no automatic fsck.
         rc = 0 if first(cut) == pins['first'] else errno.EUCLEAN

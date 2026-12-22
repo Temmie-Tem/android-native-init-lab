@@ -19,6 +19,16 @@ static void check(unsigned len)
     const uint64_t end = 60000000001ULL;
     assert(l2_open(&g, 1, end));
     assert(!l2_open(&g, 1, end));
+    struct l2_gate edge = g;
+    edge.blocks = edge.flushes = 8192;
+    assert(l2_nonce_room(&edge, end-30000000000ULL));
+    assert(!l2_nonce_room(&edge, end-29999999999ULL));
+    assert(!l2_nonce_room(&edge, end+1));
+    edge.blocks++;
+    assert(!l2_nonce_room(&edge, 1));
+    edge.blocks--;
+    edge.flushes++;
+    assert(!l2_nonce_room(&edge, 1));
     for (unsigned i = 0; i < 4; i++)
         c[(len == 10 ? 5 : 9)-i] = G0Q_GATE_NATIVE_LAST >> (8*i);
     unsigned count = len == 10 ? 8 : 13;
@@ -63,6 +73,8 @@ static void check(unsigned len)
     g.blocks = 16383;
     assert(l2_admit(&g, end-1, 1, 0, c, len, L2_OUT, 4096));
     assert(!l2_admit(&g, end-1, 1, 0, c, len, L2_OUT, 4096));
+    g.blocks = 16385; /* injected debit must never wrap remaining capacity */
+    assert(!l2_admit(&g, end-1, 1, 0, c, len, L2_OUT, 4096));
     g.until = 0;
     assert(!l2_open(&g, 3, end));
 }
@@ -72,6 +84,8 @@ int main(void)
     struct l2_gate invalid = {0};
     assert(!l2_open(&invalid, 1, 60000000002ULL));
     assert(!l2_open(&invalid, 2, 3));
+    struct l2_gate short_window = {0};
+    assert(!l2_open(&short_window, 1, 44000000001ULL));
     check(10);
     check(16);
 #ifdef L2_GATE_VM

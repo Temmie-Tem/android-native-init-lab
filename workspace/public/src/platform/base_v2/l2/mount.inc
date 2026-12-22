@@ -21,15 +21,18 @@
 #define L2_FILE ".s22-l2-nonce"
 #define L2_SAFE (MS_NOSUID | MS_NODEV | MS_NOEXEC | MS_NOATIME)
 enum l2_mode { L2_OFF, L2_INSPECT, L2_VERIFY, L2_CREATE };
+enum l2_stage { L2_END, L2_BEGIN, L2_RESERVE };
 struct l2_plan {
     dev_t lu0, part;
     /* P398 primary six + backup nine, both CRCs validated before packaging. */
     uint8_t gpt[FS1_GPT_BYTES], first[FS1_BLOCK], uuid[16], nonce[64];
     uint64_t journal_lba, lib_ino;
+    uint64_t itable;
+    uint8_t inode8[256], leaf[FS1_BLOCK];
     int (*select_partition)(void); /* end GPT discovery, enable extent reads */
     /* Open once after exclusive release. Close must stop admission, drain,
      * set RO and check completion/error counters even on a failed attempt. */
-    int (*window)(int open);
+    int (*window)(int stage);
 };
 
 static int l2_device(int fd, dev_t dev, uint64_t bytes, int ro)
@@ -77,17 +80,50 @@ static int l2_identity(int disk, int part, const struct l2_plan *p)
            !memcmp(table, p->gpt, sizeof(table));
 }
 
+/* The qualified profile has 256-byte inodes and a group-0 descriptor
+ * at block 1. Pin the entire mapping, not just journal logical block 0. */
+static int l2_journal(int fd, const struct l2_plan *p, uint8_t *page)
+{
+    if (pread(fd, page, FS1_BLOCK, FS1_BLOCK) != FS1_BLOCK ||
+        !p->itable || p->itable >= FS1_BLOCKS || fs1_u32(page+8) != p->itable ||
+        fs1_u32(page+40) || pread(fd, page, FS1_BLOCK, p->itable*FS1_BLOCK) != FS1_BLOCK ||
+        memcmp(page+7*256, p->inode8, 256) || fs1_u32(p->inode8+32) != 0x80000)
+        return 0;
+    const uint8_t *ext = p->inode8+40;
+    if (fs1_u16(ext+6)) {
+        /* Exactly one index, one external leaf. Reject deeper or split trees. */
+        uint64_t leaf = fs1_u32(ext+16);
+        if (fs1_u16(ext) != 0xf30a || fs1_u16(ext+6) != 1 || fs1_u16(ext+2) != 1 ||
+            fs1_u32(ext+12) || fs1_u16(ext+20) || !leaf || leaf >= FS1_BLOCKS ||
+            pread(fd, page, FS1_BLOCK, leaf*FS1_BLOCK) != FS1_BLOCK ||
+            memcmp(page, p->leaf, FS1_BLOCK)) return 0;
+        ext = page;
+    }
+    if (fs1_u16(ext) != 0xf30a || fs1_u16(ext+6) || !fs1_u16(ext+2) ||
+        fs1_u16(ext+2) > (ext == page ? 340 : 4)) return 0;
+    uint64_t blocks = 0;
+    for (unsigned i = 0; i < fs1_u16(ext+2); i++) {
+        const uint8_t *e = ext+12*(i+1);
+        unsigned n = fs1_u16(e+4);
+        uint64_t start = fs1_u32(e+8);
+        if (fs1_u32(e) != blocks || !n || n > 32768 || fs1_u16(e+6) ||
+            !start || start+n > FS1_BLOCKS || (!i && start != p->journal_lba)) return 0;
+        blocks += n;
+    }
+    return !fs1_u32(p->inode8+108) && blocks*FS1_BLOCK == fs1_u32(p->inode8+4) &&
+           pread(fd, page, FS1_BLOCK, p->journal_lba*FS1_BLOCK) == FS1_BLOCK &&
+           be32toh(fs1_u32(page+16)) == blocks;
+}
+
 static int l2_clean(int fd, const struct l2_plan *p, int initial)
 {
     uint8_t page[FS1_BLOCK] __attribute__((aligned(FS1_BLOCK)));
     const uint8_t *s = page+1024;
-    /* The journal's physical block is independently pinned from inode 8. */
     return pread(fd, page, sizeof(page), 0) == sizeof(page) &&
            fs1_superblock(s, 1024, p->uuid, FS1_BLOCKS) &&
            fs1_u32(s+0x100) == 0xc && !memcmp(s+0x200, (uint8_t[64]){0}, 64) &&
            (!initial || !memcmp(page, p->first, sizeof(page))) &&
-           p->journal_lba && p->journal_lba < FS1_BLOCKS &&
-           pread(fd, page, sizeof(page), p->journal_lba*FS1_BLOCK) == sizeof(page) &&
+           fs1_u32(s+40) >= 8 && l2_journal(fd, p, page) &&
            fs1_u32(page) == htobe32(0xc03b3998) && fs1_u32(page+4) == htobe32(4) &&
            fs1_u32(page+12) == htobe32(FS1_BLOCK) && !fs1_u32(page+28) &&
            !fs1_u32(page+32) && !memcmp(page+48, p->uuid, 16);
@@ -121,12 +157,12 @@ static int l2_nonce(int dir, const struct l2_plan *p, enum l2_mode mode, int rw)
 static int l2_pass(int part, const struct l2_plan *p, enum l2_mode mode, int rw)
 {
     char source[64];
-    int rc = EIO;
+    int claim, rc = EIO;
     snprintf(source, sizeof(source), "/proc/self/fd/%d", part);
-    if (!l2_device(part, p->part, FS1_BYTES, !rw) ||
-        mount(source, L2_ROOT, "ext4", L2_SAFE | (rw ? 0 : MS_RDONLY),
+    if (!l2_device(part, p->part, FS1_BYTES, !rw)) return EIO;
+    if (mount(source, L2_ROOT, "ext4", L2_SAFE | (rw ? 0 : MS_RDONLY),
               rw ? "data=ordered,barrier=1,errors=remount-ro,nodiscard,noinit_itable" :
-                   "noload,errors=remount-ro,nodiscard,noinit_itable")) return EIO;
+                   "noload,errors=remount-ro,nodiscard,noinit_itable")) goto release;
     int flags = O_DIRECTORY|O_RDONLY|O_NOFOLLOW|O_CLOEXEC;
     int root = open(L2_ROOT, flags);
     struct statvfs v;
@@ -137,14 +173,15 @@ static int l2_pass(int part, const struct l2_plan *p, enum l2_mode mode, int rw)
         int dir = var < 0 ? -1 : openat(var, "lib", flags);
         if (dir >= 0 && !fstat(dir, &st) && st.st_dev == p->part &&
             st.st_ino == p->lib_ino && !st.st_uid && !(st.st_mode & 0022))
-            rc = l2_nonce(dir, p, mode, rw);
+            rc = rw && p->window(L2_RESERVE) ? EAGAIN : l2_nonce(dir, p, mode, rw);
         if (dir >= 0 && close(dir)) rc = EIO;
         if (var >= 0 && close(var)) rc = EIO;
     }
     if (root >= 0 && rw && syncfs(root)) rc = EIO;
     if (root >= 0 && close(root)) rc = EIO;
     if (umount(L2_ROOT)) return EBUSY;
-    int claim = open(source, O_RDONLY|O_CLOEXEC|O_EXCL);
+release: /* Even failed attachment can have dirtied the superblock. */
+    claim = open(source, O_RDONLY|O_CLOEXEC|O_EXCL);
     if (claim < 0) return EBUSY;
     if (rw && fsync(claim)) rc = EIO; /* final block-device flush */
     if (close(claim)) rc = EIO;
@@ -163,8 +200,10 @@ static int l2_run(enum l2_mode mode, int disk, int part, const struct l2_plan *p
     if (!l2_device(part, p->part, FS1_BYTES, 1) || !l2_clean(part, p, 1)) return EUCLEAN;
     if (mode != L2_CREATE) return 0;
     if (!p->window) return EROFS; /* only the verified RO inspection ran */
-    rc = p->window(1) ? EPERM : l2_pass(part, p, mode, 1);
-    if (p->window(0) || !l2_device(part, p->part, FS1_BYTES, 1) || !l2_clean(part, p, 0))
+    rc = p->window(L2_BEGIN) ? EPERM : l2_pass(part, p, mode, 1);
+    int close_error = p->window(L2_END);
+    if (rc == EBUSY) return EBUSY; /* never clear an outstanding mount/claim */
+    if (close_error || !l2_device(part, p->part, FS1_BYTES, 1) || !l2_clean(part, p, 0))
         return EUCLEAN;
     return rc;
 }

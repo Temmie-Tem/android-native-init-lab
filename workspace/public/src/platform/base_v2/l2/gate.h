@@ -14,9 +14,19 @@ static int l2_open(struct l2_gate *g, unsigned long long now, unsigned long long
 {
     if (g->spent) return 0;
     g->spent = 1;
-    if (until <= now || until-now > 60000000000ULL) return 0;
+    /* Require a fresh budget for RW mount, nonce and teardown. */
+    if (until <= now || until-now < 45000000000ULL || until-now > 60000000000ULL ||
+        g->blocks || g->flushes) return 0;
     g->until = until;
     return 1;
+}
+
+/* Under the submission lock, before file creation. Keep the full hard
+ * limits available for commit, checkpoint and release even on refusal. */
+static int l2_nonce_room(const struct l2_gate *g, unsigned long long now)
+{
+    return now < g->until && g->until-now >= 30000000000ULL &&
+           g->blocks <= 8192 && g->flushes <= 8192;
 }
 
 static int l2_admit(struct l2_gate *g, unsigned long long now, int owner,
@@ -42,7 +52,7 @@ static int l2_admit(struct l2_gate *g, unsigned long long now, int owner,
     unsigned long long count = g0q_gate_write_blocks(range);
     if (bytes != count*4096 || !g0q_gate_native_write(range, len, 0)) return 0;
     if (write) {
-        if (!live || count > 16384U-g->blocks) return 0;
+        if (!live || g->blocks >= 16384U || count > 16384U-g->blocks) return 0;
         g->blocks += count;
     }
     return 1;

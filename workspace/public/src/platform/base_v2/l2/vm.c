@@ -5,7 +5,8 @@
 #include <sys/syscall.h>
 
 #define CONTROL "/sys/module/virtio_blk/parameters/window"
-static int disk;
+static int disk, block_flush;
+static char mode;
 
 static void need(int ok, const char *where)
 {
@@ -23,10 +24,38 @@ static int command(const char *s)
     return close(fd) || !ok;
 }
 
+/* Faults run only after a real ext4 RW mount. M models late attachment
+ * failure after the kernel has torn the superblock down. H pins the mount. */
+int __real_mount(const char *, const char *, const char *, unsigned long, const void *);
+int __wrap_mount(const char *src, const char *dst, const char *type, unsigned long flags, const void *data)
+{
+    int rc = __real_mount(src, dst, type, flags, data);
+    if (rc || strcmp(dst, L2_ROOT) || (flags & MS_RDONLY)) return rc;
+    if (mode == 'M') {
+        need(!umount(dst), "late mount failure");
+        errno = EIO;
+        return -1;
+    }
+    if (mode == 'H') need(open(dst, O_DIRECTORY) >= 0, "held root");
+    if (strchr("TCXK", mode)) need(!command((char[]){mode, 0}), "mounted exhaustion");
+    return 0;
+}
+
+int __real_fsync(int);
+int __wrap_fsync(int fd)
+{
+    struct stat st;
+    int rc = __real_fsync(fd);
+    if (!rc && !fstat(fd, &st) && S_ISBLK(st.st_mode)) block_flush++;
+    return rc;
+}
+
 static int select_partition(void) { return command("select"); }
 
-static int window(int begin)
+static int window(int stage)
 {
+    if (stage == L2_RESERVE) return command("reserve");
+    int begin = stage == L2_BEGIN;
     int ro = !begin;
     int ok = !command(begin ? "begin" : "end");
     if (begin && !ok) return -1;
@@ -42,7 +71,7 @@ static void load(const char *name, void *buf, size_t size)
 int main(void)
 {
     static struct l2_plan p;
-    char mode, arg[24] = {0}, partname[16] = "/dev/vda41", count[128] = {0};
+    char arg[24] = {0}, partname[16] = "/dev/vda41", count[128] = {0};
     struct stat st;
     int ro = 1;
     need(getpid() == 1 && !mount("devtmpfs","/dev","devtmpfs",0,NULL) &&
@@ -71,6 +100,9 @@ int main(void)
     load("/first", p.first, sizeof(p.first));
     load("/uuid", p.uuid, sizeof(p.uuid));
     load("/journal", &p.journal_lba, 8);
+    load("/itable", &p.itable, 8);
+    load("/inode8", p.inode8, sizeof(p.inode8));
+    load("/leaf", p.leaf, sizeof(p.leaf));
     load("/dir", &p.lib_ino, 8);
     load("/nonce", p.nonce, 64);
     p.select_partition = select_partition;
@@ -81,7 +113,13 @@ int main(void)
     int rc = l2_run(action, disk, part, &p);
     int ctl = open(CONTROL, O_RDONLY);
     need(ctl >= 0 && read(ctl, count, sizeof(count)-1) > 0 && !close(ctl), "counts");
-    need(!stat(L2_ROOT, &st) && st.st_dev != p.part && rc != EBUSY &&
+    need(!stat(L2_ROOT, &st), "mount status");
+    if (strchr("HXK", mode)) {
+        dprintf(1, "L2 parked %d %d %s", rc, st.st_dev == p.part, count);
+        for (;;) pause(); /* no reset while held or uncertain */
+    }
+    if (mode == 'M') dprintf(1, "L2 final flush %d\n", block_flush);
+    need(st.st_dev != p.part && rc != EBUSY &&
          !ioctl(part, BLKROGET, &ro) && ro && !close(part) && !close(disk), "release");
     dprintf(1, "L2 done %d %s", rc, count);
     reboot(mode == 'B' && !rc ? RB_AUTOBOOT : RB_POWER_OFF);
