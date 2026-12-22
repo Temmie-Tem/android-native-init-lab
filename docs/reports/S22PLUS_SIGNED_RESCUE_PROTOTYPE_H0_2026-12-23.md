@@ -52,35 +52,44 @@ or whole-media rollback resistance is claimed.
   The signed set includes the whole image, kernel, Linux DTB, modules and
   initramfs, plus either the paired root or both ABL-facing recovery inputs.
   RECOVERY uses `ram`. Slots `a` and `b` denote roots on native_data only.
-  Linux O_PATH and fstat check regular files before data access.
-* `verify` returns identity and immutable image bytes. It does not select an
-  update. `stage_root` requires the inactive slot, a generation strictly above
-  the high-water mark and a signed pointer to the recorded good pair. It
-  rechecks a separate readback before proposing pending state. A torn copy
-  leaves the active pair intact. No API installs or updates RECOVERY.
-* For the model, accepting a pending release advances the floor to its
-  generation. The caller supplies that trusted snapshot. Only the first
-  `rescue-pending` entry after two spent attempts can check the exact signed
-  predecessor below the floor. A different signed pair of the same generation
-  fails. `check_repair` marks the repair spent before inspecting the simulated
-  result. No readback, partial bytes, an I/O error or a mismatch leaves it
-  spent. Even matching bytes later cannot grant a retry. A successful second
-  signature and whole-pair check preserves the floor and failed attempts.
-  `pair-verified` implies neither permission to reset nor successful boot.
+  For RECOVERY the PC must supply a positive minimum generation from
+  independent policy. Equality passes. No default floor or new key is inferred.
+* `stage_root` checks the inactive slot, a generation above the high-water
+  mark, a signed pointer to the recorded good pair and a matching readback.
+  It saves the signed pending manifest in the trusted operation directory.
+  The model assumes acceptance advances the floor to this generation.
+* `check_repair` checks that manifest again against the pending identity,
+  generation, slot and rollback pointer. Only `rescue-pending` with two spent
+  attempts can select the exact signed predecessor below the floor. Success
+  preserves the floor and failed attempts. `pair-verified` grants no reset.
 
-**Limits.** These are synthetic component files, with each capped at the
-corresponding image size for H0. The manifest binds a combination declared
-compatible by the signer. It cannot prove extraction from a carrier, runtime
-compatibility or real geometry. The test supplies independent file copies,
-trusted catalog identities and phase. There is no storage writer or durable
-journal. A new process cannot infer freshness, the first rescue entry or
-power-loss durability from this model.
+### Independent review follow-up
 
-**Validation.** Both Python files passed `py_compile`. The 17 host tests
-passed with per-test in-memory throwaway keys and temporary local files.
-They cover both roles, invalid signatures and keys, signed malformed metadata,
-target, slot, generation, corruption, interrupted staging and repair,
-independent readback and refusal after consumption. No VM or handset run.
+**Measured.** Eight new regression tests failed on the original implementation,
+including ten re-signed carrier subcases. Two callers both succeeded. A
+process exit before readback let the parent reuse its stale snapshot. A
+further test caught a source file moved into the destination during the fix.
+
+| Review | Result and limit |
+| --- | --- |
+| 1, 2 · restart and race | Confirmed. Every caller uses the same pre-existing private operation directory. Exclusive creation of `repair-spent` gives one winner. File sync and directory sync precede simulated repair readback. Even an empty intent blocks reuse. A forced child exit, a two-caller race and an injected directory sync error now pass. |
+| 3 · destination and durability | Confirmed for arbitrary file copies. Readback must match the open directory for the operation's `slot-a` or `slot-b`. A torn copy cannot publish pending state. Tests supply those files. There is no BOOT or root writer, media flush or evidence that an active root survives a real write. |
+| 4 · carrier contents | Confirmed. Parse Android v4 BOOT or v2 RECOVERY header and section bounds. Require one non-overlapping occurrence each of kernel, Linux DTB and initramfs inside the loader extent, following the [existing packaging check](../../workspace/public/src/platform/base_v2/package_l0.py). Compare v2 ABL DTB and overlay bytes at their parsed offsets. A decoy outside the loader fails. This checks inclusion only. Loader execution, module extraction and compatibility remain unproved. |
+| 5 · pending provenance | Confirmed for substituted identity. The saved signed manifest must match the snapshot before consumption. Actual first rescue entry, two launches and freshness of the trusted state are still caller assumptions. |
+| 6 · old rescue | Confirmed. Missing, invalid and too-high minimum generations reject the signed fixture. A deployment still needs an independently pinned exact build. |
+| 7 · mutable paths | Confirmed. Open every member relative to a pinned directory before reading. Keep all source descriptors through readback, reject links and check membership, inode and change time before success. No data is reopened by bundle pathname. |
+| 8 · independent Download | Valid deployment blocker. Host tests cannot exercise the handset failure paths below. |
+
+**Limits.** The operation directory must remain trusted, stable and shared
+across restarts. Deleting or rolling back that directory defeats local
+consumption. The crash test covers process loss on the host. Power-cut
+persistence on UFS, independent boot history and the L4 alternating records
+remain untested. Synthetic header fixtures contain no executable loader or
+real device tree. Each component is capped at the image size for H0.
+
+**Validation.** Both Python files passed `py_compile`. All 30 host tests
+passed using temporary files and per-test in-memory throwaway keys.
+No VM or handset run.
 
 ```sh
 python3 -B -m unittest discover -s tests -p 'test_s22plus_signed_rescue_h0.py'
@@ -127,7 +136,7 @@ of implicit firmware effects.
    release catalog. Keep the private signer offline and separate from login
    keys. Prove durable alternating records, intent cuts and stale-state refusal
    before integrating a writer. Qualify storage-absent startup and fault cases
-   separately. No production keys or carrier were made here.
+   separately. No production keys or flashable image were made here.
 2. **Independent RAM service.** Minimal PID 1 starts panel shutdown, local
    watchdog and power supervision, firewall, USB diagnostic ring and private
    Wi-Fi before bounded `ro,noload` inspection. Keep host identity, restricted
