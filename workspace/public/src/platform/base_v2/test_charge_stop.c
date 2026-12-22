@@ -25,7 +25,7 @@ static unsigned samples;
 static bool stopped;
 static struct {
     u8 mode, prot, ok, input, rev, live_detail;
-    int calls, writes, fail, mismatch, delay, log_fail, show;
+    int calls, writes, readback_call, fail, mismatch, delay, log_fail, show;
     int busy, claimed, locked, contention, drift, sample_fail, detail_drift;
 } bus;
 static struct device_node { int n; } node;
@@ -90,6 +90,7 @@ static int __i2c_transfer(struct i2c_adapter *a,struct i2c_msg *m,int n)
         assert((bus.mode==4 || bus.mode==5) && m->buf[1]==(bus.mode^1));
         bus.mode=m->buf[1];
         bus.writes++;
+        bus.readback_call=bus.calls+1;
         return fail ? -EAGAIN : 1; /* Lost ACK with effect. */
     }
     assert(n==2 && m[0].len==1 && m[1].flags==I2C_M_RD &&
@@ -105,7 +106,7 @@ static int __i2c_transfer(struct i2c_adapter *a,struct i2c_msg *m,int n)
                   i2c_smbus_read_byte_data(&charger,reg);
         if (reg==0xb7) {
             now+=bus.delay;
-            *m[1].buf^=bus.writes ? bus.mismatch : bus.drift;
+            *m[1].buf^=bus.calls==bus.readback_call ? bus.mismatch : bus.drift;
         }
     }
     return 2;
@@ -211,6 +212,17 @@ static void current_limits(void)
 
 static void resume_cases(void)
 {
+    /* At resume the first 0xb7 read is a fresh precondition. Only the
+     * read immediately following the second write is its readback. */
+    trial_until(31);
+    bus.drift=0x10;
+    assert(!step(75*256,1) && bus.writes==1 && bus.mode==4);
+    trial_until(31);
+    bus.mismatch=1;
+    assert(!step(75*256,1) && bus.writes==2 && bus.mode==5);
+    next();
+    assert(!step(75*256,1) && bus.writes==2);
+
     for (unsigned i=0;i<16;i++) {
         trial_until(31);
         row.charger_detail=0x30+i;
