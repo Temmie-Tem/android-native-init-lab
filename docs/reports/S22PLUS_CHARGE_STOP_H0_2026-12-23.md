@@ -1,6 +1,6 @@
 # FYG8 software charge stop · 23 December 2026
 
-Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8, H0 against `9e43c68e79`.
+Galaxy S22+ SM-S906N / g0q / S906NKSS7FYG8, H0 follow-up to `96d02a581e`.
 **Confirmed in software.** On the simple wired path Samsung uses mode 5
 for buck plus charge and mode 4 for buck alone. The transition changes
 only bit 0. **Unknown on this handset.** How much power reaches the
@@ -9,6 +9,57 @@ peak load all require measurement. Buck enabled does not guarantee
 battery isolation. This experiment supersedes the CV idea for this
 worktree only. The live L3 exception covers a voltage decrease and
 does not cover either mode change. No device access or live policy change.
+
+## Minimum first handset comparison · proposed, no authority
+
+**One question** — does interrupting charge leave the system running
+on wired input and does the same charger resume? Keep the original
+30-minute service window, the same PC port, cable and steady light load.
+Use just one 5 → 4 → 5 cycle. No voltage change, replug, load sweep,
+hang, reset experiment or SOC cycling.
+
+**Start well below full.** Choose **40–60%** as an experimental window
+with room on both sides. While still on stock Android, disconnect
+external power and use the phone normally down to about 50%, then let
+it cool. No forced discharge. If already low, use normal stock charging
+to reach the middle of the range. Android's display is only a planning
+aid. Require the actual mainline gauge in range, mode 5, constant current
+(detail 1) and positive net battery current at **both** baseline samples.
+A full or tapering cell can show almost zero in either mode and cannot
+answer the question.
+
+| Service time | Minimum observation and expected signature |
+| --- | --- |
+| 0 and 30 s | Wired input valid and stable, no wireless input. Mode 5 must show positive battery current exceeding measurement uncertainty. After the second sample, request 4 once and check exact readback. |
+| 60 and 90 s, continuing to 900 s | Mode 4 stays selected. Net battery current should fall to zero within error or slightly negative while input remains powered and service responds. Sustained appreciable discharge means the battery is supplying load. It cannot establish input-only operation. |
+| 900 s, then 930 and 960 s through 1,800 s | After the last pre-switch sample at 900 s, request 5 once and check readback. Require clearly positive net charge again on fresh samples under the same input and load. A 5 readback alone proves only the enable request. |
+
+Every 30 s retain elapsed time, old/target/readback, charger and input
+status, signed battery µA, cell µV, SOC and battery/CPU/available skin
+temperatures. Check input power, cell current and temperatures
+independently. A USB meter alone cannot distinguish battery current
+from system load. Require a positive → near-zero → positive change
+larger than combined offset, noise and lag. No defensible absolute mA
+target was established. A failed or missing phase is inconclusive.
+
+**Stop** on invalid input, unexpected mode, bus error, uncertain result,
+lost supervision, stale data, battery outside [18,42) °C, CPU peak
+≥70 °C or trial SOC ≥80%. The software also stops on *any* positive
+gauge current or active charge detail while in 4. This can give false
+stops from noise. No positive tolerance has been measured. For a
+physical trial, stop on loss of the independent measurements, material
+battery discharge, unstable power or any independently established
+pack, voltage, current or connector limit. Establish those limits and
+all-feed isolation before a trial. The decoder's 2–5 V sanity check is
+not a cell limit. No safety credit for 30-second polling.
+
+**Return** normally by the scheduled 4 → 5 transition above, then the
+existing attended return to original Android and its health checks.
+Verify the protected stock policy and actual positive current on safe
+input. On refusal, fault or a stall, never issue a second write or a
+blind restore. Prioritize isolation on hazard and the approved owner's
+recovery. Mode 4 or 5 may persist until successful reinitialization.
+Do not infer charging or restoration from reboot alone.
 
 ## Measured from retained files
 
@@ -92,136 +143,133 @@ mode changes and simultaneous direct or wireless charging remain
 unknown. A detach seen at a sample stops this experiment. A short
 detach between samples can be missed. No automatic reattach action.
 
-## Implementation and reproduction
+## Controller review and fixes
 
-The [inert builder](../../workspace/public/src/platform/base_v2/build_charge.py)
-uses the base v2 early ACM 1,800 s rendering. The normal build and all
-live paths are untouched. **Off by default** omits the writer entirely.
-Only init differs across the three RAM archives. Both enabled variants
-use the same [controller](../../workspace/public/src/platform/base_v2/charge_stop.inc)
-after the existing meter, guardian, service and row checks. No new
-worker or BV21 wire change. The SOC algorithm has no timer-based phase
-change. The H0 carrier bounds its execution to this service window.
+This is a host self-review. No independent safety review or device
+qualification is claimed. The [controller](../../workspace/public/src/platform/base_v2/charge_stop.inc)
+uses the same BV21 service coordinator and [meter transaction](../../workspace/public/src/platform/base_v2/charge_bus.inc).
+The external BV21 format is unchanged. Only the enabled build uses
+the private P3 meter line with four extra status bytes.
 
-* SOC uses uncapped gauge SOCREP in 1/256 percent, stopping at or above
-  80 and resuming at or below 75. In between, preserve actual mode,
-  including on a fresh start. A new SOC owner uses fresh hardware state,
-  so an inherited 4 at or below resume can enable charging. This assumes
-  exclusive ownership. It cannot determine why someone else chose 4.
-  Mode drift during the run stops the sequence.
-* Trial requires initial 5. Baseline at 0, switch off at 30 s, observe
-  every 30 s, switch on at 900 s, observe to 1,800 s. It overrides SOC
-  thresholds for this comparison. Switch rows describe **pre-write**
-  measurements plus immediate full-byte readback. A new trial starting
-  in 4 refuses. There is no restart loop, persistent phase, automatic
-  restore or retry. A fresh boot in 5 cannot distinguish an earlier
-  completed trial from a first start. Any future physical one-shot must
-  remain bound to a single boot by its external owner.
-* Refuse missing, invalid, repeated or stale samples. BV21 bounds
-  acquisition at 3 s. Recheck gauge age below 5 s and row age below
-  750 ms before acting. Use the FYG8 wired normal battery interval
-  [18,42) °C, CPU peak below 70 °C, ordinary battery detail 3 with
-  bit 7 clear, and the existing BV21 detail exclusions. Reject raw
-  SOC above 100% even though ordinary telemetry saturates it. Fresh
-  reads cannot detect a physically frozen gauge reporting plausible data.
-* Reopen the same unique 994000.i2c adapter after meter release, refuse
-  an existing charger client and use non-force I2C_SLAVE. Require top
-  0x66 ID/revision 0x15/0x02, 0xb2 CHGIN_OK set and WCIN_OK clear,
-  0xb3 CHGIN_DTLS=3 (vendor C 144–174), open protection and **exact**
-  0x04 or 0x05. These status reads avoid interrupt flags. There is no
-  atomic exclusion against another raw bus user or an input change.
-* One I2C_RDWR message with bytes 0xb7 and old XOR 1, then one
-  selector/read pair. Require exact transfer counts and full equality.
-  Failed ACK, missing readback or mismatch stops the owner with no
-  further write. GENI is zero-allocated and no retries assignment was
-  found. Linux i2c-core-base.c 2289–2297 can retry arbitration loss
-  according to the adapter setting. No policy change or wire-level
-  proof of a single attempt. A wrong-address or corrupted write can
-  disturb power before a mismatch is detected.
-* Diagnostic `BV2 charge` kmsg lines include elapsed time, mode, target,
-  attempt, readback (−1 if unavailable), status, signed µA, µV, SOC256,
-  battery/peak/optional skin m°C, raw input, charger detail and protection.
-  Early failures emit a failure note when reachable. ACM delivery can
-  drop lines. BV21 retains its existing signed telemetry only. No proof
-  of effective stop follows from an ACK, register value or near-zero
-  current at full SOC.
+| Fault | Finding and disposition |
+| --- | --- |
+| Wrong register or bits | The original writer already emitted only 0x69, 0xb7, old XOR 1. But a wrong first read could misrepresent the actual old byte. Recheck the sampled full byte, input and lock under the bus lock immediately before writing. Accept only exact 4 or 5. Compare the full readback. No caller supplies a register or output byte. |
+| Second write | No explicit application retry found. Linux i2c-core-base.c 2289–2297 retries arbitration loss according to adapter settings. GENI starts at zero. Refuse nonzero retries, consume the sample before transfer, require exact counts and latch failure. Neither loss of ACK nor a failed log permits replay. |
+| Another client | The previous sysfs absence check and I2C_SLAVE did not reserve the address. i2c-dev.c 187–242 ignores unbound clients and I2C_RDWR uses message addresses. The meter now registers both 0x66 and 0x69 with i2c_new_dummy_device, which checks busy addresses including unbound clients (i2c-core-base.c 825, 977–1002). Keep both through readback. A busy address or segment refuses before the configuration transfer. |
+| Charge continues unnoticed | Mode 4 alone previously passed even with positive current and charge detail. The next fresh contradictory sample now fails without another write. The old trial also ignored SOC and could re-enable at or above the threshold. The trial now requires the baseline above and stops at the stop threshold. The SOC variant still requests 4 at the threshold. |
 
-Use a local copy of the retained ACM output under
-`workspace/private/outputs/acm` (inert board-r167, kernel.sha256 and
-listed kernel files). Use fresh output names from the worktree root.
+The opt-in FYG8 meter checks the exact 994000.i2c route and now
+requires full top ID/revision 0x15/0x02. The kernel serializes its
+snapshot and write-only charge_once callbacks on the module parameter
+lock (kernel/params.c 563–598). Only the root gauge reader's parent
+can submit the sampled sequence, timestamp, mode, raw SOC and row time.
+At effect time require the same adapter and DT node, recheck identity,
+0xb2 (CHGIN_OK without WCIN_OK), 0xb3 (CHGIN_DTLS 3), 0xbd and 0xb7.
+Require gauge age below 5 s and row age below 750 ms after the reads.
+The single write is a two-byte message followed by a selector/read pair.
+The kernel returns success only on full equality. In kmsg, attempt means
+a request to the meter and rb is the confirmed byte or −1 if unconfirmed
+or not requested. A refused request need not have reached the bus.
+
+**Residual limits.** A physical bit fault during transfer, correlated
+bad reads, reset, a frozen but plausible gauge or an input change
+between checks cannot be ruled out. No proof against privileged raw
+access or a concurrent retry-policy change. The retained image has no
+such competing charger writer identified. Failure stops service via the
+existing return owner. This cannot guarantee charge off while stalled
+or after return. Diagnostic kmsg/ACM can drop records. The signed BV21
+rows do not authenticate the new diagnostics. No persistent trial state
+exists across boots. A future physical trial needs one external owner.
+
+SOC mode uses raw SOCREP in units of 1/256 percent. Stop at ≥80% and
+resume at ≤75% by default. In between, retain the observed mode even
+on restart. A fresh owner can resume an inherited 4 at or below the
+resume threshold. It cannot infer the original reason for 4. In-run
+mode drift stops the controller.
+
+## Build and checks
+
+[Builder](../../workspace/public/src/platform/base_v2/build_charge.py)
+defaults to off. Use a local copy of ACM board-r167 and kernel.sha256
+with its listed files under workspace/private/outputs/acm. The enabled
+variants also use the matching ACM src and generated kernel headers,
+scripts and Module.symvers, plus the four pinned long/meter files copied
+to workspace/private/outputs/charge-meter. Use fresh output names.
 
 ```sh
 src=$PWD/workspace/public/src
 p=$src/platform/base_v2
 export PYTHONPATH="$src:$src/scripts/revalidation:$src/scripts/host_tools"
-python3 -B "$p/build_charge.py" charge-off
-python3 -B "$p/build_charge.py" charge-soc --charge soc --stop 80 --resume 75
-python3 -B "$p/build_charge.py" charge-30m --charge trial
-gcc -Wall -Wextra -Werror -O2 -Iworkspace/private/outputs/charge-30m \
+python3 -B "$p/build_charge.py" charge-off2
+python3 -B "$p/build_charge.py" charge-soc2 --charge soc --stop 80 --resume 75
+python3 -B "$p/build_charge.py" charge-trial2 --charge trial
+gcc -Wall -Wextra -Werror -O2 -Iworkspace/private/outputs/charge-trial2 \
     "$p/test_charge_stop.c" -o workspace/private/charge-test
 workspace/private/charge-test
 ```
 
-## H0 results
+* Python compilation and four invalid build options passed. All three
+  ARM64 init builds and both enabled meter modules passed file and
+  archive checks. Off reproduced the previous archive byte for byte.
+  Only init and pc-power/pc_service_power.ko changed in the enabled
+  archives. Both enabled builds used the same module.
+* The [host model](../../workspace/public/src/platform/base_v2/test_charge_stop.c)
+  exercised the actual meter transaction with mocked kernel primitives.
+  Passed all 256 starting bytes, 256 protection bytes, 255 corrupted
+  readbacks, eight transfer fault positions, busy top and charger,
+  segment contention, retry configuration, drift, expiry, restart,
+  fractional threshold edges, full/idle baselines, conflicting current
+  and blocked high-SOC resume. Repeated requests were rejected.
+  The P3 decoder fed 61 synthetic rows with exactly two writes.
+* The revised trial passed 20 Unicorn loader cases and 1,051 copy
+  cases. The retained loader still links an RWX segment. For comparison,
+  the [closed 30-minute run](S22PLUS_BV2_30M_FSA_RUN_2026-12-23.md)
+  had a maximum gauge age of 281 ms and schedule errors of 0–3 ms
+  without the new transfers. Their hardware latency remains unknown.
 
-* [C model](../../workspace/public/src/platform/base_v2/test_charge_stop.c)
-  passed natively and in one diskless two-vCPU ARM64 QEMU boot using the
-  copied L1 init and station command without drives or NICs. Identical
-  output for all 256 mode bytes, 256 protection bytes, 255 incorrect
-  readbacks, eight failing bus positions including lost ACK, threshold
-  edges (including one count either side), custom thresholds, restart,
-  input loss, mode drift, stale/missing data and temperature refusal.
-  The real P2 decoder fed 61 synthetic rows. Exactly two modeled writes
-  occurred, with the next row after the window refused. Simulated time
-  and a mock bus. No real-time soak or electrical result. A separate
-  native replay through the rendered mx_rdwr transport returned short
-  message counts on failures and reproduced the trace.
-* For comparison, the [closed 30-minute run](S22PLUS_BV2_30M_FSA_RUN_2026-12-23.md)
-  had 61 rows, maximum recorded gauge age 281 ms and schedule error
-  0–3 ms. These timings exclude the new transactions. Possible blocking
-  in I²C or logging and its effect on the 750 ms coordinator budget
-  remain unmeasured.
-* Python compilation and four invalid build options checked. All three
-  static AArch64 init builds passed file, archive round trip and layout
-  audit. The off binary lacks the charge log string. The existing layout
-  suite passed three tests and skipped five historical private-AP cases
-  absent here. Each opt-in loader embedded exactly one expected Image,
-  DTB and initramfs and passed 20 Unicorn cases plus 1,051 copy cases.
-  The loader linker emitted its RWX segment warning.
+The revised model also ran directly under the retained ARM64 kernel
+in a diskless two-vCPU QEMU guest. Its 61 rows, refusal of row 62 and
+test summary matched the native trace after serial CRLF normalization
+(`charge/guest2/console.log`, `charge/host2.log`). This is simulated
+time with modeled kernel primitives, not an electrical measurement or
+a 30-minute real-time run.
 
-Private outputs are relative to `workspace/private/`. The model traces
-are `charge/host.log` and `charge/guest/console.log`. The inert archives
-are in `outputs/charge-{off,soc,30m}/init.cpio.gz`. The unchanged
-ACM preparation and base loader harness built these unsealed ARM64
-images with the corresponding archive, kernel and DTB.
+Direct loader runs used `flock -w 1800` on the shared VM lock, CPU
+tracing and file-backed guest RAM. Both versions entered at EL1 and
+EL2 with DAIF masked, matched the full relocated bytes, and rejected
+EL3. For the revised trial see `charge-trial2/workspace/private/entry-direct`
+under `workspace/private/charge`. For the earlier controller, the first
+EL2 trace had duplicate byte-identical initial CPU records. The
+`charge-30m/workspace/private/entry-direct-r2` rerun accepts identical
+initial repeats and checks the same terminal PC, exception level and
+bytes. These tests finish at loader entry or rejection, before handset
+services. Two prior debugger waits initially believed canceled left
+EL1-only outputs after the lock opened. Their emulators logged
+termination. Neither contributed to these direct results.
 
-| Image | Bytes | SHA-256 |
-| --- | ---: | --- |
-| `charge/charge-soc/loader/source/uniLoader` | 61,285,152 | `74ffcf91f42ab42f4c32b319be6d9080b8d29b5f054b11683d9f241395d2ed2e` |
-| `charge/charge-30m/loader/source/uniLoader` | 61,285,408 | `77380c9d86860751db91bc5b71861b3d59c7d2cc26b256fbaaafb71286fb14f6` |
+Both raw boot-v4 builds used local copies of the retained original-A
+envelope and magiskboot. Two independent wraps per variant matched.
+Reparsed each 100,663,296-byte image, comparing the loader, embedded
+Image, DTB and initramfs, retained header fields, outer ramdisk,
+signature and trailer. Retained signature bytes do not authenticate a
+modified image. No AP dispatch, provisioning, sealing or registration.
 
-**Additional packaging incomplete.** The sandbox denied debugger socket
-creation/binding. A private stdio adaptation reached the trial EL1 entry
-and compared the relocated bytes, then stalled detaching. This was
-interrupted. Both follow-up entry checks waited on the shared VM lock
-and were canceled before launch. No completed EL1/2/3 qualification,
-Android boot.img wrapper, seal or registration. The successful QEMU
-charge model is independent of these loader checks.
+| Private path under workspace/private/charge | SHA-256 |
+| --- | --- |
+| **charge-trial2/boot.img** · revised H0 trial | `f725729554186c752021342f4953f04e7ddf15beabb06d425ea292948e71749e` |
+| charge-30m/boot.img · prior committed controller, superseded | `ddf8176a8342cac5219d78fa71b083877ee9179e6dfe3608b4df77095ea349d4` |
+
+An additional native fault sweep under undefined-behavior sanitization
+(`charge/pairs.c` and `pairs.log`) varied all 256 sampled and all 256
+actual mode bytes at 75% and 80%. Exactly two of 131,072 combinations
+wrote, both matching one allowed bit flip. Both directions rejected
+all 510 corrupt readbacks and stopped on all 16 transfer faults without
+retry. This checks write decisions. A no-op does not hold the bus until
+the next sample, so it cannot exclude a later or unobserved change.
 
 [Past-failure checklist](../operations/S22PLUS_FYG8_PAST_FAILURE_CHECKLIST.md)
-ABI, IO, semantic, route and artifact results above concern rendered
-code, the synthetic bus and image layout. Physical transfer, ownership,
-timing, diagnostic delivery and recovery remain unconfirmed. No new
-signed wire, persistent state, display or host transport.
-
-## Operator decision
-
-Decide whether to pursue a separately reviewed attended comparison and
-whether to allow SOC resume from an inherited 4. First establish live
-control bytes, sole ownership, independent current and voltage, pack and
-connector temperatures, input power and removal of every feed during a
-stall. A useful comparison starts with measurable positive cell current,
-maintains input and load, and observes its loss and return beyond sensor
-error without loss of service. One near-full trace cannot demonstrate
-that. Reserve depletion, hot/cold charge inhibition, restart ownership
-and safe return remain open for resident operation.
+ABI, IO, artifact, route and semantic checks above are host results.
+Actual sysfs ownership, adapter behavior, cell response, capture and
+physical return remain unproved. An operator decision is needed on
+whether to pursue separate attended scope for this comparison and
+whether an inherited 4 may ever resume in resident SOC mode.
