@@ -1,0 +1,190 @@
+--- a/drivers/irqchip/qcom-pdc.c
++++ b/drivers/irqchip/qcom-pdc.c
+@@ -1,3 +1,4 @@
+ // SPDX-License-Identifier: GPL-2.0
++#include <linux/y2q-progress.h>
+ /*
+  * Copyright (c) 2017-2019, The Linux Foundation. All rights reserved.
+@@ -436,4 +437,5 @@
+ 
+ 	irq_domain_update_bus_token(pdc_domain, DOMAIN_BUS_WAKEUP);
++	y2q_pdc_ready();
+ 
+ 	return 0;
+--- a/drivers/soc/qcom/rpmh-rsc.c
++++ b/drivers/soc/qcom/rpmh-rsc.c
+@@ -6,4 +6,6 @@
+ 
+ #define pr_fmt(fmt) "%s " fmt, KBUILD_MODNAME
++#include <linux/y2q-se0-bind.h>
++#include <linux/y2q-progress.h>
+ 
+ #include <linux/atomic.h>
+@@ -1055,5 +1057,9 @@
+ 	 * do. To avoid adding this check to our children we'll do it now.
+ 	 */
++	y2q_provider_progress(1,0);
++	y2q_rsc_mark(dn, 3, 65535);
+ 	ret = cmd_db_ready();
++	y2q_provider_progress(2,ret);
++	y2q_rsc_mark(dn, 3, ret);
+ 	if (ret)
+ 		return dev_err_probe(&pdev->dev, ret,
+@@ -1144,5 +1150,8 @@
+ 	drv->dev = &pdev->dev;
+ 
+-	return devm_of_platform_populate(&pdev->dev);
++	y2q_rsc_mark(dn, 4, 65535);
++	ret = devm_of_platform_populate(&pdev->dev);
++	y2q_rsc_mark(dn, 4, ret);
++	return ret;
+ }
+ 
+--- a/drivers/pmdomain/qcom/Kconfig
++++ b/drivers/pmdomain/qcom/Kconfig
+@@ -21,4 +21,5 @@
+ 	tristate "Qualcomm RPMh Power domain driver"
+ 	depends on QCOM_RPMH && QCOM_COMMAND_DB
++	select PM_OPP
+ 	help
+ 	  QCOM RPMh Power domain driver to support power-domains with
+--- a/drivers/i2c/busses/i2c-qcom-geni.c
++++ b/drivers/i2c/busses/i2c-qcom-geni.c
+@@ -1009,5 +1009,7 @@
+ }
+ 
+-static int geni_i2c_init(struct geni_i2c_dev *gi2c)
++#include "se0-probe.h"
++
++static int geni_i2c_init(struct geni_i2c_dev *gi2c, unsigned int *word)
+ {
+ 	u32 proto, tx_depth;
+@@ -1021,5 +1023,14 @@
+ 	}
+ 
++	se0_mark(word, 7, 0);
+ 	proto = geni_se_read_proto(&gi2c->se);
++	if (of_machine_is_compatible("samsung,y2q") &&
++	    (proto != GENI_SE_I2C ||
++	     (readl_relaxed(gi2c->se.base + GENI_IF_DISABLE_RO) & FIFO_IF_DISABLE))) {
++		se0_mark(word, proto != GENI_SE_I2C ? 8 : 9, proto);
++		ret = -ENODEV;
++		goto err;
++	}
++	se0_mark(word, 10, proto);
+ 	if (proto == GENI_SE_INVALID_PROTO) {
+ 		ret = geni_load_se_firmware(&gi2c->se, GENI_SE_I2C);
+@@ -1040,4 +1051,9 @@
+ 	}
+ 
++	if (word && fifo_disable) {
++		se0_mark(word, 13, proto);
++		ret = -ENODEV;
++		goto err;
++	}
+ 	if (fifo_disable) {
+ 		/* FIFO is disabled, so we can only use GPI DMA */
+@@ -1091,5 +1107,5 @@
+ }
+ 
+-static int geni_i2c_probe(struct platform_device *pdev)
++static int geni_i2c_probe_observed(struct platform_device *pdev, unsigned int *word)
+ {
+ 	struct geni_i2c_dev *gi2c;
+@@ -1103,8 +1119,10 @@
+ 	gi2c->se.dev = dev;
+ 	gi2c->se.wrapper = dev_get_drvdata(dev->parent);
++	se0_mark(word, 2, 0);
+ 	gi2c->se.base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(gi2c->se.base))
+ 		return PTR_ERR(gi2c->se.base);
+ 
++	se0_mark(word, 3, 0);
+ 	gi2c->dev_data = device_get_match_data(&pdev->dev);
+ 	if (!gi2c->dev_data)
+@@ -1121,4 +1139,5 @@
+ 		ACPI_COMPANION_SET(&gi2c->adap.dev, ACPI_COMPANION(dev));
+ 
++	se0_mark(word, 4, 0);
+ 	gi2c->irq = platform_get_irq(pdev, 0);
+ 	if (gi2c->irq < 0)
+@@ -1130,4 +1149,5 @@
+ 	platform_set_drvdata(pdev, gi2c);
+ 
++	se0_mark(word, 5, 0);
+ 	ret = geni_i2c_resources_init(gi2c);
+ 	if (ret)
+@@ -1151,5 +1171,6 @@
+ 	pm_runtime_enable(gi2c->se.dev);
+ 
+-	ret = geni_i2c_init(gi2c);
++	se0_mark(word, 6, 0);
++	ret = geni_i2c_init(gi2c, word);
+ 	if (ret < 0) {
+ 		pm_runtime_disable(gi2c->se.dev);
+@@ -1157,4 +1178,5 @@
+ 	}
+ 
++	se0_mark(word, 12, GENI_SE_I2C);
+ 	ret = i2c_add_adapter(&gi2c->adap);
+ 	if (ret) {
+@@ -1170,4 +1192,11 @@
+ }
+ 
++static int geni_i2c_probe(struct platform_device *pdev)
++{
++	unsigned int *word = se0_target(pdev, 0x980000);
++	se0_mark(word, 1, 0);
++	return se0_finish(word, geni_i2c_probe_observed(pdev, word));
++}
++
+ static void geni_i2c_remove(struct platform_device *pdev)
+ {
+--- a/kernel/ksysfs.c
++++ b/kernel/ksysfs.c
+@@ -1,3 +1,4 @@
+ // SPDX-License-Identifier: GPL-2.0-only
++#include <linux/y2q-progress.h>
+ /*
+  * kernel/ksysfs.c - sysfs attributes in /sys/kernel, which
+@@ -190,5 +191,13 @@
+ EXPORT_SYMBOL_GPL(kernel_kobj);
+ 
++static ssize_t y2q_live_show(struct kobject *kobj, struct kobj_attribute *attr,
++			     char *buf)
++{
++	return sysfs_emit(buf, "%03x\n", y2q_live_status());
++}
++KERNEL_ATTR_RO(y2q_live);
++
+ static struct attribute * kernel_attrs[] = {
++	&y2q_live_attr.attr,
+ 	&fscaps_attr.attr,
+ 	&uevent_seqnum_attr.attr,
+--- a/init/y2q-progress.c
++++ b/init/y2q-progress.c
+@@ -282,5 +282,5 @@
+ 	frame[4] = atomic_read(&progress);
+ 	frame[5] = ((u32)(u16)worker_rc << 16) | (u16)initial_rc;
+-	blake2s((u8 *)frame + 24, (const u8 *)frame, instance, 16, 24, 16);
++	blake2s(instance, 16, (const u8 *)frame, 24, (u8 *)frame + 24, 16);
+ 	y2q_write_slot(80 + 80*i + 40*((frame[1]-1)&1), (u8 *)frame);
+ }
+@@ -340,6 +340,6 @@
+ 		memcpy(frame + 24, "RUN-LEVEL-ONLY!!", 16);
+ 	}
+-	blake2s(instance, frame + 24, y2q_nonce, 16, 16, 16);
+-	blake2s(frame + 64, frame, y2q_nonce, 16, 64, 16);
++	blake2s(y2q_nonce, 16, frame + 24, 16, instance, 16);
++	blake2s(y2q_nonce, 16, frame, 64, frame + 64, 16);
+ 	if (y2q_write_slot(0, frame))
+ 		smp_store_release(&recording, true);
+--- a/init/y2q-route.inc
++++ b/init/y2q-route.inc
+@@ -13,5 +13,5 @@
+ 	memcpy(frame + 8, instance, 8);
+ 	memcpy(frame + 16, sample, sizeof(*sample));
+-	blake2s(frame + 24, frame, y2q_nonce, 16, 24, 16);
++	blake2s(y2q_nonce, 16, frame, 24, frame + 24, 16);
+ 	/* PID1 owns these two offsets. The worker has its own disjoint pair. */
+ 	++sequence[0];

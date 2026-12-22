@@ -1,0 +1,93 @@
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -2062,6 +2062,8 @@
+ 	return 0;
+ }
+ 
++#include "y2q-id.inc"
++
+ static int qcom_pcie_probe(struct platform_device *pdev)
+ {
+ 	struct qcom_pcie_perst *perst, *tmp_perst;
+@@ -2073,8 +2075,24 @@
+ 	struct resource *res;
+ 	struct dw_pcie *pci;
+ 	int ret;
++	bool y2q = of_machine_is_compatible("samsung,y2q");
++	bool id_only = of_property_present(dev->of_node, "samsung,y2q-rc0-id-only");
+ 
+ 	pcie_cfg = of_device_get_match_data(dev);
++	if (y2q || id_only) {
++		u32 domain;
++
++		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "parf");
++		if (!y2q || !id_only || pcie_cfg != &cfg_1_9_0 ||
++		    !of_device_is_compatible(dev->of_node, "qcom,pcie-sm8250") ||
++		    !res || res->start != 0x01c00000 ||
++		    of_property_read_u32(dev->of_node, "linux,pci-domain", &domain) ||
++		    domain || y2q_attempted || y2q_done)
++			return -ENODEV;
++		if (ktime_get_boottime_seconds() >= 20)
++			return -ETIMEDOUT;
++		pr_info("Y2Q_RC0 probe\n");
++	}
+ 	if (!pcie_cfg) {
+ 		dev_err(dev, "No platform data\n");
+ 		return -ENODATA;
+@@ -2211,6 +2229,11 @@
+ 
+ 	platform_set_drvdata(pdev, pcie);
+ 
++	if (y2q) {
++		ret = y2q_rc0(pcie);
++		goto err_phy_exit;
++	}
++
+ 	ret = dw_pcie_host_init(pp);
+ 	if (ret) {
+ 		dev_err_probe(dev, ret, "cannot initialize host\n");
+@@ -2232,6 +2255,24 @@
+ 		list_del(&port->list);
+ 	}
+ err_pm_runtime_put:
++	if (y2q) {
++		int pm = pm_runtime_put_sync(dev);
++
++		pm_runtime_disable(dev);
++		if (ret == -EPROBE_DEFER && !y2q_attempted) {
++			pr_info("Y2Q_RC0 resources=-517\n");
++			return ret;
++		}
++		if (!y2q_attempted)
++			y2q_note("resources", ret);
++		y2q_note("pm_put", pm);
++		if (pm < 0 && !ret)
++			ret = pm;
++		y2q_note("end", ret);
++		smp_store_release(&y2q_done, true);
++		/* Even a successful observation leaves the RC driver unbound. */
++		return -ENODEV;
++	}
+ 	pm_runtime_put(dev);
+ 	pm_runtime_disable(dev);
+ 
+--- a/drivers/usb/gadget/function/f_acm.c
++++ b/drivers/usb/gadget/function/f_acm.c
+@@ -14,6 +14,7 @@
+ #include <linux/cleanup.h>
+ #include <linux/slab.h>
+ #include <linux/kernel.h>
++#include <linux/of.h>
+ #include <linux/module.h>
+ #include <linux/device.h>
+ #include <linux/err.h>
+@@ -885,7 +886,8 @@
+ 	opts = kzalloc_obj(*opts);
+ 	if (!opts)
+ 		return ERR_PTR(-ENOMEM);
+-	opts->protocol = USB_CDC_ACM_PROTO_AT_V25TER;
++	opts->protocol = of_machine_is_compatible("samsung,y2q") ?
++		USB_CDC_PROTO_NONE : USB_CDC_ACM_PROTO_AT_V25TER;
+ 	opts->func_inst.free_func_inst = acm_free_instance;
+ 	mutex_init(&opts->lock);
+ 	ret = gserial_alloc_line(&opts->port_num);
