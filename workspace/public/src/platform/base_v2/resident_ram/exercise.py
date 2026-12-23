@@ -13,7 +13,7 @@ import time
 from unittest.mock import patch
 import uuid
 
-from ram_build import WORK, sha, require
+from ram_build import INITRD, ARMED, WORK, sha, require
 sys.path.insert(0,str(WORK/'lean'))
 import s22plus_lean_station as lean_station
 import station_soak_vm as lab
@@ -68,9 +68,9 @@ def services(folder, ports, boot, key, due):
 def command(src, trace, ports):
     lab.build.PERF_KERNEL=WORK/'Image'
     sta.vm.QEMU=WORK/'qemu/bin/qemu-system-aarch64'
-    require(sha(src/'init.cpio.xz')==(src/'public.sha256').read_text(),'VM fixture drift')
+    require(sha(src/INITRD)==(src/'public.sha256').read_text(),'VM fixture drift')
     cmd,net,ip=lab.command(src,trace,ports)
-    cmd[cmd.index('-initrd')+1]=src/'init.cpio.xz'
+    cmd[cmd.index('-initrd')+1]=src/INITRD
     for i,option in enumerate(cmd):
         if str(option).startswith('user,id='):
             prefix=option.rsplit('-',1)[1].rsplit(':',1)[0]
@@ -94,12 +94,18 @@ def run(src, folder, fault):
     ports=[lab.listen_port() for _ in range(9 if honey else 7)]
     cmd,net,ip=command(src,trace,ports)
     value=dict(sta.config(src),lan_plan=net,variant='BV21',study='BV2-RAM-SYSTEMD-30M',duration=1800)
+    if ARMED:
+        require(fault in ('normal','between','hung','blocked','http','start','miss'),'unknown armed case')
+        cmd[cmd.index('-smp')+1]='8'
+        cmd+=['-append',fault,'-trace','enable=arm_psci_call,file='+str(folder/'psci.log')]
+        value.update(study=station.ARMED_STUDY,duration=300 if fault=='blocked' else 1800)
+    seconds=value['duration']
     if honey:
         from honey_ram import STUDY
         value['study']=STUDY
     ctx,cert=station.tls_context(value)
     now=probe.clock()
-    bound=dict(from_ns=now,end_ns=now+145*10**9,kernel=sha(WORK/'Image'),fixture=sha(src/'init.cpio.xz'),network=net)
+    bound=dict(from_ns=now,end_ns=now+145*10**9,kernel=sha(WORK/'Image'),fixture=sha(src/INITRD),network=net)
     publish(folder/'owner.json',bound)
 
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp, console.open('xb',buffering=0) as out:
@@ -107,6 +113,9 @@ def run(src, folder, fault):
         guest=sp.Popen(cmd,stdout=out,stderr=sp.STDOUT,stdin=sp.DEVNULL,
                        env=dict(LD_LIBRARY_PATH=str(WORK/'qemu/lib/x86_64-linux-gnu'),LANG='C'))
         try:
+            if ARMED and fault=='between':
+                require(guest.wait(timeout=65)==0,'early reset')
+                return
             def watch():
                 require(guest.poll() is None and console.stat().st_size<524288 and
                         probe.clock()-now<2025*10**9,'VM stopped or expired')
@@ -160,31 +169,34 @@ def run(src, folder, fault):
                     if reply and op=='U':
                         self.boot=boot
                         self.protocol.retain(self)
-                        if due<1800:
+                        if due<seconds:
                             services(folder,ports,allowed,wifi,due)
                     return reply
 
-            observer=Observer(folder,key,ports,watch,1800,1)
-            if fault not in ('normal','honey'):
+            observer=Observer(folder,key,ports,watch,seconds,1)
+            if fault not in ('normal','honey','blocked'):
                 observer.wait_until(0,b'VM_USB_READY')
                 observer.exchange('A',0)
                 return
             result=observer.observe()
             udp.settimeout(12)
-            note,peer=udp.recvfrom(109)
+            note,peer=udp.recvfrom(117 if ARMED else 109)
             publish(folder/'shutdown.json',dict(raw=note.hex(),source=peer[0],at=probe.clock()))
             shutdown=station.verify_shutdown(value,folder,bound,observed,virtual=True)
             replay=classify.Replay([json.loads(line) for line in observer.trace.read_bytes().splitlines()],
                                    1,permit_seconds=100,key=key)
             replay.protocol=bv21.Service
-            report=replay.assess(1800)
+            report=replay.assess(seconds)
             bv21.validate(replay.ring.rows)
-            require(report['samples']==result['samples']==61 and report['end']==1800 and not report['reset']
+            require(report['samples']==result['samples']==seconds//30+1 and report['end']==seconds and not report['reset']
                     and shutdown['kicks']>=replay.ring.rows[-1]['kicks'],'incomplete service')
             publish(folder/'verified.json',dict(report=report,shutdown=shutdown,station=observed))
         finally:
             try:
-                require(guest.wait(timeout=32)==0,'guest failure')
+                require(guest.wait(timeout=45 if ARMED else 32)==0,'guest failure')
+                if ARMED:
+                    publish(folder/'exit.json',dict(ns=probe.clock()))
+                    require(not select.select([udp],[],[],0)[0],'unexpected shutdown datagram')
             finally:
                 if guest.poll() is None:
                     guest.kill()
@@ -193,6 +205,9 @@ def run(src, folder, fault):
 
 def validate(folder,mode):
     lines=(folder/'console.log').read_text(errors='replace')
+    if ARMED and mode=='between':
+        from armed_check import validate_armed
+        return validate_armed(folder,mode,lines)
     ends=re.findall(r'SOAK return active=(\d) armed=(\d) rows=(\d+) ms=(\d+)',lines)
     require(len(ends)==1,'missing or repeated guardian return')
     active,armed,rows,end=map(int,ends[0])
@@ -201,6 +216,9 @@ def validate(folder,mode):
         require(step==i and 0<=now-sample<5000 and now<end,'feed without health')
         if i:
             require(0<now-feeds[i-1][1]<15000 and sample>feeds[i-1][2],'stale or duplicate feed')
+    if ARMED:
+        from armed_check import validate_armed
+        return validate_armed(folder,mode,lines)
     if mode in ('normal','honey'):
         require((active,armed,rows)==(1,0,61) and feeds and 'SOAK stopped reason=0 disarm=0' in lines
                 and read(folder/'verified.json')['shutdown']['kicks']==len(feeds),'no clean disarm')
