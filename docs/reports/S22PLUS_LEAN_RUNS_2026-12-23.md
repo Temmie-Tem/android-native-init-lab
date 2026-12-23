@@ -89,3 +89,33 @@ the first run with the corrected console collector: it recorded the whole boot.
 briefly, so slow or periodic writes by firmware would not have been seen.
 MemAvailable was sampled once per run. No crash was provoked with the region
 released, and Samsung's RDX dump on a crash is expected to be unavailable.
+
+## Run 6: no candidate sent, new runner stopped early
+
+`86c5cfff…`, 16:50:32 to 16:52:23. `ANDROID_CLOSED_HEALTHY`, candidate
+`NOT_SENT`. The new Download node was still being set up by udev when the
+isolated runner read it once. It restored the original BOOT. Cause and fix are
+in the [two-phone report](LEAN_TWO_PHONE_RUNS_H0_2026-12-23.md#first-use-on-the-phones).
+
+## Run 7: Debian with systemd serving over USB and Wi-Fi
+
+`34443fd4…`, AP `5eed29ef…`, 17:04:31 to 17:37:45. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M`, console `DATA`.
+[Resident Debian image](S22PLUS_RESIDENT_INTEGRATION_H0_2026-12-23.md), Linux 7.2.11.
+Four S20+ runs were made on the same PC during this run.
+
+| Measured | Result |
+|---|---|
+| PID 1 and system | systemd, Debian GNU/Linux 13 (trixie), host name `s22-resident` |
+| Login | Public key as an unprivileged user over USB and over Wi-Fi, host key checked against the signed boot identity |
+| Web page | nginx answered on both links |
+| Memory in use | about 100 MiB of 6,782 MiB, unchanged from 88 s to 1,745 s of uptime |
+| Temperature | 36.6 to 40.0 °C |
+| CPU under a short load | 1.78, 2.42 and 2.84 GHz |
+| Memory speed | 3.0 GB/s (512 MiB, one core), below what this SoC should reach |
+| SSH over USB | 36.5 MB/s in, 4.4 MB/s out |
+| SSH over Wi-Fi | 11.1 MB/s in, 11.3 MB/s out |
+| Finish | watchdog still armed after 362 feeds, Download about 4.5 s after the signed finish, no keys |
+
+**Gaps.** The guest clock was wrong (no time source). `systemctl` as the lab
+user has no system bus. Everything lives in RAM and is lost at the end.
