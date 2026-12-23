@@ -5,6 +5,7 @@ Only the operator supplies workspace/private/s20plus-lean-session.json.
 An optional report_return() at healthy close supplies 'self', 'keys' or
 'unknown' from the attendant. No arrival time alone establishes self-return.
 """
+from contextlib import ExitStack
 from dataclasses import asdict
 import importlib.util
 import json
@@ -22,9 +23,10 @@ import uuid
 
 import consumed_candidate_registry_v1 as registry
 import device_action_raw_capture_v1 as raw
+import lean_boot
 from lean_boot import (
-    DispatchRefused, _allocate_stream, _exclusive, _local_rejection, _unused_restore,
-    capture_transfer, check_away, check_boot, registry_table,
+    _exclusive, _local_rejection, _unused_restore,
+    check_away, check_boot, registry_table,
 )
 import s20plus_g986n_boot_only_f1_transport_v1 as transport
 import s20plus_g986n_boot_recovery_canary_b0_f1 as b0
@@ -45,7 +47,7 @@ ROW = ('| Samsung Galaxy S20+ 5G (`SM-G986N` / `y2q` / `G986NKSS8IYC2`) '
        '| [Lean runner](workspace/public/src/scripts/revalidation/s20plus_lean.py) |')
 DEVICE = 'SM-G986N/y2q/G986NKSS8IYC2'
 SESSION = 'workspace/private/s20plus-lean-session.json'
-RUNS = 'workspace/private/runs/s20plus-lean'
+RUNS = lean_boot.S20
 OWNER = b0.SHARED_GUARD
 LANE = 'usb:2-2'
 PORT = LANE.removeprefix('usb:')
@@ -253,6 +255,19 @@ def _ports():
             and download.read_small(p/'idVendor') == '04e8' and download.read_small(p/'idProduct') == '685d'}
 
 
+def _peer_empty():
+    # The FYG8 hub has SuperSpeed and USB2 aliases. Check partial attachment too.
+    names = {p.name for p in USB.iterdir()}
+    for hub in ('2-1', '3-1'):
+        if hub+'.3' in names:
+            return False
+        if hub in names:
+            port = USB/(hub+':1.0')/(hub+'-port3')
+            if download.read_small(port/'state') != 'not attached' or os.path.lexists(port/'device'):
+                return False
+    return True
+
+
 def _node_path():
     node = USB/PORT
     bus, dev = (int((node/name).read_text().strip()) for name in ('busnum', 'devnum'))
@@ -273,24 +288,21 @@ def _adb_env():
 
 def _read(tool, args, folder, label, guard, timeout=10, maximum=32768):
     def check():
+        require(tool.path == b0.ADB, 'ADB reads only')
         transport.revalidate_pinned_path(tool)
         guard()
 
     handle = raw.acquire_command([str(tool.path), *args], folder, label, timeout=timeout,
         stdout_maximum=maximum, stderr_maximum=4096, before_spawn=check,
-        env=_adb_env() if tool.path == b0.ADB else b0.ODIN_FIXED_ENV,
+        env=_adb_env(),
         executable=f'/proc/self/fd/{tool.descriptor}', pass_fds=(tool.descriptor,))
     raw.require_success(handle)
     return raw.read_stdout(handle, maximum=maximum)
 
 
-def _empty(odin, folder, guard):
-    def empty():
-        guard()
-        require(not _ports(), 'unexpected Download endpoint')
-    empty()
-    listing = _read(odin, ['-l'], folder, 'empty', empty)
-    require(not b0.parse_download_listing(listing.decode()) and not _ports(), 'unexpected Download endpoint')
+def _download():
+    return (download.read_small(USB/PORT/'idVendor') == '04e8'
+            and download.read_small(USB/PORT/'idProduct') == '685d')
 
 
 def _boot_script(boot_id):
@@ -448,15 +460,12 @@ def _wait(folder, previous, deadline, guard, observe=None, *, home=None):
         guard()
         if home and home():
             return None
-        ports = _ports()
-        if not home:
-            require(not ports - {PORT}, 'another Samsung in Download')
-        if ports == {PORT}:
+        if _download():
             try:
                 # Never mistake an old node or a ctime change for a new arrival.
                 if not _lingering(previous):
                     if home:
-                        (folder/RESERVE).unlink(missing_ok=True)
+                        lean_boot.spend(folder, 56)
                     current = _snapshot(folder)
                     if previous is None or current['birth'] > previous['birth']:
                         if home:
@@ -464,7 +473,7 @@ def _wait(folder, previous, deadline, guard, observe=None, *, home=None):
                             # replacement generation gets its own full interval.
                             time.sleep(KEY_SETTLE)
                             guard()
-                            if _ports() != {PORT} or _snapshot(folder) != current:
+                            if not _download() or _snapshot(folder) != current:
                                 continue
                         return current
             except (FileNotFoundError, usbfs.UsbfsIdentityError):
@@ -484,51 +493,29 @@ def _completed(folder, ap):
         return False
     # B0 checks substrings. Also bind the direct tool's transcript to the
     # actual AP and USBFS selector, including the order of the final progress.
-    prefix = (b'Reboot into normal mode\nCheck file : '+os.fsencode(ap['path'])+b'\n'
+    prefix = (lean_boot.MARKER+b'Reboot into normal mode\nCheck file : '+os.fsencode(ap['path'])+b'\n'
               +os.fsencode(read(folder/'intent.json')['path'])+b'\nSetup Connection\n'
               b'initializeConnection\nReceive PIT Info\nsuccess getpit\nUpload Binaries\nboot.img.lz4\n')
     return out.startswith(prefix) and re.fullmatch(
         rb'(?:\([0-9]{1,2}%\)\r)*\(100%\)\rClose Connection\n', out[len(prefix):]) is not None
 
 
-def _flash(folder, tool, ap, current, guard, fd, deadline, *, arrival=None):
+def _flash(folder, tool, ap, current, guard, fd, deadline, locks, *, arrival=None, legacy=False, writer=None):
     raw.prepare_capture_dir(folder.parent, folder.name)
 
-    def identify(label):
-        def census(argv, timeout, maximum):
-            def sole():
-                guard()
-                require(_ports() == {PORT} and _node_path() == current['path'], 'Download moved')
-            require(_ports() == {PORT} and argv == [str(tool.path), '-l'], 'ambiguous Download')
-            return 0, _read(tool, ['-l'], folder, label, sole, timeout, maximum), b''
-        endpoint = download.identify_download(census, sys_root=USB)
-        require(endpoint['topology_sha256'] == TOPOLOGY and endpoint['device'] == current['path']
-                and _snapshot(folder) == current, 'wrong Download generation')
-        return endpoint
-
-    ticket = identify('arrival')
-    command = transport.build_odin_boot_only_command(tool.path, ap.path, ticket['device'])
-
-    def launch():
-        require(b0.same_download_session(ticket, identify('recheck')), 'different Download')
+    def check():
         guard()
-        publish(folder/'intent.json', dict(current, arrival=arrival) if arrival else current)
-        try:
-            # No more capture writes or subprocesses between intent and send.
-            transport.revalidate_pinned_path(tool)
-            transport.revalidate_pinned_path(ap)
-            require(_ports() == {PORT}
-                    and all(download.read_small(USB/PORT/k) == v for k, v in b0.DOWNLOAD_USB.items())
-                    and not download.read_small(USB/PORT/'serial') and _node_path() == current['path']
-                    and list(download.endpoint_stat(current['path'])[:3]) == ticket['endpoint_identity'][:3],
-                    'Download changed at dispatch')
-            guard()
-            require(clock() < deadline, 'late dispatch')
-        except Exception as exc:
-            raise DispatchRefused('stopped before transfer') from exc
+        require(_snapshot(folder) == current and _node_path() == current['path']
+                and all(download.read_small(USB/PORT/k) == v for k, v in b0.DOWNLOAD_USB.items())
+                and not download.read_small(USB/PORT/'serial'), 'Download changed at dispatch')
+        transport.revalidate_pinned_path(tool)
+        transport.revalidate_pinned_path(ap)
+        require(not legacy or (_ports() == {PORT} and _peer_empty()), 'ambiguous legacy restore')
+        require(clock() < deadline, 'late dispatch')
+        return dict(current, arrival=arrival) if arrival else current
 
-    capture_transfer(command, folder, timeout=TRANSFER, env=b0.ODIN_FIXED_ENV,
-                     maximum=b0.MAX_RAW_BYTES, fd=fd, before_spawn=launch)
+    lean_boot.send(transport, folder, tool, ap, current['path'], current['inode'], (fd, *locks),
+                   check, publish, legacy=legacy, writer=writer)
     require(_completed(folder, dict(path=str(ap.path))), 'uncertain BOOT transfer')
 
 
@@ -562,11 +549,11 @@ def _record(folder, adb, serial, boot_id, nonce, guard):
     return reader.parse(0, out, b'')
 
 
-def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error=None):
+def _finish(folder, saved, adb, odin, fd, report_return, locks, *, resumed=False, error=None, legacy=False, writer=None):
     task = saved['task']
     target = task['target']
     if resumed:
-        (folder/RESERVE).unlink(missing_ok=True)
+        lean_boot.spend(folder, 60)
     attempt = raw.prepare_capture_dir(folder, 'recover-'+uuid.uuid4().hex) if resumed else folder
     state = _state(folder/'candidate', task['ap'])
     result = dict(status='RECOVERY_FAILED', candidate=state, restore='NOT_SENT', attendance=saved['attendance'],
@@ -614,8 +601,7 @@ def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error
                                 home=home)
             except TimeoutError:
                 guard()
-                ports = _ports()
-                if not home() and (not ports or (ports == {PORT} and _lingering(previous))):
+                if not home() and (not _download() or _lingering(previous)):
                     try:
                         print('S20+ only. Use the physical Download keys and release all keys as soon as '
                               f'Download appears. Waiting {KEYS} seconds.', flush=True)
@@ -629,7 +615,8 @@ def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error
                 with _original() as original:
                     if resumed:
                         check_boot(transport, original, b0.ROLLBACK_BOOT_SHA256, BOOT_SIZE, original=True)
-                    _flash(attempt/'restore', odin, original, current, guard, fd, clock()+45*NS, arrival=arrival)
+                    _flash(attempt/'restore', odin, original, current, guard, fd, clock()+45*NS, locks,
+                           arrival=arrival, legacy=legacy, writer=writer)
                     result['restore'] = 'TRANSFERRED'
         elif not unused:
             result['restore'] = 'PRIOR_INTENT'
@@ -647,7 +634,7 @@ def _finish(folder, saved, adb, odin, fd, report_return, *, resumed=False, error
             except (Exception, KeyboardInterrupt) as exc:
                 result['recorder_error'] = type(exc).__name__
         guard()
-        require(home() and PORT not in _ports() and _snapshot(attempt) == generation, 'Android departed')
+        require(home() and not _download() and _snapshot(attempt) == generation, 'Android departed')
         result.update(status='ANDROID_CLOSED_HEALTHY', boot_id_sha256=boot_id)
     except (Exception, KeyboardInterrupt) as exc:
         result['recovery_error'] = type(exc).__name__
@@ -678,9 +665,10 @@ def run(task_path, grant_path, *, report_return=None, present=False):
     path = Path(grant_path)
     grant = _grant(path)
     task = load_task(task_path)
-    with registry.target_session_lease(ROOT), _tool('ADB') as adb, _tool('ODIN') as odin, _original() as original:
-        registry.require_no_f1_owner(ROOT)
+    with (lean_boot.session(ROOT, RUNS) as locks, _tool('ADB') as adb,
+          _tool('ODIN') as odin, _original() as original, ExitStack() as stack):
         require(not os.path.lexists(OWNER) and not os.path.lexists(CAMPAIGN_GUARD), 'pending S20+ owner')
+        lean_boot.admit(ROOT, RUNS)
         attendance = _authorize(task, grant, present)
         end = clock()+int((grant['end_unix']-time.time())*NS)
         folder = private_path(ROOT, ROOT/RUNS/uuid.uuid4().hex, exists=False)
@@ -702,9 +690,8 @@ def run(task_path, grant_path, *, report_return=None, present=False):
         budget(105)
         require(_serial() == task['target']['serial_sha256'], 'unexpected Android handset')
         serial, start, before = _android(d0, adb, task['target'], budget, minimum=task['min_battery_pct'])
-        _empty(odin, d0, budget)
-        saved = dict(task=task, start=start, before=before, lane=lane, attendance=attendance)
-        publish(folder/'download.json', saved)
+        lean_boot.census(lean_boot.view(odin), d0, budget, (*locks, odin.descriptor))
+        saved = dict(isolation=lean_boot.FORMAT, task=task, start=start, before=before, lane=lane, attendance=attendance)
         owner = _owned(folder, saved)
 
         def departure():
@@ -712,7 +699,7 @@ def run(task_path, grant_path, *, report_return=None, present=False):
             publish(OWNER, owner)
             try:
                 require(read(OWNER) == owner and _serial() == task['target']['serial_sha256']
-                        and _snapshot(d0) == saved['before'] and not _ports(), 'Android moved before reboot')
+                        and _snapshot(d0) == saved['before'] and not _download(), 'Android moved before reboot')
                 budget(105)
             except (Exception, KeyboardInterrupt):
                 if read(OWNER) == owner:
@@ -727,19 +714,18 @@ def run(task_path, grant_path, *, report_return=None, present=False):
         with _exclusive(folder) as fd:
             problem = None
             try:
-                with (folder/RESERVE).open('xb') as space:
-                    _allocate_stream(space.fileno(), 64 << 20)
-                    os.fsync(space.fileno())
+                lean_boot.storage(folder, OWNER)
+                writer = stack.enter_context(lean_boot.restore_streams(folder))
                 sync_dir(folder)
-                handle = raw.acquire_command([str(adb.path), '-s', serial, 'reboot', 'download'],
+                publish(folder/'download.json', saved)
+                handle = raw.acquire_command(lean_boot.reboot(adb.descriptor, serial, (fd, *locks)),
                     d0, 'download', timeout=15, stdout_maximum=16384, stderr_maximum=16384,
-                    before_spawn=departure, pass_fds=(adb.descriptor, fd), env=_adb_env(),
-                    executable=f'/proc/self/fd/{adb.descriptor}')
+                    before_spawn=departure, pass_fds=(adb.descriptor, fd, *locks), env=_adb_env())
                 raw.require_success(handle)
                 deadline = clock()+90*NS
                 current = _wait(folder, saved['before'], deadline, candidate)
                 with _pin(task['ap'], 'candidate') as ap:
-                    _flash(folder/'candidate', odin, ap, current, candidate, fd, deadline)
+                    _flash(folder/'candidate', odin, ap, current, candidate, fd, deadline, locks)
             except (Exception, KeyboardInterrupt) as exc:
                 if not OWNER.exists() or read(OWNER) != owner:
                     raise
@@ -750,18 +736,19 @@ def run(task_path, grant_path, *, report_return=None, present=False):
         # A child can survive an interrupted wait. As on explicit recovery,
         # use a new open file description so its inherited lock excludes us.
         with _exclusive(folder) as fd:
-            return _finish(folder, saved, adb, odin, fd, report_return, error=problem)
+            return _finish(folder, saved, adb, odin, fd, report_return, locks, error=problem, writer=writer)
 
 
-def recover(*, report_return=None):
+def recover(*, report_return=None, legacy=False):
     """Continue only the pending S20+ return, without grant, task file or candidate dependencies."""
     _selected()
-    with registry.target_session_lease(ROOT):
+    with lean_boot.session(ROOT, RUNS, legacy=legacy) as locks:
         owner = read(OWNER)
         folder = private_path(ROOT, Path(owner['run_dir']))
         require(folder.parent == ROOT/RUNS, 'not a lean owner')
         saved = read(folder/'download.json')
+        require(legacy or saved.get('isolation') == lean_boot.FORMAT, 'old owner requires exclusive recovery')
         require(owner == _owned(folder, saved) and saved['task']['target']['topology'] == LANE,
                 'wrong owner binding')
         with _exclusive(folder) as fd, _tool('ADB') as adb, _tool('ODIN') as odin:
-            return _finish(folder, saved, adb, odin, fd, report_return, resumed=True)
+            return _finish(folder, saved, adb, odin, fd, report_return, locks, resumed=True, legacy=legacy)

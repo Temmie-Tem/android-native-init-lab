@@ -483,11 +483,6 @@ raise SystemExit(8)
                 },
             },
         )
-        self.module.validate(ROOT)
-        with self.assertRaises(self.module.DuplicateCandidateClaim):
-            self.module.preflight_candidate(ROOT, legacy_identity)
-        with self.assertRaises(self.module.DuplicateCandidateClaim):
-            self.module.claim(ROOT, legacy_identity)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "workspace/private").mkdir(parents=True)
@@ -503,6 +498,11 @@ raise SystemExit(8)
             self.module.REPO_ROOT = root.resolve()
             try:
                 self.module.validate(root)
+                # Never attempt a claim against the operator's registry.
+                with self.assertRaises(self.module.DuplicateCandidateClaim):
+                    self.module.preflight_candidate(root, legacy_identity)
+                with self.assertRaises(self.module.DuplicateCandidateClaim):
+                    self.module.claim(root, legacy_identity)
                 value["legacy_candidates"] = authority[:-1]
                 activation.chmod(0o600)
                 activation.write_bytes(self.module._canonical(value))

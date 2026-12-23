@@ -1,4 +1,5 @@
 """Disposable host-only S20+ lean trials. No real endpoints, tools or grants."""
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 with patch.object(sys, 'path', [str(ROOT/'workspace/public/src/scripts/revalidation'), str(ROOT/'tests'), *sys.path]):
@@ -55,6 +56,7 @@ import os, time
 for i in range(500):
     if os.path.exists('proceed'):
         os.write(1, b'survived')
+        time.sleep(60)  # only the independent timeout can end this child
         break
     time.sleep(0.01)
 """
@@ -67,17 +69,25 @@ def launch(*a, **kw):
     spawn(*a, **kw)
     os._exit(0)
 subprocess.Popen = launch
-with lean_boot._exclusive(Path.cwd()) as fd:
-    lean_boot.capture_transfer([sys.executable, '-B', '-c', sys.argv[1]], Path.cwd(),
-                               timeout=5, maximum=4096, env={}, fd=fd, before_spawn=lambda: None)
+root = Path.cwd()
+with lean_boot.session(root, lean_boot.S20) as held, lean_boot._exclusive(root) as fd:
+    lean_boot.capture_transfer(lean_boot.bounded([sys.executable, '-B', '-c', sys.argv[1]], 1), Path.cwd(),
+                               timeout=5, maximum=4096, env={}, fd=fd, locks=held, before_spawn=lambda: None)
 """
         with tempfile.TemporaryDirectory(dir=ROOT/'workspace/private/scratch') as tmp:
             folder = Path(tmp)
+            (folder/'workspace/private').mkdir(parents=True)
+            lean.registry.initialize(folder)
             subprocess.run([sys.executable, '-B', '-c', parent, child], cwd=tmp, check=True, timeout=10,
                            env={'PYTHONPATH': str(Path(lean_boot.__file__).parent)})
             with self.assertRaises(BlockingIOError), lean_boot._exclusive(folder):
                 self.fail('orphan lost its lock')
-            (folder/'proceed').touch()
+            with self.assertRaises(BlockingIOError), lean_boot.session(folder, lean_boot.S20):
+                self.fail('orphan lost phone exclusion')
+            with self.assertRaises(lean.registry.RegistryError), lean.registry.target_session_lease(folder):
+                self.fail('orphan lost legacy exclusion')
+            with lean_boot.session(folder, lean_boot.S22):
+                (folder/'proceed').touch()
             for _ in range(500):
                 try:
                     with lean_boot._exclusive(folder):
@@ -88,26 +98,120 @@ with lean_boot._exclusive(Path.cwd()) as fd:
             self.fail('child lock was never released')
 
 
+    def test_marker_boundary_after_good_census(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        missing = str(root/'missing')
+        # Run the real outer supervisor and launch script on harmless local commands.
+        for case, command, unused in (
+                ('no-timeout', [missing], True), ('no-bwrap', [missing], True),
+                ('failed-bwrap', ['/bin/false'], True),
+                ('wrong-inode', ['/bin/sh', '-c', 'exit 125'], True),
+                ('no-odin', ['/bin/sh', '-ec', lean_boot.EXEC, 'guard', missing], True),
+                ('before', ['/bin/sh', '-c', 'kill -9 $$'], True),
+                ('after', ['/bin/sh', '-ec', lean_boot.EXEC, 'guard', '/bin/sh', '-c', 'kill -9 $$'], False),
+                ('partial', ['/bin/sh', '-c', 'echo LEAN; exit 1'], False)):
+            with self.subTest(case=case):
+                run = root/case
+                folder = run/'restore'
+                folder.mkdir(parents=True)
+                with lean_boot._exclusive(run) as fd:
+                    lean_boot.census(['/bin/sh','-c','echo fixture'], folder, lambda: None, (fd,), 'fixture')
+                    def launch():
+                        publish(folder/'intent.json', dict(launch=lean_boot.FORMAT))
+                    argv = command if case == 'no-timeout' else lean_boot.bounded(command, 2)
+                    try:
+                        lean_boot.capture_transfer(argv, folder, maximum=4096, timeout=3, env=lean_boot.ENV,
+                                                   fd=fd, before_spawn=launch)
+                    except lean_boot.DispatchRefused:
+                        self.assertEqual(case, 'no-timeout')
+                self.assertEqual(lean_boot._unused_restore(run, {}), unused)
+                self.assertEqual((folder/'odin.stdout.bin').read_bytes().startswith(lean_boot.MARKER), case == 'after')
+        # Old unmarked processes never acquire the new empty-capture proof.
+        old = root/'old'/'restore'
+        old.mkdir(parents=True)
+        publish(old/'intent.json', {})
+        raw.publish_captured_bytes(old, 'odin', stdout=b'', returncode=125)
+        self.assertFalse(lean_boot._unused_restore(old.parent, dict(path='unused')))
+
+    def test_interrupt_between_intent_and_launch_keeps_the_restore(self):
+        run = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        folder = run/'restore'
+        folder.mkdir()
+        calls = []
+        def check():
+            calls.append(1)
+            if len(calls) == 2:
+                self.assertTrue((folder/'intent.json').exists())
+                raise KeyboardInterrupt
+            return {}
+        tool = Mock(descriptor=0, path='/odin4')
+        transport = Mock(build_odin_boot_only_command=Mock(return_value=['/odin4', '-a', 'x']))
+        with lean_boot._exclusive(run) as fd, patch.object(lean_boot, 'census'), \
+                patch.object(lean_boot, 'view', return_value=['/bin/false']), \
+                patch.object(lean_boot, 'bound_node', return_value=nullcontext(0)), \
+                patch.object(lean_boot.subprocess, 'Popen') as spawn, \
+                self.assertRaises(lean_boot.DispatchRefused):
+            lean_boot.send(transport, folder, tool, tool, 'fixture', 0, (fd,), check, publish,
+                           legacy=False, writer=None)
+        spawn.assert_not_called()
+        self.assertTrue(lean_boot._unused_restore(run, {}))
+
+    def test_daemonizing_fake_client_cannot_keep_leases(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        tool = root/'client'
+        tool.write_text("""#!/usr/bin/python3
+import os, time
+from pathlib import Path
+if os.fork(): os._exit(0)
+os.setsid()
+Path('alive').touch()
+for i in range(300):
+    if Path('release').exists(): break
+    time.sleep(.01)
+Path('done').touch()
+""")
+        tool.chmod(0o700)
+        dirs = [root/str(i) for i in range(3)]
+        for d in dirs:
+            d.mkdir()
+        from contextlib import ExitStack
+        with ExitStack() as stack, tool.open('rb') as client:
+            leases = tuple(stack.enter_context(lean_boot._exclusive(d)) for d in dirs)
+            cmd = lean_boot.reboot(client.fileno(), 'fixture', leases)
+            subprocess.run(cmd, pass_fds=(*leases, client.fileno()), cwd=root, check=True, timeout=5)
+        for flag in ('alive','done'):
+            for _ in range(150):
+                if (root/flag).exists(): break
+                time.sleep(.01)
+            self.assertTrue((root/flag).exists())
+            if flag == 'alive':
+                for d in dirs:
+                    with lean_boot._exclusive(d):
+                        self.assertFalse((root/'done').exists())
+                (root/'release').touch()
+
+
 class Trial(unittest.TestCase):
     def fake(self, module, name, *args, **kwargs):
         return self.enterContext(patch.object(module, name, *args, **kwargs))
 
-    def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT/'workspace/private/scratch')))
-        self.private = self.root/'workspace/private'
+    def setUp(self, shared=None):
+        self.root = shared or Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT/'workspace/private/scratch')))
+        self.private = self.root/'workspace/private/s20' if shared else self.root/'workspace/private'
         self.private.mkdir(parents=True)
         self.fake(lean, 'ROOT', self.root)
-        self.fake(lean, 'OWNER', self.private/'runs/routine/active-action.json')
-        self.fake(lean, 'CAMPAIGN_GUARD', self.private/'campaign')
+        self.fake(lean, 'OWNER', self.root/lean_boot.S20_OWNER)
+        self.fake(lean, 'CAMPAIGN_GUARD', self.root/lean_boot.S20_CAMPAIGN)
         self.fake(lean, 'BOOT_SIZE', 16384)
         self.fake(lean, 'read_bytes', side_effect=lambda path:
                   (TABLE+lean.ROW+'\n').encode() if path.name == 'AGENTS.md' else
                   b'# S20+ lean contract\n' if path.name == 'S20PLUS_LEAN_CONTRACT.md' else path.read_bytes())
         reg = lean.registry
         lock = reg.registry_root(self.root)/reg.SESSION_LOCK_NAME
-        lock.parent.mkdir()
-        lock.write_bytes(reg.SESSION_LOCK_PAYLOAD)
-        lock.chmod(0o600)
+        if not shared:
+            lock.parent.mkdir()
+            lock.write_bytes(reg.SESSION_LOCK_PAYLOAD)
+            lock.chmod(0o600)
         self.fake(reg, '_validate_layout')
         for name in ['ADB', 'ODIN']:
             path = self.private/name
@@ -134,7 +238,8 @@ class Trial(unittest.TestCase):
         self.fake(lean, 'KEYS', 4)
         self.fake(lean, 'clock', side_effect=lambda: self.t*lean.NS)
         self.fake(lean.time, 'sleep', side_effect=self.tick)
-        self.space = self.fake(lean, '_allocate_stream', side_effect=lambda fd, _: os.write(fd, b'reserved'))
+        self.space = self.fake(os, 'posix_fallocate', side_effect=lambda fd, _, size: os.ftruncate(fd, size))
+        self.fake(lean_boot, 'bound_node', side_effect=lambda *a: nullcontext(1))
         self.fake(lean, 'USB', self.root/'usb')
         self.lane = self.fake(lean, '_lane', return_value=dict(host='host', generation='gen', physical='pair'))
         self.observer = self.fake(lean, '_observe', return_value='LINE')
@@ -195,7 +300,7 @@ class Trial(unittest.TestCase):
             raise OSError('disk full')
 
     def transfer(self, argv, **kwargs):
-        self.assertEqual(argv[0], str(b0.ODIN))
+        self.assertEqual(argv[0], '/usr/bin/timeout')
         self.assertTrue(kwargs['start_new_session'])
         path = Path(os.readlink(f"/proc/self/fd/{kwargs['stdout']}")).parent
         return self.commands(argv, path, 'odin', **kwargs)
@@ -203,6 +308,17 @@ class Trial(unittest.TestCase):
     def command(self, argv, path, name, **kwargs):
         if name != 'odin':
             kwargs['before_spawn']()
+        if name == 'download':
+            self.assertIn(f"/proc/self/fd/{kwargs['pass_fds'][0]}", argv)
+            argv = [str(b0.ADB), *argv[-4:]]
+        if name in ('census', 'odin'):
+            if '/usr/bin/bwrap' in argv:
+                self.assertEqual('--die-with-parent' in argv, name == 'census')
+                if path.name != 'd0':
+                    self.assertEqual(argv[argv.index('--dev-bind')+2], USBFS+f'{self.generation:03}')
+            else:
+                self.assertEqual(path.name, 'restore')
+            argv = argv[-6:] if name == 'odin' else argv[-2:]
         if argv[0] == str(b0.ADB):
             self.assertEqual(kwargs['env']['ADB_SERVER_SOCKET'], 'tcp:5037')
         else:
@@ -220,6 +336,9 @@ class Trial(unittest.TestCase):
                 'candidate' if role == 'candidate' else 'rollback']['ap']['path'], '-d', USBFS+f'{self.generation:03}'])
             self.assertTrue((path/'intent.json').is_file())
             self.assertTrue(kwargs['pass_fds'])
+            if self.failure == 'setup-'+role:
+                return completed(b'', 125)
+            os.write(kwargs['stdout'], lean_boot.MARKER)
             self.effects.append(role)
             if self.failure == 'parse-'+role:
                 out = b'Reboot into normal mode\nFail parse '+os.fsencode(argv[3])+b'\n'
@@ -263,8 +382,7 @@ class Trial(unittest.TestCase):
             if self.failure == 'home':
                 raise TimeoutError
         elif argv[1] == '-l':
-            self.assertFalse(lean._ports() - {'2-2'})
-            if name != 'empty':
+            if path.name != 'd0' and (self.failure != 'blind' or argv[0] != '/odin4'):
                 out = (USBFS+f'{self.generation:03}\n').encode()
         elif name.startswith('inventory'):
             row = 'fixture device usb:2-2 product:y2qksx model:SM_G986N device:y2q'
@@ -532,12 +650,10 @@ class Trial(unittest.TestCase):
 
     def test_full_before_restore_has_no_transfer_intent(self):
         self.failure = 'full-restore'
-        result = self.trial()
-        self.failure = ''
-        self.assertEqual((result['status'], result['restore']), ('RECOVERY_FAILED', 'NOT_SENT'))
-        self.assertFalse((self.root/result['evidence']/'restore/intent.json').exists())
-        self.assertEqual(lean.recover()['status'], OK)
-        self.assertEqual(self.effects, EFFECTS)
+        with self.assertRaises(OSError):
+            self.trial()
+        self.assertFalse(self.effects)
+        self.assertFalse(lean.OWNER.exists())
 
     def test_failed_boot_keys_and_no_enumeration(self):
         self.failure = 'keys'
@@ -559,7 +675,7 @@ class Trial(unittest.TestCase):
     def test_reserve_available_before_restore_capture(self):
         def check(argv, path, name, **kwargs):
             if name == 'odin':
-                self.assertEqual((path.parent/lean.RESERVE).exists(), path.name == 'candidate')
+                self.assertTrue((path.parent/lean.RESERVE).exists())
             return self.command(argv, path, name, **kwargs)
         self.commands.side_effect = check
         self.assertEqual(self.trial()['status'], OK)
@@ -574,15 +690,108 @@ class Trial(unittest.TestCase):
 
     def test_s22_already_in_download(self):
         self.other()
-        with self.assertRaises(ValueError):
+        self.assertEqual(self.trial()['status'], OK)
+        self.assertEqual(self.effects, EFFECTS)
+
+    def test_blind_sandbox_leaves_only_single_phone_recovery(self):
+        self.failure = 'blind'
+        result = self.trial()
+        self.assertEqual(self.effects, ['download'])
+        self.assertEqual(result['status'], 'RECOVERY_FAILED')
+        for role in ('candidate', 'restore'):
+            self.assertFalse((self.root/result['evidence']/role/'intent.json').exists())
+        self.other()
+        self.assertEqual(lean.recover(legacy=True)['status'], 'RECOVERY_FAILED')
+        self.assertEqual(self.effects, ['download'])
+        (lean.USB/'2-1.3/idProduct').unlink()
+        self.assertEqual(lean.recover(legacy=True)['status'], 'RECOVERY_FAILED')
+        (lean.USB/'2-1.3').rename(self.private/'disconnected')
+        self.assertEqual(lean.recover(legacy=True)['status'], OK)
+        self.assertEqual(self.effects, ['download', 'restore'])
+
+    def test_peer_owner_format_and_legacy_recheck(self):
+        peer = self.root/lean_boot.S22/'peer'
+        peer.mkdir(parents=True)
+        owner = self.root/lean.registry.F1_OWNER
+        lean.registry.begin_f1_owner(self.root, peer, publish(peer/'download.json', {})['sha256'])
+        with self.assertRaisesRegex(ValueError, 'legacy'):
             self.trial()
+        owner.unlink()
+        (peer/'download.json').unlink()
+        binding = publish(peer/'download.json', dict(isolation=lean_boot.FORMAT))['sha256']
+        lean.registry.begin_f1_owner(self.root, peer, binding)
+        self.failure = 'blind'
+        self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
+        def reappear(path, data):
+            receipt = publish(path, data)
+            if path.name == 'intent.json':
+                self.port('3-1.3', 9, idProduct='0104')
+            return receipt
+        with patch.object(lean, 'publish', side_effect=reappear):
+            self.assertEqual(lean.recover(legacy=True)['status'], 'RECOVERY_FAILED')
+        self.assertEqual(self.effects, ['download'])
+        (lean.USB/'3-1.3').rename(self.private/'gone')
+        self.assertEqual(lean.recover(legacy=True)['status'], OK)
+        self.assertEqual(self.effects, ['download', 'restore'])
+        lean.registry.require_f1_owner(self.root, peer, binding)
+
+    def test_prepared_record_does_not_pin_orphan_space(self):
+        stale = self.root/lean.RUNS/('a'*32)
+        (stale/'restore').mkdir(parents=True)
+        record = publish(stale/'download.json', dict(prepared=True))
+        for name in ('restore.space','restore/odin.stderr.bin','restore/odin.stdout.bin'):
+            (stale/name).touch()
+        self.assertEqual(self.trial()['status'], OK)
+        self.assertEqual(pin(stale/'download.json'), record)
+        self.assertFalse((stale/'restore.space').exists())
+        self.assertFalse(list((stale/'restore').iterdir()))
+
+    def test_free_block_and_inode_floor(self):
+        for blocks, inodes in ((1, 9999), (2**22, 1)):
+            state = SimpleNamespace(f_frsize=4096, f_bavail=blocks, f_favail=inodes)
+            with patch.object(os, 'statvfs', return_value=state), self.assertRaisesRegex(ValueError, 'inodes'):
+                self.trial()
         self.assertFalse(self.effects)
+
+    def test_same_usbfs_path_reborn_after_intent(self):
+        def reattached(path, value):
+            receipt = publish(path, value)
+            if path.name == 'intent.json' and path.parent.name == 'candidate':
+                # Recycled devnum and inode. Only the birth changed.
+                lean.usbfs.snapshot_node.side_effect = lambda p, **kw: SimpleNamespace(
+                    birth_time_ns=3, path=p, st_ino=self.generation)
+            return receipt
+        self.fake(lean, 'publish', side_effect=reattached)
+        self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
+        self.assertEqual(self.effects, ['download', 'restore'])
+
+    def test_candidate_replaced_at_intent(self):
+        def replace(path, value):
+            receipt = publish(path, value)
+            if path.name == 'intent.json' and path.parent.name == 'candidate':
+                (self.private/'candidate/AP.tar.md5').write_bytes(b'foreign')
+            return receipt
+        self.fake(lean, 'publish', side_effect=replace)
+        self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
+        self.assertEqual(self.effects, ['download', 'restore'])
 
     def test_s22_after_reboot(self):
         self.failure = 'peer'
-        self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
-        self.assertEqual(self.effects, ['download'])
+        self.assertEqual(self.trial()['status'], OK)
+        self.assertEqual(self.effects, EFFECTS)
         lean.print.assert_not_called()
+
+    def test_key_cue_during_peer_restore(self):
+        self.failure = 'late'
+        def returning(seconds):
+            self.tick(seconds)
+            if self.effects == EFFECTS[:2] and self.t == 2:
+                self.other()
+        lean.time.sleep.side_effect = returning
+        self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
+        self.assertEqual(self.effects, EFFECTS[:2])
+        self.assertEqual(lean._ports(), {'2-1.3'})
+        lean.print.assert_called_once()
 
     def test_second_download_during_return_clears_before_restore(self):
         def tick(seconds):
@@ -603,10 +812,9 @@ class Trial(unittest.TestCase):
             if path.name == 'intent.json':
                 self.other()
             return result
-        self.failure = 'swap-candidate'
         self.fake(lean, 'publish', side_effect=peer)
-        self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
-        self.assertEqual(self.effects, ['download'])
+        self.assertEqual(self.trial()['status'], OK)
+        self.assertEqual(self.effects, EFFECTS)
 
     def test_wrong_product_on_same_port(self):
         self.failure = 'wrong-product'
@@ -671,16 +879,22 @@ class Trial(unittest.TestCase):
         self.assertEqual(self.effects, EFFECTS)
 
     def test_proved_local_candidate_rejection(self):
-        self.failure = 'parse-candidate'
+        self.failure = 'setup-candidate'
         self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
-        self.assertEqual(self.effects, EFFECTS)
+        self.assertEqual(self.effects, ['download', 'restore'])
 
     def test_local_restore_rejection(self):
-        self.failure = 'parse-restore'
+        self.failure = 'setup-restore'
         self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
         self.failure = ''
         self.assertEqual(lean.recover()['status'], OK)
-        self.assertEqual(self.effects, EFFECTS+['restore'])
+        self.assertEqual(self.effects, EFFECTS)
+
+    def test_after_marker_even_parse_error_never_replays(self):
+        self.failure = 'parse-restore'
+        self.assertEqual(self.trial()['restore'], 'UNCERTAIN')
+        self.assertEqual(lean.recover()['restore'], 'PRIOR_INTENT')
+        self.assertEqual(self.effects, EFFECTS)
 
     def test_missing_restore_stream(self):
         original = raw._open_stream
@@ -688,10 +902,9 @@ class Trial(unittest.TestCase):
             if path.parent.name == 'restore' and path.name == 'odin.stderr.bin':
                 raise OSError('stream failure')
             return original(path)
-        with patch.object(raw, '_open_stream', side_effect=fail):
-            self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
-        self.assertEqual(lean.recover()['status'], OK)
-        self.assertEqual(self.effects, EFFECTS)
+        with patch.object(raw, '_open_stream', side_effect=fail), self.assertRaises(OSError):
+            self.trial()
+        self.assertFalse(self.effects)
 
     def test_same_boot(self):
         self.failure = 'same'
@@ -1153,7 +1366,7 @@ class RealLaunchTests(unittest.TestCase):
                 seen += 1
                 name = words['executable'].split('{')[1].split('}')[0]
                 self.assertIn(name, words['pass_fds'])
-        self.assertEqual(seen, 2)
+        self.assertEqual(seen, 1)  # reboot uses the timeout supervisor and inherited fd
 
     def test_real_child_through_both_launchers(self):
         with tempfile.TemporaryDirectory() as tmp:

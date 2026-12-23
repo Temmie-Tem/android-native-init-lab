@@ -1,4 +1,5 @@
 """Host-only lean runner tests. No grant file, connected process or live registry."""
+from contextlib import nullcontext
 import json
 import errno
 import os
@@ -21,9 +22,9 @@ with patch.object(sys, 'path', [str(SCRIPTS), str(ROOT/'tests'), *sys.path]):
 io = lean.target
 download_identity = io.download_identity
 registry = lean.registry
-transition = lean.transition
+capture_transfer = lean.lean_boot.capture_transfer
+restore_streams = lean.lean_boot.restore_streams
 wait_download = lean._wait_download
-sole_download = lean._sole_download
 acquire_command = io.raw.acquire_command
 read_grant = lean._grant
 TABLE = ('\n## Binding Target Registry\n\n| Target | Current state | Binding target contract | Live process |\n'
@@ -46,6 +47,7 @@ class LeanTests(unittest.TestCase):
         private = self.root/'workspace/private'
         private.mkdir(parents=True)
         self.fake(lean, 'ROOT', self.root)
+        self.fake(lean, 'USB_ROOT', private)
         self.fake(lean, 'BOOT_SIZE', 64)
         self.fake(lean, 'read_bytes', side_effect=lambda p:
                   (TABLE+ROW+'\n\nOther instructions.\n').encode() if p.name == 'AGENTS.md'
@@ -78,15 +80,16 @@ class LeanTests(unittest.TestCase):
         self.fake(io.lane, 'revalidate_binding')
         self.fake(io, 'usb_snapshot', side_effect=self.snapshot)
         self.fake(io, 'wait_departure')
-        self.download = self.fake(lean, '_wait_download')
-        self.fake(lean, '_sole_download', return_value=True)
+        self.fake(lean, 'SETTLE', lean.NS//2)
+        self.download = self.fake(lean, '_wait_download', side_effect=self.endpoint)
+        self.fake(lean.lean_boot, 'bound_node', side_effect=lambda *a: nullcontext(1))
         self.home = self.fake(lean, '_android_present', return_value=True)
         self.fake(io, 'download_identity', return_value='bound')
         self.fake(io.MainlineReturnAndroid, 'wait_ready')
-        self.fake(lean.recovery, 'ticket_generation',
-                  side_effect=lambda ticket: dict(birth_time_ns=ticket.generation))
-        self.wait = self.fake(transition, 'wait_for_single_live_endpoint', side_effect=self.endpoint)
-        self.check = self.fake(transition, 'revalidate_endpoint_ticket')
+        self.fake(lean.lean_boot, 'restore_streams', side_effect=lambda folder: nullcontext(None))
+        self.fake(lean.lean_boot, 'capture_transfer', side_effect=lambda argv, folder, **kw:
+                  self.raw(argv, folder, 'odin', timeout=kw['timeout'], stdout_maximum=kw['maximum'],
+                           stderr_maximum=kw['maximum'], before_spawn=kw['before_spawn']))
         self.fake(lean, 'load_acm', return_value=SimpleNamespace(diagnostic=self.observe))
         self.raw = self.fake(io.raw, 'acquire_command', side_effect=self.command)
         self.calls = []
@@ -104,34 +107,41 @@ class LeanTests(unittest.TestCase):
         return lean.pin(p)
 
     def snapshot(self, *args):
-        return dict(snapshot=dict(path=f'/dev/bus/usb/001/{self.generation:03}', birth_time_ns=self.generation),
+        return dict(snapshot=dict(path=f'/dev/bus/usb/001/{self.generation:03}', birth_time_ns=self.generation, st_ino=self.generation),
                     identity='bound')
 
-    def endpoint(self, tool, path, **kwargs):
-        self.assertGreater(kwargs['timeout_sec'], 0)
-        if self.fail == 'no-return' and path.parent.name == 'restore':
-            return transition.WaitResult(None, 1, True)
-        if self.fail != 'stale-return' or path.parent.name != 'restore':
+    def endpoint(self, deadline, guard, previous):
+        if self.fail == 'no-return' and previous['snapshot']['birth_time_ns'] > 1:
+            raise TimeoutError
+        if self.fail != 'stale-return' or self.generation == 1:
             self.generation += 1
-        ticket = transition.EndpointTicket(self.snapshot()['snapshot']['path'], 'bound', self.generation, 0, '', '')
-        return transition.WaitResult(ticket, 1, False)
 
     def observe(self, path, port, serial, deadline, stop):
         path.mkdir()
         lean.publish(path/'result.json', dict(status='ABSENT' if self.fail == 'boot' else 'DATA'))
 
     def command(self, argv, path, name, **kwargs):
+        if name == 'download':
+            argv = argv[-5:]
+        if name == 'odin':
+            self.assertIn('/usr/bin/bwrap', argv)
+            argv = argv[-6:]
         self.tools.append(argv)
         self.assertGreater(kwargs['timeout'], 0)
         if 'before_spawn' in kwargs:
             kwargs['before_spawn']()
         out = ''
-        if name == 'odin':
+        if name == 'census':
+            if path.name != 'd0':
+                out = argv[argv.index('--dev-bind')+2]+'\n'
+        elif name == 'odin':
+            if self.fail == 'setup-'+path.name:
+                return io.raw.publish_captured_bytes(path, name, stdout=b'', returncode=125)
             self.calls.append(path.name)
             if self.fail == 'dead-'+path.name:
                 raise ProcessDeath
             if self.fail == 'parse-'+path.name:
-                out = b'Reboot into normal mode\nFail parse '+argv[argv.index('-a')+1].encode()+b'\n'
+                out = lean.lean_boot.MARKER+b'Reboot into normal mode\nFail parse '+argv[argv.index('-a')+1].encode()+b'\n'
                 return io.raw.publish_captured_bytes(path, name, stdout=out, returncode=1)
             if self.fail == 'truncated' and path.name == 'restore':
                 return io.raw.publish_captured_bytes(path, name, stdout=b'Fail parse', returncode=1)
@@ -139,7 +149,10 @@ class LeanTests(unittest.TestCase):
                 raise TimeoutError('uncertain transfer')
             if self.fail == 'expire-after-transfer':
                 self.now.return_value = 2_000_000_000
-            out = 'Setup Connection Upload Binaries boot.img.lz4 100% Close Connection'
+            self.assertEqual(argv[4:], ['-d', self.snapshot()['snapshot']['path']])
+            device = 'wrong' if self.fail == 'wrong-path' and path.name == 'candidate' else argv[5]
+            out = (lean.lean_boot.MARKER.decode()+f'Reboot into normal mode\nCheck file : {argv[3]}\n{device}\n'
+                   'Setup Connection Upload Binaries boot.img.lz4 100% Close Connection')
         elif name == 'download':
             self.calls.append('download')
             self.home.return_value = False
@@ -148,6 +161,8 @@ class LeanTests(unittest.TestCase):
             if self.fail == 'expire-in-download':
                 self.now.return_value = 2_000_000_000
         elif name != 'predeparture-odin':
+            if path.name == 'final':
+                self.home.return_value = True
             boot = '00000000-0000-0000-0000-00000000000' + (
                 '2' if path.name == 'final' and self.fail != 'same-boot' else '1')
             if name == 'battery':
@@ -255,6 +270,18 @@ class LeanTests(unittest.TestCase):
         self.assertTrue(lean.recover()['restored'])
         self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
 
+    def test_udev_changing_a_new_node_is_only_waited_out(self):
+        seen = {}
+        def change(port, folder):
+            seen[folder.name] = seen.get(folder.name, 0)+1
+            if folder.name in ('candidate', 'restore') and seen[folder.name] <= 2:
+                raise io.usbfs.UsbfsIdentityError('usbfs endpoint changed during snapshot')
+            return self.snapshot()
+        io.usb_snapshot.side_effect = change
+        with patch.object(lean, 'SETTLE', 10*lean.NS):
+            self.assertEqual(self.trial()['candidate'], 'TRANSFERRED')
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
     def test_scope_mismatch(self):
         self.task['scope'] = 'changed'
         with self.assertRaisesRegex(ValueError, 'scope'):
@@ -313,13 +340,48 @@ class LeanTests(unittest.TestCase):
             self.trial()
         self.raw.assert_not_called()
 
+    def test_other_run_and_recovery_during_station(self):
+        import test_s20plus_lean as peer
+        self.station_fixture()
+        def soak(*args):
+            trial = peer.Trial()
+            try:
+                trial.setUp(shared=self.root)
+                trial.fake(lean.lean_boot, 'capture_transfer', capture_transfer)
+                trial.fake(lean.lean_boot, 'restore_streams', restore_streams)
+                with self.assertRaises(BlockingIOError), lean.lean_boot.session(self.root, lean.RUNS):
+                    raise AssertionError('second S22+ owner')
+                with self.assertRaises(registry.RegistryError), registry.target_session_lease(self.root):
+                    raise AssertionError('legacy owner')
+                trial.failure = 'dead-candidate'
+                with self.assertRaises(peer.Death):
+                    trial.trial()
+                self.assertEqual(peer.lean.recover()['status'], peer.OK)
+                self.assertEqual(trial.effects, peer.EFFECTS)
+                self.assertTrue((self.root/registry.F1_OWNER).exists())
+                self.assertFalse(peer.lean.OWNER.exists())
+                return 'HEALTHY_30M'
+            finally:
+                trial.doCleanups()
+        with patch.object(bv.Station, 'collect', side_effect=soak):
+            result = self.trial()
+        self.assertEqual((result['station'], result['status']), ('HEALTHY_30M', peer.OK))
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+        with registry.target_session_lease(self.root):
+            registry.require_no_f1_owner(self.root)
+
+    def test_wrong_transfer_path_is_uncertain(self):
+        self.fail = 'wrong-path'
+        self.assertEqual(self.trial()['candidate'], 'UNCERTAIN')
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
     def test_two_runs_one_session(self):
         for _ in range(2):
             result = self.trial()
             self.assertEqual(result['status'], 'ANDROID_CLOSED_HEALTHY')
             self.assertEqual(result['diagnostic'], 'DATA')
         self.assertEqual(self.calls, ['download', 'candidate', 'restore']*2)
-        self.assertEqual(self.check.call_count, 4)
+        self.assertEqual(sum(a[-2:] == ['/odin4', '-l'] for a in self.tools), 6)
         self.assertEqual(self.recovery.call_count, 2)
 
     def test_swapped_image_same_scope(self):
@@ -423,7 +485,7 @@ class LeanTests(unittest.TestCase):
                 if path.name == 'candidate':
                     self.assertGreater(reserved.stat().st_blocks, 0)
                     raise OSError(errno.ENOSPC, 'full')
-                self.assertFalse(reserved.exists())
+                self.assertEqual(reserved.stat().st_size, 24 << 20)
             return self.command(argv, path, name, **kwargs)
         self.raw.side_effect = command
         self.assertEqual(self.trial()['status'], 'ANDROID_CLOSED_HEALTHY')
@@ -466,7 +528,7 @@ class LeanTests(unittest.TestCase):
 
     def test_expiry_during_delayed_android_departure(self):
         self.fail = 'expire-in-download'
-        self.home.side_effect = [True, True, False]
+        self.home.side_effect = [True, True, False, True]
         self.assertEqual(self.trial()['status'], 'ANDROID_CLOSED_HEALTHY')
         self.assertEqual(self.calls, ['download', 'restore'])
 
@@ -480,7 +542,7 @@ class LeanTests(unittest.TestCase):
             lean.recover()
         self.assertTrue((folder/lean.RESERVE).is_file())
         self.assertTrue(lean.recover()['restored'])
-        self.assertGreater(self.wait.call_args.kwargs['timeout_sec'], 3300)
+        self.assertGreater((self.download.call_args.args[0]-lean.clock())/lean.NS, 3300)
         self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
 
     def test_late_download_on_bound_port_only(self):
@@ -500,7 +562,6 @@ class LeanTests(unittest.TestCase):
                 dev.write_text('10')
                 product.write_text('685d')
         self.fake(lean, 'USB_ROOT', self.root)
-        lean._sole_download.side_effect = sole_download
         self.fake(lean.time, 'sleep', side_effect=tick)
         self.fake(lean, 'clock', side_effect=range(1, 20))
         real_stat = os.stat
@@ -509,28 +570,31 @@ class LeanTests(unittest.TestCase):
         with patch.object(os, 'stat', side_effect=stat):
             wait_download(12, lambda: None, previous)
         self.assertEqual(dev.read_text(), '10')
-        self.assertEqual(lean.time.sleep.call_count, 3)
+        self.assertEqual(lean.time.sleep.call_count, 2)
 
-    def test_other_phone_arrives_after_census(self):
-        lean._sole_download.side_effect = [False, True]
-        self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
-        self.assertEqual(self.calls, ['download', 'restore'])
+    def test_peer_inventory_churn_during_health(self):
+        def churn(argv, path, name, **kw):
+            self.other = 'peer device usb:2-2 model:SM_G986N device:y2q\n' if name.startswith('04') else ''
+            return self.command(argv, path, name, **kw)
+        self.raw.side_effect = churn
+        self.assertEqual(self.trial()['status'], 'ANDROID_CLOSED_HEALTHY')
 
-    def test_second_download_during_ticket_recheck(self):
-        def ambiguous(*args, **kwargs):
-            transition.EndpointGenerationTracker().observe((('phone', 'one'), ('other', 'two')))
-        self.check.side_effect = ambiguous
+    def test_wrong_census_never_sends(self):
+        def ambiguous(argv, path, name, **kw):
+            if name == 'census' and path.name != 'd0':
+                return io.raw.publish_captured_bytes(path, name, stdout=b'/dev/bus/usb/002/099\n')
+            return self.command(argv, path, name, **kw)
+        self.raw.side_effect = ambiguous
         self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
         self.assertEqual(self.calls, ['download'])
-        self.check.side_effect = None
+        self.raw.side_effect = self.command
         self.assertTrue(lean.recover()['restored'])
-        self.assertEqual(self.calls, ['download', 'restore'])
 
-    def test_parse_failure_uses_pre_download_generation_for_return(self):
-        self.fail = 'parse-candidate'
+    def test_setup_failure_uses_pre_download_generation_for_return(self):
+        self.fail = 'setup-candidate'
         self.assertEqual(self.trial()['candidate'], 'NOT_SENT')
         self.assertEqual(self.download.call_args.args[2]['snapshot']['birth_time_ns'], 1)
-        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+        self.assertEqual(self.calls, ['download', 'restore'])
 
     def test_truncated_parse_is_not_proof_of_no_transfer(self):
         self.fail = 'truncated'
@@ -606,17 +670,17 @@ class LeanTests(unittest.TestCase):
     def test_stop_checked_inside_lease_even_for_old_result_mtime(self):
         first = self.root/self.trial()['evidence']
         self.session.return_value.update(attendance='mixed', hands_off=[str(first/'result.json')])
-        lease = registry.target_session_lease
-        def intervening_run(root):
+        lease = lean.lean_boot.session
+        def intervening_run(root, runs):
             folder = root/lean.RUNS/'intervening'
             folder.mkdir()
             result = folder/'result.json'
             lean.publish(result, dict(attendance='unattended', status='RECOVERY_FAILED'))
             os.utime(result, (1, 1))
-            return lease(root)
+            return lease(root, runs)
         # A newer file stands in for the session timestamp. No grant is written.
         with patch.object(lean, 'SESSION', self.task_path), patch.object(
-                registry, 'target_session_lease', side_effect=intervening_run):
+                lean.lean_boot, 'session', side_effect=intervening_run):
             with self.assertRaisesRegex(ValueError, 'operator check'):
                 self.trial()
         self.assertEqual(self.calls.count('download'), 1)
@@ -682,9 +746,8 @@ class LeanTests(unittest.TestCase):
                                     product='SAMSUNG USB', manufacturer='Samsung').items():
                 (path/name).write_text(value)
         io.download_identity.side_effect = lambda dev: download_identity(dev, usb_root=self.root)
-        self.wait.side_effect = None
-        ticket = transition.EndpointTicket('/dev/bus/usb/002/002', 'bound', 2, 0, '', '')
-        self.wait.return_value = transition.WaitResult(ticket, 1, False)
+        io.usb_snapshot.side_effect = lambda *args: dict(self.snapshot(), snapshot=dict(
+            self.snapshot()['snapshot'], path='/dev/bus/usb/002/002'))
 
     def test_s20_download_during_departure_and_recovery(self):
         self.foreign_download()
@@ -692,6 +755,15 @@ class LeanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'lane identity'):
             lean.recover()
         self.assertFalse(any('--reboot' in a for a in self.tools))
+        self.assertEqual(self.calls, ['download'])
+
+    def test_swapped_download_profiles_even_when_alone(self):
+        self.foreign_download()
+        (self.root/'2-1.3/product').write_text('SM8250')
+        (self.root/'2-2/idProduct').unlink()
+        io.usb_snapshot.side_effect = lambda *args: dict(self.snapshot(), snapshot=dict(
+            self.snapshot()['snapshot'], path='/dev/bus/usb/002/009'))
+        self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
         self.assertEqual(self.calls, ['download'])
 
     def test_recover_no_owner(self):
@@ -738,12 +810,12 @@ class LeanTests(unittest.TestCase):
         self.assertFalse(lean.recover()['restored'])
         self.assertEqual(self.calls.count('restore'), 1)
 
-    def test_recover_after_proved_local_parse_rejection(self):
-        self.fail = 'parse-restore'
+    def test_recover_after_proved_local_setup_rejection(self):
+        self.fail = 'setup-restore'
         self.assertEqual(self.trial()['status'], 'RECOVERY_FAILED')
         self.fail = None
         self.assertTrue(lean.recover()['restored'])
-        self.assertEqual(self.calls, ['download', 'candidate', 'restore', 'restore'])
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
 
     def test_recover_cannot_replay_its_own_uncertain_restore(self):
         self.fail = 'no-return'

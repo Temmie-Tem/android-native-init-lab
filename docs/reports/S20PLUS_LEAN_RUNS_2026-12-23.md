@@ -110,3 +110,45 @@ succeeded at 8.7 s of guest uptime and returned its exact exit status.
 bootloader's clocks, which may explain the USB throughput; not tested. No
 thermal zone. The unprivileged user has no writable directory, so a CPU and
 memory benchmark could not be uploaded.
+
+The guest answered 37 polls over about nine minutes and the link ended at
+16:42:15. Closed `ANDROID_CLOSED_HEALTHY` at 16:43:16 (`550cf25f…`).
+
+## Run 7: Linux 7.2.11 boots, PCIe PHY driver does not bind
+
+`7fd2da23…`, AP `f5edb4b6…`, 16:43:28 to 16:50:24. `ANDROID_CLOSED_HEALTHY`.
+[Image](S20PLUS_G986N_RC0_ID_BUILD_H0_2026-12-23.md). First run with the
+[isolated transfer runner](LEAN_TWO_PHONE_RUNS_H0_2026-12-23.md); both BOOT
+transfers, the census and the health check worked on the real phone.
+
+**Measured.** The maintained-branch kernel enumerated 39 s after the transfer
+without a replug and returned to Download by itself about 5 min 20 s after it.
+Its frozen line reads
+`status=81b108005d first=03f route=080b013f053f0109 Y2Q_RC0 done wl_bind=0 qmp=-19 end=-19`.
+
+**Meaning.** The WLAN switch driver bound. The QMP PCIe PHY driver returned
+`-ENODEV`, so RC0 was never powered and no endpoint read was attempted. This
+says nothing about the Wi-Fi chip. The QEMU fixtures stubbed that provider and
+could not show it.
+
+## Run 8: first readings of the inherited hardware state
+
+AP `c44df1be…`, started 16:52:45, [read-only diagnostics image](S20PLUS_G986N_DIAGNOSTICS_IMAGE_H0_2026-12-23.md).
+Enumerated 43 s after the transfer. Login at 8.6 s of guest uptime. All nine
+reader groups completed at 10.2 to 10.4 s without a hang or SMMU fault.
+
+| Group | Measured on the phone | Consequence (inferred) |
+|---|---|---|
+| CPU clocks | little cores 1,516.8 MHz, three big cores 710.4 MHz, prime core 844.8 MHz | Big cores sit at a low bootloader setting. This can explain the low SSH throughput |
+| SoC temperature | 25 sensors, 34.5 to 38.3 °C | The sensors read without any setup write |
+| APSS watchdog | disabled at handoff, count 0, default bark and bite | A hung kernel is not reset. Linux has to arm it |
+| Charger MAX77705 | mode 5 (charging), wired path, CV 4,350 mV, input about 570 mA | The bootloader leaves charging on under mainline |
+| Battery | 4.335 V, about +370 mA (5 mΩ assumed), cached 29.6 °C | Near the end of charge. The temperature is cached, not a fresh conversion |
+| UFS | power domain on, all ten clock branches off or unproved | A read has to start the clocks first |
+| PCIe RC0 | power domain collapsed | Linux has to power it. Nothing is inherited |
+| Display | AXI and AHB branches report off at the GCC level | Panel state still unknown |
+| PMIC | PM8150 `51/1e`, no warm reset flag | |
+
+Reserved memory from memblock is 1,567,323,355 bytes in total,
+of which 1,073,741,824 bytes are the camera heap and 181,403,648 bytes the
+loader's own reservation at `0x100000000`.
