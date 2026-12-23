@@ -27,16 +27,20 @@ static int response(enum step step, u8 lu, u32 arg, u8 *r, u8 ocs,
         /* Byte 9 (device information) is logged, not refused. */
         return memchr_inv(r+1,0,8) || r[10] || r[11] ? -EPROTO : 0;
     if (step == DESC) {
-        unsigned int min = arg == 2 ? 24 : arg == 9 ? 5 : arg == 7 ? 21 : 34;
+        /* Only identity refuses: unit index, block size and block count.
+         * Everything else a descriptor says is logged and decides nothing.
+         * A wrong header echo is a protocol fault. A refused query or a
+         * body that is not the descriptor asked for is a device answer
+         * (-EIO): the item is skipped and its raw bytes are logged. */
+        unsigned int min = arg == 2 ? 19 : 2;
         u8 *p = r+32;
 
-        if (r[6] || r[7] || r[12] != 1 || r[13] != arg || r[14] != lu || r[15] ||
-            n < min || n > 255 || get_unaligned_be16(r+18) != n ||
-            p[0] != n || p[1] != arg)
+        if (r[12] != 1 || r[13] != arg || r[14] != lu || r[15] ||
+            n > 255 || get_unaligned_be16(r+18) != n)
             return -EPROTO;
-        if (arg == 0 && p[6] != 4)
-            return -ERANGE;
-        if (arg == 2 && (p[2] != lu || p[3] != 1 || p[10] != 12 ||
+        if (r[6] || r[7] || n < min || p[0] != n || p[1] != arg)
+            return -EIO;
+        if (arg == 2 && (p[2] != lu || p[10] != 12 ||
                          get_unaligned_be64(p+11) != blocks[lu]))
             return -ERANGE;
         return 0;
@@ -174,6 +178,10 @@ static int transfer(enum step step, u8 lu, u32 arg)
     if (!swap_ready(&x,x.slot.list_dma,1,true)) return -EBUSY;
     rc = response(step,lu,arg,r,d[8],&info);
     reply_log(r,&info,d[8],step,rc,ktime_us_delta(ktime_get(),t));
+    if (step == DESC)
+        /* Header bytes only: lengths, types, flags. No string descriptors. */
+        pr_info("U6 descraw idx=%u lu=%u n=%u rc=%d %*phN\n",arg,lu,
+                get_unaligned_be16(r+18),rc,min_t(int,16,get_unaligned_be16(r+18)),r+32);
     pr_info("U6 cold=%d kind=%d lu=%u arg=%u ocs=%x rsp=%x status=%x n=%u qlen=%u rc=%d us=%lld code=%02x key=%02x asc=%02x ascq=%02x d9=%02x hpb=%u\n",
             cold,step,lu,arg,d[8],r[6],r[7],get_unaligned_be16(r+10),
             step == DESC ? get_unaligned_be16(r+18) : 0,rc,ktime_us_delta(ktime_get(),t),
@@ -203,6 +211,7 @@ static int twice(enum step step, u8 lu, u32 arg)
 
     if (rc) return rc;
     n = step == DESC ? p[0] : step == CAP ? 32 : 4096;
+    if (step == DESC) memset(p+n,0,256-n);
     memcpy(first,p,n);
     rc = step == DESC ? transfer(step,lu,arg) : issue(step,lu,arg);
     if (rc) return rc;
@@ -211,7 +220,7 @@ static int twice(enum step step, u8 lu, u32 arg)
         (inject("mismatch-cap") && step == CAP))
         p[n-1] ^= 1;
     /* bLength is inside the comparison. */
-    if (memcmp(first,p,n)) return -EILSEQ;
+    if (memcmp(first,p,n)) return step == DESC ? -EIO : -EILSEQ;
     if (step == CAP)
         y2q_ufs_note("lu=%u blocks=%llu bytes=%u pair=ok\n",lu,
                      get_unaligned_be64(p)+1,get_unaligned_be32(p+8));
@@ -225,8 +234,9 @@ static int twice(enum step step, u8 lu, u32 arg)
         if (arg == 9)
             y2q_ufs_note("pre_eol=%u life_a=%u life_b=%u\n",p[2],p[3],p[4]);
         if (arg == 2)
-            pr_info("U6 unit=%u wp=%u depth=%u memory=%u reliable=%u erase=%u provision=%u\n",
-                    lu,p[5],p[6],p[8],p[9],get_unaligned_be32(p+19),p[23]);
+            pr_info("U6 unit=%u enable=%u wp=%u depth=%u memory=%u reliable=%u erase=%u provision=%u hpb_regions=%u\n",
+                    lu,p[3],p[5],p[6],p[8],p[9],get_unaligned_be32(p+19),p[23],
+                    get_unaligned_be16(p+0x23));
     }
     return 0;
 }
@@ -361,18 +371,19 @@ static int sequence(bool is_cold)
     rc = item("gpt-backup",gpt(true));
     if (rc) return rc;
     if (y5_stage("device")) return -EPERM;
-    rc = twice(DESC,0,0);
+    rc = item("device",twice(DESC,0,0));
     if (rc) return rc;
     if (y5_stage("geometry")) return -EPERM;
-    rc = twice(DESC,0,7);
+    rc = item("geometry",twice(DESC,0,7));
     if (rc) return rc;
     if (y5_stage("health")) return -EPERM;
-    rc = twice(DESC,0,9);
+    rc = item("health",twice(DESC,0,9));
     if (rc) return rc;
     for (int lu = 0; lu < 4; lu++) {
         static const char *const names[] = {"unit0","unit1","unit2","unit3"};
         if (y5_stage(names[lu])) return -EPERM;
-        rc = twice(DESC,lu,2);
+        static const char *const dnames[] = {"desc-unit0","desc-unit1","desc-unit2","desc-unit3"};
+        rc = item(dnames[lu],twice(DESC,lu,2));
         if (rc) return rc;
         if (lu) {
             rc = item(names[lu],capacity(lu));

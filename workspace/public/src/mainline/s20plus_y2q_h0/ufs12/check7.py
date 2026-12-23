@@ -6,11 +6,12 @@ quiet = {'no-ack','no-acm'}
 damaged = {'write','wlun','direction','prdt'}
 faults = {'link-error','timeout','reset'}
 early = {'attr':1,'purge':1,'rpmb':3,'identity':21,'small':5,
-         'busy':0,'bad-stream':0,'unmapped':0,'malformed':21}
+         'busy':0,'bad-stream':0,'unmapped':0,'malformed':21,
+         'unit-off':17,'unit-bs':9,'unit-short':13}
 # Replies the parser must accept (the commands do not change) and one unit
 # attention that costs one extra RC16. After publication a unit attention,
 # or a malformed reply, still takes the disks offline.
-accepted = {'recovered','hpb-note','event-alert','devinfo-bits','desc-sense'}
+accepted = {'recovered','hpb-note','event-alert','devinfo-bits','desc-sense','real','depth-zero'}
 late = {'hpb-bad':-71,'ua-live':-5}
 late_n = {'hpb-bad':28,'ua-live':27}
 negative = set(early) | damaged | faults | set(late)
@@ -170,7 +171,8 @@ def trace(d, sha, case, console):
         # The Unit descriptor already constrains capacity, before TUR or RC16.
         error = {'attr':-1,'purge':-1,'rpmb':-1,'identity':-116,'small':-34,
                  'busy':-16,'bad-stream':-16 if cold else -1,'unmapped':-14,
-                 'startup-fail':-67,'stuck-reset':-5,'nolink':-67,'malformed':-71}
+                 'startup-fail':-67,'stuck-reset':-5,'nolink':-67,'malformed':-71,
+                 'unit-off':-34,'unit-bs':-34,'unit-short':-71}
         assert worker==[str(error[case]).encode()] and b'scsi host0:' not in console
     if case in ('absent','no-acm'):
         check_ssh(o,cold,case)

@@ -8,17 +8,22 @@ plain = {
     'wrong-direction':(-1,7), 'write':(-1,7), 'wrong-lba':(-1,7), 'wrong-lu':(-1,7),
     'extra-block':(-1,7), 'bad-prdt':(-1,7), 'wrong-tag':(-71,8), 'residual':(-71,8),
     'bad-crc':(-74,9), 'padding':(-116,9), 'mismatch-gpt':(-84,9), 'backup':(-116,17),
-    'rpmb':(-1,21), 'short-desc':(-71,22), 'mismatch-desc':(-84,23),
+    'rpmb':(-1,21),
     'cold-fail':(-67,47), 'cold-write':(-1,53),
 }
 quiet = {'no-ack','no-acm'}
 # Reply handling. Accepted replies and skipped items keep the run going, so
 # the cold phase starts. Refused replies end it at the doorbell shown.
 accepted = {'sense-none','recovered','hpb-note','event-alert','devinfo-bits',
-            'desc-sense','slow','ua-cap','ua-read'}
-skipped = {'bad-ua','ua-exhaust','medium','medium-cc','status-busy','deferred'}
+            'desc-sense','slow','ua-cap','ua-read','real','depth-zero'}
+# Descriptive descriptor failures skip one item and never stop the cold start.
+desc_skips = {'short-desc':['device','geometry','health','desc-unit0','desc-unit1','desc-unit2','desc-unit3'],
+              'mismatch-desc':['device','geometry','health','desc-unit0','desc-unit1','desc-unit2','desc-unit3'],
+              'desc-refused':['health'], 'unit-short':['desc-unit2']}
+skipped = {'bad-ua','ua-exhaust','medium','medium-cc','status-busy','deferred'} | set(desc_skips)
+# Identity (unit block size or count) is the only thing a descriptor may refuse.
 refused = {'malformed':-71,'trunc-sense':-71,'cc-nosense':-71,'hpb-bad':-71,
-           'late':-110,'recov-bad-data':-84}
+           'late':-110,'recov-bad-data':-84,'unit-off':-34,'unit-bs':-34}
 variants = accepted | skipped | set(refused)
 negative = {**plain, **dict.fromkeys(variants,None)}
 focus = {'normal','absent','p-readback'} | set(negative) | quiet
@@ -60,6 +65,24 @@ def plan_for(case):
         for lu in range(4):
             i = warm.index(op('0',lu)); warm[i:i+4] = [warm[i]]
         skip = 4
+    elif case in desc_skips:
+        # Each skipped item reads once (a refused query or a body that is not
+        # the descriptor), or twice and differs (mismatch-desc).
+        one = case != 'mismatch-desc'
+        names = desc_skips[case]
+        d1 = desc[:1]
+        warm = start+capacity(0)+wp+reads(backup)
+        for n in ('device','geometry','health','desc-unit0'):
+            warm += d1 if (one and n in names) else desc
+        for lu in range(1,4):
+            warm += (d1 if (one and f'desc-unit{lu}' in names) else desc)+capacity(lu)
+        skip = len(names)
+    elif case == 'unit-off':
+        warm = start+capacity(0)+wp+reads(backup)+desc*4+desc+capacity(1)+desc+capacity(2)+desc[:1]
+        cold = []
+    elif case == 'unit-bs':
+        warm = start+capacity(0)+wp+reads(backup)+desc*4+desc[:1]
+        cold = []
     elif case in ('malformed','trunc-sense','cc-nosense','late'):
         warm, cold = warm[:first+1], []
     elif case == 'hpb-bad':
@@ -120,8 +143,14 @@ def trace(d, sha, case, console, check_regs):
     if case in skipped:
         # Only the item the device refused is skipped. The next stage still ran.
         first = b'capacity0' if case == 'bad-ua' else b'gpt-primary'
-        assert items[0] == (first,b'-5'),(case,items)
+        if case in desc_skips:
+            assert [i for i,_ in items]==[n.encode() for n in desc_skips[case]],(case,items)
+            assert all(r==b'-5' for _,r in items),(case,items)
+        else:
+            assert items[0] == (first,b'-5'),(case,items)
         assert b'gpt-backup' in stages and b'unit3' in stages,(case,stages)
+        # Cold startup still ran after the clean warm stop.
+        assert b'cold-retire' in stages and stages[-1]==b'done',(case,stages)
     ua = stages.count(b'ua')
     # Each LU's first TUR gets the model's reset attention, except the one
     # whose reply the case corrupts. Only the warm run reaches them.
