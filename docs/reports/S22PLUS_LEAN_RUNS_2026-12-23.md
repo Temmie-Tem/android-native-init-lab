@@ -160,3 +160,23 @@ start, the Wi-Fi driver logged `Timeout on response for query command`. All
 later checks over Wi-Fi and USB failed and the guest returned to Download by
 itself. No load result was obtained. The other runs of the day had no such
 timeout. Load as the trigger is plausible and not proven.
+
+## Run 11: Debian files copied from storage, read only
+
+`d29830c6…`, AP `a4731da5…`, 19:08:41 to 19:35:16. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`. The
+[armed backup image](S22PLUS_L2_STORAGE_H0_2026-12-23.md#1814-return-and-armed-backup-successor--23-december-2026)
+booted normally, so the early return of run 9 is gone.
+
+- **Storage:** partition 41 was mounted read only, copied to RAM and released at
+  62.8 s. Counters: 0 writes, 0 refused SCSI commands before release, 10,361
+  SCSI reads and other commands. At shutdown the guard refused the cache flush
+  and the power mode change, as designed.
+- **Copy on the PC:** 207,841,280 bytes, 9,191 entries, signature and hashes
+  verified. A restore into a disk image showed 0 differences and a clean fsck,
+  and that disk booted Debian as PID 1 in a VM. Nothing was restored to the phone.
+- **Wi-Fi went silent again.** The driver logged `Timeout on response for query
+  command` at 1,438.9 and 1,441.0 s. The copy had ended at about 129 s, so the
+  link had been almost idle for 21 minutes. Heavy sending is therefore not needed
+  for this stall. The USB channel stayed alive and the guest ended early at
+  about 1,454 s. The PCIe link uses ASPM L1. Whether that matters is not tested.
