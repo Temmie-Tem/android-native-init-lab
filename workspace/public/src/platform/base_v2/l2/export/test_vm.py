@@ -43,7 +43,7 @@ class Channel:
         return self.call(self.tls.write,data)
 
 
-def stream(vm,log,out):
+def stream(vm,log,out,version=1):
     keys={n:VM/'keys'/n for n in ('server.crt','client.crt','client.key')}
     ctx,cert=receive.context(keys)
     while vm.poll() is None:
@@ -63,14 +63,14 @@ def stream(vm,log,out):
         raise RuntimeError('foreign client admitted')
     started=time.monotonic()
     try:
-        receive.fetch(Channel(vm,ctx),cert,boot,out)
+        receive.fetch(Channel(vm,ctx),cert,boot,out,version)
     except EOFError:
         prefix=(out/'files.part').stat().st_size
         require(prefix>=receive.CHUNK and prefix%receive.CHUNK==0,'missing durable prefix')
     else:
         raise RuntimeError('no interruption')
     print('interrupted after',prefix,'bytes',flush=True)
-    start=receive.fetch(Channel(vm,ctx),cert,boot,out)
+    start=receive.fetch(Channel(vm,ctx),cert,boot,out,version)
     require(start*receive.CHUNK==prefix,'wrong offset')
     print('VM TLS seconds',round(time.monotonic()-started,3),flush=True)
 
@@ -84,20 +84,25 @@ def fixture(disk):
     model.extent_copy(WORK/'donor/restored.ext4',disk,0,model.END-model.FIRST,model.FIRST)
 
 
-def exercise(out):
+def exercise(out,init=VM/'export.gz',version=1):
     out.mkdir(mode=0o700)
     log=out/'export.log'
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         disk=Path(tmp)/'disk.raw'
         fixture(disk)
-        cmd,env=command(VM/'export.gz',[disk],log)
+        cmd,env=command(init,[disk],log)
         cmd+=['-chardev','stdio,id=stream,signal=off','-device','virtio-serial-device',
               '-device','virtserialport,chardev=stream,name=export']
         with sp.Popen(cmd,env=env,stdin=sp.PIPE,stdout=sp.PIPE) as vm:
-            stream(vm,log,out)
+            stream(vm,log,out,version)
             # Leave virtio connected until the guest sees the final TLS ACK.
             require(vm.wait()==0,'VM failure')
     text=log.read_text()
+    if version==2:
+        require(text.count("l2-module-load=")==1 and
+                text.index("VM storage absent before epoch")<text.index("l2-module-load=1") and
+                text.index("l2-release=1")<text.index("l2-archive=2")<text.index("export-release=1")
+                <text.index("l2-listen=1")<text.index("export-exit=0"),'deferred operation order')
     rc,status,writes,reads,denied=map(int,re.search(r'EXPORT end (.*)',text)[1].split())
     require(rc==status==writes==denied==0 and reads>0,'unclean VM exit')
     from restore import manifest
@@ -108,5 +113,9 @@ def exercise(out):
 if __name__=='__main__':
     import sys
     os.umask(0o077)
-    require(len(sys.argv)==2 and sys.argv[1].isalnum(),'use a fresh VM case name')
-    exercise(VM/sys.argv[1])
+    require(len(sys.argv) in (2,3) and sys.argv[1].isalnum(),'use a fresh VM case name')
+    if sys.argv[2:]==['armed']:
+        exercise(VM/sys.argv[1],WORK.parent/'l2armed/stream/export.gz',2)
+    else:
+        require(len(sys.argv)==2,'unknown variant')
+        exercise(VM/sys.argv[1])

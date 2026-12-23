@@ -3,6 +3,11 @@
 #include <linux/openat2.h>
 #include "identity.inc"
 
+#ifdef L2_DEFERRED
+#define L2_STEP(label) acm_note("l2-" label, snapshot_fd<0?1:2)
+#else
+#define L2_STEP(label) ((void)0)
+#endif
 #define RO_DIR "/run/l2"
 #define PARAM "/sys/module/g0q_ml030/parameters/"
 struct ro_result {
@@ -131,11 +136,15 @@ static int ro_probe(struct ro_result *r)
     static struct l2_plan plan;
     char path[96];
     uint8_t before[32],after[32];
+    L2_STEP("namespace");
     if(unshare(CLONE_NEWNS)||mount(NULL,"/",NULL,MS_REC|MS_PRIVATE,NULL)||
        mkdir(RO_DIR,0700)||fixed_bytes("/l2.gpt",plan.gpt,sizeof plan.gpt)||
        fixed_bytes("/l2.uuid",plan.uuid,16))return EINVAL;
+    L2_STEP("module-open");
     int mod=open("/g0q_ml030.ko",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    L2_STEP("module-load");
     if(mod<0||syscall(SYS_finit_module,mod,"",0)||close(mod))return ENODEV;
+    L2_STEP("partition");
 #ifdef RO_VM
     int rc=ro_dev("/sys/class/block/vda41/dev",&plan.part);
 #else
@@ -144,19 +153,27 @@ static int ro_probe(struct ro_result *r)
     if(rc)return rc;
     snprintf(path,sizeof path,"/sys/dev/block/%u:%u/../dev",major(plan.part),minor(plan.part));
     if(ro_dev(path,&plan.lu0))return ESTALE;
+    L2_STEP("nodes");
     int disk=ro_node("/run/l2.disk",plan.lu0),part=ro_node("/run/l2.part",plan.part);
+    L2_STEP("identity");
     if(disk<0||part<0||!l2_identity(disk,part,&plan))return ESTALE;
     if(close(disk))return EIO;
+    L2_STEP("journal");
     if((rc=ro_clean(part,plan.uuid,before)))return rc;
     snprintf(path,sizeof path,"/proc/self/fd/%d",part);
+    L2_STEP("mount");
     if(mount(path,RO_DIR,"ext4",MS_RDONLY|L2_SAFE,"noload,nodiscard,noinit_itable,errors=remount-ro"))
         return errno;
+    L2_STEP("files");
     int root=open(RO_DIR,O_DIRECTORY|O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     rc=root<0?errno:ro_files(root,plan.part,r);
     if(root>=0&&close(root))rc=EIO;
+    L2_STEP("unmount");
     if(umount(RO_DIR))return EBUSY;
+    L2_STEP("exclusive");
     int claim=open(path,O_RDONLY|O_EXCL|O_CLOEXEC);
     if(claim<0||close(claim))return EBUSY;
+    L2_STEP("recheck");
     if(!l2_device(part,plan.part,FS1_BYTES,1)||ro_clean(part,plan.uuid,after)||
        memcmp(before,after,32)||close(part))return EUCLEAN;
     r->released=1;
@@ -179,13 +196,15 @@ static void ro_hex(const char *label,const void *raw,size_t n)
     if(fd>=0){dprintf(fd,"<6>BV2 L2 %s=%s\n",label,hex);close(fd);}
 }
 
-/* The existing s event signs SHA256(packet). Preserve a fresh randomized
- * commitment in the opaque 32-byte field. Never change the boot challenge. */
+/* Legacy STA1 signs the field in the packet. Deferred export signs it in
+ * the same-boot archive manifest, after the unmodified station exchange. */
 static int ro_observe(uint8_t field[32])
 {
     struct ro_result r={.status=ETIMEDOUT};
     uint64_t end=now_ms()+12000;
+#ifndef L2_DEFERRED
     if(end>95000)end=95000;
+#endif
     int pair[2];
     if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair))return EIO;
     pid_t parent=getpid(),pid=fork();
@@ -212,6 +231,7 @@ static int ro_observe(uint8_t field[32])
         if(pid>0)kill(pid,SIGKILL);
     }
     close(pair[0]);
+    L2_STEP("counts");
     if(!ro_counts(&r)){
         memset(r.counters,255,sizeof r.counters);
         if(!r.status)r.status=ENODATA;

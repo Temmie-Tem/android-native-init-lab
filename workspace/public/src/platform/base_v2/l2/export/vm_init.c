@@ -1,6 +1,18 @@
 /* Compiled with the reader's virtual board adapter. */
 #include "observe.inc"
 static char loopback[2][INET_ADDRSTRLEN];
+#ifdef L2_DEFERRED
+#include <sys/random.h>
+static struct {
+    _Atomic uint64_t epoch;
+    int permitted, armed, stopped, failed, returning, done;
+} *life;
+
+static void helper(pid_t parent)
+{
+    assert(!prctl(PR_SET_PDEATHSIG,SIGKILL) && getppid()==parent && !close_range(3,UINT_MAX,0));
+}
+#endif
 #include "serve.inc"
 
 /* Route two guest loopback listeners through a single virtio port. Break
@@ -28,11 +40,19 @@ static void sendall(int to,char *data,size_t len)
 }
 static void relay(int port,int attempt)
 {
-    int s=socket(AF_INET,SOCK_STREAM,0);
+    /* Never let an ephemeral source select the server port and connect
+     * to itself while the archive is being made. A failed connect leaves
+     * the socket state unspecified, so use a fresh one for each attempt. */
+    struct sockaddr_in src={.sin_family=AF_INET,.sin_port=htons(12640+attempt),
+        .sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
     struct sockaddr_in addr={.sin_family=AF_INET,.sin_port=htons(47650),
         .sin_addr.s_addr=htonl(INADDR_LOOPBACK+(attempt==2))};
-    while(connect(s,(struct sockaddr *)&addr,sizeof addr)){
-        assert(errno==ECONNREFUSED);
+    int s;
+    for(;;){
+        s=socket(AF_INET,SOCK_STREAM,0);
+        assert(s>=0 && !bind(s,(struct sockaddr *)&src,sizeof src));
+        if(!connect(s,(struct sockaddr *)&addr,sizeof addr))break;
+        assert(errno==ECONNREFUSED && !close(s));
         usleep(50000);
     }
     struct pollfd p[]={{port,POLLIN,0},{s,POLLIN,0}};
@@ -72,6 +92,23 @@ int main(void)
            !mount("tmpfs","/run","tmpfs",MS_NOSUID|MS_NODEV,"size=12m,nr_inodes=256,mode=0755"));
     int tty=open("/dev/ttyAMA0",O_RDWR);
     assert(tty>=0 && dup2(tty,1)==1 && dup2(tty,2)==2);
+#ifdef L2_DEFERRED
+    life=mmap(NULL,sizeof *life,PROT_READ|PROT_WRITE,MAP_ANONYMOUS|MAP_SHARED,-1,0);
+    assert(life!=MAP_FAILED);
+    life->permitted=life->armed=1;
+    setup();
+    int rc=0,status=-1;
+    pid_t p=fork();
+    if(!p)export_once(1,NULL);
+    assert(p>0);
+    usleep(200000);
+    assert(access(PARAM "handoff_final_gate",F_OK) && errno==ENOENT);
+    dprintf(1,"VM storage absent before epoch\n");
+    life->epoch=now_ms();
+    int port=open("/dev/vport0p1",O_RDWR);
+    if(port>=0)for(int i=0;i<3;i++)relay(port,i);
+    assert(waitpid(p,&status,0)==p);
+#else
     uint8_t field[32]={0};
     int rc=ro_observe(field),status=-1;
     if(!rc){
@@ -82,6 +119,7 @@ int main(void)
         if(port>=0)for(int i=0;i<3;i++)relay(port,i);
         assert(p>0 && waitpid(p,&status,0)==p);
     }
+#endif
     struct ro_result r={0};
     assert(ro_counts(&r));
     dprintf(1,"EXPORT end %d %d %u %u %u\n",rc,status,r.counters[0],r.counters[1],r.counters[2]);
