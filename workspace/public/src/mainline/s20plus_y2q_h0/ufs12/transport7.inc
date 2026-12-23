@@ -9,6 +9,7 @@
 #include <ufs/ufshcd.h>
 #include "inventory6.h"
 #include "gate7.inc"
+#include "reply_log.inc"
 
 #define Y7_DEPTH 4
 #define Y7_CHUNK SZ_128K
@@ -16,7 +17,7 @@ static_assert(PAGE_SIZE == 4096);
 struct y7_slot {
     u8 *ucd, *data;
     dma_addr_t ucdbus, databus;
-    ktime_t deadline;
+    ktime_t deadline, start;
     struct y7_io io;
     struct scsi_cmnd *cmd;
 };
@@ -36,6 +37,8 @@ extern int y5_isolate(void);
 
 static int y7_alloc(struct device *dev)
 {
+    int rc = reply_log_init();
+    if (rc) return rc;
     if (dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32)))
         return -ERANGE;
     x.slot.list = dma_alloc_coherent(dev, PAGE_SIZE, &x.slot.list_dma, GFP_KERNEL);
@@ -136,7 +139,8 @@ static int y7_ring(unsigned int t, struct y7_io io, const u8 *cdb, u8 len)
     }
 #endif
     s->io = io;
-    s->deadline = ktime_add_ms(ktime_get(),io.op == Y_NOP ? 100 : 1000);
+    s->start = ktime_get();
+    s->deadline = ktime_add_ms(s->start,io.op == Y_NOP ? 250 : 1000);
     if (!y7_live() || !y7_gate(&io,t,started,published,d,u,s->ucdbus,s->databus))
         return -EPERM;
     if (io.op == Y_SET) started = true;
@@ -145,28 +149,24 @@ static int y7_ring(unsigned int t, struct y7_io io, const u8 *cdb, u8 len)
     WRITE_ONCE(peak,max(READ_ONCE(peak),hweight32(active)));
     dma_wmb();
     writel(BIT(t),b+REG_UTP_TRANSFER_REQ_DOOR_BELL);
+#if FIXTURE
+    model_delay(u);
+#endif
     return 0;
 }
 
-static int y7_finish(unsigned int t)
+static int y7_judge(struct y7_slot *s, u8 *r, u16 n, unsigned int t, struct reply_info *info)
 {
-    struct y7_slot *s = slots+t;
     const struct y7_io *io = &s->io;
-    u8 *r = s->ucd+512;
-    u16 n;
     int rc = 0;
 
-    if (!y7_live()) return -ENOLINK;
-    if (ktime_compare(ktime_get(),s->deadline) >= 0) return -ETIMEDOUT;
-    if (readl(x.base+REG_UTP_TRANSFER_REQ_DOOR_BELL) & BIT(t)) return -EINPROGRESS;
-    dma_rmb();
-    if (!y7_live()) return -ENOLINK;
-    active &= ~BIT(t);
-    n = get_unaligned_be16(r+10);
-    if (x.slot.list[32*t+8] || r[1] || r[2] != (io->op >= Y_TUR ? io->lu : 0) || r[3] != t || r[8])
+    /* A command response carries its own flags (underflow), judged below. */
+    if (x.slot.list[32*t+8] || (io->op < Y_TUR && r[1]) ||
+        r[2] != (io->op >= Y_TUR ? io->lu : 0) || r[3] != t || r[8])
         return -EPROTO;
     if (io->op == Y_NOP)
-        return r[0] == 0x20 && !memchr_inv(r+1,0,11) ? 0 : -EPROTO;
+        /* Byte 9 (device information) is logged, not refused. */
+        return r[0] == 0x20 && !memchr_inv(r+1,0,8) && !r[10] && !r[11] ? 0 : -EPROTO;
     if (io->op <= Y_POLL) {
         if (r[0] != 0x36 || r[6] || r[7] || n || r[12] != (io->op == Y_SET ? 6 : 5) ||
             r[13] != 1 || r[14] || r[15]) return -EPROTO;
@@ -194,10 +194,13 @@ static int y7_finish(unsigned int t)
         }
         return 0;
     }
-    if (r[0] != 0x21 || get_unaligned_be32(r+12)) return -EPROTO;
-    if (!published && io->op == Y_TUR && reset_ua(r)) return -EAGAIN;
-    if (r[6] || r[7] || (n && (n != 2 || get_unaligned_be16(r+32))))
-        return -EIO;
+    rc = scsi_reply(r,io->bytes,info);
+    /* A unit attention before publication is cleared by its report: the
+     * caller reissues the same gated command. After publication the disk
+     * driver owns retries, and this transport has no way to hand it sense.
+     * Offline, as before. */
+    if (rc == -EAGAIN && published) return -EIO;
+    if (rc) return rc;
     if (io->op == Y_CAP && (get_unaligned_be64(s->data) != blocks[io->lu]-1 ||
                             get_unaligned_be32(s->data+8) != 4096))
         rc = -ERANGE;
@@ -206,6 +209,27 @@ static int y7_finish(unsigned int t)
     if (io->bytes && !rc && s->cmd &&
         scsi_sg_copy_from_buffer(s->cmd,s->data,io->bytes) != io->bytes)
         rc = -EFAULT;
+    return rc;
+}
+
+static int y7_finish(unsigned int t)
+{
+    struct y7_slot *s = slots+t;
+    u8 *r = s->ucd+512;
+    struct reply_info info = NO_SENSE_FIELDS;
+    int rc;
+
+    if (!y7_live()) return -ENOLINK;
+    if (ktime_compare(ktime_get(),s->deadline) >= 0) return -ETIMEDOUT;
+    if (readl(x.base+REG_UTP_TRANSFER_REQ_DOOR_BELL) & BIT(t)) return -EINPROGRESS;
+    dma_rmb();
+    if (!y7_live()) return -ENOLINK;
+    active &= ~BIT(t);
+#if FIXTURE
+    if (!x.slot.list[32*t+8]) model_reply(r,s->ucd,s->io.bytes,s->data);
+#endif
+    rc = y7_judge(s,r,get_unaligned_be16(r+10),t,&info);
+    reply_log(r,&info,x.slot.list[32*t+8],s->io.op,rc,ktime_us_delta(ktime_get(),s->start));
     return rc;
 }
 
@@ -221,6 +245,22 @@ static int y7_once(enum y7_op op, u32 lu)
     if (rc) return rc;
     while ((rc=y7_finish(0)) == -EINPROGRESS) usleep_range(25,50);
     return rc;
+}
+
+/* One unit attention clears when reported and the command did not run.
+ * Reissue the same gated command at most twice (six per link), each time
+ * behind a stage receipt. Reads change nothing on the device. */
+static int y7_retry(enum y7_op op, u32 lu)
+{
+    static unsigned int total;
+
+    for (unsigned int n = 0;; n++) {
+        int rc = y7_once(op,lu);
+        if (rc != -EAGAIN) return rc;
+        if (n == 2 || total == 6) return -EIO;
+        total++;
+        if (y5_stage(op == Y_TUR ? "tur-ua" : "ua")) return -ECANCELED;
+    }
 }
 
 static int y7_init_link(void)
@@ -244,7 +284,8 @@ static int y7_init_link(void)
     for (int n = 0; n < 100; n++) {
         rc = y7_once(Y_POLL,0);
         if (rc <= 0) break;
-        usleep_range(1000,1500);
+        /* The device has 1500 ms to clear fDeviceInit (UFS 3.x, ufshcd). */
+        usleep_range(10000,15000);
     }
     if (rc) return rc < 0 ? rc : -ETIMEDOUT;
     if (y5_stage("queue-depth")) return -ECANCELED;
@@ -255,17 +296,13 @@ static int y7_init_link(void)
         if (y5_stage(names[lu])) return -ECANCELED;
         rc = y7_once(Y_UNIT,lu);
         if (rc) return rc;
-        rc = y7_once(Y_TUR,lu);
-        if (rc == -EAGAIN) {
-            if (y5_stage("tur-ua")) return -ECANCELED;
-            rc = y7_once(Y_TUR,lu);
-        }
+        rc = y7_retry(Y_TUR,lu);
         if (rc) return rc;
-        rc = y7_once(Y_CAP,lu);
+        rc = y7_retry(Y_CAP,lu);
         if (rc) return rc;
     }
     if (y5_stage("identity")) return -ECANCELED;
-    rc = y7_once(Y_READ,0);
+    rc = y7_retry(Y_READ,0);
     if (rc) return rc;
     sha256(slots[0].data,4096,hash);
     if (memcmp(hash,pins[0],32)) return -ESTALE;

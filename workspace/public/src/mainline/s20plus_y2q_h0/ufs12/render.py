@@ -13,7 +13,7 @@ sys.path.insert(0, str(base))
 import ramdisk as r
 
 d, c = r.d, r.c
-assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5', 's20-u6', 's20-u7c', 's20-u7w') and __debug__
+assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5', 's20-u6', 's20-u7c', 's20-u7w','s20-u6b','s20-u7bc','s20-u7bw') and __debug__
 trial = int(d.name[5])
 os.environ['TMPDIR'] = str(d/'tmp')
 
@@ -105,9 +105,9 @@ def userspace():
         if trial in (6,7):
             script = script.replace('U5',f'U{trial}').replace('u5-',f'u{trial}-').replace('arm5',f'arm{trial}')
             if trial == 6:
-                script = once(script, "        printf 'U6 %s", """        if [ "$stage" = cold-retire ]; then cat y2q_ufs; fi
+                script = once(script, "        printf 'U6 %s", """        if [ "$stage" = cold-retire ]; then cat y2q_ufs; cat y2q_replies 2>/dev/null || true; fi
         printf 'U6 %s""")
-                script = once(script,'            cat y2q_ufs','            cat y2q_ufs; klog 2000')
+                script = once(script,'            cat y2q_ufs','            cat y2q_ufs; cat y2q_replies 2>/dev/null || true; klog 2000')
                 shutil.copyfile(here/'u6-client.py',d/'u6-client.py')
             else:
                 import u7

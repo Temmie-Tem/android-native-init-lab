@@ -2,20 +2,30 @@
 #include <ufs/unipro.h>
 #include <linux/iopoll.h>
 #include "inventory6.h"
+#include "reply_log.inc"
 static bool cold, init_sent;
-static unsigned int phase_issued;
+/* Unit attentions retried (two per command, six per phase) and inventory
+ * items ended by a device-reported failure. */
+static unsigned int phase_issued, phase_ua, items_failed;
+static int first_failed;
+static const char *first_failed_name;
 static u8 first[4096];
 int y5_stage(const char *);
 
-static int response(enum step step, u8 lu, u32 arg, u8 *r, u8 ocs)
+static int response(enum step step, u8 lu, u32 arg, u8 *r, u8 ocs,
+                    struct reply_info *info)
 {
     unsigned int n = get_unaligned_be16(r+10);
+    int rc;
 
+    *info = (struct reply_info)NO_SENSE_FIELDS;
+    /* A command response carries its own flags (underflow), judged below. */
     if (ocs || r[0] != (step == NOP ? 0x20 : step <= DESC ? 0x36 : 0x21) ||
-        r[1] || r[2] != (step >= TUR ? lu : 0) || r[3] || r[8])
+        (step <= DESC && r[1]) || r[2] != (step >= TUR ? lu : 0) || r[3] || r[8])
         return -EPROTO;
     if (step == NOP)
-        return memchr_inv(r+1,0,11) ? -EPROTO : 0;
+        /* Byte 9 (device information) is logged, not refused. */
+        return memchr_inv(r+1,0,8) || r[10] || r[11] ? -EPROTO : 0;
     if (step == DESC) {
         unsigned int min = arg == 2 ? 24 : arg == 9 ? 5 : arg == 7 ? 21 : 34;
         u8 *p = r+32;
@@ -40,11 +50,8 @@ static int response(enum step step, u8 lu, u32 arg, u8 *r, u8 ocs)
             return value <= 1 ? (int)value : -EPROTO;
         return 0;
     }
-    if (get_unaligned_be32(r+12)) return -EPROTO;
-    if (step == TUR && reset_ua(r)) return -EAGAIN;
-    if (r[6] || r[7]) return -EIO;
-    /* The model includes a zero sense length even on GOOD. */
-    if (n && (n != 2 || get_unaligned_be16(r+32))) return -EPROTO;
+    rc = scsi_reply(r,step == GPT ? 4096 : step == CAP ? 32 : 0,info);
+    if (rc) return rc;
     if (step == CAP && (get_unaligned_be64(payload) != blocks[lu]-1 ||
                         get_unaligned_be32(payload+8) != 4096))
         return -ERANGE;
@@ -56,13 +63,15 @@ static int transfer(enum step step, u8 lu, u32 arg)
     u8 *u = x.slot.command, *d = x.slot.list, *r = u+512;
     void __iomem *b = x.base;
     u32 bytes = step == GPT ? 4096 : step == CAP ? 32 : 0;
+    struct reply_info info;
     ktime_t t, end;
     u32 bell;
     int rc;
 
     /* NOP, SET, 100 polls, up to two TUR and two RC per LU,
-     * two reads of seven descriptors and seven blocks (four cold). */
-    if (phase_issued >= (cold ? 114 : 146) || !swap_ready(&x,x.slot.list_dma,1,true))
+     * two reads of seven descriptors and seven blocks (four cold), and
+     * at most six unit-attention retries. */
+    if (phase_issued >= (cold ? 120 : 152) || !swap_ready(&x,x.slot.list_dma,1,true))
         return -EBUSY;
     memset(u,0,PAGE_SIZE);
     memset(d,0,PAGE_SIZE);
@@ -135,7 +144,7 @@ static int transfer(enum step step, u8 lu, u32 arg)
     }
 #endif
     t = ktime_get();
-    end = ktime_add_ms(t, step == NOP ? 100 : 500);
+    end = ktime_add_ms(t, step == NOP ? 250 : 1000);
     if (!y2q_permit() || !swap_ready(&x,x.slot.list_dma,1,true) ||
         !permit(step,lu,arg,cold,init_sent))
         return -EPERM;
@@ -144,6 +153,9 @@ static int transfer(enum step step, u8 lu, u32 arg)
     issued++;
     dma_wmb();
     writel(1,b+REG_UTP_TRANSFER_REQ_DOOR_BELL);
+#if FIXTURE
+    model_delay(u);
+#endif
     do {
         bell = readl(b+REG_UTP_TRANSFER_REQ_DOOR_BELL);
         if (ktime_compare(ktime_get(),end) >= 0 || (step == NOP && inject("timeout")))
@@ -153,27 +165,46 @@ static int transfer(enum step step, u8 lu, u32 arg)
     } while (bell);
     dma_rmb();
     if (step == TUR && inject("bad-ua") && r[7] == 2) r[46] = 0x28;
+#if FIXTURE
+    if (!d[8]) model_reply(r,u,bytes,payload);
+#endif
     if (step == GPT && inject("wrong-tag")) r[3] = 1;
     if (step == GPT && inject("residual")) r[15] = 1;
     if (step == DESC && inject("short-desc")) r[33] ^= 1;
     if (!swap_ready(&x,x.slot.list_dma,1,true)) return -EBUSY;
-    rc = response(step,lu,arg,r,d[8]);
-    pr_info("U6 cold=%d kind=%d lu=%u arg=%u ocs=%x rsp=%x status=%x n=%u qlen=%u rc=%d us=%lld\n",
+    rc = response(step,lu,arg,r,d[8],&info);
+    reply_log(r,&info,d[8],step,rc,ktime_us_delta(ktime_get(),t));
+    pr_info("U6 cold=%d kind=%d lu=%u arg=%u ocs=%x rsp=%x status=%x n=%u qlen=%u rc=%d us=%lld code=%02x key=%02x asc=%02x ascq=%02x d9=%02x hpb=%u\n",
             cold,step,lu,arg,d[8],r[6],r[7],get_unaligned_be16(r+10),
-            step == DESC ? get_unaligned_be16(r+18) : 0,rc,ktime_us_delta(ktime_get(),t));
+            step == DESC ? get_unaligned_be16(r+18) : 0,rc,ktime_us_delta(ktime_get(),t),
+            info.code,info.key,info.asc,info.ascq,r[9],info.hpb);
     return rc;
+}
+
+/* A unit attention means the command did not run and the condition is now
+ * cleared (SAM-5). Reissue the identical, re-gated command at most twice,
+ * each time behind a stage receipt. Reads change nothing on the device. */
+static int issue(enum step step, u8 lu, u32 arg)
+{
+    for (unsigned int ua = 0;; ua++) {
+        int rc = transfer(step,lu,arg);
+        if (rc != -EAGAIN) return rc;
+        if (ua == 2 || phase_ua == 6) return -EIO;
+        phase_ua++;
+        if (y5_stage(step == TUR ? "tur-ua" : "ua")) return -EPERM;
+    }
 }
 
 static int twice(enum step step, u8 lu, u32 arg)
 {
     u8 *p = step == DESC ? (u8 *)x.slot.command+544 : payload;
-    int rc = transfer(step,lu,arg);
+    int rc = step == DESC ? transfer(step,lu,arg) : issue(step,lu,arg);
     unsigned int n;
 
     if (rc) return rc;
     n = step == DESC ? p[0] : step == CAP ? 32 : 4096;
     memcpy(first,p,n);
-    rc = transfer(step,lu,arg);
+    rc = step == DESC ? transfer(step,lu,arg) : issue(step,lu,arg);
     if (rc) return rc;
     if ((inject("mismatch-gpt") && step == GPT) ||
         (inject("mismatch-desc") && step == DESC) ||
@@ -227,11 +258,7 @@ static int capacity(u8 lu)
 {
     int rc;
     if (y5_stage("tur")) return -EPERM;
-    rc = transfer(TUR,lu,0);
-    if (rc == -EAGAIN) {
-        if (y5_stage("tur-ua")) return -EPERM;
-        rc = transfer(TUR,lu,0);
-    }
+    rc = issue(TUR,lu,0);
     if (rc) return rc;
     if (y5_stage("capacity")) return -EPERM;
     return twice(CAP,lu,0);
@@ -269,12 +296,48 @@ static int warm_pa(void)
     return 0;
 }
 
+/* The only failure an item may survive: the device answered a read-only
+ * command with a well-formed failure (-EIO from scsi_reply, or unit
+ * attentions that did not stop), the slot is retired, the doorbell is clear,
+ * the controller still owns its pinned lists and the link is good. A
+ * malformed or late reply, a mismatch, a timeout or any controller change
+ * stays fatal. The next item is independent: it re-checks its own stage. */
+static int item(const char *name, int rc)
+{
+    if (rc != -EIO) return rc;
+    if (!y2q_permit() || !swap_ready(&x,x.slot.list_dma,1,true) ||
+        readl(x.base+REG_UTP_TRANSFER_REQ_DOOR_BELL) ||
+        readl(x.base+REG_UTP_TASK_REQ_DOOR_BELL)) return rc;
+    if (!items_failed++) {
+        first_failed = rc;
+        first_failed_name = name;
+    }
+    pr_info("U6 item=%s skipped rc=%d\n",name,rc);
+    return 0;
+}
+
+static int finish_items(void)
+{
+    y2q_ufs_note("items_failed=%u first=%s rc=%d ua=%u replies=%u\n",items_failed,
+                 first_failed_name,first_failed,phase_ua,reply_count);
+    /* Warm: the inventory is a measurement, so a device-reported failure of
+     * one item does not forbid the cold test after a clean stop. Cold: the
+     * result is the first failure. */
+    return cold ? first_failed : 0;
+}
+
 static int sequence(bool is_cold)
 {
     int rc;
     cold = is_cold;
     phase_issued = 0;
+    phase_ua = 0;
+    items_failed = 0;
+    first_failed = 0;
+    first_failed_name = "none";
     init_sent = false;
+    rc = reply_log_init();
+    if (rc) return rc;
     if (y5_stage("nop")) return -EPERM;
     rc = transfer(NOP,0,0);
     if (rc) return rc;
@@ -286,14 +349,16 @@ static int sequence(bool is_cold)
     for (int i = 0; i < 100; i++) {
         rc = transfer(GET_INIT,0,0);
         if (rc <= 0) break;
-        usleep_range(1000,1500);
+        /* The device has 1500 ms to clear fDeviceInit (UFS 3.x, ufshcd). */
+        usleep_range(10000,15000);
     }
     if (rc) return rc < 0 ? rc : -ETIMEDOUT;
-    rc = capacity(0);
+    rc = item("capacity0",capacity(0));
     if (rc) return rc;
-    rc = gpt(false);
-    if (rc || cold) return rc;
-    rc = gpt(true);
+    rc = item("gpt-primary",gpt(false));
+    if (rc) return rc;
+    if (cold) return finish_items();
+    rc = item("gpt-backup",gpt(true));
     if (rc) return rc;
     if (y5_stage("device")) return -EPERM;
     rc = twice(DESC,0,0);
@@ -310,10 +375,13 @@ static int sequence(bool is_cold)
         rc = twice(DESC,lu,2);
         if (rc) return rc;
         if (lu) {
-            rc = capacity(lu);
+            rc = item(names[lu],capacity(lu));
             if (rc) return rc;
         }
     }
-    y2q_ufs_note("descriptors=7 pairs=ok\n");
-    return warm_pa();
+    if (!items_failed)
+        y2q_ufs_note("descriptors=7 pairs=ok\n");
+    rc = warm_pa();
+    if (rc) return rc;
+    return finish_items();
 }

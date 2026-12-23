@@ -6,7 +6,9 @@ import sys
 
 here = Path(__file__).resolve().parent
 d = Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and d == here.parents[4]/'private/analysis/s20-u6'
+assert __debug__ and d in (
+    here.parents[4]/'private/analysis/s20-u6',
+    here.parents[4]/'private/analysis/s20-u6b')
 board = d/'linux-board/init'
 model = d/'linux-model/init'
 for f in ['y2q-read.c','inventory6.h','nop-list.h']:

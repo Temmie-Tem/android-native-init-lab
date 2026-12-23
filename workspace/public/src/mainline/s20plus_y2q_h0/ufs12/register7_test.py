@@ -6,7 +6,9 @@ import subprocess as sp
 import sys
 
 d = Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and d == Path(__file__).resolve().parents[5]/'private/analysis/s20-u7c'
+assert __debug__ and d in (
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u7c',
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u7bc')
 src = d/'linux-board'
 
 
@@ -16,7 +18,7 @@ def both(name, start, end=None):
         i = text.index(start)
         return text[i:text.index(end,i) if end else None]
     body = extract(d)
-    assert body == extract(d.with_name('s20-u7w'))
+    assert body == extract(d.with_name(d.name[:-1]+'w'))
     return body
 
 
