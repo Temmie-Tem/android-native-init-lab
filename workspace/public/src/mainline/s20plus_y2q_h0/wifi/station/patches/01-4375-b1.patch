@@ -1,0 +1,179 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/include/brcm_hw_ids.h
++++ b/drivers/net/wireless/broadcom/brcm80211/include/brcm_hw_ids.h
+@@ -52,6 +52,7 @@
+ #define BRCM_CC_43664_CHIP_ID		43664
+ #define BRCM_CC_43666_CHIP_ID		43666
+ #define BRCM_CC_4371_CHIP_ID		0x4371
++#define BRCM_CC_4375_CHIP_ID		0x4375
+ #define BRCM_CC_43751_CHIP_ID		43751
+ #define BRCM_CC_43752_CHIP_ID		43752
+ #define BRCM_CC_4377_CHIP_ID		0x4377
+@@ -94,6 +95,7 @@
+ #define BRCM_PCIE_4366_2G_DEVICE_ID	0x43c4
+ #define BRCM_PCIE_4366_5G_DEVICE_ID	0x43c5
+ #define BRCM_PCIE_4371_DEVICE_ID	0x440d
++#define BRCM_PCIE_4375_DEVICE_ID	0x4475
+ #define BRCM_PCIE_43596_DEVICE_ID	0x4415
+ #define BRCM_PCIE_43752_DEVICE_ID	0x449d
+ #define BRCM_PCIE_4377_DEVICE_ID	0x4488
+--- /dev/null
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/y2q.h
+@@ -0,0 +1,46 @@
++// SPDX-License-Identifier: ISC
++/* SM-G986N. ChipCommon revision and PCI configuration revision are distinct. */
++#ifndef BRCMF_Y2Q_H
++#define BRCMF_Y2Q_H
++
++#include <brcm_hw_ids.h>
++#include <linux/pci.h>
++
++/* IYC2 include/bcmrand.h, BCM_ENTROPY_HOST_NBYTES. */
++#define Y2Q_SEED_BYTES	128u
++#define Y2Q_B1_REV	5
++#define Y2Q_CR4_BASE	0x170000u
++
++static inline bool y2q_chip_matches(u16 devid, u32 chip, u32 rev)
++{
++	return devid == BRCM_PCIE_4375_DEVICE_ID &&
++	       chip == BRCM_CC_4375_CHIP_ID && rev == Y2Q_B1_REV;
++}
++
++/* Exact IYC2 CID. CS51 shares a filename but is not the fitted module. */
++#define Y2Q_BOARD "samsung,y2q-semco_sem_e43_cs53"
++#define Y2Q_SUFFIX ".samsung,y2q-CS01_semco_b1.txt"
++
++static inline bool y2q_select(const char *board, int len)
++{
++	return board && len == sizeof(Y2Q_BOARD) &&
++	       !memcmp(board, Y2Q_BOARD, sizeof(Y2Q_BOARD));
++}
++
++static inline bool y2q_function(u32 class, u8 revision)
++{
++	return class == (PCI_CLASS_NETWORK_OTHER << 8) && revision == 5;
++}
++
++/* IYC2 writes the token at physical RAM end. Reject a different usable
++ * end until its token placement is known. Tail includes seed and footer.
++ */
++static inline bool y2q_ram_fits(u64 aperture, u32 base, u32 banks, u32 size,
++				size_t fw, size_t tail)
++{
++	return base == Y2Q_CR4_BASE && (u64)base + banks <= aperture &&
++	       size == banks && !(size & 3) && tail >= 4 && tail <= size &&
++	       fw >= 4 && fw <= size - tail;
++}
++
++#endif
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -23,6 +23,7 @@
+ #include <brcmu_utils.h>
+ #include <brcmu_wifi.h>
+ #include <brcm_hw_ids.h>
++#include "y2q.h"
+ 
+ /* Custom brcmf_err() that takes bus arg and passes it further */
+ #define brcmf_err(bus, fmt, ...)					\
+@@ -66,6 +67,7 @@
+ BRCMF_FW_DEF(4366B, "brcmfmac4366b-pcie");
+ BRCMF_FW_DEF(4366C, "brcmfmac4366c-pcie");
+ BRCMF_FW_DEF(4371, "brcmfmac4371-pcie");
++BRCMF_FW_CLM_DEF(4375B1, "brcmfmac4375-pcie");
+ BRCMF_FW_CLM_DEF(43752, "brcmfmac43752-pcie");
+ BRCMF_FW_CLM_DEF(4377B3, "brcmfmac4377b3-pcie");
+ BRCMF_FW_CLM_DEF(4378B1, "brcmfmac4378b1-pcie");
+@@ -107,6 +109,7 @@
+ 	BRCMF_FW_ENTRY(BRCM_CC_43664_CHIP_ID, 0xFFFFFFF0, 4366C),
+ 	BRCMF_FW_ENTRY(BRCM_CC_43666_CHIP_ID, 0xFFFFFFF0, 4366C),
+ 	BRCMF_FW_ENTRY(BRCM_CC_4371_CHIP_ID, 0xFFFFFFFF, 4371),
++	BRCMF_FW_ENTRY(BRCM_CC_4375_CHIP_ID, BIT(Y2Q_B1_REV), 4375B1),
+ 	BRCMF_FW_ENTRY(BRCM_CC_43752_CHIP_ID, 0xFFFFFFFF, 43752),
+ 	BRCMF_FW_ENTRY(BRCM_CC_4377_CHIP_ID, 0xFFFFFFFF, 4377B3), /* revision ID 4 */
+ 	BRCMF_FW_ENTRY(BRCM_CC_4378_CHIP_ID, 0x0000000F, 4378B1), /* revision ID 3 */
+@@ -331,6 +334,7 @@
+ 	bool in_irq;
+ 	struct pci_dev *pdev;
+ 	char fw_name[BRCMF_FW_NAME_LEN];
++	bool y2q;
+ 	char nvram_name[BRCMF_FW_NAME_LEN];
+ 	char clm_name[BRCMF_FW_NAME_LEN];
+ 	char txcap_name[BRCMF_FW_NAME_LEN];
+@@ -2465,6 +2469,11 @@
+ 		return ret;
+ 
+ 	devinfo->pdev = pdev;
++	devinfo->y2q = pdev->device == BRCM_PCIE_4375_DEVICE_ID;
++	if (devinfo->y2q && !y2q_function(pdev->class, pdev->revision)) {
++		kfree(devinfo);
++		return -ENODEV;
++	}
+ 	pcie_bus_dev = NULL;
+ 	devinfo->ci = brcmf_chip_attach(devinfo, pdev->device,
+ 					&brcmf_pcie_buscore_ops);
+@@ -2519,6 +2528,10 @@
+ 	bus->ops = &brcmf_pcie_bus_ops;
+ 	bus->proto_type = BRCMF_PROTO_MSGBUF;
+ 	bus->chip = devinfo->coreid;
++	if (devinfo->y2q) {
++		bus->chip = devinfo->ci->chip;
++		bus->chiprev = devinfo->ci->chiprev;
++	}
+ 	bus->wowl_supported = pci_pme_capable(pdev, PCI_D3hot);
+ 	bus->fwvid = drvdata[id->driver_data].vendor;
+ 	devinfo->fwseed = drvdata[id->driver_data].fw_seed;
+@@ -2756,6 +2769,7 @@
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4366_2G_DEVICE_ID, BCA),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4366_5G_DEVICE_ID, BCA),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4371_DEVICE_ID, WCC),
++	BRCMF_PCIE_DEVICE(BRCM_PCIE_4375_DEVICE_ID, WCC_SEED),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_43596_DEVICE_ID, CYW),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4377_DEVICE_ID, WCC_SEED),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4378_DEVICE_ID, WCC_SEED),
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
+@@ -12,6 +12,7 @@
+ #include <defs.h>
+ #include <soc.h>
+ #include <brcm_hw_ids.h>
++#include "y2q.h"
+ #include <brcmu_utils.h>
+ #include <chipcommon.h>
+ #include "debug.h"
+@@ -738,6 +739,8 @@
+ 	case BRCM_CC_4364_CHIP_ID:
+ 	case CY_CC_4373_CHIP_ID:
+ 		return 0x160000;
++	case BRCM_CC_4375_CHIP_ID:
++		return Y2Q_CR4_BASE;
+ 	case BRCM_CC_43751_CHIP_ID:
+ 	case BRCM_CC_43752_CHIP_ID:
+ 	case BRCM_CC_4377_CHIP_ID:
+@@ -967,7 +970,7 @@
+ 	return SI_ENUM_BASE_DEFAULT;
+ }
+ 
+-static int brcmf_chip_recognition(struct brcmf_chip_priv *ci)
++static int brcmf_chip_recognition(struct brcmf_chip_priv *ci, u16 devid)
+ {
+ 	struct brcmf_core *core;
+ 	u32 regdata;
+@@ -989,6 +992,9 @@
+ 
+ 	ci->pub.chip = regdata & CID_ID_MASK;
+ 	ci->pub.chiprev = (regdata & CID_REV_MASK) >> CID_REV_SHIFT;
++	if ((devid == BRCM_PCIE_4375_DEVICE_ID || ci->pub.chip == BRCM_CC_4375_CHIP_ID) &&
++	    (!y2q_chip_matches(devid, ci->pub.chip, ci->pub.chiprev) || (regdata & CID_PKG_MASK)))
++		return -ENODEV;
+ 	socitype = (regdata & CID_TYPE_MASK) >> CID_TYPE_SHIFT;
+ 
+ 	brcmf_chip_name(ci->pub.chip, ci->pub.chiprev,
+@@ -1166,7 +1172,7 @@
+ 	if (err < 0)
+ 		goto fail;
+ 
+-	err = brcmf_chip_recognition(chip);
++	err = brcmf_chip_recognition(chip, devid);
+ 	if (err < 0)
+ 		goto fail;
+ 
