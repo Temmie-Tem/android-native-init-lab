@@ -139,7 +139,8 @@ def collect_bound(value,folder,guard,found,station,bound,window,udp):
         live()
         udp.settimeout(12)
         try:
-            raw,peer=udp.recvfrom(109)
+            # One byte beyond the larger frame so a suffix cannot be truncated away.
+            raw,peer=udp.recvfrom(117)
         except TimeoutError:
             pass
         else:
@@ -172,7 +173,7 @@ def proof_bound(value,folder,station,bound,window):
     if replay.protocol:
         bv21.validate(replay.ring.rows)
         # The shared classifier reserves HEALTHY_12H for milestones. Its
-        # complete short schedule has no verdict until disarm is verified.
+        # complete short schedule still needs the bound shutdown evidence.
         if report["verdict"] in (None, "HEALTHY_12H"):
             require(report["end"]==duration and report["samples"]==duration//30+1
                     and report["elapsed_s"]>=duration, "incomplete feature trace")
@@ -183,7 +184,25 @@ def proof_bound(value,folder,station,bound,window):
             require(events[-1]["ns"]<=stamp<=end["at"] and last["kicks"]<=note["kicks"] and
                     0<=note["ms"]-last["boot"]<20000, "shutdown chronology")
             report["shutdown"]=note
-            report["verdict"]={1800:"HEALTHY_30M",43200:"HEALTHY_12H",259200:"HEALTHY_72H"}.get(duration,"HEALTHY")
+            if note["disabled"]:
+                report["verdict"]={1800:"HEALTHY_30M",43200:"HEALTHY_12H",259200:"HEALTHY_72H"}.get(duration,"HEALTHY")
+            else:
+                # The terminal U/B request precedes the finish. Cap the
+                # interval from that request too, so queued UDP or slow
+                # cleanup cannot extend it beyond the 32 s timer.
+                # Kick zero is counted by the coordinator only. Subsequent
+                # kicks increment both counts, at least 5 s apart. A kick
+                # after snapshot() can share that sample's millisecond.
+                extra=note["kicks"]-last["kicks"]-1
+                feed=note["last_feed_ms"]
+                require(note["armed"] and feed>=60000+5000*(note["kicks"]-1) and
+                        ((extra==0 and feed<=last["boot"]) or
+                         (extra>0 and feed>=last["boot"]+5000*(extra-1))) and
+                        type(stamp) is int and type(replay.starts["U"]) is int,
+                        "invalid armed finish chronology")
+                note.update(received_ns=stamp, download_before_ns=min(
+                    stamp+12*NS, replay.starts["U"]+15*NS, window["end_ns"]))
+                report["verdict"]="AWAITING_DOWNLOAD"
     require(replay.ring.boot==boot and not report["reset"] and report["verdict"] and
             all(report[k]==end["result"][k] for k in ("end","samples","counts","reset","transient")),
             "unbound soak observation")

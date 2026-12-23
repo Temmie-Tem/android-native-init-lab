@@ -26,6 +26,7 @@ STAGES=['authorized']+[m+'-'+phase for m in MODULES for phase in ('start','loade
 STATUS='AUTHENTICATED_STATION_TRACE'
 PORT=47649
 LAN_PORT=48479
+ARMED_STUDY='BV2-ARMED-FINISH-30M'
 
 def digest(b):
     return hashlib.sha256(b).digest()
@@ -447,6 +448,11 @@ def consume_route(udp,value,folder,guard,bound,*,virtual=False,window=None):
 
 
 def verify_shutdown(value,folder,bound,station,*,virtual=False,window=None):
+    armed=value.get('study')==ARMED_STUDY
+    if armed:
+        require(value['variant']=='BV21' and (virtual or
+                (window is not None and value['duration']==1800)), 'unexpected armed finish')
+    label, length=(b'BV2ARMED',116) if armed else (b'BV2CLOSE',108)
     permit=read(folder/'route-consumed.json')
     raw=bytes.fromhex(permit['raw'])
     note=read(folder/'shutdown.json')
@@ -456,9 +462,9 @@ def verify_shutdown(value,folder,bound,station,*,virtual=False,window=None):
             bound['from_ns']<=permit['at']<=read(verify(station['consumed']))['at']<note['at']
             and permit['source']==note['source'] and
             (virtual or permit['source']==read(verify(station['packet_received']))['source']) and
-            len(payload)==108 and payload[:64]==b'BV2CLOSE'+raw[8:64] and
-            hmac.compare_digest(payload[76:],hmac.digest(verify(value['wifi_key']).read_bytes(),
-                                                         payload[:76],'sha256')), 'BV21 shutdown proof')
+            len(payload)==length and payload[:64]==label+raw[8:64] and
+            hmac.compare_digest(payload[-32:],hmac.digest(verify(value['wifi_key']).read_bytes(),
+                                                          payload[:-32],'sha256')), 'BV21 shutdown proof')
     ms=int.from_bytes(payload[64:72],'big')
     kicks=int.from_bytes(payload[72:76],'big')
     if virtual:
@@ -469,5 +475,10 @@ def verify_shutdown(value,folder,bound,station,*,virtual=False,window=None):
         require(value['study']==study and value['duration']==seconds and
                 seconds*1000+60000<=ms<(seconds+149)*1000 and
                 0<kicks<=seconds//5+60, 'shutdown limits')
-    return dict(disabled=True,ms=ms,kicks=kicks,route=pin(folder/'route-consumed.json'),
+    result=dict(disabled=not armed,ms=ms,kicks=kicks,route=pin(folder/'route-consumed.json'),
                 shutdown=pin(folder/'shutdown.json'))
+    if armed:
+        last=int.from_bytes(payload[76:84],'big')
+        require(60000<=last<=ms<last+15000, 'stale armed finish')
+        result.update(armed=True,last_feed_ms=last)
+    return result

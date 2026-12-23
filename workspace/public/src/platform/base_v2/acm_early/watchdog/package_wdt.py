@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import sys
 
-from early_build import (HERE, IMAGE, KERNEL, OUT, PRIVATE, SEALED, compile_init, pin,
+from early_build import (ARMED_FINISH, HERE, IMAGE, KERNEL, OUT, PRIVATE, SEALED, compile_init, pin,
                          prepare, publish, read, require, sha, sk)
 from acm import package as acm
 from s22plus_native_records_v3 import verify
@@ -50,12 +50,13 @@ def build():
     acm.pkg.build_loader.build(BASE,prep,case,BOARD/"loader",kernel_label="session")
     value={n:old[n] for n in ("schema","variant","duration","acm","network","lan_plan","port","control_port")}
     require(value["duration"]==1800 and value["variant"]=="BV21" and value["acm"] is True, "wrong service")
-    value.update(study="BV2-EARLY-WDT-30M", authority=False, device_actions=0, runtime_sources=runtime,
+    from armed_finish import STUDY
+    value.update(study=STUDY if ARMED_FINISH else "BV2-EARLY-WDT-30M", authority=False, device_actions=0, runtime_sources=runtime,
                  credentials={n:pin(DELIVERY/n) for n in old["credentials"]},
                  lan_identity=pin(DELIVERY/"lan_identity.json"), binding=pin(DELIVERY/"binding"),
                  wifi_key=pin(DELIVERY/"wifi.key"))
     publish(BOARD/"build.json",dict(inputs=value, command=cmd, donor=pin(SEALED/"delivery.json"),
-            sources=[pin(HERE/f) for f in ("early_wdt.inc","early_build.py","package_wdt.py")],
+            sources=[pin(HERE/f) for f in ("early_wdt.inc","early_build.py","package_wdt.py","armed_finish.py")],
             generated={n:sha(BOARD/n) for n in (*info["generated"],"early_wdt.inc")}, delta=list(changes)))
 
 

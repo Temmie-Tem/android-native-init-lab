@@ -450,6 +450,13 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         owned()
         authorized()
 
+    restored_endpoint = None
+
+    def restoring(current):
+        nonlocal restored_endpoint
+        restored_endpoint = current
+        stop.set()
+
     if station and result['candidate'] == 'TRANSFERRED':
         try:
             result['station'] = station.collect(launched, deadline, station_guard)
@@ -461,8 +468,7 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         if already_home:
             (folder/RESERVE).unlink(missing_ok=True)
         else:
-            _flash(folder/'restore', odin, original, deadline, previous, owned,
-                   lambda _: stop.set(), original=True)
+            _flash(folder/'restore', odin, original, deadline, previous, owned, restoring, original=True)
         _health(folder/'final', client.tool, task['target'], client.android,
                 None if already_home else start['boot_id_sha256'], odin, owned)
         result['status'] = 'ANDROID_CLOSED_HEALTHY'
@@ -470,6 +476,16 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         result['recovery_error'] = type(exc).__name__
     finally:
         stop.set()
+    # An armed finish alone is provisional. Never put its timing check
+    # on the recovery path or treat a delayed second boot as a clean end.
+    if result.get('station') == 'AWAITING_DOWNLOAD':
+        result['station'] = 'NO_PROOF'
+        if result['status'] == 'ANDROID_CLOSED_HEALTHY':
+            try:
+                result['armed_finish'] = station.confirm_download(restored_endpoint)
+                result['station'] = 'HEALTHY_30M'
+            except (Exception, KeyboardInterrupt) as exc:
+                result['station_error'] = type(exc).__name__
     try:
         if worker is not None:
             worker.join(timeout=1)

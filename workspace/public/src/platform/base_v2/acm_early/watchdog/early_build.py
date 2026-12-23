@@ -10,7 +10,8 @@ sys.path[:0] = [str(HERE.parents[1]), str(SRC), str(SRC/"scripts/revalidation"),
                 str(SRC/"scripts/host_tools")]
 from acm_early.build_early import compile_init, only, pin, publish, read, require, sha, sk
 
-OUT = sk.OUT/"s22plus-early-wdt-h0-20261223"
+ARMED_FINISH = os.environ.get("BV2_ARMED_FINISH") == "1"
+OUT = sk.OUT/("s22plus-armed-finish-h0-20261223" if ARMED_FINISH else "s22plus-early-wdt-h0-20261223")
 MAIN = sk.ROOT.parent/"android-native-init-lab"
 PRIVATE = MAIN/"workspace/private"
 ACM = MAIN.with_name(MAIN.name+"-acm")/"workspace/private/outputs"
@@ -97,4 +98,7 @@ def prepare(dest, virtual=False):
         require(Path(name).name==name and sha(source/name)==digest, "changed donor "+name)
         shutil.copyfile(source/name, dest/name)
     overlay(dest)
+    if ARMED_FINISH:
+        from armed_finish import render
+        render(dest, edit)
     return info, sk.unpack((source/"init.cpio.gz").read_bytes())

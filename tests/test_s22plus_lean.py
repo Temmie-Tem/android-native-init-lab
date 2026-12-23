@@ -773,7 +773,7 @@ class LeanTests(unittest.TestCase):
             lean.recover()
         self.assertNotIn('restore', self.calls)
 
-    def station_fixture(self, seconds=1800):
+    def station_fixture(self, seconds=1800, study=None):
         # Use the d610de6877 synthetic adapter and real raw address/route decoders.
         from test_s22plus_lan_observation import Adapter
         fixture = Adapter()
@@ -781,7 +781,7 @@ class LeanTests(unittest.TestCase):
         link = dict(plan=fixture.plan, station=fixture.route['dst'], mac=fixture.mac)
         here = self.task_path.parent
         item = self.task['recovery_evidence']
-        study = {1800: 'charge-stop', 43200: 'BV2-12H', 259200: 'BV2-72H'}[seconds]
+        study = study or {1800: 'charge-stop', 43200: 'BV2-12H', 259200: 'BV2-72H'}[seconds]
         value = dict(study=study, variant='BV21', duration=seconds, ap=self.task['ap'],
                      boot=dict(sha256=self.task['boot_sha256']), port=47649, control_port=48479,
                      acm=True, network=dict(serial=self.task['acm_serial']),
@@ -808,6 +808,57 @@ class LeanTests(unittest.TestCase):
             result = self.trial()
         called.assert_called_once()
         self.assertEqual((result['diagnostic'], result['station']), ('DATA', 'HEALTHY_30M'))
+
+    def armed_trial(self, delay, *, missing=False):
+        self.station_fixture(study=bv.station.ARMED_STUDY)
+        # Only the command paths are fake pins. Use the real restore receipt.
+        bv.pin.side_effect = lambda p, **kw: lean.pin(p, **kw) if p.is_relative_to(self.root) else self.original
+        at = lean.clock()
+        def pending(adapter, request, value, folder, guard, bound, *, window):
+            if missing:
+                raise FileNotFoundError('no signed finish')
+            (folder/'station').mkdir()
+            note = lean.publish(folder/'station/shutdown.json', dict(at=at))
+            return dict(report=dict(verdict='AWAITING_DOWNLOAD', shutdown=dict(
+                shutdown=note, received_ns=at, download_before_ns=at+12*lean.NS)))
+        def snapshot(*args):
+            return dict(self.snapshot(), boottime_ns=at+delay)
+        with patch.object(io, 'usb_snapshot', side_effect=snapshot), \
+                patch.object(bv.station, 'collect_bound', side_effect=pending):
+            result = self.trial()
+        saved = lean.read(self.root/result['evidence']/'result.json')
+        self.assertEqual(saved['station'], result['station'])
+        return saved
+
+    def test_armed_finish_requires_verified_direct_return(self):
+        saved = self.armed_trial(6*lean.NS)
+        self.assertEqual(saved['station'], 'HEALTHY_30M')
+        proof = saved['armed_finish']
+        self.assertEqual(lean.read(lean.verify(proof['restore_intent']))['boottime_ns'], proof['download_ns'])
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
+    def test_armed_plain_reset_is_not_success_even_with_fast_download(self):
+        saved = self.armed_trial(6*lean.NS, missing=True)
+        self.assertEqual((saved['status'], saved['station']), ('ANDROID_CLOSED_HEALTHY', 'NO_PROOF'))
+        self.assertNotIn('armed_finish', saved)
+
+    def test_armed_late_return_preserves_recovery(self):
+        saved = self.armed_trial(12*lean.NS)
+        self.assertEqual((saved['status'], saved['station']), ('ANDROID_CLOSED_HEALTHY', 'NO_PROOF'))
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
+    def test_armed_noncausal_return_is_not_success(self):
+        self.assertEqual(self.armed_trial(0)['station'], 'NO_PROOF')
+
+    def test_armed_stale_generation_is_not_success(self):
+        self.fail = 'stale-return'
+        self.assertEqual(self.armed_trial(5*lean.NS)['station'], 'NO_PROOF')
+        self.assertNotIn('restore', self.calls)
+
+    def test_armed_failed_health_is_not_success(self):
+        self.fail = 'same-boot'
+        saved = self.armed_trial(6*lean.NS)
+        self.assertEqual((saved['station'], saved['status']), ('NO_PROOF', 'RECOVERY_FAILED'))
 
     def test_repeat_uses_closed_task_data_without_old_authority(self):
         self.station_fixture()
@@ -877,7 +928,7 @@ class LeanTests(unittest.TestCase):
 
     def test_bv21_replay_with_panel_startup_and_authenticated_shutdown(self):
         # Use the actual A extension, per-boot key derivation, 336-byte
-        # rows, slot decoder and shutdown MAC for both study names.
+        # rows, slot decoder and shutdown MAC for both finish formats.
         import base64
         import hmac
         import uuid
@@ -891,7 +942,7 @@ class LeanTests(unittest.TestCase):
         boot = str(uuid.UUID(bytes=b'B'*16))
         session = hmac.digest(key, b'SK02'+b'B'*16, 'sha256')
         policies = (b'0:0 1 2 3:schedutil\n', b'4:4 5 6:schedutil\n', b'7:7:schedutil\n')
-        for study in ('BV2-30M', 'charge-stop'):
+        for study in ('BV2-30M', 'charge-stop', bv.station.ARMED_STUDY):
             folder = self.task_path.parent/study
             folder.mkdir()
             (folder/'key').write_bytes(key)
@@ -906,7 +957,14 @@ class LeanTests(unittest.TestCase):
             route = b'BV2ROUTE'+boot.encode()+b'x'*12+(50000).to_bytes(8, 'big')
             record('route-consumed', raw=(route+hmac.digest(key,route,'sha256')).hex(),
                    boot=boot, owner=bound, virtual=False, at=0, source='fixture')
-            with patch.object(samples, 'KEY', session):
+            original = samples.sample
+            def sample(n):
+                if study != bv.station.ARMED_STUDY:
+                    return original(n)
+                fields = list(bv21.battery.ROW.unpack(original(n)))
+                fields[soak.probe.FIELDS.index('kicks')] = max(0, 6*(n-1)-1)
+                return bv21.battery.ROW.pack(*fields)
+            with patch.object(samples, 'KEY', session), patch.object(samples, 'sample', sample):
                 events = samples.trace(1800)
             body = soak.probe.HEADER.pack(b'BV21', b'B'*16, 0, 0, 0)
             body += b''.join(s.ljust(32,b'\0') for s in policies)+frame()
@@ -915,12 +973,42 @@ class LeanTests(unittest.TestCase):
             events[1]['raw'] = base64.b64encode(raw).decode()
             path = folder/'trace.jsonl'
             path.write_bytes(b''.join(lean.canonical(event) for event in events))
-            end = events[-1]['ns']+2
+            end = events[-1]['ns']+(4*lean.NS if study==bv.station.ARMED_STUDY else 2)
             intent = record('soak-intent', station=trace, owner=window, at=1)
             result = dict(end=1800, samples=61, counts=dict(A=1,H=31,S=31,U=7,W=0),
                           reset=False, transient=dict(H=0,S=0,U=0))
             record('soak-end', intent=intent, trace=lean.pin(path), result=result, at=end)
             close = b'BV2CLOSE'+route[8:]+(1865000).to_bytes(8,'big')+(366).to_bytes(4,'big')
+            if study==bv.station.ARMED_STUDY:
+                def sign(data):
+                    return data+hmac.digest(key, data, 'sha256')
+                def armed(feed, kicks=362, stamp=1868500):
+                    return sign(b'BV2ARMED'+route[8:]+stamp.to_bytes(8,'big')+
+                                kicks.to_bytes(4,'big')+feed.to_bytes(8,'big'))
+                def check(raw, at=end-1):
+                    record('shutdown', at=at, source='fixture', raw=raw.hex())
+                    try:
+                        return soak.proof_bound(value,folder,trace,bound,window)['report']
+                    finally:
+                        (folder/'shutdown.json').unlink()
+                good = armed(1865000)
+                report = check(good)
+                self.assertEqual(report['verdict'], 'AWAITING_DOWNLOAD')
+                note = report['shutdown']
+                self.assertTrue(note['armed'])
+                self.assertFalse(note['disabled'])
+                self.assertEqual(note['last_feed_ms'],1865000)
+                self.assertEqual(note['download_before_ns'], events[-3]['ns']+15*lean.NS)
+                early = events[-1]['ns']+1
+                self.assertEqual(check(good, early)['shutdown']['download_before_ns'],early+12*lean.NS)
+                for bad in (sign(close), good[:-1], good+b'x', good[:-1]+bytes([good[-1]^1]),
+                            sign(good[:44]+b'y'*12+good[56:-32]), armed(1868501), armed(1855000),
+                            armed(1864999), armed(1860001,360), armed(1853500,360), armed(1865000,359)):
+                    with self.subTest(raw=bad[:8]), self.assertRaises(ValueError):
+                        check(bad)
+                with self.assertRaises(FileNotFoundError):
+                    soak.proof_bound(value,folder,trace,bound,window)
+                continue
             record('shutdown', at=end-1, source='fixture', raw=(close+hmac.digest(key,close,'sha256')).hex())
             report = soak.proof_bound(value,folder,trace,bound,window)['report']
             self.assertEqual((report['verdict'], report['samples']), ('HEALTHY_30M', 61))

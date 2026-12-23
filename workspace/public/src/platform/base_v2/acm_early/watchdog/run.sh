@@ -5,6 +5,9 @@ umask 077
 [[ $1 =~ ^vm[0-9]+$ && $2 =~ ^[a-z0-9-]+$ ]]
 src=$PWD/workspace/public/src
 home=$PWD/workspace/private/outputs/s22plus-early-wdt-h0-20261223
+if [[ ${BV2_ARMED_FINISH:-0} == 1 ]]; then
+    home=$PWD/workspace/private/outputs/s22plus-armed-finish-h0-20261223
+fi
 qemu=$(realpath "$PWD/../android-native-init-lab/workspace/private/tools/qemu-arm64-10.2.1/root")
 dest=$home/$2
 mkdir "$dest"

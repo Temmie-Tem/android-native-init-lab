@@ -67,4 +67,22 @@ class Station:
         proof = station.collect_bound(self, {}, dict(self.value, lan_plan=self.plan), self.folder,
                                       checked, bound, window=window)
         checked()
-        return proof['report']['verdict']
+        report = proof['report']
+        if report['verdict'] == 'AWAITING_DOWNLOAD':
+            self.pending = report['shutdown']
+            self.host = window['host_boot']
+        return report['verdict']
+
+    def confirm_download(self, endpoint):
+        # Only after the same owner's verified restore and Android health.
+        # _flash has already checked the new generation, bound lane, ticket
+        # and latest snapshot before dispatch. No extra endpoint observation.
+        note = self.pending
+        intent = pin(self.folder/'restore/intent.json')
+        observed = endpoint['boottime_ns']
+        require(self.value['study'] == station.ARMED_STUDY and self.host == host_boot()
+                and read(verify(intent)) == endpoint
+                and type(observed) is int and note['received_ns'] < observed < note['download_before_ns']
+                and verify(note['shutdown']) == self.folder/'station/shutdown.json',
+                'missing or late direct Download return')
+        return dict(note, download_ns=observed, restore_intent=intent)

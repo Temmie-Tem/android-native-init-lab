@@ -11,6 +11,8 @@ from delivery import LAB, pin, publish, read, require, sha, verify
 
 def check():
     home = LAB/"workspace/private/outputs/s22plus-early-wdt-h0-20261223"
+    if os.environ.get("BV2_ARMED_FINISH")=="1":
+        home = home.with_name("s22plus-armed-finish-h0-20261223")
     delivery.WORK, delivery.LEAN = home, home/"lean"
     lean, peer = delivery.reader()
     folder = home/"delivery"
