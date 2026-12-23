@@ -8,26 +8,31 @@ static struct {
 _Static_assert(offsetof(typeof(record), body) == 64, "diagnostic header");
 static int output;
 
-static void send_all(int fd, const void *buf, size_t n)
+static int send_ok(int fd, const void *buf, size_t n)
 {
     const char *p = buf;
     while (n) {
         ssize_t k = write(fd, p, n);
-        assert(k > 0);
+        if (k <= 0) return 0;
         n -= k;
         p += k;
     }
+    return 1;
 }
 
-static void emit(const char kind[4], unsigned length)
+static void send_all(int fd, const void *buf, size_t n)
+{
+    assert(send_ok(fd, buf, n));
+}
+
+static int emit(const char kind[4], unsigned length)
 {
     unsigned char mac[32];
     assert(length && length <= SLAB_MAX);
     memcpy(record.kind, kind, 4);
     record.length = length;
     apt_mac(&record, 64+length, mac);
-    send_all(output, &record, 64+length);
-    send_all(output, mac, sizeof mac);
+    return send_ok(output, &record, 64+length) && send_ok(output, mac, sizeof mac);
 }
 
 static uint64_t usec(void)
@@ -54,5 +59,5 @@ static void slab_sample(const struct sample *row)
     assert(feof(f) && !ferror(f) && n && n <= SLAB_MAX && record.body[n-1] == '\n');
     fclose(f);
     record.read_us = usec()-start;
-    emit("SL72", n);
+    assert(emit("SL72", n));
 }

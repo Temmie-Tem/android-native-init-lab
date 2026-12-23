@@ -1,0 +1,40 @@
+#!/bin/busybox sh
+# Real driver, modelled endpoint. Repeats the query that failed on the phone.
+b=/bin/busybox
+$b mount -t devtmpfs devtmpfs /dev
+exec </dev/ttyAMA0 >/dev/ttyAMA0 2>&1
+$b mount -t proc proc /proc
+$b mount -t sysfs sysfs /sys
+export LD_LIBRARY_PATH=/lib
+fail() { echo "FAIL $1"; $b dmesg | $b tail -60; $b poweroff -f; exit 1; }
+slot=0000:01:00.0
+node=/sys/bus/pci/devices/$slot
+echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6
+echo 1 > /proc/sys/net/ipv6/conf/default/disable_ipv6
+echo hold > "$node/driver_override"
+for k in rfkill cfg80211 brcmutil brcmfmac wcc; do $b insmod /$k.ko || fail "$k"; done
+echo brcmfmac > "$node/driver_override"
+echo "$slot" > /sys/bus/pci/drivers_probe || fail probe
+for i in $($b seq 1 120); do test -e /sys/class/net/wlan0/phy80211 && break; $b sleep .05; done
+$b ip link set wlan0 up || fail up
+/scan-listen wlan0 completed /iw dev wlan0 scan trigger freq 5180 passive || fail scan
+/iw dev wlan0 scan dump >/scan-cache || fail cache
+/connect-listen wlan0 connected /iw dev wlan0 connect h0-shape 5180 || fail join
+$b sleep .8
+for i in 1 2 3; do
+    read -r a rest </proc/uptime
+    /iw dev wlan0 link >/link 2>&1; rc=$?
+    read -r z rest </proc/uptime
+    echo "LINK $i rc=$rc from=$a to=$z signal=$($b grep -c signal /link)"
+    $b sleep 1
+done
+$b sed 's/^/STATS /' /sys/module/brcmfmac/parameters/completion_stats | $b head -3
+echo "$slot" > /sys/bus/pci/drivers/brcmfmac/unbind || fail remove
+$b rmmod brcmfmac_wcc || fail wcc
+$b rmmod brcmfmac || fail unload
+$b sleep .5
+$b dmesg >/k
+$b grep -E 'g0q dcmd|Timeout' /k | $b sed 's/^/KMSG /'
+$b grep -Eq 'BUG:|WARNING:|Oops|Call trace:|Internal error:|Kernel panic|hung_task|lockup' /k && fail kernel
+echo VM_DONE
+$b poweroff -f

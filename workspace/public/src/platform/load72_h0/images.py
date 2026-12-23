@@ -13,7 +13,7 @@ import build_l0 as base
 from build_l1 import ROOT, SRC, SK, compile_arm, only, sha, sk, read, require, publish
 from s22plus_native_records_v3 import verify
 
-HOME = ROOT/"workspace/private/outputs/bv2-load72"
+HOME = ROOT/"workspace/private/outputs"/os.environ.get("LOAD72_HOME", "bv2-load72")
 INPUT = HOME/"inputs"
 EARLY = "s22plus-bv2-early-fsa-board"
 SOURCES = {
@@ -23,6 +23,14 @@ SOURCES = {
 DELIVERY = "de62bca04db72530bc3b40c8d9f354d675a8a0a1c5eff1adc0146ec57d6dc648"
 PROFILES = {"load": ("BV2-LOAD-30M", 1800), "slab": ("BV2-SLAB-72H", 259200)}
 POWER = "pc-power/pc_service_power.ko"
+DRIVER = "network/modules/brcmfmac.ko"
+# One failed query used to end this loop, and 35 s later the whole run.
+IW_ONCE = """        /run/net/iw dev wlan0 link >>/run/iw.next || exit 1
+        "$b" mv /run/iw.next /run/iw.current || exit 1
+"""
+IW_LOOP = """        /run/net/iw dev wlan0 link >>/run/iw.next || { "$b" sleep 3; continue; }
+        "$b" mv /run/iw.next /run/iw.current || exit 1
+"""
 
 
 def edit(root, name, *pairs):
@@ -57,13 +65,71 @@ def deadlines(root, seconds):
 
 
 def overlay(root, load):
-    for name in ("study.inc", "evidence.inc"):
+    for name in ("study.inc", "evidence.inc", "load_diag.inc"):
         shutil.copyfile(HERE/name, root/name)
     edit(root, "board_live.inc", ("static void gauge(void)", '#include "study.inc"\nstatic void gauge(void)'))
     if load:
         edit(root, "board_guard.inc", ("    _Atomic int observing;", """    _Atomic int observing;
-    _Atomic unsigned workers, work[2], busy[2], worker_gap, load_done;
-    _Atomic uint64_t load_deadline;"""))
+    _Atomic unsigned workers, work[LOAD_JOBS], busy[LOAD_JOBS], worker_gap, load_done;
+    _Atomic unsigned load_stage, load_mbit, load_blocks, shed;
+    _Atomic int wlan_loss;
+    _Atomic uint64_t load_deadline;"""),
+             ("struct life {", "#define LOAD_JOBS 8\nstruct life {"),
+             ("""static int contacts_live(uint64_t now)
+{
+    return fresh(life->lan,now,90000) && fresh(life->usb,now,330000);
+}""", """enum { LOSS_CONNECT=1, LOSS_SEND, LOSS_REPLY, LOSS_LINK, LOSS_CONTACT, LOSS_PC };
+
+/* Remember the first cause. A Wi-Fi loss after the service start removes
+ * only the radio, lease and PC contact stops. The PC ends its own checks
+ * after a loss. Heat, battery, sensors, guardian, watchdog and every
+ * absolute time limit still end the run. */
+static int wlan_lost(int cause)
+{
+    int none=0;
+    if (cause && life->epoch) atomic_compare_exchange_strong(&life->wlan_loss,&none,cause);
+    return life->wlan_loss;
+}
+
+static int radio_live(uint64_t lan, uint64_t usb, uint64_t now)
+{
+    if (life->wlan_loss || (!fresh(lan,now,90000) && wlan_lost(LOSS_CONTACT))) return 1;
+    return fresh(lan,now,90000) && fresh(usb,now,330000);
+}
+
+static int contacts_live(uint64_t now)
+{
+    return radio_live(life->lan,life->usb,now);
+}"""))
+        edit(root, "endpoint.inc", ("    if (diagnostic || op=='W') life->failed=1;",
+             "    if (diagnostic) wlan_lost(LOSS_PC);\n    if (op=='W' && !life->wlan_loss) life->failed=1;"))
+        edit(root, "board_live.inc",
+             ("static int within_limits(const struct meter *m, uint64_t *checked)\n{",
+              """static int stop_reason(int reason)
+{
+    return reason && !(life->wlan_loss && (reason==LEASE || reason==LOST_LINK));
+}
+
+static int link_live(const struct meter *m, uint64_t now)
+{
+    return life->wlan_loss || (now<radio_until && now/1000<m->expiry) || wlan_lost(LOSS_LINK);
+}
+
+static int within_limits(const struct meter *m, uint64_t *checked)
+{"""),
+             ("life->permitted && !m->current.reason &&", "life->permitted && !stop_reason(m->current.reason) &&"),
+             ("        now<radio_until && now/1000<m->expiry && now<", "        link_live(m,now) && now<"),
+             ("fresh(lan,now,90000) && fresh(usb,now,330000)", "radio_live(lan,usb,now)"),
+             ("waitpid(battery,NULL,WNOHANG) || !lease_info(&m,addr,now_ms())) break;",
+              "waitpid(battery,NULL,WNOHANG) ||\n            (!lease_info(&m,addr,now_ms()) && !wlan_lost(LOSS_LINK))) break;"),
+             ("        if (m.current.reason) break;", "        if (stop_reason(m.current.reason)) break;"),
+             ("            if (!read_radio(&m)) break;", "            if (!read_radio(&m) && !wlan_lost(LOSS_LINK)) break;"),
+             ("if (row.reason || !row.lease_s) break;",
+              "if (stop_reason(row.reason) || (!row.lease_s && !life->wlan_loss)) break;"),
+             ("""            if (!read_radio(&m) || !lease_info(&m,addr,now_ms()) ||
+                !kick(fd,pings,previous,&m)) break;""",
+              """            if ((!read_radio(&m) || !lease_info(&m,addr,now_ms())) && !wlan_lost(LOSS_LINK)) break;
+            if (!kick(fd,pings,previous,&m)) break;"""))
         edit(root, "board_live.inc",
              ("    int fd=arm_watchdog(&m);", """    pid_t load=fork();
     if (!load) { helper(parent); run_load(); _exit(98); }
@@ -115,7 +181,7 @@ def construct(root, mode, vm, smoke=False):
     study, seconds = PROFILES[mode]
     if smoke:
         require(vm and mode == "load", "only short virtual load")
-        seconds = 300
+        seconds = 900  # shorter would put the late alarm before the early one
     name = "rt02" if vm else "board02"
     src = INPUT/name
     require(sha(src/"build-sk02.json") == SOURCES[name], "render drift")
@@ -152,7 +218,9 @@ def construct(root, mode, vm, smoke=False):
     else:
         old = inputs()
         require(old["runtime_sources"]["initramfs"]["sha256"] == donor["archive"], "donor binding")
-        binding = hashlib.sha256(study.encode()+bytes.fromhex(donor["archive"])).digest()
+        # A second load image needs its own keys, hence the driver digest.
+        salt = bytes.fromhex(sha(HOME/"driver/brcmfmac.ko")) if mode == "load" else b""
+        binding = hashlib.sha256(study.encode()+bytes.fromhex(donor["archive"])+salt).digest()
         replace("identity/binding", binding)
         (root/"binding").write_bytes(binding)
     pc = re.search(r'APT_HOST_IP "([^"]+)"', (root/"peer_constants.h").read_text())[1]
@@ -164,7 +232,15 @@ def construct(root, mode, vm, smoke=False):
     if mode == "slab":
         replace(POWER, (HOME/"kbuild/meter/pc_service_power.ko").read_bytes())
     replace("init", (root/"init").read_bytes())
-    allowed = {"init","l1.nft"} | (set() if vm else {"identity/binding"}) | ({POWER} if mode=="slab" else set())
+    fixed = set()
+    if mode == "load":
+        fixed = {DRIVER}
+        replace(DRIVER, (HOME/"driver/brcmfmac.ko").read_bytes())
+        if not vm:  # the virtual station has no radio to poll
+            fixed.add("network/station")
+            script = ram["network/station"][0].decode()
+            replace("network/station", only(script, IW_ONCE, IW_LOOP).encode())
+    allowed = {"init","l1.nft"} | fixed | (set() if vm else {"identity/binding"}) | ({POWER} if mode=="slab" else set())
     require({k for k in ram if ram[k]!=original[k]} == allowed, "ramdisk delta")
     blob = sk.archive(ram)
     require(sk.unpack(blob) == ram, "newc round-trip")
