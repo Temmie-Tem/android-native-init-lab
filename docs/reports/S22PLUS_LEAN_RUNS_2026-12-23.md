@@ -438,3 +438,18 @@ operator. Closed `ANDROID_CLOSED_HEALTHY`.
   guest gave up at uptime 47 s, as designed. No earlier run shows this.
 - The check worker starts later, so storage was never opened. The same image runs
   again as run 27.
+
+Correction to run 26: the USB carrier was not lost. The guest opens its USB network
+only after the Wi-Fi start-up and route permit. That earlier stage did not finish
+in time. See the [carrier study](S22PLUS_NCM_CARRIER_H0_2026-12-24.md). It happened
+once in 24 registrations.
+
+## Run 27: the file survived the reboot
+
+`8deba177…`, AP `85cc9bcf…` (diskroot-coldb), started 04:05:19 on 12-24, away.
+`ANDROID_CLOSED_HEALTHY` at 04:38:38, station `HEALTHY_30M`.
+
+- The 64-byte file from run 25 was there after a full trip through Android.
+- Zero writes and zero flushes. The file map equals the one signed in run 25.
+- **S2 is complete.** Mainline can write to `native_data` and read it back after a
+  restart. Next is the Debian installation, S3, with its own approval.
