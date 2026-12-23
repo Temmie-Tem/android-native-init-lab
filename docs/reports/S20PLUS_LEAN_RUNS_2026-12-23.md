@@ -339,5 +339,28 @@ The kernel timed memory at each boot phase from the same CPU and pool.
   user space still reads about 750 ns and 245 MB/s. Not explained.
 - Activating the CPUSS cache slice worked on all four banks and did not change
   large-set speed. It is not the cause.
-- The S22+ kernel prints the same "Disabling unused clocks" line and is also
-  about ten times slower than stock. Same cause is likely there, not shown.
+- The S22+ is also about ten times slower than stock, but its Debian image
+  already runs with `clk_ignore_unused`
+  ([analysis](S22PLUS_SERVER2_CLOCKS_H0_2026-12-23.md)). This cause does not
+  explain the S22+.
+
+## Run 18: same image with unused clocks kept on, memory is fast
+
+AP `a1d582ef…`, started 19:33:35, `ANDROID_CLOSED_HEALTHY` at 19:45:09. Same
+kernel and ramdisk as run 17. The only change is `clk_ignore_unused`.
+
+| 64 MiB, user space | Run 17, clocks off | Run 18, clocks on | Stock |
+|---|---:|---:|---:|
+| CPU 7 latency | 749 ns | **191 ns** | 134 ns |
+| CPU 7 read | 244 MiB/s | **12,515 MiB/s** | 21.9 GB/s |
+| CPU 4 read | 242 MiB/s | 12,450 MiB/s | |
+| CPU 0 read | 182 MiB/s | 4,624 MiB/s | |
+
+- The kernel ladder stays at about 7,700 MB/s through the whole cleanup phase.
+  The second drop of run 17 is gone too, although unused power domains were
+  still switched off. Both drops therefore need the clock cleanup.
+- CPU 7 gains a factor of 51. The rest of the gap to stock is open. CPU clocks
+  are capped at 1.80 and 1.86 GHz here.
+- Highest temperature was 39.9 °C, no cooling step. The power cost of keeping
+  the clocks on was not measured.
+- The clock is not named yet.
