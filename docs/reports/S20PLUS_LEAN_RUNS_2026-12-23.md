@@ -626,3 +626,21 @@ AP `d2b9bf43…` (U5), started 00:05:01 on 12-24, attended.
   corrected vote was not needed here, so it stays untested.
 
 Run 32 closed `ANDROID_CLOSED_HEALTHY` at 00:16:40. The phone returned by itself.
+
+## Run 33: base v1.2 stays one hour with the panel off
+
+AP `a467acce…`, started 00:29:21 on 12-24, `ANDROID_CLOSED_HEALTHY` at 01:30:54,
+returned by itself.
+
+- Panel off at 00:30:52, confirmed dark by the operator, stay admitted at
+  00:37:25. No refusal, no lost heartbeat until the planned end at 01:29:44.
+- About one hour from boot. Battery 29.4 to 30.2 °C, no cooling step, gauge at
+  100 %, USB carried the load.
+- **Base v1.2 is qualified** for the panel, the hour and the automatic return.
+
+## Run 34: U6 not exercised, error in our PC client
+
+AP `db5ad632…`, started 01:31:04. Login was fine. The PC client stopped on a
+wrong file path expression before the first stage line, so U6 did not run. The
+client is fixed and tested offline for all storage images. The same image runs
+again as run 35.
