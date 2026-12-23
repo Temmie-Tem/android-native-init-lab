@@ -1,0 +1,22 @@
+#!/bin/sh
+# Fixed, one-way sequence. A deadline or failure never replays an earlier step.
+set -eu
+umask 077
+mkdir /run/station-started
+state() {
+    echo "$1" >/run/station-state
+    chmod 644 /run/station-state
+}
+for step in attach scan join; do
+    state "$step"
+    /bin/stage "$step" || {
+        error=$?
+        if [ "$step" = attach ] && [ "$(cat /sys/kernel/y2q_station)" = -19 ]; then
+            state unavailable
+            exit 0
+        fi
+        state "$step-failed-$error"
+        exit 1
+    }
+done
+state joined
