@@ -139,3 +139,13 @@ never received the signed finish message, so the last proof is missing. The
 phone left USB and reached Download at the usual time. An S20+ run was
 returning on the same PC during those seconds. Whether that or a lost packet
 is the reason is not known. The memory result does not depend on it.
+
+## Run 9: read-only backup image returned after 31 seconds
+
+`032da444…`, AP `d6662b41…`, 18:13:12 to 18:17:20. `ANDROID_CLOSED_HEALTHY`,
+console `ABSENT`, station `NO_PROOF`. The
+[file backup image](S22PLUS_L2_STORAGE_H0_2026-12-23.md) reached Download
+30.8 s after the transfer. The working images of this family show their USB
+console at about that time and return after about 1,898 s. No guest USB device
+appeared, so the guest ended itself, reset or was refused within the first
+seconds. The cause is under analysis. Nothing shows that storage was reached.

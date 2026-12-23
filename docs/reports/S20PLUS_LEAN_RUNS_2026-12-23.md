@@ -223,3 +223,24 @@ the unused pools returned 447 MiB on 7.2.11. SoC 30.2 to 33.6 °C.
 and requires a reply length of exactly 6. This firmware returns the whole
 request buffer: 14 bytes of name plus 6 bytes of value, 20 bytes. The missing
 `local_address=1` line fits this check. No country, scan or radio step ran.
+
+Run 12 closed `ANDROID_CLOSED_HEALTHY` at 18:10:56 (`15c9c715…`). `wifi off`
+returned code 43 because no interface existed.
+
+## Run 13: charging switched off, cooling steps hold, main memory slow
+
+AP of the [reduced long-stay variant](S20PLUS_G986N_LONG_STAY_H0_2026-12-23.md#reduced-first-variant),
+started 18:12:33, Linux 6.18. The charger write had two independent reviews.
+
+| Part | Measured |
+|---|---|
+| Charging | One write, `B7` `15` to `14`, verified by readback, protection byte unchanged. Battery current from about +370 mA (run 8) to 0–7 mA at 4.30 V. Detail `38`, input still supplies the system |
+| Eight busy cores, 90 s | 54.7 to 59.8 °C. The guest lowered the clocks in two steps (1.42/1.57/1.63 GHz, then 1.17/1.38/1.40 GHz) and settled at 56 °C. No stop. Run 11 stopped after about 20 s |
+| L3 votes | Row read back as requested (825.6 and 921.6 MHz) |
+| Caches | 2 to 38 ns up to 2 MiB, 10 to 50 GB/s |
+| Main memory | **702 to 819 ns** and **0.19 to 0.27 GB/s** at 16 and 64 MiB on CPU 0, 4 and 7 |
+
+**Reading.** The caches are healthy. The path beyond L3 behaves like a 19.2 MHz
+clock on a 16-byte bus (307 MB/s), although Linux counts a maximum vote for
+DDR and LLCC. Either the votes do not take effect or another clock on that
+path is at its lowest rate. Not yet explained.
