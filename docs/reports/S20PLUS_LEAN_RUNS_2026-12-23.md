@@ -130,3 +130,25 @@ Its frozen line reads
 `-ENODEV`, so RC0 was never powered and no endpoint read was attempted. This
 says nothing about the Wi-Fi chip. The QEMU fixtures stubbed that provider and
 could not show it.
+
+## Run 8: first readings of the inherited hardware state
+
+AP `c44df1be…`, started 16:52:45, [read-only diagnostics image](S20PLUS_G986N_DIAGNOSTICS_IMAGE_H0_2026-12-23.md).
+Enumerated 43 s after the transfer. Login at 8.6 s of guest uptime. All nine
+reader groups completed at 10.2 to 10.4 s without a hang or SMMU fault.
+
+| Group | Measured on the phone | Consequence (inferred) |
+|---|---|---|
+| CPU clocks | little cores 1,516.8 MHz, three big cores 710.4 MHz, prime core 844.8 MHz | Big cores sit at a low bootloader setting. This can explain the low SSH throughput |
+| SoC temperature | 25 sensors, 34.5 to 38.3 °C | The sensors read without any setup write |
+| APSS watchdog | disabled at handoff, count 0, default bark and bite | A hung kernel is not reset. Linux has to arm it |
+| Charger MAX77705 | mode 5 (charging), wired path, CV 4,350 mV, input about 570 mA | The bootloader leaves charging on under mainline |
+| Battery | 4.335 V, about +370 mA (5 mΩ assumed), cached 29.6 °C | Near the end of charge. The temperature is cached, not a fresh conversion |
+| UFS | power domain on, all ten clock branches off or unproved | A read has to start the clocks first |
+| PCIe RC0 | power domain collapsed | Linux has to power it. Nothing is inherited |
+| Display | AXI and AHB branches report off at the GCC level | Panel state still unknown |
+| PMIC | PM8150 `51/1e`, no warm reset flag | |
+
+Reserved memory from memblock is 1,567,323,355 bytes in total,
+of which 1,073,741,824 bytes are the camera heap and 181,403,648 bytes the
+loader's own reservation at `0x100000000`.
