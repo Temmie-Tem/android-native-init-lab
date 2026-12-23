@@ -1,0 +1,3 @@
+#!/usr/bin/env python3
+from server5_pc import main
+main()
