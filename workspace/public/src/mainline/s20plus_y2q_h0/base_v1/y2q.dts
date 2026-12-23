@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+#include "sm8250-samsung-common.dtsi"
+
+/ {
+	model = "Samsung Galaxy S20+ 5G (SM-G986N)";
+	compatible = "samsung,y2q", "qcom,sm8250";
+	chassis-type = "handset";
+};
+
+/* Keep the splash reservation while deferring the framebuffer mode. */
+&framebuffer {
+	status = "disabled";
+};
+
+/* Keep the Korean stock record layout. This build omits the pstore driver. */
+&{/reserved-memory/ramoops@9fa00000} {
+	record-size = <0x40000>;
+};
+
+/* First boot exercises only the common USB 2.0 peripheral path. */
+&gpio_keys {
+	status = "disabled";
+};
+
+&pon_pwrkey {
+	status = "disabled";
+};
+
+&pon_resin {
+	status = "disabled";
+};
+
+&ufs_mem_hc {
+	status = "disabled";
+};
+
+&ufs_mem_phy {
+	status = "disabled";
+};
+
+&{/chosen} {
+	bootargs = "rdinit=/init cpuidle.off=1";
+};
+
+/* Same nine properties as the 6.18 consolidated y2q board. */
+&usb_1_hsphy {
+	qcom,hs-disconnect-bp = <2156>;
+	qcom,squelch-detector-bp = <(-2090)>;
+	qcom,hs-amplitude-bp = <2670>;
+	qcom,pre-emphasis-duration-bp = <20000>;
+	qcom,pre-emphasis-amplitude-bp = <30000>;
+	qcom,hs-rise-fall-time-bp = <(-4100)>;
+	qcom,hs-crossover-voltage-microvolt = <0>;
+	qcom,hs-output-impedance-micro-ohms = <0>;
+	qcom,ls-fs-output-impedance-bp = <0>;
+};
+&tlmm {
+	y2q_clkreq_sleep: pcie0-clkreq-sleep-state {
+		pins = "gpio80";
+		function = "gpio";
+		input-enable;
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	y2q_wl_reg_on: wlan-enable-state {
+		pins = "gpio90";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	y2q_host_wake: wlan-host-wake-state {
+		/* Preserve Debian3 phandle numbering without arming host wake. */
+		phandle = <89>;
+		pins = "gpio150";
+		function = "gpio";
+		input-enable;
+		bias-disable;
+	};
+};
+
+&{/} {
+	y2q_wlan_enable: regulator-wlan-enable {
+		samsung,y2q-late;
+		pinctrl-names = "default";
+		compatible = "regulator-fixed";
+		regulator-name = "y2q-wlan-enable";
+		pinctrl-0 = <&y2q_wl_reg_on>;
+		gpio = <&tlmm 90 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <200000>;
+		status = "okay";
+	};
+};
+
+&pcie0_phy {
+	samsung,y2q-late;
+	/* sm8250.dtsi provides PIPE, REFGEN, AUX, CFG and Wi-Fi CLKREF. */
+	vdda-phy-supply = <&vreg_l5a_0p88>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+	status = "okay";
+};
+
+&pcie0_default_state {
+	/* Stock marks PCI WAKE# on GPIO81 NC. WLAN host wake is separate. */
+	/delete-node/ wake-pins;
+};
+
+&pcie0 {
+	samsung,y2q-late;
+	samsung,y2q-station;
+	/* Keep the SoC's internal DesignWare MSI banks and SMMU map. */
+	/delete-property/ wake-gpios;
+	perst-gpios = <&tlmm 79 GPIO_ACTIVE_LOW>;
+	pinctrl-names = "default", "sleep";
+	pinctrl-1 = <&y2q_clkreq_sleep>;
+	wlan-enable-supply = <&y2q_wlan_enable>;
+	max-link-speed = <1>;
+	status = "okay";
+};
+
+&pcieport0 {
+	compatible = "pciclass,0604";
+	status = "okay";
+
+	y2q_wlan: wifi@0 {
+		compatible = "pci14e4,4475";
+		reg = <0x10000 0 0 0 0>;
+		brcm,board-type = "samsung,y2q-semco_sem_e43_cs53";
+		status = "okay";
+	};
+};
+
+&qupv3_id_0 { status = "okay"; };
+&i2c0 { status = "okay"; };
