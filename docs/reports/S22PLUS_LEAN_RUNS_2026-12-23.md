@@ -149,3 +149,14 @@ console `ABSENT`, station `NO_PROOF`. The
 console at about that time and return after about 1,898 s. No guest USB device
 appeared, so the guest ended itself, reset or was refused within the first
 seconds. The cause is under analysis. Nothing shows that storage was reached.
+
+## Run 10: Wi-Fi control timeout as the load began
+
+`2076062d…`, AP `14f3d772…`, 18:18:04 to 18:21:34. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `BOTH_LOST`. The
+[load image](S22PLUS_LOAD_AND_72H_PREP_H0_2026-12-23.md) booted, joined Wi-Fi
+and accepted the first signed exchange. At 66.9 s, about 6.5 s after service
+start, the Wi-Fi driver logged `Timeout on response for query command`. All
+later checks over Wi-Fi and USB failed and the guest returned to Download by
+itself. No load result was obtained. The other runs of the day had no such
+timeout. Load as the trigger is plausible and not proven.
