@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Guest-only PM8150L register model with real conversion time. Every access
+/* Guest-only PM8150C register model with real conversion time. Every access
  * outside the reviewed set, and every unexpected value, fails the test. */
 static u8 vcfg[5];
 static u16 vdata;
@@ -65,7 +65,7 @@ static int adc_reg_read(u16 addr, u8 *buf, int n)
 	}
 	if (addr == 0x104 && n == 2) {
 		buf[0] = 0x51;
-		buf[1] = fault("lab,panel-adc-sid") ? 0x20 : PM8150L_SUBTYPE;
+		buf[1] = fault("lab,panel-adc-sid") ? PM8150L_SUBTYPE : PM8150C_SUBTYPE;
 	} else if (addr == 0xc440 && n == 7) {
 		memset(buf, 0, 7);
 	} else if (addr == 0x3108 && n == 1) {

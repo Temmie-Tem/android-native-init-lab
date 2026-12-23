@@ -22,6 +22,9 @@ ADC = {'adc-old':'stale','adc-stuck':'entry-busy','adc-open':'out-of-table','adc
        'adc-sid':'sid4-id','adc-fault':'fault','adc-slow':'ok','adc-quiet':'ok','adc-glitch':'ok','adc-lost':'bus',
        'adc-warm':'hot','adc-hot':'hot','sense':'ok'}
 REFUSED = {k for k,v in ADC.items() if v not in ('ok','bus','hot')}
+POWER_REFUSED = {'soc-high':'soc', 'cell-high':'voltage'}
+
+
 def once(text, old, new):
     assert text.count(old)==1,old
     return text.replace(old,new)
@@ -36,7 +39,7 @@ negative = dict(clocks='gcc-clock',ahb='gcc-clock',gdsc='gdsc',xo='disp-xo',byte
 failed = dict(ar='drain-readback',drain='drain-timeout',loss='byte',timeout='tx-timeout',
               error='tx-error',stale='stale-done')
 vote = {'no-vote','observed','ccf','pstate','hold-failed','attach','late'}
-positive = {'live','idle','ssh','steady','expire','gauge','adc-hot','blind','noadmit'} | set(ADC)
+positive = {'live','idle','ssh','steady','expire','gauge','adc-hot','blind','noadmit'} | set(ADC) | set(POWER_REFUSED)
 if case not in baseline:
     assert case in set(negative)|set(failed)|vote|positive|{'spin','read-only'}
     # The retained VM DT was built for one CPU. Add the second PSCI CPU and its timer PPIs.
@@ -116,21 +119,30 @@ echo ORDER_OK
                 script += 'sleep 5\necho H0_ERROR-hot-ignored\n'
             if case=='adc-glitch':
                 script += 'refuse panel admit\nsleep 10\n'
-            if case in REFUSED:
-                script += 'refuse panel admit\n'
+            if case in REFUSED or case in POWER_REFUSED:
+                script += 'refuse panel admit\nrefuse heartbeat\n'
             elif case!='noadmit':
                 script += 'panel admit\nrefuse panel admit\nheartbeat\n'
     if case=='ssh':
         script += 'memlat 0 64\nrefuse memlat 9 1\nrefuse memlat 0 3\n'
     script += 'status\necho PANEL_TEST_OK\n'
     if case in ('expire','steady','adc-hot','gauge','blind','noadmit','adc-lost') or case in REFUSED:
-        script += '''while true; do
+        script += '''skipped=0
+while true; do
   read up rest < /proc/uptime
   [ "${up%.*}" -lt LIMIT ] || exit 0
-  heartbeat 2>/dev/null || :
+  if [ "TEST_CASE" = steady ] && [ "$skipped" = 0 ] && [ "${up%.*}" -ge 600 ]; then
+    skipped=1
+    echo H0_SKIPPED_ONE_PULSE
+  else
+    heartbeat 2>/dev/null || :
+  fi
   sleep 10
 done
-'''.replace('LIMIT','551' if case=='expire' else '3552')
+'''.replace('TEST_CASE',case).replace('LIMIT','551' if case=='expire' else '3552')
+    if case=='steady':
+        fixture = once(fixture,"'4','105'","'4','210'")
+        fixture = once(fixture,'guest.wait(timeout=113)','guest.wait(timeout=218)')
     if case=='ssh':
         fixture=once(fixture,"    with (o/'ssh.out')",'    script += '+repr('\n'+script)+"\n    with (o/'ssh.out')")
         fixture=once(fixture,'cwd=o,timeout=24','cwd=o,timeout=48')
@@ -159,7 +171,18 @@ if case in baseline:
 assert b'Y2Q display worker cpu=1' in trace
 out=(log/'ssh.out').read_bytes() if case=='ssh' else trace
 assert not any(x in trace+out for x in (b'H0_ERROR',b'Kernel panic',b'BUG:',b'WARNING:',b'Oops:'))
-assert b'ORDER_OK' in out and b'PANEL_TEST_OK' in out and b'input_uA=570000' in out
+assert b'ORDER_OK' in out and b'PANEL_TEST_OK' in out
+if case == 'steady':
+    assert b'input_uA=unknown power_block=none' in out
+    assert b'Y2Q_SIM missed telemetry once' in trace and b'H0_SKIPPED_ONE_PULSE' in trace
+else:
+    assert b'input_uA=570000' in out
+if case in POWER_REFUSED:
+    block = POWER_REFUSED[case].encode()
+    assert b'extension='+block+b'\r' in out or b'extension='+block+b'\n' in out
+    assert b'power_block='+block in out and b'admitted=1' not in out
+    assert b'confirmed=1 admitted=0 adc_valid=1' in out and b'Y2Q extended' not in trace
+
 reason = negative.get(case,failed.get(case,'host-complete'))
 if case=='read-only':
     reason='mmcx-unproven'

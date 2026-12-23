@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* Battery thermistor wpc_thm, PM8150L SID4 ADC5 at 3100, channel 52.
+/* Battery thermistor wpc_thm, SID4 ADC5 at 3100, channel 52. The stock DT
+ * calls that PMIC pm8150l. This phone reads 51/26, which Linux names PM8150C.
+ * Stock and Linux bind the ADC and GPIO by DT node, not by this identity, and
+ * sc8180x-pmics.dtsi lists the same ADC5 at 3100 and GPIOs at c000 for it.
  * Same configuration bytes and conversion table as long/writes.h and
  * long/charge.h. Unlike them a failed sample ends neither the sampler nor
  * the evidence. The last step reached is reported, the next sweep retries.
@@ -112,7 +115,7 @@ static enum adc_step adc_identify(void)
 	if (!adc_get(0x104, who, 2))
 		return ADC_BUS;
 	memcpy(adc_info.id, who, 2);
-	if (who[0] != 0x51 || who[1] != PM8150L_SUBTYPE)
+	if (who[0] != 0x51 || who[1] != PM8150C_SUBTYPE)
 		return ADC_SID4;
 	/* Bit 7 as firmware left it, before the first request. */
 	if (!adc_get(0x3108, &adc_info.idle, 1))
