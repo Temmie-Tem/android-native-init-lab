@@ -19,6 +19,51 @@ focus = {'normal','absent','p-readback','hot','lost-write','freeze','p-entry-off
 valid = {'normal','absent','crash','freeze','p-entry-off','throttle','mismatch'}
 
 
+if trial==4:
+    negative.update({'unmapped':(-14,0),'bad-stream':(-1,0),
+                     'bad-ua':(0,10),'timeout':(-110,2),'fallback':(0,8),'nolink':(0,7)})
+    focus={'normal','absent','fallback','nolink','timeout','busy','bad-stream',
+           'unmapped','write','bad-crc','wrong-lba','padding','wrong-tag',
+           'purge','bad-ua','p-readback'}
+
+
+def warm_regs(case,regs,count):
+    # The model supplies a running, nonzero firmware list. Every subsequent
+    # list base must be fresh, aligned and written only while RUN is zero.
+    setup=['0x34','0x90','0x54','0x50','0x60']
+    replace=['0x60','0x50','0x54','0x60']
+    stop=['0x60','0x34']
+    cold=['0x20']+setup
+    if case in ('busy','bad-stream','unmapped'):
+        expected=setup
+    elif case=='nolink':
+        expected=setup+['0x60','0x50','0x34']+cold+['0x58']*count+stop
+    elif case in ('timeout','fallback','bad-ua'):
+        first=4 if case=='bad-ua' else 1
+        expected=setup+replace+['0x58']*first+stop+['0x50']+cold+['0x58']*(count-first)+stop
+    else:
+        expected=setup+replace+['0x58']*count+stop
+    run=False
+    bases=set()
+    for reg,value in regs:
+        val=int(value,16)
+        if reg=='0x60':
+            assert val==int(not run)
+            run=bool(val)
+        elif reg in ('0x50','0x54'):
+            assert not run and (reg=='0x50' or val==0)
+            if val:
+                assert val%4096==0 and val not in bases
+                bases.add(val)
+        elif reg=='0x58':
+            assert run and len(bases)>1 and val==1
+        elif reg=='0x90':
+            assert not run and val==0x16
+        elif reg=='0x34':
+            assert not run and val in (0,1)
+    return expected
+
+
 def trace(case, console):
     result = re.findall(rb'Y2Q_UFS U(\d) worker=(-?\d+)',console)
     active = case in valid or case in negative
@@ -32,15 +77,25 @@ def trace(case, console):
     log = (o/'qemu.log').read_text()
     assert 'pwrite' not in log and 'ufs_err_' not in log and 'ufs_mcq_' not in log
     assert 'ufs_exec_task' not in log
-    assert re.findall(r'^ufs_exec_.*',log,re.M) == [
+    plan = [
         'ufs_exec_nop_cmd UTRLDBR slot 0',
         'ufs_exec_query_cmd slot 0, opcode 0x6',
         'ufs_exec_query_cmd slot 0, opcode 0x5',
         *['ufs_exec_scsi_cmd slot 0, lun 0x0, opcode '+op for op in ['0x0','0x0','0x9e','0x28']]
-    ][:count],case
+    ]
+    if trial==4 and case in ('fallback','timeout'):
+        plan=plan[:1]+plan
+    if trial==4 and case=='bad-ua':
+        # The initial TUR consumes the fixture's reset attention.
+        plan=plan[:4]+plan[:3]+plan[4:]
+    assert re.findall(r'^ufs_exec_.*',log,re.M)==plan[:count],case
+    nreads=sum(x.endswith('opcode 0x28') for x in plan[:count])
+    assert nreads<=1
     regs = re.findall(r'^ufs_mmio_write addr (\S+) data (\S+) size 4$',log,re.M)
     expect = []
-    if active:
+    if trial==4 and active:
+        expect=warm_regs(case,regs,count)
+    elif active:
         expect = ['0x34','0x90']
         if case!='busy':
             expect += ['0x54','0x50','0x60']+['0x58']*count+['0x60','0x34']
@@ -48,15 +103,16 @@ def trace(case, console):
     assert [reg for reg,_ in regs]==expect,case
     assert all(v=='0x1' for reg,v in regs if reg=='0x58')
     reads = re.findall(r'blk_co_preadv .*?offset (\d+) bytes (\d+)',log)
-    assert reads == [('0','512')]+[('4096','4096')]*int(count==7),case
+    assert reads == [('0','512')]+[('4096','4096')]*nreads,case
     if active:
         assert log.index('blk_co_preadv') < log.index('ufs_mmio_read')
-    if count==7:
+    if nreads:
         assert log.index('opcode 0x28') < log.rindex('blk_co_preadv')
     if case=='absent':
         ssh = (o/'ssh.out').read_text()
-        assert 'sequence=0 issued=7 sha256_match=1\nstopped=1\nworker=0' in ssh
-    return dict(trace_sha256=r.sha(o/'qemu.log'),issued=count,read10=int(count==7),rc=rc,backend_writes=0)
+        warm='warm_rc=0\n' if trial==4 else ''
+        assert 'sequence=0 issued=7 sha256_match=1\nstopped=1\n'+warm+'worker=0' in ssh
+    return dict(trace_sha256=r.sha(o/'qemu.log'),issued=count,read10=nreads,rc=rc,backend_writes=0)
 
 
 def run():
@@ -89,18 +145,18 @@ for key in 'MODULES USB_DUMMY_HCD DEVMEM IPV6 WATCHDOG ARM_QCOM_CPUFREQ_HW MMC C
     elif sys.argv[4:]:
         raise ValueError('expected no additional arguments')
     else:
-        text = text.replace("result=dict(files=", """assert len(cases)==len({row['case'] for row in cases})==(45 if trial==3 else 417)
-assert len(covers)==(22 if trial==3 else 394)
-assert len(checks)==(len(focus) if trial==3 else 21+len(negative))
+        text = text.replace("result=dict(files=", """assert len(cases)==len({row['case'] for row in cases})==(45 if trial>=3 else 417)
+assert len(covers)==(22 if trial>=3 else 394)
+assert len(checks)==(len(focus) if trial>=3 else 21+len(negative))
 assert all(not name.startswith('usr/lib/firmware') for name in rows)
 result=dict(files=""")
-    if trial==3:
+    if trial>=3:
         text = text.replace('for j in range(64)', 'for j in (0,63)')
         text = text.replace('for case in sorted(set(times)|set(early)|failed|live):',
                             'for case in sorted(focus):')
         text = text.replace('checks={}', '''
 assert rows['usr/bin/klog']==((here/'klog').read_bytes(),0o100755,0,0,0)
-assert b'Y2Q_UFS U3 worker=0' in (d/'vm-absent/ssh.out').read_bytes()
+assert f'Y2Q_UFS U{trial} worker=0'.encode() in (d/'vm-absent/ssh.out').read_bytes()
 checks={}''')
     exec(compile(text,str(base/'check.py'),'exec'),globals())
 

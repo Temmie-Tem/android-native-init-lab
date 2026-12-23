@@ -13,7 +13,9 @@ dt, cfg = {
         'b8614add70afd9e030686aeeb914e9fb38c4e5c56654c32b6d4cfd95e7a92e4f'),
     2: ('bc8e0bbe0be2974b1bd55cb4ccf29434452f97cb4dab71046be316eeb988623a',
         '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
-}[min(trial,2)]
+    4: ('49586a661d1f1463f8bd035e7424c89e6a80422ec5fd65d37d65d733298ea750',
+        '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
+}[2 if trial==3 else trial]
 
 
 def execute(name, program):
@@ -32,7 +34,7 @@ elif op == 'loaders':
     adapter = (Path(__file__).parent/'ramfile.inc').read_text()
     source = once(source, "(d/'handoff.py').write_text(script)", adapter+"\n(d/'handoff.py').write_text(script)")
     source = once(source,'max_workers=5','max_workers=1')
-    if trial == 3:
+    if trial >= 3:
         # Both endpoints for all six trees plus the full rejection corpus.
         source = once(source,"(d/'handoff.py').write_text(script)",
                       "script = script.replace('slot in range(64) for i', 'slot in (0,63) for i')\n(d/'handoff.py').write_text(script)")
@@ -47,8 +49,8 @@ else:
                        "if printf read > /sys/kernel/y2q_read_once 2>/dev/null; then exit 2; fi; "
                        "i=0; while [ $i -lt 50 ]; do i=$((i+1)); grep -q worker= /sys/kernel/y2q_ufs && break; sleep 1; done; "
                        "cat /sys/kernel/y2q_ufs; grep -q stopped=1 /sys/kernel/y2q_ufs")
-            if trial == 3:
-                command += (" && klog 2000 | grep -F \"Y2Q_UFS U3 worker=0\" && "
+            if trial >= 3:
+                command += (f" && klog 2000 | grep -F \"Y2Q_UFS U{trial} worker=0\" && "
                             "if klog 2001 >/dev/null 2>&1; then exit 3; fi")
             source=once(source,"cwd=o,timeout=24,check=True","cwd=o,timeout=68,check=True")
             source=once(source, "echo protected; status'", "echo protected; "+command+"'")

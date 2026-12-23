@@ -4,7 +4,7 @@ import subprocess as sp
 import sys
 
 d=Path(sys.argv[1]).resolve(strict=True)
-assert d.name in ('s20-u2','s20-u3') and d.parent==Path(__file__).resolve().parents[5]/'private/analysis'
+assert d.name in ('s20-u2','s20-u3','s20-u4') and d.parent==Path(__file__).resolve().parents[5]/'private/analysis'
 board=d/'linux-board/init'
 model=d/'linux-model/init'
 if not board.exists() and not model.exists():
