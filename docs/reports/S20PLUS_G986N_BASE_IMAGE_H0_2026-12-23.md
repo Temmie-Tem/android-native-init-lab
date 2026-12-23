@@ -133,3 +133,25 @@ All web material was read as public technical evidence on 2026-12-23. “Seen”
 * [Tab S8+, 2026-09-22](https://github.com/aaronsb/sm-x800-linux) reports a reset loop tied to early copy alignment. [S22, 2026-10-18](https://github.com/cammo1997/SM-S901E-Linux-Part-Working) describes board-specific PHY fixes. These are peer reports. Our strict alignment and handoff cases passed. The y2q PHY was left intact.
 * [S22+ sustain](S22PLUS_SUSTAIN_2026-12-14.md) lost control admission five times and had three incomplete LAN measurements. [Soak run 2](S22PLUS_V2_SOAK12H_RUN2_2026-12-18.md) distinguishes a banner from login. Keep witness, authenticated command, return and restored health separate.
 * [S22+ DVFS](S22PLUS_CPU_DVFS_2026-12-14.md) found short burst gains and higher heat. A speed estimate here cannot set a sustained server limit. A healthy timed return proves neither hard-hang recovery nor charger safety.
+
+## Phone result and fix
+
+**Base2 supersedes the original image for the next attended comparison.** The operator reported healthy closure at 17:07 after no USB or ACM. Download took 41.8 s. Subtracting the measured 41.1 s overhead suggests a request near 0.7 s. This fits a first-sweep refusal. No surviving evidence identifies the branch.
+[Run 8](S20PLUS_LEAN_RUNS_2026-12-23.md#run-8-first-readings-of-the-inherited-hardware-state) had 25 valid sensors at 34.5–38.3 °C around 10 s, with ready words 9 and 8. It did not sample the earlier instant or the critical interrupt word. Linux 6.18 tsens-v2.c lines 118–138 and tsens.c lines 576–585 separate interrupt status and clearing from sample validity. A stale interrupt, warm boot or incomplete conversion remains plausible.
+
+[Base2](../../workspace/public/src/mainline/s20plus_y2q_h0/base2/) admits USB and SSH without waiting for TSENS. The first 14 raw words, controller status, ready word and peak go to the kernel log. ACM keeps the accepted prefix and appends `th` and cumulative hex `flags` (01 controller flags, 02 ≥45 °C, 04 sensor flags, 08 invalid, 10 ≥70 °C). Initial `th=0` means no stop latched. The observer can finish before a later reason appears.
+Only two consecutive sweeps with a valid peak ≥70 °C can stop the first 20 s. Thereafter five seconds without a complete valid sweep or guardian status also ends service. Heat always takes priority. Observation loss stops workloads while ACM can still report the reason. Optional zone export, CPU and heap failures stay local.
+
+| Reason | First request time in guest seconds |
+|---|---|
+| H · confirmed hot | Immediately, possibly before ACM |
+| N · no complete sweep yet | 38 |
+| L · previously valid, then lost | 44 |
+| G · guardian status unavailable | 50 |
+
+Later losses use the next slot of that reason, repeating every 18 s without extending the ordinary deadline. Configured return remains 552 s. Keep **return_seconds = 660**.
+CPU ceilings are **1,804.8 / 1,862.4 / 1,862.4 MHz**. Only stock four-core LUT rows matching board OPPs qualify. Boot votes no longer cap the policies. Samsung's cpufreq driver writes EPSS directly. The upstream driver also votes DDR and L3 through OPPs. Base2 adds no separate bandwidth or CX vote. Sustained throughput and actual frequencies remain unproved.
+
+Private output is `workspace/private/analysis/s20plus-y2q-usb-ssh-base2-20261223/packaged/`. AP SHA-256 `20858f0d7e1091e8f3cc7152b231345fdf9d86152d16013ff7c52bf0b7e40311`. Pair SHA-256 `ac99cf13d0f857adabafbbccdf63d6109ba16c056ebf7d54740877eb04c42211`. Use the adjacent base2 keys and link.env.
+
+**PASS_GO for base2 H0 only.** Independent review and 32 complete payload cases plus impaired login passed. Sticky controller bits, 69.9 °C entry, sensor flags, delayed validity and one hot sweep all retained USB and the normal deadline. Two hot sweeps from boot requested return at 0.835 s. The authenticated SSH case reached 552.003 s of accelerated guest time. All 97 handoff and 11 size checks passed with the original rollback. The new image has no handset result.
