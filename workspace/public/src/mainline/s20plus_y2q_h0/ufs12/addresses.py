@@ -15,7 +15,7 @@ SCAN = ('init/*.h', 'init/*.inc', 'init/y2q-*.c', 'init/base.c', 'drivers/ufs/**
         'drivers/soc/qcom/rpmh*.[ch]', 'drivers/regulator/qcom-rpmh-regulator.c',
         'drivers/power/reset/qcom-pon.c', 'drivers/power/reset/y2q-*', 'drivers/iommu/arm/arm-smmu/*.inc',
         'drivers/iommu/arm/arm-smmu/arm-smmu.c', 'drivers/pci/controller/dwc/station.inc',
-        'kernel/reboot.c')
+        'kernel/reboot.c', 'drivers/scsi/sd.c', 'drivers/scsi/scsi_sysfs.c', 'block/blk-core.c', 'block/ioctl.c')
 CALL = re.compile(r'\b(?:devm_)?ioremap(?!_resource)\w*\s*\(|\bmemremap\s*\(|\bphys_to_virt\s*\(|\b__va\s*\(')
 # (file suffix, first-argument expression): why a computed address is acceptable.
 DYNAMIC = {

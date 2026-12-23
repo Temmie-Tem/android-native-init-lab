@@ -364,3 +364,26 @@ Packet ID 0 reserved, receive depth 2,048 and the stock completion doorbell.
   101 times where it would have carried data.
 - Same speed as run 19, 11.2 to 11.3 MB/s. The extra stock settings bring no
   visible gain, so server images keep the smaller change of run 19.
+
+Run 21 closed `ANDROID_CLOSED_HEALTHY` at 00:33:52, station `HEALTHY_30M`.
+
+## Run 22: server4, automatic memory speed and the Wi-Fi fix together
+
+AP `0731c9b0…` (server4 with exit diagnostics), started 00:49:11 on 12-24.
+
+| Check | Result |
+|---|---|
+| First 64 MiB Wi-Fi upload | 10.7 MiB/s, no stall |
+| 200 MiB each way, twice, Wi-Fi | 11.0 MiB/s, no stall |
+| 200 MiB each way, twice, USB | 34.8 to 37.4 MiB/s |
+| **CPU 7 read, 64 MiB, automatic votes** | **18,048 and 18,731 MiB/s** |
+| Same, manual medium and maximum | 17,454 and 19,546 MiB/s |
+| Latency, automatic / maximum | 294 / 140 ns |
+| Health at 9, 13, 17, 21 and 25 minutes | good, probe 228 to 248 ms |
+| Idle votes after traffic | back at the minimum, no fallback |
+| Peak temperature | 42 °C in the last vote sample, no cooling step |
+
+- **Memory speed now rises by itself.** Without votes it was 2,855 MiB/s (run 15).
+  Latency under automatic votes is still twice the maximum setting.
+- The operator logged in over SSH and looked around.
+- The two early VM exits came from a busy PC. server3 failed the same way there.

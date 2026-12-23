@@ -9,7 +9,7 @@ import sys
 
 here=Path(__file__).resolve().parent
 d=Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and d.parent==here.parents[4]/'private/analysis' and d.name in ('s20-u4','s20-u5','s20-u6')
+assert __debug__ and d.parent==here.parents[4]/'private/analysis' and d.name in ('s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w')
 tmp=d/'tmp'
 os.environ['TMPDIR']=str(tmp)
 board=d/'linux-board'
@@ -32,8 +32,12 @@ assert 'REGULATOR_LINEAR_RANGE(1504000, 0, 255, 8000)' in regs
 assert 1504000+180*8000==2944000 and 2944000<2950000<2952000
 assert 'req->cmds[0].data = read_tcs_cmd(drv, drv->regs[RSC_DRV_CMD_RESP_DATA], i, 0)' in source
 assert host.index('ret = ufs_qcom_host_reset(hba)') < host.index('ret = y3_reset_device()') < host.index('ret = phy_calibrate(phy)')
-assert wire.index('!permit(step,lu,arg,cold,init_sent)' if d.name=='s20-u6' else 'read_sent=true;') < wire.index('writel(1,b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')
-assert wire.count('writel(1,b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')==1
+if d.name.startswith("s20-u7"):
+    assert wire.index('!y7_gate(&io,t,started,published') < wire.index('writel(BIT(t),b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')
+    assert wire.count('writel(BIT(t),b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')==1
+else:
+    assert wire.index('!permit(step,lu,arg,cold,init_sent)' if d.name=='s20-u6' else 'read_sent=true;') < wire.index('writel(1,b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')
+    assert wire.count('writel(1,b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')==1
 table=extract(phy,'static const struct { u16 off; u8 val; } table[]','\n\t\t};')
 entries=re.findall(r'\{ 0x([a-f0-9]+), 0x([a-f0-9]+) \}',table)
 raw=b''.join(int(off,16).to_bytes(2,'little')+bytes([int(val,16)]) for off,val in entries)
