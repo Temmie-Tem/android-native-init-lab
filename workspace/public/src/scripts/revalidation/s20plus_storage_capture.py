@@ -10,6 +10,7 @@ import uuid
 import zlib
 
 HEADER = struct.Struct('<8sIIIIQQQQ16sQIII')
+BACKUP_WINDOW_BLOCKS = 32  # logical blocks immediately before the final header
 HOST = '/sys/devices/platform/soc/1d84000.ufshc'
 OUTPUT_ROOT = Path(__file__).resolve().parents[5]
 
@@ -60,9 +61,9 @@ def inspect(disk, fetch):
     lo, hi, _, n, width, crc = fields
     size = n * width
     blocks = (size + bs - 1) // bs
-    # Never follow a pointer into the PIT, an unrestricted gap or a data extent.
+    # Bound the complete padded array, not a byte distance or a full-tail read.
     valid(a == 2 and a + blocks <= lo and hi < b and
-          last - 32768 // bs <= b <= last - blocks, 'array bounds')
+          last - BACKUP_WINDOW_BLOCKS <= b and b + blocks <= last, 'array bounds')
     tables = take('arrays', [(a, blocks), (b, blocks)])
     p, q = tables[:size], tables[blocks*bs:blocks*bs+size]
     valid(zlib.crc32(p) == crc and zlib.crc32(q) == crc and p == q, 'array CRC or mirror')

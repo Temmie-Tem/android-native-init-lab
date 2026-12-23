@@ -65,6 +65,54 @@ stat 4096 320 120 90 f2f52010
 
 
 class StorageCapture(unittest.TestCase):
+    def test_iyc2_tail32(self):
+        # Measured geometry, synthetic contents. Materialize only the metadata.
+        for lu, (total, slots) in enumerate(((62458880, 44), (2048, 4), (2048, 4), (15360, 40))):
+            with self.subTest(lu=lu):
+                last, backup, bs = total-1, total-33, 4096
+                i, start = (37, 3015168) if not lu else (1, 6)
+                entries = bytearray(slots*128)
+                struct.pack_into('<16s16sQQQ72s', entries, (i-1)*128, b'T'*16, b'P'*16,
+                                 start, backup-1, 0, 'test'.encode('utf-16le'))
+                heads = bytearray(3*bs)
+                for offset, cur, alt, array in ((bs, 1, last, 2), (2*bs, last, 1, backup)):
+                    struct.pack_into('<8sIIIIQQQQ16sQIII', heads, offset, b'EFI PART', 65536,
+                                     92, 0, 0, cur, alt, 6, backup-1, b'D'*16, array,
+                                     slots, 128, zlib.crc32(entries))
+                    crc_header(heads, offset)
+                disk = dict(logical=bs, blocks=total, parts={i: (start, backup-start)})
+                blocks = 2 if lu in (0, 3) else 1
+                arrays = entries.ljust(blocks*bs, b'\0') * 2
+                requests = []
+
+                def fetch(label, spans):
+                    requests.append((label, spans))
+                    return heads if label == 'headers' else arrays
+
+                parsed = gpt.inspect(disk, fetch)
+                self.assertEqual(parsed['entries'][i]['last'], total-34)
+                self.assertEqual(requests, [('headers', [(0, 2), (last, 1)]),
+                                            ('arrays', [(2, blocks), (backup, blocks)])])
+
+    def test_array_limits_before_io(self):
+        # Valid CRCs. Isolate last-33, usable overlaps at either end, header
+        # overlap, and an unpublished-in-GPT but kernel-visible partition.
+        for start, lo, hi, extra in ((478, 48, 463, False), (479, 48, 479, False),
+                                     (479, 3, 463, False), (510, 48, 463, False),
+                                     (479, 48, 463, True)):
+            disk, data = image()
+            if extra:
+                disk['parts'][38] = (480, 1)
+            for off in (4096, 511*4096):
+                struct.pack_into('<QQ', data, off+40, lo, hi)
+                if off != 4096:
+                    struct.pack_into('<Q', data, off+72, start)
+                crc_header(data, off)
+            calls = []
+            with self.assertRaisesRegex(ValueError, 'array bounds|published partition'):
+                gpt.inspect(disk, lambda label, r: calls.append(label) or reader(data)(label, r))
+            self.assertEqual(calls, ['headers'])
+
     def test_headers_arrays_and_rounded_blocks(self):
         for bs, count in ((4096, 41), (512, 128)):
             disk, data = image(bs, count=count, duplicate=True)
