@@ -387,3 +387,21 @@ AP `0731c9b0…` (server4 with exit diagnostics), started 00:49:11 on 12-24.
   Latency under automatic votes is still twice the maximum setting.
 - The operator logged in over SSH and looked around.
 - The two early VM exits came from a busy PC. server3 failed the same way there.
+
+Run 22 closed `ANDROID_CLOSED_HEALTHY` at 01:22:28, station `HEALTHY_30M`.
+
+## Run 23: diskroot S1, read-only census of the Linux partition
+
+`27f31a79…`, AP `4c33cfe5…`, started 02:08:25 on 12-24, attended.
+
+- Upstream `ufshcd` and `sd` brought up the disk 61 s after kernel start, on the
+  server4 system with Wi-Fi and USB running.
+- `native_data` mounted read-only and unmounted cleanly. **Zero writes admitted.**
+- Signed census: 49,727,889 blocks of 4 KiB (189.7 GiB), 189.5 GiB free. The
+  partition is 191.458 GiB, not 128 GiB as older notes say.
+- `os-release`, `dpkg` and the package status match the retained backup. So a
+  Debian 13 tree with 131 packages is already there.
+- Six device queries were refused by our barrier (exception events, current level,
+  clock). They do not affect reads.
+
+Run 23 closed `ANDROID_CLOSED_HEALTHY` at 02:41:44.
