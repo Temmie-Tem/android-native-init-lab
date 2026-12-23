@@ -383,3 +383,27 @@ vote was made and no panel command was sent.
 The boot log stayed on the panel all the time, so this frame does not need XO
 and SF at GCC, or the panel shows a kept frame. The gate is being corrected.
 Debian with systemd and SSH ran to the fixed limit.
+
+## Run 20: clocks turned off one at a time, none is slow at once
+
+AP `3aacfd17…`, started 19:56:48, `ANDROID_CLOSED_HEALTHY` at 20:08:32. Same
+kernel family as run 17, but the cleanup turns off the 29 unused GCC clocks one
+by one and measures CPU 7 memory speed before and after each.
+
+- No clock lowered the speed within its own measurement. All values lie between
+  7,255 and 7,971 MB/s.
+- The gates ran from 262.4 to 266.5 ms. Memory stayed fast (7,677 to 7,753 MB/s)
+  until 279.5 ms and was slow (199 MB/s) in the next sample at 281.1 ms. The
+  DRAM clock stayed at 2.74 GHz. It stayed slow: CPU 7 64 MiB 244 MiB/s and
+  750 ns in user space, as in run 17.
+- So the loss comes 13 to 19 ms after a gate, not at once. In run 17, where the
+  same cleanup ran without pauses, it came within 2.2 ms. Unused power domains
+  were queued for shutdown at 270 ms, but run 18 did the same with the clocks
+  kept on and stayed fast.
+- No clock was turned back on, so the run names no clock.
+
+Hypothesis, not tested: turning off `gcc_disp_hf_axi_clk` while the firmware
+panel still reads its frame leaves transactions stuck. A varying delay of up to
+about one 60 Hz frame (16.7 ms) would fit that. Images that keep only
+this clock, and that turn off only display clocks, are being built. Until then
+`clk_ignore_unused` is the working setting.
