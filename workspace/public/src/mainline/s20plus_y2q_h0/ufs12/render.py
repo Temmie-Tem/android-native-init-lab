@@ -1,4 +1,4 @@
-"""Offline y2q U1–U5 overlay on the private Debian1 sources."""
+"""Offline y2q U1–U6 overlay on the private Debian1 sources."""
 from pathlib import Path
 import json
 import os
@@ -13,7 +13,7 @@ sys.path.insert(0, str(base))
 import ramdisk as r
 
 d, c = r.d, r.c
-assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5') and __debug__
+assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5', 's20-u6') and __debug__
 trial = int(d.name[-1])
 os.environ['TMPDIR'] = str(d/'tmp')
 
@@ -99,9 +99,20 @@ def userspace():
         for name in ('dmesg','timeout','tail'):
             assert 'usr/bin/'+name in rows
         rows['usr/bin/klog'] = ((here/'klog').read_bytes(),0o100755,0,0,0)
-    if trial==5:
+    if trial>=5:
         rows['init'] = ((c/'ramfs/init').read_bytes(), *rows['init'][1:])
-        rows['usr/bin/u5-read'] = ((here/'u5-read').read_bytes(),0o100755,0,0,0)
+        script = (here/'u5-read').read_text()
+        if trial == 6:
+            script = script.replace('U5','U6').replace('u5-','u6-').replace('arm5','arm6')
+            script = once(script, "        printf 'U6 %s", '''        if [ "$stage" = cold-retire ]; then cat y2q_ufs; fi
+        printf 'U6 %s''')
+            script = once(script,'            cat y2q_ufs','            cat y2q_ufs; klog 2000')
+            shutil.copyfile(here/'u6-client.py',d/'u6-client.py')
+            (d/'connect.sh').write_bytes(r.read(d.parent/'s20-u5/connect.sh',
+                'b4be5eebb2931272ec9cfdd3e18ac300ac23b8d2b6ab8a635ca79e9babcd6dd6'))
+            (d/'connect.sh').chmod(0o700)
+            (d/'u6-client.py').chmod(0o700)
+        rows[f'usr/bin/u{trial}-read'] = (script.encode(),0o100755,0,0,0)
     raw = r.archive(rows)
     assert r.unpack(raw) == rows and b'resident-station.service' not in raw
     rd.write_bytes(sp.check_output(['zstd','-q','-T1','-15','--check','-c'],input=raw))
@@ -185,10 +196,13 @@ def kernel(mode):
         if trial >= 4:
             from u4 import queue
             queue(src,once)
-        if trial==5:
+        if trial>=5:
             from u5 import apply
             shutil.copyfile(c/'y2q-trial-data.h',src/'init/y2q-trial-data.h')
             apply(src,mode,once)
+            if trial == 6:
+                import u6
+                u6.apply(src,mode,once,sys.argv[5])
             if mode=='board':
                 from addresses import check
                 check(src,c/'board.dtb')
@@ -196,13 +210,13 @@ def kernel(mode):
 
 if __name__ == '__main__':
     if sys.argv[4] == 'ram':
-        if trial==5:
+        if trial>=5:
             # Keep the boot witness and its byte/PC bindings. Reuse the
             # existing ACM writer for subsequent progress lines.
             old = (base/'resident.inc').read_text()
             i=old.index('                while (boot_ms() < 540000)')
             j=old.index('                _exit(0);',i)
-            (c/'resident.inc').write_text(old[:i]+(here/'witness5.inc').read_text()+old[j:])
+            (c/'resident.inc').write_text(old[:i]+(here/'witness5.inc').read_text().replace('U5 ',f'U{trial} ')+old[j:])
             r.init()
         tree()
         userspace()

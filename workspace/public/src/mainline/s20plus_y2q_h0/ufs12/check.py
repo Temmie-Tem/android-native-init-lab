@@ -25,12 +25,17 @@ if trial>=4:
     focus={'normal','absent','fallback','nolink','timeout','busy','bad-stream',
            'unmapped','write','bad-crc','wrong-lba','padding','wrong-tag',
            'purge','bad-ua','p-readback'}
-if trial==5:
+if trial>=5:
     # absent already uses the real host client. These two lose a receipt channel.
     focus|={'no-ack','no-acm'}
     quiet={'no-ack','no-acm'}
 else:
     quiet=set()
+
+
+if trial==6:
+    import check6
+    from check6 import negative, focus, quiet
 
 
 def warm_regs(case,regs,count):
@@ -49,6 +54,11 @@ def warm_regs(case,regs,count):
         expected=setup+replace+['0x58']*first+stop+['0x50']+cold+['0x58']*(count-first)+stop
     else:
         expected=setup+replace+['0x58']*count+stop
+    check_regs(regs)
+    return expected
+
+
+def check_regs(regs):
     run=False
     bases=set()
     for reg,value in regs:
@@ -67,10 +77,11 @@ def warm_regs(case,regs,count):
             assert not run and val==0x16
         elif reg=='0x34':
             assert not run and val in (0,1)
-    return expected
 
 
 def trace(case, console):
+    if trial==6:
+        return check6.trace(d,r.sha,case,console,check_regs)
     result = re.findall(rb'Y2Q_UFS U(\d) worker=(-?\d+)',console)
     active = case in valid or case in negative
     rc, count = negative.get(case,(0,7 if active else 0))
@@ -145,7 +156,7 @@ def run():
     # Retained checks, with four deployed services and no radio.
     text = baseline.replace("rows['etc/station.conf'][1:]==","'etc/station.conf' not in rows and ")
     text = text.replace("b'VM_STATION_TOOLS' in log", "b'VM_STATION_TOOLS' not in log")
-    text = text.replace("live={'absent','unit','wifi-fail','lan','radio'}", "live={'absent'}"+("|{'no-acm'}" if trial==5 else '')+"\ntimes.update(dict.fromkeys(set(negative)|quiet,552))")
+    text = text.replace("live={'absent','unit','wifi-fail','lan','radio'}", "live={'absent'}"+("|{'no-acm'}" if trial>=5 else '')+"\ntimes.update(dict.fromkeys(set(negative)|quiet,552))")
     text = text.replace("b'VM_STATES=active active active active active'", "b'VM_STATES=active active active inactive active'")
     text = text.replace("if case=='absent': assert b'station=unavailable' in outdata",
                         "if case=='absent': assert b'U'+str(trial).encode()+b' uptime=' in outdata")
