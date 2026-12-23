@@ -575,3 +575,38 @@ Base v1 with one change: it accepts the PMIC at address 4 as 51/26.
 - The panel was not touched. Nobody was at the screen within the four minutes
   that the client waits, so the one-hour stay was not tried. Return at the
   normal limit.
+
+## Run 30: U4 froze the phone right after the trigger, nothing learned about UFS
+
+AP `25c65663…`, started 23:12:21, attended. SSH login at 23:13:43.
+
+- Before the trigger all was as planned: VCC vote 2.944 V, empty doorbells, both
+  stream IDs translating, `eligible=1`.
+- The trigger command returned at 23:14:17. From then on SSH got no answer. The
+  USB device stayed listed on the PC but took no more packets.
+- **The phone did not return by itself** at 552 s. The return guardian stopped
+  with the rest of the guest, so physical keys were needed.
+- **Leading cause: a wrong address in our own trace code.** `warm.inc` mapped
+  `0x1077000` and `0x108c000`. The clock controller sits at `0x100000`, size
+  `0x1f0000`, so `0x177000` and `0x18c000` were meant. The VM build left this code
+  out, so no test covered it. The exact stop point is not proved.
+- The warm takeover, the VCC change and the PHY change remain untested.
+- The image has no storage write command.
+- The runner's key wait ended at 23:28:58 with `RECOVERY_FAILED`, before anyone
+  was at the phone. The operator entered Download with the keys at 23:51:07. The
+  pending recovery restored the original BOOT once and closed
+  `ANDROID_CLOSED_HEALTHY`, `return_by=keys`. No recorder text was left.
+
+## Run 31: panel off confirmed on 7.2.11, one-hour stay refused by a gauge limit
+
+AP `053b86cd…` (base v1.1), started 23:53:12, `ANDROID_CLOSED_HEALTHY` at
+00:04:45, returned by itself.
+
+- **The panel went off** at 23:55:57 with three completed DSI commands. The
+  operator confirmed a black screen. First time on 7.2.11.
+- The stay was refused with `extension=charger-or-gauge`. The full battery reads
+  `soc256=25603`, 100.01 %. Our condition allows 25,600 at most.
+- Every other condition passed: battery 31.5 °C, CPU sensors cool, charging
+  verified off.
+- A 24 s CPU load did not lower the reading, USB power carried it all.
+- Next: base v1.2 with a bound taken from the gauge's real range.

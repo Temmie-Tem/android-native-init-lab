@@ -321,3 +321,34 @@ station `BOTH_LOST`. Memory request at `max` before the transfer.
   reaches that number later, which would fit runs 12 and 14.
 - Not proved. The `r=1007` in the run 13 dump may be the host's cached copy.
   Run 7 itself is a counterexample, with about 45,000 packets received.
+
+## Run 19: packet ID 0 reserved plus a DMA barrier, no stall in 30 minutes
+
+`45c9cbdb…`, AP `e6803f42…` (server-net-p), started 22:53:24,
+`ANDROID_CLOSED_HEALTHY` at 23:26:56, station `HEALTHY_30M`.
+
+Two driver changes against run 18: receive packet IDs run from 1 to 1,024, never
+0, and a barrier sits before each ring doorbell.
+
+| Measure | Runs 13, 17, 18 | Run 19 |
+|---|---|---|
+| First 64 MiB upload | stopped within 1 s | 5.97 s, 11.2 MB/s |
+| Packets received | 954 to 974, then nothing | **407,046** |
+| Receive ring laps | 0 | 398 |
+| Transfers | first one failed | 54 of 54 good |
+
+- The driver counted 422 times when ID 0 would have carried data.
+- Not separated yet: which of the two changes cured it. Run 20 uses the same
+  image with the barrier but with ID 0 allowed.
+
+## Run 20: ID 0 allowed again, stall at 976 packets. Cause proved
+
+`12510836…`, AP `0298251b…` (server-net-q), started 23:27:17. Same image as run
+19 with the barrier kept, but packet ID 0 allowed.
+
+- The first upload stopped after 0.3 s and 3.19 MiB. 976 packets received, and
+  no more after that. The driver counted ID 0 carrying data exactly once.
+- **Packet ID 0 is the cause of the S22+ Wi-Fi stall.** The barrier alone does
+  not cure it.
+- Every S22+ mainline image needs `pktid0.patch`. The S20+ did not stall with the
+  shared pool and is a different chip.
