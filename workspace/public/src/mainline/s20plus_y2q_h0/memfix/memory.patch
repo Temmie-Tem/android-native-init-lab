@@ -1,0 +1,164 @@
+--- a/drivers/interconnect/qcom/bcm-voter.c
++++ b/drivers/interconnect/qcom/bcm-voter.c
+@@ -153,6 +153,8 @@
+ 	cmd->wait = wait;
+ }
+ 
++#include "voter.inc"
++
+ static void tcs_list_gen(struct bcm_voter *voter, int bucket,
+ 			 struct tcs_cmd tcs_list[MAX_VCD],
+ 			 int n[MAX_VCD + 1])
+@@ -177,6 +179,7 @@
+ 
+ 		tcs_cmd_gen(&tcs_list[idx], bcm->vote_x[bucket],
+ 			    bcm->vote_y[bucket], bcm->addr, commit, wait);
++		mem_command(bcm, bucket, &tcs_list[idx]);
+ 		idx++;
+ 		n[batch]++;
+ 		/*
+@@ -251,6 +254,10 @@
+ 		return;
+ 
+ 	mutex_lock(&voter->lock);
++	if (mem_hold(voter, bcm)) {
++		mutex_unlock(&voter->lock);
++		return;
++	}
+ 	if (list_empty(&bcm->list))
+ 		list_add_tail(&bcm->list, &voter->commit_list);
+ 
+@@ -315,6 +322,9 @@
+ 	ret = rpmh_write_batch(voter->dev, RPMH_ACTIVE_ONLY_STATE,
+ 			       cmds, commit_idx);
+ 	if (ret) {
++		list_for_each_entry(bcm, &voter->commit_list, list)
++			if (mem_id(bcm->name) >= 0)
++				WRITE_ONCE(mem_error, true);
+ 		pr_err("Error sending AMC RPMH requests (%d)\n", ret);
+ 		goto out;
+ 	}
+--- a/drivers/interconnect/qcom/icc-rpmh.c
++++ b/drivers/interconnect/qcom/icc-rpmh.c
+@@ -222,6 +222,23 @@
+ 	clk_bulk_disable_unprepare(qp->num_clks, qp->clks);
+ 
+ 	return ret;
++}
++
++/* Only the three memory-path nodes get finite initial floors. Use the
++ * lowest shared stock MiB/s rows, retaining real concurrent consumers. */
++static int y2q_floor(struct icc_node *node, u32 *avg, u32 *peak)
++{
++	struct qcom_icc_node *qn = node->data;
++
++	*avg = *peak = INT_MAX;
++	if (!strcmp(qn->name, "chm_apps") || !strcmp(qn->name, "qns_llcc")) {
++		*avg = 0;
++		*peak = 2399141;
++	} else if (!strcmp(qn->name, "ebi")) {
++		*avg = 0;
++		*peak = 799014;
++	}
++	return 0;
+ }
+ 
+ int qcom_icc_rpmh_probe(struct platform_device *pdev)
+@@ -254,6 +271,7 @@
+ 
+ 	provider = &qp->provider;
+ 	provider->dev = dev;
++	provider->get_bw = y2q_floor;
+ 	provider->set = qcom_icc_set;
+ 	provider->pre_aggregate = qcom_icc_pre_aggregate;
+ 	provider->aggregate = qcom_icc_aggregate;
+--- a/drivers/soc/qcom/rpmh-rsc.c
++++ b/drivers/soc/qcom/rpmh-rsc.c
+@@ -439,6 +439,8 @@
+  *
+  * Return: IRQ_HANDLED
+  */
++#include "rsc.inc"
++
+ static irqreturn_t tcs_tx_done(int irq, void *p)
+ {
+ 	struct rsc_drv *drv = p;
+@@ -453,6 +455,7 @@
+ 		if (WARN_ON(!req))
+ 			goto skip;
+ 
++		mem_irq(drv, i, req);
+ 		trace_rpmh_tx_done(drv, i, req);
+ 
+ 		/* Clear AMC trigger & enable modes and
+@@ -495,7 +498,7 @@
+ 			       const struct tcs_request *msg)
+ {
+ 	u32 msgid;
+-	u32 cmd_msgid = CMD_MSGID_LEN | CMD_MSGID_WRITE;
++	u32 cmd_msgid = CMD_MSGID_LEN | (msg == &mem_req.msg ? 0 : CMD_MSGID_WRITE);
+ 	u32 cmd_enable = 0;
+ 	struct tcs_cmd *cmd;
+ 	int i, j;
+@@ -515,7 +518,8 @@
+ 
+ 		write_tcs_cmd(drv, drv->regs[RSC_DRV_CMD_MSGID], tcs_id, j, msgid);
+ 		write_tcs_cmd(drv, drv->regs[RSC_DRV_CMD_ADDR], tcs_id, j, cmd->addr);
+-		write_tcs_cmd(drv, drv->regs[RSC_DRV_CMD_DATA], tcs_id, j, cmd->data);
++		if (msg != &mem_req.msg)
++			write_tcs_cmd(drv, drv->regs[RSC_DRV_CMD_DATA], tcs_id, j, cmd->data);
+ 		trace_rpmh_send_msg(drv, tcs_id, msg->state, j, msgid, cmd);
+ 	}
+ 
+--- a/drivers/pmdomain/qcom/rpmhpd.c
++++ b/drivers/pmdomain/qcom/rpmhpd.c
+@@ -864,7 +864,11 @@
+ 	active_corner = max(this_active_corner, peer_active_corner);
+ 
+ 	ret = rpmhpd_send_corner(pd, RPMH_ACTIVE_ONLY_STATE, active_corner,
+-				 active_corner > pd->active_corner);
++			 active_corner > pd->active_corner);
++	if (!strcmp(pd->res_name, "mx.lvl") || !strcmp(pd->res_name, "cx.lvl") ||
++	    !strcmp(pd->res_name, "ebi.lvl"))
++		pr_info_ratelimited("Y2Q_MEM arc %s synced=%d corner=%u rc=%d\n",
++				    pd->res_name, pd->state_synced, active_corner, ret);
+ 	if (ret)
+ 		return ret;
+ 
+--- a/init/bandwidth.h
++++ b/init/bandwidth.h
+@@ -9,6 +9,7 @@
+ static struct icc_path *links[PATH_COUNT];
+ 
+ #include "votes.h"
++#include <linux/mempath.h>
+ 
+ static u32 lookup_rate(const struct point *map, u32 khz)
+ {
+@@ -55,6 +56,7 @@
+ 				return y2q_l3_fixture(dst->peak_bw);
+ 			if (i == LLCC && fault("lab,bw-fail"))
+ 				return -EIO;
++			mf_simulate(i == DDR, dst->peak_bw);
+ 			return 0;
+ 		}
+ 	return -EINVAL;
+@@ -120,6 +122,8 @@
+ }
+ #endif
+ 
++#include "steps.h"
++
+ static int bandwidth_thread(void *unused)
+ {
+ 	u32 previous[PATH_COUNT] = {};
+@@ -139,6 +143,9 @@
+ 	for (i = 0; i < PATH_COUNT; i++)
+ 		record_vote(i, 0, -EAGAIN, true);
+ 	WRITE_ONCE(paths_seen, true);
++	rc = mf_steps();
++	if (rc)
++		goto failed;
+ 	while (!READ_ONCE(stopped)) {
+ 		u32 req[PATH_COUNT] = {};
+ 
