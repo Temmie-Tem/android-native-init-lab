@@ -1,0 +1,2 @@
+#!/bin/sh
+exec cat /sys/kernel/y2q_status

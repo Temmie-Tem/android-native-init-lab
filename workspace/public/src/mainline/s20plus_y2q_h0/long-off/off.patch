@@ -1,0 +1,144 @@
+--- a/init/base.c
++++ b/init/base.c
+@@ -59,7 +59,7 @@
+ #include "epss.h"
+ #include "thermal.h"
+ #include "bandwidth.h"
+-#include "stay.h"
++#include "off.h"
+ 
+ /* The guardian never enters MMIO, a thermal lock, or a probe. */
+ static ssize_t health_show(struct kobject *k, struct kobj_attribute *a, char *buf)
+@@ -77,11 +77,8 @@
+ 		if (fault("lab,health-lost") && ktime_get_seconds() >= 8)
+ 			return -EIO;
+ #endif
+-		WRITE_ONCE(last_control, jiffies);
+ 		if (READ_ONCE(overheated))
+ 			why = 'H';
+-		else if (power_hazard())
+-			why = 'B';
+ 		else if (ktime_get_seconds() >= 20 &&
+ 			 (!last || time_after_eq(jiffies, last + 5 * HZ)))
+ 			why = last ? 'L' : 'N';
+@@ -91,8 +88,6 @@
+ 		if (fault("lab,pet-stop") && ktime_get_seconds() < 6 && fresh())
+ 			WRITE_ONCE(last_pet, jiffies);
+ #endif
+-		if (why == '0' && extended())
+-			why = 'Y';
+ 		return sysfs_emit(buf, "%c%02x\n", why, READ_ONCE(history));
+ 	}
+ }
+--- a/init/epss.h
++++ b/init/epss.h
+@@ -155,6 +155,8 @@
+ 	for (i = 0; i < d->posts; i++) {
+ 		u32 current_row = epss_read(d, PERF + i * 4);
+ 
++		pr_info("Y2Q_LIMIT inherited domain=%td post=%u row=%u kHz=%u cooling_level=0\n",
++			d - domains, i, current_row, current_row < d->rows ? d->khz[current_row] : 0);
+ 		if (current_row >= d->rows || !normal[current_row])
+ 			return -EINVAL;
+ 	}
+--- a/init/bandwidth.h
++++ b/init/bandwidth.h
+@@ -7,6 +7,8 @@
+ 
+ enum { DDR, LLCC, L3, PATH_COUNT };
+ static struct icc_path *links[PATH_COUNT];
++
++#include "votes.h"
+ 
+ static u32 lookup_rate(const struct point *map, u32 khz)
+ {
+@@ -134,6 +136,9 @@
+ 			goto failed;
+ 		}
+ 	}
++	for (i = 0; i < PATH_COUNT; i++)
++		record_vote(i, 0, -EAGAIN, true);
++	WRITE_ONCE(paths_seen, true);
+ 	while (!READ_ONCE(stopped)) {
+ 		u32 req[PATH_COUNT] = {};
+ 
+@@ -151,12 +156,14 @@
+ 				if (req[i] == previous[i])
+ 					continue;
+ 				rc = icc_set_bw(links[i], 0, req[i]);
++				record_vote(i, req[i], rc, false);
+ 				if (rc)
+ 					goto failed;
+ 				previous[i] = req[i];
+ 			}
+ 			if (first)
+ 				pr_info("Y2Q_BW ready ddr=%u llcc=%u l3=%u\n", req[0], req[1], req[2]);
++			WRITE_ONCE(bw_result, 0);
+ 			first = false;
+ 			pr_info_ratelimited("Y2Q_BW request kBps=%u/%u/%u\n", req[0], req[1], req[2]);
+ 		}
+@@ -164,6 +171,7 @@
+ 	}
+ 	return 0;
+ failed:
++	WRITE_ONCE(bw_result, rc);
+ 	pr_warn("Y2Q_BW disabled rc=%d\n", rc);
+ 	return 0;
+ }
+--- a/drivers/interconnect/qcom/osm-l3.c
++++ b/drivers/interconnect/qcom/osm-l3.c
+@@ -117,12 +117,24 @@
+ 	return 0;
+ }
+ 
++extern void y2q_l3_readback(bool initial, u32 index, int khz);
++
++static void note_row(struct qcom_osm_l3_icc_provider *qp, bool initial, u32 row)
++{
++	int khz = -1;
++
++	if (row < qp->max_state)
++		khz = qp->lut_tables[row] / 1000;
++	y2q_l3_readback(initial, row, khz);
++}
++
+ static int qcom_osm_l3_set(struct icc_node *src, struct icc_node *dst)
+ {
+ 	struct qcom_osm_l3_icc_provider *qp;
+ 	struct icc_provider *provider;
+ 	const struct qcom_osm_l3_node *qn;
+-	unsigned int index;
++	unsigned int index, actual;
++	static bool seen;
+ 	u64 rate;
+ 
+ 	qn = src->data;
+@@ -144,15 +156,24 @@
+ 	qp->failed = true;
+ 	if (qp->lut_tables[index] > 1382400000UL || qp->lut_tables[index] < rate)
+ 		return -ERANGE;
++	if (!seen) {
++#if IS_ENABLED(CONFIG_USB_DUMMY_HCD)
++		note_row(qp, true, 1);
++#else
++		note_row(qp, true, readl(qp->base + qp->reg_perf_state));
++#endif
++		seen = true;
++	}
+ #if IS_ENABLED(CONFIG_USB_DUMMY_HCD)
+ 	pr_info("Y2Q_SIM L3 write index=%d\n", index);
+-	if (of_property_read_bool(of_root, "lab,l3-fail"))
+-		return -EIO;
++	actual = of_property_read_bool(of_root, "lab,l3-fail") ? index + 1 : index;
+ #else
+ 	writel(index, qp->base + qp->reg_perf_state);
+-	if (readl(qp->base + qp->reg_perf_state) != index)
++	actual = readl(qp->base + qp->reg_perf_state);
++#endif
++	note_row(qp, false, actual);
++	if (actual != index)
+ 		return -EIO;
+-#endif
+ 	qp->failed = false;
+ 	return 0;
+ }

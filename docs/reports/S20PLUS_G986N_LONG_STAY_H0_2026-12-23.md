@@ -147,3 +147,20 @@ The guest authenticates the lab UID, so it cannot distinguish an interactive hum
 
 * [S22+ CPU DVFS](S22PLUS_CPU_DVFS_2026-12-14.md) separates burst speed from heat under load. Log cooling level, volts, sustained bytes and current together.
 * S22+ idle detail and near-zero current could mask a failed restart. Confirm actual current after re-enable. A dark boot logo, an idle display bus or successful packet completion alone cannot establish panel sleep.
+
+## Reduced first variant
+
+**PASS_GO for long-off H0 only. HOLD for attended use pending review of this reduction.** The independent review rejected the original long image in c839929ea0 and accepted the B7 bit change. Do not use the earlier package for this comparison.
+[Variant sources](../../workspace/public/src/mainline/s20plus_y2q_h0/long-off/) produce `workspace/private/analysis/s20plus-y2q-usb-ssh-longoff-20261223/packaged/`. Use its own adjacent keys and link.env. **return_seconds = 660**. The unchanged base2 guardian requests Download at 552 s when configured, independently of the power worker. Thermal stops and refusal slots still apply.
+
+* [One off attempt](../../workspace/public/src/mainline/s20plus_y2q_h0/long-off/off.h) follows mux completion. Require two identical admissible snapshots under the bus lock. Only 05→04 or 15→14 hex can be sent, preserving buck and WDTEN. Verify full B7 and unchanged BD. A refusal sends nothing. An uncertain transfer may have taken effect. Neither outcome permits another attempt.
+* No charging enable, exit restoration, PM8150L access, ADC conversion, heartbeat or extension. After the decision only reads follow. Verified off stays requested through exit. Check Android charging after stock initialization. Neither actual current nor restoration is guaranteed.
+* Poll `status` over lab SSH or read `/sys/kernel/y2q_status`. Compare sample time with uptime. Mode bytes are decimal there and hex in the log. Gauge status, SOC in 1/256%, µV, signed µA and **cached** m°C are observations only. The first gauge read follows the off decision. No fresh battery temperature is available.
+* Logs capture inherited mode, CPU rows, ICC votes and L3 selector before their respective changes. Status shows cooling level, requested peaks and Linux ICC client, aggregate and floor at each update. DDR and LLCC hardware rates remain unknown. L3 row and kHz come from selector readback and LUT. Caps, cooling steps, vote tables, bench and applets are unchanged.
+* QEMU passed 55 full cases plus impaired SSH. All 17 power cases including stuck dispatch returned at 552.003 s rounded. Both login tests read status without write access. The 97 handoffs and 11 size cases covered all 64 slots, six boards, 4 MiB capacity and expected refusals. Rollback equals long. No phone test.
+
+| File | SHA-256 |
+|---|---|
+| AP | `9029de2397547b6885a7c06217775a3c408e822443407f4c0616b1cbf8777443` |
+| Pair | `42b98da0a364dbcc8799106bc6e6b8dfc2575765ec75aaf87e0d106c447d1b35` |
+| BOOT | `b0cc6e22278b253ee67c82979e95687194fb309e5dd3b808375dafa956022700` |
