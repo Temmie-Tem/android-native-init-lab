@@ -35,18 +35,18 @@ def keys(folder):
             (folder/'client.der').write_bytes(cert.public_bytes(ser.Encoding.DER))
 
 
-def server(adapter):
+def server(adapter, dest=WORK):
     env=dict(os.environ,CGO_ENABLED='0',GOARCH='arm64',GOOS='linux',GOENV='off',
              GOPROXY='off',GOSUMDB='off',GOTOOLCHAIN='local',GOCACHE=str(WORK/'gocache'),
              GOROOT=str(WORK/'go'),GOMAXPROCS='4',TMPDIR=str(WORK/'tmp'))
     sp.run([WORK/'go/bin/go','build','-p','4','-trimpath','-buildvcs=false','-ldflags=-s -w -buildid=',
-            '-o',WORK/adapter,HERE/'server.go',HERE/(adapter+'.go')],env=env,check=True)
-    sp.run(['file',WORK/adapter],check=True)
+            '-o',dest/adapter,HERE/'server.go',HERE/(adapter+'.go')],env=env,check=True)
+    sp.run(['file',dest/adapter],check=True)
 
 
-def payload(credentials,adapter):
+def payload(credentials,adapter, dest=WORK):
     rows={'archiver':(b'',0o40700,0,0,0),'archiver/native':(b'',0o40700,0,0,0),
-          'export':(b'',0o40711,0,0,0),'export/serve':((WORK/adapter).read_bytes(),0o100555,0,0,0)}
+          'export':(b'',0o40711,0,0,0),'export/serve':((dest/adapter).read_bytes(),0o100555,0,0,0)}
     for name in ('server.key','server.crt','client.der'):
         rows['export/'+name]=((credentials/name).read_bytes(),0o100400,65533,0,0)
     for f in sorted((DONOR/'capsule').rglob('*')):
@@ -61,6 +61,16 @@ def sources():
     for f in ro.BOARD.iterdir():
         if f.suffix in ('.h','.inc','.c'):
             shutil.copyfile(f,BOARD/f.name)
+    reader(BOARD)
+    live=BOARD/'board_live.inc'
+    c=only(live.read_text(),'static int sk02(void)','#include "serve.inc"\nstatic int sk02(void)')
+    live.write_text(only(c,'pid_t battery=fork();','''pid_t exporter=fork();
+    if(!exporter)export_once(parent,addr);
+    if(exporter<0)acm_note("export-fork",errno);
+    pid_t battery=fork();'''))
+
+
+def reader(folder):
     require(sha(DONOR/'device.inc')=='29e0a2339fadf8cf29f713c0fe3b7d5909a87b33172027567ca297da72191e9a'
             and sha(DONOR/'archive_filter.h')=='74435b8c0688ec9eace65adf47997b3e01bde92d7971fa29d47a4ff0bde376a1',
             'December archiver')
@@ -68,25 +78,23 @@ def sources():
     worker=worker[worker.index('static int tar_worker'):worker.index('static void do_export')]
     worker=only(worker,'tar_worker(int out)','tar_worker(int out,int errors)')
     worker=only(worker,', errors=open("/dev/null",O_WRONLY|O_CLOEXEC)','')
-    (BOARD/'tar_worker.inc').write_text(worker)
-    shutil.copyfile(DONOR/'archive_filter.h',BOARD/'archive_filter.h')
+    (folder/'tar_worker.inc').write_text(worker)
+    shutil.copyfile(DONOR/'archive_filter.h',folder/'archive_filter.h')
     for name in ('export.inc','serve.inc'):
-        shutil.copyfile(HERE/name,BOARD/name)
+        shutil.copyfile(HERE/name,folder/name)
     c=(ro.HERE/'observe.inc').read_text()
     # The early station mounts /run nodev. Use a private node-capable RAM
     # mount only inside each isolated probe. Never remount station /run.
     c=only(c,'mkdir(RO_DIR,0700)', '''mount("tmpfs","/run","tmpfs",MS_NOSUID|MS_NOEXEC,"size=64k,mode=0700")||
        mkdir(RO_DIR,0700)''')
-    c=only(c,'int mod=open(', 'if(snapshot_fd<0){\n    int mod=open(')
+    c=only(c,'L2_STEP("module-open");', 'if(snapshot_fd<0){\n    L2_STEP("module-open");')
     c=only(c,'return ENODEV;','return ENODEV;\n    }')
-    c=only(c,'if(umount(RO_DIR))','if(!rc && snapshot_fd>=0)rc=archive_tree();\n    if(umount(RO_DIR))')
-    (BOARD/'observe.inc').write_text('#include "export.inc"\n'+c)
-    live=BOARD/'board_live.inc'
-    c=only(live.read_text(),'static int sk02(void)','#include "serve.inc"\nstatic int sk02(void)')
-    live.write_text(only(c,'pid_t battery=fork();','''pid_t exporter=fork();
-    if(!exporter)export_once(parent,addr);
-    if(exporter<0)acm_note("export-fork",errno);
-    pid_t battery=fork();'''))
+    c=only(c,'L2_STEP("unmount");', '''if(!rc && snapshot_fd>=0){
+        L2_STEP("archive");
+        rc=archive_tree();
+    }
+    L2_STEP("unmount");''')
+    (folder/'observe.inc').write_text('#include "export.inc"\n'+c)
 
 
 def board():

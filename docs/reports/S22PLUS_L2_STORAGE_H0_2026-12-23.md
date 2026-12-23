@@ -535,3 +535,341 @@ resident harness's usual `workspace/private/tools/` location.
    counters, slots, rescue, endurance and Android retirement stay inactive.
    The operator still chooses recovery fidelity and whether to adopt L2.
    No handset action, sealed image, registration or contract edit here.
+
+## 18:14 return and armed backup successor · 23 December 2026
+
+**H0 PASS_GO for the armed replacement.** The 30.753 s return excludes the scheduled UFS path under
+normal boot clocks. The best fit is an early refusal during gadget or mandatory mux setup, followed by
+the guardian's explicit Download request. The exact predicate remains unknown. There was no guest
+witness. A firmware fallback can produce the same host endpoint. The new image also fixes a separate,
+definite bug in the old design. A later storage refusal could veto station startup.
+
+### Reconstructing the clock
+
+I checked the six closed lean records against their retained APs where available, using only saved
+files. The failed transfer was confirmed, ACM opened zero times, station timed out, and original Android
+closed healthy. I subtracted the candidate transfer capture's modification time from the restore
+endpoint's recorded **birth time**. For the failed AP the difference was **30.753 s**. The restore
+intent came about 126.9 s after transfer. The latter includes waiting for station collection. Neither
+time measures kernel uptime. The operator also observed no guest USB device or radio.
+
+| Retained run | Download birth after transfer | Estimate before kernel clock | Signed finish to birth | Station evidence |
+| --- | ---: | ---: | ---: | --- |
+| Original 30 min repeat | 1,898.465 s | 25.389 s | 3.873 s | Healthy |
+| Armed finish | 1,898.675 s | 25.368 s | 4.122 s | Healthy, ACM collector error |
+| mem-b | 1,898.283 s | 25.429 s | 3.850 s | Healthy |
+| debian-armed | 1,899.099 s | 25.343 s | 4.028 s | Healthy |
+| mem-c | 1,898.420 s | 25.375 s | Missing | Console success, no signed finish |
+| backup | 30.753 s | Unknown | Missing | No proof |
+
+The pre-kernel estimate subtracts guest BOOTTIME in the authenticated route packet from its host save
+time relative to the transfer capture. File publication, wire and reset delays remain in these proxies.
+Transferring the healthy offsets gives **5.32–5.41 s from Linux clock origin to Download**. Subtracting
+each paired finish delay gives **1.26–1.49 s to an equivalent return request**. These ranges describe
+comparisons, with no statistical confidence bound. An ABL refusal invalidates the entire Linux-clock
+calculation.
+
+| Failed image path in execution order | Estimated kernel start to Download if the normal 3.85–4.12 s return leg applies |
+| --- | --- |
+| Unpack, exec, early mounts, console, shared state and owner setup | Mount, console or setup errors park PID 1. No prompt deliberate return follows a park alone. A late owner can independently time out. A failed exec or panic has different reset semantics. |
+| Guardian ready, platform and UDC binding, MAX77705 adapter, identity, required reads and first CONTROL1 result | Setup plus 3.85–4.12 s. A short refusal fits. A missing UDC that uses the whole 120 s wait would take about 124 s. Persistent reboot-platform failure can also prevent Download. |
+| OPEN dwell, cable or controller status change, unreadable UDC or departure from detached | Add 0.2 s per tick. A change during the first few ticks fits. The normal final gate and write need about 3.2 s of dwell and ticks before a further 1 s command gap. |
+| Successful initial USB skip then child, ticket, namespace, socket or firewall failure | Add about 1 s plus setup and scheduling. Possible. On the common OPEN path healthy logs place observer entry at 4.82–4.87 s, so a subsequent immediate refusal predicts about 8.7–9.0 s. |
+| Station module load, route approval, network, peer, signed request | Normally at least 35.85 s including return. The observer waits to boot +32 s before radio setup. An interrupted absolute sleep is an earlier error path. |
+| First UFS probe inside the original signed request | At least 63.85 s. Its worker has 8 s, the probe waits 12 s capped at boot +95 s. A first timeout at the floor predicts about 76 s plus any peer delay. Failure after the signed event exits 92, then observer error 14. |
+| Second export helper, battery and watchdog | Only after a successful first request, permit and the 60 s floor. The old pre-open helper waits for the armed epoch. No fork of it occurs at first kernel entry. The old 32 s watchdog bite would be at least 92 s from boot, with no assured Download destination. |
+| No service, lost progress or normal end | PID 1 waits at most about 150 s for an epoch, the unpromoted guardian checks 165 s too. A normal service reaches roughly 1,873 s including return. A blocked restart can miss all of these estimates. |
+
+**Ranking.** First, an early required-read, status, attach or gadget veto, especially a transition
+during dwell. Four healthy console captures showed the OPEN write path, FSA mask 7 and a live observer.
+The [December 21 failure](S22PLUS_BV2_30M_EARLY_ACM_FAILURE_H0_2026-12-21.md) and
+[FSA fix](S22PLUS_BV2_30M_FSA_SUCCESSOR_H0_2026-12-21.md) matter here. I matched both early includes
+byte for byte between the failed and armed builds. All three FSA diagnostic failures alone pass this
+revision. I also ran the generated gate with injected mandatory faults, all eight FSA masks and the
+spent-route controls under ARM64 user emulation.
+
+Second, a pre-Linux rejection or independent reset remains possible.
+[Samsung's alternative entry paths](S22PLUS_FYG8_BOOTLOADER_REBOOT_REASON_AND_RETAINED_MEMORY_STATIC_RE_2026-07-11.md#non-unique-odin-paths)
+make the endpoint ambiguous. There is no measured ABL size threshold here. A panic waits about five
+seconds with this command line and normally bypasses the orderly Download notifier. The
+[recorded deliberate panic](S22PLUS_LEAN_RUNS_2026-12-23.md#run-2-one-deliberate-kernel-panic)
+re-entered the candidate before Download. Third, an early observer failure after an initial USB skip is
+possible, though the modified firewall passed the exact-kernel test. Ordinary WLAN, storage, tar,
+battery and watchdog timeouts contradict the observed window.
+
+**One discriminator** would be an independently retained, boot-bound last stage and first refusal code
+read across the reset, including the loader handoff and the guardian's reason before restart. A captured
+mux veto would settle the leading hypothesis. Absence without demonstrated retention is inconclusive.
+The [LOGM experiment](S22PLUS_UNILOADER_LOGM_RUN_2026-11-22.md) only proved a marker within its
+candidate Android boot. No such recorder was added or assumed available here.
+
+### Comparison of the actual BOOT payloads
+
+I parsed the single-member APs, verified the reconstructed BOOT digests and compared the linked
+contents. Each BOOT is 100,663,296 bytes with the same 1,428,430-byte outer ramdisk. The operative
+initramfs is embedded inside the loader. All sizes below are bytes.
+
+| Image · AP prefix | Loader file / runtime including stack | Linux Image prefix | DTB prefix | Embedded initramfs / newc / entries |
+| --- | ---: | --- | --- | ---: |
+| backup · d6662b41 | 64,922,352 / 65,429,504 | ac4f605a | 2c9f4152 | gzip 20,421,295 / 49,703,464 / 129 |
+| mem-b · a982ff0d | 61,292,832 / 61,800,448 | ac4f605a | 72dd9715 | gzip 16,791,769 / 40,674,680 / 110 |
+| mem-c · 290da3f8 | 61,295,072 / 61,800,448 | ac4f605a | 6fe62889 | gzip 16,794,001 / 40,679,568 / 110 |
+| debian-armed · 5eed29ef | 61,059,072 / 61,566,976 | 3ba97f7c | 2c9f4152 | Zstd 16,623,539 / 74,553,524 / 223 |
+| earlywdt · 3e25dd8c | 61,286,864 / 61,792,256 | ac4f605a | 2c9f4152 | gzip 16,785,799 / 40,667,748 / 109 |
+| armed · 9fd59bf1 | 61,287,184 / 61,792,256 | ac4f605a | 2c9f4152 | gzip 16,786,113 / 40,667,748 / 109 |
+| backup-armed · a4731da5 | 61,083,856 / 61,591,552 | ac4f605a | 2c9f4152 | Zstd 16,582,788 / 49,703,480 / 129 |
+
+The physically proven armed finish was `9fd59bf1`. The earlier `3e25dd8c` disarms on normal finish. I
+used the former's RAM station, the exact mem-b Image and the full-reservation DTB shared with
+debian-armed. The sole config difference in the Debian build is disabled `BLK_DEV_SD`. That would remove
+the SCSI disk interface needed here. The selected 7.2.11 build includes SCSI disk, ext4, OF overlay, USB
+ACM console, NCM, gzip and Zstd. Both UFSHCD and the QMP UFS PHY are absent from the base. The
+44,308,992-byte Image reserves 45,154,304 bytes at runtime.
+
+The first reservation after initrd leaves a 24,031,232-byte placement window. Old and new margins are
+3,609,937 and 7,448,444 bytes. Both have a 141,732-byte FDT in a 500,000-byte rewrite buffer. Loader,
+rewritten FDT, kernel runtime and compressed initrd are disjoint and in allowed RAM. The old linked
+image is larger than all four comparison images, though still inside every checked bound. The new loader
+is smaller than the working armed station’s loader. The larger unpacked Debian example argues against an
+unpacked-size limit. The outer signature does not authenticate the modified payload.
+
+Both linked loaders passed 20 ARM64 Unicorn cases and 1,051 copy checks each, including overlap
+directions, live-stub rejection, bad FDT and full handoff. I reran the failed loader, matched its
+retained EL evidence and ran fresh EL1/EL2 entry and EL3 rejection on the replacement. Separately, QEMU
+virt booted **both exact embedded Image/initrd pairs**. At EL0, four instructions into each static init,
+GDB matched 48 executable bytes. The first attempt at the exact entry hit the breakpoint but could not
+read memory. The later breakpoint avoided that ambiguity. With a test PID 1, the original firewall and
+backup firewall both returned zero on this kernel. Virt substitutes its own DT and models neither
+Samsung placement, real cache state nor the physical USB path.
+
+### Storage and service boundaries
+
+Relative to the failed DTB, mem-b and mem-c change only reservation nodes. All six input trees have
+byte-identical UFS host and QMP PHY properties, both disabled. I extracted the module overlay and
+composed it offline with the full DTB. Only after registration does the overlay enable the host, PHY and
+late regulators. It supplies L7B at 2.504 V for VCC, L9B at 1.2 V for VCCQ and HBA, existing L6B at 1.2
+V for the PLL and USB-shared L5B with its existing 880–888 mV constraint for the PHY. A constraint is no
+measurement of voltage. The
+[shared-rail design](S22PLUS_MAINLINE_UFS_UPSTREAM_DRIVER_DESIGN_H0_2026-11-28.md) also identifies S12B
+as a parent. No second provider or voltage change was added. Both trees expose eight host clock names
+covering core, bus, interface, UniPro, reference and three lane symbols, plus PHY ref, ref_aux and qref.
+The overlay retains the clocks and reset topology.
+
+The [armed builder](../../workspace/public/src/platform/base_v2/l2/export/build_armed.py) first
+reproduced the donor init byte for byte. It retains the early watchdog registration, one open, fd
+transfer, ACM mux checks, permission, health, panel, long timer, 1,800 s service and armed finish. The
+existing [station decoder](../../workspace/public/src/scripts/revalidation/s22plus_early_station_v1.py)
+requires study `BV2-ARMED-FINISH-30M` for the 116-byte finish. This also explains why checking the old
+export study alone would misclassify the new image. New station binding and station secret, fresh export
+identities, the fixed firewall port and the L2 payload are private.
+
+* The initial signed packet stays a normal STA1 challenge. No storage work or deadline precedes its
+  acceptance. After permission and the 60 s floor a separate
+  [helper](../../workspace/public/src/platform/base_v2/l2/export/deferred.inc) closes inherited
+  descriptors above stderr before watchdog takeover. It waits for the armed, promoted service epoch.
+  Only then does it fork the storage worker. No storage process feeds the watchdog, changes the service
+  flags or joins the coordinator's required children.
+* Fixed console notes precede the private namespace, module open and load, partition receipt, node
+  creation, identity, clean journal check, mount, fixed file checks, archive creation, unmount,
+  exclusive claim, second clean check, counters, listeners and sender. The suffix 1 or 2 on the probe
+  stages identifies the pass. The worker keeps the 12 s probe bound. A separate supervisor covers
+  blocked counter reads too, with limits of epoch +16 s for inspection, +240 s through staging and
+  +1,450 s overall. Timeout signals the child once and exits without waiting for I/O. The console
+  reports status, release and counters, or a phase timeout. A missing counter appears as −1 and cannot
+  authorize serving.
+* The exact old guarded module still refuses non-g0q and starts only from boot +60 to strictly before
+  +517 s, leaving its 8 s budget before +525. Registration precedes a kernel worker that applies the
+  overlay. Neither a successful module load nor device appearance proves media admission. Both GPT
+  copies, LU0 and entry 41, the superblock, JBD2, read-only block status, private node-capable RAM
+  mount, `ro,noload` filesystem, release and counter checks stay in force. No write window, recovery
+  journal replay, discard, flush or target binary. The existing volatile device-init exception is
+  unchanged. Query refusals remain distinct from SCSI refusals.
+* The first successful 32-byte R1 observation is now **inside the signed version 2 manifest** as
+  `Probe`. The same-boot manifest also covers the post-release `Gate` counters, contents and chunk
+  hashes. The PC checks both snapshots, including zero writes, positive reads, zero SCSI refusals and
+  nondecreasing counts. It verifies the station chain, boot, server pin and signature before accepting a
+  prefix. Version 1 retains its original signed-packet check. No storage success can be inferred from
+  the station result alone.
+
+**Limit.** A wedged shared kernel, DMA, USB rail or shutdown path can still defeat userspace isolation.
+This config has a 120 s hung-task detector with panic enabled. A stuck uninterruptible kernel task may
+outlive a signal. The [shutdown implementation](S22PLUS_MAINLINE_UFS_UPSTREAM_4B_H0_2026-11-28.md) can
+park if safe quiescence cannot be proved. I left these protections and the independent return path
+intact. A watchdog bite does not specify where firmware will boot.
+
+### Private delivery and receiver
+
+[Delivery builder](../../workspace/public/src/platform/base_v2/l2/export/delivery_armed.py). Use the
+directory `workspace/private/outputs/s22plus-l2-armed-30m` in this worktree. For the main checkout's
+importer use NAME **`backup-armed`** and minimum battery **40%**, inherited from the previous backup and
+mem-b tasks. Return reserve is **3,400 s**. This is a planning floor, with no new battery measurement.
+Nothing was imported to the main checkout. Its importer rewrites the delivery references and produces
+its own task. Use the imported delivery for the PC, never a copied source station-fields file. Rewriting
+paths changes the JSON hash.
+
+| Source delivery component | Bytes | SHA-256 |
+| --- | ---: | --- |
+| AP.tar.md5 | 40,663,081 | `a4731da5e01ab4833f76c12b4a10dea83403b9b3e004f69d62a9926569a22f5f` |
+| Sole boot.img.lz4 | 40,658,337 | `159e8885c28dcc06031e87e9c4b0c83f26b90a50a4c94c5c7135973dbfa968d7` |
+| BOOT | 100,663,296 | `82944f8e08d9290adc08b4b7fc4833f9348db699803879eb6f4e25251de998a2` |
+| delivery.json | 2,988 | `98d41d8ae3cd48379e859f66469e820f778db526d22c38f8dd7c5084eb663a94` |
+| Linux Image | 44,308,992 | `ac4f605ad97d25cfc7c8358c77dd1e7c53ef184aae87f91b3e9267d138db4591` |
+| DTB | 141,732 | `2c9f4152421d4dd3be316aa7224b8daa85d1bfdb5ac5ea1b3059171b618e7e19` |
+| Zstd initramfs | 16,582,788 | `68dd8e16013205ce226fb09b51f0317fb55301eda581f9ee4f6902203e7d3c5a` |
+| PID 1 | 861,616 | `e5d40b7a3de556e1b37d13a8aae90e12d6c948a89642bf5d4b0029c0444d4fcf` |
+| Guarded UFS module | 668,320 | `14bfe4850916104c9002164b6873b2e8c6a0c6fa76d13613de7e8b3fad11d84c` |
+
+The following command runs the **PC receiver only**, for a later authorized run. From the main checkout,
+set `RUN` to that run's absolute directory. After its station publishes `finished.json`, use the new
+receiver by sibling path so its matching offline restore inputs remain available.
+
+```sh
+lab="$(realpath ../android-native-init-lab-l2store)"
+receiver="$lab/workspace/public/src/platform/base_v2/l2/export/receive.py"
+delivery="$PWD/workspace/private/outputs/s22plus-lean-images/backup-armed/delivery.json"
+python3 -B "$receiver" "$delivery" "${RUN:?current run directory}/station"
+```
+
+The output stays private under the l2store worktree's `workspace/private/l2export/backup-<boot>/`.
+Rerunning during that boot can resume the same signed snapshot. Use `--offline` after a complete receive
+for local verification and isolated restore. The legacy receiver in the main tree lacks the new manifest
+decoder. The lean runner never launches this command. It must remain independent of the transfer owner.
+
+### Verification and disposition
+
+**H0 results.** Base revision `c9c1bfc08b` plus the scoped working changes. The source digests, build
+and comparison evidence are in `workspace/private/l2armed/`. See `verified.json`, `timing.json`,
+`evidence.log`, `failed-loader/`, `carrier/`, `executed-*/`, `tools/`, `recheck.log`, the named VM cases
+and `stream/`. The transport trials are under `workspace/private/l2export/vm/armed1` through `armed3`.
+Disposable disks and redundant packaging copies were cleaned after verification. No device, host USB
+census, live network preflight, grant, runner change or commit was involved.
+
+* Two packs agreed. The candidate config is
+  `97274b74568f7b73275557e9a60f708c9f223bd0d6f7e6b17cd8354ecc90c148`. I checked the embedded payloads,
+  directory order, certificates, absence of the private export client key in the guest, module and
+  station pins. The lean reader matched the main checkout and accepted the AP and saved LAN measurements,
+  rejecting changed BOOT, insufficient reserve and a missing ACM identity. The first replay failed
+  because my staging copy changed capture permissions. Preserving the original modes fixed that. I
+  checked the main importer's pure path rewrite for all 11 references, decoded a historical armed
+  station with fixture export pins and confirmed this fresh delivery refuses that historical station.
+* ARM64 compilation and file inspection, Python compilation, 14 receiver tests and 47 of 68
+  early-console and UFS tests passed. The other 21 require historical private donors absent at their
+  test paths. Two skipped mux cases also passed directly on the rendered source. Independent review
+  initially held on duplicate signed JSON fields. The
+  [decoder](../../workspace/public/src/platform/base_v2/l2/export/receive.py) now rejects duplicates,
+  ambiguous versions and noncanonical R1 hex. Confirmation passed on receiver `43898187` and tests
+  `640dddc3`.
+* In three [station VMs](../../workspace/public/src/platform/base_v2/l2/export/test_station.py) a real
+  module refusal on virt (reported as ENODEV for any load error), simulated nonresponse before module
+  open and a hung counter read each left the station healthy. All produced three authenticated samples
+  over 60 s, 14 service feeds, one open and an armed finish. Intercepted Download requests came at
+  129.211, 129.426 and 129.218 s respectively. No listener opened. In a separate disk VM, throttling
+  actual virtual reads to 512 bytes/s caused timeout after three model reads, zero mutations and no
+  snapshot.
+* **Full-duration hang test.** In `full-hung/` the coordinator took the watchdog at 60.182 s, promoted
+  the service at 60.203 s and admitted the optional operation at 60.206 s. An injected hang at the first
+  counter read produced one phase-1 timeout and no listener. The station completed 1,800 unscaled
+  seconds with 61 authenticated samples and zero transient HTTP, SSH or USB misses. There were 362 service
+  feeds, one enable and no disable, with a maximum 5.041 s gap between successful ACTIVE samples. The
+  signed finish at 1,868.917 s and the intercepted Download request at 1,869.935 s both preceded expiry
+  of the last feed. The separate 1,800 s trace replay passed. The fault was in the worker. The test does
+  not simulate a system-wide kernel lockup.
+* A two-interface VM used the board's interface binding and firewall, the real ARM64 sender and a
+  synthetic GPT disk. The authenticated station preceded inspection. USB delivered the signed header.
+  LAN delivered the matching 10,240-byte test snapshot. The guard counted 111 model reads and zero
+  writes or refusals. Fourteen service kicks and the armed finish verified, then intercepted Download at
+  129.204 s.
+* On the full December fixture, both passes released. The VM refused a foreign client, retained four
+  complete MiB across a forced break, then resumed at chunk 4. The 206,018,560 bytes matched the
+  previous SHA-256, with 9,081 members, 9,834 model reads, no writes and no refusals. A disposable
+  restore matched all metadata and contents, passed read-only fsck and booted the restored Debian init
+  as PID 1. One repeat had a relay connection before guest listen and failed TLS framing. I bound
+  separate source ports and replaced failed test sockets to exclude a loopback self-connection. The
+  final repeat passed in 13.265 s of TLS time. Moved partition, wrong disk, dirty ext4, pending JBD2,
+  absent status and absent archiver all refused export with zero mutations.
+
+**PASS_GO for offline import.** The block VM uses guarded virtio. The station VM models radio, USB
+route, sensors and watchdog hardware. No FYG8 UFS link, physical reboot, complete new handset backup or
+handset restore was tested.
+
+### Useful later
+
+The external links below are public documentation, commit records or port reports. For undated pages and
+indexed port descriptions, dates marked “seen” are retrieval dates. The direct lore.kernel.org search
+failed. The dated patch links use the public Linux mailing-list mirror. No external code or image was
+installed or executed.
+
+* [Arm64 boot protocol, next](https://docs.kernel.org/next/arch/arm64/booting.html) and
+  [overlay rules, next](https://docs.kernel.org/next/devicetree/overlay-notes.html), seen 2026-12-23.
+  Checked locally. The Image and entire initrd fit a common 1 GiB-aligned physical window within the 32
+  GiB allowance. An overlay can cause probe as soon as a node becomes active. Here the driver worker
+  applies it after the console's module-load note.
+* [SM8450 PHY binding correction, 2022-07-14](https://lkml.iu.edu/hypermail/linux/kernel/2207.1/08571.html),
+  [SM8250 clock patch, 2023-12-14](https://lkml.iu.edu/hypermail/linux/kernel/2312.1/08136.html) and
+  [Android common SM8450, 29d66b39](https://android.googlesource.com/kernel/common/%2B/29d66b3902962d0a89408abaf6d24a3df5eef518/arch/arm64/boot/dts/qcom/sm8450.dtsi).
+  The three named reference clocks match our composed tree. The actual state of these clocks at this
+  failed handoff is unknown.
+* [Galaxy S22 r0q UFS proposal, 2025-10-14](https://lkml.iu.edu/2510.1/05925.html). Checked against the
+  extracted g0q overlay. The four regulator choices agree. That proposal adds VCCQ2 as well. Our overlay
+  omits it. Keep per-board supply and reset data separate. The
+  [SM-S901E postmarketOS port](https://github.com/cammo1997/SM-S901E-Linux-Part-Working) and
+  [Tab S8+ port](https://github.com/aaronsb/sm-x800-linux) report local storage boots on SM8450, seen
+  2026-12-23 in indexed summaries. Those reports were not reproduced. The stronger local evidence is
+  [ML066](S22PLUS_MAINLINE_ML066_UFS_UPSTREAM_HANDOVER_PASS_2026-11-29.md), with HS-G4 ×2 and a working
+  block read despite six refused attribute writes, and
+  [ML067–068](S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md).
+* [linux-next f07317a8, 2026-09-09](https://kernel.googlesource.com/pub/scm/linux/kernel/git/next/linux-next/%2B/f07317a8d57f382ec505597816271dd72ffa20c7)
+  narrows lane enables to the three symbol clocks. Our composite still bulk-enables the full list in the
+  lane helper. The retained vendor driver (digest prefix `45882322`) names lanes individually.
+  [linux-next b2ededcb, 2026-08-28](https://kernel.googlesource.com/pub/scm/linux/kernel/git/next/linux-next/%2B/b2ededcb271b37510366cbf6853be193d681ba5c)
+  changes the devfreq down threshold from the local 5 to 65. Revisit refcounts and transfer variance
+  before enabling power management. The guard clears gating and scaling, and neither change can explain
+  a pre-module return.
+* [Host reset and Hibern8, 2023-07-26](https://lkml.iu.edu/hypermail/linux/kernel/2307.3/04339.html) and
+  [upstream driver, 3abe3d02](https://linux.googlesource.com/linux/kernel/git/torvalds/linux/%2B/3abe3d0223dd1ceb3af6543b71db3856762603a8/drivers/ufs/host/ufs-qcom.c).
+  The active-controller check before clock scaling is present locally.
+  [Qualcomm downstream, 24d3fe1d](https://android.googlesource.com/kernel/msm/%2B/24d3fe1d177ccd97e2f1c2adf81907204ad94945/drivers/scsi/ufs/ufs-qcom.c)
+  also conditions reference-supply handling on link state, consistent with the retained vendor source.
+  No failed-boot link state was sampled.
+* [Arm64 errata](https://docs.kernel.org/arch/arm64/silicon-errata.html), seen 2026-12-23. The local
+  config enables the 2054223, 3194386 and 4118414 workarounds. Local Kconfig associates 2119858 and
+  2224489 with trace-buffer operation. There is no trace or reset evidence implicating those errata
+  here. Keep CPU revision and actual enabled features with any later fault trace.
+
+### Traps seen elsewhere
+
+* **USB absence is ambiguous.**
+  [Configfs gadget documentation](https://docs.kernel.org/usb/gadget_configfs.html) distinguishes
+  construction from UDC bind. [Asahi tethered boot](https://asahilinux.org/docs/sw/tethered-boot/) has a
+  virtual console outside the guest, both seen 2026-12-23. I checked the local bind order. Our ACM needs
+  the guest controller and mux. The Asahi mechanism has no demonstrated equivalent here.
+  [ML051](S22PLUS_MAINLINE_ML051_V13_RUN_2026-11-19.md) and
+  [ML052](S22PLUS_MAINLINE_ML052_V13_RUN_2026-11-19.md) missed attach yet ran their timers. Their much
+  later returns distinguish them.
+* **The port label can overstate the evidence.** The
+  [S20 initial patch, 2025-09-05](https://lkml.iu.edu/2509.0/10653.html) and
+  [S20 FE initial patch, 2025-08-15](https://lkml.iu.edu/2508.1/11387.html) describe early features such
+  as the framebuffer and persistent logs. The
+  [LineageOS r8q hardware page](https://lineage-wiki.mainlining.org/devices/r8q/variant2/) lists SM8250.
+  The [r8q port](https://github.com/ben443/r8q-linux) reports UFS under a different UEFI route. The
+  [Note20 Ultra page](https://github.com/Glaysia/c2q-arch) also describes r8q in its indexed body, so I
+  excluded it as independent Note20 evidence. The
+  [Tab S7 project](https://github.com/Iamtianyuyang/steamos-tabs7) distinguishes its mainline goal from
+  the verified vendor-kernel boot. These four pages were seen 2026-12-23. No cross-device test or
+  adoption.
+* **A packed initrd can lack a boot dependency.** The
+  [postmarketOS incident, 2022-06-12](https://postmarketos.org/edge/2022/06/12/ppp-initramfs-not-found/)
+  involved a missing filesystem dependency. Its EFI path does not apply here. The local
+  [interpreter failure](S22PLUS_BV2_12H_ACTIVATION_H0_2026-12-18.md) motivates actually executing early
+  userspace. The exact init and separate firewall tests above address that distinction.
+* **An interrupt or error bit needs context.** Local [ML043](S22PLUS_MAINLINE_ML043_RUN_2026-11-11.md)
+  stopped on pending UIC completion before issuing link startup.
+  [ML044](S22PLUS_MAINLINE_ML044_RUN_2026-11-11.md) advanced, without identifying the original source.
+  [ML047](S22PLUS_MAINLINE_ML047_RUN_2026-11-11.md) saw a UIC error during link startup. Preserve the
+  phase, raw status and first failing check together. None can diagnose a guest that never loaded the
+  module.
+* **A read-only mount can still write.**
+  [Linux 7.0 ext4 documentation](https://docs.kernel.org/7.0/admin-guide/ext4.html), seen 2026-12-23,
+  explains journal replay. I checked `noload` on both passes and the dirty-media VM failures.
+  [ML069](S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md) demonstrated replay under separate
+  write authority. That history supplies no recovery permission for this reader.
