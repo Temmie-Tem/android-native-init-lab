@@ -17,6 +17,8 @@ class Station:
         private_path(root, Path(task['station']['path']))
         value = read(verify(task['station']))
         seconds = value['duration']
+        self.server5 = station.server5(value)
+        self.degraded = False
         require(value['variant'] == 'BV21' and value['ap'] == task['ap']
                 and value['boot']['sha256'] == task['boot_sha256']
                 and value['port'] == station.PORT and value['control_port'] == station.LAN_PORT
@@ -58,8 +60,13 @@ class Station:
     def collect(self, start, deadline, guard):
         def checked():
             guard()
-            self.check()
+            if not self.server5:
+                self.check()
         checked()
+        if self.server5:
+            # Require the original interface for STA1. After that, check
+            # its index only on WLAN reads, independently of USB.
+            self.check()
         window = dict(study=self.value['study'], duration=self.value['duration'], host_boot=host_boot(),
                       from_ns=start, end_ns=deadline-105*station.NS, run=self.folder.name)
         bound = dict(window, end_ns=min(start+240*station.NS, window['end_ns']))
@@ -68,6 +75,8 @@ class Station:
                                       checked, bound, window=window)
         checked()
         report = proof['report']
+        if self.server5:
+            self.degraded = report['degraded']
         if report['verdict'] == 'AWAITING_DOWNLOAD':
             self.pending = report['shutdown']
             self.host = window['host_boot']
@@ -80,7 +89,8 @@ class Station:
         note = self.pending
         intent = pin(self.folder/'restore/intent.json')
         observed = endpoint['boottime_ns']
-        require(self.value['study'] == station.ARMED_STUDY and self.host == host_boot()
+        require((self.value['study'] == station.ARMED_STUDY or station.server5(self.value))
+                and self.host == host_boot()
                 and read(verify(intent)) == endpoint
                 and type(observed) is int and note['received_ns'] < observed < note['download_before_ns']
                 and verify(note['shutdown']) == self.folder/'station/shutdown.json',

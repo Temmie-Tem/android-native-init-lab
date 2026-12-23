@@ -114,6 +114,21 @@ def observe_slot(io, due):
         http = read("H")
         if not http and not ssh:
             ssh = read("S")
+    if getattr(io, 'server5', False):
+        # This guest accepts plain U without H. Neither ! nor W is a
+        # read-only fallback on this wire. Both request immediate return.
+        usb = None
+        fault = bool(http and http[3])
+        pull = not http or not ssh or fault or due % 300 == 0
+        if pull:
+            usb = read("U")
+            if not usb:
+                io.recheck("U")
+                usb = read("U")
+            if usb and not io.ring.reset:
+                check(usb[1] == due//30+1 and due*1000 <= usb[2] < (due+30)*1000,
+                      "wrong server5 USB slot")
+        return http, ssh, usb, None, misses, fault or io.ring.reset or (pull and not usb)
     lost = not (http or ssh)
     # The station accepts a signed witness of this slot's SSH banner
     # when both H reads missed. Never credit ordinary USB as WLAN.
