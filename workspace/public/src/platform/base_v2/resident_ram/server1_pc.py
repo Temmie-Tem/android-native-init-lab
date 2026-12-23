@@ -1,4 +1,4 @@
-"""PC only, during an authorized server1 service. No discovery, retries or runner calls."""
+"""PC only, during an authorized server1 or server2 service. No discovery, retries or runner calls."""
 from datetime import datetime
 from http.client import HTTPConnection
 from ipaddress import IPv4Interface, IPv4Address
@@ -16,7 +16,7 @@ import time
 
 def check(condition):
     if not condition:
-        raise ValueError('server1 verification failed')
+        raise ValueError('server verification failed')
 
 
 READY = """for n in $(busybox seq 1 50); do
@@ -82,13 +82,16 @@ def current(runs, binding):
     return candidates[0]
 
 
-def main(action):
-    from server1 import MAIN, DEST, WORK
+def main(action, name='server1'):
+    check(name in ('server1','server2'))
+    from server1 import MAIN, DEST, WORK, base
+    work = WORK if name=='server1' else WORK.with_name(name)
+    base.WORK = work
     from exercise import station, host_key
     from s22plus_native_records_v3 import read, verify
     src=MAIN/'workspace/private/outputs/s22plus-lean-images'
-    v=read(src/'server1/delivery.json')
-    check(v['ap']['sha256']==read(DEST/'delivery.json')['ap']['sha256'] and v['study']==station.ARMED_STUDY)
+    v=read(src/name/'delivery.json')
+    check(v['ap']['sha256']==read(DEST.with_name(name)/'delivery.json')['ap']['sha256'] and v['study']==station.ARMED_STUDY)
     trace=current(MAIN/'workspace/private/runs/s22plus-lean',verify(v['binding']).read_bytes())/'station'
     owner=read(trace/'consumed.json')['owner']
     report=station.decode(trace,v,owner)
@@ -100,7 +103,7 @@ def main(action):
     key=verify(v['wifi_key']).read_bytes()
     client=src/'debian/lab-client'
     expected=[]
-    with tempfile.TemporaryDirectory(dir=WORK) as tmp:
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
         known=Path(tmp)/'hosts'
         for link,host,source in [('usb',usb['device_ip'],usb['host_ip']),('wifi',str(peer),str(lan.ip))]:
             public=host_key(get(host,8081,'/host',source),report['boot'],key)
@@ -111,18 +114,25 @@ def main(action):
                  '-oStrictHostKeyChecking=yes','-oConnectTimeout=6',f'-oUserKnownHostsFile={known}',
                  '-i',str(client),'-p','2222','-b',source,'lab@'+host]
             def remote(cmd):
-                return sp.check_output(ssh+[cmd],stdin=sp.DEVNULL,stderr=sp.DEVNULL,timeout=30)
+                return sp.check_output(ssh+[cmd],stdin=sp.DEVNULL,stderr=sp.DEVNULL,timeout=135 if cmd=='memlat' else 30)
             check(remote('id -u')==b'1000\n')
             if action=='start' and link=='usb':
                 set_utc(ssh)
                 remote(READY)
             if action in ('start','test'):
-                agent='server1-'+link
+                agent=name+'-'+link
                 expected.append((agent,time.time()))
-                get(host,18080,'/?server1='+link,source,agent)
+                get(host,18080,'/?'+name+'='+link,source,agent)
+            if action=='memlat':
+                data=remote('memlat')
+                path=work/f'memlat-{time.time_ns()}.txt'
+                with path.open('xb') as f:
+                    f.write(data)
+                print('Memory measurements saved to',path)
+                return
             if action=='status':
                 data=remote('systemctl status && journalctl --utc --no-pager -n 30')
-                path=WORK/f'status-{time.time_ns()}.txt'
+                path=work/f'status-{time.time_ns()}.txt'
                 with path.open('xb') as f:
                     f.write(data)
                 print('Private service status and journal saved to',path)
@@ -133,7 +143,7 @@ def main(action):
                 return
             if action=='export' or link=='wifi':
                 data=remote('labctl export')
-                path=WORK/f'export-{time.time_ns()}.tar'
+                path=work/f'export-{time.time_ns()}.tar'
                 with path.open('xb') as f:
                     f.write(data)
                 print('Private archive saved to',path)
@@ -143,9 +153,14 @@ def main(action):
 
 if __name__=='__main__':
     os.umask(0o077)
-    if len(sys.argv)!=2 or sys.argv[1] not in ('start','test','export','status','honey','web'):
-        raise SystemExit('Usage: server1_pc.py start|test|export|status|honey|web')
+    args=sys.argv[1:]
+    name=args.pop(0) if len(args)==2 else 'server1'
+    actions=('start','test','export','status','honey','web')
+    if name=='server2':
+        actions+=('memlat',)
+    if name not in ('server1','server2') or len(args)!=1 or args[0] not in actions:
+        raise SystemExit('Usage: server1_pc.py [server1|server2] start|test|export|status|honey|web|memlat')
     try:
-        main(sys.argv[1])
+        main(args[0],name)
     except Exception as error:
-        raise SystemExit(f'{type(error).__name__}: check the current server1 run and link. No automatic retry.')
+        raise SystemExit(f'{type(error).__name__}: check the current {name} run and link. No automatic retry.')

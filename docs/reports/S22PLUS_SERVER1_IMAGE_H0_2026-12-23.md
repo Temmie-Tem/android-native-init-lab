@@ -2,16 +2,14 @@
 
 **PASS_GO for H0.** The unscaled 30-minute VM completed with 12 UTC records exported and the watchdog armed through restart.
 The private BOOT-only delivery for SM-S906N / g0q / S906NKSS7FYG8 is `workspace/private/outputs/server1/` in this worktree.
-No live import, authorization, handset operation or hardware claim. No public service or persistent data.
-The image requests 1,800 s of service. The host return budget is 3,400 s.
+No live import, authorization, handset operation or hardware claim. No public service or persistent data. Service lasts 1,800 s with a 3,400 s host return budget.
 Use **server1** and **40%** minimum, the higher of the retained Debian and RDX comparison floors.
 
 ## PC use
 
 The [PC script](../../workspace/public/src/platform/base_v2/resident_ram/server1_pc.py) needs the original Debian lab client on the bound PC.
-Run the import once from the main checkout. The unchanged importer creates its own task file.
-The following service commands are for an independently authorized run, after resident SSH is ready.
-Run start once, then test as desired. Export again before minute 28. All run data disappears on reset.
+Import once from the main checkout. The unchanged importer creates its own task file.
+After authorized resident SSH starts, run start once, then test as desired. Export again before minute 28. Reset loses all data.
 
 ```sh
 cd /home/temmie/dev/android-native-init-lab
@@ -24,12 +22,10 @@ python3 -B "$pc" test
 python3 -B "$pc" export
 ```
 
-The script selects one current signed boot by binding. It verifies the host proof and pins SSH.
-Start sets UTC, waits for both the Unix socket and the proxy listener, sends one GET per link and checks the combined export.
+The script selects one current signed boot by binding, verifies the host proof and pins SSH. Start sets UTC, waits for the Unix socket and proxy listener, sends one GET per link and checks the combined export.
 Status saves a private text file with service status and the last 30 journal entries.
 Test skips the clock step. Export alone saves a private tar under `workspace/private/scratch/server1/` here.
-The archive contains all collector log files and a UTC journal snapshot. Only the collector copy holds the writer lock.
-The snapshots need not describe exactly the same instant. Keep the tar private. It contains client data.
+The tar contains client data. Keep it private. It covers all collector logs and a UTC journal snapshot. Only the collector copy holds the writer lock, so the snapshots can differ in time.
 
 ## What changed
 
@@ -68,10 +64,8 @@ The snapshots need not describe exactly the same instant. Keep the tar private. 
 | `69bbce22e257c596f94d96f0f0e7e5951341efd23651e179e04830a51a0a60e4` | board Zstd, 21,062,404 bytes |
 | `198506fe016b906239a7dbf17f4e5285100969602a4fa4727ddb7050a6df36ea` | VM Zstd |
 
-Two identical packages have one boot.img.lz4 each. The loader has 2,968,828 bytes of archive space left.
-Unicorn passed 20 cases and 1,051 copy checks. QEMU entered EL1 and EL2 and rejected EL3.
-The lean reader replayed saved LAN inputs. The unchanged importer copied identical bytes with an empty target in an isolated namespace.
-The retained outer signature does not authenticate the changed BOOT.
+Two identical packages have one boot.img.lz4 each. The loader has 2,968,828 bytes left. The retained outer signature does not authenticate the changed BOOT.
+Unicorn passed 20 cases and 1,051 copy checks. QEMU entered EL1 and EL2 and rejected EL3. The lean reader replayed saved LAN inputs. The importer copied identical bytes with an empty target in an isolated namespace.
 
 | cgroup v2 service | memory.max | cpuset.cpus.effective |
 |---|---:|---:|
@@ -80,8 +74,7 @@ The retained outer signature does not authenticate the changed BOOT.
 | Resident web | 64 MiB | 2 |
 | Resident SSH | 256 MiB | 3 |
 
-Each service can use at most one logical CPU. The two HTTP services share CPU 2. Other work can use these CPUs.
-The retained kernel lacks CFS bandwidth. The old percentage quotas cannot apply.
+Each service can use one logical CPU. Both HTTP services share CPU 2. Other work can use these CPUs. The kernel lacks CFS bandwidth, so percentage quotas cannot apply.
 The VM uses the same Image. All Debian entries match except three stderr settings. Virtual init, NICs, station identities, sensors, watchdog and intercepted Download model hardware.
 The exact board archive was read back from the AP. QEMU virt cannot boot the g0q hardware DTB.
 
@@ -118,15 +111,27 @@ The exact board archive was read back from the AP. QEMU virt cannot boot the g0q
   A stress fixture missed the memory event after systemd removed the leaf cgroup. Read the parent slice across a restart.
   None of these results authorizes a phone action.
 
-Rebuild in fresh private scratch with the retained donors. Run `server1.py` for `vm`, `board`, `fixtures`, `denied` and `loader`.
-Run [server1_vm.sh](../../workspace/public/src/platform/base_v2/resident_ram/server1_vm.sh) with `loader`, then `server1.py pack`.
+Rebuild in fresh private scratch with the retained donors. Run `server1.py` for `vm`, `board`, `fixtures`, `denied` and `loader`. Run [server1_vm.sh](../../workspace/public/src/platform/base_v2/resident_ram/server1_vm.sh) with `loader`, then `server1.py pack`.
 Use separate VM calls with `vm-final combined30 normal`, `vm-stress stress11 stress`, `vm-denied wrong3 denied` and `vm-http fault http`.
 The isolated wrapper uses the VM lock, a 300 s fault limit and a 2,130 s normal limit. Service intervals and deadlines stayed unchanged.
 
+## server2
+
+**PASS_GO for the H0 benchmark. HOLD for a clock A/B.** [Both images already skip clock cleanup](S22PLUS_SERVER2_CLOCKS_H0_2026-12-23.md). The kernel forces `clk_ignore_unused`. No command-line change was necessary or possible through the DTB.
+The [build](../../workspace/public/src/platform/base_v2/resident_ram/server2.py) adds lab-only `memlat` and fresh station identity. The 300 s VM passed both logins, four UTC records, export, 120 benchmark rows and an armed finish. The delivery remains 1,800 s.
+AP SHA-256 `884c9af595fc903b5b79dd6783d78ace67b23bb4fc8e22d5e4f8edc2b4cb16f6`. From the main checkout with `h` and `pc` as above, use **server2** and **40%**.
+
+```sh
+python3 -B workspace/private/tools/lean/import_delivery.py "$h/workspace/private/outputs/server2" server2 40
+# Only during a separately authorized service window
+for action in start memlat test export; do python3 -B "$pc" server2 "$action" || break; done
+```
+
+Results go to `workspace/private/scratch/server2/` here. Bare actions still select server1.
+
 ## Useful later
 
-Public links below use a commit or publication date. **Seen** means a search-index snapshot checked on 2026-12-23 when no publication date was available.
-Mailing-list posts were read through public archive results. No downloaded code or binaries were used.
+**Seen** means a search-index snapshot checked on 2026-12-23 when no publication date was available. Mailing-list posts came from public archive results. No downloaded code or binaries were used.
 
 - **Confirmed locally.** [Linux cgroup v2](https://cdn.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html) and [systemd resource control](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control), seen. Check effective CPUs and memory events in the running guest.
 - **Confirmed in source.** [S22 initial USB and simplefb, 11cf389c](https://git.zx2c4.com/wireguard-linux/commit/?id=11cf389c103f69d1170fbd70acbcc282cf03b748) and [linux-next 8e675856](https://kernel.googlesource.com/pub/scm/linux/kernel/git/next/linux-next/%2B/8e67585674c6cf2330d411eed8031423d4689c2b/arch/arm64/boot/dts/qcom) identify r0q. Our 7.2.11 source agrees. FYG8 g0q vendor DTS has USB role switching. Recheck the actual PHY supplies before SuperSpeed.
