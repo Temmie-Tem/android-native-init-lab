@@ -271,3 +271,53 @@ station `HEALTHY_30M`. server3 image, CPU 7, 64 MiB, switched within one boot.
 - Max is about 65% of the stock read speed (31.3 GB/s) and near its latency
   (127 ns).
 - No Wi-Fi stall in this run. HoneyDispatch passed with 8 records.
+
+## Run 16: USB is at its limit, and a Wi-Fi bulk send stalls at once
+
+`2a199ab0…`, same server3 AP, 21:33:39 to 21:49:07. `ANDROID_CLOSED_HEALTHY`,
+station `WIFI_LOSS_USB_ALIVE`.
+
+- **USB transfer** of 150 MiB ran at about 39.5 MB/s from the phone and 35 to
+  37 MB/s to it. The memory request made no difference. That is close to the
+  practical limit of USB 2. server1 gave about 4.4 MB/s, before the USB
+  transfer fix in server3.
+- **Wi-Fi send** of 40 MiB from the phone started at about 768 s with memory at
+  `off`. It never finished. The driver's first query timeout is at 778.3 s, so
+  the link had stopped by about 776 s. The run ended early as built.
+- Wi-Fi had been healthy for over 12 minutes of light use.
+
+## Run 17: receiving stalls it too, within one second
+
+`5e3e3695…`, same server3 AP, 21:49:56 to 21:56:34. `ANDROID_CLOSED_HEALTHY`,
+station `BOTH_LOST`. Memory request at `max` before the transfer.
+
+| 1 s samples on the phone | Before | After |
+|---|---:|---:|
+| Packets received | 196 | 954, then frozen |
+| Bytes received | 34,667 | 1,152,165, then frozen |
+| Interrupts | 580 | 903, then frozen |
+| Packets queued to send | 201 | 506, later 511 with retries |
+
+- A 10 MiB upload to the phone stopped after 1.1 MB. **Neither sending nor slow
+  memory is needed for the stall.** A burst is enough in this image.
+- Run 7 moved 64 MiB each way over Wi-Fi at 11 MB/s and stayed up for 30
+  minutes. The PC and its wired link (100 Mbit/s) are unchanged and
+  the [server1 build](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md) reports the same 13 modules.
+  Its device tree is byte-identical to that of the load images that stalled in
+  runs 10 and 13. The next run repeats the run 7 image with the same transfer.
+
+## Run 18: the run 7 image now stalls as well, at the same packet count
+
+`9bb4cbf1…`, AP `5eed29ef…` (the run 7 file), 21:57:06 to 22:00:58.
+`ANDROID_CLOSED_HEALTHY`, station `WIFI_LOSS_USB_ALIVE`.
+
+- The same upload froze at once. Received packets went from 89 to 974 and
+  stopped, 1.35 MB, interrupts 741.
+- **So nothing we changed between the images causes the stall.**
+- **The packet count is the pattern.** Received at the stall: 970 completions in
+  run 13, 954 packets in run 17, 974 in run 18. The driver posts 1,007 receive
+  buffers at start (run 13, `rxbuf_post w=1007 r=0`). Leading reading: the chip
+  uses up the first batch and never uses the buffers posted after it. Light use
+  reaches that number later, which would fit runs 12 and 14.
+- Not proved. The `r=1007` in the run 13 dump may be the host's cached copy.
+  Run 7 itself is a counterexample, with about 45,000 packets received.
