@@ -1,0 +1,168 @@
+# S20+ Debian2 panel shutdown · 23 December 2026
+
+**PASS_GO for offline qualification. HOLD for a physical hour.** On SM-G986N / y2q / G986NKSS8IYC2 only, preserve the existing display path and use one fixed DSI0 transaction. On this board the first read stops at GCC or `mmcx-unproven`. Only the latter permits the separate `hold` attempt. If it succeeds, read again. Nothing automatically sends panel commands.
+
+| Command | H0 decision | Limit |
+|---|---|---|
+| `panel read`, `panel status` | PASS_GO | Read is passive. Status only shows the last snapshot. Ignore CC fields beyond `cc_read` and all downstream fields after a gate fails. |
+| `panel hold` | PASS_GO in model, HOLD on hardware | Optional, once, only after MMCX refusal with live GCC. This requests a shared SoC power vote. Its hardware use was not approved here. |
+| `panel off` | PASS_GO in model, HOLD on hardware until the supply path qualifies | Requires a live read and immediate recheck. Any admitted attempt is spent. |
+| `panel idle`, `panel on` | HOLD | Idle always refuses. No on command. Neither Download nor Android relight is certain on this AP. |
+| `panel confirm-dark`, `heartbeat` | PASS_GO in model, HOLD for extended physical use | A human must see darkness on this boot. Confirmation starts fresh thermistor sampling. Never infer darkness from DMA completion. |
+
+No phone access, runner invocation, grant change or transfer. H0 creates no authority. Use **`return_seconds = 660`** for the initial attended ten-minute study. Do not send continuing pulses there. The configured guest requests Download at 552 seconds. An extension session needs **`return_seconds = 3660`** from the outset, including 108 seconds of host allowance. The guest cap is 3552 seconds of uptime. A host wait cannot change the guest deadline.
+
+## Decision and risks
+
+1. **Lowest risk.** [Run 8](S20PLUS_LEAN_RUNS_2026-12-23.md) found HF and SF AXI both 80004220 and QMIP 80000002. A lit command panel can keep its frame. Reuse only the clock and power preservation part of [screen.patch](../../workspace/public/src/mainline/s20plus_y2q_h0/usb-mux/screen.patch). Linux skips unused cleanup for HF, SF and display XO. Only already-on MMNoC TBUs stay on. No simplefb, redraw or global ignore-unused. Existing SMMU behavior remains a risk.
+2. **Conditional vote.** Debian1 has no bound DISPCC owner. The kernel cannot infer MMCX from GCC or a deferred probe. The separate hold uses the exact unbound SM8250 DISPCC node, domain index 0, provider SM8250 RPMhPD, cell 6. Attach a virtual consumer, request NOM 256 and resume once. Require runtime enabled, active, usage positive and actual consumer performance state 256 before every downstream sample. No panel supply or PLL programming. Before sync the provider can clamp to its highest corner. This can raise the shared rail. See Linux `drivers/pmdomain/core.c` 532–561,1309–12 and `qcom/rpmhpd.c` 964–1007,1047–76. A blanket no-vote limit ends the sequence at the first refusal.
+3. **Higher risk, omitted.** If any required clock is off, do not seed a PLL, enable a branch or bind DRM. Dividers cannot establish valid bias, parent, DPHY, reset state or live lanes. Linux 7.2.11 `dispcc-sm8250.c` 571–594,1361–74 configures both PLLs and gating. `msm_mdss.c` 373 and `dsi_phy_7nm.c` 494–539 can reset hardware. A resource claim and a polling deadline cannot rescue a hung bus access.
+4. **Highest risk, omitted.** IYC2 DTBO 0/1 fragment 171 specifies reset GPIO 82 and TE 66. No independent display enable was found. The S2DOS05 ELVSS value 2000 configures short detection when leaving the off state. See `ss_dsi_panel_common.c` 4192–4231,4285–4301. Stock first finishes the DSI table, then applies any valid enable low, optional reset delay and conditional reset, pinctrl and reverse VCI, VDDR, VDD3 release. No off sleeps specified. The 10 ms VCI wait is on-only. AOT can suppress reset and regulator release. See `dsi_panel.c` 559–624,5650–74,5730 and `dsi_pwr.c` 77–106,176–202. No safe isolated GPIO or rail shortcut was established.
+
+The [S22+ vote study](S22PLUS_PANEL_POWER_2026-12-14.md) dropped an owned ICC request then a PM reference after shutdown. It did not prove lower power. Here the retained branches still need a floor. No independently owned ICC vote exists. Keep the reference even on partial failure. The guest continues on its original timer after ordinary command failures. A failure after TE disconnect may leave refresh stopped or the panel only partly programmed. No reset, speculative relock, retry or other fallback follows a partial send.
+
+## Exact register basis
+
+Hex offsets below add to these SoC register bases. All reads are 32-bit. Read-only rows have no new value, write delay or writeback. Unchanged fields are preserved. Sources refer to the Samsung Kernel.tar.gz identified in [stock acquisition](S20PLUS_G986N_STOCK_ARTIFACT_ACQUISITION_H0_2026-08-13.md), unless marked Linux. K is vendor/qcom/kona.dtsi. Y is kona-sde.dtsi. H is techpack/display/msm/dsi/dsi_ctrl_reg.h. C is dsi_ctrl_hw_cmn.c.
+
+| Bank and offsets | Required observation | Basis |
+|---|---|---|
+| GCC 100000 + b00c,b044,b034,b038,b020 | AHB, XO, HF and SF require bit 0 set and 31 clear. QMIP recorded only. Read via bound GCC regmap. | K2443–49, gcc-kona.c 1880–1936,2642–54. Linux sm8250.dtsi 4688–91. |
+| GCC + 7d050,7d058,7d054,7d06c | Existing provider keeps its four votes only where powered at init. No command writes. | K2580–2614. Linux gcc-sm8250.c 3280–3314 and gdsc.c 478–515. |
+| DISPCC af00000 + 3000,2000 | MMCX first. MDSS power bit 31 set, override, HW control and collapse bits 2:0 clear. Core reset bit 0 clear. | K2489–98,2723–40. dispcc-kona.c 1501. Linux gdsc.c 21–30,88–91. |
+| DISPCC + 605c,2080,200c,2024,2028,202c,2004,2038 | XO, AHB, MDP, VSYNC, BYTE0, BYTE0_INTF, PCLK0, ESC0 each enabled and not halted. | dispcc-kona.c 1419,862,1240,1383,880,898,1293,1204. Y585–91. |
+| CTL ae02000 + 200 × n, n 0–5, + f4,64 | Exactly one INTF_ACTIVE = 2. Others zero. Routed scheduler bit 0 idle after drain. | Y4–7,43–48. sde_hw_ctl.c 27,37,978 and sde_encoder_phys_cmd.c 825–26. |
+| INTF1 ae6b800 + 26c,ac,2b0 | No video bit 0. Sample frame and write line twice 50 ms apart. AR on requires frame progress. Drained line low 16 = 0 or 3200. | Y77–80. sde_hw_intf.c 40,65,82,630–33. sde_encoder_phys_cmd.c 768–803. |
+| DSI0 ae94000 + 0,4,8,c,5c | Version 2.4.0 or 2.4.1. CTRL & 1f7 = 1f5. STATUS 0, or 5 only with AR enabled. Require 0 after drain. FIFO error mask cccc4489 clear, idle mask 11111000 set. Height high 16 = 3200. | Y571–78. H9–12,32. C114–26,442,1057–77,1590–96. Linux dsi_cfg.h 27–28. |
+| DSI0 + 84,a8,100,11c,2d8,330 | Trigger 4 or 80000004, lanes 1f00 set and idle low 1f set, scheduled DMA bit 28 clear, clocks include 23f. CPHY and split bit 0 clear. | H42,51,74,147,149. C68–78,114. dsi_ctrl_hw_1_4.c 46–81,190–202 and _2_2.c 15,42–50. |
+| DSI0 + 68,b4,c0,120 | Reject ACK mask 1938000, lane errors 11111, timeout 111 or PLL unlock 10000. | H35,54,57,75. C1035–1108. |
+| PHY ae94400 + 3c, PLL ae94900 + 1b0 | Require control 1 and lock bit 0 set. | kona-sde-pll.dtsi 2–13. dsi_phy_hw_v4_0.c 31,121 and dsi_pll_7nm.c 134,1331–42. |
+
+The Linux config NoC has a CN0 keepalive including display_cfg (`interconnect/qcom/sm8250.c` 1483–1503). This is source evidence. Bus and domain transitions on this image remain unmeasured. The disabled MDSS node, no DRM, no DISPCC driver, no modules or devmem and exclusive bank claims exclude ordinary Linux writers. They cannot rule out firmware intervention.
+
+| Writes in order | Old check and new value | Delay and readback | Stock source |
+|---|---|---|---|
+| INTF1 + 288,2b4 | If AR = 80000002 require external TE. Clear TE bit 20 only, then AR bit 31 only. Skip both for idle AR 0 or 2. | Exact readback after each. Poll every 2–2.1 ms up to 200 ms. Require stable route, idle, frame and line over another 50 ms. | sde_hw_intf.c 517–23,601–07 and sde_encoder_phys_cmd.c 1873–1908. |
+| DSI0 + 15c,1ec | TPG and clear idle zero. TPG 0, local command FIFO clear 1 then 0. | 1 µs pulse. Read both zero. Repeat after each completion. No host or panel reset. | H89,126. C761–68. |
+| DSI0 + 110 | Reject errors or unknown bits. Preserve enables, W1C only DONE bit 0, arm bit 1. | Require DONE low and unchanged other latches before trigger. ACK bit 0 only after idle DONE and read low. | H71. C884–957,970–98. |
+| DSI0 + 15c,17c | From zero select 30006. Push only the three stock groups below. | Read back TPG. FIFO is a push port. Verify indirectly by completion. | H89,96. C704–30. |
+| DSI0 + 3c,4c,90 | DMA 14000000 or 10000000 and length within 24 bits. Set HS embedded 10000000 and length 12,20,8 bytes in turn. | Both read back, barrier, strobe 1 once. Poll every 10 µs up to 5 ms. Error wins. Require idle and fresh DONE. | H24,28,45. C731–56. The poll budget is local. |
+| DSI0 + 3c,4c,110 | After all three groups and stable recheck, restore original mode, length and interrupt enables only. | Exact readback. TE and AR stay stopped. | Same fields. Local success-only cleanup. |
+
+Both IYC2 panel overlays have 12 timings each. The compiled tables are at DTBO 0/1 lines 13268–13680 in the retained dtc output. All agree with `dsi_panel_S6E3HAB_AMB677TY01_wqhd_octa_cmd.dtsi` 3064–73. HS groups are vendor open + Display Off, vendor close + open + Sleep In, then vendor close. There is **no** wait after Display Off. Wait 160 ms after the last close. The shorter display-only table at 978 is insufficient. LAST and delay parsing follow `dsi_panel.c` 719–55,789–91,2461–65. Padding follows `dsi_ctrl.c` 1093–1134,1522. FIFO bypasses external command memory.
+
+## Stay and evidence
+
+Use repeated `status` samples before and after at the same load and connector. Compare sample age, battery `ua` and `input_uA`. MAX77705 gauge 36 register d0 is read-only. Multiply by 125 µA, reject the ambiguous sign bit. See [the earlier reader](../../workspace/public/src/mainline/s20plus_y2q_h0/diagnostics/readers.c) 342–52 and Linux max77705-hwmon.c 24–30,51–67. A current step supports a change but cannot prove sleep. No read turnaround was validated for DCS 0A. Look while SSH still works.
+
+[Debian1](S20PLUS_G986N_DEBIAN1_H0_2026-12-23.md) retains its independent guardian, one-shot charge disable, slot latch and priority of thermal and charger faults. The [long policy](S20PLUS_G986N_LONG_STAY_H0_2026-12-23.md#charger-review) supplies the ADC5 sequence only. No charge enable. After confirmation, an independent worker verifies SID0 and SID4 identities at 104–105. SID4 ADC5 base 3100 checks +08 idle, reads +42–46, writes masked bytes, reads all five back and writes +47 = 80 once. Require busy then EOC within 20 polls of 100–180 µs, channel 52 and +50–51 result.
+
+Exact masks and field sources are in [long/writes.h](../../workspace/public/src/mainline/s20plus_y2q_h0/long/writes.h) 8–43 and [long/charge.h](../../workspace/public/src/mainline/s20plus_y2q_h0/long/charge.h) 44–105. Require five valid samples, 10–40 °C, spread ≤50 mV, sweep under ⅓ second and age under 2 seconds. A hot result requests early return. The shared WPC thermistor needs independent physical comparison. The cached MAX TEMP is never a substitute.
+
+Only UID 1000 can submit the exact pulse. Require confirmed darkness, buck-only acceptable snapshot and valid gauge under 2 seconds old, all 14 TSENS fresh under 700 ms and below 58 °C, no cooling or alarm. Pulse every 10 seconds. Expiry is 30 seconds. At 552 only the admitted service slot can extend. Losing eligibility during extension requests immediate return. The guardian never calls display, I²C or ADC code to decide. A wedged CPU, SPMI or lost reset remains a physical recovery risk.
+
+## Delivery and use
+
+[Debian2 delta](../../workspace/public/src/mainline/s20plus_y2q_h0/debian2/) on `8220283fbb` uses the retained [Debian1](S20PLUS_G986N_DEBIAN1_H0_2026-12-23.md) board and model overlays. Private `workspace/private/analysis/s20-debian2/` contains the only new pair, client, link.env, keys, stock excerpts, guest logs and retained sources. Keep them private. The inherited stage profile string is `debian1-h0`. Identify Debian2 by its own pair, nonce and AP.
+
+| Item | Bytes | SHA-256 |
+|---|---:|---|
+| packaged/AP.tar.md5 | 34109481 | `f6784b6f13348a21c4f671526909ecc4e555156a83a5865f204a261ab4960091` |
+| packaged/boot.img | 67108864 | `d09ed7949fecb0d7c728dddbb154ce56997f458a716321abde83c5b647ce3407` |
+| packaged/pair.json | 1635 | `0490cba90d25e62f4f3ce1b6209c6f1a9b1c8de5327278dd581e70f1dcab4775` |
+| Board Image | 8499208 | `07bda597c210daf4289b4e5fefcd1e197ba65b87606567100e9f392f6b8d0c8c` |
+| Model Image | 9566216 | `570117950cc51be4fa72f513f8c85c7ac96c01b9c3ce971f4364b61c7ee7a289` |
+| DTB | 113457 | `cb063c84e87b90374cfb94131e5c8511641946dba95df4b7bd5787126d162ad4` |
+| Static init | 598000 | `b22c10357ec19b6eb43a5bd2902deaeb78c68d91be1381cf18a00c852024920a` |
+| Zstd newc | 14153407 | `8a689d69c3ce2e26245129f72922cb7c6213b50bc1b00e07a54196f0f4e90105` |
+| Handoff | 24932360 | `aba21b5b48b63d8c9c57c56c1b6a3dfe576b8875593f1d5fca55c40637236263` |
+
+Both APs contain only a regular boot.img.lz4. The original Magisk AP `1b33d098ea34b0396330cedf2e40c508704f1ba035b1f81e80a8526a637f1be2`, compressed member and decoded 64 MiB BOOT `d67d0af219d40d29f9e4d34da873e7aa33577d56fab68e2beccfe707418f7efc` match Debian1. Board runtime extent is 8,978,432 bytes. Both ramdisk copies fit. Page-aligned end 40,677,376 precedes AVB at 40,681,472. The retained signature does not authenticate this build.
+
+For a separately authorized attended boot, use each line individually. Stop on any failed read except the specific conditional hold below. Never replay hold or off after an uncertain reply. A cached status request and ordinary service checks are safe alternatives.
+
+```bash
+D=$PWD/workspace/private/analysis/s20-debian2
+sha256sum "$D"/packaged/{AP.tar.md5,boot.img,pair.json}
+"$D/connect.sh" up
+"$D/connect.sh" ssh status
+"$D/connect.sh" ssh panel read
+# Only after mmcx-unproven and only if the shared vote is in scope
+"$D/connect.sh" ssh panel hold
+"$D/connect.sh" ssh panel read
+# Only after live
+"$D/connect.sh" ssh panel off
+"$D/connect.sh" ssh panel status
+"$D/connect.sh" ssh status
+"$D/connect.sh" web
+"$D/connect.sh" wlan-ssh status
+# Separate extension session only, after host-complete AND seeing the screen dark
+"$D/connect.sh" ssh panel confirm-dark
+"$D/connect.sh" ssh status
+# Only after eligible=1 and with the long host wait
+while "$D/connect.sh" ssh heartbeat; do sleep 10; done
+# Stop the loop and close client sessions before cleanup
+"$D/connect.sh" down
+```
+
+## Host verification
+
+**PASS_GO H0.** After the review fixes, 24 panel guests and all 25 Debian1 regressions passed. The UID 1000 lab account exercised order refusals, read, off, confirmation, pulse and status over pinned VM SSH. HTTP still worked. Separate virtual WLAN admission and synthetic passive scan passed. Real association and USB timing remain unmeasured on Debian2.
+
+The [independent decoder](../../workspace/public/src/mainline/s20plus_y2q_h0/debian2/audit.py) compared every logged FIFO word, including LAST and padding, with the 24 timing tables from DTBO `b1135536cc5016352fa38a5406d42c67197c8134d5215cba8e5bba65f9d9dded`. The virtual backend models MMCX and display registers. It does not exercise physical regulator, clock, bus or DSI timing.
+
+Private `checks.json` and `panel-checks.json` bind the final results. The 811 input and output DTs were byte-verified in `trees.tar.gz`. Builds ran sequentially at -j6. Observed usage reached about 4.4 GiB before cleanup. About 382 MiB remains. No build VM remained.
+
+| ARM64 test | Observation |
+|---|---|
+| Loader | All 384 tree/slot pairs and ten controls reached unflatten. All 23 negatives rejected, including unequal ramdisk. |
+| Live, already idle, conditional hold | Three clean completions. Hardware path remains unmeasured. |
+| Clocks off, GDSC, XO, byte, dual route, failed vote or state restore, DSI busy, stale DONE | No trigger. The bus model rejects crossing a failed clock or power check. |
+| Stuck AR readback, endless transfer, clock loss during drain | No trigger. Missing DONE stopped after one trigger. Error with DONE stopped after two. No resend. |
+| No visual confirmation, stale ADC, ordinary service | Returned at 552.073 s. Pulse loss returned at 574.745 s. Invalid gauge at 575.057 s. Hot battery at 575.369 s. Sustained pulses reached 3552.057 s in virtual time. |
+
+Independent review found that genpd resume can ignore performance restore failure, the separate DISPCC XO was missing, and separate gauge fields could race. The confirming review passed active-state verification, the added clock check and one release/acquire timestamp. Model fault names now avoid old USB busy and stale TSENS injections. No live power or relight claim follows.
+
+Rebuild from this worktree root with the same retained inputs. Use a fresh private directory. The new identities change hashes. All VMs use the inherited timeouts and no host NIC.
+
+```bash
+set -eu
+umask 077
+S=workspace/public/src/mainline/s20plus_y2q_h0
+D=$PWD/workspace/private/analysis/s20-debian2
+P=$(mktemp -d "$D.XXXXXXXX")
+mkdir "$P/tmp" "$P/stock"
+cp "$D/stock/dtbo" "$P/stock/"
+export TMPDIR="$P/tmp" PYTHONDONTWRITEBYTECODE=1
+B=$PWD/../android-native-init-lab-usbhost/workspace/private/analysis/s20-debian1
+J=$PWD/../android-native-init-lab-s20port/workspace/private/analysis/s20plus-y2q-7-rc0-id-20261223
+E=$PWD/../android-native-init-lab-usbeth/workspace/private/analysis/s20plus-y2q-7-station2-20261223
+A=$PWD/../android-native-init-lab-resident/workspace/private/scratch/ram30-armed
+M=$PWD/../android-native-init-lab/workspace/private
+for stage in root model board package loaders; do
+  python3 -B "$S/debian2/build.py" "$stage" "$P" "$B" "$J" "$E" "$A" "$M" >"$P/$stage.log" 2>&1
+done
+for t in live idle ssh busy clocks gdsc xo byte dual ar drain loss timeout error stale no-vote hold-failed pstate steady expire gauge adc-hot adc-old blind; do
+  python3 -B "$S/debian2/test.py" "$P" "$E" "$A" "$M" "$t" >"$P/$t.log" 2>&1
+done
+for t in normal crash freeze init-hang no-udc no-enumeration stuck wet throttle mismatch p-entry-off hot missing never p-readback p-changed no-pon write-fail lost-write hot-lost absent unit wifi-fail lan radio; do
+  python3 -B "$S/debian1/fixture.py" "$P" "$E" "$A" "$M" "$t" >"$P/test-$t.log" 2>&1
+done
+python3 -B "$S/debian1/check.py" "$P" "$E" "$A"
+python3 -B "$S/debian2/audit.py" "$P"
+```
+
+## Useful later
+
+Search covered upstream, linux-next, lore and mirrors. Direct lore results were unavailable. The dated LKML mirrors below provided patch text. Dates for undated project pages are access dates, 2026-12-23. No external code or binaries were imported.
+
+* **Confirmed in local sources.** [Upstream SM8250 6f771ce6](https://code.googlesource.com/linux/torvalds/linux/%2B/6f771ce6c3bb2c4dc9d348b578871c7adb8b285b/arch/arm64/boot/dts/qcom/sm8250.dtsi) separates MMCX, MDSS and DSI clocks. [Qualcomm ea5b69a0](https://android.googlesource.com/kernel/msm-extra/display-drivers/%2B/ea5b69a0327130b9553a3ad6ede3efb2734be756/msm/dsi/dsi_ctrl_hw_cmn.c) has the TPG-local clear also present in IYC2 C761–68. [Autorefresh, 2021-01-09](https://lkml.iu.edu/hypermail/linux/kernel/2101.1/01148.html) matches the firmware setting in [the screen study](S20PLUS_G986N_SCREEN_CONSOLE_H0_2026-12-23.md). Its live value remains unknown.
+* **Confirmed in Linux 7.2.11.** [linux-next 2506121f](https://kernel.googlesource.com/pub/scm/linux/kernel/git/next/linux-next/%2B/2506121f625586726f593dc5e726248cdcf5e7fe/drivers/gpu/drm/msm/dsi/phy/dsi_phy_7nm.c) also checks PLL lock on prepare. [Pixel parent change 235c36a8](https://cos.googlesource.com/third_party/kernel/%2B/235c36a86cb76f18abaad4fc0042a506c005c315) matches our PCLK flags. [S20 x1q af7bf2a2](https://git.zx2c4.com/wireguard-linux/commit/arch/arm64/boot/dts/qcom/Makefile?id=af7bf2a2bf8fe01b6e2f68af19517a4eec48bdbb) shares Samsung board support. Keep the y2q panel table.
+* **Plausible comparisons, unchecked on this phone.** [postmarketOS 2023-03-27](https://gitlab.com/postmarketOS/pmaports/-/merge_requests/3981) reports built-in display modules for occasional loss. Compare [LineageOS S20 FE](https://blob.lineageos.org/preview/wiki/519000/devices/r8q/variant2/), [r8q UEFI](https://github.com/sitsirK/r8q-arch) and [Tab S7 SM8250](https://github.com/Iamtianyuyang/steamos-tabs7) for bring-up. None validates a y2q supply change.
+* **Other hardware, unchecked here.** [S22 r0q](https://github.com/cammo1997/SM-S901E-Linux-Part-Working) translates vendor display tables. [Tab S8+](https://github.com/aaronsb/sm-x800-linux) implements native DSC for S6TUUM1. [Asahi](https://asahilinux.org/docs/hw/soc/display-controllers/) distinguishes internal and external controllers. These are references for a full driver.
+
+## Traps seen elsewhere
+
+* **Contradicted by IYC2.** [S22+ Dec 7](S22PLUS_MAINLINE_HEADLESS_PANEL_OFF_H0_2026-12-07.md) skipped a busy autorefresh path. [Dec 8](S22PLUS_MAINLINE_HEADLESS_PANEL_OFF_H0_2026-12-08.md) drained it, but its four packets, 2340 lines and delays do not apply here. [Dec 14](S22PLUS_SESSION_OLED_2026-12-14.md) finally paired a dark screen with a still-live session. The [vote trial](S22PLUS_PANEL_POWER_2026-12-14.md#interrupted-control-return) later lost the first return observation despite service success.
+* **Confirmed in local code, hardware applicability unknown.** [GDSC timing fix 2022-03-14](https://lkml.rescloud.iu.edu/hypermail/linux/kernel/2203.1/07774.html) addresses rapid transitions. Local Linux uses waits 2/2/15. [PLL lock failure 2026-06-19](https://lkml.iu.edu/2606.2/06639.html), [PHY sequencing proposal 2026-09-23](https://lkml.iu.edu/2609.2/22086.html) and [cleanup proposal 2026-12-14](https://lkml.iu.edu/2612.1/16390.html) argue against cycling parents. Local vco_prepare still exits on failure without that cleanup. No specific y2q silicon erratum was established.
+* **Contradicted identity.** The [Note20 Ultra page](https://github.com/Glaysia/c2q-arch) describes r8q in the body. Excluded. A [2022-12-21 SM8250 DSC report](https://lkml.rescloud.iu.edu/hypermail/linux/kernel/2212.2/04919.html) describes corruption on other hardware. It is a lead only, unverified on y2q.
