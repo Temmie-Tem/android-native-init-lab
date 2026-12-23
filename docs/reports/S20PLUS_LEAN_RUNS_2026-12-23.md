@@ -244,3 +244,25 @@ started 18:12:33, Linux 6.18. The charger write had two independent reviews.
 clock on a 16-byte bus (307 MB/s), although Linux counts a maximum vote for
 DDR and LLCC. Either the votes do not take effect or another clock on that
 path is at its lowest rate. Not yet explained.
+
+Run 13 closed `ANDROID_CLOSED_HEALTHY` at 18:24:05 (`0fa4ad43…`). Stock Android
+then showed `Full`, fast charge type and a small positive current, so the
+charger works normally again after its stock initialization.
+
+## Run 14: on the home Wi-Fi from mainline
+
+AP `8c519b4d…`, started 18:25:03, Linux 7.2.11.
+[Second station image](S20PLUS_G986N_WIFI_STATION_BUILD_H0_2026-12-23.md#station-2-after-run-12--23-december).
+
+| Step | Result |
+|---|---|
+| Attach | ok in 1.9 s on the first attempt. The address readback has length 20, which confirms the cause of run 12 |
+| Passive scan | ok in 4.3 s, 13 networks (10 at 2.4 GHz, 3 at 5 GHz), -94 to -50 dBm |
+| Join | ok in 4.9 s: WPA2 completed, DHCP address on `wlan0`, gateway answered |
+| SSH over WLAN | key login from the bound PC, 32 MiB each way intact in 18.3 s (about 3.7 MB/s) |
+| 100 gateway pings | 0% loss, 1.7 / 2.0 / 6.2 ms, transmit rate 650 Mbit/s |
+| Off | **failed, code 44:** the kernel refused or could not finish the verified stop |
+
+The failed stop did not affect the timed return. Its cause is open. The low SSH
+rate fits the slow main memory measured in run 13 and was not separated from
+the radio path here. The PC's own wired link runs at 100 Mbit/s.
