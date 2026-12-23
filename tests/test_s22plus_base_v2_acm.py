@@ -25,6 +25,51 @@ with patch.object(sys, "path", [str(ACM), *sys.path]), patch.dict(sys.modules):
 
 
 class Console(unittest.TestCase):
+    def test_permission_race_and_replacement(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        match = ("ttyACM3", os.fstat(slave).st_rdev, 11)
+        replacement = (*match[:2], 12)
+        denied = PermissionError(errno.EACCES, "udev")
+        grace = {}
+        with (patch.object(collect, "discover", side_effect=[match, replacement,
+                                                            replacement, replacement, replacement]),
+              patch.object(os, "open", side_effect=[denied, denied, slave]) as opened,
+              patch.object(time, "sleep") as sleep):
+            self.assertIsNone(collect.connect("1-2", "fixture", grace=grace))
+            self.assertEqual(opened.call_count, 1)
+            self.assertEqual(collect.connect("1-2", "fixture", grace=grace), slave)
+            self.assertEqual(set(grace), {match, replacement})
+            self.assertEqual(sleep.call_count, 2)
+            os.write(master, b"first\n")
+            self.assertEqual(os.read(slave, 6), b"first\n")
+
+    def test_persistent_permission_error_and_cancellation(self):
+        for cancel in (False, True):
+            now = [0.]
+            def tick(seconds):
+                now[0] += seconds
+            with (self.subTest(cancel=cancel), patch.object(collect, "boottime", side_effect=lambda: now[0]),
+                  patch.object(collect, "discover", return_value=("ttyACM1", 1, 2)),
+                  patch.object(os, "open", side_effect=PermissionError(errno.EACCES, "denied")) as opened,
+                  patch.object(time, "sleep", side_effect=tick), self.assertRaises(PermissionError)):
+                collect.connect("1-2", "fixture", cancelled=lambda: cancel and now[0] > 0)
+            self.assertAlmostEqual(now[0], .05 if cancel else collect.UDEV_GRACE)
+            self.assertAlmostEqual(opened.call_count, 1 if cancel else collect.UDEV_GRACE/.05, delta=0 if cancel else 1)
+
+    def test_rediscovery_does_not_renew_permission_grace(self):
+        match = ("ttyACM3", 1, 11)
+        grace = {}
+        with (patch.object(collect, "discover", side_effect=[match, None, match]),
+              patch.object(os, "open", side_effect=PermissionError(errno.EACCES, "udev")),
+              patch.object(collect, "boottime", return_value=0.) as now, patch.object(time, "sleep") as sleep):
+            self.assertIsNone(collect.connect("1-2", "fixture", grace=grace))
+            now.return_value = collect.UDEV_GRACE
+            with self.assertRaises(PermissionError):
+                collect.connect("1-2", "fixture", grace=grace)
+            sleep.assert_called_once()
+
     def test_additive(self):
         settings = (ACM/"console.config").read_text().splitlines()
         original = (ACM.parent/"l1.config").read_text().splitlines()[0]
@@ -102,7 +147,7 @@ class Console(unittest.TestCase):
                 folder = Path(tmp)/"acm"
                 r, w = os.pipe()
                 try:
-                    def connect(port, serial, *, cancelled):
+                    def connect(port, serial, *, cancelled, grace):
                         self.assertFalse(cancelled())
                         self.assertEqual((port, serial), ("1-2", "fixture"))
                         if outcome == "ABSENT":
