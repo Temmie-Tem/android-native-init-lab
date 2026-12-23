@@ -1,44 +1,30 @@
 """Materialize just the guarded station module or its PCI test adapter."""
-from s1 import MOD, WORK, kbuild, only, require, sha, sp, shutil
+from s1 import HERE, MOD, WORK, kbuild, only, require, sha, sp, shutil
 from draft import render
 import pci
 
-OUT=WORK.parent/'diskroot2'
+OUT=WORK.parent/'diskroot3'
 
 
 def owner(out,virtual=False):
-    # Pin the actual thread calling finit_module. It has already detached
-    # from the station's mount namespace and closed the inherited fds.
-    window=out/'window.inc'
-    c=only(window.read_text(),'static bool s2_tried;', '''static bool s2_tried, s2_drained;
-static struct task_struct *s2_owner;
-void s2_claim_owner(void);
-void s2_claim_owner(void)
-{
-    get_task_struct(current);
-    WRITE_ONCE(s2_owner, current);
-}
-static bool s2_alive(void)
-{
-    struct task_struct *owner = READ_ONCE(s2_owner);
-    return owner && !(READ_ONCE(owner->flags) & PF_EXITING) &&
-        !READ_ONCE(owner->exit_state) && !fatal_signal_pending(owner);
-}''')
-    c=only(c,'if (current->pid != 1) return rc;',
-           'if (current != READ_ONCE(s2_owner) || !s2_alive()) return rc;')
-    c=only(c,'if (!s2_part || s2_failed', '''if (!s2_alive() || (write && !s2_drained) ||
-        !s2_part || s2_failed''')
-    c=only(c,'if (sysfs_streq(val, "reserve")', '''if (sysfs_streq(val, "drained") && s2_part && !s2_failed &&
-        !s2_drained && !s2_pending && !s2_denied && s2.flushes == 1 &&
-        !s2.blocks && l2_nonce_room(&s2, now)) {
-        s2_drained = true;
-        rc = 0;
-    }
-    if (sysfs_streq(val, "reserve") && s2_drained''')
-    c=only(c,'if (s2_part && now < s2.until && s2.blocks && s2.flushes &&',
-           'if (s2_part && s2_drained && now < s2.until && s2.blocks && s2.flushes >= 2 &&')
-    c=only(c,'!bdev_read_only(p) ||','!bdev_write_cache(p) || !bdev_fua(p) || !bdev_read_only(p) ||')
-    window.write_text(c)
+    shutil.copyfile(HERE/'owner.inc',out/'owner.inc')
+    flags='-DS2_PAIR'+(' -DPAIR_PCI_TEST' if virtual else '')
+    with (out/'Kbuild').open('a') as f:
+        print('CFLAGS_ufshcd.o += '+flags,file=f)
+    if not virtual:
+        hand=out/'g0q_handover.c'
+        hand.write_text(only(hand.read_text(),'set_disk_ro(disk, true);', """{
+        extern int s2_hold_ro(struct gendisk *disk);
+        rc = s2_hold_ro(disk);
+        if (rc) {
+            fput(file);
+            goto out_host;
+        }
+    }"""))
+        h=out/'g0q_native_mount.h'
+        h.write_text(only(h.read_text(),'set_disk_ro(disk, true);',
+                          '/* Keep the part0 hold acquired before GPT validation. */'))
+        require(all('set_disk_ro(' not in x.read_text() for x in (hand,h)),'wrong lock')
     init=out/('ufshcd-pci.c' if virtual else 'g0q_handover.c')
     anchor='int rc = g0q_ufshcd_core_init();' if virtual else 'work.core_rc = g0q_ufshcd_core_init();'
     init.write_text(only(init.read_text(),anchor,'''extern void s2_claim_owner(void);

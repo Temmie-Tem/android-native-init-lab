@@ -3,10 +3,10 @@ import json
 from pathlib import Path
 import sys
 from pair_build import reader,bindings
-from s1 import BOARD, WORK, sp, base, only, require
+from s1 import BOARD, WORK, sp, base, only, require, SD, kbuild, shutil
 
 out=Path(sys.argv[1]).resolve()
-require(out.is_relative_to(WORK.parent/'diskroot2'),'private fixture')
+require(out.is_relative_to(WORK.parent/'diskroot3'),'private fixture')
 reader(out,True)
 init=(BOARD/'init.c').read_text()
 phase=(BOARD/'phase_peer.h').read_text()
@@ -59,7 +59,26 @@ int main(void){
 # In the VM only, model continuously refreshed external health.
 p=out/'worker.inc'
 c=only(p.read_text(),'uint64_t health=life->health,','now_ms();\n    uint64_t health=life->health,')
-if sys.argv[2] in ('fast','withdrawn'):
+if sys.argv[2]=='profile':
+    # QEMU's UFS LU has no transfer-size hint properties. Model both
+    # values at the point where sd consumes the VPD block limits.
+    sd=out/'hint-sd'
+    sd.mkdir()
+    for name in ('sd.c','sd.h','sd_dif.c','scsi_logging.h','scsi_priv.h','Kbuild'):
+        shutil.copyfile(SD/name,sd/name)
+    src=sd/'sd.c'
+    src.write_text(only(src.read_text(),'if (sd_validate_min_xfer_size(sdkp))',
+           'sdkp->min_xfer_blocks=1; sdkp->opt_xfer_blocks=128; if (sd_validate_min_xfer_size(sdkp))'))
+    kbuild(sd)
+    sp.run(['file',sd/'sd_mod.ko'],check=True)
+    c=only(c,'plan.lib_ino=proof.ino=seed_ino;',r'''int minimum,optimal;
+    assert(!ioctl(part_fd,BLKIOMIN,&minimum) && !ioctl(part_fd,BLKIOOPT,&optimal));
+    dprintf(1,"VM hints %d %d\n",minimum,optimal);
+    plan.lib_ino=proof.ino=seed_ino;''')
+if sys.argv[2] in ('fast','withdrawn','guard','drain-stop','profile'):
+    if sys.argv[2]=='drain-stop':
+        c=only(c,'if (!service_live()) return fault(25,EPERM);',
+               'life->permitted=0; if (!service_live()) return fault(25,EPERM);')
     if sys.argv[2]=='withdrawn':
         # Remove service permission after read-only acquisition, before admission.
         c=only(c,'if (phase!=L2_BEGIN || wait_epoch(45000))',

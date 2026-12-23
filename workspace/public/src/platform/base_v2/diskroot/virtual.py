@@ -39,18 +39,19 @@ def boot(out,case,orig,pins,stage,mode='R',mcq=False,fixture_blobs=None):
     model.clone(orig,disk)
     files=[(n,stat.S_IFDIR|0o755,b'',0,0) for n in ('dev','sys','proc','l2','run')]
     files.append(('dev/console',stat.S_IFCHR|0o600,b'',5,1))
-    mod=(WORK.parent/'l2ro/ufs' if stage=='board' else WORK/('pci-'+stage))/'g0q_ml030.ko'
-    if rw and mode=='V':
-        mod=WORK/'pci-s1/g0q_ml030.ko'
-    blobs={'sd_mod.ko':(WORK/'sd/sd_mod.ko').read_bytes(), 'g0q_ml030.ko':mod.read_bytes()}
-    if rw:
-        blobs.update(pins,mode=mode.encode(),init=(WORK/'s2-init').read_bytes())
-        blobs.setdefault('map',commitment(pins))
-    else:
-        blobs.update({'init':(WORK/'probe/init').read_bytes(),'wifi.key':bytes(32),
-                      'l2.gpt':pins['pair'],'l2.uuid':pins['uuid']})
     if fixture_blobs is not None:
         blobs=fixture_blobs
+    else:
+        mod=(WORK.parent/'l2ro/ufs' if stage=='board' else WORK/('pci-'+stage))/'g0q_ml030.ko'
+        if rw and mode=='V':
+            mod=WORK/'pci-s1/g0q_ml030.ko'
+        blobs={'sd_mod.ko':(WORK/'sd/sd_mod.ko').read_bytes(), 'g0q_ml030.ko':mod.read_bytes()}
+        if rw:
+            blobs.update(pins,mode=mode.encode(),init=(WORK/'s2-init').read_bytes())
+            blobs.setdefault('map',commitment(pins))
+        else:
+            blobs.update({'init':(WORK/'probe/init').read_bytes(),'wifi.key':bytes(32),
+                          'l2.gpt':pins['pair'],'l2.uuid':pins['uuid']})
     files.extend((n,stat.S_IFREG|0o500,b,0,0) for n,b in blobs.items())
     image=out/(case+'.gz')
     image.write_bytes(model.vm.archive(files))
