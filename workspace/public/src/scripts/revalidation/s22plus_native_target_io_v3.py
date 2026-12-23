@@ -74,7 +74,7 @@ def select_android(text, target):
     return rows
 
 
-def health_projection(captures, target, android, *, loader_marker_sha256=None):
+def health_projection(captures, target, android, *, loader_marker_sha256=None, target_only=False):
     require(loader_marker_sha256 is None or type(loader_marker_sha256) is str and
         re.fullmatch('[0-9a-f]{64}',loader_marker_sha256),'loader marker identity differs')
     require(len(captures)==7,'fixed Android same-boot bracket is incomplete')
@@ -85,6 +85,8 @@ def health_projection(captures, target, android, *, loader_marker_sha256=None):
         require(not raw.read_stderr(handle,maximum=16384),'fixed Android read returned diagnostics')
     inventory=select_android(texts[0],target)
     repeated=select_android(texts[4],target)
+    if target_only:
+        inventory, repeated = ([r for r in rows if r[0] == target['serial']] for rows in (inventory, repeated))
     first=fields(texts[2],PROPERTY_FIELDS); last=fields(texts[6],PROPERTY_FIELDS)
     health=fields(texts[3],HEALTH_FIELDS|({'loader_marker'} if loader_marker_sha256 is not None else set()))
     require(inventory==repeated and texts[1]==texts[5]==target['topology'] and first==last,
@@ -133,6 +135,7 @@ class Android:
     READY_DISCONNECT_STDERR=()
     READY_POLL_SECONDS=.5
     # Zero keeps the first complete readiness read as readiness.
+    target_inventory_only=False
     READY_SETTLE_NS=0
     def __init__(self, tool, target, android, directory, *, guard):
         self.tool=tool; self.target=target; self.android=android
@@ -242,6 +245,8 @@ class Android:
         return self.project_health(captures)
 
     def project_health(self,captures):
+        if self.target_inventory_only:
+            return health_projection(captures,self.target,self.android,target_only=True)
         return health_projection(captures,self.target,self.android)
 
     def session_properties(self):
