@@ -1,4 +1,4 @@
-"""PC only, during an authorized server1 or server2 service. No discovery, retries or runner calls."""
+"""PC only, during an authorized server service. No discovery, retries or runner calls."""
 from datetime import datetime
 from http.client import HTTPConnection
 from ipaddress import IPv4Interface, IPv4Address
@@ -25,6 +25,21 @@ READY = """for n in $(busybox seq 1 50); do
     sleep .4
 done
 exit 1"""
+
+SERVERS = ('server1','server2','server3')
+COMPARE = """set -eu
+v=/sys/devices/server3/bandwidth
+trap 'echo off > "$v"' EXIT
+for step in off medium max off; do
+    echo "$step" > "$v"
+    sleep 1
+    cat "$v"
+    memlat 7
+    cat "$v"
+done"""
+DRAM = 'cat /sys/devices/server3/dram'
+MEASURE = {'memlat':'memlat', 'compare':COMPARE, 'dram':DRAM,
+           'compare-dram':COMPARE.replace('cat "$v"', 'cat "$v"\n    '+DRAM)}
 
 
 def set_utc(ssh):
@@ -83,7 +98,7 @@ def current(runs, binding):
 
 
 def main(action, name='server1'):
-    check(name in ('server1','server2'))
+    check(name in SERVERS)
     from server1 import MAIN, DEST, WORK, base
     work = WORK if name=='server1' else WORK.with_name(name)
     base.WORK = work
@@ -114,7 +129,8 @@ def main(action, name='server1'):
                  '-oStrictHostKeyChecking=yes','-oConnectTimeout=6',f'-oUserKnownHostsFile={known}',
                  '-i',str(client),'-p','2222','-b',source,'lab@'+host]
             def remote(cmd):
-                return sp.check_output(ssh+[cmd],stdin=sp.DEVNULL,stderr=sp.DEVNULL,timeout=135 if cmd=='memlat' else 30)
+                timeout=360 if cmd in (COMPARE,MEASURE['compare-dram']) else 135 if cmd=='memlat' else 30
+                return sp.check_output(ssh+[cmd],stdin=sp.DEVNULL,stderr=sp.DEVNULL,timeout=timeout)
             check(remote('id -u')==b'1000\n')
             if action=='start' and link=='usb':
                 set_utc(ssh)
@@ -123,12 +139,20 @@ def main(action, name='server1'):
                 agent=name+'-'+link
                 expected.append((agent,time.time()))
                 get(host,18080,'/?'+name+'='+link,source,agent)
-            if action=='memlat':
-                data=remote('memlat')
-                path=work/f'memlat-{time.time_ns()}.txt'
+            if action in MEASURE:
+                data=remote(MEASURE[action])
+                path=work/f'{action}-{time.time_ns()}.txt'
                 with path.open('xb') as f:
                     f.write(data)
                 print('Memory measurements saved to',path)
+                if action.startswith('compare'):
+                    rows=data.splitlines()
+                    check([x.split()[0] for x in rows if x.startswith(b'mode=')]==
+                          [b'mode='+s for s in (b'off',b'medium',b'max',b'off') for _ in range(2)])
+                    check(sum(x.startswith(b'cpu=7 ') and x.endswith(b'verify=ok') for x in rows)==60)
+                if action in ('dram','compare-dram'):
+                    check(sum(x.startswith(b'model=0 mccc_period_ps=') and b' mccc_Hz=' in x
+                              for x in data.splitlines())==(1 if action=='dram' else 8))
                 return
             if action=='status':
                 data=remote('systemctl status && journalctl --utc --no-pager -n 30')
@@ -156,10 +180,12 @@ if __name__=='__main__':
     args=sys.argv[1:]
     name=args.pop(0) if len(args)==2 else 'server1'
     actions=('start','test','export','status','honey','web')
-    if name=='server2':
+    if name in ('server2','server3'):
         actions+=('memlat',)
-    if name not in ('server1','server2') or len(args)!=1 or args[0] not in actions:
-        raise SystemExit('Usage: server1_pc.py [server1|server2] start|test|export|status|honey|web|memlat')
+    if name=='server3':
+        actions+=('compare','dram','compare-dram')
+    if name not in SERVERS or len(args)!=1 or args[0] not in actions:
+        raise SystemExit('Usage: server1_pc.py [server1|server2|server3] start|test|export|status|honey|web|memlat|compare|dram|compare-dram')
     try:
         main(args[0],name)
     except Exception as error:
