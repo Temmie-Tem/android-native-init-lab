@@ -1,0 +1,19 @@
+dt-bindings: interconnect: describe SM8450 BWMON4 and BWMON5
+
+The CPU monitor has unified registers. The LLCC monitor needs the
+explicit clear sequence. Both use the existing driver fallbacks.
+
+--- a/Documentation/devicetree/bindings/interconnect/qcom,msm8998-bwmon.yaml
++++ b/Documentation/devicetree/bindings/interconnect/qcom,msm8998-bwmon.yaml
+@@ -40,4 +40,5 @@
+               - qcom,sm6350-llcc-bwmon
+               - qcom,sm8250-cpu-bwmon
++              - qcom,sm8450-cpu-bwmon
+               - qcom,sm8550-cpu-bwmon
+               - qcom,sm8650-cpu-bwmon
+@@ -55,4 +56,5 @@
+               - qcom,sm6350-cpu-bwmon
+               - qcom,sm8250-llcc-bwmon
++              - qcom,sm8450-llcc-bwmon
+               - qcom,sm8550-llcc-bwmon
+               - qcom,sm8650-llcc-bwmon

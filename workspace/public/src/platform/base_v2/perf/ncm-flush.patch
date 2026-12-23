@@ -1,0 +1,20 @@
+usb: gadget: f_ncm: rearm after a busy timeout flush
+
+For the 7.2.11 tree without 78585f90feb3. Use the relative soft start
+from the 2026-12-18 linux-usb follow-up to avoid forwarding a queued
+timer. Do not stack this with either upstream change. No USB request
+was queued on the busy branch. Keep the original aggregation window.
+
+--- a/drivers/usb/gadget/function/f_ncm.c
++++ b/drivers/usb/gadget/function/f_ncm.c
+@@ -1159,5 +1159,9 @@
+ 		 * This will call directly into u_ether's eth_start_xmit()
+ 		 */
+-		netdev->netdev_ops->ndo_start_xmit(NULL, netdev);
++		/* A busy queue never reached wrap(). Keep the pending NTB.
++		 * Another CPU may have restarted this timer in the meantime.
++		 */
++		if (netdev->netdev_ops->ndo_start_xmit(NULL, netdev) == NETDEV_TX_BUSY)
++			hrtimer_start(data, TX_TIMEOUT_NSECS, HRTIMER_MODE_REL_SOFT);
+ 	}
+ 	return HRTIMER_NORESTART;
