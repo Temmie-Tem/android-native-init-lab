@@ -1,0 +1,50 @@
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -2089,5 +2089,5 @@
+ 		if (!y2q || !id_only || pcie_cfg != &cfg_1_9_0 ||
+ 		    !of_device_is_compatible(dev->of_node, "qcom,pcie-sm8250") ||
+-		    !res || res->start != 0x01c00000 ||
++		    !res || res->start != 0x5a000000 ||
+ 		    of_property_read_u32(dev->of_node, "linux,pci-domain", &domain) ||
+ 		    domain || atomic_read(&y2q_phase) != Y_TRAIN)
+--- a/drivers/pci/controller/dwc/y2q-id.inc
++++ b/drivers/pci/controller/dwc/y2q-id.inc
+@@ -22,4 +22,7 @@
+ 	if (ret)
+ 		return ret;
++	if (of_property_present(of_root, "lab,hang"))
++		for (;;)
++			schedule_timeout_uninterruptible(MAX_SCHEDULE_TIMEOUT);
+ 	ret = dw_pcie_wait_for_link(pci);
+ 	y2q_note("link", ret);
+--- a/drivers/usb/gadget/udc/dummy_hcd.c
++++ b/drivers/usb/gadget/udc/dummy_hcd.c
+@@ -932,4 +932,10 @@
+ static unsigned int reads;
+ static int dummy_pullup(struct usb_gadget *,int);
++static void delayed_connect(struct work_struct *unused)
++{
++	pr_info("SIM late connect\n");
++	dummy_pullup(vm_waiting, 1);
++}
++static DECLARE_DELAYED_WORK(sim_connect, delayed_connect);
+ #define mode(name) of_property_read_bool(of_root, "lab," name)
+ static int vm_xfer(struct i2c_adapter *adapter,struct i2c_msg *m,int num)
+@@ -992,5 +998,7 @@
+             if (mode("lost-strobe")) return -EIO;
+             if(mode("late-usb")) msleep(21000);
+-            if(vm_waiting && !mode("no-enumeration")) dummy_pullup(vm_waiting,1);
++            if (mode("late-service"))
++                schedule_delayed_work(&sim_connect, 355 * HZ);
++            else if(vm_waiting && !mode("no-enumeration")) dummy_pullup(vm_waiting,1);
+         }
+         return 1;
+--- a/drivers/pci/controller/dwc/steps.inc
++++ b/drivers/pci/controller/dwc/steps.inc
+@@ -201,4 +201,6 @@
+ 		return -EALREADY;
+ 	pr_info("Y2Q_RC0 request=%s\n", y2q_steps[next]);
++	if (next == Y_TRAIN && of_property_present(of_root, "lab,stall-command"))
++		msleep(3300);
+ 	if (next == Y_READ) {
+ 		complete(&y2q_request);

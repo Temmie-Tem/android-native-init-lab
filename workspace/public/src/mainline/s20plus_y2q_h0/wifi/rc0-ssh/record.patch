@@ -1,0 +1,51 @@
+--- a/init.c
++++ b/init.c
+@@ -132,17 +132,19 @@
+ 
+ #include "service.h"
+ 
++#include "log.h"
++
+ static _Noreturn void send_witness(void)
+ {
+     /* The only ACM function in this initramfs allocated the first port. */
+-    char marker[256];
++    char marker[512], result[352];
++    await_result(result, sizeof result);
+     int len = snprintf(marker, sizeof marker,
+-        "\n" WITNESS " se0=%08x,%08x,%08x,%08x,%08x status=%02x%02x%02x%02x%02x first=%03x"
+-        " route=%02x%02x%02x%02x%02x%02x%02x%02x\n",
+-        se0[0], se0[1], se0[2], se0[3], se0[4],
++        WITNESS " timer=1 status=%02x%02x%02x%02x%02x first=%03x"
++        " route=%02x%02x%02x%02x%02x%02x%02x%02x Y2Q_RC0 %s\n",
+         initial[0], initial[1], initial[2], initial[3], initial[4], first_route,
+         sample.stage, sample.result, sample.have_before, sample.before,
+-        sample.tx, sample.reply, sample.have_after, sample.after);
++        sample.tx, sample.reply, sample.have_after, sample.after, result);
+     if (len < 0 || (size_t)len >= sizeof marker) park("ACM_FORMAT", 0);
+     const int fd = open("/dev/ttyGS0", O_WRONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+     struct termios mode;
+@@ -155,7 +157,7 @@
+     cfmakeraw(&mode);
+     if (tcsetattr(fd, TCSANOW, &mode) < 0)
+         park("ACM_TERMIOS_FAILED", errno);
+-    for (unsigned int attempt = 0; attempt < 120 && boot_ms() < 150000; ++attempt) {
++    for (unsigned int attempt = 0; attempt < 540 && boot_ms() < 540000; ++attempt) {
+         set_slot();
+         if (write(fd, marker, (size_t)len) == len)
+             ++complete_writes;
+@@ -171,10 +173,13 @@
+         fputs("The y2q witness requires PID 1.\n", stderr);
+         return 1;
+     }
+-    dprintf(STDERR_FILENO, WITNESS " stage=INIT_ENTERED\n");
+     const int armed = arm_return();
+     if (armed) park("RETURN_NOT_ARMED", armed);
++    dprintf(STDERR_FILENO, WITNESS " stage=ARMED\n");
+     mount_runtime();
++    if (mount("tmpfs", "/tmp", "tmpfs", MS_NOSUID | MS_NODEV,
++              "size=32m,nr_inodes=4096,mode=1777"))
++        park("TMPFS_FAILED", errno);
+     publish(UDC_WAIT);
+     for (unsigned int attempt = 0; attempt < 360; ++attempt) {
+         if (access("/sys/class/udc/" UDC, F_OK) == 0) {
