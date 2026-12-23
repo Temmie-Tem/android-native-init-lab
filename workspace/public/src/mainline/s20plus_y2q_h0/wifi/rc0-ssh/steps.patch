@@ -1,0 +1,228 @@
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -1025,4 +1025,6 @@
+ };
+ 
++extern void y2q_probe_fault(const char *where, int rc);
++
+ static int __device_attach_driver(struct device_driver *drv, void *_data)
+ {
+@@ -1063,4 +1065,6 @@
+ 	 */
+ 	ret = driver_probe_device(drv, dev);
++	if (ret && dev->of_node && of_property_present(dev->of_node, "samsung,y2q-late"))
++		y2q_probe_fault("driver_probe_device", ret > 0 ? -ret : ret);
+ 	if (ret < 0)
+ 		return ret;
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+@@ -5409,4 +5409,6 @@
+ }
+ 
++extern void y2q_probe_fault(const char *where, int rc);
++
+ static int qmp_pcie_parse_dt(struct qmp_pcie *qmp)
+ {
+@@ -5422,6 +5424,8 @@
+ 
+ 	ret = qmp_pcie_get_4ln_config(qmp);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_get_4ln_config", ret);
+ 		return ret;
++	}
+ 
+ 	base = devm_platform_ioremap_resource(pdev, 0);
+@@ -5458,10 +5462,14 @@
+ 
+ 	ret = devm_clk_bulk_get(dev, 1, qmp->pipe_clks);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("devm_clk_bulk_get", ret);
+ 		return ret;
++	}
+ 
+ 	ret = devm_clk_bulk_get_optional(dev, qmp->num_pipe_clks - 1, qmp->pipe_clks + 1);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("devm_clk_bulk_get_optional", ret);
+ 		return ret;
++	}
+ 
+ 	return 0;
+@@ -5490,14 +5498,20 @@
+ 
+ 	ret = qmp_pcie_clk_init(qmp);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_clk_init", ret);
+ 		return ret;
++	}
+ 
+ 	ret = qmp_pcie_reset_init(qmp);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_reset_init", ret);
+ 		return ret;
++	}
+ 
+ 	ret = qmp_pcie_vreg_init(qmp);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_vreg_init", ret);
+ 		return ret;
++	}
+ 
+ 	/* Check for legacy binding with child node. */
+@@ -5509,10 +5523,14 @@
+ 		ret = qmp_pcie_parse_dt(qmp);
+ 	}
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_parse_dt", ret);
+ 		goto err_node_put;
++	}
+ 
+ 	ret = qmp_pcie_register_clocks(qmp, np);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_register_clocks", ret);
+ 		goto err_node_put;
++	}
+ 
+ 	qmp->mode = PHY_MODE_PCIE_RC;
+@@ -5521,4 +5539,5 @@
+ 	if (IS_ERR(qmp->phy)) {
+ 		ret = PTR_ERR(qmp->phy);
++		y2q_probe_fault("devm_phy_create", ret);
+ 		dev_err(dev, "failed to create PHY: %d\n", ret);
+ 		goto err_node_put;
+@@ -5531,4 +5550,6 @@
+ 	phy_provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
+ 
++	if (IS_ERR(phy_provider))
++		y2q_probe_fault("phy_provider", PTR_ERR(phy_provider));
+ 	return PTR_ERR_OR_ZERO(phy_provider);
+ 
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -2091,7 +2091,7 @@
+ 		    !res || res->start != 0x01c00000 ||
+ 		    of_property_read_u32(dev->of_node, "linux,pci-domain", &domain) ||
+-		    domain || y2q_done)
++		    domain || atomic_read(&y2q_phase) != Y_TRAIN)
+ 			return -ENODEV;
+-		if (ktime_get_boottime_seconds() >= 20 || y2q_expired())
++		if (y2q_expired())
+ 			return -ETIMEDOUT;
+ 		pr_info("Y2Q_RC0 probe\n");
+@@ -2208,6 +2208,8 @@
+ 
+ 	ret = pcie->cfg->ops->get_resources(pcie);
+-	if (ret)
++	if (ret) {
++		y2q_note("get_resources", ret);
+ 		goto err_pm_runtime_put;
++	}
+ 
+ 	pp->ops = &qcom_pcie_dw_ops;
+@@ -2227,6 +2229,8 @@
+ 		 */
+ 		ret = qcom_pcie_parse_legacy_binding(pcie);
+-		if (ret)
++		if (ret) {
++			y2q_note("pciephy", ret);
+ 			goto err_pm_runtime_put;
++		}
+ 	}
+ 
+@@ -2246,4 +2250,7 @@
+ 	{
+ 		int pm = pm_runtime_put_sync(dev);
++
++		if (ret && !y2q_probe_error)
++			y2q_probe_fault("run_bound", ret);
+ 
+ 		pm_runtime_disable(dev);
+--- a/drivers/pci/controller/dwc/y2q-id.inc
++++ b/drivers/pci/controller/dwc/y2q-id.inc
+@@ -1,5 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /* Included by pcie-qcom.c only in the 7.2.11 y2q ID experiment. */
+-#include "worker.inc"
++#include "steps.inc"
+ 
+ static int y2q_read_id(struct dw_pcie *pci, void __iomem *cfg, ktime_t end)
+@@ -38,4 +38,13 @@
+ 		return -ENOLINK;
+ 
++	if (y2q_expired())
++		return -ETIMEDOUT;
++	ret = y2q_wait_id();
++	if (ret <= 0)
++		return ret;
++	/* The link can change while the operator considers the read. */
++	if ((status ^ dw_pcie_readw_dbi(pci, cap + PCI_EXP_LNKSTA)) &
++	    (PCI_EXP_LNKSTA_CLS | PCI_EXP_LNKSTA_NLW | PCI_EXP_LNKSTA_DLLLA))
++		return -ENOLINK;
+ 	if (y2q_expired())
+ 		return -ETIMEDOUT;
+@@ -85,10 +94,14 @@
+ 		return -EINVAL;
+ 	port = list_first_entry(&pcie->ports, struct qcom_pcie_port, list);
+-	if (!port->phy)
++	if (!port->phy) {
++		y2q_note("pciephy", -ENODEV);
+ 		return -ENODEV;
++	}
+ 
+ 	ret = dw_pcie_get_resources(pci);
+-	if (ret)
++	if (ret) {
++		y2q_note("dw_resources", ret);
+ 		return ret;
++	}
+ 	res = platform_get_resource_byname(to_platform_device(dev), IORESOURCE_MEM, "config");
+ 	if (!res || res->start != 0x60100000 || resource_size(res) != SZ_1M ||
+@@ -97,15 +110,23 @@
+ 		return -EINVAL;
+ 	cfg = devm_pci_remap_cfg_resource(dev, res);
+-	if (IS_ERR(cfg))
++	if (IS_ERR(cfg)) {
++		y2q_note("cfg_map", PTR_ERR(cfg));
+ 		return PTR_ERR(cfg);
++	}
+ 	pins = devm_pinctrl_get(dev);
+-	if (IS_ERR(pins))
++	if (IS_ERR(pins)) {
++		y2q_note("pinctrl", PTR_ERR(pins));
+ 		return PTR_ERR(pins);
++	}
+ 	sleep = pinctrl_lookup_state(pins, PINCTRL_STATE_SLEEP);
+-	if (IS_ERR(sleep))
++	if (IS_ERR(sleep)) {
++		y2q_note("sleep_pins", PTR_ERR(sleep));
+ 		return PTR_ERR(sleep);
++	}
+ 	wl = devm_regulator_get_optional(dev, "wlan-enable");
+-	if (IS_ERR(wl))
++	if (IS_ERR(wl)) {
++		y2q_note("wlan_supply", PTR_ERR(wl));
+ 		return PTR_ERR(wl);
++	}
+ 
+ 	/* One powered attempt on a single platform device, even on deferral. */
+@@ -124,5 +145,5 @@
+ 
+ 	/* The fixed regulator includes the IYC2 200 ms stabilization delay. */
+-	ret = (ktime_get_boottime_seconds() >= 20 || y2q_expired()) ?
++	ret = y2q_expired() ?
+ 		-ETIMEDOUT : regulator_enable(wl);
+ 	y2q_note("wlan", ret);
+@@ -180,5 +201,5 @@
+ 	if (!ret)
+ 		ret = y2q_read_id(pci, cfg, end);
+-	y2q_note("id", ret);
++	y2q_note("test", ret);
+ reset:
+ 	qcom_pcie_perst_assert(pcie);

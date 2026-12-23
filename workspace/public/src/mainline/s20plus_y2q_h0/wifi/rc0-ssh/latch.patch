@@ -1,0 +1,17 @@
+--- a/service.h
++++ b/service.h
+@@ -83,10 +83,13 @@
+ {
+     /* A configured UDC has the fixed deadline even after disconnect. Only
+      * start once, and only on the two proven switch outcomes. */
+-    if (!started && (sample.result == VERIFIED || sample.result == ALREADY_USB) &&
++    if (!started && boot_ms() < 150000 && (sample.result == VERIFIED || sample.result == ALREADY_USB) &&
+         udc_slot() == 1) {
+         started = 1;
+         __atomic_store_n(&configured, 1, __ATOMIC_RELEASE);
++        /* Do not make controls reachable if the timer could have sampled
++         * before the configured latch. Preserve run 6's launch window. */
++        if (boot_ms() >= 150000) return;
+         service = fork();
+         if (service == 0) serve();
+         if (service < 0) return_note("SERVICE_FORK_FAILED");
