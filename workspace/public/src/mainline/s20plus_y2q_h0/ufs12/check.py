@@ -1,0 +1,99 @@
+"""Offline evidence replay for both UFS RAM trials, including negative commands."""
+from pathlib import Path
+import json
+import re
+import sys
+from render import base, c, d, here, r, trial
+
+# Keep Debian1 archive, ELF, loader, guardian, return, USB peer and failure
+# checks. WLAN software and credentials have been removed from these guests.
+baseline = r.read(base/'check.py','bbfcde9c035456e09c6ee8587280d7539403275ec98b896347d1503b697d91d3').decode()
+negative = {
+    'busy':(-16,0), 'query':(-1,0), 'purge':(-1,1), 'attr':(-1,1), 'timeout':(-110,1),
+    'bad-ua':(-5,4), 'short-sense':(-5,4), 'false-good':(-71,5),
+    'wrong-direction':(-1,6), 'write':(-1,6), 'wrong-lba':(-1,6), 'wrong-lu':(-1,6),
+    'extra-block':(-1,6), 'bad-prdt':(-1,6), 'small':(-34,6), 'wrong-tag':(-71,7),
+    'residual':(-71,7), 'bad-crc':(-74,7), 'padding':(-116,7)
+} if trial==2 else {}
+valid = {'normal','absent','crash','freeze','p-entry-off','throttle','mismatch'}
+
+
+def trace(case, console):
+    result = re.findall(rb'Y2Q_UFS U(\d) worker=(-?\d+)',console)
+    active = case in valid or case in negative
+    rc, count = negative.get(case,(0,7 if active else 0))
+    assert result == ([(str(trial).encode(),str(rc).encode())] if active else []), (case,result)
+    if trial == 1:
+        if case=='absent':
+            assert b'sample=0\nworker=0' in (d/'vm-absent/ssh.out').read_bytes()
+        return {}
+    o = d/('vm-'+case)
+    log = (o/'qemu.log').read_text()
+    assert 'pwrite' not in log and 'ufs_err_' not in log and 'ufs_mcq_' not in log
+    assert 'ufs_exec_task' not in log
+    assert re.findall(r'^ufs_exec_.*',log,re.M) == [
+        'ufs_exec_nop_cmd UTRLDBR slot 0',
+        'ufs_exec_query_cmd slot 0, opcode 0x6',
+        'ufs_exec_query_cmd slot 0, opcode 0x5',
+        *['ufs_exec_scsi_cmd slot 0, lun 0x0, opcode '+op for op in ['0x0','0x0','0x9e','0x28']]
+    ][:count],case
+    regs = re.findall(r'^ufs_mmio_write addr (\S+) data (\S+) size 4$',log,re.M)
+    expect = []
+    if active:
+        expect = ['0x34','0x90']
+        if case!='busy':
+            expect += ['0x54','0x50','0x60']+['0x58']*count+['0x60','0x34']
+            assert regs[-2:]==[('0x60','0x0'),('0x34','0x0')]
+    assert [reg for reg,_ in regs]==expect,case
+    assert all(v=='0x1' for reg,v in regs if reg=='0x58')
+    reads = re.findall(r'blk_co_preadv .*?offset (\d+) bytes (\d+)',log)
+    assert reads == [('0','512')]+[('4096','4096')]*int(count==7),case
+    if active:
+        assert log.index('blk_co_preadv') < log.index('ufs_mmio_read')
+    if count==7:
+        assert log.index('opcode 0x28') < log.rindex('blk_co_preadv')
+    if case=='absent':
+        ssh = (o/'ssh.out').read_text()
+        assert 'sequence=0 issued=7 sha256_match=1\nstopped=1\nworker=0' in ssh
+    return dict(trace_sha256=r.sha(o/'qemu.log'),issued=count,read10=int(count==7),rc=rc,backend_writes=0)
+
+
+def run():
+    # Retained checks, with four deployed services and no radio.
+    text = baseline.replace("rows['etc/station.conf'][1:]==","'etc/station.conf' not in rows and ")
+    text = text.replace("b'VM_STATION_TOOLS' in log", "b'VM_STATION_TOOLS' not in log")
+    text = text.replace("live={'absent','unit','wifi-fail','lan','radio'}", "live={'absent'}\ntimes.update(dict.fromkeys(negative,552))")
+    text = text.replace("b'VM_STATES=active active active active active'", "b'VM_STATES=active active active inactive active'")
+    text = text.replace("if case=='absent': assert b'station=unavailable' in outdata",
+                        "if case=='absent': assert b'U'+str(trial).encode()+b' uptime=' in outdata")
+    text = text.replace("for key in 'BLOCK MODULES USB_DUMMY_HCD DEVMEM IPV6 WATCHDOG ARM_QCOM_CPUFREQ_HW MMC SCSI_UFSHCD'.split():",
+        """for key in 'BLOCK SCSI SCSI_UFSHCD SCSI_UFSHCD_PLATFORM SCSI_UFS_QCOM PHY_QCOM_QMP_UFS'.split():
+    assert (f'CONFIG_{key}=y' in board)==(trial==2)
+for key in 'MODULES USB_DUMMY_HCD DEVMEM IPV6 WATCHDOG ARM_QCOM_CPUFREQ_HW MMC CHR_DEV_SG BLK_DEV_BSG SCSI_UFS_BSG SCSI_UFS_CRYPTO BLK_DEV_SD RPMB SCSI_UFSHCD_PCI USB_STORAGE SCSI_SCAN_ASYNC'.split():""")
+    # These guests boot earlier without the station files. Check the
+    # actual fault-to-stop delay and keep the absolute upper deadline.
+    text = text.replace("assert cause.decode()==code and lo<=t<hi", """if code=='B':
+                reason = b'unverified' if case=='p-readback' else b'changed'
+                stamp, = re.findall(rb'\\[\\s*([\\d.]+)\\] Y2Q_OFF danger reason='+reason,log)
+                assert log.index(b'Y2Q_OFF inherited') < log.index(b'Y2Q_OFF danger') < log.index(b'Y2Q return cause=B')
+                assert cause==b'B' and 0<=t-float(stamp)<.2 and t<hi
+            else:
+                assert cause.decode()==code and lo<=t<hi""")
+    text = text.replace("checks[case]=item","item.update(trace(case,log))\n    checks[case]=item")
+    text = text.replace('in r.here.iterdir()', 'in here.iterdir()')
+    if sys.argv[4:] == ['guests']:
+        # Diagnostic during an in-progress loader sweep. Never publish checks.json.
+        text = text[:text.index('cases=sum(')] + text[text.index('times={'):text.index('result=dict(files=')]
+        text += '\nprint("guest replay",len(checks))\n'
+    elif sys.argv[4:]:
+        raise ValueError('expected no additional arguments')
+    else:
+        text = text.replace("result=dict(files=", """assert len(cases)==len({row['case'] for row in cases})==417
+assert len(covers)==394 and len(checks)==21+len(negative)
+assert all(not name.startswith('usr/lib/firmware') for name in rows)
+result=dict(files=""")
+    exec(compile(text,str(base/'check.py'),'exec'),globals())
+
+
+if __name__=='__main__':
+    run()
