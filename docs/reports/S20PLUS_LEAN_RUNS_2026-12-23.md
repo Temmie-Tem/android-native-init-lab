@@ -495,3 +495,19 @@ request and was measured one to six times.
 - **Tool fault:** the guard ended steps early with reason `thermal` at a battery
   reading of 29.8 °C. It fires at 58 °C or on an incomplete sensor set. Which
   one is unknown, so the packaged series never completed.
+
+## Run 25: first look at the UFS controller from mainline, observation only
+
+AP `9d78ec4e…`, started 22:08:23. [U1 image](S20PLUS_G986N_UFS_U1_U2_H0_2026-12-23.md),
+Linux 7.2.11, attended. No controller write, no command, no link start.
+
+| Read at 41 s | Value |
+|---|---|
+| Supply and clock holds | ok, reference 19.2 MHz, core and UniPro 300 MHz |
+| Voltage requests | VCC 2.504 V, VCCQ 1.2 V, VCCQ2 1.8 V, PHY 0.88 V, PLL 1.2 V |
+| Controller | capability `1587031f`, version 3.0, hardware 4.2, enabled |
+| Activity | transfer and task doorbells 0/0 in both samples, interrupts off |
+| SMMU | streams e0 and 4e0 each match one translating entry |
+
+The bootloader leaves the controller enabled and idle. All conditions that the
+report sets for the U2 read are met.
