@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import time
 
+import verify
 from verify import boot, power, usb
 
 PON = "/soc@0/spmi@c440000/pmic@0/pon@800"
@@ -54,7 +55,7 @@ def check(exp, case):
     cmd = usb.vm.qemu() + ["-no-reboot", "-serial", "file:" + str(out/"serial.log"),
         "-kernel", exp/model/"arch/arm64/boot/Image", "-dtb", dt,
         "-initrd", exp/"candidate/initrd.gz",
-        "-append", "console=ttyAMA0 cpuidle.off=1 rdinit=/init"]
+        "-append", verify.APPEND]
     for path, addr in loads + [(usb.REFERENCE/"seed.ram", usb.vm.BASE-usb.vm.GUARD)]:
         cmd += ["-device", f"loader,file={path},addr={addr:#x},force-raw=on"]
     begin = time.monotonic()
