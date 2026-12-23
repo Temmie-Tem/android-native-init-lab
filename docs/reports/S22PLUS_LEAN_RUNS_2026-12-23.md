@@ -405,3 +405,36 @@ Run 22 closed `ANDROID_CLOSED_HEALTHY` at 01:22:28, station `HEALTHY_30M`.
   clock). They do not affect reads.
 
 Run 23 closed `ANDROID_CLOSED_HEALTHY` at 02:41:44.
+
+## Run 24: diskroot S2 refuses itself before the write
+
+`f6ed5b78…`, AP `18c54b3f…`, started 02:44:08 on 12-24, attended, approved by the
+operator. Closed `ANDROID_CLOSED_HEALTHY`.
+
+- Record: error 117 at the opening of the write window. No filesystem was mounted
+  read-write.
+- Cause: our board driver marks the disk read-only in two places and the worker
+  cleared one. The VM had only one, so it passed there.
+- The old record left its counters at zero on failure. A flush may have been sent.
+  No data write was possible on that path. The approval was treated as used.
+
+## Run 25: diskroot S2b, first approved write under this contract, good
+
+`b298f058…`, AP `68eda27f…`, started 03:17:34 on 12-24, attended, fresh approval.
+`ANDROID_CLOSED_HEALTHY` at 03:50:49, station `HEALTHY_30M`.
+
+- One 64-byte file created, synced and closed in 17 ms at service +45 s.
+- 15 writes, 22 blocks, 10 flushes. The VM had 13 writes and the same 22 blocks and
+  10 flushes.
+- The same boot reopened the filesystem read-only and read the file back.
+- Cold check after a reboot follows as run 26.
+
+## Run 26: cold check not reached, USB network never got its carrier
+
+`35021419…`, AP `85cc9bcf…` (diskroot-coldb), started 03:57:44 on 12-24, away.
+`ANDROID_CLOSED_HEALTHY` at 04:01:25, station `NO_PROOF`, returned by itself.
+
+- The PC saw the USB network device, but it stayed without a carrier until the
+  guest gave up at uptime 47 s, as designed. No earlier run shows this.
+- The check worker starts later, so storage was never opened. The same image runs
+  again as run 27.

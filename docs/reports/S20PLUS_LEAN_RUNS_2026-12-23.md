@@ -657,3 +657,21 @@ AP `db5ad632…`, started 01:42:44 on 12-24. SSH and ACM stages in step.
   Our checker accepts no extra bytes on GOOD and returned `-71`. The phone and the
   link were fine and the warm stop was clean.
 - The cold startup was not reached. A corrected U6b follows.
+
+Run 35 closed `ANDROID_CLOSED_HEALTHY` at 01:54:18, returned by itself.
+
+## Run 36: U6b reads both partition tables, both match the originals
+
+AP `dcc05854…`, started 03:16:04 on 12-24, attended.
+
+- Warm takeover worked a third time. 27 commands, 17 stages, about two seconds.
+- **Primary and backup GPT read twice each, equal and matching the pinned hashes.**
+  LU0 has 62,458,880 blocks.
+- Storage health: life estimate 1 of 10 for both memory types, pre-EOL normal. The
+  chip has used less than 10 % of its rated life.
+- The refused reply of run 35 is explained. It is the HPB region notice, raw
+  `801001000100`, a legal extra on a good read.
+- Stopped at the unit descriptor of LU0 with `-34`: our check wants "enabled = 1".
+  Leading reading: a unit with HPB reports 2. The descriptor has 45 bytes.
+- The cold startup was again not reached. U6c follows with descriptive values only
+  logged, not refused.
