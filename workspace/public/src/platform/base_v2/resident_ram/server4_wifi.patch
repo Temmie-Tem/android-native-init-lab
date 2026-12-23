@@ -1,0 +1,30 @@
+--- a/brcmfmac/msgbuf.c
++++ b/brcmfmac/msgbuf.c
+@@ -345,0 +346 @@
++	u32 first_idx;
+@@ -403 +404 @@
+-			*idx = 0;
++			*idx = pktids->first_idx;
+@@ -2316 +2317,3 @@
+-	msgbuf->rx_pktids = brcmf_msgbuf_init_pktids(NR_RX_PKTIDS,
++	/* Zero is invalid on FYG8. Keep 1024 usable RX IDs, including
++	 * the spare for reposts. TX keeps its zero-based pool. */
++	msgbuf->rx_pktids = brcmf_msgbuf_init_pktids(NR_RX_PKTIDS + 1,
+@@ -2319,0 +2323 @@
++	msgbuf->rx_pktids->first_idx = 1;
+--- a/brcmfmac/pcie.c
++++ b/brcmfmac/pcie.c
+@@ -614 +614,6 @@
+-	return (*(address));
++	u16 value = READ_ONCE(*address);
++
++	/* Ownership comes from a DMA index, possibly ahead of the IRQ.
++	 * Don't touch a slot before observing the producer/consumer. */
++	dma_mb();
++	return value;
+@@ -624 +629,4 @@
+-	*(address) = value;
++	/* Publish populated H2D slots or release consumed D2H slots
++	 * before the index. An unrelated ring can ring DB0 concurrently. */
++	dma_mb();
++	WRITE_ONCE(*address, value);
