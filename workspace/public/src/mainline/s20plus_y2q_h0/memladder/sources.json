@@ -1,0 +1,38 @@
+{
+  "init/main.c": {
+    "board": "25b586e560253efdeea8e86c646c4b2f2bd1c75421524823e93aee903afdc5df",
+    "model": "25b586e560253efdeea8e86c646c4b2f2bd1c75421524823e93aee903afdc5df"
+  },
+  "drivers/base/dd.c": {
+    "board": "08cf3d6c458cf42140ee69e16cfb43f8ab05b01fc55a13314bf809f204214ce7",
+    "model": "08cf3d6c458cf42140ee69e16cfb43f8ab05b01fc55a13314bf809f204214ce7"
+  },
+  "drivers/base/core.c": {
+    "board": "ce83df2b8fcb17cd833dc996c53d6f51f315bcd50a276dbf88081d9a570332cf",
+    "model": "ce83df2b8fcb17cd833dc996c53d6f51f315bcd50a276dbf88081d9a570332cf"
+  },
+  "drivers/clk/clk.c": {
+    "board": "a30805dc12b79b20f41dfaf20ce18aa04aa6afb332317b7c1310df3d2b2cd235",
+    "model": "a30805dc12b79b20f41dfaf20ce18aa04aa6afb332317b7c1310df3d2b2cd235"
+  },
+  "drivers/pmdomain/core.c": {
+    "board": "aa2162e66ff41a9fa2a50339dfc8ed2900ee814ed9f52af75c62b4b54dcfb8d9",
+    "model": "aa2162e66ff41a9fa2a50339dfc8ed2900ee814ed9f52af75c62b4b54dcfb8d9"
+  },
+  "drivers/soc/qcom/llcc-qcom.c": {
+    "board": "ca97b323dc0bae535367173d323bf248e8e1b422adbb8180c6d475a917966c97",
+    "model": "ca97b323dc0bae535367173d323bf248e8e1b422adbb8180c6d475a917966c97"
+  },
+  "init/base.c": {
+    "board": "156998c3ef6ac83c9fffe56ff15dc3593fbc06c0c3c2636ff45fd0e07a89ea23",
+    "model": "156998c3ef6ac83c9fffe56ff15dc3593fbc06c0c3c2636ff45fd0e07a89ea23"
+  },
+  "init/epss.h": {
+    "board": "ee553b0ef6dddfb35837c2ee94add2fd14b8614e57890d0dc441ea0f14e11b69",
+    "model": "ee553b0ef6dddfb35837c2ee94add2fd14b8614e57890d0dc441ea0f14e11b69"
+  },
+  "init/off.h": {
+    "board": "ce797b8dc91f346be9ceac6ba51d2ba5d3ba906b04dd61d96930c03a949ccf8b",
+    "model": "ce797b8dc91f346be9ceac6ba51d2ba5d3ba906b04dd61d96930c03a949ccf8b"
+  }
+}

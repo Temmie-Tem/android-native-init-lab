@@ -1,5 +1,4 @@
 # SM-G986N IYC2 long stay, 2026-12-23
-
 **PASS_GO for the offline ten-minute build. HOLD for a phone run pending the operator's separate charger review. HOLD for an hour.** The board cannot prove the display is dark. Use **return_seconds = 660** for this package. First use must be attended.
 
 | Part | Decision and scope |
@@ -10,9 +9,7 @@
 | Panel | HOLD. No panel commands or new display register access in this build. |
 | Stay | PASS_GO at ten minutes. PASS_GO for simulated extension. HOLD at 60 minutes on hardware. |
 | Tools and return | PASS_GO H0. The bench and five applets ran through SSH. The original rollback matched. |
-
 ## Deliverable
-
 [Sources](../../workspace/public/src/mainline/s20plus_y2q_h0/long/) build on [base2](S20PLUS_G986N_BASE_IMAGE_H0_2026-12-23.md#phone-result-and-fix) at worktree revision `24c50f4c1a`.
 Private directory `workspace/private/analysis/s20plus-y2q-usb-ssh-longstay-20261223/` holds `packaged/AP.tar.md5`, `packaged/pair.json`, the adjacent `keys/`, `link.env`, maps, configs, logs and `summary.json`. Only the outer package is current.
 
@@ -25,25 +22,19 @@ Private directory `workspace/private/analysis/s20plus-y2q-usb-ssh-longstay-20261
 | Board config | `94856a159339de6cb6a10148cf7dfb0c10e13ec5989cc02b92108346ab9e5caf` |
 | VM config | `29ab8ba1d137c5d575ec6b1f005a0f016bbc17778a285463cbd47fc28bdc261c` |
 | Power writes | `ec6e2badfc25738bba772db0a3ddb2c7877c9df9bc801b39819afdae8ac37c60` |
-
 ## What the phone established
-
 **Measured on base2, run 11.** Login took 7.9 s. The first TSENS0 status was `40000000`, with all monitored channels valid and a 39.9 °C peak. The sticky cycle monitor explains the original refusal.
 The heap test verified 134,217,728 words and freed 262,144 pages. MemTotal reached 11,668,256 KiB. EPSS accepted 17/12/10 rows. Dependent adds reached the intended clocks.
 The operator measured about 0.3 GB/s from prime, 118 MiB/s copy and 3.1 MB/s SSH input. Eight busy cores ran about 20 s before return. A thermal stop fits the timing. The final sensor sample and cause are unobserved.
 [Run 8](S20PLUS_LEAN_RUNS_2026-12-23.md#run-8-first-readings-of-the-inherited-hardware-state) measured wired charging, 4.350 V CV, about 570 mA input, 4.335 V cell and about +370 mA at an assumed 5 mΩ. No long-stay hardware test has occurred.
-
 ## Boot order and isolation
-
 1. Linux 6.18 retains the base2 handoff, reservations, mux, SSH, idle exclusion and Download path. The existing Qualcomm RPMh providers register during kernel startup. No APSS or secure watchdog change.
 2. PID 1 starts the guardian. Its first status read wakes the TSENS0 sampler. It reads controller status, ready and channels 1–14 every roughly 200 ms. USB proceeds independently. No new controller must succeed for SSH.
 3. A complete sweep below the stop threshold launches separate EPSS and heap workers and exports cached zones. The unchanged heap test holds the pattern for one second. The workers and USB may overlap.
 4. EPSS checks clocks, topology, domain enables, firmware frequency and voltage rows and inherited indices. It registers the conservative policies, adds frequency QoS requests, then launches the bandwidth worker. Each stage logs before work.
 5. `Y2Q_BW start` precedes late L3 registration, clock checks, enable and LUT reads, then LLCC, DDR and L3 path acquisition. Requests go to DDR, LLCC and L3 in that order. Look for `ready`, `disabled` or a missing completion.
 6. Independently, only verified routing or already-USB after `mux_once` closes the mux path lets PID 1 start power control once. `Y2Q_POWER start after mux` precedes SE0 reads, PMIC identification, conversions, charger and gauge snapshots and any mode change. PID 1 never waits on a bus lock.
-
 ## Bandwidth and cooling
-
 **Confirmed in local files.** Samsung SM-G986N_KOR_13 sources and stock trees follow the [server basics provenance](S20PLUS_G986N_SERVER_BASICS_H0_2026-12-23.md). Line numbers below use that kernel's drivers and the extracted board-0 DTS unless marked Linux 6.18.
 * Stock `cpufreq/qcom-cpufreq-hw.c` 319–338, 509–569 sets EPSS indices. No separate CPU CX command was found there. DTS 4909–4930, 5177–5213 and 5376–5456 describe firmware L3 voters, latency tables and independent bandwidth monitors.
 * Stock `devfreq/governor_memlat.c` 106–124 selects the first covering CPU row. `devfreq_qcom_fw.c` 46–86 aggregates firmware requests. `devfreq_devbw.c` 28–59 scales MiB/s. Linux 6.18 `qcom-cpufreq-hw.c` 76–129 can vote through OPPs. The base2 EPSS driver made no such vote.
@@ -65,9 +56,7 @@ The builder takes shared rows no higher than any of six variants and both DDR ta
 [Cooling](../../workspace/public/src/mainline/s20plus_y2q_h0/long/thermal.h) applies levels 1–5 at 58/60/62/64/66 °C. The maximum table index is floor((rows−1) × (5−level) / 5). Tighten at most once per second except immediate minimum at 66. Relax one level every two seconds below 54 on complete sweeps.
 At 68 °C hold minimum for at least one second from the last such sample. Two successive peaks ≥70 take immediate priority even on a sudden jump. QoS runs outside the sampler. No idle injection. Stock 75 °C notification and 110 °C isolation serve other purposes. Neither establishes safe sustained temperatures for this stack. Keep 70.
 `bench` adds three passes over two prefaulted 20 MiB buffers on available CPUs 0/4/7. It reports read, write and useful copy MiB/s with verification outside timing. BusyBox includes sort, sed, tail, head and awk.
-
 ## Charger review
-
 [All new power writes](../../workspace/public/src/mainline/s20plus_y2q_h0/long/writes.h) are in one file. C means `battery_v2/max77705_charger.c`, A means `iio/adc/qcom-spmi-adc5.c`. Register numbers and bytes in this table are hexadecimal. ADC offsets are relative to PM8150L SID4 ADC5 at 3100.
 
 | Target | Old | New | Samsung lines | Check |
@@ -99,9 +88,7 @@ RepSOC is a gauge estimate. Its Android scaling and actual capacity are unverifi
 * With charging off, three consecutive readings above +30 mA signal danger. Three below −300 mA disable control. Lost supervision for three seconds after a possibly-on dispatch, uncertain mode write or lost verification of an owned on state signals danger. A self-check refusal alone leaves USB, SSH and the timer up.
 * Normal exit requests the entry byte even above the policy cutoffs, subject to fresh 10–40 °C, 3.10 to below 4.35 V and all other safety checks. Require matching readback. Unsafe exits request off. Invalid data, changed hardware, stuck I/O or lost ACK can prevent restoration. A confirmed restored on state still running one second later gets a protective off attempt. No guarantee across hang, PON or cable change.
 * On known danger isolate power and establish safety before recovery. A successful BOOT rollback cannot verify the charger. Independent H0 source review passed after fixes to the exit and supervision paths and ADC timeout handling. The requested separate pre-use review remains outstanding.
-
 ### S22+ comparison
-
 | Step | Same MAX77705 behavior and differences |
 |---|---|
 | Ownership | [FYG8 stop](S22PLUS_CHARGE_STOP_H0_2026-12-23.md) and its [bus code](../../workspace/public/src/platform/base_v2/charge_bus.inc) use exact ID/revision, reserved clients, segment checks and zero retries. Here the route is y2q SE0 after mux, revision masked, with a single built-in worker. No FYG8 clients or station. |
@@ -109,9 +96,7 @@ RepSOC is a gauge estimate. Its Android scaling and actual capacity are unverifi
 | Switching | Both require open BD, preserve buck, change only B7 bit 0, verify the full byte and refuse replay. FYG8 admitted 05/04. Here WDTEN can also stay set through 15/14. Neither handoff proves mode-4 detail or load support on y2q. |
 | Policy and exit | FYG8 proposed 30 s rows, a timed trial with positive-current recovery evidence, or 80/75 SOC. Here the margin is 80/60 plus voltage, with faster sampling, a 40 °C ceiling and guarded restoration. The same signed current thresholds cover much shorter intervals. No claim that readback proves resumed current. |
 | Persistence | [CV risk](S22PLUS_BASE_V2_CHARGE_RISK_H0_2026-12-18.md), [L3 decrease](S22PLUS_L3_CHARGE_CAP_H0_2026-12-18.md) and [boot persistence](S22PLUS_CHARGE_LIMIT_PERSISTENCE_H0_2026-12-17.md) concern another control. No BB write here. A later stock initialization can change settings again. |
-
 ## Panel and time
-
 **HOLD.** The [screen study](S20PLUS_G986N_SCREEN_CONSOLE_H0_2026-12-23.md) identifies S6E3HAB AMB677TY01, 1440×3200, command DSC. Run 8 found both display AXI branches and QMIP display AHB off at GCC. Neither panel emission nor safe DSI access follows from those bits.
 The [S22+ study](S22PLUS_MAINLINE_HEADLESS_PANEL_OFF_H0_2026-12-07.md) used a different S6E3FAC and verified live branches. Its [attended sequence](S22PLUS_MAINLINE_HEADLESS_PANEL_OFF_H0_2026-12-08.md) drained INTF1 autorefresh before four DSI0 packets. [Releasing a display vote](S22PLUS_PANEL_POWER_2026-12-14.md) came later.
 **Missing readings in one boot.** Establish powered MDSS GDSC and active DISPCC AHB, DSI0 BYTE, BYTE_INTF, PCLK and ESC first. Only on a safe powered path identify active DPU INTF, TEAR_AUTOREFRESH_CONFIG and changing frame/line counts, then DSI host busy, FIFO and lane state. Confirm actual darkness optically or by a qualified panel power-mode read.
@@ -127,9 +112,7 @@ A future one-shot SSH command could refuse unless that path is live, drain the o
 | Limit | At 552 s a configured service needs a valid pulse and no alarm to extend. Loss of eligibility then ends extension. Absolute cap 3,552 s. Longest future **return_seconds = 3660** retains the 108 s margin. This AP needs **660**. |
 
 The guest authenticates the lab UID, so it cannot distinguish an interactive human from a process left running as that user. A pulse gives no authority for unattended work. No grant or runner change.
-
 ## Verification and limits
-
 * **Measured H0.** The AP is 11,079,721 bytes. Its only member is regular `boot.img.lz4` decoding to 67,108,864 bytes. Both copies, MD5 trailer, archive inventory, pair, rollback AP, member and decoded original matched. Initrd 3,462,398 bytes fits 4 MiB. Pre-AVB extent 16,830,464 bytes fits before 16,834,560.
 * Board and VM runtime extents are 6,488,064 and 6,881,280 bytes. Separate pins and model symbol exclusion passed. All 97 handoffs matched, including 64 slots and six board compositions. 74 reached unflatten, 23 refused. At exactly 4 MiB six boards passed and five malformed cases refused. All six CPU, ICC, PMIC, memory and trip maps checked.
 * [Qualification](../../workspace/public/src/mainline/s20plus_y2q_h0/long/qualify.py) checked 67 complete bounded QEMU cases and a separate impaired SSH session. The latter combined a stuck CPU probe and heap mismatch, ending after login checks. SSH, rejected login variants, commands, ACM witness, mux, crash, hang, kill, mock pet stop, failed returns, sensor flags, loss and hot cases passed.
@@ -137,19 +120,13 @@ The guest authenticates the lab UID, so it cannot distinguish an interactive hum
 * The charger model swept mode, protection and detail bytes. It tested ADC writes and freshness, locked/busy/wet/wireless states, drift, absent gauge, heat, current faults, lost acknowledgement, readback mismatch, hung worker, late closure, entry off and normal restoration. Normal login saw 15→14→15→14→15. A simulated failed reset triggered the one-second safe-off path.
 * Guest PON times were 552.027 s for SSH and 552.026 s for continuous pulses without panel proof. The dark fixture with pulses reached 3,552.026 s. Pulses ending around 550 s yielded 580.994 s. Long sequences use simulated time and clocked parser input. One real VM SSH command also exercised heartbeat. No physical hour or real-time soak.
 * Remaining uncertainties include PMIC access, charger state across reset, actual battery current and temperature, physical L3 access and RPMh delivery, sustained heat and panel state. A hardware hang can still need physical recovery. No live device action or commit.
-
 ## Useful later
-
 * [SM8250 DTS, da1a6b8](https://code.googlesource.com/linux/torvalds/linux/%2B/da1a6b8bec881b67f0e234ed19e8b7e2fb1e7812/arch/arm64/boot/dts/qcom/sm8250.dtsi) shows EPSS clocks. Checked against Linux 6.18 and the composed trees. Measure actual rates before blaming DDR.
 * [PM8150L, e6f5f48](https://android.googlesource.com/kernel/msm/%2B/e6f5f48ea0a4a9be9e44f5ce20850bb7163ea5c8/arch/arm64/boot/dts/qcom/pm8150l.dtsi) and [ADC5, 090c2c5](https://android.googlesource.com/kernel/msm.git/%2B/090c2c5774db4807fadaa2e283922264ae9267d1/drivers/iio/adc/qcom-spmi-adc5.c) corroborate the ADC family and request mechanism. Checked against local Samsung DT and driver. The board-specific channel still needs a physical comparison.
-
 ## Traps seen elsewhere
-
 * [S22+ CPU DVFS](S22PLUS_CPU_DVFS_2026-12-14.md) separates burst speed from heat under load. Log cooling level, volts, sustained bytes and current together.
 * S22+ idle detail and near-zero current could mask a failed restart. Confirm actual current after re-enable. A dark boot logo, an idle display bus or successful packet completion alone cannot establish panel sleep.
-
 ## Reduced first variant
-
 **PASS_GO for long-off H0 only. HOLD for attended use pending confirmation of the guardian fix to 12c47e0837.** The independent review rejected the original long image in c839929ea0 and accepted the B7 bit change. Do not use the earlier package for this comparison.
 [Variant sources](../../workspace/public/src/mainline/s20plus_y2q_h0/long-off/) produce `workspace/private/analysis/s20plus-y2q-usb-ssh-longoff-20261223/packaged/`. Use its own adjacent keys and link.env. **return_seconds = 660**. The configured guardian still requests Download at 552 s without waiting for the power worker. Thermal stops and refusal slots still apply.
 
@@ -166,9 +143,7 @@ The guest authenticates the lab UID, so it cannot distinguish an interactive hum
 | AP | `8cd8dd0615464c9a66aba6ba2e66ce46b7f0132f97c145281f31b0160cf1faa8` |
 | Pair | `0c3fdcad08a7152bddffe442b208b23b17c2a64b0664130e82647921653d97d3` |
 | BOOT | `2093deda5e8e520c1082b4a2c2e3358592bd9eabd978cb1e2cfc62037f9b7ca9` |
-
 ## Run 13 and memfix
-
 **PASS_GO for H0 comparison. HOLD on a hardware diagnosis or performance claim.** The leading suspect is the CPU-to-memory vote path. The demonstrated software defect is that the initial floor masks ordinary requests and the caller loses submission errors. The electrical bottleneck remains open. This is an attended diagnostic build with new RPMh reads.
 **Measured on long-off.** Run 13 verified charge off and near-zero current, cooling levels 0–2 under load and L3 selector movement. Prime read 253 MiB/s and copied 118.5 MiB/s. The operator measured 702–819 ns at 16–64 MiB on all clusters despite fast small sets. Both DDR and LLCC showed aggregate and floor 2,147,483,647 kB/s. A 19.2 MHz bus is an inference from throughput alone.
 
@@ -196,3 +171,23 @@ Private `workspace/private/analysis/s20plus-y2q-usb-ssh-memfix-20261223/packaged
 | AP | `9716c3a096d7523e7c07e1412db057d88a64d94abd2ef100492eb0ebf32bb0f4` |
 | Pair | `24840b09e2e11832e376a9121c85b5f3a3a5cebcce55418b6cecb10d890c361e` |
 | BOOT | `7d9fdde9f56c420ebf292d77a9f5c422a4888ddc0eb056fd713cad8178626261` |
+
+## Run 15 and memladder
+**PASS_GO for H0. First hardware use remains attended.** Start with the plain ladder. It retains long-off's charging stop, cooling, normal bandwidth policy and configured 552 s Download request. Keep **return_seconds = 660**. No memfix voter changes or active RPMh reads remain.
+**Measured on memfix.** Commands echoed, status 00010101. Inherited MC0 was 4729/7408, SH0 3192/5000, SH4 1074/2148 and ACV 8. The four stages gave 598–650 ns and 236–286 MB/s. Weak votes as the sole cause are refuted. All four CPUSS banks reported inactive with zero attributes. The same 64 MiB tool on stock CPU7 reached 134 ns and 21.9 GB/s versus about 731 ns and 0.25 GB/s on mainline. An inactive 3 MiB slice is a real difference. Its contribution remains open.
+**Read the ladder.** [Y2Q_STEP](../../workspace/public/src/mainline/s20plus_y2q_h0/memladder/ladder.c) uses the ARM counter, 4,096 dependent loads and 7 MiB of useful stream reads across alternating halves of a 16 MiB direct-map pool. Use sequence and start time. Discount overlapping work and CPU migration. Probe rc includes deferrals. The measurements themselves add boot time. The first sample precedes SMP and early initcalls, after Linux has enabled its MMU.
+**Stock clocks.** Samsung debugcc-kona.c 69–103,513,656–675,879–900 and clk-debug.c 33–115,248–316 select memnoc through GCC CC hex and L3 via GCC E7, APSS 41, predivide 4. Both require selector, counter and clock writes. None are added. MCCC uses the period at offset 50 hex. Samsung selects the measurement parent first. This image reads only that one word using the identical mapping in all six trees. The log and SSH `status` show ps and floor(10¹²/ps) Hz. Zero or all ones gives unknown. A stale standalone value remains possible.
+
+| Hypothesis | Evidence that would support or weaken it |
+|---|---|
+| DRAM itself | A long period coincident with the speed loss supports it. Stock measured 1,302 and 643 ps (768 and 1,555 MHz). Comparable, responsive values while slow shift attention upstream. MCCC alone cannot identify memnoc speed. |
+| GCC, RPMh, interconnect, SCM, SMMU or EPSS | Look for the first repeatable fast→slow pair across the named probe, including retries. No change through a successful probe weakens that explanation. If slow at pre-SMP, none of these later transitions initiated it. |
+| Sync or unused resources | Compare late initcalls, supplier sync, individual sync callbacks, clock cleanup and genpd queue plus worker samples. A drop absent with the corresponding ignore flag implicates cleanup. A queued power-off is not proof it occurred. Worker rc is domain state. |
+| SMMU | Run 15 preserved zero boot streams. A drop across arm-smmu motivates a translation study. No drop weakens it. HOLD for a no-SMMU phone variant. DWC3 still has an apps-SMMU DMA mapping in all six composed trees. Leaving it unmanaged could lose USB or misdirect DMA. |
+| CPUSS | At or after 18 s a separate worker checks thermal health, four v2 banks, matching shared controls and run 15's inactive state. [Upstream code restricted to SCID 1](../../workspace/public/src/mainline/s20plus_y2q_h0/memladder/llcc.inc) uses the stock 3 MiB geometry (llcc-kona.c 54, llcc-slice.c 235–314). Require status active, ATTR0 0fff0000 and ATTR1 30000018 on each bank. A gain after that transition supports it. Unchanged large-set speed weakens it. No other slice, EDAC or retry. |
+| Loader and mapping | [Actual entry](../../workspace/public/src/mainline/s20plus_y2q_h0/mainline-handoff/entry.S) accepts EL1/2 with MMU and data cache off, cleans copied kernel lines to PoC, invalidates instructions and branches at the same EL. It establishes no translations and quiesces no DMA master. Linux proc.S 64,482–485 and pgtable-prot.h 36–53 select normal WBWA and inner shareability. Check Y2Q_MAP for enabled M/C, MAIR ff, SH=3 and both walk attributes 1. A wrong value supports mapping trouble. Normal values do not establish vendor prefetch state. Slow from the start warrants a matched direct boot or control-register comparison. |
+| Contention | [Inherited refresh](S20PLUS_G986N_SCREEN_CONSOLE_H0_2026-12-23.md) could persist without DRM. One 32-bit 1440×3200 scan at 30 Hz needs about 0.55 GB/s. That alone poorly explains the gap. Correlate later frame counters or per-master traffic with slowdown. Idle engines while slow weaken contention. No display access added. |
+
+**Verified offline.** 65 complete VM cases plus impaired SSH, 97 loader cases and 11 size cases passed. The RAM register model exercised upstream slice programming, refusal, timeout, mismatched readback and a blocked worker. Both SSH sessions ran `memlat 0 64` with 128 MiB RLIMIT_DATA. The applet matches memfix byte-for-byte. QEMU uses synthetic MCCC and smaller buffers. It cannot measure phone performance.
+Private root `workspace/private/analysis/s20plus-y2q-usb-ssh-memladder-20261223/packaged/` contains AP and pair. AP SHA-256 `ae304a4a06409265e44b0dce3e54fbf203e3bf2bb1c92c09b3e9c1b50cad3be0`. Pair `e41fd6c0fcf710dd593a5a08dce6779badc5b1811d9d2a7f63b5daab2dfdb2e5`. BOOT `87d820f65601a482e85319d257c5e59231123df9112dd77159dc8e6205221b11`.
+[Loader-only controls](../../workspace/public/src/mainline/s20plus_y2q_h0/memladder/variants.py) insert `clk-`, `pd-` or `both-` immediately before 20261223 for clk_ignore_unused, pd_ignore_unused or both. Each passed six handoffs, command-line and archive checks. They share kernel, board, ramdisk, credentials and witness ID. Distinguish them by each directory's audit.json and pair hashes. No live comparison yet.
