@@ -119,3 +119,23 @@ Four S20+ runs were made on the same PC during this run.
 
 **Gaps.** The guest clock was wrong (no time source). `systemctl` as the lab
 user has no system bus. Everything lives in RAM and is lost at the end.
+
+## Run 8: 44 MiB more, held and checked for 25 minutes
+
+`f904bd65…`, AP `290da3f8…`, 17:37:59 to 18:11:29. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station **`NO_PROOF`**. [Image C](S22PLUS_MEMORY_SPLIT_C_H0_2026-12-23.md):
+image B plus the 44 MiB split.
+
+| Measured | Result |
+|---|---|
+| MemTotal | 7,166,820 KiB, 44,972 KiB more than run 5 and 221,776 KiB (216.6 MiB) more than run 3 |
+| 44 MiB hole | 11,264 of 11,264 pages held (100%), no abort or refused access |
+| RDX region | 27,392 of 44,288 pages held (61.8%) |
+| Checks | 1, 5, 10, 20 min, then the inverse pattern at 21 and 25 min: no mismatch, `verdict=CLEAN passes=6/6` |
+
+**Why the station says `NO_PROOF`.** All 61 samples arrived without a
+transient failure, and the guest logged its normal final `status=0`. The host
+never received the signed finish message, so the last proof is missing. The
+phone left USB and reached Download at the usual time. An S20+ run was
+returning on the same PC during those seconds. Whether that or a lost packet
+is the reason is not known. The memory result does not depend on it.
