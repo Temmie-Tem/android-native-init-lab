@@ -59,6 +59,30 @@ join)
         END{exit !ok}' /run/echo || exit 38
     ready || exit 39
     ;;
+speed)
+    ready && [ -s /run/gateway ] || exit 50
+    gw=$(cat /run/gateway)
+    iw dev wlan0 link >/run/rate || exit 51
+    # Only the numeric rate, times and loss can reach the client.
+    ping -I wlan0 -c 100 -i 1 -W 4 -w 107 "$gw" >/run/pings 2>&1 || :
+    awk -v gw="$gw:" '
+        $1=="tx" && $2=="bitrate:" && $3~/^[0-9.]+$/ {rate=$3}
+        $2=="bytes" && $3=="from" && $4==gw {
+            for(i=5;i<=NF;i++) if($i~/^time=[0-9.]+$/){
+                v=substr($i,6)+0
+                if(!n||v<lo)lo=v
+                if(!n||v>hi)hi=v
+                n++;sum+=v
+            }
+        }
+        $1==100 && $2=="packets" && $3=="transmitted," {sent=1}
+        END{
+            if(!sent || n>100)exit 1
+            printf "loss_pct=%d tx_Mbps=%s",100-n,(rate?rate:"unknown")
+            if(n)printf " min_ms=%.3f avg_ms=%.3f max_ms=%.3f",lo,sum/n,hi
+        }' /run/rate /run/pings >/run/speed || exit 52
+    ready || exit 53
+    ;;
 off)
     if [ -e /run/wpa.pid ]; then
         wpa_cli -s /run -p /run/wpa_supplicant -i wlan0 terminate || exit 41
@@ -69,7 +93,9 @@ off)
             sleep 1
         done
     fi
-    ip link set wlan0 down || exit 43
+    if [ -e /sys/class/net/wlan0 ]; then
+        ip link set wlan0 down || exit 43
+    fi
     echo off >"$ctl" || exit 44
     ;;
 *) exit 99 ;;

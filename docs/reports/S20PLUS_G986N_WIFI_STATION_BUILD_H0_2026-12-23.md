@@ -91,3 +91,34 @@ Expected recovery is about 448 MiB before additional kernel and runtime costs. M
 ## Traps seen elsewhere
 
 The [S22+ completion study](S22PLUS_WIFI_COMPLETION_RECHECK_H0_2026-12-17.md) motivated torn-slot and interrupt tests. Its timing workaround and window switching were left out. Waiting in a combined iw scan command timed out despite two delivered events. Separate trigger, driver completion and dump passed. Only the explicit scan is one-shot. Supplicant discovery can scan again during join.
+
+## Station 2 after run 12 · 23 December
+
+**PASS_GO for H0.** Use `workspace/private/analysis/s20plus-y2q-7-station2-20261223/` with its own `packaged/pair.json`, `keys/` and `link.env`. Keep **return_seconds = 660** and the 552 s configured return. This section supersedes the first build's length, revision, retry and command rules. No device action is authorized.
+
+| Private package | Bytes | SHA-256 |
+|---|---:|---|
+| AP.tar.md5 | 26,531,881 | `8c519b4d1394a241813f6b92a77d2ecbf0ad336f18f200537353724998d434d2` |
+| boot.img | 67,108,864 | `09c5ae5fc7edb9681faa718eab1c7ad177536a54333f25b5d8a81bde1e51e7ee` |
+
+[Run 12](S20PLUS_LEAN_RUNS_2026-12-23.md) measured 10,618,776 KiB MemTotal, successful firmware start, XOR and INTx. The 20-byte record was the first **SET** completion. The phone's GET length is unknown. Giving the previous kernel a valid 20-byte GET reproduced exactly two interrupts, no local confirmation and −13. The old `brcmf_fil_iovar_data_get` rejected 20 as −EPROTO before copying. `brcmf_c_preinit_dcmds` mapped that error or any unequal length to −EACCES. This is the leading explanation. A genuine readback mismatch remains possible.
+
+IYC2 DHD 101.16, `include/bcmmsgbuf.h` lines 380 and 746 and `dhd_msgbuf.c` lines 8445–8497, 6434–6463 and 8025–8028 distinguish output capacity from completion length. DHD submits the caller's length, reads little-endian resp_len, caps the copy and starts at byte zero. The IOVAR name contributes 14 bytes to capacity, never to the reply offset. [Patch 13](../../workspace/public/src/mainline/s20plus_y2q_h0/wifi/station/patches/13-ioctl-capacity.patch) rejects overflow, clears short GET tails and checks typed coverage and contents. The model now returns full IOVAR capacities by default.
+
+| Measured word | Local DHD interpretation |
+|---|---|
+| `30040007` | v7, XOR, HOSTRDY and no out-of-band device wake. No sequence mode, DMA indices or IDMA. Four-byte indices in device memory. |
+| `40801001` | Extended trap data, enhanced debug lane, trap address support and D2H D11 TX status. The host does not request the debug buffers or ring. D11 status needs the separate H2D opt-in. |
+| `00801407` | Host v7, HOSTRDY, no out-of-band wake and no trap on unsupported requests. No timestamp negotiation or new ring layout inferred. |
+
+Checked against `include/bcmpcie.h` lines 54–171 and 414–440, `dhd_msgbuf.c` lines 3313–3414 and `dhd_pcie.c` lines 10840–10867 and 12141–12152. The model exercised these words. Optional diagnostics and TX status were not exercised physically.
+
+Use the original commands above. Read `cat /run/wifi.log` after each step. Firmware failures report step, errno, returned length and a public scalar word. Address, opaque and absent values are masked. Shell errors retain the stage codes above. Version strings, unexpected scan or WLC versions, KR revision, tuning and provisional event masks can warn. Missing scan version selects v2. Driver activation, safe decoding, DMA integrity, matching random local address, pinned CLM and actual KR remain required.
+
+* After `attach failed code=13`, use `wifi off` even without wlan0. Only **`off ok code=0 retry=1`** permits one further manual `wifi attach` before 396 s. Ordinary off closes the boot. Code 44, silence or a lost reply never permits retry. The witness waits through an eligible failure or first retryable off.
+* Only a completed preinit rejection with intact transport qualifies. Off drains IRQ and work while retaining the unregistered interface, verifies mastering clear and transactions drained, asserts PERST and checks WLAN enable low. Restart waits 250 ms, rechecks both pins, trains again, verifies PCI identity, saved command, BARs, SID and domain, then retires old buffers and probes anew. Incomplete setup or transport faults retain mappings for timed reset. GPIO state cannot prove voltage decay.
+* After successful join, `wifi speed` once before 365 s requests 100 gateway echoes on wlan0. It reports loss, minimum/mean/maximum RTT when available and the current TX rate or unknown. Codes 50–55 cover readiness, link query, incomplete statistics, transport and missing output. This measures latency and link rate.
+* After join, `wifi ssh` once before 465 s arms one WLAN connection on port 2222 until 490 s. Codes 61–63 mean missing binding, socket or listener failure. USB remains separate. The private `pc-source` file selects the retained home LAN plan's PC field at packaging. Its current assignment is unverified. The source filter and accept check both require that PC. The same key-only lab account applies. Idle limit is 60 s. Finish the session before `wifi off`.
+* From the PC in the new private directory, with private shell variables for the bound PC and DHCP lease, use `ssh -F /dev/null -b "$PC" -p 2222 -o IdentityAgent=none -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=y2q-ram -o UpdateHostKeys=no -o UserKnownHostsFile=keys/known_hosts -o GlobalKnownHostsFile=/dev/null -i keys/client "lab@$WLAN"`. Keep network details private.
+
+All 22 endpoint cases passed, including the old-kernel control, 6/20-byte readbacks, short and oversized replies, bad local and KR values, optional warnings, one successful retry, exhausted retry and failed off. Virtual PCI reset substitutes for physical power cycling. Guest loopback tested allowed and denied sources, the Dropbear banner, duplicate rejection and synthetic ping arithmetic. Both USB SSH fixtures, nine timers, five observer records, all 384 placements, ten extra positives and 23 rejections passed. The 83-entry archive, two 10,865,652-byte ramdisks, 32,681,984 pre-AVB bytes and rollback passed audit. Independent review confirmed the IRQ lifetime and saved PCI command fixes. Physical retry, association, live latency, WLAN authentication and throughput remain untested.

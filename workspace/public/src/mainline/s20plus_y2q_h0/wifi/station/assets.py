@@ -57,3 +57,16 @@ def station_profile(d,h):
         f.write(b'ctrl_interface=/run/wpa_supplicant\ncountry=KR\nupdate_config=0\np2p_disabled=1\n'
                 b'network={\nssid='+ssid+b'\npsk='+psk+b'\nproto=RSN\nkey_mgmt=WPA-PSK\npairwise=CCMP\n}\n')
     return f'file /etc/station.conf {out} 0600 0 0'
+
+def station_pc(d):
+    """Use only the PC field of the operator's private home LAN plan."""
+    import ipaddress,json
+    plan=Path((d/'pc-source').read_text()).resolve(strict=True)
+    host=ipaddress.IPv4Interface(json.loads(plan.read_bytes())['lan_plan']['host'])
+    assert host.ip.is_private and not host.ip.is_loopback and not host.ip.is_link_local
+    assert host.ip not in (host.network.broadcast_address,host.network.network_address)
+    out=d/'candidate/ramfs/station.pc'
+    with out.open('xb') as f:
+        os.fchmod(f.fileno(),0o600)
+        f.write(str(host.ip).encode())
+    return f'file /etc/station.pc {out} 0600 0 0'

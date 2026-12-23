@@ -24,6 +24,16 @@ for item in ['frames.inc','managed.inc','net.inc']:
  (o/item).write_text(t.replace('irq_status|=1;', 'irq_status|=0x10000;'))
 s=(h/'followup/chip-discovery/silicon.inc').read_text()
 s=s.replace('0x847','0x83e').replace('65,120,72','65,120,48').replace('core>=5','core>=4')
+s=s.replace('resets++;', """resets++;
+        if(releases){
+            puts("MODEL_COLD_RESET");
+            memset(ram,0,sizeof(ram));
+            memset(regs,0,sizeof(regs));
+            releases=bell=remote_read=remote_write=post_read=posted=0;
+            front=back=event_read=event_write=submitted=rxhead=rxtail=0;
+            accepted=attempts=acks=irq_status=irq_mask=0;
+            seq=254;
+        }""")
 (o/'silicon.inc').write_text(s)
 s=(pe/'revision-protocol.inc').read_text().replace('#include "revision-net.inc"','#include "net.inc"')
 s=s.replace('window+0x804','shared+0x804')
@@ -50,6 +60,22 @@ s=re.sub(r'const uint8_t mac\[6\].*?size=6;', '''static uint8_t mac[6];
 s=s.replace('8+((12+n+7)&~7U)','20+n')
 s=s.replace(' && acks==38','').replace('put16(reply+12,14);put16(reply+14,4);','put16(reply+12,12);put16(reply+14,1);')
 s=s.replace('20.82.44','18.41.117').replace('Samsung.G0_US_CN_JP240903','Y2QDCM')
+s=s.replace('static uint8_t mac[6];','static uint8_t mac[6];')
+s=s.replace('    if(size>slot.len', """    /* DHD output_buf_len is capacity, not the typed value width. */
+    if(!strcmp(name,"cur_etheraddr") && cmd==262){
+        if((!strcmp(scenario,"retry") && commands==2) || !strcmp(scenario,"reject") ||
+           !strcmp(scenario,"offfail"))reply[0]^=4;
+    }
+    if(cmd==262 && !strcmp(name,"scan_ver") && !strcmp(scenario,"warn"))put16(reply,3);
+    if(cmd==262 && !strcmp(name,"wlc_ver") && !strcmp(scenario,"warn"))put16(reply,7);
+    if(cmd==262 && !strcmp(name,"country") && !strcmp(scenario,"nonkr"))reply[0]='X';
+    if(cmd==262 && !strcmp(name,"clmver") && !strcmp(scenario,"warn"))reply[0]=0;
+    if((cmd==262 || cmd==263) && strcmp(scenario,"compact"))size=cap;
+    if(cmd==262 && !strcmp(name,"cur_etheraddr") && !strcmp(scenario,"short"))size=5;
+    if(size>sizeof(reply))return false;
+    if(size>slot.len""").replace('reply[2048]', 'reply[8192]')
+s=s.replace('put16(row+12,size);','put16(row+12,cmd==262 && !strcmp(scenario,"oversize") && !strcmp(name,"cur_etheraddr") ? cap+1:size);')
+s=s.replace('put16(reply+12,14);put16(reply+14,4);','put16(reply,1);put16(reply+2,16);put16(reply+12,12);put16(reply+14,1);')
 s=s.replace('0x4389','0x4375').replace('0x4441','0x4475')
 s=s.replace('if(cmd!=263||in<15||!later(1))','if(cmd!=263||in<86||u32le(body+6)!=2||u16le(body+14)!=2||((!scan_count||strcmp(scenario,"negative-clean"))&&(u32le(body+18)||u32le(body+62)!=1))||!later(1))')
 s=s.replace('if(rx){irq_status', 'if(rx && strcmp(scenario,"lost")){irq_status')
@@ -72,7 +98,7 @@ base=re.search(r'Y2Q_CR4_BASE\s+(0x[0-9a-fA-F]+)',(here.parent/'brcmfmac-4375b1.
 s=re.sub('enum . base = .*?;',f'enum {{base={base}, window=4<<20, end=base+1600*1024, shared=base+0x60000}};',s)
 s=s.replace('uint8_t ram[end]', 'uint8_t ram[window]')
 s=re.sub('enum . info=.*?;', 'enum { info=shared+0x200, descriptors=shared+0x900, index0=shared+0x1000 };',s)
-s=re.sub('    set32\\(shared,.*?;', '    set32(shared,0x10040007);',s)
+s=re.sub('    set32\\(shared,.*?;', '    set32(shared,0x30040007);set32(shared+80,0x40801001);',s)
 s=s.replace('static void publish(void){','static void publish(void){ memset(ram+shared,0,0x2000);')
 s=s.replace('window+','shared+').replace('0x40*i','0x100*i').replace('shared+34,100','shared+34,511')
 s=s.replace('info+52,2','info+52,40').replace('info+54,4','info+54,43').replace('info+56,3','info+56,5')

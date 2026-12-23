@@ -19,9 +19,9 @@
 #include <unistd.h>
 
 static const struct sockaddr_un addr = {.sun_family = AF_UNIX, .sun_path = "/run/station"};
-static const char *const verb[] = {"attach", "scan", "join", "off"};
-static const int budget[] = {44, 24, 80, 14};
-static const int latest[] = {396, 429, 409, 495};
+static const char *const verb[] = {"attach", "scan", "join", "off", "speed", "ssh"};
+static const int budget[] = {44, 24, 80, 14, 115, 5};
+static const int latest[] = {396, 429, 409, 495, 365, 465};
 
 static int now(void)
 {
@@ -37,6 +37,8 @@ static int read_one(const char *path, char *out, int cap)
     out[n] = 0;
     return n;
 }
+#include "lan.h"
+
 static void record(const char *s)
 {
     int f = open("/run/status.new", O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0600);
@@ -92,7 +94,7 @@ static int broker(int s)
     umask(077);
     if (bind(s, (const void *)&addr, sizeof(addr)) || chown(addr.sun_path,0,1000) ||
         chmod(addr.sun_path,0660) || listen(s,2)) return 2;
-    int next=0;
+    int next=0, attempts=0, retry=0, joined=0, speed=0, lan=0;
     record("idle");
     snapshot();
     while (now() < 505) {
@@ -105,15 +107,37 @@ static int broker(int s)
         unsigned char i=0;
         char out[240]="rejected";
         if (!getsockopt(c,SOL_SOCKET,SO_PEERCRED,&peer,&len) && peer.uid==1000 &&
-            recv(c,&i,1,MSG_TRUNC)==1 && i<4 && now()<latest[i] &&
-            (i==next || (i==3 && next>0 && next<4))) {
+            recv(c,&i,1,MSG_TRUNC)==1 && i<6 && now()<latest[i] &&
+            ((i<4 && i==next) || (i==3 && next>0 && next<4) ||
+             (joined && next==3 && ((i==4 && !speed) || (i==5 && !lan))))) {
             snprintf(out,sizeof(out),"%s running",verb[i]);
             record(out);
             next=4;
-            int rc=stage(i);
-            if (!rc) next=i+1;
-            else if (i!=3 && rc<124) next=3;
+            if (i==0) attempts++;
+            if (i==3 && listener>0) {
+                kill(listener,SIGTERM);
+                listener=0;
+            }
+            int rc=i==5 ? wlan_ssh() : stage(i);
+            if (i==0) retry=attempts==1 && rc==13;
+            if (i==2) joined=!rc;
+            if (i==4) speed=1;
+            if (i==5) lan=1;
+            if (i==3) {
+                char state[16];
+                if (!rc && retry && read_one("/sys/kernel/y2q_station",state,sizeof state)>0 &&
+                    !strcmp(state,"1\n")) next=0;
+            } else if (i>=4) next=3;
+            else if (!rc) next=i+1;
+            else if (rc<124) next=3;
             snprintf(out,sizeof(out),"%s %s code=%d",verb[i],rc?"failed":"ok",rc);
+            if (!rc && i==3 && !next) strcpy(out,"off ok code=0 retry=1");
+            if (!rc && i==4) {
+                char stats[170];
+                if (read_one("/run/speed",stats,sizeof stats)>0)
+                    snprintf(out,sizeof(out),"speed ok %.169s",stats);
+                else strcpy(out,"speed failed code=55");
+            }
             if (!rc && i==1) {
                 char counts[170];
                 if (read_one("/run/counts", counts, sizeof(counts))>0)
@@ -141,8 +165,8 @@ int main(int argc, char **argv)
         return 0;
     }
     unsigned char i=0;
-    while (i<4 && strcmp(argv[1],verb[i])) i++;
-    if (i==4) return 2;
+    while (i<6 && strcmp(argv[1],verb[i])) i++;
+    if (i==6) return 2;
     alarm(budget[i]+4);
     if (connect(s,(const void *)&addr,sizeof(addr)) || send(s,&i,1,MSG_NOSIGNAL)!=1)
         return 3;

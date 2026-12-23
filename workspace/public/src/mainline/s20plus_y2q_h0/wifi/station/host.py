@@ -4,6 +4,19 @@ import shutil
 HERE=Path(__file__).resolve().parent
 
 def host(root, model):
+    # Read the existing consumer's own enable GPIO without claiming it twice.
+    core=root/'drivers/regulator/core.c'
+    marker='EXPORT_SYMBOL_GPL(regulator_is_enabled);'
+    core.write_text(core.read_text().replace(marker,marker+'''
+
+int y2q_switch_level(struct regulator *reg);
+int y2q_switch_level(struct regulator *reg)
+{
+	struct regulator_enable_gpio *pin = reg->rdev->ena_pin;
+
+	return pin ? gpiod_get_value_cansleep(pin->gpiod) : -ENODEV;
+}
+'''))
     dw=root/'drivers/pci/controller/dwc'
     path=dw/'pcie-qcom.c'
     s=path.read_text().replace('#include "y2q-id.inc"', '#include "station.inc"')
@@ -31,7 +44,8 @@ def host(root, model):
     station=(HERE/'station.inc').read_text()
     if model:
         station=station.replace('static int station_start(void)','static int __maybe_unused board_start(void)')
-        station=station.replace('static int station_stop(void)','static int __maybe_unused board_stop(void)')
+        station=station.replace('static int station_stop(bool retry)','static int __maybe_unused board_stop(bool retry)')
+        station=station.replace('static int station_again(void)','static int __maybe_unused board_again(void)')
         station=station.replace('static ssize_t station_show','''/* The generic virt root port enumerates early. Defer the driver until attach. */
 static int station_start(void)
 {
@@ -48,7 +62,25 @@ static int station_start(void)
 	pci_dev_put(ep);
 	return ret == 1 ? 0 : ret ?: -ENODEV;
 }
-static int station_stop(void) { return y2q_radio_state(true); }
+static int station_stop(bool retry)
+{
+	int ret = y2q_radio_state(true);
+
+	if (ret || !retry)
+		return ret;
+	if (of_property_present(of_root, "lab,off-fail"))
+		return -EIO;
+	cold_ep = pci_get_device(0x14e4, 0x4475, NULL);
+	return cold_ep ? pci_reset_function(cold_ep) : -ENODEV;
+}
+static int station_again(void)
+{
+	int ret = y2q_reprobe(cold_ep);
+
+	pci_dev_put(cold_ep);
+	cold_ep = NULL;
+	return ret;
+}
 static ssize_t station_show''')
     (dw/'station.inc').write_text(station)
 

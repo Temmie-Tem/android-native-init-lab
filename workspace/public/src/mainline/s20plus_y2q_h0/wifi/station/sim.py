@@ -41,6 +41,7 @@ def prepare():
     rd=sp.check_output([d/'reference/gen_init_cpio','-t','0',p])
     (d/'endpoint/rd.gz').write_bytes(gzip.compress(rd,2,mtime=0))
 def one(case):
+    kernel=d.with_name(d.name.replace("station2-","station-")) if case=="run12" else d
     o=d/('test-'+case);o.mkdir(exist_ok=True)
     so=o/'ep'
     so.unlink(missing_ok=True)
@@ -57,10 +58,10 @@ def one(case):
             base=['-nodefaults','-machine','virt,gic-version=3,memory-backend=mem','-object','memory-backend-memfd,id=mem,size=768M,share=on','-cpu','cortex-a76','-m','768M','-smp','2',
                   '-display','none','-serial','stdio','-monitor','none','-nic','none','-no-reboot',
                   '-device','pcie-root-port,id=rp,bus=pcie.0,addr=1,chassis=1','-device',json.dumps(dev)]
-            if case=="zero":
+            if case in ('zero','offfail'):
                 sp.run(["cp",d/"endpoint/virt.dtb",o/"zero.dtb"],check=True)
-                sp.run(["fdtput","-p",o/"zero.dtb","/","lab,zero-replies"],check=True)
-            args=['timeout','-k','2','115',q/'usr/bin/qemu-system-aarch64',*base,'-dtb',o/"zero.dtb" if case=="zero" else d/"endpoint/virt.dtb",'-kernel',d/'usb-model-kernel/arch/arm64/boot/Image',
+                sp.run(["fdtput","-p",o/"zero.dtb","/","lab,zero-replies" if case=="zero" else "lab,off-fail"],check=True)
+            args=['timeout','-k','2','115',q/'usr/bin/qemu-system-aarch64',*base,'-dtb',o/"zero.dtb" if case in ("zero","offfail") else d/"endpoint/virt.dtb",'-kernel',kernel/'usb-model-kernel/arch/arm64/boot/Image',
                   '-initrd',d/'endpoint/rd.gz','-append','console=ttyAMA0 rdinit=/init '+case]
             result=sp.run(args,cwd=o,stdout=log,stderr=sp.STDOUT,env=dict(os.environ,LD_LIBRARY_PATH=str(q/'usr/lib/x86_64-linux-gnu')))
             result.check_returncode()
