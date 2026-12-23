@@ -1,10 +1,11 @@
 """Exercise a private copy of lean through the last offline delivery check."""
 from pathlib import Path
+import os
 import sys
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[5]
-HOME = ROOT/"workspace/private/outputs/bv2-load72"
+HOME = ROOT/"workspace/private/outputs"/os.environ.get("LOAD72_HOME", "bv2-load72")
 SRC = ROOT/"workspace/public/src"
 COPY = HOME/sys.argv[1] if __name__=="__main__" else HOME/"lean"
 sys.path[:0] = list(map(str, (COPY, SRC/"scripts/revalidation", SRC, SRC/"scripts/host_tools")))

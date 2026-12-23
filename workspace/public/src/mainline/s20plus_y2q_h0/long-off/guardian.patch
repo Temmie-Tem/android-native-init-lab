@@ -1,0 +1,45 @@
+--- a/return.h
++++ b/return.h
+@@ -106,7 +106,7 @@
+         if (!clock_gettime(CLOCK_MONOTONIC, &now))
+             next = now; /* Otherwise retain the previous absolute wakeup. */
+         if (n == 4 && status[3] == '\n' &&
+-            (status[0] == '0' || status[0] == 'H' ||
++            (status[0] == '0' || status[0] == 'H' || status[0] == 'B' ||
+              status[0] == 'L' || status[0] == 'N')) {
+             code = status[0];
+             last_reply = next;
+@@ -115,8 +115,8 @@
+                    (next.tv_sec == last_reply.tv_sec + 5 && next.tv_nsec >= last_reply.tv_nsec))) {
+             code = 'G';
+         }
+-        if (code == 'H') {
+-            reason = 'H';
++        if (code == 'H' || code == 'B') {
++            reason = code;
+             break;
+         }
+         if (!alarm_at && code != '0' && next.tv_sec >= 20) {
+--- a/init.c
++++ b/init.c
+@@ -159,9 +159,18 @@
+         set_slot();
+         unsigned flags = __atomic_load_n(&thermal_flags, __ATOMIC_ACQUIRE);
+         unsigned reason = __atomic_load_n(&thermal_reason, __ATOMIC_ACQUIRE);
++        char bytes[] = "b7=--/-- bd=--/--";
++        int power = open("/sys/kernel/y2q_power", O_RDONLY | O_CLOEXEC);
++        if (power >= 0) {
++            char snapshot[sizeof bytes];
++            if (read(power, snapshot, sizeof snapshot) == (ssize_t)sizeof snapshot &&
++                snapshot[sizeof snapshot - 1] == '\n')
++                memcpy(bytes, snapshot, sizeof bytes - 1);
++            close(power);
++        }
+         int extra = snprintf(marker + len - 1, sizeof marker - len + 1,
+-                             " th=%c flags=%c%c\n", reason, flags >> 8, flags & 255);
+-        if (extra != 15 || len - 1 + extra >= (int)sizeof marker) park("ACM_FORMAT", 0);
++                             " th=%c flags=%c%c %s\n", reason, flags >> 8, flags & 255, bytes);
++        if (extra != 15 + (int)sizeof bytes || len - 1 + extra >= (int)sizeof marker) park("ACM_FORMAT", 0);
+         if (write(fd, marker, (size_t)(len - 1 + extra)) == len - 1 + extra)
+             ++complete_writes;
+         supervise();

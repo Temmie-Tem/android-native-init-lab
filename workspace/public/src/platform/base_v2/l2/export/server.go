@@ -23,6 +23,7 @@ const limit = 384 * chunk
 type manifest struct {
 	Version int
 	Boot    string
+	Probe   string `json:",omitempty"`
 	Gate    [5]uint32
 	Bytes   int64
 	SHA256  string
@@ -39,6 +40,12 @@ func check(ok bool) {
 func snapshot(src *os.File) []byte {
 	m := manifest{Version: 1, Boot: os.Args[1]}
 	check(json.Unmarshal([]byte(os.Args[2]), &m.Gate) == nil && m.Gate[0] == 0 && m.Gate[1] > 0 && m.Gate[2] == 0)
+	if len(os.Args) == 4 {
+		m.Version, m.Probe = 2, os.Args[3]
+		probe, err := hex.DecodeString(m.Probe)
+		check(err == nil && len(probe) == 32 && string(probe[:4]) == "R1\x00\x01" &&
+			binary.BigEndian.Uint32(probe[4:8]) > 0 && binary.BigEndian.Uint32(probe[8:12]) == 0)
+	}
 	st, err := src.Stat()
 	check(err == nil && st.Size() > 0 && st.Size() <= limit)
 	m.Bytes = st.Size()

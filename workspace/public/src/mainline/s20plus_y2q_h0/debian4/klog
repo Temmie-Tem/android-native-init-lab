@@ -1,0 +1,7 @@
+#!/bin/sh
+# Newest kernel messages, at most 2000 lines and 131072 bytes. Read only.
+set -eu
+n=${1:-400}
+case "$n" in ''|*[!0-9]*|?????*) echo 'usage: klog [lines, 1 to 2000]' >&2; exit 2 ;; esac
+[ "$n" -ge 1 ] && [ "$n" -le 2000 ] || { echo 'usage: klog [lines, 1 to 2000]' >&2; exit 2; }
+timeout 10 dmesg | tail -n "$n" | tail -c 131072

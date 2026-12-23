@@ -1,0 +1,40 @@
+#!/bin/sh
+# One CPU per series. Reject a result if the lease expired or cooling intervened.
+set -eu
+cpu=${1:-7}
+mib=${2:-64}
+case "$mib" in 1|2|4|8|16|32|64) ;; *) exit 2 ;; esac
+case "$cpu" in [0-7]) ;; *) exit 2 ;; esac
+ctl=/sys/kernel/y2q_step
+wait_for() {
+    for i in 1 2 3 4 5; do
+        if status | grep -q "^step=$1 applied=$1 "; then return 0; fi
+        /bin/busybox sleep 1
+    done
+    status
+    return 1
+}
+release() {
+    echo off > "$ctl"
+}
+wait_for off
+for mode in off base llcc ddr l3 cpu opp off; do
+    if [ "$mode" != off ]; then
+        echo "$mode" > "$ctl"
+        trap release EXIT HUP INT TERM
+        wait_for "$mode"
+    fi
+    /bin/busybox sleep 1
+    echo "begin $mode cpu=$cpu"
+    status
+    memlat "$cpu" "$mib"
+    status
+    status | grep -q "^step=$mode applied=$mode " || { echo "discard $mode"; exit 1; }
+    status | grep -q '^cooling_level=0$' || { echo "discard $mode"; exit 1; }
+    echo "end $mode"
+    if [ "$mode" != off ]; then
+        release
+        trap - EXIT HUP INT TERM
+        wait_for off
+    fi
+done

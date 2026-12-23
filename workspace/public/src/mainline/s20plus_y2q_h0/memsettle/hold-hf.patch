@@ -1,0 +1,8 @@
+--- a/drivers/clk/qcom/gcc-sm8250.c
++++ b/drivers/clk/qcom/gcc-sm8250.c
+@@ -1300,4 +1300,5 @@
+ 		.hw.init = &(struct clk_init_data){
+ 			.name = "gcc_disp_hf_axi_clk",
++			.flags = CLK_IGNORE_UNUSED,
+ 			.ops = &clk_branch2_ops,
+ 		},

@@ -1,0 +1,309 @@
+--- a/init/base.c
++++ b/init/base.c
+@@ -58,4 +58,5 @@
+ 
+ #include <linux/y2q-ladder.h>
++#include "lease.h"
+ #include "epss.h"
+ #include "thermal.h"
+@@ -141,5 +142,4 @@
+ 			set_cpus_allowed_ptr(current, cpumask_of(7));
+ 	}
+-	ladder_finish();
+ 	if (!fresh() || READ_ONCE(cooling)) {
+ 		pr_warn("Y2Q_CPUSS skipped thermal guard\n");
+@@ -147,7 +147,5 @@
+ 	}
+ 	pr_info("Y2Q_CPUSS start\n");
+-	ladder("cpuss", "before", 0);
+ 	rc = ladder_llcc();
+-	ladder("cpuss", "after", rc);
+ 	pr_info("Y2Q_CPUSS done rc=%d\n", rc);
+ 	return 0;
+@@ -275,4 +273,5 @@
+ 		/* Never discard a valid high reading because another channel is absent. */
+ 		manage_heat(peak, !invalid);
++		watch_step(peak, !invalid);
+ 		hot = peak >= 70000 ? hot + 1 : 0;
+ 		if (hot == 2) {
+@@ -304,4 +303,5 @@
+ 		return -ENOMEM;
+ 	setup_power();
++	setup_step();
+ 	return sysfs_create_file(kernel_kobj, &health_attr.attr);
+ }
+--- a/init/epss.h
++++ b/init/epss.h
+@@ -1,10 +1,12 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /* SM8250 subset of drivers/cpufreq/qcom-cpufreq-hw.c. No boost, IRQ, clock
+- * provider, regulator or ICC changes. Only stock four-core rows intersected with board OPPs. */
++ * provider, regulator or ICC changes. Only ordinary firmware rows intersected with board OPPs. */
+ #define ROWS 40
+ static const u32 caps_khz[] = { 1804800, 1862400, 1862400 };
++static const u32 stock_khz[] = { 1804800, 2419200, 2841600 };
+ #define DOMAINS (MODEL ? 1 : 3)
+ #define PERF 0x320
+ struct domain {
++	u32 bw[ROWS][2], low_count;
+ 	void __iomem *base;
+ 	struct cpufreq_frequency_table table[ROWS + 1];
+@@ -35,4 +37,6 @@
+ 	if (row >= d->rows || d->khz[row] > d->ceiling)
+ 		return -ERANGE;
++	if (n >= d->low_count && !cpu_live())
++		return -EAGAIN;
+ 	for (i = 0; i < d->posts; i++) {
+ #if MODEL
+@@ -100,7 +104,9 @@
+ };
+ 
+-static bool allowed_opp(struct domain *d, u32 khz)
+-{
+-#if MODEL
++static bool allowed_opp(struct domain *d, u32 khz, unsigned int row)
++{
++#if MODEL
++	d->bw[row][0] = 1804000;
++	d->bw[row][1] = 19660800;
+ 	return true;
+ #else
+@@ -118,4 +124,6 @@
+ 		if (!of_property_read_u64(opp, "opp-hz", &hz) && hz == khz * 1000ULL &&
+ 		    !of_property_present(opp, "turbo-mode")) {
++			if (of_property_count_u32_elems(opp, "opp-peak-kBps") == 2)
++				of_property_read_u32_array(opp, "opp-peak-kBps", d->bw[row], 2);
+ 			found = true;
+ 			break;
+@@ -130,5 +138,10 @@
+ {
+ 	bool normal[ROWS] = {};
+-	unsigned int i, n = 0, limit = caps_khz[d - domains];
++	unsigned int i, n = 0, limit = stock_khz[d - domains];
++
++#if MODEL
++	if (fault("lab,step-big"))
++		limit = 1920000;
++#endif
+ 	u32 previous = 0;
+ 
+@@ -148,5 +161,5 @@
+ 		previous = d->khz[i] = khz;
+ 		d->mv[i] = mv;
+-		normal[i] = cores == 4 && allowed_opp(d, khz);
++		normal[i] = cores == 4 && allowed_opp(d, khz, i);
+ 	}
+ 	if (i == ROWS || i < 2)
+@@ -166,6 +179,11 @@
+ 		d->table[n].driver_data = i;
+ 		d->table[n++].frequency = d->khz[i];
+-	}
+-	if (!n)
++		if (d->khz[i] <= caps_khz[d - domains])
++			d->low_count = n;
++		if (!d->bw[i][0] || d->bw[i][0] > 8368000 || !d->bw[i][1] ||
++		    d->bw[i][1] > 51609600)
++			opp_ok = false;
++	}
++	if (!d->low_count)
+ 		return -EINVAL;
+ 	d->table[n].frequency = CPUFREQ_TABLE_END;
+@@ -256,5 +274,5 @@
+ 
+ 	pr_info("Y2Q_BASE cpufreq start\n");
+-	ladder("epss", "before", 0);
++	opp_ok = true;
+ 	ret = map_domains();
+ 	if (ret)
+@@ -267,5 +285,5 @@
+ 			goto out;
+ 		pr_info("Y2Q_BASE cpufreq domain=%u rows=%u cap_kHz=%u\n",
+-			i, d->count, d->ceiling);
++			i, d->low_count, d->table[d->low_count - 1].frequency);
+ 	}
+ 	/* Pre-validate every policy before the first write. Start at minimum. */
+@@ -276,5 +294,4 @@
+ 	}
+ 	ret = cpufreq_register_driver(&epss);
+-	ladder("epss", "after", ret);
+ 	if (!ret) {
+ 		install_limits();
+@@ -283,6 +300,4 @@
+ 	}
+ out:
+-	if (ret)
+-		ladder("epss", "failed", ret);
+ 	pr_info("Y2Q_BASE cpufreq result=%d\n", ret);
+ 	return 0;
+--- a/init/thermal.h
++++ b/init/thermal.h
+@@ -16,5 +16,6 @@
+ 	for (i = 0; i < DOMAINS; i++) {
+ 		struct domain *d = domains + i;
+-		u32 index = (d->count - 1) * (5 - level) / 5;
++		u32 index = !level && cpu_live() ? d->count - 1 :
++			(d->low_count - 1) * (5 - level) / 5;
+ 		u32 khz = d->table[index].frequency;
+ 		int rc;
+@@ -31,4 +32,5 @@
+ 	unsigned int i;
+ 	bool any = false;
++	unsigned int installed = 0;
+ 
+ 	pr_info("Y2Q_LIMIT start\n");
+@@ -41,8 +43,11 @@
+ 		if (p->driver_data == d && d->count &&
+ 		    freq_qos_add_request(&p->constraints, &qos[i], FREQ_QOS_MAX,
+-					 d->ceiling) >= 0)
++					 d->table[d->low_count - 1].frequency) >= 0) {
+ 			any = true;
++			installed++;
++		}
+ 		cpufreq_cpu_put(p);
+ 	}
++	caps_ok = installed == DOMAINS;
+ 	if (any) {
+ 		smp_store_release(&ready_for_qos, true);
+--- a/init/off.h
++++ b/init/off.h
+@@ -207,5 +207,6 @@
+ 	n += sysfs_emit_at(buf, n, "\ncooling_level=%u\n", READ_ONCE(cooling));
+ 	n += sysfs_emit_at(buf, n, "mccc_period_ps=%u mccc_Hz=%llu\n", ps, ladder_hz(ps));
+-	return n + bandwidth_show(buf, n);
++	n += bandwidth_show(buf, n);
++	return n + show_step(buf, n);
+ }
+ 
+--- a/init/bandwidth.h
++++ b/init/bandwidth.h
+@@ -121,4 +121,6 @@
+ #endif
+ 
++#include "step.h"
++
+ static int bandwidth_thread(void *unused)
+ {
+@@ -139,39 +141,3 @@
+ 	for (i = 0; i < PATH_COUNT; i++)
+ 		record_vote(i, 0, -EAGAIN, true);
+-	WRITE_ONCE(paths_seen, true);
+-	while (!READ_ONCE(stopped)) {
+-		u32 req[PATH_COUNT] = {};
+-
+-		for (i = 0; i < DOMAINS; i++) {
+-			u32 khz = READ_ONCE(domains[i].request_khz);
+-
+-			if (!khz || khz > domains[i].ceiling || READ_ONCE(domains[i].failed)) {
+-				rc = -EINVAL;
+-				goto failed;
+-			}
+-			requirements(i, khz, req);
+-		}
+-		if (fresh() && memcmp(previous, req, sizeof(req))) {
+-			for (i = 0; i < PATH_COUNT; i++) {
+-				if (req[i] == previous[i])
+-					continue;
+-				rc = icc_set_bw(links[i], 0, req[i]);
+-				record_vote(i, req[i], rc, false);
+-				if (rc)
+-					goto failed;
+-				previous[i] = req[i];
+-			}
+-			if (first)
+-				pr_info("Y2Q_BW ready ddr=%u llcc=%u l3=%u\n", req[0], req[1], req[2]);
+-			WRITE_ONCE(bw_result, 0);
+-			first = false;
+-			pr_info_ratelimited("Y2Q_BW request kBps=%u/%u/%u\n", req[0], req[1], req[2]);
+-		}
+-		msleep(100);
+-	}
+-	return 0;
+-failed:
+-	WRITE_ONCE(bw_result, rc);
+-	pr_warn("Y2Q_BW disabled rc=%d\n", rc);
+-	return 0;
+-}
++#include "worker.inc"
+--- a/drivers/interconnect/qcom/osm-l3.c
++++ b/drivers/interconnect/qcom/osm-l3.c
+@@ -129,4 +129,6 @@
+ }
+ 
++bool y2q_top_l3;
++
+ static int qcom_osm_l3_set(struct icc_node *src, struct icc_node *dst)
+ {
+@@ -155,5 +157,5 @@
+ 		return -EIO;
+ 	qp->failed = true;
+-	if (qp->lut_tables[index] > 1382400000UL || qp->lut_tables[index] < rate)
++	if (qp->lut_tables[index] > 1612800000UL || qp->lut_tables[index] < rate)
+ 		return -ERANGE;
+ 	if (!seen) {
+@@ -184,9 +186,10 @@
+ {
+ 	static struct qcom_osm_l3_icc_provider sim = {
+-		.max_state = 3, .lut_tables = { 300000000, 614400000, 1228800000 }
++		.max_state = 4, .lut_tables = { 300000000, 614400000, 1228800000, 1612800000 }
+ 	};
+ 	struct icc_node src = { .provider = &sim.provider, .data = (void *)&epss_l3_master };
+ 	struct icc_node dst = { .peak_bw = peak };
+ 
++	y2q_top_l3 = !of_property_read_bool(of_root, "lab,no-top");
+ 	return qcom_osm_l3_set(&src, &dst);
+ }
+@@ -275,4 +278,7 @@
+ 		return -EINVAL;
+ 	qp->max_state = i;
++	for (i = 0; i < qp->max_state; i++)
++		if (qp->lut_tables[i] == 1612800000UL)
++			WRITE_ONCE(y2q_top_l3, true);
+ 
+ 	qnodes = desc->nodes;
+--- a/drivers/interconnect/qcom/icc-rpmh.c
++++ b/drivers/interconnect/qcom/icc-rpmh.c
+@@ -54,4 +54,12 @@
+  * @node: icc node to operate on
+  */
++static bool y2q_ready;
++
++void y2q_finite_floors(void);
++void y2q_finite_floors(void)
++{
++	WRITE_ONCE(y2q_ready, true);
++}
++
+ void qcom_icc_pre_aggregate(struct icc_node *node)
+ {
+@@ -62,4 +70,16 @@
+ 	qn = node->data;
+ 	qp = to_qcom_provider(node->provider);
++
++	/* Under the ICC bandwidth lock after the CPU paths are bound.
++	 * Keep real concurrent requests, all other floors and global sync. */
++	if (READ_ONCE(y2q_ready) && node->init_avg == INT_MAX && node->init_peak == INT_MAX) {
++		if (!strcmp(qn->name, "chm_apps") || !strcmp(qn->name, "qns_llcc")) {
++			node->init_avg = 0;
++			node->init_peak = 2399141;
++		} else if (!strcmp(qn->name, "ebi")) {
++			node->init_avg = 0;
++			node->init_peak = 799014;
++		}
++	}
+ 
+ 	for (i = 0; i < QCOM_ICC_NUM_BUCKETS; i++) {
+--- a/drivers/interconnect/qcom/bcm-voter.c
++++ b/drivers/interconnect/qcom/bcm-voter.c
+@@ -154,4 +154,6 @@
+ }
+ 
++#include "bcm.inc"
++
+ static void tcs_list_gen(struct bcm_voter *voter, int bucket,
+ 			 struct tcs_cmd tcs_list[MAX_VCD],
+@@ -315,4 +317,5 @@
+ 	ret = rpmh_write_batch(voter->dev, RPMH_ACTIVE_ONLY_STATE,
+ 			       cmds, commit_idx);
++	record_batch(voter, cmds, ret);
+ 	if (ret) {
+ 		pr_err("Error sending AMC RPMH requests (%d)\n", ret);

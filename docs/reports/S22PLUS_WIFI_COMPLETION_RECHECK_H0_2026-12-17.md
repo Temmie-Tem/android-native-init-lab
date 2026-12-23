@@ -152,3 +152,24 @@ flow 0 w=511 r=0 depth=512 outstanding=511
 - TCG 타이밍이라 jiffy 단위의 실제 간격과 CPU 비용은 실기와 다르다. 연속 트래픽 중 12ms마다 처리하는 비용은 실기에서 측정되지 않았다.
 - 성능 트리 빌드에는 donor-build의 cfg80211, brcmutil, rfkill 내보내기 목록을 사용했다. 실기에서 함께 적재되는 모듈이 같은 바이트인지는 실행 준비 단계에서 다시 확인해야 한다.
 - 이 변경에는 아직 독립 검토가 없다.
+
+## 12월 18일 재확인과 권고
+
+호스트와 ARM64 VM에서만 진행했다. 단말 동작은 없다.
+
+**같은 수정 모듈에서 재확인만 끄고 켠 비교.** 수정 모듈 `a5528bd7…`을 `completion_stats=1`로 올리고 `completion_recheck=0/1`만 바꿔 같은 고장 행렬을 돌렸다([compare.py](../../workspace/public/src/mainline/s22plus_wifi_completion_h0/compare.py)). 값은 IDLE1 대비 FINAL의 `[poll_hits, recheck_hits, marker_giveups]`, netif가 멈춘 표본 수(최대 24), 보낸 프레임 수다.
+
+| 경우 | 재확인 꺼짐 (INTx / MSI) | 재확인 켜짐 (INTx / MSI) |
+|---|---|---|
+| bell (인터럽트가 인덱스보다 먼저) | 정체 24 / 24 | 회복, 정지 표본 0 / 0 (poll 적중 1 / 2) |
+| index (인덱스 지연) | 정체 24 / 24 | 회복, 정지 표본 1 / 1 (poll 적중 1 / 1) |
+| quick (빈 인터럽트 직후 공개) | 정체 24 / 24 | 회복, 정지 표본 2 / 1 (recheck 적중 1 / 1) |
+| marker (60ms) | 출하 마커 대기로 회복, 정지 표본 1 / 1 | 동일 1 / 1 |
+| markerlate (1000ms) | 정체 24 / 24 (마커 포기 1) | 정체 24 / 24 (수정 범위 밖) |
+| none (대조) | 정상, 정지 표본 0 / 0 | 정상 0 / 0 |
+
+재확인 경로가 세 고장 경우를 모두 회복하고, 대조와 마커 경우는 바꾸지 않는다. 1000ms 마커 지연은 여전히 범위 밖이다.
+
+**watchdog_owner 시제품은 적용하지 않는다.** 12월 17일 미완성 SESSION 시제품(watchdog_owner.py 변경 포함)은 존재하지 않는 M4 등록에 기대고, 패널 슬롯을 건너뛰며, 워치독 해제를 TX 증거에 묶는다. 그래서 [비활성 패치](../../docs/archive/reports/S22PLUS_WIFI_RECHECK_SESSION_PROTOTYPE_2026-12-17.patch)로만 보존했다(00bb3a1d34). 새 테스트는 Wi-Fi 시간 초과가 해제를 막거나 재진입을 허용하지 않고, TX 결과가 해제를 대신하거나 제어 프레임을 추가하지 못함을 확인한다.
+
+**권고.** 별도 실기 A/B 대신 수정 모듈(재확인 기본 켜짐)을 base v2 L0 이미지에 넣는다. L0에는 이미 1분 주기 HTTP·SSH·USB 탐침이 있으므로, 같은 실행이 정체 재발 여부를 기록한다. SK02 2차 12시간 동안 정체는 한 번도 없었으므로, 정체는 부하가 몰릴 때의 현상으로 보는 것이 맞다. 부하 시험은 L0 이후 HoneyDispatch 부하 단계에서 확인한다.

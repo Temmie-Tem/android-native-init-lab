@@ -1,0 +1,42 @@
+#!/bin/sh
+# UID 1000, RAM-only. Prints each stage and waits for the host's echo of its
+# number. Run it only through u5-client.py. Without the echo the guest stops.
+set -eu
+cd /sys/kernel
+n=0
+until grep -q '^eligible=1$' y2q_ufs; do
+    n=$((n+1))
+    [ "$n" -lt 400 ] || exit 1
+    sleep 0.25
+done
+(printf arm5 > y2q_read_once) &
+writer=$!
+last=0
+idle=0
+fin=0
+while [ "$idle" -lt 3000 ]; do
+    if read -r tag num stage < y2q_step && [ "$tag" = U5 ] && [ "$num" != "$last" ]; then
+        [ "$num" -eq "$((last+1))" ] || exit 2
+        printf 'U5 %s %s\n' "$num" "$stage"
+        read -r reply || exit 3
+        [ "$reply" = "$num" ] || exit 4
+        printf '%s' "$num" > y2q_step
+        if [ "$num" = 1 ]; then wait "$writer" || exit 5; fi
+        last=$num
+        idle=0
+        if [ "$stage" = done ]; then
+            cat y2q_ufs
+            exit 0
+        fi
+    else
+        idle=$((idle+1))
+        if grep -q '^worker=' y2q_ufs; then
+            # The worker ended without a done stage (stopped or unconfirmed).
+            [ "$fin" = 1 ] && { cat y2q_ufs; exit 0; }
+            fin=1
+            sleep 1
+        fi
+    fi
+    sleep 0.03
+done
+exit 6

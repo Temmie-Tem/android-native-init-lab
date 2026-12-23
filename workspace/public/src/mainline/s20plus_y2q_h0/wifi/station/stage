@@ -1,0 +1,103 @@
+#!/bin/sh
+# Only invoked by the root broker. Keep raw observations in private RAM.
+umask 077
+exec >>/run/detail 2>&1
+echo "$1"
+ctl=/sys/kernel/y2q_station
+ready() { [ "$(cat "$ctl")" = 0 ]; }
+case "$1" in
+attach)
+    iw reg set KR || exit 10
+    echo attach >"$ctl" || exit 11
+    i=0
+    while [ "$i" -lt 30 ]; do
+        r=$(cat "$ctl") || exit 12
+        [ "$r" = -115 ] || break
+        i=$((i+1))
+        sleep 1
+    done
+    ready || exit 13
+    iw reg get | grep -q '^country KR:' || exit 14
+    iw dev wlan0 info | grep -q 'type managed' || exit 15
+    ip link set wlan0 up || exit 16
+    ready || exit 17
+    ;;
+scan)
+    ready && iw reg get | grep -q '^country KR:' || exit 20
+    iw dev wlan0 scan trigger passive || exit 21
+    i=0
+    while ! dmesg | grep -q 'brcmfmac: Y2Q scan_end=1'; do
+        [ "$i" -lt 16 ] && ready || exit 22
+        i=$((i+1))
+        sleep 1
+    done
+    iw dev wlan0 scan dump >/run/scan || exit 23
+    awk '/^BSS /{n++} $1=="freq:"{if($2<3000)a++;else if($2<5900)b++}
+         $1=="signal:"{v=int($2);if(!k || v>hi)hi=v;if(!k || v<lo)lo=v;k++}
+         END{printf "count=%d band2=%d band5=%d",n,a,b;
+         if(k)printf " min_dBm=%d max_dBm=%d",lo,hi}' /run/scan >/run/counts || exit 24
+    ;;
+join)
+    ready && iw reg get | grep -q '^country KR:' || exit 30
+    grep -q '^BSS ' /run/scan || exit 31
+    mkdir -m 700 /run/wpa_supplicant || exit 32
+    wpa_supplicant -Dnl80211 -i wlan0 -c /etc/station.conf -P /run/wpa.pid -B || exit 33
+    i=0
+    while [ "$i" -lt 38 ]; do
+        wpa_cli -s /run -p /run/wpa_supplicant -i wlan0 status >/run/link
+        grep -qx 'wpa_state=COMPLETED' /run/link && break
+        ready || exit 34
+        i=$((i+1))
+        sleep 1
+    done
+    grep -qx 'wpa_state=COMPLETED' /run/link && grep -qx 'key_mgmt=WPA2-PSK' /run/link || exit 35
+    udhcpc -f -n -q -t 3 -T 4 -i wlan0 -s /bin/lease || exit 36
+    [ -s /run/gateway ] || exit 37
+    gw=$(cat /run/gateway)
+    ping -I wlan0 -c 1 -W 4 "$gw" >/run/echo 2>&1 || exit 38
+    awk -v gw="$gw:" '$2=="bytes" && $3=="from" && $4==gw && /seq=[0-9]+/{ok=1}
+        END{exit !ok}' /run/echo || exit 38
+    ready || exit 39
+    ;;
+speed)
+    ready && [ -s /run/gateway ] || exit 50
+    gw=$(cat /run/gateway)
+    iw dev wlan0 link >/run/rate || exit 51
+    # Only the numeric rate, times and loss can reach the client.
+    ping -I wlan0 -c 100 -i 1 -W 4 -w 107 "$gw" >/run/pings 2>&1 || :
+    awk -v gw="$gw:" '
+        $1=="tx" && $2=="bitrate:" && $3~/^[0-9.]+$/ {rate=$3}
+        $2=="bytes" && $3=="from" && $4==gw {
+            for(i=5;i<=NF;i++) if($i~/^time=[0-9.]+$/){
+                v=substr($i,6)+0
+                if(!n||v<lo)lo=v
+                if(!n||v>hi)hi=v
+                n++;sum+=v
+            }
+        }
+        $1==100 && $2=="packets" && $3=="transmitted," {sent=1}
+        END{
+            if(!sent || n>100)exit 1
+            printf "loss_pct=%d tx_Mbps=%s",100-n,(rate?rate:"unknown")
+            if(n)printf " min_ms=%.3f avg_ms=%.3f max_ms=%.3f",lo,sum/n,hi
+        }' /run/rate /run/pings >/run/speed || exit 52
+    ready || exit 53
+    ;;
+off)
+    if [ -e /run/wpa.pid ]; then
+        wpa_cli -s /run -p /run/wpa_supplicant -i wlan0 terminate || exit 41
+        i=0
+        while [ -e /run/wpa.pid ]; do
+            [ "$i" -lt 4 ] || exit 42
+            i=$((i+1))
+            sleep 1
+        done
+    fi
+    if [ -e /sys/class/net/wlan0 ]; then
+        ip link set wlan0 down || exit 43
+    fi
+    echo off >"$ctl" || exit 44
+    ;;
+*) exit 99 ;;
+esac
+exit 0

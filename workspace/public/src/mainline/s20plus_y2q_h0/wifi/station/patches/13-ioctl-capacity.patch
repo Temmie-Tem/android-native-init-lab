@@ -1,0 +1,271 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -508,7 +508,7 @@
+ }
+ 
+ 
+-static int brcmf_msgbuf_query_dcmd(struct brcmf_pub *drvr, int ifidx,
++static int brcmf_msgbuf_dcmd(struct brcmf_pub *drvr, int ifidx, bool set,
+ 				   uint cmd, void *buf, uint len, int *fwerr)
+ {
+ 	struct brcmf_msgbuf *msgbuf = (struct brcmf_msgbuf *)drvr->proto->pd;
+@@ -518,6 +518,8 @@
+ 
+ 	brcmf_dbg(MSGBUF, "ifidx=%d, cmd=%d, len=%d\n", ifidx, cmd, len);
+ 	*fwerr = 0;
++	drvr->bus_if->y2q_len = 0;
++	drvr->bus_if->y2q_public_word = false;
+ 	if (READ_ONCE(drvr->bus_if->y2q_failed))
+ 		return -EIO;
+ 	msgbuf->ctl_completed = false;
+@@ -536,7 +538,19 @@
+ 	skb = brcmf_msgbuf_get_pktid(msgbuf->drvr->bus_if->dev,
+ 				     msgbuf->rx_pktids,
+ 				     msgbuf->ioctl_resp_pktid);
+-	if (msgbuf->ioctl_resp_ret_len != 0) {
++	drvr->bus_if->y2q_len = msgbuf->ioctl_resp_ret_len;
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		if (!skb || msgbuf->ioctl_resp_ret_len > len ||
++		    msgbuf->ioctl_resp_ret_len > skb->len) {
++			brcmu_pkt_buf_free_skb(skb);
++			return y2q_result_log(drvr->bus_if, "reply_capacity", -EMSGSIZE);
++		}
++		/* A short response must never leave the IOVAR name in the tail. */
++		if (!set && buf && msgbuf->ioctl_resp_ret_len < len)
++			memset((u8 *)buf + msgbuf->ioctl_resp_ret_len, 0,
++			       len - msgbuf->ioctl_resp_ret_len);
++	}
++	if ((!set || drvr->bus_if->chip != BRCM_CC_4375_CHIP_ID) && msgbuf->ioctl_resp_ret_len) {
+ 		if (!skb)
+ 			return -EBADF;
+ 
+@@ -546,15 +560,20 @@
+ 	brcmu_pkt_buf_free_skb(skb);
+ 
+ 	*fwerr = msgbuf->ioctl_resp_status;
+-	drvr->bus_if->y2q_len = msgbuf->ioctl_resp_ret_len;
+ 	return 0;
+ }
+ 
++
++static int brcmf_msgbuf_query_dcmd(struct brcmf_pub *drvr, int ifidx,
++				   uint cmd, void *buf, uint len, int *fwerr)
++{
++	return brcmf_msgbuf_dcmd(drvr, ifidx, false, cmd, buf, len, fwerr);
++}
+ 
+ static int brcmf_msgbuf_set_dcmd(struct brcmf_pub *drvr, int ifidx,
+ 				 uint cmd, void *buf, uint len, int *fwerr)
+ {
+-	return brcmf_msgbuf_query_dcmd(drvr, ifidx, cmd, buf, len, fwerr);
++	return brcmf_msgbuf_dcmd(drvr, ifidx, true, cmd, buf, len, fwerr);
+ }
+ 
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil.c
+@@ -8,6 +8,8 @@
+  */
+ 
+ #include <linux/kernel.h>
++#include <brcm_hw_ids.h>
++#include <linux/unaligned.h>
+ #include <linux/netdevice.h>
+ #include <brcmu_utils.h>
+ #include <brcmu_wifi.h>
+@@ -97,8 +99,10 @@
+ brcmf_fil_cmd_data(struct brcmf_if *ifp, u32 cmd, void *data, u32 len, bool set)
+ {
+ 	struct brcmf_pub *drvr = ifp->drvr;
+-	s32 err, fwerr;
+-
++	s32 err, fwerr = 0;
++
++	drvr->bus_if->y2q_len = 0;
++	drvr->bus_if->y2q_public_word = false;
+ 	if (drvr->bus_if->state != BRCMF_BUS_UP) {
+ 		bphy_err(drvr, "bus is down. we have nothing to do.\n");
+ 		return -EIO;
+@@ -120,6 +124,24 @@
+ 			  brcmf_fil_get_errstr((u32)(-fwerr)), fwerr);
+ 		err = -EBADE;
+ 	}
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		struct brcmf_bus *bus = drvr->bus_if;
++
++		if (!err && !set && cmd == BRCMF_C_GET_VERSION) {
++			if (bus->y2q_len < sizeof(__le32))
++				err = -EMSGSIZE;
++			else {
++				bus->y2q_word = get_unaligned_le32(data);
++				bus->y2q_public_word = true;
++			}
++			y2q_result_log(bus, "d11", err);
++		}
++		if (err)
++			pr_info("Y2Q step=cmd_%u errno=%d fw=%d len=%u word=masked\n",
++				cmd, err, fwerr, bus->y2q_len);
++		if (err && !fwerr)
++			return err;
++	}
+ 	if (ifp->fwil_fwerr)
+ 		return fwerr;
+ 
+@@ -208,6 +230,10 @@
+ 		bphy_err(drvr, "Creating iovar failed\n");
+ 	}
+ 
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID && (err ||
++	    !strcmp(name, "cur_etheraddr") || !strcmp(name, "country") ||
++	    !strcmp(name, "event_msgs") || !strcmp(name, "escan") || !strcmp(name, "join")))
++		y2q_result_log(drvr->bus_if, name, err);
+ 	mutex_unlock(&drvr->proto_block);
+ 	return err;
+ }
+@@ -228,11 +254,25 @@
+ 	if (buflen) {
+ 		err = brcmf_fil_cmd_data(ifp, BRCMF_C_GET_VAR, drvr->proto_buf,
+ 					 buflen, false);
+-		if (!err && drvr->bus_if->y2q_len &&
+-		    (!strcmp(name, "scan_ver") || !strcmp(name, "wlc_ver") ||
+-		     !strcmp(name, "country") || !strcmp(name, "cur_etheraddr")) &&
+-		    drvr->bus_if->y2q_len != len)
+-			err = -EPROTO;
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++			struct brcmf_bus *bus = drvr->bus_if;
++			bool scalar = !strcmp(name, "scan_ver") || !strcmp(name, "wlc_ver") ||
++				      !strcmp(name, "country");
++			bool fixed = scalar || !strcmp(name, "cur_etheraddr");
++			bool text = !strcmp(name, "clmver") || !strcmp(name, "ver");
++
++			/* DHD uses the whole request as output capacity. A valid
++			 * GET starts at byte zero and can include trailing padding. */
++			if (!err && ((fixed && bus->y2q_len < len) ||
++				     (text && (!bus->y2q_len || !drvr->proto_buf[0]))))
++				err = -EMSGSIZE;
++			if (scalar && bus->y2q_len >= 4 && bus->y2q_len <= buflen) {
++				bus->y2q_word = get_unaligned_le32(drvr->proto_buf);
++				bus->y2q_public_word = true;
++			}
++			if (fixed || text || err)
++				y2q_result_log(bus, name, err);
++		}
+ 		if (err == 0)
+ 			memcpy(data, drvr->proto_buf, len);
+ 	} else {
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
+@@ -143,7 +143,7 @@
+ {
+ 	struct brcmf_if *ifp = brcmf_get_ifp(drv, 0);
+ 	const struct brcmf_feat_wlcfeat *e;
+-	struct brcmf_wlc_version_le ver;
++	struct brcmf_wlc_version_le ver = {};
+ 	u32 feat_flags = 0;
+ 	int i, err, major, minor;
+ 
+@@ -152,8 +152,10 @@
+ 		pr_info("Y2Q wlc_ver status=%d len=%u major=%u minor=%u\n", err,
+ 			drv->bus_if->y2q_len, err ? 0 : le16_to_cpu(ver.wlc_ver_major),
+ 			err ? 0 : le16_to_cpu(ver.wlc_ver_minor));
+-		if (drv->bus_if->y2q_len != sizeof(ver))
++		if (err || le16_to_cpu(ver.version) != 1 || le16_to_cpu(ver.length) < sizeof(ver)) {
++			y2q_result_log(drv->bus_if, "warn_wlc_ver", err ?: -EPROTO);
+ 			return;
++		}
+ 	}
+ 	if (err)
+ 		return;
+@@ -352,12 +354,15 @@
+ 		err = brcmf_fil_iovar_data_get(ifp, "scan_ver", scan, sizeof(scan));
+ 		pr_info("Y2Q scan_ver status=%d len=%u major=%u\n", err,
+ 			drvr->bus_if->y2q_len, le16_to_cpu(scan[2]));
+-		if (!err && drvr->bus_if->y2q_len == sizeof(scan) &&
+-		    le16_to_cpu(scan[0]) == 1 && le16_to_cpu(scan[1]) == sizeof(scan) &&
+-		    le16_to_cpu(scan[2]) == 2)
++		/* Keep the known IYC2 v2 request on a missing optional
++		 * version reply. A valid v1 report selects the legacy path. */
++		if (err || le16_to_cpu(scan[0]) != 1 || le16_to_cpu(scan[1]) < sizeof(scan) ||
++		    (le16_to_cpu(scan[2]) != 1 && le16_to_cpu(scan[2]) != 2)) {
++			y2q_result_log(drvr->bus_if, "warn_scan_ver", err ?: -EPROTO);
++			scan[2] = cpu_to_le16(2);
++		}
++		if (le16_to_cpu(scan[2]) == 2)
+ 			drvr->feat_flags |= BIT(BRCMF_FEAT_SCAN_V2);
+-		else
+-			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
+ 	} else {
+ 		brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_SCAN_V2, "scan_ver");
+ 	}
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
+@@ -166,6 +166,9 @@
+ struct brcmf_bus {
+ 	bool y2q_failed;
+ 	u16 y2q_len;
++	u32 y2q_word;
++	bool y2q_public_word;
++	bool y2q_preinit_failed;
+ 	union {
+ 		struct brcmf_sdio_dev *sdio;
+ 		struct brcmf_usbdev *usb;
+@@ -197,6 +200,18 @@
+ /*
+  * callback wrappers
+  */
++/* Only public scalar replies may supply a word. Never log an address,
++ * BSS, credential, arbitrary IOVAR payload or stale request bytes. */
++static inline int y2q_result_log(struct brcmf_bus *bus, const char *step, int rc)
++{
++	if (bus->y2q_public_word)
++		pr_info("Y2Q step=%s errno=%d len=%u word=%08x\n", step, rc,
++			bus->y2q_len, bus->y2q_word);
++	else
++		pr_info("Y2Q step=%s errno=%d len=%u word=masked\n", step, rc, bus->y2q_len);
++	return rc;
++}
++
+ static inline int brcmf_bus_preinit(struct brcmf_bus *bus)
+ {
+ 	if (!bus->ops->preinit)
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
+@@ -308,9 +308,9 @@
+ 		u8 actual[ETH_ALEN] = {};
+ 
+ 		err = brcmf_fil_iovar_data_get(ifp, "cur_etheraddr", actual, sizeof(actual));
+-		if (err || bus->y2q_len != ETH_ALEN || !is_local_ether_addr(actual) ||
++		if (err || !is_local_ether_addr(actual) ||
+ 		    !ether_addr_equal(actual, ifp->mac_addr))
+-			return -EACCES;
++			return y2q_result_log(bus, "local_readback", err ?: -EACCES);
+ 		pr_info("Y2Q local_address=1\n");
+ 	}
+ 	memcpy(ifp->drvr->mac, ifp->mac_addr, sizeof(ifp->drvr->mac));
+@@ -427,10 +427,11 @@
+ 			return err;
+ 		memset(&kr, 0, sizeof(kr));
+ 		err = brcmf_fil_iovar_data_get(ifp, "country", &kr, sizeof(kr));
+-		if (err || bus->y2q_len != sizeof(kr) || memcmp(kr.country_abbrev, "KR", 3) ||
+-		    memcmp(kr.ccode, "KR", 3) || kr.rev)
+-			return -EACCES;
+-		pr_info("Y2Q clm=accepted clmver=1 country=KR revision=0\n");
++		if (err || memcmp(kr.country_abbrev, "KR", 3) || memcmp(kr.ccode, "KR", 3))
++			return y2q_result_log(bus, "kr_readback", err ?: -EACCES);
++		if (kr.rev)
++			y2q_result_log(bus, "warn_kr_revision", -ERANGE);
++		pr_info("Y2Q clm=accepted country=KR revision=%u\n", le32_to_cpu(kr.rev));
+ 	}
+ 
+ 	/* set mpc */
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -8381,7 +8381,7 @@
+ 	if (ifp->drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
+ 		pr_info("Y2Q d11 status=%d len=%u type=%u\n", err,
+ 			ifp->drvr->bus_if->y2q_len, err ? 0 : io_type);
+-		if (!err && ifp->drvr->bus_if->y2q_len != sizeof(io_type))
++		if (!err && (io_type != 1 && io_type != 2))
+ 			err = -EPROTO;
+ 	}
+ 	if (err) {

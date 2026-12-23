@@ -245,8 +245,10 @@ def run_matrix(args):
         raise ValueError("driver changed since build")
     batch = OUT / args.tag
     batch.mkdir()
-    param = " ".join((["completion_stats=1"] if args.stats else []) +
-                     (["completion_recheck=0"] if args.recheck_off else []))
+    params = ["completion_stats=1"] if args.stats else []
+    if args.recheck_off or (args.driver == "fixed" and args.stats):
+        params.append(f"completion_recheck={int(not args.recheck_off)}")
+    param = " ".join(params)
 
     def one(pair):
         mode, case = pair

@@ -1,0 +1,2904 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
+@@ -164,6 +164,11 @@
+  * @list: member used to add this bus instance to linked list.
+  */
+ struct brcmf_bus {
++	bool y2q_failed;
++	u16 y2q_len;
++	u32 y2q_word;
++	bool y2q_public_word;
++	bool y2q_preinit_failed;
+ 	union {
+ 		struct brcmf_sdio_dev *sdio;
+ 		struct brcmf_usbdev *usb;
+@@ -195,6 +200,18 @@
+ /*
+  * callback wrappers
+  */
++/* Only public scalar replies may supply a word. Never log an address,
++ * BSS, credential, arbitrary IOVAR payload or stale request bytes. */
++static inline int y2q_result_log(struct brcmf_bus *bus, const char *step, int rc)
++{
++	if (bus->y2q_public_word)
++		pr_info("Y2Q step=%s errno=%d len=%u word=%08x\n", step, rc,
++			bus->y2q_len, bus->y2q_word);
++	else
++		pr_info("Y2Q step=%s errno=%d len=%u word=masked\n", step, rc, bus->y2q_len);
++	return rc;
++}
++
+ static inline int brcmf_bus_preinit(struct brcmf_bus *bus)
+ {
+ 	if (!bus->ops->preinit)
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -1925,6 +1925,8 @@
+ 	}
+ 
+ done:
++	if (err && drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		y2q_result_log(drvr->bus_if, "connect", err);
+ 	if (err)
+ 		clear_bit(BRCMF_VIF_STATUS_CONNECTING, &ifp->vif->sme_state);
+ 	brcmf_dbg(TRACE, "Exit\n");
+@@ -3641,6 +3643,15 @@
+ 
+ 	status = e->status;
+ 
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		struct brcmf_escan_result_le *ev = data;
++
++		pr_info("Y2Q escan status=%d bytes=%u version=%u\n", status, e->datalen, e->version);
++		if (e->version != 2 || (ev && e->datalen >= WL_ESCAN_RESULTS_FIXED_SIZE &&
++				       le16_to_cpu(ev->sync_id) != 0x1234))
++			pr_info("Y2Q step=warn_escan_header errno=%d len=%u word=%08x\n",
++				-EPROTO, e->datalen, e->version);
++	}
+ 	if (status == BRCMF_E_STATUS_ABORT)
+ 		goto exit;
+ 
+@@ -3675,6 +3686,20 @@
+ 			goto exit;
+ 		}
+ 		bss_info_le = &escan_result_le->bss_info_le;
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++			u32 len = le32_to_cpu(bss_info_le->length);
++			u32 off = le16_to_cpu(bss_info_le->ie_offset);
++
++			if (le32_to_cpu(bss_info_le->version) != BRCMF_BSS_INFO_VERSION ||
++			    len != escan_buflen - WL_ESCAN_RESULTS_FIXED_SIZE ||
++			    len < sizeof(*bss_info_le) || off < sizeof(*bss_info_le) ||
++			    off > len || le32_to_cpu(bss_info_le->ie_length) > len - off ||
++			    bss_info_le->SSID_len > sizeof(bss_info_le->SSID)) {
++				pr_info("Y2Q step=bss_shape errno=%d len=%u word=%08x\n",
++					-EPROTO, len, le32_to_cpu(bss_info_le->version));
++				goto exit;
++			}
++		}
+ 
+ 		if (brcmf_p2p_scan_finding_common_channel(cfg, bss_info_le))
+ 			goto exit;
+@@ -3728,6 +3753,8 @@
+ 			brcmf_inform_bss(cfg);
+ 			aborted = status != BRCMF_E_STATUS_SUCCESS;
+ 			brcmf_notify_escan_complete(cfg, ifp, aborted, false);
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				pr_info("Y2Q scan_end=%d\n", !aborted);
+ 		} else
+ 			brcmf_dbg(SCAN, "Ignored scan complete result 0x%x\n",
+ 				  status);
+@@ -8355,9 +8382,19 @@
+ 
+ 	/* determine d11 io type before wiphy setup */
+ 	err = brcmf_fil_cmd_int_get(ifp, BRCMF_C_GET_VERSION, &io_type);
++	if (ifp->drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		pr_info("Y2Q d11 status=%d len=%u type=%u\n", err,
++			ifp->drvr->bus_if->y2q_len, err ? 0 : io_type);
++		if (!err && (io_type != 1 && io_type != 2))
++			err = -EPROTO;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "Failed to get D11 version (%d)\n", err);
+-		goto priv_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "d11_type", err);
++			goto priv_out;
++		}
+ 	}
+ 	cfg->d11inf.io_type = (u8)io_type;
+ 	brcmu_d11_attach(&cfg->d11inf);
+@@ -8369,7 +8406,11 @@
+ 
+ 	err = brcmf_setup_wiphy(wiphy, ifp);
+ 	if (err < 0)
+-		goto priv_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "setup_wiphy", err);
++			goto priv_out;
++		}
+ 
+ 	brcmf_dbg(INFO, "Registering custom regulatory\n");
+ 	wiphy->reg_notifier = brcmf_cfg80211_reg_notifier;
+@@ -8394,13 +8435,21 @@
+ 	err = wiphy_register(wiphy);
+ 	if (err < 0) {
+ 		bphy_err(drvr, "Could not register wiphy device (%d)\n", err);
+-		goto priv_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "register_wiphy", err);
++			goto priv_out;
++		}
+ 	}
+ 
+ 	err = brcmf_setup_wiphybands(cfg);
+ 	if (err) {
+ 		bphy_err(drvr, "Setting wiphy bands failed (%d)\n", err);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "wiphy_bands", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 
+ 	/* If cfg80211 didn't disable 40MHz HT CAP in wiphy_register(),
+@@ -8418,26 +8467,42 @@
+ 	err = brcmf_fweh_activate_events(ifp);
+ 	if (err) {
+ 		bphy_err(drvr, "FWEH activation failed (%d)\n", err);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "activate_events", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 
+ 	err = brcmf_p2p_attach(cfg, p2pdev_forced);
+ 	if (err) {
+ 		bphy_err(drvr, "P2P initialisation failed (%d)\n", err);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "p2p", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 	err = brcmf_btcoex_attach(cfg);
+ 	if (err) {
+ 		bphy_err(drvr, "BT-coex initialisation failed (%d)\n", err);
+ 		brcmf_p2p_detach(&cfg->p2p);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "btcoex", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 	err = brcmf_pno_attach(cfg);
+ 	if (err) {
+ 		bphy_err(drvr, "PNO initialisation failed (%d)\n", err);
+ 		brcmf_btcoex_detach(cfg);
+ 		brcmf_p2p_detach(&cfg->p2p);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "pno", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 
+ 	if (brcmf_feat_is_enabled(ifp, BRCMF_FEAT_TDLS)) {
+@@ -8455,7 +8520,11 @@
+ 	err = brcmf_fweh_activate_events(ifp);
+ 	if (err) {
+ 		bphy_err(drvr, "FWEH activation failed (%d)\n", err);
+-		goto detach;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "event_mask", err);
++			goto detach;
++		}
+ 	}
+ 
+ 	/* Fill in some of the advertised nl80211 supported features */
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/chip.c
+@@ -12,6 +12,7 @@
+ #include <defs.h>
+ #include <soc.h>
+ #include <brcm_hw_ids.h>
++#include "y2q.h"
+ #include <brcmu_utils.h>
+ #include <chipcommon.h>
+ #include "debug.h"
+@@ -738,6 +739,8 @@
+ 	case BRCM_CC_4364_CHIP_ID:
+ 	case CY_CC_4373_CHIP_ID:
+ 		return 0x160000;
++	case BRCM_CC_4375_CHIP_ID:
++		return Y2Q_CR4_BASE;
+ 	case BRCM_CC_43751_CHIP_ID:
+ 	case BRCM_CC_43752_CHIP_ID:
+ 	case BRCM_CC_4377_CHIP_ID:
+@@ -967,7 +970,7 @@
+ 	return SI_ENUM_BASE_DEFAULT;
+ }
+ 
+-static int brcmf_chip_recognition(struct brcmf_chip_priv *ci)
++static int brcmf_chip_recognition(struct brcmf_chip_priv *ci, u16 devid)
+ {
+ 	struct brcmf_core *core;
+ 	u32 regdata;
+@@ -989,6 +992,9 @@
+ 
+ 	ci->pub.chip = regdata & CID_ID_MASK;
+ 	ci->pub.chiprev = (regdata & CID_REV_MASK) >> CID_REV_SHIFT;
++	if ((devid == BRCM_PCIE_4375_DEVICE_ID || ci->pub.chip == BRCM_CC_4375_CHIP_ID) &&
++	    (!y2q_chip_matches(devid, ci->pub.chip, ci->pub.chiprev) || (regdata & CID_PKG_MASK)))
++		return -ENODEV;
+ 	socitype = (regdata & CID_TYPE_MASK) >> CID_TYPE_SHIFT;
+ 
+ 	brcmf_chip_name(ci->pub.chip, ci->pub.chiprev,
+@@ -1166,7 +1172,7 @@
+ 	if (err < 0)
+ 		goto fail;
+ 
+-	err = brcmf_chip_recognition(chip);
++	err = brcmf_chip_recognition(chip, devid);
+ 	if (err < 0)
+ 		goto fail;
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/kernel.h>
++#include <brcm_hw_ids.h>
+ #include <linux/string.h>
+ #include <linux/netdevice.h>
+ #include <linux/module.h>
+@@ -185,6 +186,8 @@
+ 
+ 	err = brcmf_bus_get_blob(bus, &fw, BRCMF_BLOB_CLM);
+ 	if (err || !fw) {
++		if (bus->chip == BRCM_CC_4375_CHIP_ID)
++			return err ?: -ENOENT;
+ 		brcmf_info("no clm_blob available (err=%d), device may have limited channels available\n",
+ 			   err);
+ 		return 0;
+@@ -274,6 +277,10 @@
+ 	char *ptr;
+ 	s32 err;
+ 
++	const char *step = "local_set";
++	bus = ifp->drvr->bus_if;
++	if (bus->chip == BRCM_CC_4375_CHIP_ID)
++		eth_random_addr(ifp->mac_addr);
+ 	if (is_valid_ether_addr(ifp->mac_addr)) {
+ 		/* set mac address */
+ 		err = brcmf_c_set_cur_etheraddr(ifp, ifp->mac_addr);
+@@ -298,10 +305,19 @@
+ 		}
+ 	}
+ 
++	if (bus->chip == BRCM_CC_4375_CHIP_ID) {
++		u8 actual[ETH_ALEN] = {};
++
++		err = brcmf_fil_iovar_data_get(ifp, "cur_etheraddr", actual, sizeof(actual));
++		if (err || !is_local_ether_addr(actual) ||
++		    !ether_addr_equal(actual, ifp->mac_addr))
++			return y2q_result_log(bus, "local_readback", err ?: -EACCES);
++		pr_info("Y2Q local_address=1\n");
++	}
+ 	memcpy(ifp->drvr->mac, ifp->mac_addr, sizeof(ifp->drvr->mac));
+ 	memcpy(ifp->drvr->wiphy->perm_addr, ifp->drvr->mac, ETH_ALEN);
+ 
+-	bus = ifp->drvr->bus_if;
++
+ 	ri = &ifp->drvr->revinfo;
+ 
+ 	err = brcmf_fil_cmd_data_get(ifp, BRCMF_C_GET_REVINFO,
+@@ -339,6 +355,7 @@
+ 				ri->chipname, sizeof(ri->chipname));
+ 
+ 	/* Do any CLM downloading */
++	step = "clm_upload";
+ 	err = brcmf_c_process_clm_blob(ifp);
+ 	if (err < 0) {
+ 		bphy_err(drvr, "download CLM blob file failed, %d\n", err);
+@@ -346,6 +363,7 @@
+ 	}
+ 
+ 	/* Do TxCap downloading, if needed */
++	step = "txcap";
+ 	err = brcmf_c_process_txcap_blob(ifp);
+ 	if (err < 0) {
+ 		bphy_err(drvr, "download TxCap blob file failed, %d\n", err);
+@@ -353,6 +371,7 @@
+ 	}
+ 
+ 	/* Download external calibration blob, if available */
++	step = "calibration";
+ 	err = brcmf_c_process_cal_blob(ifp);
+ 	if (err < 0) {
+ 		bphy_err(drvr, "download calibration blob file failed, %d\n", err);
+@@ -363,6 +382,8 @@
+ 	memset(buf, 0, sizeof(buf));
+ 	err = brcmf_fil_iovar_data_get(ifp, "ver", buf, sizeof(buf));
+ 	if (err < 0) {
++		if (bus->chip == BRCM_CC_4375_CHIP_ID)
++			goto version_unknown;
+ 		bphy_err(drvr, "Retrieving version information failed, %d\n",
+ 			 err);
+ 		goto done;
+@@ -377,11 +398,17 @@
+ 	/* locate firmware version number for ethtool */
+ 	ptr = strrchr(buf, ' ');
+ 	if (!ptr) {
++		if (bus->chip == BRCM_CC_4375_CHIP_ID)
++			goto version_unknown;
+ 		bphy_err(drvr, "Retrieving version number failed");
+ 		goto done;
+ 	}
+ 	strscpy(ifp->drvr->fwver, ptr + 1, sizeof(ifp->drvr->fwver));
+ 
++	goto clm_version;
++version_unknown:
++	y2q_result_log(bus, "warn_version", err ?: -ENODATA);
++clm_version:
+ 	/* Query for 'clmver' to get CLM version info from firmware */
+ 	memset(buf, 0, sizeof(buf));
+ 	err = brcmf_fil_iovar_data_get(ifp, "clmver", buf, sizeof(buf));
+@@ -402,8 +429,30 @@
+ 		brcmf_dbg(INFO, "CLM version = %s\n", clmver);
+ 	}
+ 
++	if (bus->chip == BRCM_CC_4375_CHIP_ID) {
++		struct brcmf_fil_country_le kr = { .country_abbrev = "KR", .ccode = "KR" };
++
++		if (err || !buf[0] || !memchr(buf, 0, min_t(u32, sizeof(buf), bus->y2q_len)))
++			y2q_result_log(bus, "warn_clmver", err ?: -ENODATA);
++		err = brcmf_fil_iovar_data_set(ifp, "country", &kr, sizeof(kr));
++		if (err)
++			y2q_result_log(bus, "warn_country_set", err);
++		memset(&kr, 0, sizeof(kr));
++		err = brcmf_fil_iovar_data_get(ifp, "country", &kr, sizeof(kr));
++		if (err || memcmp(kr.country_abbrev, "KR", 3) || memcmp(kr.ccode, "KR", 3))
++			return y2q_result_log(bus, "kr_readback", err ?: -EACCES);
++		if (kr.rev)
++			y2q_result_log(bus, "warn_kr_revision", -ERANGE);
++		pr_info("Y2Q clm=accepted country=KR revision=%u\n", le32_to_cpu(kr.rev));
++	}
++
+ 	/* set mpc */
++	step = "mpc";
+ 	err = brcmf_fil_iovar_int_set(ifp, "mpc", 1);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_mpc", err);
++		err = 0;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "failed setting mpc\n");
+ 		goto done;
+@@ -412,8 +461,14 @@
+ 	brcmf_c_set_joinpref_default(ifp);
+ 
+ 	/* Setup event_msgs, enable E_IF */
++	step = "initial_events";
+ 	err = brcmf_fil_iovar_data_get(ifp, "event_msgs", fweh->event_mask,
+ 				       fweh->event_mask_len);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_initial_events", err);
++		memset(fweh->event_mask, 0, fweh->event_mask_len);
++		goto dwell;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "Get event_msgs error (%d)\n", err);
+ 		goto done;
+@@ -425,16 +480,27 @@
+ 	 * that all vendors have.
+ 	 */
+ 	setbit(fweh->event_mask, BRCMF_E_IF);
++	step = "initial_mask";
+ 	err = brcmf_fil_iovar_data_set(ifp, "event_msgs", fweh->event_mask,
+ 				       fweh->event_mask_len);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_initial_mask", err);
++		goto dwell;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "Set event_msgs error (%d)\n", err);
+ 		goto done;
+ 	}
+ 
++dwell:
+ 	/* Setup default scan channel time */
++	step = "dwell";
+ 	err = brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_SCAN_CHANNEL_TIME,
+ 				    BRCMF_DEFAULT_SCAN_CHANNEL_TIME);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_dwell", err);
++		err = 0;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "BRCMF_C_SET_SCAN_CHANNEL_TIME error (%d)\n",
+ 			 err);
+@@ -442,8 +508,13 @@
+ 	}
+ 
+ 	/* Setup default scan unassoc time */
++	step = "unassoc_dwell";
+ 	err = brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_SCAN_UNASSOC_TIME,
+ 				    BRCMF_DEFAULT_SCAN_UNASSOC_TIME);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_dwell", err);
++		err = 0;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "BRCMF_C_SET_SCAN_UNASSOC_TIME error (%d)\n",
+ 			 err);
+@@ -453,6 +524,8 @@
+ 	/* Enable tx beamforming, errors can be ignored (not supported) */
+ 	(void)brcmf_fil_iovar_int_set(ifp, "txbf", 1);
+ done:
++	if (bus->chip == BRCM_CC_4375_CHIP_ID && err)
++		y2q_result_log(bus, step, err);
+ 	return err;
+ }
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/kernel.h>
++#include <brcm_hw_ids.h>
+ #include <linux/etherdevice.h>
+ #include <linux/module.h>
+ #include <linux/inetdevice.h>
+@@ -1176,6 +1177,10 @@
+  */
+ static void brcmf_bus_schedule_reset(struct brcmf_bus *bus_if)
+ {
++	if (bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		WRITE_ONCE(bus_if->y2q_failed, true);
++		return;
++	}
+ 	mutex_lock(&bus_if->bus_reset_lock);
+ 	if (bus_if->drvr && bus_if->drvr->bus_reset.func && !bus_if->removing)
+ 		schedule_work(&bus_if->drvr->bus_reset);
+@@ -1255,8 +1260,11 @@
+ 
+ 	/* Bus is ready, do any initialization */
+ 	ret = brcmf_c_preinit_dcmds(ifp);
+-	if (ret < 0)
++	if (ret < 0) {
++		if (bus_if->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus_if->y2q_failed))
++			bus_if->y2q_preinit_failed = true;
+ 		goto fail;
++	}
+ 
+ 	brcmf_feat_attach(drvr);
+ 
+@@ -1313,6 +1321,11 @@
+ 	return 0;
+ 
+ fail:
++	if (bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		y2q_result_log(bus_if, "bus_start", ret);
++		/* Keep iflist alive until IRQ, work and DMA have stopped. */
++		return ret;
++	}
+ 	bphy_err(drvr, "failed: %d\n", ret);
+ 	if (drvr->config) {
+ 		brcmf_cfg80211_detach(drvr->config);
+@@ -1410,6 +1423,8 @@
+ 	return 0;
+ 
+ fail:
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		return ret;
+ 	brcmf_detach(dev);
+ 
+ 	return ret;
+@@ -1534,6 +1549,16 @@
+ 	brcmf_fwvid_detach(drvr);
+ }
+ 
++void brcmf_y2q_retire(struct brcmf_pub *drvr);
++void brcmf_y2q_retire(struct brcmf_pub *drvr)
++{
++	brcmf_net_detach(drvr->iflist[0]->ndev, false);
++	drvr->iflist[0] = NULL;
++	brcmf_fweh_detach(drvr);
++	brcmf_proto_detach(drvr);
++	brcmf_fwvid_detach(drvr);
++}
++
+ void brcmf_free(struct device *dev)
+ {
+ 	struct brcmf_bus *bus_if = dev_get_drvdata(dev);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
+@@ -143,11 +143,20 @@
+ {
+ 	struct brcmf_if *ifp = brcmf_get_ifp(drv, 0);
+ 	const struct brcmf_feat_wlcfeat *e;
+-	struct brcmf_wlc_version_le ver;
++	struct brcmf_wlc_version_le ver = {};
+ 	u32 feat_flags = 0;
+ 	int i, err, major, minor;
+ 
+ 	err = brcmf_fil_iovar_data_get(ifp, "wlc_ver", &ver, sizeof(ver));
++	if (drv->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		pr_info("Y2Q wlc_ver status=%d len=%u major=%u minor=%u\n", err,
++			drv->bus_if->y2q_len, err ? 0 : le16_to_cpu(ver.wlc_ver_major),
++			err ? 0 : le16_to_cpu(ver.wlc_ver_minor));
++		if (err || le16_to_cpu(ver.version) != 1 || le16_to_cpu(ver.length) < sizeof(ver)) {
++			y2q_result_log(drv->bus_if, "warn_wlc_ver", err ?: -EPROTO);
++			return;
++		}
++	}
+ 	if (err)
+ 		return;
+ 
+@@ -339,7 +348,24 @@
+ 		ifp->drvr->feat_flags |= BIT(BRCMF_FEAT_SCAN_RANDOM_MAC);
+ 
+ 	brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_FWSUP, "sup_wpa");
+-	brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_SCAN_V2, "scan_ver");
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		__le16 scan[3] = {};
++
++		err = brcmf_fil_iovar_data_get(ifp, "scan_ver", scan, sizeof(scan));
++		pr_info("Y2Q scan_ver status=%d len=%u major=%u\n", err,
++			drvr->bus_if->y2q_len, le16_to_cpu(scan[2]));
++		/* Keep the known IYC2 v2 request on a missing optional
++		 * version reply. A valid v1 report selects the legacy path. */
++		if (err || le16_to_cpu(scan[0]) != 1 || le16_to_cpu(scan[1]) < sizeof(scan) ||
++		    (le16_to_cpu(scan[2]) != 1 && le16_to_cpu(scan[2]) != 2)) {
++			y2q_result_log(drvr->bus_if, "warn_scan_ver", err ?: -EPROTO);
++			scan[2] = cpu_to_le16(2);
++		}
++		if (le16_to_cpu(scan[2]) == 2)
++			drvr->feat_flags |= BIT(BRCMF_FEAT_SCAN_V2);
++	} else {
++		brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_SCAN_V2, "scan_ver");
++	}
+ 
+ 	brcmf_feat_wlc_version_overrides(drvr);
+ 	brcmf_feat_firmware_overrides(drvr);
+@@ -352,6 +378,12 @@
+ 			  drvr->settings->feature_disable);
+ 		ifp->drvr->feat_flags &= ~drvr->settings->feature_disable;
+ 	}
++
++	/* PSK is handled by the userspace supplicant. */
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		drvr->feat_flags &= ~(BIT(BRCMF_FEAT_FWSUP) | BIT(BRCMF_FEAT_SAE) |
++				      BIT(BRCMF_FEAT_SAE_EXT) | BIT(BRCMF_FEAT_FWAUTH) |
++				      BIT(BRCMF_FEAT_P2P));
+ 
+ 	/* set chip related quirks */
+ 	switch (drvr->bus_if->chip) {
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.c
+@@ -3,6 +3,8 @@
+  * Copyright (c) 2013 Broadcom Corporation
+  */
+ 
++#include <crypto/sha2.h>
++#include <linux/hex.h>
+ #include <linux/efi.h>
+ #include <linux/kernel.h>
+ #include <linux/slab.h>
+@@ -218,8 +220,8 @@
+ 	/* Add space for properties we may add */
+ 	size += strlen(BRCMF_FW_DEFAULT_BOARDREV) + 1;
+ 	size += BRCMF_FW_MACADDR_LEN + 1;
+-	/* Alloc for extra 0 byte + roundup by 4 + length field */
+-	size += 1 + 3 + sizeof(u32);
++	/* Allow a full zero word after padding, plus the token */
++	size += 3 + 2 * sizeof(u32);
+ 	nvp->nvram = kzalloc(size, GFP_KERNEL);
+ 	if (!nvp->nvram)
+ 		return -ENOMEM;
+@@ -248,7 +250,7 @@
+ 	u8 *nvram;
+ 	u8 id;
+ 
+-	nvram = kzalloc(nvp->nvram_len + 1 + 3 + sizeof(u32), GFP_KERNEL);
++	nvram = kzalloc(nvp->nvram_len + 3 + 2 * sizeof(u32), GFP_KERNEL);
+ 	if (!nvram)
+ 		goto fail;
+ 
+@@ -329,7 +331,7 @@
+ 	u32 i, j;
+ 	u8 *nvram;
+ 
+-	nvram = kzalloc(nvp->nvram_len + 1 + 3 + sizeof(u32), GFP_KERNEL);
++	nvram = kzalloc(nvp->nvram_len + 3 + 2 * sizeof(u32), GFP_KERNEL);
+ 	if (!nvram) {
+ 		nvp->nvram_len = 0;
+ 		return;
+@@ -394,7 +396,7 @@
+  */
+ static void *brcmf_fw_nvram_strip(const u8 *data, size_t data_len,
+ 				  u32 *new_length, u16 domain_nr, u16 bus_nr,
+-				  struct device *dev)
++				  struct device *dev, bool samsung)
+ {
+ 	struct nvram_parser nvp;
+ 	u32 pad;
+@@ -432,7 +434,8 @@
+ 		brcmf_fw_add_macaddr(&nvp, mac);
+ 
+ 	pad = nvp.nvram_len;
+-	*new_length = roundup(nvp.nvram_len + 1, 4);
++	*new_length = samsung ? roundup(nvp.nvram_len, 4) + sizeof(u32) :
++				roundup(nvp.nvram_len + 1, 4);
+ 	while (pad != *new_length) {
+ 		nvp.nvram[pad] = 0;
+ 		pad++;
+@@ -550,6 +553,13 @@
+ 
+ 	cur = &fwctx->req->items[fwctx->curpos];
+ 
++	/* A different IYC2 module has a different length. No EFI fallback. */
++	if (cur->y2q_nvram_size &&
++	    (!fw || !fw->data || fw->size != cur->y2q_nvram_size ||
++	     fw->data[fw->size - 1] != '\n' || memchr(fw->data, 0, fw->size))) {
++		release_firmware(fw);
++		return -EINVAL;
++	}
+ 	if (fw && fw->data) {
+ 		data = (u8 *)fw->data;
+ 		data_len = fw->size;
+@@ -570,7 +580,7 @@
+ 		nvram = brcmf_fw_nvram_strip(data, data_len, &nvram_length,
+ 					     fwctx->req->domain_nr,
+ 					     fwctx->req->bus_nr,
+-					     fwctx->dev);
++					     fwctx->dev, !!cur->y2q_nvram_size);
+ 
+ 	if (free_bcm47xx_nvram)
+ 		bcm47xx_nvram_release_contents(data);
+@@ -590,6 +600,21 @@
+ 	return -ENOENT;
+ }
+ 
++/* Compare the raw IYC2 files before any stripping or board overrides. */
++static bool y2q_file_matches(const struct firmware *fw, const char *hex)
++{
++#if IS_REACHABLE(CONFIG_CRYPTO_LIB_SHA256)
++	u8 expected[SHA256_DIGEST_SIZE], actual[SHA256_DIGEST_SIZE];
++
++	if (!fw || !fw->data || !fw->size || hex2bin(expected, hex, sizeof(expected)))
++		return false;
++	sha256(fw->data, fw->size, actual);
++	return !memcmp(actual, expected, sizeof(actual));
++#else
++	return false;
++#endif
++}
++
+ static int brcmf_fw_complete_request(const struct firmware *fw,
+ 				     struct brcmf_fw *fwctx)
+ {
+@@ -598,6 +623,10 @@
+ 
+ 	brcmf_dbg(TRACE, "firmware %s %sfound\n", cur->path, fw ? "" : "not ");
+ 
++	if (cur->y2q_sha256 && !y2q_file_matches(fw, cur->y2q_sha256)) {
++		release_firmware(fw);
++		return -EBADMSG;
++	}
+ 	switch (cur->type) {
+ 	case BRCMF_FW_TYPE_NVRAM:
+ 		ret = brcmf_fw_request_nvram_done(fw, fwctx);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/firmware.h
+@@ -52,6 +52,8 @@
+ };
+ 
+ struct brcmf_fw_item {
++	u32 y2q_nvram_size;
++	const char *y2q_sha256;
+ 	const char *path;
+ 	enum brcmf_fw_type type;
+ 	u16 flags;
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil.c
+@@ -8,6 +8,8 @@
+  */
+ 
+ #include <linux/kernel.h>
++#include <brcm_hw_ids.h>
++#include <linux/unaligned.h>
+ #include <linux/netdevice.h>
+ #include <brcmu_utils.h>
+ #include <brcmu_wifi.h>
+@@ -97,8 +99,10 @@
+ brcmf_fil_cmd_data(struct brcmf_if *ifp, u32 cmd, void *data, u32 len, bool set)
+ {
+ 	struct brcmf_pub *drvr = ifp->drvr;
+-	s32 err, fwerr;
+-
++	s32 err, fwerr = 0;
++
++	drvr->bus_if->y2q_len = 0;
++	drvr->bus_if->y2q_public_word = false;
+ 	if (drvr->bus_if->state != BRCMF_BUS_UP) {
+ 		bphy_err(drvr, "bus is down. we have nothing to do.\n");
+ 		return -EIO;
+@@ -120,6 +124,24 @@
+ 			  brcmf_fil_get_errstr((u32)(-fwerr)), fwerr);
+ 		err = -EBADE;
+ 	}
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		struct brcmf_bus *bus = drvr->bus_if;
++
++		if (!err && !set && cmd == BRCMF_C_GET_VERSION) {
++			if (bus->y2q_len < sizeof(__le32))
++				err = -EMSGSIZE;
++			else {
++				bus->y2q_word = get_unaligned_le32(data);
++				bus->y2q_public_word = true;
++			}
++			y2q_result_log(bus, "d11", err);
++		}
++		if (err)
++			pr_info("Y2Q step=cmd_%u errno=%d fw=%d len=%u word=masked\n",
++				cmd, err, fwerr, bus->y2q_len);
++		if (err && !fwerr)
++			return err;
++	}
+ 	if (ifp->fwil_fwerr)
+ 		return fwerr;
+ 
+@@ -208,6 +230,10 @@
+ 		bphy_err(drvr, "Creating iovar failed\n");
+ 	}
+ 
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID && (err ||
++	    !strcmp(name, "cur_etheraddr") || !strcmp(name, "country") ||
++	    !strcmp(name, "event_msgs") || !strcmp(name, "escan") || !strcmp(name, "join")))
++		y2q_result_log(drvr->bus_if, name, err);
+ 	mutex_unlock(&drvr->proto_block);
+ 	return err;
+ }
+@@ -228,6 +254,25 @@
+ 	if (buflen) {
+ 		err = brcmf_fil_cmd_data(ifp, BRCMF_C_GET_VAR, drvr->proto_buf,
+ 					 buflen, false);
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++			struct brcmf_bus *bus = drvr->bus_if;
++			bool scalar = !strcmp(name, "scan_ver") || !strcmp(name, "wlc_ver") ||
++				      !strcmp(name, "country");
++			bool fixed = scalar || !strcmp(name, "cur_etheraddr");
++			bool text = !strcmp(name, "clmver") || !strcmp(name, "ver");
++
++			/* DHD uses the whole request as output capacity. A valid
++			 * GET starts at byte zero and can include trailing padding. */
++			if (!err && ((fixed && bus->y2q_len < len) ||
++				     (text && (!bus->y2q_len || !drvr->proto_buf[0]))))
++				err = -EMSGSIZE;
++			if (scalar && bus->y2q_len >= 4 && bus->y2q_len <= buflen) {
++				bus->y2q_word = get_unaligned_le32(drvr->proto_buf);
++				bus->y2q_public_word = true;
++			}
++			if (fixed || text || err)
++				y2q_result_log(bus, name, err);
++		}
+ 		if (err == 0)
+ 			memcpy(data, drvr->proto_buf, len);
+ 	} else {
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -9,6 +9,8 @@
+  ******************************************************************************/
+ 
+ #include <linux/types.h>
++#include <brcm_hw_ids.h>
++#include <linux/delay.h>
+ #include <linux/netdevice.h>
+ #include <linux/etherdevice.h>
+ 
+@@ -227,6 +229,11 @@
+ };
+ 
+ struct brcmf_msgbuf {
++	u32 epoch[3];
++	u32 posted[2];
++	u32 acked;
++	u32 replies;
++	u32 waits;
+ 	struct brcmf_pub *drvr;
+ 
+ 	struct brcmf_commonring **commonrings;
+@@ -428,6 +435,17 @@
+ }
+ 
+ 
++static void y2q_post(struct brcmf_msgbuf *mb, struct msgbuf_common_hdr *hdr, unsigned int id)
++{
++	u32 seq;
++
++	if (mb->drvr->bus_if->chip != BRCM_CC_4375_CHIP_ID)
++		return;
++	seq = mb->posted[id]++;
++	hdr->rsvd0 = (seq + 254) % 253;
++	hdr->flags = (seq / mb->commonrings[id]->depth) & 1 ? 0 : BIT(7);
++}
++
+ static int brcmf_msgbuf_tx_ioctl(struct brcmf_pub *drvr, int ifidx,
+ 				 uint cmd, void *buf, uint len)
+ {
+@@ -454,6 +472,7 @@
+ 	request->msg.ifidx = (u8)ifidx;
+ 	request->msg.flags = 0;
+ 	request->msg.request_id = cpu_to_le32(BRCMF_IOCTL_REQ_PKTID);
++	y2q_post(msgbuf, &request->msg, 0);
+ 	request->cmd = cpu_to_le32(cmd);
+ 	request->output_buf_len = cpu_to_le16(len);
+ 	request->trans_id = cpu_to_le16(msgbuf->reqid);
+@@ -489,7 +508,7 @@
+ }
+ 
+ 
+-static int brcmf_msgbuf_query_dcmd(struct brcmf_pub *drvr, int ifidx,
++static int brcmf_msgbuf_dcmd(struct brcmf_pub *drvr, int ifidx, bool set,
+ 				   uint cmd, void *buf, uint len, int *fwerr)
+ {
+ 	struct brcmf_msgbuf *msgbuf = (struct brcmf_msgbuf *)drvr->proto->pd;
+@@ -499,6 +518,10 @@
+ 
+ 	brcmf_dbg(MSGBUF, "ifidx=%d, cmd=%d, len=%d\n", ifidx, cmd, len);
+ 	*fwerr = 0;
++	drvr->bus_if->y2q_len = 0;
++	drvr->bus_if->y2q_public_word = false;
++	if (READ_ONCE(drvr->bus_if->y2q_failed))
++		return -EIO;
+ 	msgbuf->ctl_completed = false;
+ 	err = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, len);
+ 	if (err)
+@@ -506,6 +529,8 @@
+ 
+ 	timeout = brcmf_msgbuf_ioctl_resp_wait(msgbuf);
+ 	if (!timeout) {
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
+ 		bphy_err(drvr, "Timeout on response for query command\n");
+ 		return -EIO;
+ 	}
+@@ -513,7 +538,19 @@
+ 	skb = brcmf_msgbuf_get_pktid(msgbuf->drvr->bus_if->dev,
+ 				     msgbuf->rx_pktids,
+ 				     msgbuf->ioctl_resp_pktid);
+-	if (msgbuf->ioctl_resp_ret_len != 0) {
++	drvr->bus_if->y2q_len = msgbuf->ioctl_resp_ret_len;
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		if (!skb || msgbuf->ioctl_resp_ret_len > len ||
++		    msgbuf->ioctl_resp_ret_len > skb->len) {
++			brcmu_pkt_buf_free_skb(skb);
++			return y2q_result_log(drvr->bus_if, "reply_capacity", -EMSGSIZE);
++		}
++		/* A short response must never leave the IOVAR name in the tail. */
++		if (!set && buf && msgbuf->ioctl_resp_ret_len < len)
++			memset((u8 *)buf + msgbuf->ioctl_resp_ret_len, 0,
++			       len - msgbuf->ioctl_resp_ret_len);
++	}
++	if ((!set || drvr->bus_if->chip != BRCM_CC_4375_CHIP_ID) && msgbuf->ioctl_resp_ret_len) {
+ 		if (!skb)
+ 			return -EBADF;
+ 
+@@ -527,10 +564,16 @@
+ }
+ 
+ 
++static int brcmf_msgbuf_query_dcmd(struct brcmf_pub *drvr, int ifidx,
++				   uint cmd, void *buf, uint len, int *fwerr)
++{
++	return brcmf_msgbuf_dcmd(drvr, ifidx, false, cmd, buf, len, fwerr);
++}
++
+ static int brcmf_msgbuf_set_dcmd(struct brcmf_pub *drvr, int ifidx,
+ 				 uint cmd, void *buf, uint len, int *fwerr)
+ {
+-	return brcmf_msgbuf_query_dcmd(drvr, ifidx, cmd, buf, len, fwerr);
++	return brcmf_msgbuf_dcmd(drvr, ifidx, true, cmd, buf, len, fwerr);
+ }
+ 
+ 
+@@ -550,6 +593,12 @@
+ 	u32 dma_sz;
+ 	void *dma_buf;
+ 
++	/* Even a failed creation can have made the descriptor visible.
++	 * Leave coherent storage mapped for this one-shot station. */
++	if (msgbuf->drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		WRITE_ONCE(msgbuf->drvr->bus_if->y2q_failed, true);
++		return;
++	}
+ 	brcmf_dbg(MSGBUF, "Removing flowring %d\n", flowid);
+ 
+ 	dma_sz = BRCMF_H2D_TXFLOWRING_MAX_ITEM * BRCMF_H2D_TXFLOWRING_ITEMSIZE;
+@@ -593,6 +642,8 @@
+ 	u64 address;
+ 	int err;
+ 
++	if (READ_ONCE(drvr->bus_if->y2q_failed))
++		return BRCMF_FLOWRING_INVALID_ID;
+ 	flowid = work->flowid;
+ 	dma_sz = BRCMF_H2D_TXFLOWRING_MAX_ITEM * BRCMF_H2D_TXFLOWRING_ITEMSIZE;
+ 	dma_buf = dma_alloc_coherent(msgbuf->drvr->bus_if->dev, dma_sz,
+@@ -622,6 +673,7 @@
+ 	create->msg.msgtype = MSGBUF_TYPE_FLOW_RING_CREATE;
+ 	create->msg.ifidx = work->ifidx;
+ 	create->msg.request_id = 0;
++	y2q_post(msgbuf, &create->msg, 0);
+ 	create->tid = brcmf_flowring_tid(msgbuf->flow, flowid);
+ 	create->flow_ring_id = cpu_to_le16(flowid +
+ 					   BRCMF_H2D_MSGRING_FLOWRING_IDSTART);
+@@ -715,7 +767,7 @@
+ 	brcmf_commonring_lock(commonring);
+ 
+ 	count = BRCMF_MSGBUF_TX_FLUSH_CNT2 - BRCMF_MSGBUF_TX_FLUSH_CNT1;
+-	while (brcmf_flowring_qlen(flow, flowid)) {
++	while (!READ_ONCE(drvr->bus_if->y2q_failed) && brcmf_flowring_qlen(flow, flowid)) {
+ 		skb = brcmf_flowring_dequeue(flow, flowid);
+ 		if (skb == NULL) {
+ 			bphy_err(drvr, "No SKB, but qlen %d\n",
+@@ -787,6 +839,8 @@
+ {
+ 	struct brcmf_commonring *commonring;
+ 
++	if (READ_ONCE(msgbuf->drvr->bus_if->y2q_failed))
++		return -ESHUTDOWN;
+ 	set_bit(flowid, msgbuf->flow_map);
+ 	commonring = msgbuf->flowrings[flowid];
+ 	if ((force) || (atomic_read(&commonring->outstanding_tx) <
+@@ -807,6 +861,8 @@
+ 	u32 queue_count;
+ 	bool force;
+ 
++	if (READ_ONCE(drvr->bus_if->y2q_failed))
++		return -ESHUTDOWN;
+ 	flowid = brcmf_flowring_lookup(flow, eh->h_dest, skb->priority, ifidx);
+ 	if (flowid == BRCMF_FLOWRING_INVALID_ID) {
+ 		flowid = brcmf_msgbuf_flowring_create(msgbuf, ifidx, skb);
+@@ -859,6 +915,17 @@
+ 	struct msgbuf_ioctl_resp_hdr *ioctl_resp;
+ 
+ 	ioctl_resp = (struct msgbuf_ioctl_resp_hdr *)buf;
++	if (msgbuf->drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		if (le16_to_cpu(ioctl_resp->trans_id) != msgbuf->reqid ||
++		    le16_to_cpu(ioctl_resp->resp_len) > BRCMF_MSGBUF_MAX_CTL_PKT_SIZE ||
++		    !msgbuf->cur_ioctlrespbuf) {
++			WRITE_ONCE(msgbuf->drvr->bus_if->y2q_failed, true);
++			return;
++		}
++		if (!msgbuf->replies++)
++			pr_info("Y2Q first_control=1 ack=%u len=%u\n", msgbuf->acked,
++				le16_to_cpu(ioctl_resp->resp_len));
++	}
+ 
+ 	msgbuf->ioctl_resp_status =
+ 			(s16)le16_to_cpu(ioctl_resp->compl_hdr.status);
+@@ -959,6 +1026,7 @@
+ 			physaddr += msgbuf->rx_metadata_offset;
+ 		}
+ 		rx_bufpost->msg.msgtype = MSGBUF_TYPE_RXBUF_POST;
++		y2q_post(msgbuf, &rx_bufpost->msg, 1);
+ 		rx_bufpost->msg.request_id = cpu_to_le32(pktid);
+ 
+ 		address = (u64)physaddr;
+@@ -1059,6 +1127,7 @@
+ 		else
+ 			rx_bufpost->msg.msgtype =
+ 				MSGBUF_TYPE_IOCTLRESP_BUF_POST;
++		y2q_post(msgbuf, &rx_bufpost->msg, 0);
+ 		rx_bufpost->msg.request_id = cpu_to_le32(pktid);
+ 
+ 		address = (u64)physaddr;
+@@ -1275,13 +1344,20 @@
+ 
+ 	if (status) {
+ 		bphy_err(drvr, "Flowring deletion failed, code %d\n", status);
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
++			return;
++		}
+ 		brcmf_flowring_delete(msgbuf->flow, flowid);
+ 		return;
+ 	}
+ 	brcmf_dbg(MSGBUF, "Flowring %d Delete response status %d\n", flowid,
+ 		  status);
+ 
+-	brcmf_msgbuf_remove_flowring(msgbuf, flowid);
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		brcmf_flowring_delete(msgbuf->flow, flowid);
++	else
++		brcmf_msgbuf_remove_flowring(msgbuf, flowid);
+ }
+ 
+ 
+@@ -1309,6 +1385,7 @@
+ 		brcmf_msgbuf_process_flow_ring_delete_response(msgbuf, buf);
+ 		break;
+ 	case MSGBUF_TYPE_IOCTLPTR_REQ_ACK:
++		msgbuf->acked++;
+ 		brcmf_dbg(MSGBUF, "MSGBUF_TYPE_IOCTLPTR_REQ_ACK\n");
+ 		break;
+ 	case MSGBUF_TYPE_IOCTL_CMPLT:
+@@ -1334,6 +1411,37 @@
+ }
+ 
+ 
++/* The IRQ thread is the sole consumer. Never release a torn descriptor.
++ * The last dword is part of the XOR, not a separate sequence number.
++ */
++static bool y2q_snapshot(struct brcmf_msgbuf *mb, int id, void *src, u32 *copy, u32 len)
++{
++	u32 epoch = mb->epoch[id] + 254;
++	unsigned int retry, i;
++	u32 sum;
++
++	if (len != (id == 2 ? 40 : 24))
++		return false;
++	for (retry = 0; retry < 48; retry++) {
++		dma_rmb();
++		memcpy(copy, src, len);
++		for (i = 0, sum = 0; i < len / 4; i++)
++			sum ^= copy[i];
++		dma_rmb();
++		if (!sum && ((u8 *)copy)[3] == epoch % 253 && !memcmp(src, copy, len)) {
++			mb->epoch[id]++;
++			if (retry)
++				pr_info("Y2Q ring=%d late=%u\n", id, retry);
++			return true;
++		}
++		mb->waits++;
++		usleep_range(100, 200);
++	}
++	pr_err("Y2Q ring=%d bad_xor=%d epoch_mismatch=%d consumed=%u\n",
++	       id, !!sum, ((u8 *)copy)[3] != epoch % 253, mb->epoch[id]);
++	return false;
++}
++
+ static void brcmf_msgbuf_process_rx(struct brcmf_msgbuf *msgbuf,
+ 				    struct brcmf_commonring *commonring)
+ {
+@@ -1348,8 +1456,26 @@
+ 
+ 	processed = 0;
+ 	while (count) {
+-		brcmf_msgbuf_process_msgtype(msgbuf,
+-					     buf + msgbuf->rx_dataoffset);
++		struct brcmf_bus *bus = msgbuf->drvr->bus_if;
++		u32 copy[10];
++		void *record = buf + msgbuf->rx_dataoffset;
++
++		if (bus->chip == BRCM_CC_4375_CHIP_ID) {
++			int id = commonring == msgbuf->commonrings[2] ? 0 :
++				 commonring == msgbuf->commonrings[3] ? 1 : 2;
++
++			if (READ_ONCE(bus->y2q_failed))
++				return;
++			if (commonring->w_ptr >= commonring->depth ||
++			    !y2q_snapshot(msgbuf, id, buf, copy, commonring->item_len)) {
++				if (processed)
++					brcmf_commonring_read_complete(commonring, processed);
++				WRITE_ONCE(bus->y2q_failed, true);
++				return;
++			}
++			record = copy;
++		}
++		brcmf_msgbuf_process_msgtype(msgbuf, record);
+ 		buf += brcmf_commonring_len_item(commonring);
+ 		processed++;
+ 		if (processed == BRCMF_MSGBUF_UPDATE_RX_PTR_THRS) {
+@@ -1410,6 +1536,8 @@
+ 	int err;
+ 	int retry = BRCMF_MAX_TXSTATUS_WAIT_RETRIES;
+ 
++	if (READ_ONCE(drvr->bus_if->y2q_failed))
++		return;
+ 	/* make sure it is not in txflow */
+ 	brcmf_commonring_lock(commonring_del);
+ 	flow->rings[flowid]->status = RING_CLOSING;
+@@ -1422,6 +1550,10 @@
+ 	}
+ 	if (!retry) {
+ 		brcmf_err("timed out waiting for txstatus\n");
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
++			return;
++		}
+ 		atomic_set(&commonring_del->outstanding_tx, 0);
+ 	}
+ 
+@@ -1449,6 +1581,7 @@
+ 	delete->msg.msgtype = MSGBUF_TYPE_FLOW_RING_DELETE;
+ 	delete->msg.ifidx = ifidx;
+ 	delete->msg.request_id = 0;
++	y2q_post(msgbuf, &delete->msg, 0);
+ 
+ 	delete->flow_ring_id = cpu_to_le16(flowid +
+ 					   BRCMF_H2D_MSGRING_FLOWRING_IDSTART);
+@@ -1598,6 +1731,9 @@
+ 
+ 	msgbuf->max_ioctlrespbuf = BRCMF_MSGBUF_MAX_IOCTLRESPBUF_POST;
+ 	msgbuf->max_eventbuf = BRCMF_MSGBUF_MAX_EVENTBUF_POST;
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		msgbuf->max_rxbufpost = min_t(u32, msgbuf->max_rxbufpost,
++			NR_RX_PKTIDS - msgbuf->max_eventbuf - msgbuf->max_ioctlrespbuf - 1);
+ 
+ 	msgbuf->tx_pktids = brcmf_msgbuf_init_pktids(NR_TX_PKTIDS,
+ 						     DMA_TO_DEVICE);
+@@ -1629,6 +1765,16 @@
+ 	brcmf_msgbuf_rxbuf_event_post(msgbuf);
+ 	brcmf_msgbuf_rxbuf_ioctlresp_post(msgbuf);
+ 
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		pr_info("Y2Q posted data=%u events=%u replies=%u\n", msgbuf->rxbufpost,
++			msgbuf->cur_eventbuf, msgbuf->cur_ioctlrespbuf);
++		if (msgbuf->rxbufpost != msgbuf->max_rxbufpost ||
++		    msgbuf->cur_ioctlrespbuf != msgbuf->max_ioctlrespbuf ||
++		    msgbuf->cur_eventbuf != msgbuf->max_eventbuf) {
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
++			return -ENOBUFS;
++		}
++	}
+ 	INIT_WORK(&msgbuf->flowring_work, brcmf_msgbuf_flowring_worker);
+ 	spin_lock_init(&msgbuf->flowring_work_lock);
+ 	INIT_LIST_HEAD(&msgbuf->work_queue);
+@@ -1654,6 +1800,21 @@
+ }
+ 
+ 
++void brcmf_y2q_drain(struct brcmf_pub *drvr)
++{
++	struct brcmf_msgbuf *mb = drvr->proto->pd;
++
++	/* The netdev is down, submissions are closed and free_irq has drained
++	 * the threaded consumer. Wait only in the command worker. */
++	disable_work_sync(&drvr->fweh->event_work);
++	disable_work_sync(&mb->flowring_work);
++	disable_work_sync(&mb->txflow_work);
++	mutex_lock(&drvr->proto_block);
++	mutex_unlock(&drvr->proto_block);
++	pr_info("Y2Q drained ctl=%u tx=%u rx=%u waits=%u acks=%u replies=%u\n",
++		mb->epoch[0], mb->epoch[1], mb->epoch[2], mb->waits, mb->acked, mb->replies);
++}
++
+ void brcmf_proto_msgbuf_detach(struct brcmf_pub *drvr)
+ {
+ 	struct brcmf_msgbuf *msgbuf;
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.h
+@@ -28,6 +28,7 @@
+ 	__le32		high_addr;
+ };
+ 
++void brcmf_y2q_drain(struct brcmf_pub *drvr);
+ int brcmf_proto_msgbuf_rx_trigger(struct device *dev);
+ void brcmf_msgbuf_delete_flowring(struct brcmf_pub *drvr, u16 flowid);
+ int brcmf_proto_msgbuf_attach(struct brcmf_pub *drvr);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -23,6 +23,9 @@
+ #include <brcmu_utils.h>
+ #include <brcmu_wifi.h>
+ #include <brcm_hw_ids.h>
++#include "y2q.h"
++#include <linux/iommu.h>
++#include <linux/irq.h>
+ 
+ /* Custom brcmf_err() that takes bus arg and passes it further */
+ #define brcmf_err(bus, fmt, ...)					\
+@@ -41,6 +44,8 @@
+ #include "firmware.h"
+ #include "chip.h"
+ #include "core.h"
++#include "proto.h"
++#include "fweh.h"
+ #include "common.h"
+ 
+ 
+@@ -66,6 +71,7 @@
+ BRCMF_FW_DEF(4366B, "brcmfmac4366b-pcie");
+ BRCMF_FW_DEF(4366C, "brcmfmac4366c-pcie");
+ BRCMF_FW_DEF(4371, "brcmfmac4371-pcie");
++BRCMF_FW_CLM_DEF(4375B1, "brcmfmac4375-pcie");
+ BRCMF_FW_CLM_DEF(43752, "brcmfmac43752-pcie");
+ BRCMF_FW_CLM_DEF(4377B3, "brcmfmac4377b3-pcie");
+ BRCMF_FW_CLM_DEF(4378B1, "brcmfmac4378b1-pcie");
+@@ -107,6 +113,7 @@
+ 	BRCMF_FW_ENTRY(BRCM_CC_43664_CHIP_ID, 0xFFFFFFF0, 4366C),
+ 	BRCMF_FW_ENTRY(BRCM_CC_43666_CHIP_ID, 0xFFFFFFF0, 4366C),
+ 	BRCMF_FW_ENTRY(BRCM_CC_4371_CHIP_ID, 0xFFFFFFFF, 4371),
++	BRCMF_FW_ENTRY(BRCM_CC_4375_CHIP_ID, BIT(Y2Q_B1_REV), 4375B1),
+ 	BRCMF_FW_ENTRY(BRCM_CC_43752_CHIP_ID, 0xFFFFFFFF, 43752),
+ 	BRCMF_FW_ENTRY(BRCM_CC_4377_CHIP_ID, 0xFFFFFFFF, 4377B3), /* revision ID 4 */
+ 	BRCMF_FW_ENTRY(BRCM_CC_4378_CHIP_ID, 0x0000000F, 4378B1), /* revision ID 3 */
+@@ -331,6 +338,8 @@
+ 	bool in_irq;
+ 	struct pci_dev *pdev;
+ 	char fw_name[BRCMF_FW_NAME_LEN];
++	bool y2q;
++	u32 irq_count;
+ 	char nvram_name[BRCMF_FW_NAME_LEN];
+ 	char clm_name[BRCMF_FW_NAME_LEN];
+ 	char txcap_name[BRCMF_FW_NAME_LEN];
+@@ -459,6 +468,54 @@
+ 	.int_fn0 = 0,
+ };
+ 
++/* One cold endpoint. Do not unbind a live DMA owner on an async failure. */
++static struct brcmf_pciedev_info *y2q_radio;
++static int y2q_result = -EINPROGRESS;
++extern bool y2q_sid_ok(struct pci_dev *pdev);
++
++static int y2q_domain(struct pci_dev *pdev)
++{
++	struct iommu_domain *dom = iommu_get_domain_for_dev(&pdev->dev);
++	struct iommu_fwspec *fw = dev_iommu_fwspec_get(&pdev->dev);
++	struct irq_data *irq = irq_get_irq_data(pdev->irq);
++	const char *module;
++	u16 cmd;
++
++	if (!pdev->bus->parent || pci_domain_nr(pdev->bus) ||
++	    pdev->bus->number != 1 || pdev->devfn || !y2q_sid_ok(pdev) ||
++	    !of_device_is_compatible(pdev->dev.of_node, "pci14e4,4475") ||
++	    of_property_read_string(pdev->dev.of_node, "brcm,board-type", &module) ||
++	    strcmp(module, Y2Q_BOARD) || !fw || fw->num_ids != 1 || fw->ids[0] != 0x1c01 ||
++	    !dom || dom->type != IOMMU_DOMAIN_DMA || !irq || irq->hwirq != 149 + 32 ||
++	    pdev->pin != 1 || pci_dev_msi_enabled(pdev) ||
++	    pci_read_config_word(pdev, PCI_COMMAND, &cmd) || (cmd & PCI_COMMAND_MASTER))
++		return -EACCES;
++	return dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(32));
++}
++
++static int y2q_master(struct pci_dev *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct iommu_domain *dom = iommu_get_domain_for_dev(dev);
++	dma_addr_t handle;
++	void *page;
++	u16 cmd;
++
++	if (y2q_domain(pdev))
++		return -EACCES;
++	page = dma_alloc_coherent(dev, PAGE_SIZE, &handle, GFP_KERNEL);
++	if (!page)
++		return -ENOMEM;
++	if (upper_32_bits(handle) || !iommu_iova_to_phys(dom, handle))
++		return -EIO;
++	dma_free_coherent(dev, PAGE_SIZE, page, handle);
++	pci_set_master(pdev);
++	if (pci_read_config_word(pdev, PCI_COMMAND, &cmd) || !(cmd & PCI_COMMAND_MASTER))
++		return -EIO;
++	pr_info("Y2Q sid=verified strict=1 dma_mask=32 translated=1 master=1\n");
++	return 0;
++}
++
+ static void brcmf_pcie_setup(struct device *dev, int ret,
+ 			     struct brcmf_fw_request *fwreq);
+ static struct brcmf_fw_request *
+@@ -922,7 +979,8 @@
+ {
+ 	if (devinfo->shared.flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1)
+ 		brcmf_pcie_write_reg32(devinfo,
+-				       devinfo->reginfo->h2d_mailbox_1, 1);
++				       devinfo->reginfo->h2d_mailbox_1,
++				       devinfo->y2q ? 0x12345678 : 1);
+ }
+ 
+ static irqreturn_t brcmf_pcie_quick_check_isr(int irq, void *arg)
+@@ -944,6 +1002,15 @@
+ 	u32 status;
+ 
+ 	devinfo->in_irq = true;
++	devinfo->irq_count++;
++	if (devinfo->y2q) {
++		struct brcmf_bus *bus = dev_get_drvdata(&devinfo->pdev->dev);
++
++		if (!bus->drvr || READ_ONCE(bus->y2q_failed) || !bus->drvr->proto) {
++			devinfo->in_irq = false;
++			return IRQ_HANDLED;
++		}
++	}
+ 	status = brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->mailboxint);
+ 	brcmf_dbg(PCIE, "Enter %x\n", status);
+ 	if (status) {
+@@ -974,11 +1041,19 @@
+ 
+ 	brcmf_dbg(PCIE, "Enter\n");
+ 
+-	pci_enable_msi(pdev);
++	if (devinfo->y2q) {
++		if (pdev->pin != 1 || pdev->irq <= 0 || pci_dev_msi_enabled(pdev))
++			return -ENXIO;
++		pci_intx(pdev, 1);
++		pr_info("Y2Q irq=INTx pin=%u resolved=1\n", pdev->pin);
++	} else {
++		pci_enable_msi(pdev);
++	}
+ 	if (request_threaded_irq(pdev->irq, brcmf_pcie_quick_check_isr,
+ 				 brcmf_pcie_isr_thread, IRQF_SHARED,
+ 				 "brcmf_pcie_intr", devinfo)) {
+-		pci_disable_msi(pdev);
++		if (!devinfo->y2q)
++			pci_disable_msi(pdev);
+ 		brcmf_err(bus, "Failed to request IRQ %d\n", pdev->irq);
+ 		return -EIO;
+ 	}
+@@ -999,7 +1074,8 @@
+ 
+ 	brcmf_pcie_intr_disable(devinfo);
+ 	free_irq(pdev->irq, devinfo);
+-	pci_disable_msi(pdev);
++	if (!devinfo->y2q)
++		pci_disable_msi(pdev);
+ 
+ 	msleep(50);
+ 	count = 0;
+@@ -1017,13 +1093,60 @@
+ }
+ 
+ 
++/* Retain the mappings through SoC reset even after a clean stop. */
++int y2q_radio_state(bool stop);
++int y2q_radio_state(bool stop)
++{
++	struct brcmf_pciedev_info *di;
++	struct brcmf_bus *bus;
++	struct pci_dev *pdev;
++	int result = smp_load_acquire(&y2q_result);
++	u16 cmd, status;
++
++	if (result == -EINPROGRESS || (result && !stop))
++		return result;
++	di = READ_ONCE(y2q_radio);
++	if (!di)
++		return result ?: -ENODEV;
++	pdev = di->pdev;
++	bus = dev_get_drvdata(&pdev->dev);
++	if (READ_ONCE(bus->y2q_failed))
++		return -EIO;
++	if (!stop)
++		return 0;
++	if (!bus->drvr || !bus->drvr->fweh || !bus->drvr->proto || !bus->drvr->proto->pd ||
++	    (result && (!bus->y2q_preinit_failed || !bus->drvr->iflist[0] ||
++			bus->drvr->iflist[0]->ndev->reg_state != NETREG_UNINITIALIZED)) ||
++	    (!result && (!bus->drvr->iflist[0] || netif_running(bus->drvr->iflist[0]->ndev))))
++		return y2q_result_log(bus, "off_unsafe", -EBUSY);
++	WRITE_ONCE(bus->y2q_failed, true);
++	WRITE_ONCE(di->state, BRCMFMAC_PCIE_STATE_DOWN);
++	brcmf_pcie_intr_disable(di);
++	pci_intx(pdev, 0);
++	brcmf_pcie_release_irq(di);
++	synchronize_net();
++	flush_work(&bus->drvr->fweh->event_work);
++	brcmf_y2q_drain(bus->drvr);
++	pci_clear_master(pdev);
++	if (pci_read_config_word(pdev, PCI_COMMAND, &cmd) ||
++	    (cmd & PCI_COMMAND_MASTER) || !(cmd & PCI_COMMAND_INTX_DISABLE) ||
++	    !pci_wait_for_pending_transaction(pdev) ||
++	    pcie_capability_read_word(pdev, PCI_EXP_DEVSTA, &status) ||
++	    status & PCI_EXP_DEVSTA_TRPND)
++		return y2q_result_log(bus, "off_pending", -EBUSY);
++	pr_info("Y2Q master=0 pending=0 irq_off=1 retained=1\n");
++	return 0;
++}
++
+ static int brcmf_pcie_ring_mb_write_rptr(void *ctx)
+ {
+ 	struct brcmf_pcie_ringbuf *ring = (struct brcmf_pcie_ringbuf *)ctx;
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "W r_ptr %d (%d), ring %d\n", commonring->r_ptr,
+@@ -1041,7 +1164,9 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "W w_ptr %d (%d), ring %d\n", commonring->w_ptr,
+@@ -1058,7 +1183,9 @@
+ 	struct brcmf_pcie_ringbuf *ring = (struct brcmf_pcie_ringbuf *)ctx;
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "RING !\n");
+@@ -1075,7 +1202,9 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	commonring->r_ptr = devinfo->read_ptr(devinfo, ring->r_idx_addr);
+@@ -1093,7 +1222,9 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	commonring->w_ptr = devinfo->read_ptr(devinfo, ring->w_idx_addr);
+@@ -1157,6 +1288,8 @@
+ 
+ 	ring = kzalloc_obj(*ring);
+ 	if (!ring) {
++		if (devinfo->y2q)
++			return NULL;
+ 		dma_free_coherent(&devinfo->pdev->dev, size, dma_buf,
+ 				  dma_handle);
+ 		return NULL;
+@@ -1214,6 +1347,13 @@
+ 	}
+ }
+ 
++
++/* Only aligned, CR4-relative, in-aperture spans may become MMIO offsets. */
++static bool y2q_span(struct brcmf_pciedev_info *di, u32 at, u32 len)
++{
++	return !(at & 3) && at >= di->ci->rambase && len <= di->ci->ramsize &&
++	       at - di->ci->rambase <= di->ci->ramsize - len;
++}
+ 
+ static int brcmf_pcie_init_ringbuffers(struct brcmf_pciedev_info *devinfo)
+ {
+@@ -1246,6 +1386,17 @@
+ 				BRCMF_NROF_H2D_COMMON_MSGRINGS;
+ 		max_completionrings = BRCMF_NROF_D2H_COMMON_MSGRINGS;
+ 	}
++	if (devinfo->y2q) {
++		pr_info("Y2Q rings flow=%u submit=%u complete=%u\n",
++			max_flowrings, max_submissionrings, max_completionrings);
++		if (max_flowrings != 40 || max_submissionrings != 43 || max_completionrings != 5 ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.ringmem), 5 * BRCMF_RING_MEM_SZ) ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.h2d_w_idx_ptr), max_submissionrings * 4) ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.h2d_r_idx_ptr), max_submissionrings * 4) ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.d2h_w_idx_ptr), max_completionrings * 4) ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.d2h_r_idx_ptr), max_completionrings * 4))
++			return -EPROTO;
++	}
+ 	if (max_flowrings > 512) {
+ 		brcmf_err(bus, "invalid max_flowrings(%d)\n", max_flowrings);
+ 		return -EIO;
+@@ -1375,7 +1526,8 @@
+ 
+ fail:
+ 	brcmf_err(bus, "Allocating ring buffers failed\n");
+-	brcmf_pcie_release_ringbuffers(devinfo);
++	if (!devinfo->y2q)
++		brcmf_pcie_release_ringbuffers(devinfo);
+ 	return -ENOMEM;
+ }
+ 
+@@ -1421,6 +1573,16 @@
+ 	addr = devinfo->shared.tcm_base_address +
+ 	       BRCMF_SHARED_DMA_SCRATCH_LEN_OFFSET;
+ 	brcmf_pcie_write_tcm32(devinfo, addr, BRCMF_DMA_D2H_SCRATCH_BUF_LEN);
++
++	if (devinfo->y2q) {
++		/* V7 reserves legacy ringupd fields for SCB. No trap/phase extensions. */
++		u32 cap = 7 | BIT(10) | BIT(12) | BIT(23);
++
++		addr = devinfo->shared.tcm_base_address + 84;
++		brcmf_pcie_write_tcm32(devinfo, addr, cap);
++		pr_info("Y2Q host_cap=%08x tx_item=24 rx_item=40\n", cap);
++		return brcmf_pcie_read_tcm32(devinfo, addr) == cap ? 0 : -EIO;
++	}
+ 
+ 	devinfo->shared.ringupd =
+ 		dma_alloc_coherent(&devinfo->pdev->dev,
+@@ -1442,7 +1604,8 @@
+ 
+ fail:
+ 	brcmf_err(bus, "Allocating scratch buffers failed\n");
+-	brcmf_pcie_release_scratchbuffers(devinfo);
++	if (!devinfo->y2q)
++		brcmf_pcie_release_scratchbuffers(devinfo);
+ 	return -ENOMEM;
+ }
+ 
+@@ -1627,6 +1790,8 @@
+ 	u32 addr;
+ 
+ 	shared = &devinfo->shared;
++	if (devinfo->y2q && !y2q_span(devinfo, sharedram_addr, 88))
++		return -ERANGE;
+ 	shared->tcm_base_address = sharedram_addr;
+ 
+ 	shared->flags = brcmf_pcie_read_tcm32(devinfo, sharedram_addr);
+@@ -1649,6 +1814,11 @@
+ 
+ 	addr = sharedram_addr + BRCMF_SHARED_MAX_RXBUFPOST_OFFSET;
+ 	shared->max_rxbufpost = brcmf_pcie_read_tcm16(devinfo, addr);
++	if (devinfo->y2q)
++		pr_info("Y2Q shared v=%u flags=%08x flags2=%08x raw_rx=%u stride=%u hostready=%d xor=%d\n",
++			shared->version, shared->flags, brcmf_pcie_read_tcm32(devinfo, sharedram_addr + 80),
++			shared->max_rxbufpost, devinfo->dma_idx_sz ?: 4,
++			!!(shared->flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1), !!(shared->flags & BIT(18)));
+ 	if (shared->max_rxbufpost == 0)
+ 		shared->max_rxbufpost = BRCMF_DEF_MAX_RXBUFPOST;
+ 
+@@ -1663,6 +1833,18 @@
+ 
+ 	addr = sharedram_addr + BRCMF_SHARED_RING_INFO_ADDR_OFFSET;
+ 	shared->ring_info_addr = brcmf_pcie_read_tcm32(devinfo, addr);
++	if (devinfo->y2q) {
++		pr_info("Y2Q offset=%u dma_indices=%u\n", shared->rx_dataoffset, devinfo->dma_idx_sz);
++		if (shared->version != 7 || devinfo->dma_idx_sz || shared->rx_dataoffset ||
++		    (shared->flags & GENMASK(18, 17)) != BIT(18) ||
++		    !(shared->flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1) ||
++		    !y2q_span(devinfo, shared->htod_mb_data_addr, 4) ||
++		    !y2q_span(devinfo, shared->dtoh_mb_data_addr, 4) ||
++		    !y2q_span(devinfo, shared->ring_info_addr, sizeof(struct brcmf_pcie_dhi_ringinfo)))
++			return -EPROTO;
++		/* Do not follow an unneeded firmware console pointer. */
++		return 0;
++	}
+ 
+ 	brcmf_dbg(PCIE, "max rx buf post %d, rx dataoffset %d\n",
+ 		  shared->max_rxbufpost, shared->rx_dataoffset);
+@@ -1682,12 +1864,13 @@
+ #define BRCMF_RANDOM_SEED_LENGTH	0x100
+ 
+ static noinline_for_stack void
+-brcmf_pcie_provide_random_bytes(struct brcmf_pciedev_info *devinfo, u32 address)
++brcmf_pcie_provide_random_bytes(struct brcmf_pciedev_info *devinfo, u32 address, size_t len)
+ {
+ 	u8 randbuf[BRCMF_RANDOM_SEED_LENGTH];
+ 
+-	get_random_bytes(randbuf, BRCMF_RANDOM_SEED_LENGTH);
+-	memcpy_toio(devinfo->tcm + address, randbuf, BRCMF_RANDOM_SEED_LENGTH);
++	get_random_bytes(randbuf, len);
++	memcpy_toio(devinfo->tcm + address, randbuf, len);
++	memzero_explicit(randbuf, sizeof(randbuf));
+ }
+ 
+ static int brcmf_pcie_download_fw_nvram(struct brcmf_pciedev_info *devinfo,
+@@ -1727,7 +1910,7 @@
+ 		brcmf_fw_nvram_free(nvram);
+ 
+ 		if (devinfo->fwseed) {
+-			size_t rand_len = BRCMF_RANDOM_SEED_LENGTH;
++			size_t rand_len = devinfo->y2q ? Y2Q_SEED_BYTES : BRCMF_RANDOM_SEED_LENGTH;
+ 			struct brcmf_random_seed_footer footer = {
+ 				.length = cpu_to_le32(rand_len),
+ 				.magic = cpu_to_le32(BRCMF_RANDOM_SEED_MAGIC),
+@@ -1743,7 +1926,7 @@
+ 				    sizeof(footer));
+ 
+ 			address -= rand_len;
+-			brcmf_pcie_provide_random_bytes(devinfo, address);
++			brcmf_pcie_provide_random_bytes(devinfo, address, rand_len);
+ 		}
+ 	} else {
+ 		brcmf_dbg(PCIE, "No matching NVRAM file found %s\n",
+@@ -1798,7 +1981,8 @@
+ 		return err;
+ 	}
+ 
+-	pci_set_master(pdev);
++	if (!devinfo->y2q)
++		pci_set_master(pdev);
+ 
+ 	/* Bar-0 mapped address */
+ 	bar0_addr = pci_resource_start(pdev, 0);
+@@ -2146,6 +2330,7 @@
+ 	struct brcmf_pciedev_info *devinfo;
+ 	struct brcmf_commonring **flowrings;
+ 	u32 i, nvram_len;
++	const char *stage = "firmware_files";
+ 
+ 	bus = dev_get_drvdata(dev);
+ 	pcie_bus_dev = bus->bus_priv.pcie;
+@@ -2161,9 +2346,11 @@
+ 	nvram = fwreq->items[BRCMF_PCIE_FW_NVRAM].nv_data.data;
+ 	nvram_len = fwreq->items[BRCMF_PCIE_FW_NVRAM].nv_data.len;
+ 	devinfo->clm_fw = fwreq->items[BRCMF_PCIE_FW_CLM].binary;
+-	devinfo->txcap_fw = fwreq->items[BRCMF_PCIE_FW_TXCAP].binary;
++	if (!devinfo->y2q)
++		devinfo->txcap_fw = fwreq->items[BRCMF_PCIE_FW_TXCAP].binary;
+ 	kfree(fwreq);
+ 
++	stage = "ram_info";
+ 	ret = brcmf_chip_get_raminfo(devinfo->ci);
+ 	if (ret) {
+ 		brcmf_err(bus, "Failed to get RAM info\n");
+@@ -2177,23 +2364,47 @@
+ 	 * the device is shared and the devision is determined by FW. Parse
+ 	 * the firmware and adjust the chip memory size now.
+ 	 */
++	stage = "ram_shape";
++	if (devinfo->y2q && (devinfo->ci->ramsize != 1600 * 1024 ||
++			    !devinfo->fwseed || !devinfo->clm_fw || nvram_len != 9812)) {
++		ret = -EINVAL;
++		goto fail;
++	}
+ 	brcmf_pcie_adjust_ramsize(devinfo, (u8 *)fw->data, fw->size);
+ 
++	if (devinfo->y2q &&
++	    !y2q_ram_fits(pci_resource_len(devinfo->pdev, 2), devinfo->ci->rambase,
++			  1600 * 1024, devinfo->ci->ramsize, fw->size,
++			  nvram_len + Y2Q_SEED_BYTES + sizeof(struct brcmf_random_seed_footer))) {
++		ret = -ERANGE;
++		goto fail;
++	}
++	if (devinfo->y2q) {
++		WRITE_ONCE(y2q_radio, devinfo);
++		stage = "dma_master";
++		ret = y2q_master(devinfo->pdev);
++		if (ret)
++			goto fail;
++	}
++	stage = "firmware_start";
+ 	ret = brcmf_pcie_download_fw_nvram(devinfo, fw, nvram, nvram_len);
+ 	if (ret)
+ 		goto fail;
+ 
+ 	devinfo->state = BRCMFMAC_PCIE_STATE_UP;
+ 
++	stage = "rings";
+ 	ret = brcmf_pcie_init_ringbuffers(devinfo);
+ 	if (ret)
+ 		goto fail;
+ 
++	stage = "host_cap";
+ 	ret = brcmf_pcie_init_scratchbuffers(devinfo);
+ 	if (ret)
+ 		goto fail;
+ 
+ 	brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
++	stage = "intx";
+ 	ret = brcmf_pcie_request_irq(devinfo);
+ 	if (ret)
+ 		goto fail;
+@@ -2203,6 +2414,7 @@
+ 		bus->msgbuf->commonrings[i] =
+ 				&devinfo->shared.commonrings[i]->commonring;
+ 
++	stage = "flow_table";
+ 	flowrings = kzalloc_objs(*flowrings, devinfo->shared.max_flowrings);
+ 	if (!flowrings)
+ 		goto fail;
+@@ -2217,17 +2429,32 @@
+ 
+ 	init_waitqueue_head(&devinfo->mbdata_resp_wait);
+ 
++	stage = "attach";
+ 	ret = brcmf_attach(&devinfo->pdev->dev);
+ 	if (ret)
+ 		goto fail;
+ 
+ 	brcmf_pcie_bus_console_read(devinfo, false);
+ 
++	if (devinfo->y2q) {
++		pr_info("Y2Q registered=1 irq_count=%u\n", devinfo->irq_count);
++		smp_store_release(&y2q_result, READ_ONCE(bus->y2q_failed) ? -EPROTO : 0);
++		return;
++	}
+ 	brcmf_pcie_fwcon_timer(devinfo, true);
+ 
+ 	return;
+ 
+ fail:
++	if (devinfo->y2q) {
++		y2q_result_log(bus, stage, ret ?: -ENOMEM);
++		pr_err("Y2Q setup_error=%d held=1 irq_count=%u can_stop=%u\n", ret ?: -ENOMEM,
++		       devinfo->irq_count, bus->y2q_preinit_failed && !READ_ONCE(bus->y2q_failed));
++		if (!bus->y2q_preinit_failed)
++			WRITE_ONCE(bus->y2q_failed, true);
++		smp_store_release(&y2q_result, ret ?: -ENOMEM);
++		return;
++	}
+ 	brcmf_err(bus, "Dongle setup failed\n");
+ 	brcmf_pcie_bus_console_read(devinfo, true);
+ 	brcmf_fw_crashed(dev);
+@@ -2245,15 +2472,28 @@
+ 		{ ".txcap_blob", devinfo->txcap_name },
+ 	};
+ 
++	if (devinfo->y2q)
++		fwnames[BRCMF_PCIE_FW_NVRAM].extension = Y2Q_SUFFIX;
+ 	fwreq = brcmf_fw_alloc_request(devinfo->ci->chip, devinfo->ci->chiprev,
+ 				       brcmf_pcie_fwnames,
+ 				       ARRAY_SIZE(brcmf_pcie_fwnames),
+-				       fwnames, ARRAY_SIZE(fwnames));
++				       fwnames, devinfo->y2q ? BRCMF_PCIE_FW_TXCAP : ARRAY_SIZE(fwnames));
+ 	if (!fwreq)
+ 		return NULL;
+ 
+ 	fwreq->items[BRCMF_PCIE_FW_CODE].type = BRCMF_FW_TYPE_BINARY;
+ 	fwreq->items[BRCMF_PCIE_FW_NVRAM].type = BRCMF_FW_TYPE_NVRAM;
++	if (devinfo->y2q) {
++		fwreq->items[BRCMF_PCIE_FW_NVRAM].y2q_nvram_size = 13340;
++		fwreq->items[BRCMF_PCIE_FW_CODE].y2q_sha256 =
++			"1676f46ce56b96f58dc70de08beaab4ab3362ee6dd751465a8d6a0023c3c54ad";
++		fwreq->items[BRCMF_PCIE_FW_NVRAM].y2q_sha256 =
++			"d0ed64700eae288b8dba0faf712829df99386dd1aabd3ef76b756f7b15307af5";
++		fwreq->items[BRCMF_PCIE_FW_CLM].y2q_sha256 =
++			"2ba5cce619d35903f6c33e0e11a1395b5753066e52411b9db136efa109bd2349";
++		fwreq->items[BRCMF_PCIE_FW_CLM].type = BRCMF_FW_TYPE_BINARY;
++		return fwreq;
++	}
+ 	fwreq->items[BRCMF_PCIE_FW_NVRAM].flags = BRCMF_FW_REQF_OPTIONAL;
+ 	fwreq->items[BRCMF_PCIE_FW_CLM].type = BRCMF_FW_TYPE_BINARY;
+ 	fwreq->items[BRCMF_PCIE_FW_CLM].flags = BRCMF_FW_REQF_OPTIONAL;
+@@ -2449,6 +2689,10 @@
+ 	struct brcmf_core *core;
+ 	struct brcmf_bus *bus;
+ 
++	if (of_machine_is_compatible("samsung,y2q") &&
++	    pdev->device != BRCM_PCIE_4375_DEVICE_ID)
++		return -ENODEV;
++
+ 	if (!id) {
+ 		id = pci_match_id(brcmf_pcie_devid_table, pdev);
+ 		if (!id) {
+@@ -2465,6 +2709,12 @@
+ 		return ret;
+ 
+ 	devinfo->pdev = pdev;
++	devinfo->y2q = pdev->device == BRCM_PCIE_4375_DEVICE_ID;
++	if (devinfo->y2q && (!y2q_function(pdev->class, pdev->revision) ||
++			    y2q_domain(pdev))) {
++		kfree(devinfo);
++		return -ENODEV;
++	}
+ 	pcie_bus_dev = NULL;
+ 	devinfo->ci = brcmf_chip_attach(devinfo, pdev->device,
+ 					&brcmf_pcie_buscore_ops);
+@@ -2519,6 +2769,10 @@
+ 	bus->ops = &brcmf_pcie_bus_ops;
+ 	bus->proto_type = BRCMF_PROTO_MSGBUF;
+ 	bus->chip = devinfo->coreid;
++	if (devinfo->y2q) {
++		bus->chip = devinfo->ci->chip;
++		bus->chiprev = devinfo->ci->chiprev;
++	}
+ 	bus->wowl_supported = pci_pme_capable(pdev, PCI_D3hot);
+ 	bus->fwvid = drvdata[id->driver_data].vendor;
+ 	devinfo->fwseed = drvdata[id->driver_data].fw_seed;
+@@ -2578,6 +2832,44 @@
+ 	return ret;
+ }
+ 
++
++/* A rejected readback has no registered netdev. Keep the old DMA storage
++ * quarantined until both reset and power cycle have completed. The PCI
++ * function and its translated domain stay bound throughout. */
++extern void brcmf_y2q_retire(struct brcmf_pub *drvr);
++int y2q_reprobe(struct pci_dev *pdev);
++int y2q_reprobe(struct pci_dev *pdev)
++{
++	struct brcmf_bus *bus = dev_get_drvdata(&pdev->dev);
++	struct brcmf_pciedev_info *di = READ_ONCE(y2q_radio);
++	u32 id;
++	u16 cmd;
++
++	if (!di || di->pdev != pdev || !bus || !bus->y2q_preinit_failed ||
++	    !READ_ONCE(bus->y2q_failed) || di->irq_allocated ||
++	    pci_read_config_dword(pdev, PCI_VENDOR_ID, &id) ||
++	    id != (pdev->device << 16 | pdev->vendor) ||
++	    pci_read_config_word(pdev, PCI_COMMAND, &cmd) || cmd & PCI_COMMAND_MASTER ||
++	    y2q_domain(pdev))
++		return -EACCES;
++	smp_store_release(&y2q_result, -EINPROGRESS);
++	WRITE_ONCE(y2q_radio, NULL);
++	brcmf_y2q_retire(bus->drvr);
++	brcmf_free(&pdev->dev);
++	brcmf_pcie_release_scratchbuffers(di);
++	brcmf_pcie_release_ringbuffers(di);
++	brcmf_pcie_release_resource(di);
++	release_firmware(di->clm_fw);
++	brcmf_chip_detach(di->ci);
++	brcmf_release_module_param(di->settings);
++	kfree(bus->bus_priv.pcie);
++	kfree(bus->msgbuf->flowrings);
++	kfree(bus->msgbuf);
++	dev_set_drvdata(&pdev->dev, NULL);
++	kfree(bus);
++	kfree(di);
++	return brcmf_pcie_probe(pdev, NULL);
++}
+ 
+ static void
+ brcmf_pcie_remove(struct pci_dev *pdev)
+@@ -2756,6 +3048,7 @@
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4366_2G_DEVICE_ID, BCA),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4366_5G_DEVICE_ID, BCA),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4371_DEVICE_ID, WCC),
++	BRCMF_PCIE_DEVICE(BRCM_PCIE_4375_DEVICE_ID, WCC_SEED),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_43596_DEVICE_ID, CYW),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4377_DEVICE_ID, WCC_SEED),
+ 	BRCMF_PCIE_DEVICE(BRCM_PCIE_4378_DEVICE_ID, WCC_SEED),
+--- /dev/null
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/y2q.h
+@@ -0,0 +1,46 @@
++// SPDX-License-Identifier: ISC
++/* SM-G986N. ChipCommon revision and PCI configuration revision are distinct. */
++#ifndef BRCMF_Y2Q_H
++#define BRCMF_Y2Q_H
++
++#include <brcm_hw_ids.h>
++#include <linux/pci.h>
++
++/* IYC2 include/bcmrand.h, BCM_ENTROPY_HOST_NBYTES. */
++#define Y2Q_SEED_BYTES	128u
++#define Y2Q_B1_REV	5
++#define Y2Q_CR4_BASE	0x170000u
++
++static inline bool y2q_chip_matches(u16 devid, u32 chip, u32 rev)
++{
++	return devid == BRCM_PCIE_4375_DEVICE_ID &&
++	       chip == BRCM_CC_4375_CHIP_ID && rev == Y2Q_B1_REV;
++}
++
++/* Exact IYC2 CID. CS51 shares a filename but is not the fitted module. */
++#define Y2Q_BOARD "samsung,y2q-semco_sem_e43_cs53"
++#define Y2Q_SUFFIX ".samsung,y2q-CS01_semco_b1.txt"
++
++static inline bool y2q_select(const char *board, int len)
++{
++	return board && len == sizeof(Y2Q_BOARD) &&
++	       !memcmp(board, Y2Q_BOARD, sizeof(Y2Q_BOARD));
++}
++
++static inline bool y2q_function(u32 class, u8 revision)
++{
++	return class == (PCI_CLASS_NETWORK_OTHER << 8) && revision == 5;
++}
++
++/* IYC2 writes the token at physical RAM end. Reject a different usable
++ * end until its token placement is known. Tail includes seed and footer.
++ */
++static inline bool y2q_ram_fits(u64 aperture, u32 base, u32 banks, u32 size,
++				size_t fw, size_t tail)
++{
++	return base == Y2Q_CR4_BASE && (u64)base + banks <= aperture &&
++	       size == banks && !(size & 3) && tail >= 4 && tail <= size &&
++	       fw >= 4 && fw <= size - tail;
++}
++
++#endif
+--- a/drivers/net/wireless/broadcom/brcm80211/include/brcm_hw_ids.h
++++ b/drivers/net/wireless/broadcom/brcm80211/include/brcm_hw_ids.h
+@@ -52,6 +52,7 @@
+ #define BRCM_CC_43664_CHIP_ID		43664
+ #define BRCM_CC_43666_CHIP_ID		43666
+ #define BRCM_CC_4371_CHIP_ID		0x4371
++#define BRCM_CC_4375_CHIP_ID		0x4375
+ #define BRCM_CC_43751_CHIP_ID		43751
+ #define BRCM_CC_43752_CHIP_ID		43752
+ #define BRCM_CC_4377_CHIP_ID		0x4377
+@@ -94,6 +95,7 @@
+ #define BRCM_PCIE_4366_2G_DEVICE_ID	0x43c4
+ #define BRCM_PCIE_4366_5G_DEVICE_ID	0x43c5
+ #define BRCM_PCIE_4371_DEVICE_ID	0x440d
++#define BRCM_PCIE_4375_DEVICE_ID	0x4475
+ #define BRCM_PCIE_43596_DEVICE_ID	0x4415
+ #define BRCM_PCIE_43752_DEVICE_ID	0x449d
+ #define BRCM_PCIE_4377_DEVICE_ID	0x4488
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -996,6 +996,8 @@
+ 	return 0;
+ }
+ 
++extern void y2q_release(const char *stage, int rc);
++
+ static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
+ {
+ 	struct qcom_pcie_resources_2_7_0 *res = &pcie->res.v2_7_0;
+@@ -1065,7 +1067,7 @@
+ err_disable_clocks:
+ 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
+ err_disable_regulators:
+-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
++	y2q_release("rc_off", regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies));
+ 
+ 	return ret;
+ }
+@@ -1114,42 +1116,83 @@
+ 
+ 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
+ 
+-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
++	y2q_release("rc_off", regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies));
+ }
+ 
+ static int qcom_pcie_config_sid_1_9_0(struct qcom_pcie *pcie)
+ {
+-	/* iommu map structure */
++	/* iommu map entry: BDF, phandle, SID (+ any extra specifier cells), length */
+ 	struct {
+ 		u32 bdf;
+-		u32 phandle;
+ 		u32 smmu_sid;
+-		u32 smmu_sid_len;
+ 	} *map;
+ 	void __iomem *bdf_to_sid_base = pcie->parf + PARF_BDF_TO_SID_TABLE_N;
+ 	struct device *dev = pcie->pci->dev;
+ 	u8 qcom_pcie_crc8_table[CRC8_TABLE_SIZE];
+-	int i, nr_map, size = 0;
++	int i, nr_map, nr_cells, stride, size = 0;
++	struct device_node *iommu_np;
++	u32 iommu_cells = 1;
+ 	u32 smmu_sid_base;
++	u32 *cells;
+ 	u32 val;
+ 
+ 	of_get_property(dev->of_node, "iommu-map", &size);
+-	if (!size)
++	if (size < 4 * sizeof(u32))
+ 		return 0;
++
++	nr_cells = size / sizeof(u32);
++	cells = kcalloc(nr_cells, sizeof(*cells), GFP_KERNEL);
++	if (!cells)
++		return -ENOMEM;
++
++	of_property_read_u32_array(dev->of_node, "iommu-map", cells, nr_cells);
++
++	/*
++	 * Each entry carries #iommu-cells specifier cells (2 on SoCs whose SMMU
++	 * takes a SID and a mask). Keep accepting legacy DTs that pass a single
++	 * SID cell with #iommu-cells = <2>: same target phandle and a length of
++	 * 1 in every 4-cell entry, as of_check_bad_map() does in the OF core.
++	 */
++	iommu_np = of_find_node_by_phandle(cells[1]);
++	if (iommu_np) {
++		of_property_read_u32(iommu_np, "#iommu-cells", &iommu_cells);
++		of_node_put(iommu_np);
++	}
++
++	stride = 3 + iommu_cells;
++	if (stride != 4 && nr_cells % 4 == 0) {
++		bool legacy = true;
++
++		for (i = 0; i < nr_cells; i += 4)
++			if (cells[i + 1] != cells[1] || cells[i + 3] != 1)
++				legacy = false;
++		if (legacy)
++			stride = 4;
++	}
++
++	if (nr_cells % stride) {
++		dev_err(dev, "Invalid iommu-map length\n");
++		kfree(cells);
++		return -EINVAL;
++	}
++
++	nr_map = nr_cells / stride;
++	map = kcalloc(nr_map, sizeof(*map), GFP_KERNEL);
++	if (!map) {
++		kfree(cells);
++		return -ENOMEM;
++	}
++
++	for (i = 0; i < nr_map; i++) {
++		map[i].bdf = cells[i * stride];
++		map[i].smmu_sid = cells[i * stride + 2];
++	}
++	kfree(cells);
+ 
+ 	/* Enable BDF to SID translation by disabling bypass mode (default) */
+ 	val = readl(pcie->parf + PARF_BDF_TO_SID_CFG);
+ 	val &= ~BDF_TO_SID_BYPASS;
+ 	writel(val, pcie->parf + PARF_BDF_TO_SID_CFG);
+-
+-	map = kzalloc(size, GFP_KERNEL);
+-	if (!map)
+-		return -ENOMEM;
+-
+-	of_property_read_u32_array(dev->of_node, "iommu-map", (u32 *)map,
+-				   size / sizeof(u32));
+-
+-	nr_map = size / (sizeof(*map));
+ 
+ 	crc8_populate_msb(qcom_pcie_crc8_table, QCOM_PCIE_CRC8_POLYNOMIAL);
+ 
+@@ -1169,18 +1212,11 @@
+ 
+ 		val = readl(bdf_to_sid_base + hash * sizeof(u32));
+ 
+-		/* If the register is already populated, look for next available entry */
+-		while (val) {
+-			u8 current_hash = hash++;
+-			u8 next_mask = 0xff;
+-
+-			/* If NEXT field is NULL then update it with next hash */
+-			if (!(val & next_mask)) {
+-				val |= (u32)hash;
+-				writel(val, bdf_to_sid_base + current_hash * sizeof(u32));
+-			}
+-
+-			val = readl(bdf_to_sid_base + hash * sizeof(u32));
++		/* The two pinned entries hash to distinct slots. Never walk
++		 * an unexpected collision or a stuck register with power on. */
++		if (val) {
++			kfree(map);
++			return -EIO;
+ 		}
+ 
+ 		/* BDF [31:16] | SID [15:8] | NEXT [7:0] */
+@@ -1338,16 +1374,20 @@
+ 	list_for_each_entry(port, &pcie->ports, list) {
+ 		ret = phy_set_mode_ext(port->phy, PHY_MODE_PCIE, PHY_MODE_PCIE_RC);
+ 		if (ret)
+-			return ret;
++			goto err_power_off;
+ 
+ 		ret = phy_power_on(port->phy);
+-		if (ret) {
+-			qcom_pcie_phy_power_off(pcie);
+-			return ret;
+-		}
+-	}
+-
+-	return 0;
++		if (ret)
++			goto err_power_off;
++	}
++
++	return 0;
++
++err_power_off:
++	list_for_each_entry_continue_reverse(port, &pcie->ports, list)
++		phy_power_off(port->phy);
++
++	return ret;
+ }
+ 
+ static void qcom_pcie_configure_ports(struct qcom_pcie *pcie)
+@@ -1472,7 +1512,7 @@
+ 	writel(ELBI_SYS_CTRL_PME_TURNOFF_MSG, pci->elbi_base + ELBI_SYS_CTRL);
+ }
+ 
+-static const struct dw_pcie_host_ops qcom_pcie_dw_ops = {
++static const struct dw_pcie_host_ops qcom_pcie_dw_ops __maybe_unused = {
+ 	.init		= qcom_pcie_host_init,
+ 	.deinit		= qcom_pcie_host_deinit,
+ 	.post_init	= qcom_pcie_host_post_init,
+@@ -1756,7 +1796,7 @@
+ 	return 0;
+ }
+ 
+-static void qcom_pcie_init_debugfs(struct qcom_pcie *pcie)
++static void __maybe_unused qcom_pcie_init_debugfs(struct qcom_pcie *pcie)
+ {
+ 	struct dw_pcie *pci = pcie->pci;
+ 	struct device *dev = pci->dev;
+@@ -1946,7 +1986,7 @@
+ 	return 0;
+ }
+ 
+-static int qcom_pcie_parse_ports(struct qcom_pcie *pcie)
++static int __maybe_unused qcom_pcie_parse_ports(struct qcom_pcie *pcie)
+ {
+ 	struct qcom_pcie_perst *perst, *tmp_perst;
+ 	struct qcom_pcie_port *port, *tmp_port;
+@@ -1993,10 +2033,6 @@
+ 	if (IS_ERR(phy))
+ 		return PTR_ERR(phy);
+ 
+-	ret = phy_init(phy);
+-	if (ret)
+-		return ret;
+-
+ 	port = devm_kzalloc(dev, sizeof(*port), GFP_KERNEL);
+ 	if (!port)
+ 		return -ENOMEM;
+@@ -2004,6 +2040,10 @@
+ 	perst = devm_kzalloc(dev, sizeof(*perst), GFP_KERNEL);
+ 	if (!perst)
+ 		return -ENOMEM;
++
++	ret = phy_init(phy);
++	if (ret)
++		return ret;
+ 
+ 	port->phy = phy;
+ 	INIT_LIST_HEAD(&port->list);
+@@ -2017,7 +2057,17 @@
+ 	return 0;
+ }
+ 
++#include "station.inc"
++
++/* Binding is only the reservation. Never train under the probe lock. */
+ static int qcom_pcie_probe(struct platform_device *pdev)
++{
++	return y2q_late_match(&pdev->dev) &&
++	       of_property_present(pdev->dev.of_node, "samsung,y2q-station") ?
++	       0 : -ENODEV;
++}
++
++static int y2q_run_bound(struct platform_device *pdev)
+ {
+ 	struct qcom_pcie_perst *perst, *tmp_perst;
+ 	struct qcom_pcie_port *port, *tmp_port;
+@@ -2028,8 +2078,24 @@
+ 	struct resource *res;
+ 	struct dw_pcie *pci;
+ 	int ret;
++	bool y2q = of_machine_is_compatible("samsung,y2q");
++	bool station_dt = of_property_present(dev->of_node, "samsung,y2q-station");
+ 
+ 	pcie_cfg = of_device_get_match_data(dev);
++	{
++		u32 domain;
++
++		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "parf");
++		if (!y2q || !station_dt || pcie_cfg != &cfg_1_9_0 ||
++		    !of_device_is_compatible(dev->of_node, "qcom,pcie-sm8250") ||
++		    !res || res->start != 0x01c00000 ||
++		    of_property_read_u32(dev->of_node, "linux,pci-domain", &domain) ||
++		    domain || atomic_read(&y2q_phase) != Y_TRAIN)
++			return -ENODEV;
++		if (y2q_expired())
++			return -ETIMEDOUT;
++		pr_info("Y2Q_RC0 probe\n");
++	}
+ 	if (!pcie_cfg) {
+ 		dev_err(dev, "No platform data\n");
+ 		return -ENODATA;
+@@ -2141,12 +2207,19 @@
+ 	}
+ 
+ 	ret = pcie->cfg->ops->get_resources(pcie);
+-	if (ret)
++	if (ret) {
++		y2q_note("get_resources", ret);
+ 		goto err_pm_runtime_put;
+-
+-	pp->ops = &qcom_pcie_dw_ops;
+-
+-	ret = qcom_pcie_parse_ports(pcie);
++	}
++
++	pp->ops = &station_ops;
++
++	pcie->reset = devm_gpiod_get(dev, "perst", GPIOD_OUT_HIGH);
++	if (IS_ERR(pcie->reset)) {
++		ret = PTR_ERR(pcie->reset);
++		goto err_pm_runtime_put;
++	}
++	ret = -ENODEV;
+ 	if (ret) {
+ 		if (ret != -ENODEV) {
+ 			dev_err_probe(pci->dev, ret,
+@@ -2160,37 +2233,38 @@
+ 		 * node. This is to maintain DT backwards compatibility.
+ 		 */
+ 		ret = qcom_pcie_parse_legacy_binding(pcie);
+-		if (ret)
++		if (ret) {
++			y2q_note("pciephy", ret);
+ 			goto err_pm_runtime_put;
++		}
+ 	}
+ 
+ 	platform_set_drvdata(pdev, pcie);
+ 
++	WRITE_ONCE(station, pcie);
+ 	ret = dw_pcie_host_init(pp);
+-	if (ret) {
+-		dev_err_probe(dev, ret, "cannot initialize host\n");
+-		goto err_phy_exit;
+-	}
+-
+-	qcom_pcie_icc_opp_update(pcie);
+-
+-	if (pcie->mhi)
+-		qcom_pcie_init_debugfs(pcie);
+-
+-	return 0;
+-
+-err_phy_exit:
++	if (!ret || powered)
++		return ret;
+ 	list_for_each_entry_safe(port, tmp_port, &pcie->ports, list) {
+ 		list_for_each_entry_safe(perst, tmp_perst, &port->perst, list)
+ 			list_del(&perst->list);
+-		phy_exit(port->phy);
++		int off = phy_exit(port->phy);
++
++		y2q_note("exit", off);
++		ret = ret ?: off;
+ 		list_del(&port->list);
+ 	}
+ err_pm_runtime_put:
+-	pm_runtime_put(dev);
+-	pm_runtime_disable(dev);
+-
+-	return ret;
++	{
++		int pm = pm_runtime_put_sync(dev);
++
++		if (ret && !y2q_probe_error)
++			y2q_probe_fault("run_bound", ret);
++
++		pm_runtime_disable(dev);
++		y2q_note("pm_put", pm);
++		return ret ?: (pm < 0 ? pm : 0);
++	}
+ }
+ 
+ static int qcom_pcie_suspend_noirq(struct device *dev)
+--- /dev/null
++++ b/drivers/pci/controller/dwc/station.inc
+@@ -0,0 +1,320 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* The RC platform probe reserves the device. Never wait for a login or a
++ * firmware callback under the device lock. Only root's fixed broker may write. */
++#include "steps.inc"
++#include "../../pci.h"
++extern int y2q_radio_state(bool stop);
++extern int y2q_reprobe(struct pci_dev *pdev);
++extern int y2q_switch_level(struct regulator *reg);
++
++static unsigned int attempts;
++static struct pci_dev *cold_ep;
++
++static struct qcom_pcie *station;
++static struct regulator *wl;
++static bool powered;
++static int station_error;
++
++bool y2q_sid_ok(struct pci_dev *ep);
++bool y2q_sid_ok(struct pci_dev *ep)
++{
++	struct qcom_pcie *rc = READ_ONCE(station);
++	u16 link;
++	struct pci_dev *rp = pci_upstream_bridge(ep);
++
++	return rc && rp && rp->devfn == 0 && pci_is_root_bus(rp->bus) &&
++		pci_find_host_bridge(ep->bus)->dev.parent == rc->pci->dev &&
++		!pcie_capability_read_word(rp, PCI_EXP_LNKSTA, &link) &&
++		(link & PCI_EXP_LNKSTA_DLLLA) &&
++		FIELD_GET(PCI_EXP_LNKSTA_CLS, link) == 1 &&
++		FIELD_GET(PCI_EXP_LNKSTA_NLW, link) == 1 &&
++		!(readl(rc->parf + PARF_BDF_TO_SID_CFG) & BDF_TO_SID_BYPASS) &&
++		readl(rc->parf + PARF_BDF_TO_SID_TABLE_N + 4 * 0x15) ==
++			(0x100 << 16 | 1 << 8);
++}
++
++static int station_down(struct qcom_pcie *rc)
++{
++	struct qcom_pcie_port *port = list_first_entry(&rc->ports, struct qcom_pcie_port, list);
++	int err;
++
++	qcom_pcie_perst_assert(rc);
++	if (gpiod_get_value_cansleep(rc->reset) != 1)
++		return -EIO;
++	err = phy_power_off(port->phy);
++	if (err || y2q_cleanup)
++		return err ?: y2q_cleanup;
++	rc->cfg->ops->deinit(rc);
++	if (y2q_cleanup)
++		return y2q_cleanup;
++	err = regulator_disable(wl);
++	if (err || regulator_is_enabled(wl) != 0 || y2q_switch_level(wl) != 0)
++		return err ?: -EIO;
++	powered = false;
++	return pinctrl_pm_select_sleep_state(rc->pci->dev);
++}
++
++static int station_up(struct dw_pcie_rp *pp)
++{
++	struct qcom_pcie *rc = to_qcom_pcie(to_dw_pcie_from_pp(pp));
++	struct device *dev = rc->pci->dev;
++	int ret;
++
++	if (!rc->reset || !gpiod_is_active_low(rc->reset) ||
++	    !list_is_singular(&rc->ports) || rc->pci->max_link_speed != 1 ||
++	    rc->pci->num_lanes != 1)
++		return -EINVAL;
++	if (!wl)
++		wl = devm_regulator_get_optional(dev, "wlan-enable");
++	if (IS_ERR(wl))
++		return PTR_ERR(wl);
++	qcom_pcie_perst_assert(rc);
++	if (gpiod_get_value_cansleep(rc->reset) != 1 || y2q_expired())
++		return -EIO;
++	ret = regulator_enable(wl);
++	if (ret)
++		return ret;
++	if (y2q_switch_level(wl) != 1) {
++		ret = -EIO;
++		goto disable;
++	}
++	ret = rc->cfg->ops->init(rc);
++	if (ret)
++		goto disable;
++	ret = qcom_pcie_phy_power_on(rc);
++	if (ret)
++		goto deinit;
++	powered = true;
++	ret = rc->cfg->ops->post_init(rc);
++	if (!ret)
++		ret = rc->cfg->ops->config_sid(rc);
++	if (ret || y2q_expired()) {
++		y2q_note("down", station_down(rc));
++		return ret ?: -ETIMEDOUT;
++	}
++	qcom_pcie_clear_aspm_l0s(rc->pci);
++	dw_pcie_remove_capability(rc->pci, PCI_CAP_ID_MSIX);
++	dw_pcie_remove_ext_capability(rc->pci, PCI_EXT_CAP_ID_DPC);
++	qcom_pcie_perst_deassert(rc);
++	if (gpiod_get_value_cansleep(rc->reset) != 0) {
++		y2q_note("down", station_down(rc));
++		return -EIO;
++	}
++	return 0;
++deinit:
++	rc->cfg->ops->deinit(rc);
++disable:
++	y2q_note("wlan_off", regulator_disable(wl));
++	return ret;
++}
++
++static void station_abort(struct dw_pcie_rp *pp)
++{
++	/* Host init failed. Never drop power under a possible DMA owner. */
++	if (powered && !pp->bridge->bus)
++		y2q_note("down", station_down(station));
++}
++
++/* INTx only. Never install chained handlers that read powered-down DBI. */
++static int station_no_msi(struct dw_pcie_rp *pp)
++{
++	return 0;
++}
++
++static const struct dw_pcie_host_ops station_ops = {
++	.msi_init = station_no_msi,
++	.init = station_up,
++	.deinit = station_abort,
++};
++
++static int station_start(void)
++{
++	struct device_node *np = of_find_node_with_property(NULL, "samsung,y2q-station");
++	struct platform_device *rc;
++	int ret;
++
++	if (!np)
++		return -ENODEV;
++	ret = y2q_supplier(np, "wlan-enable-supply", "regulator-fixed");
++	y2q_note("wl_bind", ret);
++	if (!ret) {
++		ret = y2q_supplier(np, "phys", "qcom,sm8250-qmp-gen3x1-pcie-phy");
++		y2q_note("qmp", ret);
++	}
++	rc = of_find_device_by_node(np);
++	of_node_put(np);
++	if (!ret)
++		ret = y2q_bind(rc);
++	if (!ret)
++		ret = y2q_run_bound(rc);
++	platform_device_put(rc);
++	return ret;
++}
++
++/* pci_save_state ignores config read errors. Never replay a failed read,
++ * a mastering command or stale BARs on a newly powered endpoint. */
++static bool station_config_ok(struct pci_dev *ep)
++{
++	u32 v, *saved = ep->saved_config_space;
++	unsigned int i;
++
++	if (saved[0] != (ep->device << 16 | ep->vendor) ||
++	    saved[PCI_COMMAND / 4] & PCI_COMMAND_MASTER ||
++	    pci_read_config_dword(ep, PCI_COMMAND, &v) ||
++	    (u16)v != (u16)saved[PCI_COMMAND / 4])
++		return false;
++	for (i = PCI_BASE_ADDRESS_0; i <= PCI_BASE_ADDRESS_5; i += 4)
++		if (pci_read_config_dword(ep, i, &v) || v == ~0U || v != saved[i / 4])
++			return false;
++	return true;
++}
++
++static int station_stop(bool retry)
++{
++	struct qcom_pcie_port *port;
++	int ret = y2q_radio_state(true);
++
++	if (ret)
++		return ret;
++	if (retry) {
++		struct pci_dev *rp;
++
++		cold_ep = pci_get_domain_bus_and_slot(0, 1, 0);
++		if (!cold_ep || !y2q_sid_ok(cold_ep))
++			return -ENODEV;
++		rp = pci_upstream_bridge(cold_ep);
++		/* Fence userspace config reads while the fabric is clock-gated.
++		 * The two devices and their IOMMU group remain registered. */
++		if (!pci_cfg_access_trylock(cold_ep) || !pci_cfg_access_trylock(rp) ||
++		    pci_save_state(cold_ep) || !station_config_ok(cold_ep) ||
++		    pci_save_state(rp) || rp->saved_config_space[0] != (rp->device << 16 | rp->vendor))
++			return -EBUSY;
++	} else {
++		pci_walk_bus(station->pci->pp.bridge->bus, pci_dev_set_disconnected, NULL);
++	}
++	ret = station_down(station);
++	if (ret)
++		return ret;
++	port = list_first_entry(&station->ports, struct qcom_pcie_port, list);
++	ret = phy_exit(port->phy);
++	if (!ret)
++		ret = pm_runtime_put_sync(station->pci->dev);
++	return ret < 0 ? ret : 0;
++}
++
++static int station_again(void)
++{
++	struct dw_pcie *pci = station->pci;
++	struct device *dev = pci->dev;
++	struct qcom_pcie_port *port;
++	struct pci_dev *rp = pci_upstream_bridge(cold_ep);
++	int ret;
++	u32 id;
++
++	/* Full enable sequence with the existing bus topology. Never create
++	 * a second host bridge or restore an endpoint command with BME set. */
++	msleep(250);
++	if (y2q_expired() || gpiod_get_value_cansleep(station->reset) != 1 ||
++	    y2q_switch_level(wl) != 0)
++		return -EIO;
++	ret = pm_runtime_resume_and_get(dev);
++	if (ret < 0)
++		return ret;
++	port = list_first_entry(&station->ports, struct qcom_pcie_port, list);
++	ret = pinctrl_pm_select_default_state(dev);
++	if (!ret)
++		ret = phy_init(port->phy);
++	if (!ret)
++		ret = station_up(&pci->pp);
++	if (!ret)
++		ret = dw_pcie_setup_rc(&pci->pp);
++	if (!ret)
++		ret = dw_pcie_start_link(pci);
++	if (!ret)
++		ret = dw_pcie_wait_for_link(pci);
++	if (ret || !dw_pcie_link_up(pci) || y2q_expired())
++		return ret ?: -ENOLINK;
++	pci_restore_state(rp);
++	if (!y2q_sid_ok(cold_ep) ||
++	    pci_read_config_dword(cold_ep, PCI_VENDOR_ID, &id) ||
++	    id != (cold_ep->device << 16 | cold_ep->vendor))
++		return -ENODEV;
++	pci_restore_state(cold_ep);
++	if (!station_config_ok(cold_ep))
++		return -EIO;
++	pci_cfg_access_unlock(rp);
++	pci_cfg_access_unlock(cold_ep);
++	ret = y2q_reprobe(cold_ep);
++	pci_dev_put(cold_ep);
++	cold_ep = NULL;
++	return ret;
++}
++
++static bool sealed;
++static bool retain_dma;
++void y2q_station_seal(void);
++void y2q_station_seal(void)
++{
++	smp_store_release(&sealed, true);
++	retain_dma = atomic_cmpxchg(&y2q_phase, Y_IDLE, Y_DONE) != Y_IDLE;
++}
++
++bool y2q_station_spent(void);
++bool y2q_station_spent(void)
++{
++	return retain_dma;
++}
++
++static ssize_t station_show(struct kobject *k, struct kobj_attribute *attr, char *buf)
++{
++	int phase = atomic_read_acquire(&y2q_phase);
++
++	return sysfs_emit(buf, "%d\n", phase == Y_READY ? y2q_radio_state(false) :
++			  phase == Y_CLOSING ? 1 : phase == Y_DONE ? station_error : -EINPROGRESS);
++}
++
++static ssize_t station_store(struct kobject *k, struct kobj_attribute *attr,
++			     const char *buf, size_t count)
++{
++	bool stop = sysfs_streq(buf, "off");
++	bool retry = false;
++	int from = stop ? Y_READY : attempts ? Y_CLOSING : Y_IDLE;
++	int ret;
++
++	if (smp_load_acquire(&sealed) || !uid_eq(current_euid(), GLOBAL_ROOT_UID) ||
++	    (!stop && !sysfs_streq(buf, "attach")))
++		return -EPERM;
++	if (ktime_get_boottime_seconds() >= (stop ? 500 : 400))
++		return -ETIMEDOUT;
++	if (atomic_cmpxchg(&y2q_phase, from, Y_TRAIN) != from)
++		return -EALREADY;
++	y2q_end = ktime_add_ms(ktime_get_boottime(), 5000);
++	WRITE_ONCE(y2q_owner, current);
++	if (stop) {
++		/* A negative result alone is never proof of a clean stop. */
++		retry = attempts == 1 && y2q_radio_state(false) < 0;
++		ret = station_stop(retry);
++	} else {
++		attempts++;
++		ret = attempts == 1 ? station_start() : station_again();
++	}
++	pr_info("brcmfmac: Y2Q step=%s errno=%d len=0 word=masked attempt=%u retry=%u\n",
++		stop ? "off" : "host", ret, attempts, stop && !ret && retry);
++	WRITE_ONCE(y2q_owner, NULL);
++	pr_info("Y2Q station %s=%d\n", stop ? "off" : "attach", ret);
++	station_error = ret;
++	atomic_set_release(&y2q_phase, ret ? Y_DONE : !stop ? Y_READY :
++			   retry ? Y_CLOSING : Y_DONE);
++	return ret ?: count;
++}
++
++static struct kobj_attribute station_attr = __ATTR(y2q_station, 0600, station_show, station_store);
++#include "temp.inc"
++static int __init station_control(void)
++{
++	if (of_machine_is_compatible("samsung,y2q") && sysfs_create_file(kernel_kobj, &temp_attr.attr))
++		return -EINVAL;
++	return of_machine_is_compatible("samsung,y2q") ?
++		sysfs_create_file(kernel_kobj, &station_attr.attr) : 0;
++}
++late_initcall(station_control);
+--- /dev/null
++++ b/drivers/pci/controller/dwc/steps.inc
+@@ -0,0 +1,102 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* One local lab user, one forward-only sequence. No polling or joins in shutdown. */
++#include <linux/completion.h>
++#include <linux/cred.h>
++#include <linux/kobject.h>
++#include <linux/kthread.h>
++#include <linux/of_platform.h>
++#include <linux/pinctrl/consumer.h>
++
++enum y2q_step { Y_IDLE, Y_BIND, Y_READY, Y_TRAIN, Y_LINKED, Y_READ, Y_CLOSING, Y_DONE };
++static atomic_t y2q_phase = ATOMIC_INIT(Y_IDLE);
++
++static ktime_t y2q_end;
++static char y2q_trace[320];
++static unsigned int y2q_used;
++static int y2q_cleanup, y2q_probe_error;
++static struct task_struct *y2q_owner;
++static struct device *y2q_binding;
++
++bool y2q_late_match(struct device *dev);
++bool y2q_late_match(struct device *dev)
++{
++	return current == READ_ONCE(y2q_owner) && dev == READ_ONCE(y2q_binding);
++}
++
++static bool y2q_expired(void)
++{
++	return ktime_compare(ktime_get_boottime(), y2q_end) >= 0;
++}
++
++static void y2q_note(const char *stage, int rc)
++{
++	unsigned int n = y2q_used;
++
++	n += scnprintf(y2q_trace + n, sizeof(y2q_trace) - n, " %s=%d", stage, rc);
++	smp_store_release(&y2q_used, n);
++	pr_info("Y2Q_RC0 %s=%d\n", stage, rc);
++}
++
++/* Called before the core converts a probe failure to an unmatched driver. */
++void y2q_probe_fault(const char *where, int rc);
++void y2q_probe_fault(const char *where, int rc)
++{
++	if (current == READ_ONCE(y2q_owner) && rc && !y2q_probe_error) {
++		y2q_probe_error = rc;
++		y2q_note(where, rc);
++	}
++}
++
++void y2q_release(const char *stage, int rc)
++{
++	if (current != READ_ONCE(y2q_owner))
++		return;
++	y2q_note(stage, rc);
++	y2q_cleanup = y2q_cleanup ?: rc;
++}
++
++static int y2q_run_bound(struct platform_device *pdev);
++
++static int y2q_bind(struct platform_device *pdev)
++{
++	int ret;
++
++	if (y2q_expired())
++		return -ETIMEDOUT;
++	if (!pdev) {
++		y2q_note("no_pdev", -ENODEV);
++		return -ENODEV;
++	}
++	if (!of_property_present(pdev->dev.of_node, "samsung,y2q-late") ||
++	    pdev->dev.driver) {
++		y2q_note("late_guard", -EBUSY);
++		return -EBUSY;
++	}
++	WRITE_ONCE(y2q_binding, &pdev->dev);
++	ret = device_attach(&pdev->dev);
++	WRITE_ONCE(y2q_binding, NULL);
++	if (ret != 1) {
++		y2q_note("attach", ret);
++		return y2q_probe_error ?: ret ?: -ENODEV;
++	}
++	return 0;
++}
++
++static int y2q_supplier(struct device_node *np, const char *name, const char *compat)
++{
++	struct device_node *node = of_parse_phandle(np, name, 0);
++	struct platform_device *pdev;
++	int ret;
++
++	if (!node || !of_device_is_compatible(node, compat)) {
++		of_node_put(node);
++		y2q_note("phandle", -ENODEV);
++		return -ENODEV;
++	}
++	pdev = of_find_device_by_node(node);
++	of_node_put(node);
++	ret = y2q_bind(pdev);
++	platform_device_put(pdev);
++	return ret;
++}
++
+--- /dev/null
++++ b/drivers/pci/controller/dwc/temp.inc
+@@ -0,0 +1,40 @@
++/* Read-only TM status from the two pinned sm8250 resources. Same validity
++ * checks as diagnostics/readers.c. No selector, IRQ or threshold writes. */
++#include <linux/of_address.h>
++
++static ssize_t temp_show(struct kobject *k, struct kobj_attribute *attr, char *buf)
++{
++	struct device_node *node;
++	int high = -40001, low = 150001, count = 0;
++
++	for_each_compatible_node(node, NULL, "qcom,sm8250-tsens") {
++		struct resource res;
++		void __iomem *p;
++		u32 sensors;
++
++		if (of_property_read_u32(node, "#qcom,sensors", &sensors) ||
++		    (sensors != 16 && sensors != 9) || of_address_to_resource(node, 0, &res) ||
++		    resource_size(&res) < 0xe8)
++			continue;
++		p = ioremap(res.start, 0xe8);
++		if (!p)
++			continue;
++		if (readl(p + 0xe4) & BIT(3)) {
++			for (u32 i = 0; i < sensors; i++) {
++				u32 raw = readl(p + 0xa0 + 4 * i);
++				int mc = sign_extend32(raw, 11) * 100;
++
++				if (!(raw & BIT(21)) || (raw & (BIT(16) | BIT(20))) ||
++				    mc < -40000 || mc > 150000)
++					continue;
++				low = min(low, mc);
++				high = max(high, mc);
++				count++;
++			}
++		}
++		iounmap(p);
++	}
++	return count ? sysfs_emit(buf, "sensors=%d min_mC=%d max_mC=%d\n", count, low, high) :
++		sysfs_emit(buf, "sensors=0\n");
++}
++static struct kobj_attribute temp_attr = __ATTR(y2q_temp, 0444, temp_show, NULL);
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+@@ -4858,6 +4858,8 @@
+ 	qmp_configure(qmp->dev, ln_shrd, tbls->ln_shrd, tbls->ln_shrd_num);
+ }
+ 
++extern void y2q_release(const char *stage, int rc);
++
+ static int qmp_pcie_init(struct phy *phy)
+ {
+ 	struct qmp_pcie *qmp = phy_get_drvdata(phy);
+@@ -4925,9 +4927,9 @@
+ 
+ err_assert_reset:
+ 	if (!qmp->skip_init)
+-		reset_control_bulk_assert(cfg->num_resets, qmp->resets);
++		y2q_release("qmp_rst", reset_control_bulk_assert(cfg->num_resets, qmp->resets));
+ err_disable_regulators:
+-	regulator_bulk_disable(cfg->num_vregs, qmp->vregs);
++	y2q_release("qmp_off", regulator_bulk_disable(cfg->num_vregs, qmp->vregs));
+ 
+ 	return ret;
+ }
+@@ -4938,13 +4940,13 @@
+ 	const struct qmp_phy_cfg *cfg = qmp->cfg;
+ 
+ 	if (qmp->nocsr_reset)
+-		reset_control_assert(qmp->nocsr_reset);
++		y2q_release("qmp_rst", reset_control_assert(qmp->nocsr_reset));
+ 	else
+-		reset_control_bulk_assert(cfg->num_resets, qmp->resets);
++		y2q_release("qmp_rst", reset_control_bulk_assert(cfg->num_resets, qmp->resets));
+ 
+ 	clk_bulk_disable_unprepare(ARRAY_SIZE(qmp_pciephy_clk_l), qmp->clks);
+ 
+-	regulator_bulk_disable(cfg->num_vregs, qmp->vregs);
++	y2q_release("qmp_off", regulator_bulk_disable(cfg->num_vregs, qmp->vregs));
+ 
+ 	return 0;
+ }
+@@ -5377,6 +5379,10 @@
+ 	unsigned int args[2];
+ 	int ret;
+ 
++	/* SYSCON=n returns -ENOTSUPP even for a missing optional selector. */
++	if (!of_property_present(qmp->dev->of_node, "qcom,4ln-config-sel"))
++		return 0;
++
+ 	tcsr = syscon_regmap_lookup_by_phandle_args(qmp->dev->of_node,
+ 						    "qcom,4ln-config-sel",
+ 						    ARRAY_SIZE(args), args);
+@@ -5401,6 +5407,8 @@
+ 
+ 	return 0;
+ }
++
++extern void y2q_probe_fault(const char *where, int rc);
+ 
+ static int qmp_pcie_parse_dt(struct qmp_pcie *qmp)
+ {
+@@ -5415,8 +5423,10 @@
+ 		return -EINVAL;
+ 
+ 	ret = qmp_pcie_get_4ln_config(qmp);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_get_4ln_config", ret);
+ 		return ret;
++	}
+ 
+ 	base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(base))
+@@ -5451,12 +5461,16 @@
+ 	qmp->pipe_clks[1].id = "pipediv2";
+ 
+ 	ret = devm_clk_bulk_get(dev, 1, qmp->pipe_clks);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("devm_clk_bulk_get", ret);
+ 		return ret;
++	}
+ 
+ 	ret = devm_clk_bulk_get_optional(dev, qmp->num_pipe_clks - 1, qmp->pipe_clks + 1);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("devm_clk_bulk_get_optional", ret);
+ 		return ret;
++	}
+ 
+ 	return 0;
+ }
+@@ -5483,16 +5497,22 @@
+ 	WARN_ON_ONCE(!qmp->cfg->phy_status);
+ 
+ 	ret = qmp_pcie_clk_init(qmp);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_clk_init", ret);
+ 		return ret;
++	}
+ 
+ 	ret = qmp_pcie_reset_init(qmp);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_reset_init", ret);
+ 		return ret;
++	}
+ 
+ 	ret = qmp_pcie_vreg_init(qmp);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_vreg_init", ret);
+ 		return ret;
++	}
+ 
+ 	/* Check for legacy binding with child node. */
+ 	np = of_get_next_available_child(dev->of_node, NULL);
+@@ -5502,18 +5522,23 @@
+ 		np = of_node_get(dev->of_node);
+ 		ret = qmp_pcie_parse_dt(qmp);
+ 	}
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_parse_dt", ret);
+ 		goto err_node_put;
++	}
+ 
+ 	ret = qmp_pcie_register_clocks(qmp, np);
+-	if (ret)
++	if (ret) {
++		y2q_probe_fault("qmp_pcie_register_clocks", ret);
+ 		goto err_node_put;
++	}
+ 
+ 	qmp->mode = PHY_MODE_PCIE_RC;
+ 
+ 	qmp->phy = devm_phy_create(dev, np, &qmp_pcie_phy_ops);
+ 	if (IS_ERR(qmp->phy)) {
+ 		ret = PTR_ERR(qmp->phy);
++		y2q_probe_fault("devm_phy_create", ret);
+ 		dev_err(dev, "failed to create PHY: %d\n", ret);
+ 		goto err_node_put;
+ 	}
+@@ -5524,6 +5549,8 @@
+ 
+ 	phy_provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
+ 
++	if (IS_ERR(phy_provider))
++		y2q_probe_fault("phy_provider", PTR_ERR(phy_provider));
+ 	return PTR_ERR_OR_ZERO(phy_provider);
+ 
+ err_node_put:
+--- a/drivers/regulator/core.c
++++ b/drivers/regulator/core.c
+@@ -3548,6 +3548,15 @@
+ 	return ret;
+ }
+ EXPORT_SYMBOL_GPL(regulator_is_enabled);
++
++int y2q_switch_level(struct regulator *reg);
++int y2q_switch_level(struct regulator *reg)
++{
++	struct regulator_enable_gpio *pin = reg->rdev->ena_pin;
++
++	return pin ? gpiod_get_value_cansleep(pin->gpiod) : -ENODEV;
++}
++
+ 
+ /**
+  * regulator_count_voltages - count regulator_list_voltage() selectors

@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives import hashes, serialization as ser
 from cryptography.hazmat.primitives.asymmetric import ec
 from mainline.s22plus_root_handoff_h0 import apt_wire as wire, m4_collect
 from mainline.s22plus_wdt_h0 import watchdog_owner as owner
-from s22plus_native_records_v3 import clock, host_boot, pin, publish, read
+from s22plus_native_records_v3 import SessionError, clock, host_boot, pin, publish, read
 import s22plus_approved_terminal_tasks_v1 as backend
 import s22plus_mainline_m4_v1 as m4
 import s22plus_mainline_session_v1 as session
@@ -821,7 +821,7 @@ class RegistrationTest(unittest.TestCase):
             stack.enter_context(mock.patch.object(task, 'read', return_value=dict(N=image)))
             stack.enter_context(mock.patch.object(task, 'validate_task'))
             stack.enter_context(mock.patch.object(task.tasks, 'approval_text', return_value='a'))
-            with self.assertRaisesRegex(Exception, 'M4 requires its one exact attended owner'):
+            with self.assertRaisesRegex(SessionError, '^M4 requires its one exact owner$'):
                 task.open_grant(self.root, self.root / 'x/task-1/task.json', returned_approval='a', operator_statement='a')
 
     def test_terminal_reports_watchdog_facts_without_a_service_file(self):

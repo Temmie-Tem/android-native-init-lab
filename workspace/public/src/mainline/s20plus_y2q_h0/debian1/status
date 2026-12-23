@@ -1,0 +1,13 @@
+#!/bin/sh
+cat /proc/uptime
+grep -E '^(MemTotal|MemAvailable|Shmem):' /proc/meminfo
+for zone in /sys/class/thermal/thermal_zone*; do
+    [ -r "$zone/temp" ] || continue
+    echo "$(cat "$zone/type") mC=$(cat "$zone/temp" || echo unavailable)"
+done
+for cpu in /sys/devices/system/cpu/cpufreq/policy*; do
+    [ -r "$cpu/scaling_cur_freq" ] || continue
+    echo "${cpu##*/} kHz=$(cat "$cpu/scaling_cur_freq") max_kHz=$(cat "$cpu/scaling_max_freq")"
+done
+cat /sys/kernel/y2q_status
+echo "station=$(cat /run/station-state 2>/dev/null || echo inactive) carrier=$(cat /sys/class/net/wlan0/carrier 2>/dev/null || echo unavailable)"

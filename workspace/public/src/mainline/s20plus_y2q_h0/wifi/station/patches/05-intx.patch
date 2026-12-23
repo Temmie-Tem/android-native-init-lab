@@ -1,0 +1,50 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -335,6 +335,7 @@
+ 	struct pci_dev *pdev;
+ 	char fw_name[BRCMF_FW_NAME_LEN];
+ 	bool y2q;
++	u32 irq_count;
+ 	char nvram_name[BRCMF_FW_NAME_LEN];
+ 	char clm_name[BRCMF_FW_NAME_LEN];
+ 	char txcap_name[BRCMF_FW_NAME_LEN];
+@@ -949,6 +950,7 @@
+ 	u32 status;
+ 
+ 	devinfo->in_irq = true;
++	devinfo->irq_count++;
+ 	status = brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->mailboxint);
+ 	brcmf_dbg(PCIE, "Enter %x\n", status);
+ 	if (status) {
+@@ -979,11 +981,19 @@
+ 
+ 	brcmf_dbg(PCIE, "Enter\n");
+ 
+-	pci_enable_msi(pdev);
++	if (devinfo->y2q) {
++		if (pdev->pin != 1 || pdev->irq <= 0 || pci_dev_msi_enabled(pdev))
++			return -ENXIO;
++		pci_intx(pdev, 1);
++		pr_info("Y2Q irq=INTx pin=%u resolved=1\n", pdev->pin);
++	} else {
++		pci_enable_msi(pdev);
++	}
+ 	if (request_threaded_irq(pdev->irq, brcmf_pcie_quick_check_isr,
+ 				 brcmf_pcie_isr_thread, IRQF_SHARED,
+ 				 "brcmf_pcie_intr", devinfo)) {
+-		pci_disable_msi(pdev);
++		if (!devinfo->y2q)
++			pci_disable_msi(pdev);
+ 		brcmf_err(bus, "Failed to request IRQ %d\n", pdev->irq);
+ 		return -EIO;
+ 	}
+@@ -1004,7 +1014,8 @@
+ 
+ 	brcmf_pcie_intr_disable(devinfo);
+ 	free_irq(pdev->irq, devinfo);
+-	pci_disable_msi(pdev);
++	if (!devinfo->y2q)
++		pci_disable_msi(pdev);
+ 
+ 	msleep(50);
+ 	count = 0;

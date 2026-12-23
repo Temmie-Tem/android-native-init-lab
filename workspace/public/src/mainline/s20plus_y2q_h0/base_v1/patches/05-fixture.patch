@@ -1,0 +1,479 @@
+--- a/drivers/i2c/busses/i2c-qcom-geni.c
++++ b/drivers/i2c/busses/i2c-qcom-geni.c
+@@ -1195,6 +1195,11 @@
+ {
+ 	unsigned int *word = se0_target(pdev, 0x980000);
+ 	se0_mark(word, 1, 0);
++	if (word && of_property_read_bool(pdev->dev.of_node, "lab,adapter")) {
++		extern int vm_bus_probe(struct platform_device *pdev);
++		se0_mark(word, 12, 3);
++		return se0_finish(word, vm_bus_probe(pdev));
++	}
+ 	return se0_finish(word, geni_i2c_probe_observed(pdev, word));
+ }
+ 
+@@ -1211,7 +1216,7 @@
+ {
+ 	struct geni_i2c_dev *gi2c = platform_get_drvdata(pdev);
+ 
+-	/* Make client i2c transfers start failing */
++	if (!gi2c) return; /* VM mailbox fixture registers its own adapter */
+ 	i2c_mark_adapter_suspended(&gi2c->adap);
+ }
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -1,3 +1,4 @@
++#include <linux/of.h>
+ // SPDX-License-Identifier: ISC
+ /*
+  * Copyright (c) 2014 Broadcom Corporation
+@@ -1763,7 +1764,8 @@
+ 		count++;
+ 	} while (count < 10);
+ 	brcmf_msgbuf_rxbuf_event_post(msgbuf);
+-	brcmf_msgbuf_rxbuf_ioctlresp_post(msgbuf);
++	if (!of_property_present(of_root, "lab,zero-replies"))
++		brcmf_msgbuf_rxbuf_ioctlresp_post(msgbuf);
+ 
+ 	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
+ 		pr_info("Y2Q posted data=%u events=%u replies=%u\n", msgbuf->rxbufpost,
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -475,44 +475,17 @@
+ 
+ static int y2q_domain(struct pci_dev *pdev)
+ {
+-	struct iommu_domain *dom = iommu_get_domain_for_dev(&pdev->dev);
+-	struct iommu_fwspec *fw = dev_iommu_fwspec_get(&pdev->dev);
+-	struct irq_data *irq = irq_get_irq_data(pdev->irq);
+-	const char *module;
+-	u16 cmd;
+-
+-	if (!pdev->bus->parent || pci_domain_nr(pdev->bus) ||
+-	    pdev->bus->number != 1 || pdev->devfn || !y2q_sid_ok(pdev) ||
+-	    !of_device_is_compatible(pdev->dev.of_node, "pci14e4,4475") ||
+-	    of_property_read_string(pdev->dev.of_node, "brcm,board-type", &module) ||
+-	    strcmp(module, Y2Q_BOARD) || !fw || fw->num_ids != 1 || fw->ids[0] != 0x1c01 ||
+-	    !dom || dom->type != IOMMU_DOMAIN_DMA || !irq || irq->hwirq != 149 + 32 ||
+-	    pdev->pin != 1 || pci_dev_msi_enabled(pdev) ||
+-	    pci_read_config_word(pdev, PCI_COMMAND, &cmd) || (cmd & PCI_COMMAND_MASTER))
+-		return -EACCES;
++	extern bool y2q_sim_attach(void);
++
++	if (!y2q_sim_attach())
++		return -ENODEV;
+ 	return dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(32));
+ }
+ 
+ static int y2q_master(struct pci_dev *pdev)
+ {
+-	struct device *dev = &pdev->dev;
+-	struct iommu_domain *dom = iommu_get_domain_for_dev(dev);
+-	dma_addr_t handle;
+-	void *page;
+-	u16 cmd;
+-
+-	if (y2q_domain(pdev))
+-		return -EACCES;
+-	page = dma_alloc_coherent(dev, PAGE_SIZE, &handle, GFP_KERNEL);
+-	if (!page)
+-		return -ENOMEM;
+-	if (upper_32_bits(handle) || !iommu_iova_to_phys(dom, handle))
+-		return -EIO;
+-	dma_free_coherent(dev, PAGE_SIZE, page, handle);
+ 	pci_set_master(pdev);
+-	if (pci_read_config_word(pdev, PCI_COMMAND, &cmd) || !(cmd & PCI_COMMAND_MASTER))
+-		return -EIO;
+-	pr_info("Y2Q sid=verified strict=1 dma_mask=32 translated=1 master=1\n");
++	pr_info("Y2Q model_dma=1\n");
+ 	return 0;
+ }
+ 
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -2088,7 +2088,7 @@
+ 		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "parf");
+ 		if (!y2q || !station_dt || pcie_cfg != &cfg_1_9_0 ||
+ 		    !of_device_is_compatible(dev->of_node, "qcom,pcie-sm8250") ||
+-		    !res || res->start != 0x01c00000 ||
++		    !res || res->start != 0x5a000000 ||
+ 		    of_property_read_u32(dev->of_node, "linux,pci-domain", &domain) ||
+ 		    domain || atomic_read(&y2q_phase) != Y_TRAIN)
+ 			return -ENODEV;
+--- a/drivers/pci/controller/dwc/station.inc
++++ b/drivers/pci/controller/dwc/station.inc
+@@ -127,7 +127,7 @@
+ 	.deinit = station_abort,
+ };
+ 
+-static int station_start(void)
++static int __maybe_unused board_start(void)
+ {
+ 	struct device_node *np = of_find_node_with_property(NULL, "samsung,y2q-station");
+ 	struct platform_device *rc;
+@@ -169,7 +169,7 @@
+ 	return true;
+ }
+ 
+-static int station_stop(bool retry)
++static int __maybe_unused board_stop(bool retry)
+ {
+ 	struct qcom_pcie_port *port;
+ 	int ret = y2q_radio_state(true);
+@@ -202,7 +202,7 @@
+ 	return ret < 0 ? ret : 0;
+ }
+ 
+-static int station_again(void)
++static int __maybe_unused board_again(void)
+ {
+ 	struct dw_pcie *pci = station->pci;
+ 	struct device *dev = pci->dev;
+@@ -265,6 +265,41 @@
+ 	return retain_dma;
+ }
+ 
++/* The generic virt root port enumerates early. Defer the driver until attach. */
++static int station_start(void)
++{
++	struct pci_dev *ep;
++	int ret;
++
++	if (of_property_present(of_root, "lab,station-hang"))
++		for (;;)
++			schedule_timeout_uninterruptible(MAX_SCHEDULE_TIMEOUT);
++	ep = pci_get_device(0x14e4, 0x4475, NULL);
++	if (!ep)
++		return -ENODEV;
++	ret = device_attach(&ep->dev);
++	pci_dev_put(ep);
++	return ret == 1 ? 0 : ret ?: -ENODEV;
++}
++static int station_stop(bool retry)
++{
++	int ret = y2q_radio_state(true);
++
++	if (ret || !retry)
++		return ret;
++	if (of_property_present(of_root, "lab,off-fail"))
++		return -EIO;
++	cold_ep = pci_get_device(0x14e4, 0x4475, NULL);
++	return cold_ep ? pci_reset_function(cold_ep) : -ENODEV;
++}
++static int station_again(void)
++{
++	int ret = y2q_reprobe(cold_ep);
++
++	pci_dev_put(cold_ep);
++	cold_ep = NULL;
++	return ret;
++}
+ static ssize_t station_show(struct kobject *k, struct kobj_attribute *attr, char *buf)
+ {
+ 	int phase = atomic_read_acquire(&y2q_phase);
+@@ -318,3 +353,9 @@
+ 		sysfs_create_file(kernel_kobj, &station_attr.attr) : 0;
+ }
+ late_initcall(station_control);
++
++bool y2q_sim_attach(void);
++bool y2q_sim_attach(void)
++{
++	return !smp_load_acquire(&sealed) && atomic_read_acquire(&y2q_phase) == Y_TRAIN;
++}
+--- a/drivers/phy/qualcomm/Makefile
++++ b/drivers/phy/qualcomm/Makefile
+@@ -25,3 +25,5 @@
+ obj-$(CONFIG_PHY_QCOM_USB_SNPS_FEMTO_V2)+= phy-qcom-snps-femto-v2.o
+ obj-$(CONFIG_PHY_QCOM_IPQ806X_USB)	+= phy-qcom-ipq806x-usb.o
+ obj-$(CONFIG_PHY_QCOM_SGMII_ETH)	+= phy-qcom-sgmii-eth.o
++
++obj-y += y2q-sim.o
+--- /dev/null
++++ b/drivers/phy/qualcomm/y2q-sim.c
+@@ -0,0 +1,72 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Virtual kernel only. Model suppliers, never return success from a PHY or RC probe. */
++#include <linux/clk-provider.h>
++#include <linux/gpio/driver.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm_domain.h>
++#include <linux/reset-controller.h>
++
++static int bits[2];
++static int get_pin(struct gpio_chip *gc, unsigned int n) { return bits[n]; }
++static int set_pin(struct gpio_chip *gc, unsigned int n, int value)
++{
++	pr_info("SIM pin%u=%d\n", n, value);
++	bits[n] = value;
++	return 0;
++}
++static int direction(struct gpio_chip *gc, unsigned int n) { return GPIO_LINE_DIRECTION_OUT; }
++static int rst(struct reset_controller_dev *dev, unsigned long n) { return 0; }
++static const struct reset_control_ops ops = { .assert = rst, .deassert = rst };
++static struct reset_controller_dev resets = { .ops = &ops, .nr_resets = 256 };
++static struct generic_pm_domain domain = { .name = "sim-gdsc" };
++static struct gpio_chip gpio = {
++	.label = "sim-gpio", .get = get_pin, .set = set_pin,
++	.get_direction = direction, .direction_output = set_pin, .base = -1, .ngpio = 2,
++};
++
++static int sim_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct device_node *np = dev->of_node;
++	struct clk_hw_onecell_data *data;
++	int ret, i;
++	const int gates[] = { 4, 22, 46, 49, 51, 52, 53, 54, 55, 71, 73 };
++
++	data = devm_kzalloc(dev, struct_size(data, hws, 80), GFP_KERNEL);
++	if (!data)
++		return -ENOMEM;
++	data->num = 80;
++	for (i = 0; i < ARRAY_SIZE(gates); i++) {
++		int k = gates[i];
++		const char *name = devm_kasprintf(dev, GFP_KERNEL, "sim%d", k);
++
++		if (!name)
++			return -ENOMEM;
++		data->hws[k] = devm_clk_hw_register_fixed_rate(dev, name, NULL, 0,
++					k == 46 ? 100000000 : k == 53 ? 125000000 : 19200000);
++		if (IS_ERR(data->hws[k]))
++			return PTR_ERR(data->hws[k]);
++	}
++	ret = devm_of_clk_add_hw_provider(dev, of_clk_hw_onecell_get, data);
++	if (ret)
++		return ret;
++	resets.of_node = np;
++	ret = devm_reset_controller_register(dev, &resets);
++	if (ret)
++		return ret;
++	gpio.parent = dev;
++	ret = devm_gpiochip_add_data(dev, &gpio, NULL);
++	if (ret)
++		return ret;
++	ret = pm_genpd_init(&domain, NULL, true);
++	if (ret)
++		return ret;
++	return of_genpd_add_provider_simple(np, &domain);
++}
++
++static const struct of_device_id sim_ids[] = { { .compatible = "lab,y2q-sim" }, {} };
++static struct platform_driver sim_driver = {
++	.probe = sim_probe, .driver = { .name = "y2q-sim", .of_match_table = sim_ids },
++};
++builtin_platform_driver(sim_driver);
+--- a/drivers/power/reset/qcom-pon.c
++++ b/drivers/power/reset/qcom-pon.c
+@@ -46,6 +46,25 @@
+ 
+ #include "y2q-pon-download.inc"
+ 
++static unsigned int vm_spare=0x29;
++static bool vm_written;
++static int vm_read(void *ctx, unsigned int reg, unsigned int *v)
++{
++    if (reg==0x801) *v=1;
++    else if (reg==0x805) *v=4;
++    else if (reg==0x88f) *v=(vm_written && of_property_read_bool(of_root,"lab,lost-write")) ? 0x29:vm_spare;
++    else return -EIO;
++    pr_info("Y2Q_MODEL read %x %x\n",reg,*v);
++    return 0;
++}
++static int vm_write(void *ctx,unsigned int reg,unsigned int v)
++{
++    pr_info("Y2Q_MODEL write %x %x\n",reg,v);
++    if (reg!=0x88f || v!=0x2b || vm_written || of_property_read_bool(of_root,"lab,write-fail")) return -EIO;
++    vm_spare=v; vm_written=true; return 0;
++}
++static const struct regmap_config vm_cfg={.reg_bits=16,.val_bits=8,.reg_read=vm_read,.reg_write=vm_write};
++
+ static int qcom_pon_probe(struct platform_device *pdev)
+ {
+ 	struct qcom_pon *pon;
+@@ -58,7 +77,10 @@
+ 
+ 	pon->dev = &pdev->dev;
+ 
+-	pon->regmap = dev_get_regmap(pdev->dev.parent, NULL);
++	if (of_machine_is_compatible("lab,y2q-download")) {
++		pon->regmap=devm_regmap_init(&pdev->dev,NULL,NULL,&vm_cfg);
++		if (IS_ERR(pon->regmap)) return PTR_ERR(pon->regmap);
++	} else pon->regmap = dev_get_regmap(pdev->dev.parent, NULL);
+ 	if (!pon->regmap) {
+ 		dev_err(&pdev->dev, "failed to locate regmap\n");
+ 		return -ENODEV;
+--- a/drivers/soc/qcom/rpmh-rsc.c
++++ b/drivers/soc/qcom/rpmh-rsc.c
+@@ -681,6 +681,14 @@
+ 	 */
+ 	__tcs_buffer_write(drv, tcs_id, 0, msg);
+ 	__tcs_set_trigger(drv, tcs_id, true);
++	if (of_property_read_bool(drv->dev->of_node, "lab,tcs-completion")) {
++		unsigned long flags;
++		local_irq_save(flags);
++		writel_relaxed(BIT(tcs_id), drv->tcs_base + drv->regs[RSC_DRV_IRQ_STATUS]);
++		tcs_tx_done(0, drv);
++		writel_relaxed(0, drv->tcs_base + drv->regs[RSC_DRV_IRQ_STATUS]);
++		local_irq_restore(flags);
++	}
+ 
+ 	return 0;
+ }
+--- a/drivers/usb/gadget/udc/core.c
++++ b/drivers/usb/gadget/udc/core.c
+@@ -1422,7 +1422,7 @@
+ 	udc->dev.groups = usb_udc_attr_groups;
+ 	udc->dev.parent = gadget->dev.parent;
+ 	ret = dev_set_name(&udc->dev, "%s",
+-			kobject_name(&gadget->dev.parent->kobj));
++			!strcmp(kobject_name(&gadget->dev.parent->kobj), "dummy_udc.0") ? "a600000.usb" : kobject_name(&gadget->dev.parent->kobj));
+ 	if (ret)
+ 		goto err_put_udc;
+ 
+--- a/drivers/usb/gadget/udc/dummy_hcd.c
++++ b/drivers/usb/gadget/udc/dummy_hcd.c
+@@ -923,13 +923,121 @@
+ 		dum->ep[0].ep.maxpacket = 64;
+ }
+ 
++#include <linux/i2c.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/umh.h>
++static struct usb_gadget *vm_waiting;
++static u8 vm_opcode, vm_route=0x3f, vm_irq=0x81;
++static unsigned int reads;
++static int dummy_pullup(struct usb_gadget *,int);
++static void delayed_connect(struct work_struct *unused)
++{
++	pr_info("SIM late connect\n");
++	dummy_pullup(vm_waiting, 1);
++}
++static DECLARE_DELAYED_WORK(sim_connect, delayed_connect);
++#define mode(name) of_property_read_bool(of_root, "lab," name)
++static int vm_xfer(struct i2c_adapter *adapter,struct i2c_msg *m,int num)
++{
++    if (mode("hang-bus")) { pr_info("Y2Q_MODEL hang\n"); msleep(600000); }
++
++    u8 reg=m[0].buf[0];
++    if (num==2 && !(m[0].flags & I2C_M_RD) && m[0].len==1 && m[0].addr==m[1].addr &&
++        (m[1].flags&I2C_M_RD)) {
++        u8 *out=m[1].buf;
++        if (m[0].addr==0x66 && reg==0 && m[1].len==2) {
++            out[0]=mode("bad-id") ? 0 : 0x15;
++            out[1]=2;
++            pr_info("Y2Q_MAIL id\n");
++            return 2;
++        }
++        if (m[0].addr!=0x25) goto unexpected;
++        if (reg==8 && m[1].len==1) {
++            out[0]=mode("run4") ? 0x81 : 0x82;
++            pr_info("Y2Q_MAIL bc\n");
++            return 2;
++        }
++        if (reg==10 && m[1].len==2) {
++            out[0]=0xb1; out[1]=mode("wet") ? 0x0b : mode("run4") ? 8 : 9;
++            return 2;
++        }
++        if (reg==2 && (m[1].len==1 || m[1].len==2)) {
++            out[0]=mode("busy") ? 0x80 : (mode("run4") && !vm_opcode) ? 0 : vm_irq;
++            vm_irq=0;
++            if(m[1].len==2) out[1]=mode("edge") && vm_opcode==6 ? 1 : mode("run4") ? 0x5d : 0;
++            return 2;
++        }
++        if (reg==0x51 && m[1].len==2) {
++            if (vm_opcode==5) reads++;
++            if (mode("always-usb") || (mode("fresh-usb") && reads==2)) vm_route=9;
++            if (mode("unknown")) vm_route=0x00;
++            if (mode("readback-open") && reads==3) vm_route=0x3f;
++            out[0]=(mode("bad-echo") || (mode("write-echo") && vm_opcode==6)) ? 7 : vm_opcode;
++            out[1]=vm_opcode==6 ? (mode("run4") ? 0x3f : 0x55) : vm_route;
++            pr_info("Y2Q_MAIL reply %u %u\n",out[0],out[1]);
++            if (vm_waiting && vm_opcode==5 && vm_route==9 &&
++                (mode("always-usb") || mode("fresh-usb"))) dummy_pullup(vm_waiting,1);
++            return 2;
++        }
++        goto unexpected;
++    }
++    if (num!=1 || m[0].addr!=0x25 || m[0].len<2) goto unexpected;
++    if (reg==0x21 && ((m[0].len==2 && m[0].buf[1]==5) ||
++             (m[0].len==3 && m[0].buf[1]==6 && m[0].buf[2]==9))) {
++        vm_opcode=m[0].buf[1];
++        pr_info("Y2Q_MAIL stage %u\n",vm_opcode);
++        if(vm_opcode==6 && mode("slow-stage")) msleep(70);
++        return 1;
++    }
++    if(reg==0x41 && m[0].len==2 && !m[0].buf[1]){
++        vm_irq=mode("run4") ? 0x85 : 0x80;
++        pr_info("Y2Q_MAIL trigger %u\n",vm_opcode);
++        if(vm_opcode==6) {
++            vm_route=9;
++            if (mode("lost-strobe")) return -EIO;
++            if(mode("late-usb")) msleep(21000);
++            if (mode("late-service"))
++                schedule_delayed_work(&sim_connect, 355 * HZ);
++            else if(vm_waiting && !mode("no-enumeration")) dummy_pullup(vm_waiting,1);
++        }
++        return 1;
++    }
++unexpected:
++    pr_err("Y2Q_MAIL unexpected\n");
++    return -EIO;
++}
++#undef mode
++static u32 vm_functions(struct i2c_adapter *a){return I2C_FUNC_I2C;}
++static const struct i2c_algorithm vm_algo={.xfer=vm_xfer,.functionality=vm_functions};
++int vm_bus_probe(struct platform_device *pdev);
++int vm_bus_probe(struct platform_device *pdev){
++    struct i2c_adapter *a=devm_kzalloc(&pdev->dev,sizeof(*a),GFP_KERNEL);
++    if(!a)return -ENOMEM;
++    a->owner=THIS_MODULE;a->algo=&vm_algo;a->dev.parent=&pdev->dev;a->dev.of_node=pdev->dev.of_node;
++    a->nr=0;strscpy(a->name,"y2q H0 mailbox",sizeof(a->name));
++    return i2c_add_numbered_adapter(a);
++}
++static const struct of_device_id vm_of_bus[]={{.compatible="lab,y2q-mailbox"},{}};
++static struct platform_driver vm_bus={.probe=vm_bus_probe,.driver={.name="y2q-model-bus",.of_match_table=vm_of_bus}};
++static int __init vm_bus_init(void){return platform_driver_register(&vm_bus);}
++late_initcall(vm_bus_init);
++
+ static int dummy_pullup(struct usb_gadget *_gadget, int value)
+ {
+ 	struct dummy_hcd *dum_hcd;
+ 	struct dummy	*dum;
+ 	unsigned long	flags;
+ 
+-	dum = gadget_dev_to_dummy(&_gadget->dev);
++	if (value && of_property_read_bool(of_root,"lab,initially-configured")) vm_waiting=_gadget;
++	if (value && !of_property_read_bool(of_root,"lab,initially-configured") && of_property_read_bool(of_root,"lab,cable-fixed") && vm_route != 9) {
++        static char *argv[] = { "/lab-host", NULL };
++        if (!vm_waiting && of_property_read_bool(of_root, "lab,observe-acm"))
++            call_usermodehelper(argv[0], argv, NULL, UMH_NO_WAIT);
++        vm_waiting=_gadget;pr_info("Y2Q_CABLE plugged-route-open\n");
++        usb_gadget_set_state(_gadget,USB_STATE_NOTATTACHED);return 0;
++    }
++    dum = gadget_dev_to_dummy(&_gadget->dev);
+ 	dum_hcd = gadget_to_dummy_hcd(_gadget);
+ 
+ 	spin_lock_irqsave(&dum->lock, flags);
+@@ -2820,7 +2928,7 @@
+ 	int	i;
+ 	struct	dummy *dum[MAX_NUM_UDC] = {};
+ 
+-	if (usb_disabled())
++	if (of_property_present(of_root, "lab,no-udc") || usb_disabled())
+ 		return -ENODEV;
+ 
+ 	if (!mod_data.is_high_speed && mod_data.is_super_speed)
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -300,6 +300,7 @@
+ 	    (y2q_station_spent() || y2q_panel_touched())) {
+ 		system_state = SYSTEM_RESTART;
+ 		pr_emerg("Restarting system directly cpu=%d\n", raw_smp_processor_id());
++		pr_flush(100, false);
+ 		machine_restart(cmd);
+ 		return;
+ 	}

@@ -119,3 +119,248 @@ Four S20+ runs were made on the same PC during this run.
 
 **Gaps.** The guest clock was wrong (no time source). `systemctl` as the lab
 user has no system bus. Everything lives in RAM and is lost at the end.
+
+## Run 8: 44 MiB more, held and checked for 25 minutes
+
+`f904bd65…`, AP `290da3f8…`, 17:37:59 to 18:11:29. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station **`NO_PROOF`**. [Image C](S22PLUS_MEMORY_SPLIT_C_H0_2026-12-23.md):
+image B plus the 44 MiB split.
+
+| Measured | Result |
+|---|---|
+| MemTotal | 7,166,820 KiB, 44,972 KiB more than run 5 and 221,776 KiB (216.6 MiB) more than run 3 |
+| 44 MiB hole | 11,264 of 11,264 pages held (100%), no abort or refused access |
+| RDX region | 27,392 of 44,288 pages held (61.8%) |
+| Checks | 1, 5, 10, 20 min, then the inverse pattern at 21 and 25 min: no mismatch, `verdict=CLEAN passes=6/6` |
+
+**Why the station says `NO_PROOF`.** All 61 samples arrived without a
+transient failure, and the guest logged its normal final `status=0`. The host
+never received the signed finish message, so the last proof is missing. The
+phone left USB and reached Download at the usual time. An S20+ run was
+returning on the same PC during those seconds. Whether that or a lost packet
+is the reason is not known. The memory result does not depend on it.
+
+## Run 9: read-only backup image returned after 31 seconds
+
+`032da444…`, AP `d6662b41…`, 18:13:12 to 18:17:20. `ANDROID_CLOSED_HEALTHY`,
+console `ABSENT`, station `NO_PROOF`. The
+[file backup image](S22PLUS_L2_STORAGE_H0_2026-12-23.md) reached Download
+30.8 s after the transfer. The working images of this family show their USB
+console at about that time and return after about 1,898 s. No guest USB device
+appeared, so the guest ended itself, reset or was refused within the first
+seconds. The cause is under analysis. Nothing shows that storage was reached.
+
+## Run 10: Wi-Fi control timeout as the load began
+
+`2076062d…`, AP `14f3d772…`, 18:18:04 to 18:21:34. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `BOTH_LOST`. The
+[load image](S22PLUS_LOAD_AND_72H_PREP_H0_2026-12-23.md) booted, joined Wi-Fi
+and accepted the first signed exchange. At 66.9 s, about 6.5 s after service
+start, the Wi-Fi driver logged `Timeout on response for query command`. All
+later checks over Wi-Fi and USB failed and the guest returned to Download by
+itself. No load result was obtained. The other runs of the day had no such
+timeout. Load as the trigger is plausible and not proven.
+
+## Run 11: Debian files copied from storage, read only
+
+`d29830c6…`, AP `a4731da5…`, 19:08:41 to 19:35:16. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`. The
+[armed backup image](S22PLUS_L2_STORAGE_H0_2026-12-23.md#1814-return-and-armed-backup-successor--23-december-2026)
+booted normally, so the early return of run 9 is gone.
+
+- **Storage:** partition 41 was mounted read only, copied to RAM and released at
+  62.8 s. Counters: 0 writes, 0 refused SCSI commands before release, 10,361
+  SCSI reads and other commands. At shutdown the guard refused the cache flush
+  and the power mode change, as designed.
+- **Copy on the PC:** 207,841,280 bytes, 9,191 entries, signature and hashes
+  verified. A restore into a disk image showed 0 differences and a clean fsck,
+  and that disk booted Debian as PID 1 in a VM. Nothing was restored to the phone.
+- **Wi-Fi went silent again.** The driver logged `Timeout on response for query
+  command` at 1,438.9 and 1,441.0 s. The copy had ended at about 129 s, so the
+  link had been almost idle for 21 minutes. Heavy sending is therefore not needed
+  for this stall. The USB channel stayed alive and the guest ended early at
+  about 1,454 s. The PCIe link uses ASPM L1. Whether that matters is not tested.
+
+## Run 12: HoneyDispatch on the phone for the first time
+
+`215124a6…`, AP `9f4e5c63…`, 19:35:28 to 19:57:50. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`.
+[server1 image](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md).
+
+- Debian answered on USB and Wi-Fi. The PC set UTC once over SSH, and
+  HoneyDispatch started after that.
+- Tests at about 0, 3, 8 and 14 minutes passed. Each sent one request per link
+  and exported the records: 2, 4, 6 and 8 JSONL records with correct UTC.
+- Between the 14 and 20 minute tests Wi-Fi went silent. The driver logged
+  `Timeout on response for query command` at 1,214.1 s and the image ended the
+  run early, as built. HoneyDispatch did not cause a fault that we can see.
+
+**A pattern that did not hold.** In runs 11 and 12 the stall was logged within
+about 30 s of an S20+ run closing healthy in Android (19:33:34 and 19:56:46).
+Runs 10 and 13 stalled with no S20+ return near, and the return at 19:45:09
+caused no stall. An S20+ return is not needed.
+
+## Run 13: Wi-Fi stops answering while sending, CPU load runs into the heat stop
+
+`c12dbbf8…`, AP `fe659a71…`, 19:58:10 to 20:27:02. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`.
+[Load image that goes on without Wi-Fi](S22PLUS_WIFI_UNDER_LOAD_H0_2026-12-23.md).
+
+- **Stall early in step 1, sending at 8 Mbit/s.** The interrupt count froze at
+  1,051 between 60 and 68 s. First timed-out query at 73.5 s: control requests
+  58 written, 57 read. Control completions 41/41 and transmit completions
+  426/426, nothing pending. 2,489 packets submitted, 2,474 completed.
+- So the chip stopped reading requests and stopped publishing completions. The
+  host drained 1,591 times and missed nothing visible. This points to the
+  firmware or the link, not to a lost interrupt. The timed-out requests stayed
+  unread, and the state was the same to the end of the run.
+- The host paces its sending. That does not prevent the stall.
+- **The run continued without Wi-Fi**, as built. Return after a loss now works.
+
+| Step | CPU workers | Highest temperature |
+|---|---:|---:|
+| 3 | 1 | 44.6 °C |
+| 4 | 2 | 47.7 °C |
+| 5 | 4 | 61.5 °C, throttled above 60 °C |
+| 6 | 8 | 64.6 °C after 6 s |
+
+- **It ended about 250 s early**, 7 s into step 6. The last samples read 64.6 and
+  64.3 °C and the image stops at 65 °C in any zone. The stop line itself was lost
+  to log rate limiting, so the heat stop is inferred. Idling the workers above
+  60 °C is too slow for eight busy CPUs. Steps 2 and 6 gave no network result.
+
+## Run 14: memory is about eleven times slower than on stock
+
+`83820f9a…`, AP `884c9af5…`, 20:27:45 to 20:56:07. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `BOTH_LOST`.
+[server2 image](S22PLUS_SERVER2_CLOCKS_H0_2026-12-23.md).
+
+| 64 MiB, `memlat` | CPU 7 read | CPU 7 latency |
+|---|---:|---:|
+| Stock Android | 31.3 GB/s | 127 ns |
+| This image, minute 0 | 2.9 GB/s | 625 ns |
+| This image, minute 14 | 3.0 GB/s | 605 ns |
+
+- All eight CPUs read 64 MiB at 2.5 to 3.0 GB/s. Inside the caches speed is
+  normal: CPU 7 reads 21 to 25 GB/s up to 4 MiB. The limit is therefore between
+  the CPU cluster and memory, not in a core. Unused clocks are kept on here, so
+  the S20+ cause (display clock) does not explain this phone.
+- HoneyDispatch passed at minutes 0, 8, 14 and 20 with 8 records.
+- **Wi-Fi stalled at 1,513.9 s** under light use and ended the run early. The
+  minute 26 test found no link.
+
+**How stock does it, read on this phone after the run.** At idle the DDR request
+is 547 MHz, LLCC 300 MHz and L3 307 MHz. While `dd` moved 13 GB/s they rose to
+2,092 to 3,196 MHz, 806 MHz and 1,651 MHz within 0.25 s, and fell back after it.
+Bandwidth and latency monitors raise them. This kernel has neither, and nothing
+else asks for memory speed on behalf of the CPUs. A missing request is the
+leading explanation. server3 tests it by switching the request within one boot.
+
+## Run 15: memory is slow because nobody asks for speed
+
+`c67ecfdf…`, AP `f88985b2…`, 20:59:15 to 21:32:40. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M`. server3 image, CPU 7, 64 MiB, switched within one boot.
+
+| Request | DRAM clock | Read | Latency |
+|---|---:|---:|---:|
+| Off | 200 MHz | 2,814 to 2,869 MiB/s | 591 to 615 ns |
+| Medium | 1,555 MHz | 16,071 to 16,338 MiB/s | 204 to 205 ns |
+| Max | 3,205 MHz | 19,163 to 19,486 MiB/s | 139 ns |
+
+- **Cause proven.** The effect appeared and disappeared in three series.
+- Max is about 65% of the stock read speed (31.3 GB/s) and near its latency
+  (127 ns).
+- No Wi-Fi stall in this run. HoneyDispatch passed with 8 records.
+
+## Run 16: USB is at its limit, and a Wi-Fi bulk send stalls at once
+
+`2a199ab0…`, same server3 AP, 21:33:39 to 21:49:07. `ANDROID_CLOSED_HEALTHY`,
+station `WIFI_LOSS_USB_ALIVE`.
+
+- **USB transfer** of 150 MiB ran at about 39.5 MB/s from the phone and 35 to
+  37 MB/s to it. The memory request made no difference. That is close to the
+  practical limit of USB 2. server1 gave about 4.4 MB/s, before the USB
+  transfer fix in server3.
+- **Wi-Fi send** of 40 MiB from the phone started at about 768 s with memory at
+  `off`. It never finished. The driver's first query timeout is at 778.3 s, so
+  the link had stopped by about 776 s. The run ended early as built.
+- Wi-Fi had been healthy for over 12 minutes of light use.
+
+## Run 17: receiving stalls it too, within one second
+
+`5e3e3695…`, same server3 AP, 21:49:56 to 21:56:34. `ANDROID_CLOSED_HEALTHY`,
+station `BOTH_LOST`. Memory request at `max` before the transfer.
+
+| 1 s samples on the phone | Before | After |
+|---|---:|---:|
+| Packets received | 196 | 954, then frozen |
+| Bytes received | 34,667 | 1,152,165, then frozen |
+| Interrupts | 580 | 903, then frozen |
+| Packets queued to send | 201 | 506, later 511 with retries |
+
+- A 10 MiB upload to the phone stopped after 1.1 MB. **Neither sending nor slow
+  memory is needed for the stall.** A burst is enough in this image.
+- Run 7 moved 64 MiB each way over Wi-Fi at 11 MB/s and stayed up for 30
+  minutes. The PC and its wired link (100 Mbit/s) are unchanged and
+  the [server1 build](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md) reports the same 13 modules.
+  Its device tree is byte-identical to that of the load images that stalled in
+  runs 10 and 13. The next run repeats the run 7 image with the same transfer.
+
+## Run 18: the run 7 image now stalls as well, at the same packet count
+
+`9bb4cbf1…`, AP `5eed29ef…` (the run 7 file), 21:57:06 to 22:00:58.
+`ANDROID_CLOSED_HEALTHY`, station `WIFI_LOSS_USB_ALIVE`.
+
+- The same upload froze at once. Received packets went from 89 to 974 and
+  stopped, 1.35 MB, interrupts 741.
+- **So nothing we changed between the images causes the stall.**
+- **The packet count is the pattern.** Received at the stall: 970 completions in
+  run 13, 954 packets in run 17, 974 in run 18. The driver posts 1,007 receive
+  buffers at start (run 13, `rxbuf_post w=1007 r=0`). Leading reading: the chip
+  uses up the first batch and never uses the buffers posted after it. Light use
+  reaches that number later, which would fit runs 12 and 14.
+- Not proved. The `r=1007` in the run 13 dump may be the host's cached copy.
+  Run 7 itself is a counterexample, with about 45,000 packets received.
+
+## Run 19: packet ID 0 reserved plus a DMA barrier, no stall in 30 minutes
+
+`45c9cbdb…`, AP `e6803f42…` (server-net-p), started 22:53:24,
+`ANDROID_CLOSED_HEALTHY` at 23:26:56, station `HEALTHY_30M`.
+
+Two driver changes against run 18: receive packet IDs run from 1 to 1,024, never
+0, and a barrier sits before each ring doorbell.
+
+| Measure | Runs 13, 17, 18 | Run 19 |
+|---|---|---|
+| First 64 MiB upload | stopped within 1 s | 5.97 s, 11.2 MB/s |
+| Packets received | 954 to 974, then nothing | **407,046** |
+| Receive ring laps | 0 | 398 |
+| Transfers | first one failed | 54 of 54 good |
+
+- The driver counted 422 times when ID 0 would have carried data.
+- Not separated yet: which of the two changes cured it. Run 20 uses the same
+  image with the barrier but with ID 0 allowed.
+
+## Run 20: ID 0 allowed again, stall at 976 packets. Cause proved
+
+`12510836…`, AP `0298251b…` (server-net-q), started 23:27:17. Same image as run
+19 with the barrier kept, but packet ID 0 allowed.
+
+- The first upload stopped after 0.3 s and 3.19 MiB. 976 packets received, and
+  no more after that. The driver counted ID 0 carrying data exactly once.
+- **Packet ID 0 is the cause of the S22+ Wi-Fi stall.** The barrier alone does
+  not cure it.
+- Every S22+ mainline image needs `pktid0.patch`. The S20+ did not stall with the
+  shared pool and is a different chip.
+
+Run 20 closed `ANDROID_CLOSED_HEALTHY` at 00:00:24 on 12-24, station `NO_PROOF`.
+
+## Run 21: full stock match, also no stall
+
+`d40b0f8d…`, AP `8ee03328…` (server-net-w), started 00:00:32 on 12-24.
+Packet ID 0 reserved, receive depth 2,048 and the stock completion doorbell.
+
+- All transfers completed. 410,060 packets received, 200 ring laps, ID 0 skipped
+  101 times where it would have carried data.
+- Same speed as run 19, 11.2 to 11.3 MB/s. The extra stock settings bring no
+  visible gain, so server images keep the smaller change of run 19.
