@@ -1,0 +1,102 @@
+"""Assemble the fixed package policy for the VM and server5 without a live fetch."""
+from pathlib import Path
+import hashlib
+import re
+import sys
+import os
+import subprocess as sp
+from ipaddress import IPv4Address
+HERE=Path(__file__).resolve().parent
+SLOTS=HERE/'slots'
+PRIVATE=HERE.parents[4]/'private'
+ROOT=PRIVATE/'diskroot4'
+HONEY=PRIVATE.parents[1].parent/'android-native-init-lab-honey/workspace/private'
+MAIN=PRIVATE.parents[1].parent/'android-native-init-lab/workspace/private'
+DEB=MAIN/'outputs/s22plus-resident-m4-apt-h0-20261204/ram/fixture/tree.deb'
+
+
+def require(ok,msg):
+    if not ok: raise ValueError(msg)
+
+
+def policy(original):
+    peers=re.findall(r'oifname "wlan0" meta skuid 0 ip daddr ([.0-9]+) udp dport 48479 ',original)
+    peer,=map(IPv4Address,peers)
+    require(peer.is_private and not (peer.is_loopback or peer.is_link_local or peer.is_multicast),'station peer')
+    nft=original
+    for anchor,rule in [
+            ('iifname "lo" tcp dport',f'iifname "wlan0" ip saddr {peer} tcp sport 3143 ct direction reply ct state established counter accept'),
+            ('meta skuid { 981, 982 }',f'oifname "wlan0" meta skuid 42 ip daddr {peer} tcp dport 3143 ct direction original ct state {{ new, established }} counter accept')]:
+        require(nft.count(anchor)==1,'unexpected firewall')
+        nft=nft.replace(anchor,rule+'\n        '+anchor)
+    require(nft.count('policy drop;')==3,'firewall defaults')
+    # Use the already VM-tested APT policy. Only the station peer and
+    # placement under a private read-only /run/s4 differ.
+    from slots.policy import configuration
+    apt=configuration(peer).replace('/run/','/run/s4/')
+    sources='\n'.join(f'''Types: deb
+URIs: https://deb.debian.org/{archive}
+Suites: {suite}
+Components: main
+Architectures: arm64
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+''' for archive,suite in [('debian','trixie trixie-updates'),('debian-security','trixie-security')])
+    return nft.encode(),{'apt.conf':apt.encode(),'debian.sources':sources.encode(),
+             'empty/.keep':b'', 'preferences':b'Package: linux-image* linux-headers* linux-base initramfs-tools* dracut* flash-kernel *-bootloader* grub* u-boot* firmware-* unattended-upgrades\nPin: version *\nPin-Priority: -1\n',
+             'policy-rc.d':b'#!/bin/sh\nexit 101\n','inside':(SLOTS/'inside.sh').read_bytes()}
+
+
+def overlay(mode):
+    _,files=policy((ROOT/'server5.l1').read_text())
+    if mode in ('apt','terminal'):
+        data=DEB.read_bytes()
+        require(hashlib.sha256(data).hexdigest()=='5cbe57d830e015571ee86d8b64177978371fca0c5c4ce555ba40c129ee9b87a0','tree')
+        files['tree.deb']=data
+    return {'s4/'+k:v for k,v in files.items()}|{'slot.key':bytes(32)}
+
+
+def dependencies(dest):
+    import gzip
+    from slot_board import BASE,ZST,base,sha,sk
+    from slots.policy import NAMES
+    require(sha(BASE/'init.cpio.zst')==ZST,'server5')
+    ram=sk.unpack(gzip.compress(base.unpack_initrd(BASE/'init.cpio.zst'),mtime=0))
+    for name in NAMES: (dest/Path(name).name).write_bytes(ram[name][0])
+
+
+def firewall():
+    """Run the retained ARM filter and actual new rules on an isolated VM."""
+    import tempfile
+    sys.path.insert(0,str(SLOTS))
+    import policy as old
+    from cuts import W,run,image,OLD
+    label=Path(tempfile.mkdtemp(dir=W,prefix='slot-filter-'))
+    print(label,flush=True)
+    sp.run(['aarch64-linux-gnu-gcc','-Wall','-Werror','-O2','-static',SLOTS/'supervised.c',
+            '-o',label/'supervised'],check=True)
+    sp.run(['file',label/'supervised'],check=True)
+    sp.run([sys.executable,'-B',__file__,'extract',label],check=True)
+    original=(label/'l1.nft').read_bytes()
+    nft,files=policy(original.decode())
+    require(original==(ROOT/'server5.l1').read_bytes(),'firewall changed')
+    # The read-only probe has its own mount namespace. Put the real
+    # read-only s4 hierarchy under /run as in the service.
+    blobs={'init':(label/'supervised').read_bytes(),'disk.ko':(OLD/'vm/plain/virtio_blk.ko').read_bytes(),
+           'l1.nft':nft,'policy/expect-tree':b'',
+           'policy/probe':(SLOTS/'probe.sh').read_bytes().replace(b'/run/apt.conf',b'/run/s4/apt.conf')}
+    blobs.update({'fw/'+Path(n).name:(label/Path(n).name).read_bytes() for n in old.NAMES if n!='l1.nft'})
+    blobs.update({'policy/s4/'+k:v for k,v in files.items()})
+    image(label/'rules.gz',blobs)
+    name=label.name+'/rules'
+    raw,_=run(name,name,[(W/'control.ext4',False)])
+    require(all(k in raw for k in ('RULES_OK','RAM_PID1_ALIVE','SLOT_ACCEPTED','POLICY_OK')),'rules or apt')
+    require(sorted(re.findall(r"^'([^']+)'",raw,re.M))==sorted(
+        'https://deb.debian.org/'+a+'/dists/'+s+'/InRelease'
+        for a,s in [('debian','trixie'),('debian','trixie-updates'),('debian-security','trixie-security')]),'sources')
+    print('firewall transaction, dpkg audit and three HTTPS InRelease targets PASS')
+
+
+if __name__=='__main__':
+    os.umask(0o077)
+    if sys.argv[1:2]==['extract']: dependencies(Path(sys.argv[2]))
+    else: firewall()

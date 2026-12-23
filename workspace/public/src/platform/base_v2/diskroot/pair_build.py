@@ -87,12 +87,12 @@ def reader(out,vm=False):
     shutil.copyfile(HERE/'pair_worker.inc',out/'worker.inc')
 
 
-def board(role):
+def board(role, *, source=PRIVATE_RUN, work=None, overlay=None):
     from s22plus_native_records_v3 import read, verify
-    info=read(PRIVATE_RUN)
+    info=read(source)
     nonce=verify(info['nonce']).read_bytes()
     require(len(nonce)==64 and sha(BOARD/'init.cpio.gz')==S1_GZ,'donor changed')
-    w=OUT/role
+    w=work or OUT/role
     out=w/'board-final'
     out.mkdir()
     for f in BOARD.iterdir():
@@ -102,6 +102,7 @@ def board(role):
     require(sha(out/'init')==S1_INIT,'S1 source drift')
     reader(out)
     bindings(out,info['census'],nonce)
+    extra=overlay(out) if overlay else {}
     p=out/'board_live.inc'
     p.write_text(only(p.read_text(),'if (!census) s1_worker(parent);','if (!census) s2_worker(parent);'))
     if role=='write': flags.append('-DNONCE_WRITER')
@@ -124,6 +125,8 @@ def board(role):
         ram[k]=(f.read_bytes(),*ram[k][1:])
     require('nonce' not in ram and all((keys/'client.key').read_bytes() not in r[0] for r in ram.values()),
             'archive collision')
+    require(not ram.keys() & extra.keys(),'unexpected archive overlay')
+    ram.update(extra)
     ram['nonce']=(nonce,0o100400,0,0,0)
     for name in ('Image','dtb','board-client.pub','transport'):
         shutil.copyfile(WORK/name,w/name)
@@ -133,16 +136,16 @@ def board(role):
     print(role,sha(driver),sha(out/'init'),len(ram))
 
 
-def pack(role,steps):
+def pack(role,steps, *, work=None, dest=None):
     # Reuse the exact S1 loader/entry test and offline lean validation.
     import package_s1 as pkg
     import delivery
     import package
-    w=OUT/role
+    w=work or OUT/role
     delivery.WORK=package.WORK=pkg.WORK=w
     delivery.LEAN=w/'lean'
     pkg.BOARD=w/'board-final'
-    pkg.DEST=PRIVATE/'outputs'/ROLES[role]
+    pkg.DEST=dest or PRIVATE/'outputs'/ROLES[role]
     pkg.dest=package.CARRIER=w/'carrier'
     for name in ('uniloader-upstream','r0q-port','python-deps','gdb-deps'):
         p=w/'support'/name

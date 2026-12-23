@@ -1,0 +1,3 @@
+#!/bin/sh
+# Local opt-in S4 client, no change to the server5 client or to the runner.
+exec python3 -B "$(dirname "$0")/slot_pc.py" "$@"
