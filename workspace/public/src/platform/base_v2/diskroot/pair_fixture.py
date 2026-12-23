@@ -97,6 +97,26 @@ if slot_job:
             fixture=out/'daemon.inc'
             fixture.write_text(fixture.read_text().replace('"/usr/sbin/nginx"','"/run/s4/retained-nginx"'))
             code='#define SLOT_SUITE 1\n'+code
+        if (out/'web').exists():
+            terminal=only(terminal,'execl("/slot-enter","slot-enter",NULL);',
+                          'execl("/slot-enter","slot-enter","web",NULL);')
+        if (out/'lan').exists():
+            shutil.copyfile(SLOTS/'lan_vm.inc',out/'lan_vm.inc')
+            code=only(code,'int main(void){','#include "lan_vm.inc"\nint main(void){')
+            code=only(code,'    state.epoch=now_ms();','    vm_lan();\n    state.epoch=now_ms();')
+            code=only(code,'    dprintf(1,"VM end','    vm_http(test_ip,80,0);\n    dprintf(1,"VM end')
+            terminal=only(terminal,'            step++;','            vm_publish();\n            step++;')
+            terminal=only(terminal,'''    life->slot_utc=2; /* The fixture's scheduled end. */''',
+                   '''    if(!access("/stop",F_OK)){
+        int held=vm_http(test_ip,80,2);
+        assert(local_http_sockets()>=2);
+        life->slot_stop=1;
+        uint64_t limit=now_ms()+4000;
+        while(!access(CONTROL,F_OK) && now_ms()<limit)usleep(20000);
+        assert(access(CONTROL,F_OK) && !local_http_sockets());
+        close(held);
+        dprintf(1,"VM STOP CLOSED\\n");
+    }else life->slot_utc=2;''')
         if sys.argv[3]=='suite' and (out/'resume').exists():
             terminal=only(terminal,'execl("/slot-enter","slot-enter",NULL);',
                           'execl("/slot-enter","slot-enter","resume",NULL);')

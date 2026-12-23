@@ -48,6 +48,15 @@ int main(int argc,char **argv)
         if(!strcmp(argv[2],"stop"))op='D';
     }
     if(argc==2 && !strcmp(argv[1],"rollback"))op='X';
+    if(!strcmp(base?base+1:argv[0],"slot-enter")){
+        if(argc==2 && !strcmp(argv[1],"web"))op='H';
+        if(argc==2 && !strcmp(argv[1],"ports"))op='P';
+        if(argc==2 && !strcmp(argv[1],"unpublish"))op='O';
+        if(argc==4 && !strcmp(argv[1],"publish")){
+            if(!strcmp(argv[2],"lighttpd"))op=!strcmp(argv[3],"80")?'L':!strcmp(argv[3],"81")?'l':0;
+            if(!strcmp(argv[2],"nginx"))op=!strcmp(argv[3],"80")?'W':!strcmp(argv[3],"81")?'w':0;
+        }
+    }
     struct package_request req={.op=op};
     size_t bytes=1;
     for(int i=2; (op=='I'||op=='R') && i<argc; i++){
@@ -61,10 +70,10 @@ int main(int argc,char **argv)
         dprintf(2,"check=apt_request value=invalid limit=literal_names_only\n");
         return 2;
     }
-    int login=op=='S'||op=='Y';
+    int login=op=='S'||op=='Y'||op=='H';
     int s=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0);
     struct sockaddr_un a={.sun_family=AF_UNIX};
-    strcpy(a.sun_path,login?"/slot/control":"/run/packages");
+    strcpy(a.sun_path,(login || strchr("LlWwOP",op))?"/slot/control":"/run/packages");
     if(s<0)return 125;
     if(op=='Y'){
         for(int n=0;access(a.sun_path,F_OK) && n<300;n++)sleep(1);

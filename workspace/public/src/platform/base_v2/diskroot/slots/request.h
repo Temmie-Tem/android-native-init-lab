@@ -9,7 +9,7 @@ struct package_request {
 static int unpack_request(struct package_request *r, size_t bytes,char **argv)
 {
     if (!bytes || bytes>sizeof *r) return -1;
-    if (bytes==1) return strchr("SYUGNCDX",r->op) && r->op?0:-1;
+    if (bytes==1) return strchr("SYHUGNCDXLlWwOP",r->op) && r->op?0:-1;
     if (r->op!='I' && r->op!='R') return -1;
     size_t n=0;
     char *end=r->names+bytes-1;

@@ -43,7 +43,7 @@ def specialize(out,profile,c,vm):
     for name in ('plant.inc','operate.inc','verify.inc'):
         shutil.copyfile(SLOTS/name,out/name)
     if job!=3:
-        for name in ('service.inc','session.inc','digest.inc','request.h','egress.inc','isolate.inc','daemon.inc','copy.inc'):
+        for name in ('service.inc','session.inc','digest.inc','request.h','egress.inc','lan.inc','lan.h','forward.inc','isolate.inc','daemon.inc','copy.inc'):
             shutil.copyfile(SLOTS/name,out/name)
         # On subsequent S4 boots the authenticated clean marker binds the
         # original seed. A missing or pending marker cannot use this path.
@@ -52,8 +52,9 @@ def specialize(out,profile,c,vm):
                           '/* service_pass checks the S3 map or the authenticated S4 marker */'))
     pre=('#define SLOT_SERVICE 1\n' if job!=3 else '')+f'#define SLOT_SECONDS {soak}\n'
     if job!=3:
-        from service_vm import station_peer
-        addr=station_peer((ROOT/'server5.l1').read_text())
+        from service_vm import home
+        addr,router,_=home((ROOT/'server5.l1').read_text())
+        pre+=f'#define SLOT_PEER {int(addr)}U\n#define SLOT_ROUTER {int(router)}U\n'
         pre+=f'#define SLOT_STATION "{addr}"\n#define SLOT_BLOCK_LIMIT {cap}U\n'
     pre+='static const unsigned char inventory_pin[32]={'+','.join(map(str,bytes.fromhex(PLAN)))+'};\n'
     c=pre+c

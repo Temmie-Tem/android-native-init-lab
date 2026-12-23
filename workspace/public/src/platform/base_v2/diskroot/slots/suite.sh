@@ -4,6 +4,17 @@ test "$(id -u)" = 1000
 echo SUITE_LOGIN
 packages=(@PACKAGES@)
 case @MODE@ in
+nginx)
+    [[ $https_proxy = http://*:3143 ]]
+    code=0
+    /run/s4/wrong || code=$?
+    test "$code" = 125
+    if apt update; then exit 2; fi
+    echo WEB_SHELL_OK ;;
+lan|restore|disabled|stop)
+    dpkg-query -W lighttpd
+    test ! -e /slot/control
+    if apt publish lighttpd 80; then exit 2; fi ;;
 batch|cut)
     apt update
     echo SIGNED_INDEX_OK

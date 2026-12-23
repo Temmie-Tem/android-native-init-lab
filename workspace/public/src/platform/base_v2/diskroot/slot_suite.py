@@ -23,6 +23,9 @@ def build(out,profile,kind):
     (out/'fixture.json').write_text(json.dumps(facts))
     nonce=(LAB/'nonce').read_bytes()
     (out/'nonce').write_bytes(nonce)
+    lan=kind in ('nginx','lan','restore','disabled','stop')
+    if lan:(out/'lan').touch()
+    if kind=='nginx':(out/'web').touch()
     if kind=='resume':(out/'resume').touch()
     sp.run([sys.executable,'-B',D/'pair_fixture.py',out,profile,'suite'],check=True)
     sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s',SLOTS/'client.c','-o',out/'client'],check=True)
@@ -48,11 +51,21 @@ def build(out,profile,kind):
         sp.run(['dpkg-deb','--root-owner-group','--build',fixture.parent,out/'failed.deb'],check=True)
         files['failing.deb']=(out/'failed.deb').read_bytes()
         files['inside']=files['inside'].replace(b'case "$op" in',(SLOTS/'negative.sh').read_bytes()+b'case "$op" in')
-    if kind=='again':
+    if kind in ('nginx','again'):
         from hashlib import sha256
         nginx=(STORE/'retained-nginx').read_bytes()
         require(sha256(nginx).hexdigest()=='632d83707a73313aafc85c80d8560ea4c945e26d6bd39cb91ff3011603151e1c','nginx')
         files['retained-nginx']=nginx
+    if kind=='nginx':
+        # Deliberately send a valid RAM-only wire opcode over the disk
+        # socket, without relying on the friendly client's CLI parser.
+        src=(SLOTS/'client.c').read_text().replace('struct package_request req={.op=op};',
+                "op='O'; struct package_request req={.op=op};").replace('"/slot/control"','"/run/packages"')
+        (out/'wrong.c').write_text(src)
+        sp.run(['aarch64-linux-gnu-gcc','-I',SLOTS,'-Wall','-Werror','-Os','-static','-s',
+                out/'wrong.c','-o',out/'wrong'],check=True)
+        sp.run(['file',out/'wrong'],check=True)
+        files['wrong']=(out/'wrong').read_bytes()
     files['apt']=(out/'client').read_bytes()
     files['suite']=(SLOTS/'suite.sh').read_bytes().replace(b'@PACKAGES@',PACKAGES.encode()).replace(b'@MODE@',kind.encode())
     blobs={'init':(out/'write').read_bytes(),'inventory':(ROOT/'inventory').read_bytes(),
@@ -60,6 +73,10 @@ def build(out,profile,kind):
            'g0q_ml030.ko':(STORE/profile/'pci/g0q_ml030.ko').read_bytes(),
            'l2.gpt':(LAB/'pair').read_bytes(),'l2.uuid':(LAB/'uuid').read_bytes(),'nonce':nonce,
            'slot.key':bytes(32),'slot-enter':files['apt']}
+    if lan:
+        from slot_lan import network
+        blobs.update(network(out))
+        blobs[kind]=b''
     blobs.update({'s4/'+k:v for k,v in files.items()})
     dirs={'dev','proc','sys','l2','run'}
     for k in blobs:dirs.update(str(p) for p in Path(k).parents if p!=Path('.'))
@@ -70,7 +87,7 @@ def build(out,profile,kind):
 
 
 def run(kind,profile,donor):
-    require(profile in ('s4-short','s4-long') and kind in ('batch','again','failure','cut','rollback','upgrade','firmware','resume','reject'),'role')
+    require(profile in ('s4-short','s4-long') and kind in ('nginx','lan','restore','disabled','stop','batch','again','failure','cut','rollback','upgrade','firmware','resume','reject'),'role')
     require(donor==BASE or (donor.parent==STORE and donor.name.startswith('vm-')),'VM seed')
     out=Path(tempfile.mkdtemp(dir=STORE,prefix='vm-'+kind+'-'))
     print(out,flush=True)
@@ -81,10 +98,21 @@ def run(kind,profile,donor):
     text=launch(out/'job.gz',disk,out/'job.log','Unpacking nano' if kind=='cut' else None)
     model.compare(src,disk,False)
     if kind=='cut':return
+    if kind in ('nginx','lan','restore','disabled'):
+        if kind=='nginx':
+            require('VM NGINX PASS' in text and 'check=web_login value=1' in text and
+                    'WEB_SHELL_OK' in text,'nginx or web')
+        require('VM end 0' in text and 'VM HTTP port=80 peer=home ready=0 expected=0' in text,'shutdown')
+        if kind=='lan':require('VM LAN PASS' in text and 'check=lan_bind_filter value=98' in text,'LAN')
+        if kind=='restore':require('port=80 active=80' in text,'persist')
+        if kind=='disabled':require('configured=off port=0 active=0' in text,'disable')
     r=record(text,bytes(32),re.search('VM id=(.*)',text)[1].strip(),json.loads((out/'fixture.json').read_text()),
              (out/'nonce').read_bytes(),profile,vm=True)
     print({k:v for k,v in r.items() if k!='post'})
-    if kind in ('failure','firmware','rollback','reject'):
+    if kind=='stop':
+        require('VM STOP CLOSED' in text and 'VM HTTP port=80 peer=home ready=0' in text and
+                r['check']=='publish_live' and r['pending']==r['denied']==0,'early stop cleanup')
+    elif kind in ('failure','firmware','rollback','reject'):
         expected={'failure':'S4_CONFINEMENT_OK','firmware':'forbidden_payload','rollback':'Rollback requested','reject':'UPGRADE_OK'}[kind]
         require(expected in text and r['check']==('rollback' if kind in ('rollback','reject') else 'apt_exit')
                 and r['pending']==r['denied']==0 and r['ro']==[7,4,7],'expected negative')

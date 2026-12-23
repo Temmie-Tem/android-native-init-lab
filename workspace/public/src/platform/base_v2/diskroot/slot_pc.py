@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess as sp
 import sys
 import tempfile
-from slots.mirror import relay
+from slots.mirror import relay,web_site,SITE
 
 WORK=Path(__file__).resolve().parents[5]/'private'
 HONEY=WORK.parents[1].parent/'android-native-init-lab-honey/workspace/public/src/platform/base_v2/resident_ram'
@@ -59,18 +59,33 @@ def session(profile):
         yield server,ssh,work,seconds,proof,lan.ip,peer,live
 
 
+def arguments(args):
+    if args in ([],['watch'],['ram'],['resume'],['ports'],['unpublish']):return SITE
+    if len(args)==2 and args[0]=='web':return web_site(args[1])
+    if len(args)==3 and args[:1]==['publish'] and args[1] in ('nginx','lighttpd'):
+        if args[2] in ('80','81'):return SITE
+        value=args[2] if args[2].isascii() and args[2].isdecimal() and len(args[2])<=5 else 'invalid'
+        raise ValueError(f'check=http_port value={value} limit=80,81')
+    raise ValueError('check=s22_request value=invalid limit=watch|ram|resume|ports|unpublish|publish (lighttpd|nginx) (80|81)|web HOST')
+
+
 def main(args):
     profile=os.environ.get('S22_SLOT','s4-short')
-    if profile not in PROFILES or args not in ([],['watch'],['ram'],['resume']):
-        raise SystemExit('S22_SLOT=s4-short|s4-long s22 [watch|ram|resume]')
+    if profile not in PROFILES:raise SystemExit('check=profile value=unknown limit=s4-short|s4-long')
+    try:site=arguments(args)
+    except ValueError as error:raise SystemExit(str(error))
     with session(profile) as (server,ssh,work,seconds,proof,ip,peer,live):
         if args==['watch']:
             return server.watch(ssh,work,seconds,False,proof)
         if args==['ram']:
             return sp.call(
                 [ssh[0],'-tt',*ssh[1:],'exec bash --noprofile --norc -i'])
-        with relay(ip,peer,live):
-            command=['exec /usr/bin/slot-enter resume'] if args==['resume'] else []
+        if args and args[0] in ('publish','ports','unpublish'):
+            if args[0]=='ports' and sys.stdout.isatty():
+                print(f'Home Wi-Fi host {peer}. Use the active HTTP port below.',flush=True)
+            return sp.call([ssh[0],'-tt',*ssh[1:],'exec /usr/bin/slot-enter '+' '.join(args)])
+        with relay(ip,peer,live,site):
+            command=['exec /usr/bin/slot-enter '+args[0]] if args else []
             return sp.call([ssh[0],'-tt',*ssh[1:],*command])
 
 
