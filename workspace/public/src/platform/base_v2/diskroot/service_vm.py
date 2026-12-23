@@ -19,10 +19,15 @@ def require(ok,msg):
     if not ok: raise ValueError(msg)
 
 
-def policy(original):
+def station_peer(original):
     peers=re.findall(r'oifname "wlan0" meta skuid 0 ip daddr ([.0-9]+) udp dport 48479 ',original)
     peer,=map(IPv4Address,peers)
     require(peer.is_private and not (peer.is_loopback or peer.is_link_local or peer.is_multicast),'station peer')
+    return peer
+
+
+def policy(original):
+    peer=station_peer(original)
     nft=original
     for anchor,rule in [
             ('iifname "lo" tcp dport',f'iifname "wlan0" ip saddr {peer} tcp sport 3143 ct direction reply ct state established counter accept'),
@@ -30,19 +35,27 @@ def policy(original):
         require(nft.count(anchor)==1,'unexpected firewall')
         nft=nft.replace(anchor,rule+'\n        '+anchor)
     require(nft.count('policy drop;')==3,'firewall defaults')
-    # Use the already VM-tested APT policy. Only the station peer and
-    # placement under a private read-only /run/s4 differ.
+    # The guest sees loopback. Only the separate acquisition relay sees WLAN.
     from slots.policy import configuration
-    apt=configuration(peer).replace('/run/','/run/s4/')
+    apt=configuration(peer).replace('/run/','/run/s4/')+'''Dir::State::lists "/var/lib/apt/s4-lists";
+Acquire::Languages "none";
+DPkg::Pre-Install-Pkgs { "/run/s4/guard"; };
+DPkg::Tools::Options::/run/s4/guard::Version "1";
+Acquire::https::Timeout "20";
+'''
+    keyring=Path('/usr/share/keyrings/debian-archive-keyring.gpg').read_bytes()
+    require(hashlib.sha256(keyring).hexdigest()=='506b815cbb32d9b6066b4a2aa524071e071761e7e7f68c3ac74f3061ba852017',
+            'archive keyring changed, re-verify the retained index')
     sources='\n'.join(f'''Types: deb
 URIs: https://deb.debian.org/{archive}
 Suites: {suite}
 Components: main
 Architectures: arm64
-Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+Signed-By: /run/s4/archive.gpg
 ''' for archive,suite in [('debian','trixie trixie-updates'),('debian-security','trixie-security')])
-    return nft.encode(),{'apt.conf':apt.encode(),'debian.sources':sources.encode(),
-             'empty/.keep':b'', 'preferences':b'Package: linux-image* linux-headers* linux-base initramfs-tools* dracut* flash-kernel *-bootloader* grub* u-boot* firmware-* unattended-upgrades\nPin: version *\nPin-Priority: -1\n',
+    return nft.encode(),{'archive.gpg':keyring, 'guard':(SLOTS/'guard').read_bytes(),
+             'nginx.conf':(SLOTS/'nginx.conf').read_bytes(), 'apt.conf':apt.encode(),'debian.sources':sources.encode(),
+             'empty/.keep':b'', 'preferences':b'Package: linux-image* linux-headers* linux-modules* linux-base linux-signed* *initramfs* *initrd* dracut* flash-kernel* *bootloader* *grub* *u-boot* *firmware* *microcode* *systemd-boot* *efiboot* *dkms* unattended-upgrades\nPin: version *\nPin-Priority: -1\n',
              'policy-rc.d':b'#!/bin/sh\nexit 101\n','inside':(SLOTS/'inside.sh').read_bytes()}
 
 
@@ -52,6 +65,13 @@ def overlay(mode):
         data=DEB.read_bytes()
         require(hashlib.sha256(data).hexdigest()=='5cbe57d830e015571ee86d8b64177978371fca0c5c4ce555ba40c129ee9b87a0','tree')
         files['tree.deb']=data
+        # Historical local-deb control only, never called by slot_board.
+        files['inside']=files['inside'].replace(b'case "$op" in',b'''if [[ $op == install ]]; then
+    apt-get -y --no-install-recommends -o Dpkg::Use-Pty=false -o APT::Status-Fd=1 install /run/s4/tree.deb
+    audit
+    exit 0
+fi
+case "$op" in''')
     return {'s4/'+k:v for k,v in files.items()}|{'slot.key':bytes(32)}
 
 

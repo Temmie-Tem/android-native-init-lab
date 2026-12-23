@@ -48,7 +48,7 @@ def session(profile):
         public=host_key(pc.get(str(peer),8081,'/host',str(lan.ip)),report['boot'],secret)
         pc.check(public==server.HOST.with_suffix('.pub').read_bytes())
         return public
-    work=WORK/'diskroot4'/profile
+    work=WORK/'diskroot5'/profile
     with tempfile.TemporaryDirectory(dir=work) as folder:
         known=Path(folder)/'known_hosts'
         known.write_bytes(b'ram '+proof())
@@ -61,8 +61,8 @@ def session(profile):
 
 def main(args):
     profile=os.environ.get('S22_SLOT','s4-short')
-    if profile not in PROFILES or args not in ([],['watch'],['ram']):
-        raise SystemExit('S22_SLOT=s4-short|s4-long s22 [watch|ram]')
+    if profile not in PROFILES or args not in ([],['watch'],['ram'],['resume']):
+        raise SystemExit('S22_SLOT=s4-short|s4-long s22 [watch|ram|resume]')
     with session(profile) as (server,ssh,work,seconds,proof,ip,peer,live):
         if args==['watch']:
             return server.watch(ssh,work,seconds,False,proof)
@@ -70,7 +70,8 @@ def main(args):
             return sp.call(
                 [ssh[0],'-tt',*ssh[1:],'exec bash --noprofile --norc -i'])
         with relay(ip,peer,live):
-            return sp.call([ssh[0],'-tt',*ssh[1:]])
+            command=['exec /usr/bin/slot-enter resume'] if args==['resume'] else []
+            return sp.call([ssh[0],'-tt',*ssh[1:],*command])
 
 
 if __name__=='__main__':

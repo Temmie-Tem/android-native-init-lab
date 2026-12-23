@@ -9,6 +9,10 @@
 #include <signal.h>
 #include <sched.h>
 #include <sys/prctl.h>
+#include "request.h"
+#include "isolate.inc"
+#include "egress.inc"
+#include "daemon.inc"
 #define CONTROL "/debian/slot/control"
 #define PACKAGES "/run/packages"
 static int broker_socket(const char *name)
@@ -24,7 +28,7 @@ static int mount_view(int dir)
 {
     char path[96];
     struct stat held,current;
-    snprintf(path,sizeof path,"%s/" PUBLISHED "/A",L2_ROOT);
+    snprintf(path,sizeof path,"%s/" PUBLISHED "/%c",L2_ROOT,trial_slot);
     /* An fd opened by the parent still points into its mount namespace.
      * Resolve the target again inside this namespace and compare inodes. */
     if (mount(NULL,"/",NULL,MS_REC|MS_PRIVATE,NULL) || fstat(dir,&held) || chdir(path) ||
@@ -42,7 +46,7 @@ static int mount_view(int dir)
         mount("tmpfs","dev","tmpfs",safe|MS_NOEXEC,"size=256k,mode=0755") ||
         mount("tmpfs","sys","tmpfs",safe|MS_RDONLY|MS_NOEXEC,"size=64k,mode=0555") ||
         mount("proc","proc","proc",safe|MS_NOEXEC|MS_RDONLY,NULL)) return 4;
-    if (mkdir("run/s4",0755) || mount("/s4","run/s4",NULL,MS_BIND,NULL) ||
+    if (mkdir("run/web",0700) || chown("run/web",1000,1000) || mkdir("run/s4",0755) || mount("/s4","run/s4",NULL,MS_BIND,NULL) ||
         mount(NULL,"run/s4",NULL,MS_REMOUNT|MS_BIND|MS_RDONLY|safe,NULL)) return 5;
     const char *nodes[]={"/dev/null","/dev/zero","/dev/random","/dev/urandom","/dev/tty"};
     for (unsigned i=0;i<sizeof nodes/sizeof nodes[0];i++) {
@@ -61,28 +65,42 @@ static int mount_view(int dir)
     if (fd<0 || fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_size || st.st_nlink!=1 ||
         st.st_uid || close(fd) || mount("/s4/policy-rc.d",helper,NULL,MS_BIND,NULL) ||
         mount(NULL,helper,NULL,MS_REMOUNT|MS_BIND|MS_RDONLY|safe,NULL)) return 8;
-    if (chroot(".") || chdir("/") || clearenv() || prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0)) return 9;
-    for (int i=0;i<=CAP_LAST_CAP;i++) {
-        if (i==CAP_CHOWN || i==CAP_DAC_OVERRIDE || i==CAP_FOWNER || i==CAP_FSETID ||
-            i==CAP_SETGID || i==CAP_SETUID || i==CAP_SYS_CHROOT) continue;
-        if (prctl(PR_CAPBSET_DROP,i,0,0,0) && errno!=EINVAL) return 10;
-    }
+    if (chroot(".") || chdir("/") || clearenv() || restrict_slot()) return 9;
     return 0;
 }
 
-static int run_pkg(const char *op,int output)
+static int run_args(const char *op,int output,int count,char **packages)
 {
     pid_t p=fork();
     if (!p) {
         int null=open("/dev/null",O_RDONLY);
         if (null<0 || dup2(null,0)<0 || dup2(output,1)<0 || dup2(output,2)<0 ||
             close_range(3,~0U,0)) _exit(125);
-        alarm(180);
-        execl("/bin/bash","bash","/run/s4/inside",op,NULL);
+        char *argv[PKG_ARGS+4]={"bash","/run/s4/inside",(char*)op};
+        for(int i=0;i<count;i++)argv[i+3]=packages[i];
+        argv[count+3]=NULL;
+        alarm(300);
+        execv("/bin/bash",argv);
         _exit(127);
     }
     int st;
     return p>0 && waitpid(p,&st,0)==p && WIFEXITED(st)?WEXITSTATUS(st):126;
+}
+
+static int run_pkg(const char *op,int output)
+{
+    return run_args(op,output,0,NULL);
+}
+
+static int package_job(char op,int output,int count,char **packages)
+{
+    const char *action=op=='U'?"update":op=='I'?"install":op=='R'?"remove":"upgrade";
+    if(stop_services())return 61;
+    child_detail->fetch=op!='R';
+    int result=run_args(action,output,count,packages);
+    child_detail->fetch=0;
+    if(result && result!=24) child_error("apt_exit",result,0,57);
+    return result;
 }
 
 #ifndef PAIR_VM
@@ -94,11 +112,15 @@ static pid_t lab_shell(int terminal)
         dup2(terminal,1)<0 || dup2(terminal,2)<0 || close_range(3,~0U,0) ||
         setgroups(0,NULL) || setgid(1000) || setuid(1000) || chdir("/home/lab")) _exit(125);
     umask(022);
+    char prompt[]="PS1=lab@s22-A:\\w\\$ ";
+    prompt[12]=trial_slot;
     char *const env[]={"HOME=/home/lab","USER=lab","LOGNAME=lab","SHELL=/bin/bash",
        "LANG=C.UTF-8","TERM=xterm-256color","TZ=Asia/Seoul","PATH=/run/s4:/usr/bin:/bin:/usr/sbin:/sbin",
-       "PS1=lab@s22-A:\\w\\$ ",NULL};
+       prompt,NULL};
     char *const argv[]={"bash","--noprofile","--norc","-i",NULL};
-    dprintf(1,"Debian A on native_data. lab login. apt update | apt install tree. RAM owns services.\n");
+    if(recovered_trial)
+        dprintf(1,"Previous session incomplete. Working from verified %c. Uncommitted trial retained separately.\n",current_slot);
+    dprintf(1,"Debian %c on native_data. lab login. apt update, install, remove or upgrade. apt service nginx|cron|stop. apt rollback discards this trial.\n",trial_slot);
     execve("/bin/bash",argv,env);
     _exit(127);
 }
@@ -114,26 +136,38 @@ static int request(int listener,int login,pid_t *shell,int *reply)
         peer.uid!=1000 || poll(&ready,1,250)!=1) { close(fd);return 0; }
     int io[3]={-1,-1,-1};
     union {struct cmsghdr h; char data[CMSG_SPACE(sizeof io)];} ctrl={0};
-    char op=0;
-    struct iovec iov={.iov_base=&op,.iov_len=1};
+    struct package_request req={0};
+    struct iovec iov={.iov_base=&req,.iov_len=sizeof req};
     struct msghdr m={.msg_iov=&iov,.msg_iovlen=1,.msg_control=ctrl.data,.msg_controllen=sizeof ctrl};
     ssize_t n=recvmsg(fd,&m,MSG_CMSG_CLOEXEC|MSG_DONTWAIT);
     struct cmsghdr *h=CMSG_FIRSTHDR(&m);
     unsigned char status=125;
-    if (!life->slot_stop && n==1 && !(m.msg_flags&(MSG_TRUNC|MSG_CTRUNC)) && h &&
+    char *packages[PKG_ARGS];
+    int count=n>0?unpack_request(&req,n,packages):-1;
+    char op=req.op;
+    if (!life->slot_stop && count>=0 && !(m.msg_flags&(MSG_TRUNC|MSG_CTRUNC)) && h &&
         h->cmsg_level==SOL_SOCKET && h->cmsg_type==SCM_RIGHTS &&
         h->cmsg_len==CMSG_LEN(sizeof io) && !CMSG_NXTHDR(&m,h)) {
         memcpy(io,CMSG_DATA(h),sizeof io);
-        if (login && op=='S' && !*shell && isatty(io[0])) {
+        if (login && (op=='S' || (op=='Y' && recovered_trial)) && !*shell && isatty(io[0])) {
             pid_t p=lab_shell(io[0]);
             if (p>0) { *shell=p; *reply=fd; fd=-1; }
-        } else if (!login && (op=='U'||op=='T') && isatty(io[1])) {
-            if (!life->slot_utc) dprintf(io[1],"Clock pending. Start s22 watch on the station.\n");
-            else if (now_ms()+480000>=proof.epoch+SLOT_SECONDS*1000ULL)
-                dprintf(io[1],"Package window closed for return.\n");
+        } else if(login && op=='Y' && !recovered_trial) {
+            if(isatty(io[1]))dprintf(io[1],"check=previous_pending value=0 expected=1. Use a normal login.\n");
+        } else if (!login && op!='S' && op!='Y' && isatty(io[1])) {
+            uint64_t age=now_ms()-proof.epoch;
+            if (op=='X') {
+                dprintf(io[1],"Rollback requested. The previous verified slot stays selected.\n");
+                child_error("rollback",1,0,57);
+                status=0;
+            } else if (op=='D') status=stop_services();
+            else if (!life->slot_utc) dprintf(io[1],"check=utc value=0 limit=1. Start s22 watch.\n");
+            else if (age>=(SLOT_SECONDS-660)*1000ULL)
+                dprintf(io[1],"check=package_ms value=%llu limit=%llu\n",
+                        (unsigned long long)age,(SLOT_SECONDS-660)*1000ULL);
             else if (active()) {
-                status=run_pkg(op=='U'?"update":"install",io[1]);
-                if (status) child_error("apt_exit",status,0,57);
+                if (op=='C'||op=='N') status=launch_service(op=='C',io[1]);
+                else status=package_job(op,io[1],count,packages);
             }
         }
     }
@@ -149,6 +183,13 @@ static int request(int listener,int login,pid_t *shell,int *reply)
 static int session(int slot)
 {
     umask(022);
+    int devnull=open("/dev/null",O_RDWR|O_CLOEXEC);
+    if(devnull<0 || dup2(devnull,0)<0 || dup2(devnull,1)<0 ||
+#ifndef PAIR_VM
+       dup2(devnull,2)<0 ||
+#endif
+       (devnull>2 && close(devnull)))return child_error("stdio",errno,0,31);
+    if(private_network())return child_error("private_network",errno,0,32);
     int rc=mount_view(slot);
     if (rc) {
         dprintf(2,"S4 mount_view step=%d errno=%d expected=0\n",rc,errno);
@@ -157,7 +198,7 @@ static int session(int slot)
         return child_error(name,errno,0,40+rc);
     }
     int null=open("/dev/null",O_RDWR);
-    if (null<0) return 51;
+    if (null<0) return child_error("null_open",errno,0,51);
 #ifdef PAIR_VM
     int output=2;
 #else
@@ -172,7 +213,7 @@ static int session(int slot)
 #else
     struct pollfd p[2]={{.fd=slot_listener,.events=POLLIN},
                         {.fd=broker_socket(PACKAGES),.events=POLLIN}};
-    if (p[1].fd<0) return 55;
+    if (p[1].fd<0) return child_error("listen_packages",errno,0,55);
     pid_t shell=0;
     int reply=-1;
     while (!life->slot_stop && now_ms()+300000<proof.epoch+SLOT_SECONDS*1000ULL && active()) {
@@ -183,6 +224,8 @@ static int session(int slot)
         int st;
         pid_t dead;
         while ((dead=waitpid(-1,&st,WNOHANG))>0) {
+            if(dead==relay_pid)return child_error("relay_exit",st,0,63);
+            for(int j=0;j<2;j++)if(dead==daemon_pid[j])return child_error("daemon_exit",st,0,64);
             if (dead==shell) {
                 unsigned char result=WIFEXITED(st)?WEXITSTATUS(st):128;
                 send(reply,&result,1,MSG_NOSIGNAL|MSG_DONTWAIT);
@@ -192,6 +235,7 @@ static int session(int slot)
             }
         }
     }
+    if(stop_services()) return 61;
     if (shell>0) kill(shell,SIGHUP);
     if (!active()) return 58;
 #endif

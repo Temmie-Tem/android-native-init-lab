@@ -13,7 +13,7 @@ from read_pair import REASON
 ROOT=Path(__file__).resolve().parents[5]/'private/diskroot4'
 PLAN='6b956512fdd801c7283312cebfd58b4cd3da34446b98bbdd8dd341d5cc7fef23'
 S3_AP='1a495f59cfcdfb71cef3a4bbfd697b3f34f268925a8d089e411fa86baf9f9950'
-LIMITS={'s3':(3,524288,300000),'s4-short':(4,262144,1800000),'s4-long':(5,262144,21600000)}
+LIMITS={'s3':(3,524288,300000),'s4-short':(4,1048576,1800000),'s4-long':(5,2097152,21600000)}
 
 
 def record(raw,key,boot,facts,nonce,profile,*,vm=False):

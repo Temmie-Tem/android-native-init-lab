@@ -8,10 +8,12 @@ import tempfile
 from pathlib import Path
 import pair_build
 import service_vm
+from slots.station import diagnostics,association
 import slot_build
 import slot_read
 from s1 import prev,s,BOARD,HONEY,base,sk,sha,only,require,SD,RO,pair,sp
 from slot_build import ROOT,SLOTS,PLAN,PROFILES
+from slot_driver import SERVICE
 from s22plus_native_records_v3 import read,verify
 
 BASE=HONEY/'scratch/server5/capped/board-final'
@@ -42,6 +44,7 @@ def compile_board(profile,folder,facts,nonce):
     out.mkdir()
     for f in BASE.iterdir():
         if f.suffix in ('.h','.inc','.c'): shutil.copyfile(f,out/f.name)
+    diagnostics(out)
     pair_build.reader(out)
     pair_build.bindings(out,facts,nonce)
     p=out/'worker.inc'
@@ -77,7 +80,7 @@ def compile_board(profile,folder,facts,nonce):
 
 def prepare(run):
     require(sha(BASE/'init.cpio.zst')==ZST and sha(BASE/'init')==INIT and sha(ROOT/'inventory')==PLAN,'base')
-    folder=Path(tempfile.mkdtemp(prefix='preflight-' if not run else 'bound-',dir=ROOT))
+    folder=Path(tempfile.mkdtemp(prefix='preflight-' if not run else 'bound-',dir=SERVICE))
     print(folder,flush=True)
     facts,nonce,key=source(run)
     client=folder/'slot-enter'
@@ -97,9 +100,11 @@ def prepare(run):
         add(n,b)
     add('debian/usr/bin/slot-enter',client.read_bytes(),0o100555)
     add('s4/apt',client.read_bytes(),0o100555)
+    require(ram['l1.nft'][0]==(ROOT/'server5.l1').read_bytes(),'compiled relay and firewall peer mismatch')
     nft,files=service_vm.policy(ram['l1.nft'][0].decode())
     change('l1.nft',nft)
-    for k,data in files.items(): add('s4/'+k,data,0o100555 if k=='policy-rc.d' else 0o100444)
+    change('network/station',association(ram['network/station'][0]))
+    for k,data in files.items(): add('s4/'+k,data,0o100555 if k in ('guard','policy-rc.d') else 0o100444)
     login='debian/etc/profile'
     change(login,ram[login][0]+b'''
 if test -t 0 && test -t 1; then
@@ -123,8 +128,8 @@ fi
         for k in s.three.REPLACED: change(k,(keys/Path(k).name).read_bytes())
         change('debian/etc/ssh/enroll',hmac.digest(ram['wifi.key'][0],tag,'sha256'))
         require(all((keys/'client.key').read_bytes() not in r[0] for r in ram.values()),'private station client')
-        driver=ROOT/name/'driver/g0q_ml030.ko'
-        require(sha(driver)==read(ROOT/'modules.json')[name],'module')
+        driver=SERVICE/name/'driver/g0q_ml030.ko'
+        require(sha(driver)==read(SERVICE/'modules.json')[name],'module')
         change('init',(folder/name/'init').read_bytes())
         change('g0q_ml030.ko',driver.read_bytes())
         raw=gzip.decompress(sk.archive(ram))

@@ -1,5 +1,5 @@
 /* The SSH entry point stays in RAM. A lab login requests a fresh terminal
- * in slot A. The only privileged operations have single-byte selectors. */
+ * in slot A. The broker independently validates the serialized arguments. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -13,6 +13,7 @@
 #include <sys/un.h>
 #include <termios.h>
 #include <unistd.h>
+#include "request.h"
 
 static struct termios saved;
 static void restore_tty(void){tcsetattr(0,TCSANOW,&saved);}
@@ -36,14 +37,42 @@ int main(int argc,char **argv)
     char op=0;
     const char *base=strrchr(argv[0],'/');
     if(!strcmp(base?base+1:argv[0],"slot-enter") && argc==1)op='S';
+    if(!strcmp(base?base+1:argv[0],"slot-enter") && argc==2 && !strcmp(argv[1],"resume"))op='Y';
     if(argc==2 && !strcmp(argv[1],"update"))op='U';
-    if(argc==3 && !strcmp(argv[1],"install") && !strcmp(argv[2],"tree"))op='T';
-    if(!op){dprintf(2,"Supported here: apt update or apt install tree\n");return 2;}
-    int login=op=='S';
+    if(argc==2 && !strcmp(argv[1],"upgrade"))op='G';
+    if(argc>2 && !strcmp(argv[1],"install"))op='I';
+    if(argc>2 && !strcmp(argv[1],"remove"))op='R';
+    if(argc==3 && !strcmp(argv[1],"service")){
+        if(!strcmp(argv[2],"nginx"))op='N';
+        if(!strcmp(argv[2],"cron"))op='C';
+        if(!strcmp(argv[2],"stop"))op='D';
+    }
+    if(argc==2 && !strcmp(argv[1],"rollback"))op='X';
+    struct package_request req={.op=op};
+    size_t bytes=1;
+    for(int i=2; (op=='I'||op=='R') && i<argc; i++){
+        size_t len=strlen(argv[i])+1;
+        if(len>sizeof req-bytes){dprintf(2,"check=request_bytes value=%zu limit=%zu\n",bytes+len,sizeof req);return 2;}
+        memcpy(req.names+bytes-1,argv[i],len);
+        bytes+=len;
+    }
+    char *names[PKG_ARGS];
+    if(unpack_request(&req,bytes,names)<0){
+        dprintf(2,"check=apt_request value=invalid limit=literal_names_only\n");
+        return 2;
+    }
+    int login=op=='S'||op=='Y';
     int s=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0);
     struct sockaddr_un a={.sun_family=AF_UNIX};
     strcpy(a.sun_path,login?"/slot/control":"/run/packages");
-    if(s<0 || connect(s,(void*)&a,sizeof a))return 125;
+    if(s<0)return 125;
+    if(op=='Y'){
+        for(int n=0;access(a.sun_path,F_OK) && n<300;n++)sleep(1);
+    }
+    if(connect(s,(void*)&a,sizeof a)){
+        dprintf(2,"check=login_connect value=%d expected=0\n",errno);
+        return 125;
+    }
     int master=-1,slave=-1;
     struct winsize size={0};
     int io[3]={0,1,2};
@@ -52,13 +81,13 @@ int main(int argc,char **argv)
            openpty(&master,&slave,NULL,&saved,&size))return 125;
         io[0]=io[1]=io[2]=slave;
     }
-    struct iovec vec={&op,1};
+    struct iovec vec={&req,bytes};
     union {struct cmsghdr h; char bytes[CMSG_SPACE(sizeof io)];} ctl={0};
     struct msghdr m={.msg_iov=&vec,.msg_iovlen=1,.msg_control=ctl.bytes,.msg_controllen=sizeof ctl};
     struct cmsghdr *h=CMSG_FIRSTHDR(&m);
     h->cmsg_level=SOL_SOCKET;h->cmsg_type=SCM_RIGHTS;h->cmsg_len=CMSG_LEN(sizeof io);
     memcpy(CMSG_DATA(h),io,sizeof io);
-    if(sendmsg(s,&m,MSG_NOSIGNAL)!=1)return 125;
+    if(sendmsg(s,&m,MSG_NOSIGNAL)!=(ssize_t)bytes)return 125;
     if(login){
         close(slave);
         struct termios raw=saved;

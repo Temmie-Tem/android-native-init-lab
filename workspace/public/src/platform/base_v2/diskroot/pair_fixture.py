@@ -7,7 +7,7 @@ from s1 import BOARD, WORK, sp, base, only, require, SD, kbuild, shutil
 
 out=Path(sys.argv[1]).resolve()
 slot_job=sys.argv[2] in ('s3','s4-short','s4-long')
-require(out.is_relative_to(WORK.parent/('diskroot4' if slot_job else 'diskroot3')),'private fixture')
+require(out.is_relative_to(WORK.parent/('diskroot5' if sys.argv[3:]==['suite'] else 'diskroot4' if slot_job else 'diskroot3')),'private fixture')
 reader(out,True)
 init=(BOARD/'init.c').read_text()
 phase=(BOARD/'phase_peer.h').read_text()
@@ -79,11 +79,13 @@ if slot_job:
         src=path.read_text()
         a=src.index('    if (!access("/run/s4/tree.deb"')
         b=src.index('#else',a)
-        path.write_text(src[:a]+"""    int update=run_pkg("update",output);
+        path.write_text(src[:a]+"""    child_detail->fetch=1;
+    int update=run_pkg("update",output);
+    child_detail->fetch=0;
     if (update!=100) return child_error("unexpected_update",update,100,53);
     dprintf(2,"TLS_REFUSED\\n");
 """+src[b:])
-    if sys.argv[3:] in (['terminal'],['early']):
+    if sys.argv[3:] in (['terminal'],['early'],['suite']):
         for part in ('session.inc','service.inc'):
             path=out/part
             src=path.read_text().replace('PAIR_VM','SKIP_LIVE_TEST')
@@ -91,6 +93,13 @@ if slot_job:
                 src=only(src,'while (!life->slot_stop','while (life->slot_utc!=2 && !life->slot_stop')
             path.write_text(src)
         terminal=(SLOTS/'terminal.inc').read_text()
+        if sys.argv[3]=='suite':
+            fixture=out/'daemon.inc'
+            fixture.write_text(fixture.read_text().replace('"/usr/sbin/nginx"','"/run/s4/retained-nginx"'))
+            code='#define SLOT_SUITE 1\n'+code
+        if sys.argv[3]=='suite' and (out/'resume').exists():
+            terminal=only(terminal,'execl("/slot-enter","slot-enter",NULL);',
+                          'execl("/slot-enter","slot-enter","resume",NULL);')
         if sys.argv[3]=='early':
             terminal=only(terminal,'life->slot_utc=2;', 'life->slot_stop=1;')
         (out/'terminal.inc').write_text(terminal)

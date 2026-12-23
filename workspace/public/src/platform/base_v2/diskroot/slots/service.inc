@@ -5,6 +5,7 @@ static int slot_listener;
 #endif
 #include "digest.inc"
 struct child_note {
+    _Atomic int fetch;
     char check[32];
     int64_t got,limit;
 };
@@ -18,6 +19,8 @@ static int child_error(const char *check,int got,int wanted,int status)
     }
     return status;
 }
+static char current_slot='A', trial_slot='B';
+static int fresh_pair,recovered_trial;
 #include "session.inc"
 #define ACTIVE_NAME "session.pending"
 #define CLOSED_NAME "session.closed"
@@ -26,38 +29,92 @@ struct checkpoint {
     uint8_t domain[8],seed[32],nonce[32],plan[32],whole[32],mac[32];
 };
 
-static int checkpoint(int slot,struct checkpoint *out)
+static int checkpoint(int slot,char role,struct checkpoint *out)
 {
-    memcpy(out->domain,"S4CLOSE1",8);
+    memcpy(out->domain,"S4ABV2-",7);
+    out->domain[7]=role;
     memcpy(out->seed,seed_map,32);
     memcpy(out->nonce,proof.nonce,32);
     memcpy(out->plan,proof.inventory_hash,32);
-    if (slot_digest(slot,out->whole)) return EIO;
+    if (walk_slot(slot,out->whole,-1,0)) return EIO;
     if (fixed_bytes("/slot.key",apt_key,sizeof apt_key)) return problem("slot_key",0,1);
     apt_mac((const void*)out,offsetof(struct checkpoint,mac),out->mac);
     explicit_bzero(apt_key,sizeof apt_key);
     return 0;
 }
 
-static int check_marker(int p,int a,int allow_fresh)
+static int open_role(int p,char role)
 {
-    if (vacant(p,ACTIVE_NAME)) return EBUSY;
+    return slot_file(p,role=='A'?"A":"B",O_RDONLY|O_DIRECTORY);
+}
+
+/* session.closed is the only selector. A partial trial never wins by
+ * timestamp, by presence of a binary, or by a successful journal replay. */
+static int check_marker(int p,int first)
+{
     int fd=slot_file(p,CLOSED_NAME,O_RDONLY);
-    if (fd<0 && errno==ENOENT && allow_fresh) {
-        if (memcmp(proof.before,seed_map,32)) return problem("first_S3_map",0,1);
-        return compare_slot(a);
+    if(fd<0 && errno==ENOENT && first){
+        if(memcmp(proof.before,seed_map,32))return problem("first_S3_map",0,1);
+        if(vacant(p,ACTIVE_NAME))return EIO;
+        for(char slot='A';slot<='B';slot++){
+            int dir=open_role(p,slot);
+            if(dir<0)return problem("initial_open",errno,0);
+            int rc=compare_slot(dir);
+            if(close(dir))return problem("initial_close",errno,0);
+            if(rc)return rc;
+        }
+        fresh_pair=1;
+        return 0;
     }
-    if (fd<0) return problem("closed_marker",errno,0);
+    if(fd<0)return problem("closed_marker",errno,0);
     struct stat st;
     struct checkpoint cached,expected;
     int ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size==sizeof cached &&
            !st.st_uid && st.st_nlink==1 && (st.st_mode&07777)==0600 &&
            read(fd,&cached,sizeof cached)==sizeof cached;
-    if (close(fd) || !ok) return problem("closed_record",0,1);
-    if (checkpoint(a,&expected) || memcmp(&cached,&expected,sizeof cached))
-        return problem("closed_match",0,1);
-    if (allow_fresh) proof.reserved=1;
+    if(close(fd) || !ok)return problem("closed_record",0,1);
+    char slot=cached.domain[7];
+    if(slot!='A' && slot!='B')return problem("slot_letter",slot,0);
+    int dir=open_role(p,slot);
+    if(dir<0)return problem("closed_open",errno,0);
+    int rc=checkpoint(dir,slot,&expected);
+    if(close(dir))return problem("closed_close",errno,0);
+    if(rc || memcmp(&cached,&expected,sizeof cached))return problem("closed_match",0,1);
+    if(first){
+        current_slot=slot;
+        trial_slot=slot=='A'?'B':'A';
+        proof.reserved=1;
+    }else if(slot!=trial_slot)return problem("selected_slot",slot,trial_slot);
     return 0;
+}
+
+static int archive_old(int p,const char *name,int directory)
+{
+    struct stat st;
+    if(fstatat(p,name,&st,AT_SYMLINK_NOFOLLOW))
+        return errno==ENOENT?0:problem("retained_stat",errno,0);
+    if((directory?!S_ISDIR(st.st_mode):!S_ISREG(st.st_mode)) || st.st_uid)
+        return problem("retained_type",st.st_mode&S_IFMT,directory?S_IFDIR:S_IFREG);
+    char saved[80];
+    snprintf(saved,sizeof saved,"retained.%s.%llu",name,(unsigned long long)st.st_ino);
+    if(!strcmp(name,ACTIVE_NAME))recovered_trial=1;
+    if(renameat2(p,name,p,saved,RENAME_NOREPLACE) || fsync(p))
+        return problem("retained_move",errno,0);
+    return 0;
+}
+
+static int record_slot(int p,int slot,char role)
+{
+    struct checkpoint mark;
+    if(checkpoint(slot,role,&mark))return EIO;
+    int fd=slot_file(p,"session.new",O_WRONLY|O_CREAT|O_EXCL);
+    if(fd<0)return problem("seal_create",errno,0);
+    int rc=0;
+    if(write(fd,&mark,sizeof mark)!=sizeof mark || fsync(fd))rc=problem("seal_sync",errno,0);
+    if(close(fd))rc=problem("seal_close",errno,0);
+    if(!rc && (renameat(p,"session.new",p,CLOSED_NAME) || fsync(p) || syncfs(p)))
+        rc=problem("seal_publish",errno,0);
+    return rc;
 }
 
 static int live_session(int a)
@@ -111,7 +168,7 @@ static int live_session(int a)
                 sscanf(buf,"%u %u %u",&cmds,&blocks,&flushes)!=3) {
                 problem("window_sample",0,1);
                 life->slot_stop=1;
-            } else if (blocks>=196608 || flushes>=12288) {
+            } else if (blocks>=SLOT_BLOCK_LIMIT*3/4 || flushes>=12288) {
                 acm_note("slot-blocks",blocks);
                 acm_note("slot-flushes",flushes);
                 life->slot_stop=1;
@@ -133,46 +190,60 @@ static int live_session(int a)
     return rc;
 }
 
-static int service_write(int p,int a)
+static int service_write(int p)
 {
-    if (life->slot_stop) return problem("stop_reserve",1,0);
-    if (window(L2_RESERVE)) return EPERM;
-    if (life->slot_stop) return problem("stop_pending",1,0);
-    int fd=slot_file(p,ACTIVE_NAME,O_WRONLY|O_CREAT|O_EXCL);
-    if (fd<0) return problem("pending_create",errno,0);
-    int rc=0;
-    if (fsync(fd) || fsync(p) || syncfs(p)) rc=problem("pending_sync",errno,0);
-    if (!rc) rc=live_session(a);
-    struct checkpoint mark;
-    if (!rc && syncfs(a)) rc=problem("root_sync",errno,0);
-    if (!rc) rc=checkpoint(a,&mark);
-    if (!rc && (write(fd,&mark,sizeof mark)!=sizeof mark || fsync(fd))) rc=problem("mark_sync",errno,0);
-    if (close(fd)) rc=problem("pending_close",errno,0);
-    if (!rc && (renameat(p,ACTIVE_NAME,p,CLOSED_NAME) || fsync(p) || syncfs(p)))
-        rc=problem("mark_rename",errno,0);
+    if(life->slot_stop)return problem("stop_reserve",1,0);
+    if(window(L2_RESERVE))return EPERM;
+    if(life->slot_stop)return problem("stop_pending",1,0);
+    int source=open_role(p,current_slot);
+    if(source<0)return problem("source_open",errno,0);
+    int rc=archive_old(p,"session.new",0);
+    if(!rc && fresh_pair)rc=record_slot(p,source,current_slot);
+    if(!rc && !fresh_pair)rc=archive_old(p,ACTIVE_NAME,0);
+    if(!rc){
+        int fd=slot_file(p,ACTIVE_NAME,O_WRONLY|O_CREAT|O_EXCL);
+        if(fd<0)rc=problem("pending_create",errno,0);
+        else {
+            if(write(fd,&trial_slot,1)!=1 || fsync(fd) || fsync(p) || syncfs(p))
+                rc=problem("pending_sync",errno,0);
+            if(close(fd))rc=problem("pending_close",errno,0);
+        }
+    }
+    char target[]={trial_slot,0};
+    if(!rc && !fresh_pair){
+        if(archive_old(p,target,1))rc=EIO;
+        else if(mkdirat(p,target,0700))rc=problem("clone_create",errno,0);
+    }
+    int trial=-1;
+    if(!rc && (trial=open_role(p,trial_slot))<0)rc=problem("trial_open",errno,0);
+    if(!rc && !fresh_pair)rc=clone_slot(source,trial);
+    if(close(source))rc=problem("source_close",errno,0);
+    if(!rc && fsync(p))rc=problem("trial_sync",errno,0);
+    if(!rc && (life->slot_stop || !active()))rc=problem("trial_live",0,1);
+    if(!rc)rc=live_session(trial);
+    if(!rc && syncfs(trial))rc=problem("root_sync",errno,0);
+    if(!rc && (life->slot_stop || !active()))rc=problem("publish_live",0,1);
+    if(!rc)rc=record_slot(p,trial,trial_slot);
+    if(trial>=0 && close(trial))rc=problem("trial_close",errno,0);
+    if(!rc && (unlinkat(p,ACTIVE_NAME,0) || fsync(p) || syncfs(p)))
+        rc=problem("pending_clear",errno,0);
     return rc;
 }
 
 static int service_pass(int root,int pass)
 {
-    if (vacant(root,STAGING)) return EEXIST;
+    if(vacant(root,STAGING))return EEXIST;
     int p=slot_file(root,PUBLISHED,O_RDONLY|O_DIRECTORY);
-    if (p<0) return problem("slots_parent",errno,0);
-    int a=slot_file(p,"A",O_RDONLY|O_DIRECTORY);
-    int b=slot_file(p,"B",O_RDONLY|O_DIRECTORY);
+    if(p<0)return problem("slots_parent",errno,0);
     int rc=0;
-    if (a<0 || b<0) rc=problem("slots_open",errno,0);
-    if (!rc && pass==1) {
-        if (stage_source(root) || compare_slot(b) || check_marker(p,a,1)) rc=EIO;
+    if(pass==1){
+        if(stage_source(root) || check_marker(p,1))rc=EIO;
         else proof.completed|=2;
-    } else if (!rc && pass==2) {
-        rc=service_write(p,a);
-    } else if (!rc) {
-        if (check_marker(p,a,0) || compare_slot(b)) rc=EIO;
+    }else if(pass==2)rc=service_write(p);
+    else {
+        if(vacant(p,ACTIVE_NAME) || check_marker(p,0))rc=EIO;
         else proof.completed|=4;
     }
-    if (a>=0 && close(a)) rc=problem("close_A",errno,0);
-    if (b>=0 && close(b)) rc=problem("close_B",errno,0);
-    if (close(p)) rc=problem("close_slots",errno,0);
+    if(close(p))rc=problem("close_slots",errno,0);
     return rc;
 }
