@@ -180,3 +180,24 @@ booted normally, so the early return of run 9 is gone.
   link had been almost idle for 21 minutes. Heavy sending is therefore not needed
   for this stall. The USB channel stayed alive and the guest ended early at
   about 1,454 s. The PCIe link uses ASPM L1. Whether that matters is not tested.
+
+## Run 12: HoneyDispatch on the phone for the first time
+
+`215124a6…`, AP `9f4e5c63…`, 19:35:28 to 19:57:50. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`.
+[server1 image](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md).
+
+- Debian answered on USB and Wi-Fi. The PC set UTC once over SSH, and
+  HoneyDispatch started after that.
+- Tests at about 0, 3, 8 and 14 minutes passed. Each sent one request per link
+  and exported the records: 2, 4, 6 and 8 JSONL records with correct UTC.
+- Between the 14 and 20 minute tests Wi-Fi went silent. The driver logged
+  `Timeout on response for query command` at 1,214.1 s and the image ended the
+  run early, as built. HoneyDispatch did not cause a fault that we can see.
+
+**A pattern in the three stalls.** Four runs that reached 30 minutes had no
+S20+ return to Android while they ran. In runs 11 and 12 the stall was logged
+within about 30 s of the S20+ closing healthy in Android (19:33:34 and
+19:56:46), when it probably rejoined the same access point. Another S20+ return
+at 19:45:09 caused no stall. In run 10 no S20+ return was near. A shared trigger
+on the network is plausible and will be tested on purpose.
