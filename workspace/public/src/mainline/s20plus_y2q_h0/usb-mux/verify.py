@@ -29,10 +29,10 @@ CASES = {
     "no-clock": ("no-adapter", 0, 0, False),
     "bad-id": ("unknown-id", 0, 0, False),
     "wet": ("skip", 0, 0, False),
-    "busy": ("skip", 0, 0, False),
+    "busy": ("no-mailbox", 0, 0, False),
     "bad-echo": ("no-mailbox", 0, 1, False),
     "slow-stage": ("write-uncertain", 2, 2, False),
-    "edge": ("write-uncertain", 2, 2, False),
+    "edge": ("usb-readback", 5, 3, True),
     "lost-strobe": ("write-uncertain", 3, 2, False),
     "write-echo": ("write-uncertain", 4, 2, True),
     "readback-open": ("readback-unproved", 5, 3, True),
@@ -128,7 +128,7 @@ def check(exp, case):
         complete = [line for line in lines if line]
         assert len(complete) >= 2 and len(set(complete)) == 1 and len(complete[0]) <= 256
         match = re.fullmatch(rb"S20PLUS_Y2Q_MAINLINE_V1 id=" + pair["nonce"].encode() +
-            rb" pid=1 se0=09010000,00000002,0c000000,03000000,0c030000 status=82a1000000"
+            rb" pid=1 se0=09010000,00000002,0c000000,03000000,0c030000 status=82b1098100"
             rb" first=([0-9a-f]{3}) route=([0-9a-f]{16})", complete[0])
         assert match and int(match[1], 16) == (9 if case == "always-usb" else 63)
         line = reader.observation(bytes.fromhex(match[2].decode()))

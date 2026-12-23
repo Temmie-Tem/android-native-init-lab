@@ -14,13 +14,14 @@
 #include <time.h>
 #include <unistd.h>
 
-enum fault { NORMAL, NO_RECORD, PASS3_SDP, PASS4, DELAY, BAD_WORD, WRONG_PATH, SWAPPED, WRONG_ID,
-    ATTACHED, NO_VBUS, DCP, SOURCE, NO_PIN, WET, CC_EDGE, STALE, MIXED,
+enum fault { NORMAL, NO_RECORD, PASS3_SDP, PASS4, STOCK_FLAGS, LATCHED, RP_MOVES, MIXED,
+    CC_EDGE, POST_EDGE, DELAY, BAD_WORD, WRONG_PATH, SWAPPED, WRONG_ID,
+    ATTACHED, NO_VBUS, DCP, SOURCE, NO_PIN, WET, SHORT, WET_LATER, STALE,
     TIMEOUT, LATE, MOVED, CHANGED_ROLE, BAD_READ, BAD_WRITE, BAD_POST,
-    WRITE_TIMEOUT, POST_TIMEOUT, POST_EDGE };
+    WRITE_TIMEOUT, POST_TIMEOUT };
 static struct {
     enum fault fault;
-    int at, partial, calls, stages, triggers, polls, phase, staged, pending;
+    int at, partial, calls, stages, triggers, polls, phase, staged, pending, irqs;
     unsigned char ctrl[3];
     long ms;
 } bus;
@@ -106,7 +107,8 @@ static int fake_ioctl(int fd, unsigned long req, struct i2c_rdwr_ioctl_data *arg
     assert(m->addr == 0x25);
     switch (*b) {
     case 2:
-        *r = bus.fault == STALE ? 0x80 : 0;
+        *r = bus.fault == STALE || (bus.fault == LATCHED && !bus.irqs) ? 0xff : 0;
+        bus.irqs++;
         if (m[1].len == 2) r[1] = (bus.fault == CC_EDGE && bus.ms >= 200) ||
                                   (bus.fault == POST_EDGE && bus.phase == 3);
         else assert(m[1].len == 1);
@@ -128,7 +130,9 @@ static int fake_ioctl(int fd, unsigned long req, struct i2c_rdwr_ioctl_data *arg
         *r = bus.fault == SOURCE || (bus.fault == CHANGED_ROLE && bus.stages)
              ? 0xa2 : bus.fault == NO_PIN ? 1 : 0xa1;
         if (bus.fault == PASS3_SDP) *r = 0x41;
-        r[1] = bus.fault == WET ? 2 : 0;
+        if (bus.fault == RP_MOVES && bus.ms % 400) *r ^= 0x30;
+        r[1] = bus.fault == WET || (bus.fault == WET_LATER && bus.ms >= 1000) ? 2 :
+               bus.fault == SHORT ? 0x49 : bus.fault == STOCK_FLAGS ? 9 : 0;
         break;
     case 0x51:
         assert(m[1].len == 2 && bus.pending);
@@ -203,7 +207,7 @@ int main(int argc, char **argv)
     }
     for (enum fault f = NO_RECORD; f <= DELAY; f++)
         assert(run(f, 0, 0, 63, 63, 9) == VERIFIED && bus.triggers == 1);
-    for (enum fault f = BAD_WORD; f <= POST_EDGE; f++) {
+    for (enum fault f = BAD_WORD; f <= POST_TIMEOUT; f++) {
         assert(run(f, 0, 0, 63, 63, 9) != VERIFIED);
         assert(bus.triggers == (f >= BAD_WRITE));
         if (f <= SWAPPED) assert(!bus.calls);
@@ -211,7 +215,9 @@ int main(int argc, char **argv)
         if (f == LATE || f == MOVED || f == CHANGED_ROLE) assert(sample.tx == STAGED);
         if (f == BAD_WRITE || f == WRITE_TIMEOUT)
             assert(sample.result == WRITE_UNCERTAIN && !sample.have_after);
-        if (f == BAD_POST || f == POST_TIMEOUT || f == POST_EDGE)
+        if (f == WET || f == SHORT) assert(sample.result == SKIP && !bus.phase);
+        if (f == WET_LATER) assert(sample.result == CHANGED);
+        if (f == BAD_POST || f == POST_TIMEOUT)
             assert(sample.result == UNPROVED && !sample.have_after);
     }
     fprintf(stderr, "%u cases passed, including %d error/short transfer cases\n", cases, 2*calls);
