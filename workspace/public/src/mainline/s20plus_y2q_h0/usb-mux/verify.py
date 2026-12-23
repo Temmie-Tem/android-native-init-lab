@@ -17,6 +17,8 @@ from build_consolidated import local_adapter
 boot = local_adapter(Y2Q / "se0-opp-boot/verify.py",
     "5a6e60922ad33f39762909878842c764df1e06b37b2c9d5b2c586c090d2ff08e", [], {})
 usb, power = boot.usb, boot.power
+APPEND = "console=ttyAMA0 cpuidle.off=1 rdinit=/init"
+SETTLE = 0  # extra seconds before the VM is stopped
 
 # outcome, write progress, number of read commands, virtual ACM expected
 CASES = {
@@ -68,6 +70,7 @@ def capture(out, cmd, acm, wait, seed):
                     time.sleep(.1)
             else:
                 time.sleep(wait)
+            time.sleep(SETTLE)
             qmp("stop")
             qmp("pmemsave", val=usb.vm.BASE-usb.vm.GUARD, size=seed.stat().st_size, filename=str(dump))
         finally:
@@ -96,7 +99,7 @@ def check(exp, case):
         subprocess.run(["fdtput", dt, power.SE, "lab,adapter"], check=True)
     seed = usb.REFERENCE / "seed.ram"
     cmd = usb.vm.qemu() + ["-kernel", exp/"usb-model-kernel/arch/arm64/boot/Image",
-        "-dtb", dt, "-initrd", rd, "-append", "console=ttyAMA0 cpuidle.off=1 rdinit=/init"]
+        "-dtb", dt, "-initrd", rd, "-append", APPEND]
     for path, addr in loads + [(seed, usb.vm.BASE-usb.vm.GUARD)]:
         cmd += ["-device", f"loader,file={path},addr={addr:#x},force-raw=on"]
     log, raw = capture(out, cmd, acm, 18 if case == "no-clock" else 7 if reads >= 2 else 2, seed)

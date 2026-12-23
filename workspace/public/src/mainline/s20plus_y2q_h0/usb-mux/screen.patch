@@ -1,0 +1,102 @@
+--- a/init.c
++++ b/init.c
+@@ -157,12 +157,15 @@
+     park(complete_writes ? "ACM_WRITE_WINDOW_CLOSED" : "ACM_NO_COMPLETE_WRITE", 0);
+ }
+ 
++#include "screen.h"
++
+ int main(void)
+ {
+     if (getpid() != 1) {
+         fputs("The y2q witness requires PID 1.\n", stderr);
+         return 1;
+     }
++    start_screen();
+     dprintf(STDERR_FILENO, WITNESS " stage=INIT_ENTERED\n");
+     const int armed = arm_return();
+     if (armed) park("RETURN_NOT_ARMED", armed);
+--- a/linux-6.18/drivers/clk/qcom/gcc-sm8250.c
++++ b/linux-6.18/drivers/clk/qcom/gcc-sm8250.c
+@@ -1299,6 +1299,7 @@
+ 		.enable_mask = BIT(0),
+ 		.hw.init = &(struct clk_init_data){
+ 			.name = "gcc_disp_hf_axi_clk",
++			.flags = CLK_IGNORE_UNUSED,
+ 			.ops = &clk_branch2_ops,
+ 		},
+ 	},
+@@ -1312,6 +1313,7 @@
+ 		.enable_mask = BIT(0),
+ 		.hw.init = &(struct clk_init_data){
+ 			.name = "gcc_disp_sf_axi_clk",
++			.flags = CLK_IGNORE_UNUSED,
+ 			.ops = &clk_branch2_ops,
+ 		},
+ 	},
+@@ -1325,6 +1327,7 @@
+ 		.enable_mask = BIT(0),
+ 		.hw.init = &(struct clk_init_data){
+ 			.name = "gcc_disp_xo_clk",
++			.flags = CLK_IGNORE_UNUSED,
+ 			.ops = &clk_branch2_ops,
+ 		},
+ 	},
+@@ -3283,7 +3286,7 @@
+ 		.name = "hlos1_vote_mmnoc_mmu_tbu_hf0_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = VOTABLE,
++	.flags = VOTABLE | KEEP_IF_ON,
+ };
+ 
+ static struct gdsc hlos1_vote_mmnoc_mmu_tbu_hf1_gdsc = {
+@@ -3292,7 +3295,7 @@
+ 		.name = "hlos1_vote_mmnoc_mmu_tbu_hf1_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = VOTABLE,
++	.flags = VOTABLE | KEEP_IF_ON,
+ };
+ 
+ static struct gdsc hlos1_vote_mmnoc_mmu_tbu_sf0_gdsc = {
+@@ -3301,7 +3304,7 @@
+ 		.name = "hlos1_vote_mmnoc_mmu_tbu_sf0_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = VOTABLE,
++	.flags = VOTABLE | KEEP_IF_ON,
+ };
+ 
+ static struct gdsc hlos1_vote_mmnoc_mmu_tbu_sf1_gdsc = {
+@@ -3310,7 +3313,7 @@
+ 		.name = "hlos1_vote_mmnoc_mmu_tbu_sf1_gdsc",
+ 	},
+ 	.pwrsts = PWRSTS_OFF_ON,
+-	.flags = VOTABLE,
++	.flags = VOTABLE | KEEP_IF_ON,
+ };
+ 
+ static struct clk_regmap *gcc_sm8250_clocks[] = {
+--- a/linux-6.18/drivers/clk/qcom/gdsc.c
++++ b/linux-6.18/drivers/clk/qcom/gdsc.c
+@@ -483,6 +483,9 @@
+ 	else
+ 		gdsc_clear_mem_on(sc);
+ 
++	/* The firmware display still fetches through these. Never turn one on. */
++	if (on && (sc->flags & KEEP_IF_ON))
++		sc->pd.flags |= GENPD_FLAG_ALWAYS_ON;
+ 	if (sc->flags & ALWAYS_ON)
+ 		sc->pd.flags |= GENPD_FLAG_ALWAYS_ON;
+ 	if (!sc->pd.power_off)
+--- a/linux-6.18/drivers/clk/qcom/gdsc.h
++++ b/linux-6.18/drivers/clk/qcom/gdsc.h
+@@ -68,6 +68,7 @@
+ #define RETAIN_FF_ENABLE	BIT(7)
+ #define NO_RET_PERIPH	BIT(8)
+ #define HW_CTRL_TRIGGER	BIT(9)
++#define KEEP_IF_ON	BIT(10)
+ 	struct reset_controller_dev	*rcdev;
+ 	unsigned int			*resets;
+ 	unsigned int			reset_count;
