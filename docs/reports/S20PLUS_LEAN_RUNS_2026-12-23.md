@@ -81,3 +81,32 @@ port. The RAM record was again gone on the first Android boot.
 
 USB logs now work, so later images report directly: two-way USB and SSH first,
 then the watchdog, panel off and sensors, and a RAM Debian.
+
+## Run 5: kernel log on the panel
+
+`ad9b2071…`, AP `039c36d9…`, 16:24:20 to 16:31:21. `ANDROID_CLOSED_HEALTHY`.
+The guest reported its build id `021fd7f3` over USB 40 s after the transfer,
+with the same route status as run 4, and returned by itself. **Whether text
+appeared on the panel is not known:** only a person can see it and no
+observation was recorded.
+
+## Run 6: first SSH login on mainline
+
+AP `04a889b1…`, started 16:31:36. The [USB SSH image](S20PLUS_G986N_USB_SSH_H0_2026-12-23.md)
+enumerated 42 s after the transfer. A key-only login as the unprivileged user
+succeeded at 8.7 s of guest uptime and returned its exact exit status.
+
+| Measured in the guest | Value |
+|---|---|
+| CPUs online | 0 to 7 (four A55 class, four A77 class) |
+| MemTotal | 10,619,680 KiB (10.13 GiB) |
+| MemAvailable | 10,534,052 KiB |
+| Camera heap still reserved | 1,048,576 KiB at `0x1c0000000`, `map non-reusable` |
+| SSH throughput, 64 MiB | phone to PC 14.5 MB/s, PC to phone 6.1 MB/s |
+| SMMU | 0 preserved boot mappings, no global or context fault |
+
+**Observed gaps.** `psci: failed to set PC mode: -3` and no cpuidle driver
+(also `cpuidle.off=1` on the command line). No cpufreq, so the CPUs stay at the
+bootloader's clocks, which may explain the USB throughput; not tested. No
+thermal zone. The unprivileged user has no writable directory, so a CPU and
+memory benchmark could not be uploaded.
