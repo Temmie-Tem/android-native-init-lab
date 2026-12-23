@@ -1,0 +1,120 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
+@@ -165,6 +165,7 @@
+  */
+ struct brcmf_bus {
+ 	bool y2q_failed;
++	u16 y2q_len;
+ 	union {
+ 		struct brcmf_sdio_dev *sdio;
+ 		struct brcmf_usbdev *usb;
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -546,6 +546,7 @@
+ 	brcmu_pkt_buf_free_skb(skb);
+ 
+ 	*fwerr = msgbuf->ioctl_resp_status;
++	drvr->bus_if->y2q_len = msgbuf->ioctl_resp_ret_len;
+ 	return 0;
+ }
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil.c
+@@ -228,6 +228,11 @@
+ 	if (buflen) {
+ 		err = brcmf_fil_cmd_data(ifp, BRCMF_C_GET_VAR, drvr->proto_buf,
+ 					 buflen, false);
++		if (!err && drvr->bus_if->y2q_len &&
++		    (!strcmp(name, "scan_ver") || !strcmp(name, "wlc_ver") ||
++		     !strcmp(name, "country") || !strcmp(name, "cur_etheraddr")) &&
++		    drvr->bus_if->y2q_len != len)
++			err = -EPROTO;
+ 		if (err == 0)
+ 			memcpy(data, drvr->proto_buf, len);
+ 	} else {
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/feature.c
+@@ -148,6 +148,13 @@
+ 	int i, err, major, minor;
+ 
+ 	err = brcmf_fil_iovar_data_get(ifp, "wlc_ver", &ver, sizeof(ver));
++	if (drv->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		pr_info("Y2Q wlc_ver status=%d len=%u major=%u minor=%u\n", err,
++			drv->bus_if->y2q_len, err ? 0 : le16_to_cpu(ver.wlc_ver_major),
++			err ? 0 : le16_to_cpu(ver.wlc_ver_minor));
++		if (drv->bus_if->y2q_len != sizeof(ver))
++			return;
++	}
+ 	if (err)
+ 		return;
+ 
+@@ -339,7 +346,21 @@
+ 		ifp->drvr->feat_flags |= BIT(BRCMF_FEAT_SCAN_RANDOM_MAC);
+ 
+ 	brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_FWSUP, "sup_wpa");
+-	brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_SCAN_V2, "scan_ver");
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		__le16 scan[3] = {};
++
++		err = brcmf_fil_iovar_data_get(ifp, "scan_ver", scan, sizeof(scan));
++		pr_info("Y2Q scan_ver status=%d len=%u major=%u\n", err,
++			drvr->bus_if->y2q_len, le16_to_cpu(scan[2]));
++		if (!err && drvr->bus_if->y2q_len == sizeof(scan) &&
++		    le16_to_cpu(scan[0]) == 1 && le16_to_cpu(scan[1]) == sizeof(scan) &&
++		    le16_to_cpu(scan[2]) == 2)
++			drvr->feat_flags |= BIT(BRCMF_FEAT_SCAN_V2);
++		else
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
++	} else {
++		brcmf_feat_iovar_int_get(ifp, BRCMF_FEAT_SCAN_V2, "scan_ver");
++	}
+ 
+ 	brcmf_feat_wlc_version_overrides(drvr);
+ 	brcmf_feat_firmware_overrides(drvr);
+@@ -352,6 +373,12 @@
+ 			  drvr->settings->feature_disable);
+ 		ifp->drvr->feat_flags &= ~drvr->settings->feature_disable;
+ 	}
++
++	/* PSK is handled by the userspace supplicant. */
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		drvr->feat_flags &= ~(BIT(BRCMF_FEAT_FWSUP) | BIT(BRCMF_FEAT_SAE) |
++				      BIT(BRCMF_FEAT_SAE_EXT) | BIT(BRCMF_FEAT_FWAUTH) |
++				      BIT(BRCMF_FEAT_P2P));
+ 
+ 	/* set chip related quirks */
+ 	switch (drvr->bus_if->chip) {
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -3675,6 +3675,18 @@
+ 			goto exit;
+ 		}
+ 		bss_info_le = &escan_result_le->bss_info_le;
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++			u32 len = le32_to_cpu(bss_info_le->length);
++			u32 off = le16_to_cpu(bss_info_le->ie_offset);
++
++			if (le16_to_cpu(escan_result_le->sync_id) != 0x1234 ||
++			    le32_to_cpu(bss_info_le->version) != 109 ||
++			    len != escan_buflen - WL_ESCAN_RESULTS_FIXED_SIZE ||
++			    len < sizeof(*bss_info_le) || off < sizeof(*bss_info_le) ||
++			    off > len || le32_to_cpu(bss_info_le->ie_length) > len - off ||
++			    bss_info_le->SSID_len > sizeof(bss_info_le->SSID))
++				goto exit;
++		}
+ 
+ 		if (brcmf_p2p_scan_finding_common_channel(cfg, bss_info_le))
+ 			goto exit;
+@@ -8355,6 +8367,12 @@
+ 
+ 	/* determine d11 io type before wiphy setup */
+ 	err = brcmf_fil_cmd_int_get(ifp, BRCMF_C_GET_VERSION, &io_type);
++	if (ifp->drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		pr_info("Y2Q d11 status=%d len=%u type=%u\n", err,
++			ifp->drvr->bus_if->y2q_len, err ? 0 : io_type);
++		if (!err && ifp->drvr->bus_if->y2q_len != sizeof(io_type))
++			err = -EPROTO;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "Failed to get D11 version (%d)\n", err);
+ 		goto priv_out;

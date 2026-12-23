@@ -1,0 +1,28 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -1001,6 +1001,14 @@
+ 
+ 	devinfo->in_irq = true;
+ 	devinfo->irq_count++;
++	if (devinfo->y2q) {
++		struct brcmf_bus *bus = dev_get_drvdata(&devinfo->pdev->dev);
++
++		if (!bus->drvr || READ_ONCE(bus->y2q_failed) || !bus->drvr->proto) {
++			devinfo->in_irq = false;
++			return IRQ_HANDLED;
++		}
++	}
+ 	status = brcmf_pcie_read_reg32(devinfo, devinfo->reginfo->mailboxint);
+ 	brcmf_dbg(PCIE, "Enter %x\n", status);
+ 	if (status) {
+@@ -2660,6 +2668,10 @@
+ 	struct brcmf_pciedev *pcie_bus_dev;
+ 	struct brcmf_core *core;
+ 	struct brcmf_bus *bus;
++
++	if (of_machine_is_compatible("samsung,y2q") &&
++	    pdev->device != BRCM_PCIE_4375_DEVICE_ID)
++		return -ENODEV;
+ 
+ 	if (!id) {
+ 		id = pci_match_id(brcmf_pcie_devid_table, pdev);

@@ -1,0 +1,49 @@
+--- a/compose.c
++++ b/compose.c
+@@ -192,6 +192,27 @@
+     return 0;
+ }
+ 
++/* No CMA and no consumers. Drop only size requests seen on all six
++ * inputs. Keep the original duplicate, type and geometry checks below.
++ * Neither fixed nor no-map nodes can reach this exception. */
++static int unused_pool(const void *stock, int child, const char *name)
++{
++    static const struct { char name[24]; unsigned mib; } unused[] = {
++        {"adsp_region",12}, {"sdsp_region",8}, {"cdsp_region",4},
++        {"mem_dump_region",40}, {"sp_region",16}, {"user_contig_region",16},
++        {"qseecom_region",28}, {"qseecom_ta_region",48},
++        {"secure_display_region",216}, {"cnss_wlan_region",28}, {"linux,cma",32},
++    };
++    if (!present(stock,child,"reusable") || present(stock,child,"no-map") ||
++        !named(stock,child,"compatible","shared-dma-pool"))
++        return 0;
++    for (unsigned i=0; i<sizeof(unused)/sizeof(unused[0]); i++)
++        if (!strcmp(name,unused[i].name) &&
++            pair(fdt_getprop(stock,child,"size",NULL)) == (uint64_t)unused[i].mib << 20)
++            return 1;
++    return 0;
++}
++
+ static int copy_pools(const void *stock, void *out)
+ {
+     int parent=fdt_path_offset(stock,"/reserved-memory"), child;
+@@ -224,7 +245,8 @@
+         int n, dp=fdt_path_offset(out,"/reserved-memory");
+         const char *name=fdt_get_name(stock,child,&n);
+         if (!name || n<=0 || n>255) return -1;
+-        int copy=fdt_add_subnode(out,dp,name);
++        int omit=unused_pool(stock,child,name);
++        int copy=omit ? 0 : fdt_add_subnode(out,dp,name);
+         if (copy<0) return -1;
+         int prop;
+         unsigned seen = 0;
+@@ -247,7 +269,7 @@
+                  !strcmp(key,"linux,cma-default") || !strcmp(key,"ion,recyclable")) && n)
+                 return -1;
+             if (!strcmp(key,"rbin_size") && n != 4) return -1;
+-            if (fdt_setprop(out,copy,key,val,n))
++            if (!omit && fdt_setprop(out,copy,key,val,n))
+                 return -1;
+         }
+         if (prop != -FDT_ERR_NOTFOUND) return -1;

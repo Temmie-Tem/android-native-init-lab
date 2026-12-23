@@ -1,0 +1,202 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/bus.h
+@@ -164,6 +164,7 @@
+  * @list: member used to add this bus instance to linked list.
+  */
+ struct brcmf_bus {
++	bool y2q_failed;
+ 	union {
+ 		struct brcmf_sdio_dev *sdio;
+ 		struct brcmf_usbdev *usb;
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -9,6 +9,8 @@
+  ******************************************************************************/
+ 
+ #include <linux/types.h>
++#include <brcm_hw_ids.h>
++#include <linux/delay.h>
+ #include <linux/netdevice.h>
+ #include <linux/etherdevice.h>
+ 
+@@ -227,6 +229,11 @@
+ };
+ 
+ struct brcmf_msgbuf {
++	u32 epoch[3];
++	u32 posted[2];
++	u32 acked;
++	u32 replies;
++	u32 waits;
+ 	struct brcmf_pub *drvr;
+ 
+ 	struct brcmf_commonring **commonrings;
+@@ -428,6 +435,17 @@
+ }
+ 
+ 
++static void y2q_post(struct brcmf_msgbuf *mb, struct msgbuf_common_hdr *hdr, unsigned int id)
++{
++	u32 seq;
++
++	if (mb->drvr->bus_if->chip != BRCM_CC_4375_CHIP_ID)
++		return;
++	seq = mb->posted[id]++;
++	hdr->rsvd0 = (seq + 254) % 253;
++	hdr->flags = (seq / mb->commonrings[id]->depth) & 1 ? 0 : BIT(7);
++}
++
+ static int brcmf_msgbuf_tx_ioctl(struct brcmf_pub *drvr, int ifidx,
+ 				 uint cmd, void *buf, uint len)
+ {
+@@ -454,6 +472,7 @@
+ 	request->msg.ifidx = (u8)ifidx;
+ 	request->msg.flags = 0;
+ 	request->msg.request_id = cpu_to_le32(BRCMF_IOCTL_REQ_PKTID);
++	y2q_post(msgbuf, &request->msg, 0);
+ 	request->cmd = cpu_to_le32(cmd);
+ 	request->output_buf_len = cpu_to_le16(len);
+ 	request->trans_id = cpu_to_le16(msgbuf->reqid);
+@@ -499,6 +518,8 @@
+ 
+ 	brcmf_dbg(MSGBUF, "ifidx=%d, cmd=%d, len=%d\n", ifidx, cmd, len);
+ 	*fwerr = 0;
++	if (READ_ONCE(drvr->bus_if->y2q_failed))
++		return -EIO;
+ 	msgbuf->ctl_completed = false;
+ 	err = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, len);
+ 	if (err)
+@@ -506,6 +527,8 @@
+ 
+ 	timeout = brcmf_msgbuf_ioctl_resp_wait(msgbuf);
+ 	if (!timeout) {
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
+ 		bphy_err(drvr, "Timeout on response for query command\n");
+ 		return -EIO;
+ 	}
+@@ -622,6 +645,7 @@
+ 	create->msg.msgtype = MSGBUF_TYPE_FLOW_RING_CREATE;
+ 	create->msg.ifidx = work->ifidx;
+ 	create->msg.request_id = 0;
++	y2q_post(msgbuf, &create->msg, 0);
+ 	create->tid = brcmf_flowring_tid(msgbuf->flow, flowid);
+ 	create->flow_ring_id = cpu_to_le16(flowid +
+ 					   BRCMF_H2D_MSGRING_FLOWRING_IDSTART);
+@@ -859,6 +883,17 @@
+ 	struct msgbuf_ioctl_resp_hdr *ioctl_resp;
+ 
+ 	ioctl_resp = (struct msgbuf_ioctl_resp_hdr *)buf;
++	if (msgbuf->drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		if (le16_to_cpu(ioctl_resp->trans_id) != msgbuf->reqid ||
++		    le16_to_cpu(ioctl_resp->resp_len) > BRCMF_MSGBUF_MAX_CTL_PKT_SIZE ||
++		    !msgbuf->cur_ioctlrespbuf) {
++			WRITE_ONCE(msgbuf->drvr->bus_if->y2q_failed, true);
++			return;
++		}
++		if (!msgbuf->replies++)
++			pr_info("Y2Q first_control=1 ack=%u len=%u\n", msgbuf->acked,
++				le16_to_cpu(ioctl_resp->resp_len));
++	}
+ 
+ 	msgbuf->ioctl_resp_status =
+ 			(s16)le16_to_cpu(ioctl_resp->compl_hdr.status);
+@@ -959,6 +994,7 @@
+ 			physaddr += msgbuf->rx_metadata_offset;
+ 		}
+ 		rx_bufpost->msg.msgtype = MSGBUF_TYPE_RXBUF_POST;
++		y2q_post(msgbuf, &rx_bufpost->msg, 1);
+ 		rx_bufpost->msg.request_id = cpu_to_le32(pktid);
+ 
+ 		address = (u64)physaddr;
+@@ -1059,6 +1095,7 @@
+ 		else
+ 			rx_bufpost->msg.msgtype =
+ 				MSGBUF_TYPE_IOCTLRESP_BUF_POST;
++		y2q_post(msgbuf, &rx_bufpost->msg, 0);
+ 		rx_bufpost->msg.request_id = cpu_to_le32(pktid);
+ 
+ 		address = (u64)physaddr;
+@@ -1309,6 +1346,7 @@
+ 		brcmf_msgbuf_process_flow_ring_delete_response(msgbuf, buf);
+ 		break;
+ 	case MSGBUF_TYPE_IOCTLPTR_REQ_ACK:
++		msgbuf->acked++;
+ 		brcmf_dbg(MSGBUF, "MSGBUF_TYPE_IOCTLPTR_REQ_ACK\n");
+ 		break;
+ 	case MSGBUF_TYPE_IOCTL_CMPLT:
+@@ -1334,6 +1372,37 @@
+ }
+ 
+ 
++/* The IRQ thread is the sole consumer. Never release a torn descriptor.
++ * The last dword is part of the XOR, not a separate sequence number.
++ */
++static bool y2q_snapshot(struct brcmf_msgbuf *mb, int id, void *src, u32 *copy, u32 len)
++{
++	u32 epoch = mb->epoch[id] + 254;
++	unsigned int retry, i;
++	u32 sum;
++
++	if (len != (id == 2 ? 40 : 24))
++		return false;
++	for (retry = 0; retry < 48; retry++) {
++		dma_rmb();
++		memcpy(copy, src, len);
++		for (i = 0, sum = 0; i < len / 4; i++)
++			sum ^= copy[i];
++		dma_rmb();
++		if (!sum && ((u8 *)copy)[3] == epoch % 253 && !memcmp(src, copy, len)) {
++			mb->epoch[id]++;
++			if (retry)
++				pr_info("Y2Q ring=%d late=%u\n", id, retry);
++			return true;
++		}
++		mb->waits++;
++		usleep_range(100, 200);
++	}
++	pr_err("Y2Q ring=%d bad_xor=%d epoch_mismatch=%d consumed=%u\n",
++	       id, !!sum, ((u8 *)copy)[3] != epoch % 253, mb->epoch[id]);
++	return false;
++}
++
+ static void brcmf_msgbuf_process_rx(struct brcmf_msgbuf *msgbuf,
+ 				    struct brcmf_commonring *commonring)
+ {
+@@ -1348,8 +1417,26 @@
+ 
+ 	processed = 0;
+ 	while (count) {
+-		brcmf_msgbuf_process_msgtype(msgbuf,
+-					     buf + msgbuf->rx_dataoffset);
++		struct brcmf_bus *bus = msgbuf->drvr->bus_if;
++		u32 copy[10];
++		void *record = buf + msgbuf->rx_dataoffset;
++
++		if (bus->chip == BRCM_CC_4375_CHIP_ID) {
++			int id = commonring == msgbuf->commonrings[2] ? 0 :
++				 commonring == msgbuf->commonrings[3] ? 1 : 2;
++
++			if (READ_ONCE(bus->y2q_failed))
++				return;
++			if (commonring->w_ptr >= commonring->depth ||
++			    !y2q_snapshot(msgbuf, id, buf, copy, commonring->item_len)) {
++				if (processed)
++					brcmf_commonring_read_complete(commonring, processed);
++				WRITE_ONCE(bus->y2q_failed, true);
++				return;
++			}
++			record = copy;
++		}
++		brcmf_msgbuf_process_msgtype(msgbuf, record);
+ 		buf += brcmf_commonring_len_item(commonring);
+ 		processed++;
+ 		if (processed == BRCMF_MSGBUF_UPDATE_RX_PTR_THRS) {
+@@ -1449,6 +1536,7 @@
+ 	delete->msg.msgtype = MSGBUF_TYPE_FLOW_RING_DELETE;
+ 	delete->msg.ifidx = ifidx;
+ 	delete->msg.request_id = 0;
++	y2q_post(msgbuf, &delete->msg, 0);
+ 
+ 	delete->flow_ring_id = cpu_to_le16(flowid +
+ 					   BRCMF_H2D_MSGRING_FLOWRING_IDSTART);

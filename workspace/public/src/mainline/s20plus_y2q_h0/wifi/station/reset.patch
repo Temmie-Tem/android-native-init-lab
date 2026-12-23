@@ -1,0 +1,39 @@
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -287,6 +287,19 @@
+  */
+ void kernel_restart(char *cmd)
+ {
++	extern bool y2q_station_spent(void);
++	extern bool y2q_reason_verified;
++
++	/* The station may still own DMA. Never wait under device_shutdown()
++	 * or tear down SMMU mappings before the SoC reset. Only the original
++	 * PID 1 Download request with a verified PON write takes this path. */
++	if (task_tgid_nr(current) == 1 && cmd && !strcmp(cmd, "download") &&
++	    smp_load_acquire(&y2q_reason_verified) && y2q_station_spent()) {
++		system_state = SYSTEM_RESTART;
++		pr_emerg("Restarting system with station mappings retained\n");
++		machine_restart(cmd);
++		return;
++	}
+ 	kernel_restart_prepare(cmd);
+ 	do_kernel_restart_prepare();
+ 	migrate_to_reboot_cpu();
+--- a/drivers/power/reset/y2q-pon-download.inc
++++ b/drivers/power/reset/y2q-pon-download.inc
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /* Included by the H0 board build in qcom-pon.c. Nothing in probe arms a reboot. */
++bool y2q_reason_verified;
+ static atomic_t y2q_reason_attempted = ATOMIC_INIT(0);
+ 
+ static ssize_t y2q_download_store(struct device *dev, struct device_attribute *attr,
+@@ -44,6 +45,7 @@
+ 	ret = regmap_read(pon->regmap, pon->baseaddr + PON_SOFT_RB_SPARE, &check);
+ 	if (ret || check != ((old & 1) | 0x2a))
+ 		return ret ?: -EIO;
++	smp_store_release(&y2q_reason_verified, true);
+ 	return count;
+ }
+ static DEVICE_ATTR_WO(y2q_download);

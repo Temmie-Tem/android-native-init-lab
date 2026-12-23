@@ -1,0 +1,101 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -926,7 +926,8 @@
+ {
+ 	if (devinfo->shared.flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1)
+ 		brcmf_pcie_write_reg32(devinfo,
+-				       devinfo->reginfo->h2d_mailbox_1, 1);
++				       devinfo->reginfo->h2d_mailbox_1,
++				       devinfo->y2q ? 0x12345678 : 1);
+ }
+ 
+ static irqreturn_t brcmf_pcie_quick_check_isr(int irq, void *arg)
+@@ -1218,6 +1219,13 @@
+ 	}
+ }
+ 
++
++/* Only aligned, CR4-relative, in-aperture spans may become MMIO offsets. */
++static bool y2q_span(struct brcmf_pciedev_info *di, u32 at, u32 len)
++{
++	return !(at & 3) && at >= di->ci->rambase && len <= di->ci->ramsize &&
++	       at - di->ci->rambase <= di->ci->ramsize - len;
++}
+ 
+ static int brcmf_pcie_init_ringbuffers(struct brcmf_pciedev_info *devinfo)
+ {
+@@ -1250,6 +1258,17 @@
+ 				BRCMF_NROF_H2D_COMMON_MSGRINGS;
+ 		max_completionrings = BRCMF_NROF_D2H_COMMON_MSGRINGS;
+ 	}
++	if (devinfo->y2q) {
++		pr_info("Y2Q rings flow=%u submit=%u complete=%u\n",
++			max_flowrings, max_submissionrings, max_completionrings);
++		if (max_flowrings != 40 || max_submissionrings != 43 || max_completionrings != 5 ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.ringmem), 5 * BRCMF_RING_MEM_SZ) ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.h2d_w_idx_ptr), max_submissionrings * 4) ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.h2d_r_idx_ptr), max_submissionrings * 4) ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.d2h_w_idx_ptr), max_completionrings * 4) ||
++		    !y2q_span(devinfo, le32_to_cpu(ringinfo.d2h_r_idx_ptr), max_completionrings * 4))
++			return -EPROTO;
++	}
+ 	if (max_flowrings > 512) {
+ 		brcmf_err(bus, "invalid max_flowrings(%d)\n", max_flowrings);
+ 		return -EIO;
+@@ -1426,6 +1445,16 @@
+ 	       BRCMF_SHARED_DMA_SCRATCH_LEN_OFFSET;
+ 	brcmf_pcie_write_tcm32(devinfo, addr, BRCMF_DMA_D2H_SCRATCH_BUF_LEN);
+ 
++	if (devinfo->y2q) {
++		/* V7 reserves legacy ringupd fields for SCB. No trap/phase extensions. */
++		u32 cap = 7 | BIT(10) | BIT(12) | BIT(23);
++
++		addr = devinfo->shared.tcm_base_address + 84;
++		brcmf_pcie_write_tcm32(devinfo, addr, cap);
++		pr_info("Y2Q host_cap=%08x tx_item=24 rx_item=40\n", cap);
++		return brcmf_pcie_read_tcm32(devinfo, addr) == cap ? 0 : -EIO;
++	}
++
+ 	devinfo->shared.ringupd =
+ 		dma_alloc_coherent(&devinfo->pdev->dev,
+ 				   BRCMF_DMA_D2H_RINGUPD_BUF_LEN,
+@@ -1631,6 +1660,8 @@
+ 	u32 addr;
+ 
+ 	shared = &devinfo->shared;
++	if (devinfo->y2q && !y2q_span(devinfo, sharedram_addr, 88))
++		return -ERANGE;
+ 	shared->tcm_base_address = sharedram_addr;
+ 
+ 	shared->flags = brcmf_pcie_read_tcm32(devinfo, sharedram_addr);
+@@ -1653,6 +1684,11 @@
+ 
+ 	addr = sharedram_addr + BRCMF_SHARED_MAX_RXBUFPOST_OFFSET;
+ 	shared->max_rxbufpost = brcmf_pcie_read_tcm16(devinfo, addr);
++	if (devinfo->y2q)
++		pr_info("Y2Q shared v=%u flags=%08x flags2=%08x raw_rx=%u stride=%u hostready=%d xor=%d\n",
++			shared->version, shared->flags, brcmf_pcie_read_tcm32(devinfo, sharedram_addr + 80),
++			shared->max_rxbufpost, devinfo->dma_idx_sz ?: 4,
++			!!(shared->flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1), !!(shared->flags & BIT(18)));
+ 	if (shared->max_rxbufpost == 0)
+ 		shared->max_rxbufpost = BRCMF_DEF_MAX_RXBUFPOST;
+ 
+@@ -1667,6 +1703,18 @@
+ 
+ 	addr = sharedram_addr + BRCMF_SHARED_RING_INFO_ADDR_OFFSET;
+ 	shared->ring_info_addr = brcmf_pcie_read_tcm32(devinfo, addr);
++	if (devinfo->y2q) {
++		pr_info("Y2Q offset=%u dma_indices=%u\n", shared->rx_dataoffset, devinfo->dma_idx_sz);
++		if (shared->version != 7 || devinfo->dma_idx_sz || shared->rx_dataoffset ||
++		    (shared->flags & GENMASK(18, 17)) != BIT(18) ||
++		    !(shared->flags & BRCMF_PCIE_SHARED_HOSTRDY_DB1) ||
++		    !y2q_span(devinfo, shared->htod_mb_data_addr, 4) ||
++		    !y2q_span(devinfo, shared->dtoh_mb_data_addr, 4) ||
++		    !y2q_span(devinfo, shared->ring_info_addr, sizeof(struct brcmf_pcie_dhi_ringinfo)))
++			return -EPROTO;
++		/* Do not follow an unneeded firmware console pointer. */
++		return 0;
++	}
+ 
+ 	brcmf_dbg(PCIE, "max rx buf post %d, rx dataoffset %d\n",
+ 		  shared->max_rxbufpost, shared->rx_dataoffset);
