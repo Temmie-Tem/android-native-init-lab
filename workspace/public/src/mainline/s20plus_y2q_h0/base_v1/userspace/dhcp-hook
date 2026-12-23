@@ -1,0 +1,15 @@
+#!/bin/sh
+# No DNS or default route. Accept only a gateway on the WLAN connected route.
+[ "$1" = bound ] || exit 0
+[ "$interface" = wlan0 ] || exit 1
+set -f
+set -- $router
+[ "$#" = 1 ] || exit 1
+case "$ip$mask$1" in *[!0-9.]*) exit 1 ;; esac
+[ -n "$mask" ] && [ "$mask" -ge 1 ] && [ "$mask" -le 32 ] && [ -n "$ip" ] && [ -n "$1" ] || exit 1
+/bin/ip addr add "$ip/$mask" dev wlan0 || exit 1
+/bin/ip route get "$1" | /bin/awk -v gw="$1" '
+    NR==1 && $1==gw && split(gw,a,".")==4 && a[1]>0 && a[1]<224 && a[1]!=127 {
+    for(i=1;i<=NF;i++){if($i=="via")via=1;if($i=="dev" && $(i+1)=="wlan0")ok=1}}
+    END{exit !ok || via}' || exit 1
+echo "$1" >/run/gateway

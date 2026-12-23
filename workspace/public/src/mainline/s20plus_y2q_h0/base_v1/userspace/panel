@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+ctl=/sys/kernel/y2q_panel
+[ "$#" = 1 ] || exit 2
+case "$1" in
+    status) exec cat "$ctl" ;;
+    read|hold|off|confirm-dark|sense|admit|idle) ;;
+    *) echo 'usage: panel read|hold|off|status|confirm-dark|sense|admit|idle' >&2; exit 2 ;;
+esac
+if ! printf '%s\n' "$1" > "$ctl"; then
+    cat "$ctl" >&2
+    exit 1
+fi
+cat "$ctl"
