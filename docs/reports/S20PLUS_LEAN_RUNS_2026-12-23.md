@@ -266,3 +266,29 @@ AP `8c519b4d…`, started 18:25:03, Linux 7.2.11.
 The failed stop did not affect the timed return. Its cause is open. The low SSH
 rate fits the slow main memory measured in run 13 and was not separated from
 the radio path here. The PC's own wired link runs at 100 Mbit/s.
+
+Run 14 closed `ANDROID_CLOSED_HEALTHY` at 18:36:34 (`3951886a…`).
+
+## Run 15: memory votes are not the cause, stock is 90 times faster
+
+`8f48c74d…`, AP `9716c3a0…`, 18:38:52 to 18:50:25. `ANDROID_CLOSED_HEALTHY`.
+[Stepwise memory image](S20PLUS_G986N_LONG_STAY_H0_2026-12-23.md#run-13-and-memfix), Linux 6.18.
+
+**Mainline.** The bootloader's hardware votes were already high. SH4, SH0,
+MC0 with ACV and L3 were released one at a time, and every command was echoed
+by the hardware. Memory stayed at 598 to 650 ns and 236 to 286 MB/s throughout.
+The CPU slice of the system cache is inactive in all four banks.
+
+**Control on stock Android**, same phone, same static binary, run from tmpfs:
+
+| 64 MiB working set | S20+ stock | S20+ mainline | S22+ stock |
+|---|---:|---:|---:|
+| Latency, prime core | 134 ns | 731 ns | 127 ns |
+| Stream read, prime core | 21.9 GB/s | 0.25 GB/s | 31.3 GB/s |
+| Stream read, little core | 4.35 GB/s | 0.19 GB/s | 10.5 GB/s |
+
+S22+ mainline measured 3.0 GB/s with a different loop in its run 7. Stock's own
+clock meter showed the S20+ DRAM clock moving between 768 and 2,740 MHz.
+
+**Reading.** The hardware is healthy. The vote hypothesis is refuted. Mainline
+either lacks another setting or changes one during boot.
