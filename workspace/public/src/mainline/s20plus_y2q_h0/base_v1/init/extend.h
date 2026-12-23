@@ -11,7 +11,7 @@ static unsigned long pulse_at;
 /* Name the first condition that forbids a longer stay, or NULL. */
 static const char *blocked(void)
 {
-	unsigned long valid = smp_load_acquire(&gauge_valid);
+	const char *power;
 	int i;
 
 	if (!smp_load_acquire(&dark))
@@ -24,8 +24,9 @@ static const char *blocked(void)
 		return "cpu-temperature-age";
 	if (READ_ONCE(cooling))
 		return "cooling";
-	if (!valid || time_after_eq(jiffies, valid + 2*HZ))
-		return "charger-or-gauge";
+	power = power_block();
+	if (power)
+		return power;
 	for (i = 0; i < SENSORS; ++i)
 		if (READ_ONCE(sample[i]) >= 58000)
 			return "cpu-warm";

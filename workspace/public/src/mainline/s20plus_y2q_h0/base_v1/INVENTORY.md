@@ -1,6 +1,6 @@
 # Galaxy S20+ capability inventory before consolidation
 
-Source paths in this table are historical provenance under s20plus_y2q_h0. The phone evidence is the operator's [lean run ledger](../../../../../../docs/reports/S20PLUS_LEAN_RUNS_2026-12-23.md) on main through run 25. This checkout's older ledger stops at 19. Only the original images were exercised. A later successful run supersedes a refusal for that particular test.
+Source paths in this table are historical provenance under s20plus_y2q_h0. The phone evidence is the operator's [lean run ledger](../../../../../../docs/reports/S20PLUS_LEAN_RUNS_2026-12-23.md) on main through run 31. The ledger in this checkout may lag main. Only the original images were exercised. A later successful run supersedes a refusal for that particular test.
 
 | Phone observation | Linux | Source or exact retained source | Decision for 7.2.11 |
 |---|---|---|---|
@@ -16,5 +16,8 @@ Source paths in this table are historical provenance under s20plus_y2q_h0. The p
 | 19 safe panel refusal, 23 read, hold, reread, off and visible darkness with working network | 7.2.11 | debian2/panel.h, debian3/panel_clock.h, panel_worker.h | Keep explicit panel sequence. Long confirmation was unproved in 23 |
 | 24 prime ceiling and combined OPP test increased throughput, three incomplete sweeps cancelled steps | 6.18 | memstep/step.h, worker.inc, step.patch | Port normal ceilings and demand tracking, omit manual steps and observer |
 | 25 UFS U1 observed an enabled idle controller with clocks held, no link start or command | 7.2.11 | ufs12/read.c, render.py, base.sh | Excluded. No data read or write inferred |
+| 27 unified base, login, WLAN, cooling, automatic memory requests, prime speed | 7.2.11 | base_v1/init/epss.h, bandwidth.h, thermal.h | Unchanged in v1.2 |
+| 29 working PM8150C thermistor, 18 good samples | 7.2.11 | debian4/base-v1.1.patch | Integrated directly in init/battery.h and adc_model.h |
+| 31 panel confirmed dark, hour rejected at full charge | 7.2.11 | base_v1/init/off.h, extend.h | Revised SOC check and reasons. Hour remains unproved |
 
 Run 1 stopped on the host. Run 11's hot return was inferred from timing. Neither an APSS watchdog bite nor a successful hour is established by this ledger. UFS is outside this base.

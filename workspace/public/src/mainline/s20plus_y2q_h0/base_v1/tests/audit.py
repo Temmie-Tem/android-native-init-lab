@@ -96,10 +96,10 @@ trees = list(d.glob('boards-*/*/output.dtb'))
 assert {tree.parent.name for tree in trees} == passed
 for f in trees:
     assert get('-ts',f,'/chosen','bootargs') == ['rdinit=/init','cpuidle.off=1']
-times = dict.fromkeys('normal throttle glitch high-row bw-fail l3-fail live adc-old freeze crash bad-row stuck-freq p-entry-off sense'.split(),552)
+times = dict.fromkeys('normal throttle glitch high-row bw-fail l3-fail live adc-old freeze crash bad-row stuck-freq p-entry-off sense soc-high cell-high adc-sid'.split(),552)
 times.update({'init-hang':354,'no-udc':360,'steady':3552})
 early = {'hot':('H',8,9),'missing':('L',20,21),'p-readback':('B',6,8),'p-changed':('B',10,12),
-         'expire':('T',551,582),'adc-hot':('B',575,579)}
+         'gauge':('T',575,579),'expire':('T',551,582),'adc-hot':('B',575,579)}
 live = {'ssh','radio','wifi-fail'}
 checks = {}
 for case in sorted(set(times)|set(early)|live|{'lost-write'}):
@@ -123,6 +123,22 @@ for case in sorted(set(times)|set(early)|live|{'lost-write'}):
         for report in reports[:-1]:
             sensors = re.findall(rb'^y2q-tsens0-(\d+) mC=\d+',report,re.M)
             assert sorted(map(int,sensors)) == list(range(1,15))
+    if case in ('soc-high','cell-high','steady','gauge'):
+        assert log.count(b'Y2Q_SIM mode=14 post=1') == 1
+        assert b'Y2Q_OFF result=off_verified' in log
+        assert b'status=0080 soc256=' in log
+    if case in ('soc-high','cell-high'):
+        why = b'soc' if case == 'soc-high' else b'voltage'
+        assert b'extension='+why in log and b'power_block='+why in log
+        assert b'admitted=1' not in log and b'confirmed=1 admitted=0 adc_valid=1' in log
+        assert (b'soc256=25626' if case == 'soc-high' else b'uv=4350000') in log
+    if case in ('steady','expire','gauge'):
+        assert b'Y2Q extended to 3552' in log and b'status=0080 soc256=25603' in log
+    if case == 'steady':
+        assert b'H0_SKIPPED_ONE_PULSE' in log and b'Y2Q_SIM missed telemetry once' in log
+        assert b'input_uA=unknown power_block=none' in log
+    if case == 'adc-sid':
+        assert b'Y2Q battery sid4-id' in log and b'admitted=1' not in log
     if case == 'high-row':
         assert b'level=0 cap=1920000' in log and b'request kBps=8367636/9599713/51609600' in log
         assert b'kBps=1804000/' in log.split(b'request kBps=8367636/')[-1]

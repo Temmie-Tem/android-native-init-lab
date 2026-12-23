@@ -61,12 +61,25 @@ static bool max_read(u8 addr, u8 reg, u8 *buf, int len)
 	case 0x69bb: v = 0x13; break;
 	case 0x69c0: v = 0x23; break;
 	case 0x69c3: v = 0x68; break;
-	case 0x36d0: v = 4560; break;
-	case 0x3600: v = fault("lab,p-absent") || (fault("lab,panel-gauge") && ktime_get_seconds() >= 575) ? 8 : 0; break;
-	case 0x3606: v = 50 * 256; break;
+	case 0x36d0:
+		if (fault("lab,panel-steady"))
+			return false;
+		v = 4560;
+		break;
+	case 0x3600: v = fault("lab,p-absent") || (fault("lab,panel-gauge") && ktime_get_seconds() >= 575) ? 8 : 0x80; break;
+	case 0x3606: v = fault("lab,panel-soc-high") ? 25626 : 25603; break;
 	case 0x3608: v = 29 * 256 + 128; break;
-	case 0x3609: v = 51840; break;
+	case 0x3609: v = fault("lab,panel-cell-high") ? 55680 : 55254; break;
 	case 0x360a:
+		if (fault("lab,panel-steady") && ktime_get_seconds() >= 575) {
+			static bool missed;
+
+			if (!missed) {
+				missed = true;
+				pr_info("Y2Q_SIM missed telemetry once\n");
+				return false;
+			}
+		}
 		if (fault("lab,p-missing"))
 			return false;
 		v = (u16)-400;

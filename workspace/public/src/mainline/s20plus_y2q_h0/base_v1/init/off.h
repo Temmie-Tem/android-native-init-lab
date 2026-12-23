@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 #include "bus.h"
+#include "admission.h"
 
 /* One writer. ACM sees a coherent cached pair and never waits for I2C. */
 static DEFINE_SPINLOCK(cache_lock);
@@ -82,7 +83,7 @@ static const char *off_once(const struct snapshot *first, u64 deadline)
  * measurements. Polling sysfs never does I/O or waits for the bus. */
 struct observation {
 	u16 status, soc, cell, amps, temp, iin;
-	bool input_ok, safe;
+	bool input_ok;
 	u8 mode, detail, protect;
 	bool charger_ok, gauge_ok;
 	unsigned int seq;
@@ -90,14 +91,33 @@ struct observation {
 };
 static struct observation cache;
 static unsigned long gauge_valid;
+static const char *gauge_error = "stale";
+
+static const char *power_block(void)
+{
+	unsigned long valid = smp_load_acquire(&gauge_valid);
+
+	if (!valid)
+		return READ_ONCE(gauge_error);
+	return time_before(jiffies, valid + 2*HZ) ? NULL : "stale";
+}
+
+static void power_invalid(const char *reason)
+{
+	WRITE_ONCE(gauge_error, reason);
+	smp_store_release(&gauge_valid, 0);
+}
+
 static int inherited = -1;
 static const char *outcome = "not_started";
 
-static bool observe(unsigned int seq, const struct snapshot *first, int expected)
+static unsigned int observe(unsigned int seq, const struct snapshot *first, int expected)
 {
 	unsigned long started = jiffies;
 	struct observation row = { .seq = seq };
 	struct snapshot s;
+	const char *reason = "charger-read";
+	unsigned int interval = 1000;
 	bool log = seq == 1 || !(seq % 30);
 
 	if (lock_bus()) {
@@ -106,19 +126,20 @@ static bool observe(unsigned int seq, const struct snapshot *first, int expected
 			if (expected >= 0 && s.mode != expected) {
 				unlock_bus();
 				publish_bytes(first, s.mode, s.protect, "changed", 1);
-				return false;
+				power_invalid("mode");
+				return 0;
 			}
 			publish_bytes(first, s.mode, s.protect, NULL, 0);
 			row.mode = s.mode;
 			row.detail = s.detail;
 			row.protect = s.protect;
 			row.gauge_ok = gauge_word(0, &row.status) && gauge_word(6, &row.soc) &&
-				gauge_word(9, &row.cell) && gauge_word(10, &row.amps) &&
+				gauge_word(9, &row.cell);
+			reason = power_fault(true, acceptable(&s), expected, s.mode, row.gauge_ok,
+					     row.status, row.soc, row.cell);
+			row.gauge_ok = row.gauge_ok && gauge_word(10, &row.amps) &&
 				gauge_word(8, &row.temp);
 			row.input_ok = row.gauge_ok && gauge_word(0xd0, &row.iin) && !(row.iin & BIT(15));
-			row.safe = row.gauge_ok && acceptable(&s) && expected >= 0 &&
-				   s.mode == expected && !(s.mode & 1) && !(row.status & 10) &&
-				   row.soc && row.soc <= 25600 && row.cell >= 39680 && row.cell < 55680;
 		}
 		unlock_bus();
 	}
@@ -127,14 +148,23 @@ static bool observe(unsigned int seq, const struct snapshot *first, int expected
 	log |= cache.charger_ok != row.charger_ok || cache.gauge_ok != row.gauge_ok ||
 		cache.mode != row.mode || cache.detail != row.detail;
 	cache = row;
-	smp_store_release(&gauge_valid, row.safe ? started : 0);
+	if (reason)
+		power_invalid(reason);
+	else if (row.gauge_ok)
+		smp_store_release(&gauge_valid, started);
+	else if (!power_block())
+		/* Only current or cached TEMP was missing. Keep the previous
+		 * deadline and bring the next read forward. No write retry. */
+		interval = 500;
+	else
+		power_invalid("telemetry-read");
 	spin_unlock(&cache_lock);
 	if (log)
 		pr_info("Y2Q_OFF sample=%u charger_read=%u mode=%02x detail=%02x gauge_read=%u status=%04x soc256=%u uv=%u ua=%d cached_mC=%d\n",
 			row.seq, row.charger_ok, row.mode, row.detail, row.gauge_ok, row.status,
 			row.soc, row.cell * 625 / 8, (s16)row.amps * 625 / 2,
 			(s16)row.temp * 1000 / 256);
-	return true;
+	return interval;
 }
 
 static int charger_thread(void *unused)
@@ -162,13 +192,21 @@ static int charger_thread(void *unused)
 	unlock_bus();
 	WRITE_ONCE(outcome, result);
 	pr_info("Y2Q_OFF result=%s\n", result);
-	if (!strcmp(result, "unverified"))
+	if (!strcmp(result, "unverified")) {
+		power_invalid("mode-unverified");
 		goto done;
+	}
 	expected = !strcmp(result, "off_verified") ? first.mode & ~1 : !strcmp(result, "already_off") ? first.mode : -1;
-	for (i = 1; !READ_ONCE(stopped) && observe(i, &first, expected); i++)
-		msleep(1000);
+	for (i = 1; !READ_ONCE(stopped); i++) {
+		unsigned int interval = observe(i, &first, expected);
+
+		if (!interval)
+			break;
+		msleep(interval);
+	}
 	goto done;
 refused:
+	power_invalid("charger-read");
 	WRITE_ONCE(outcome, "refused");
 	pr_warn("Y2Q_OFF result=refused bus or identity\n");
 done:
@@ -215,6 +253,7 @@ static ssize_t status_show(struct kobject *k, struct kobj_attribute *a, char *bu
 		n += sysfs_emit_at(buf, n, " input_uA=%u", r.iin * 125);
 	else
 		n += sysfs_emit_at(buf, n, " input_uA=unknown");
+	n += sysfs_emit_at(buf, n, " power_block=%s", power_block() ?: "none");
 	n += sysfs_emit_at(buf, n, "\ncooling_level=%u\n", READ_ONCE(cooling));
 	return n + bandwidth_show(buf, n);
 }
