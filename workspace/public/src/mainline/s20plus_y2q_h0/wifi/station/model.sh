@@ -8,8 +8,19 @@ echo MODEL_BEGIN
 wifi broker </dev/null >/dev/null 2>&1 &
 sleep 1
 /lab scan && echo UNEXPECTED
+/lab speed && echo UNEXPECTED
+/lab ssh && echo UNEXPECTED
 /lab attach
 /lab attach && echo UNEXPECTED
+if [ "$(cat /sys/kernel/y2q_station)" != 0 ]; then
+    /lab off
+    /lab off && echo UNEXPECTED
+    /lab attach
+    if [ "$(cat /sys/kernel/y2q_station)" != 0 ]; then
+        /lab off
+        /lab attach && echo UNEXPECTED
+    fi
+fi
 if [ "$(cat /sys/kernel/y2q_station)" = 0 ]; then
     if ! grep -q 'attachonly' /proc/cmdline; then
         /lab scan
@@ -27,6 +38,7 @@ if [ "$(cat /sys/kernel/y2q_station)" = 0 ]; then
     fi
     /lab off
     /lab off && echo UNEXPECTED
+    /lab attach && echo UNEXPECTED
 fi
 echo MODEL_DONE
 /stop

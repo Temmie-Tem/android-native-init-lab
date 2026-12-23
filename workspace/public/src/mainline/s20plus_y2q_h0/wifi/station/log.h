@@ -13,7 +13,8 @@ static void await_result(char *out, int size)
             !memchr(status, '\n', n) && !memchr(status, 0, n)) {
             memcpy(out, status, n);
             out[n] = 0;
-            if (!strncmp(out, "off ", 4) || strstr(out, " failed ")) break;
+            if ((!strncmp(out, "off ", 4) && !strstr(out, "retry=1")) ||
+                (!strncmp(out, "attach failed", 13) && !strstr(out, "code=13"))) break;
         }
         usleep(100000);
     }

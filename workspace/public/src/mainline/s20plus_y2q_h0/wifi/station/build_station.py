@@ -1,5 +1,7 @@
 """Private, offline y2q station build. Use setup, init, kernel and package in order.
 Arguments: destination, phase, B, run-10, run-4, retained station fixture, IYC2 assets.
+Before init, place the private delivery JSON path (no newline) in destination/pc-source.
+Its lan_plan.host field binds the single optional WLAN SSH peer.
 """
 from pathlib import Path
 import argparse,sys,subprocess as sp,os,shutil,hashlib
@@ -53,6 +55,7 @@ def stage(c):
         _exit(122);
     }
     execve(args[0], args, env);''')
+    s=s.replace('"-p", DEVICE_IP', '"-l", "usb0", "-p", DEVICE_IP')
     (c/'service.h').write_text(s)
     shutil.copyfile(HERE/'log.h',c/'log.h')
     sp.run(['aarch64-linux-gnu-gcc','-Os','-static','-s','-Wall','-Werror','-Wextra',
@@ -63,7 +66,7 @@ def recipe(d,run4):
     build=local_adapter(V/'build_rc0.py','922ba1aae01bc3ac723ef79638cd29a9fad7f4c8728b5bf80aad0ab7354a7a9b',[
         ("    mod = local_adapter(path, pin, edits, dict(stage=stage))",
          "    edits.append(('"+OLD+"','"+COMPOSE+"'))\n    mod = local_adapter(path, pin, edits, dict(stage=stage))"),
-        ('usb-ssh-rc0-h0','usb-ssh-station-h0')],{})
+        ('usb-ssh-rc0-h0','usb-ssh-station2-h0')],{})
     build.stage=stage
     build.PINS,build.BOARD=PINS,BOARD
     return build.recipe(d,run4)
@@ -72,7 +75,7 @@ def ramdisk(d,h,j,archive):
     def extra(c):
         return ['dir /tmp 0755 0 0',f'file /bin/wifi {c}/ramfs/wifi 0755 0 0',
                 f'file /bin/stage {HERE}/stage 0700 0 0',f'file /bin/lease {HERE}/lease 0700 0 0',
-                *assets.assets(d,h,j),assets.station_profile(d,h)]
+                *assets.assets(d,h,j),assets.station_profile(d,h),assets.station_pc(d)]
     payload=local_adapter(X/'payload.py','eaf1b17723c764d0b063828734b754a6329e2e0866415247a8bc748c7e5edbae',[
         ('    manifest = c/"initramfs.list"','    rows += extra(c)\n    manifest = c/"initramfs.list"'),
         ('if len(data) > 4 << 20:', 'if len(data) > 12 << 20:')],dict(extra=extra))
@@ -87,7 +90,7 @@ if __name__=='__main__':
     a=parser.parse_args()
     d=a.directory.resolve()
     b,z,run4,h,j=[x.resolve(strict=True) for x in a.inputs]
-    if not __debug__ or d.parent!=base.loader.PRIVATE/'analysis' or not d.name.startswith('s20plus-y2q-7-station-'):
+    if not __debug__ or d.parent!=base.loader.PRIVATE/'analysis' or not d.name.startswith('s20plus-y2q-7-station2-'):
         parser.error('select a fresh private station build')
     os.environ['TMPDIR']=str(d/'tmp')
     if a.phase=='setup':

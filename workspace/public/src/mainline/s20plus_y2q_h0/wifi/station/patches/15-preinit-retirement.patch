@@ -1,0 +1,156 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -44,6 +44,8 @@
+ #include "firmware.h"
+ #include "chip.h"
+ #include "core.h"
++#include "proto.h"
++#include "fweh.h"
+ #include "common.h"
+ 
+ 
+@@ -1101,24 +1103,29 @@
+ 	int result = smp_load_acquire(&y2q_result);
+ 	u16 cmd, status;
+ 
+-	if (result)
++	if (result == -EINPROGRESS || (result && !stop))
+ 		return result;
+ 	di = READ_ONCE(y2q_radio);
++	if (!di)
++		return result ?: -ENODEV;
+ 	pdev = di->pdev;
+ 	bus = dev_get_drvdata(&pdev->dev);
+ 	if (READ_ONCE(bus->y2q_failed))
+ 		return -EIO;
+ 	if (!stop)
+ 		return 0;
+-	if (!bus->drvr || !bus->drvr->iflist[0] ||
+-	    netif_running(bus->drvr->iflist[0]->ndev))
+-		return -EBUSY;
++	if (!bus->drvr || !bus->drvr->fweh || !bus->drvr->proto || !bus->drvr->proto->pd ||
++	    (result && (!bus->y2q_preinit_failed || !bus->drvr->iflist[0] ||
++			bus->drvr->iflist[0]->ndev->reg_state != NETREG_UNINITIALIZED)) ||
++	    (!result && (!bus->drvr->iflist[0] || netif_running(bus->drvr->iflist[0]->ndev))))
++		return y2q_result_log(bus, "off_unsafe", -EBUSY);
+ 	WRITE_ONCE(bus->y2q_failed, true);
+ 	WRITE_ONCE(di->state, BRCMFMAC_PCIE_STATE_DOWN);
+ 	brcmf_pcie_intr_disable(di);
+ 	pci_intx(pdev, 0);
+ 	brcmf_pcie_release_irq(di);
+ 	synchronize_net();
++	flush_work(&bus->drvr->fweh->event_work);
+ 	brcmf_y2q_drain(bus->drvr);
+ 	pci_clear_master(pdev);
+ 	if (pci_read_config_word(pdev, PCI_COMMAND, &cmd) ||
+@@ -1126,7 +1133,7 @@
+ 	    !pci_wait_for_pending_transaction(pdev) ||
+ 	    pcie_capability_read_word(pdev, PCI_EXP_DEVSTA, &status) ||
+ 	    status & PCI_EXP_DEVSTA_TRPND)
+-		return -EBUSY;
++		return y2q_result_log(bus, "off_pending", -EBUSY);
+ 	pr_info("Y2Q master=0 pending=0 irq_off=1 retained=1\n");
+ 	return 0;
+ }
+@@ -2441,8 +2448,10 @@
+ fail:
+ 	if (devinfo->y2q) {
+ 		y2q_result_log(bus, stage, ret ?: -ENOMEM);
+-		pr_err("Y2Q setup_error=%d held=1 irq_count=%u\n", ret ?: -ENOMEM, devinfo->irq_count);
+-		WRITE_ONCE(bus->y2q_failed, true);
++		pr_err("Y2Q setup_error=%d held=1 irq_count=%u can_stop=%u\n", ret ?: -ENOMEM,
++		       devinfo->irq_count, bus->y2q_preinit_failed && !READ_ONCE(bus->y2q_failed));
++		if (!bus->y2q_preinit_failed)
++			WRITE_ONCE(bus->y2q_failed, true);
+ 		smp_store_release(&y2q_result, ret ?: -ENOMEM);
+ 		return;
+ 	}
+@@ -2823,6 +2832,44 @@
+ 	return ret;
+ }
+ 
++
++/* A rejected readback has no registered netdev. Keep the old DMA storage
++ * quarantined until both reset and power cycle have completed. The PCI
++ * function and its translated domain stay bound throughout. */
++extern void brcmf_y2q_retire(struct brcmf_pub *drvr);
++int y2q_reprobe(struct pci_dev *pdev);
++int y2q_reprobe(struct pci_dev *pdev)
++{
++	struct brcmf_bus *bus = dev_get_drvdata(&pdev->dev);
++	struct brcmf_pciedev_info *di = READ_ONCE(y2q_radio);
++	u32 id;
++	u16 cmd;
++
++	if (!di || di->pdev != pdev || !bus || !bus->y2q_preinit_failed ||
++	    !READ_ONCE(bus->y2q_failed) || di->irq_allocated ||
++	    pci_read_config_dword(pdev, PCI_VENDOR_ID, &id) ||
++	    id != (pdev->device << 16 | pdev->vendor) ||
++	    pci_read_config_word(pdev, PCI_COMMAND, &cmd) || cmd & PCI_COMMAND_MASTER ||
++	    y2q_domain(pdev))
++		return -EACCES;
++	smp_store_release(&y2q_result, -EINPROGRESS);
++	WRITE_ONCE(y2q_radio, NULL);
++	brcmf_y2q_retire(bus->drvr);
++	brcmf_free(&pdev->dev);
++	brcmf_pcie_release_scratchbuffers(di);
++	brcmf_pcie_release_ringbuffers(di);
++	brcmf_pcie_release_resource(di);
++	release_firmware(di->clm_fw);
++	brcmf_chip_detach(di->ci);
++	brcmf_release_module_param(di->settings);
++	kfree(bus->bus_priv.pcie);
++	kfree(bus->msgbuf->flowrings);
++	kfree(bus->msgbuf);
++	dev_set_drvdata(&pdev->dev, NULL);
++	kfree(bus);
++	kfree(di);
++	return brcmf_pcie_probe(pdev, NULL);
++}
+ 
+ static void
+ brcmf_pcie_remove(struct pci_dev *pdev)
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
+@@ -1260,8 +1260,11 @@
+ 
+ 	/* Bus is ready, do any initialization */
+ 	ret = brcmf_c_preinit_dcmds(ifp);
+-	if (ret < 0)
++	if (ret < 0) {
++		if (bus_if->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus_if->y2q_failed))
++			bus_if->y2q_preinit_failed = true;
+ 		goto fail;
++	}
+ 
+ 	brcmf_feat_attach(drvr);
+ 
+@@ -1318,6 +1321,11 @@
+ 	return 0;
+ 
+ fail:
++	if (bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		y2q_result_log(bus_if, "bus_start", ret);
++		/* Keep iflist alive until IRQ, work and DMA have stopped. */
++		return ret;
++	}
+ 	bphy_err(drvr, "failed: %d\n", ret);
+ 	if (drvr->config) {
+ 		brcmf_cfg80211_detach(drvr->config);
+@@ -1541,6 +1549,16 @@
+ 	brcmf_fwvid_detach(drvr);
+ }
+ 
++void brcmf_y2q_retire(struct brcmf_pub *drvr);
++void brcmf_y2q_retire(struct brcmf_pub *drvr)
++{
++	brcmf_net_detach(drvr->iflist[0]->ndev, false);
++	drvr->iflist[0] = NULL;
++	brcmf_fweh_detach(drvr);
++	brcmf_proto_detach(drvr);
++	brcmf_fwvid_detach(drvr);
++}
++
+ void brcmf_free(struct device *dev)
+ {
+ 	struct brcmf_bus *bus_if = dev_get_drvdata(dev);
