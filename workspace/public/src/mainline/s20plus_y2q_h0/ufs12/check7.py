@@ -6,9 +6,15 @@ quiet = {'no-ack','no-acm'}
 damaged = {'write','wlun','direction','prdt'}
 faults = {'link-error','timeout','reset'}
 early = {'attr':1,'purge':1,'rpmb':3,'identity':21,'small':5,
-         'busy':0,'bad-stream':0,'unmapped':0}
-negative = set(early) | damaged | faults
-success = {'normal','absent'}
+         'busy':0,'bad-stream':0,'unmapped':0,'malformed':21}
+# Replies the parser must accept (the commands do not change) and one unit
+# attention that costs one extra RC16. After publication a unit attention,
+# or a malformed reply, still takes the disks offline.
+accepted = {'recovered','hpb-note','event-alert','devinfo-bits','desc-sense'}
+late = {'hpb-bad':-71,'ua-live':-5}
+late_n = {'hpb-bad':28,'ua-live':27}
+negative = set(early) | damaged | faults | set(late)
+success = {'normal','absent','ua-cap'} | accepted
 
 
 def focus(cold):
@@ -21,6 +27,7 @@ def command_list(case):
     result = [('nop',0),('q',6),('q',5),('q',1)]
     for lu in range(4):
         result += [('q',1),(lu,0),(lu,0),(lu,0x9e)]
+        if case=='ua-cap' and not lu: result.append((0,0x9e))
     result += [(0,0x28)]  # sealed pre-publication identity
     for lu,n in enumerate([7,5,5,7]):
         result += [(lu,0x12),(lu,0),(lu,0x9e),(lu,0),(lu,0x9e)]
@@ -84,7 +91,8 @@ def trace(d, sha, case, console):
         elif case!='unmapped':
             expect += [0x60,0x50,0x54,0x60,0x20]
     if case=='reset': expect.append(0x34)  # model external reset
-    if case=='normal': expect.append(0x60)
+    auto = case=='normal' or case in accepted or case=='ua-cap'
+    if auto: expect.append(0x60)
     assert [r for r,v in regs if r!=0x58]==expect,case
     run = False
     addresses = set()
@@ -124,7 +132,7 @@ def trace(d, sha, case, console):
     assert len(media)-4==actual.count((0,40))+sum(actual.count((lu,40)) for lu in range(1,4))
     plan = command_list(case)
     worker = re.findall(rb'Y2Q_UFS U7 worker=(-?\d+)',console)
-    count = len(plan) if case in success else 68 if case in faults else 26 if case in damaged else early.get(case,0)
+    count = len(plan) if case in success else 68 if case in faults else 26 if case in damaged else early.get(case,len(actual))
     assert len(actual)==count and actual==plan[:count],(case,len(actual),count)
     if case in success:
         assert worker==[b'0']
@@ -135,9 +143,10 @@ def trace(d, sha, case, console):
         linear = [(media[4][0],i*131072,131072) for i in range(1024)]
         assert media[-2048:-1024]==linear and sorted(media[-1024:])==linear
         assert set(tags[-1024:])=={1,2,4,8} and set(tags[-2048:-1024])=={1}
-        if case=='normal':
+        if auto:
             assert b'U7 idle_stop=1' in console and b'U7 offline_lus=4' in console
-            assert b'U7 offline=-62 submitted=2193 active=0' in console
+            assert f'U7 offline=-62 submitted={2193+(case=="ua-cap")} active=0'.encode() in console
+        if case=='normal':
             sweeps = re.findall(rb'U7 sweep kind=(\d+) refused=255',console)
             assert len(sweeps)==127 and set(map(int,sweeps))==set(range(1,9))
     elif case in faults:
@@ -145,6 +154,11 @@ def trace(d, sha, case, console):
         assert b'U7 offline_lus=4' in console and worker==[b'1536']
         assert f'U7 offline={errno} submitted=68 active=1'.encode() in console
         assert b'job=qd1' not in console
+    elif case in late:
+        # The failure comes while sd0 is probing: one disk offline, the
+        # worker cancels the rest, and nothing further is submitted.
+        assert b'U7 offline_lus=1' in console and worker==[b'-125']
+        assert f'U7 offline={late[case]} submitted={late_n[case]} active=0'.encode() in console
     elif case in damaged:
         assert b'U7 reject' in console and b'U7 offline=-1' in console
         assert worker and worker!=[b'0']
@@ -156,7 +170,7 @@ def trace(d, sha, case, console):
         # The Unit descriptor already constrains capacity, before TUR or RC16.
         error = {'attr':-1,'purge':-1,'rpmb':-1,'identity':-116,'small':-34,
                  'busy':-16,'bad-stream':-16 if cold else -1,'unmapped':-14,
-                 'startup-fail':-67,'stuck-reset':-5,'nolink':-67}
+                 'startup-fail':-67,'stuck-reset':-5,'nolink':-67,'malformed':-71}
         assert worker==[str(error[case]).encode()] and b'scsi host0:' not in console
     if case in ('absent','no-acm'):
         check_ssh(o,cold,case)

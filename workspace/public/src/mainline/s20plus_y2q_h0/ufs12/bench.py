@@ -76,7 +76,7 @@ else:
                            '-o PreferredAuthentications=publickey -o ConnectTimeout=12 -i '+str(d/'keys/client')+' lab@y2q-ram "$@"\\n')
         wrapper.chmod(0o700)
         tail=('; u5-read; echo U5_READ_RC=$?; if printf arm5 > /sys/kernel/y2q_read_once 2>/dev/null; then echo SECOND_ARM_ACCEPTED; exit 2; fi; '
-              'echo second-arm-refused; cat /sys/kernel/y2q_ufs; klog 2000')
+              'echo second-arm-refused; cat /sys/kernel/y2q_ufs; cat /sys/kernel/y2q_replies 2>/dev/null; klog 2000')
         sp.run(['python3','CLIENT','--raw','--ssh',str(wrapper),'--cmd',script+tail],stdin=sp.DEVNULL,stdout=out,stderr=err,
                cwd=o,timeout=120,check=(CASE!='no-acm'))""".replace('CLIENT',client).replace('CASE',repr(op)))
     if trial >= 6:

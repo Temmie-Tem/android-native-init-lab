@@ -6,7 +6,9 @@ import subprocess as sp
 import sys
 
 d = Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and d == Path(__file__).resolve().parents[5]/'private/analysis/s20-u6'
+assert __debug__ and d in (
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u6',
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u6b')
 src = d/'linux-board'
 
 
@@ -76,7 +78,7 @@ for name,value in re.findall(r'^\s*((?:REG_\w+|UIC_CMD_DME_GET))\s*=\s*(0x[0-9a-
 code+='\n'.join(re.findall(r'^#define PA_\w+\s+0x[0-9a-fA-F]+$',pa,re.M))+'\n'
 code+=cut('init/nop-list.h','struct y2q_swap {','static bool swap_list(')
 code+='static struct y2q_swap x;\n'
-code+=cut('init/y2q-read.c','static int warm_pa(', 'static int sequence(')
+code+=cut('init/y2q-read.c','static int warm_pa(', 'static int item(')
 code+=r'''
 #undef y2q_ufs_note
 #define y2q_ufs_note(...) ((void)0)

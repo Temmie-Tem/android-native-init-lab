@@ -6,8 +6,10 @@ import sys
 
 here = Path(__file__).resolve().parent
 c = Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and c == here.parents[4]/'private/analysis/s20-u7c'
-w = c.with_name('s20-u7w')
+assert __debug__ and c in (
+    here.parents[4]/'private/analysis/s20-u7c',
+    here.parents[4]/'private/analysis/s20-u7bc')
+w = c.with_name(c.name[:-1]+'w')
 gate = (here/'gate7.inc').read_bytes()
 for d in (c,w):
     for mode in ('board','model'):

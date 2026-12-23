@@ -47,6 +47,8 @@ def reference(src, capture):
 
 def apply(src, mode, once, capture):
     reference(src, Path(capture))
+    for name in ('reply.inc','reply_log.inc','reply_model.inc'):
+        (src/'init'/name).write_bytes((here/name).read_bytes())
     file = src/'init/y2q-read.c'
     s = file.read_text()
     # Keep the U5 sampler, arm, stage receipts, swap, bounded stop and CPU selection.
@@ -54,7 +56,6 @@ def apply(src, mode, once, capture):
     s = s.replace('#include "pure.h"\n#include "policy.h"\n','').replace('#include "header-sha.h"\n','')
     s = once(s,'static bool read_sent;','')
     s = (s[:s.index('/* Check the complete wire')] + (here/'gate6.inc').read_text() +
-         s[s.index('static bool reset_ua'):s.index('static int transfer(')] +
          (here/'inventory6.inc').read_text() + '\n' + s[s.index('/* The generic core'):])
     s = once(s,'/* One owned list after cold link.', '/* Two disjoint pinned lists.')
     s = once(s,'issued==1 && !read_sent &&','issued==1 &&')

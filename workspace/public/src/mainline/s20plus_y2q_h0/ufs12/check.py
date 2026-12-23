@@ -164,7 +164,7 @@ def run():
     # Retained checks, with four deployed services and no radio.
     text = baseline.replace("rows['etc/station.conf'][1:]==","'etc/station.conf' not in rows and ")
     text = text.replace("b'VM_STATION_TOOLS' in log", "b'VM_STATION_TOOLS' not in log")
-    text = text.replace("live={'absent','unit','wifi-fail','lan','radio'}", "live={'absent'}"+("|{'no-acm'}" if trial>=5 else '')+"\ntimes.update(dict.fromkeys(set(negative)|quiet,552))")
+    text = text.replace("live={'absent','unit','wifi-fail','lan','radio'}", "live={'absent'}"+("|{'no-acm'}" if trial>=5 else '')+"\ntimes.update(dict.fromkeys(set(negative)|quiet"+("|(check7.success-{'normal','absent'})" if trial==7 else '')+",552))")
     text = text.replace("b'VM_STATES=active active active active active'", "b'VM_STATES=active active active inactive active'")
     text = text.replace("if case=='absent': assert b'station=unavailable' in outdata",
                         "if case=='absent': assert b'U'+str(trial).encode()+b' uptime=' in outdata")

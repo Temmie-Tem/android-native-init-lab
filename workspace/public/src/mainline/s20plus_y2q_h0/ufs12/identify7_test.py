@@ -6,7 +6,9 @@ import sys
 
 here = Path(__file__).resolve().parent
 d = Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and d == here.parents[4]/'private/analysis/s20-u7c'
+assert __debug__ and d in (
+    here.parents[4]/'private/analysis/s20-u7c',
+    here.parents[4]/'private/analysis/s20-u7bc')
 source = (here/'observe7.c').read_text()
 body = source[source.index('static const char *identify('):source.index('static int inventory(')]
 test = r'''

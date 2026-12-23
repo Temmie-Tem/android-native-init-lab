@@ -9,7 +9,7 @@ import sys
 
 here=Path(__file__).resolve().parent
 d=Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and d.parent==here.parents[4]/'private/analysis' and d.name in ('s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w')
+assert __debug__ and d.parent==here.parents[4]/'private/analysis' and d.name in ('s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw')
 tmp=d/'tmp'
 os.environ['TMPDIR']=str(tmp)
 board=d/'linux-board'
@@ -36,7 +36,7 @@ if d.name.startswith("s20-u7"):
     assert wire.index('!y7_gate(&io,t,started,published') < wire.index('writel(BIT(t),b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')
     assert wire.count('writel(BIT(t),b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')==1
 else:
-    assert wire.index('!permit(step,lu,arg,cold,init_sent)' if d.name=='s20-u6' else 'read_sent=true;') < wire.index('writel(1,b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')
+    assert wire.index('!permit(step,lu,arg,cold,init_sent)' if d.name.startswith('s20-u6') else 'read_sent=true;') < wire.index('writel(1,b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')
     assert wire.count('writel(1,b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')==1
 table=extract(phy,'static const struct { u16 off; u8 val; } table[]','\n\t\t};')
 entries=re.findall(r'\{ 0x([a-f0-9]+), 0x([a-f0-9]+) \}',table)

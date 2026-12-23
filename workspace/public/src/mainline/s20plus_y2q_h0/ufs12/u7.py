@@ -32,6 +32,8 @@ def inputs(src, capture):
 
 def install(src, mode, modify, once, capture, cold):
     inputs(src,Path(capture))
+    for name in ('reply.inc','reply_log.inc','reply_model.inc'):
+        (src/'init'/name).write_bytes((here/name).read_bytes())
     # Build on U5's pre-probe checks and real cold retirement. Unlike U6,
     # C enters from a firmware-owned RUN list, never a stopped warm trial.
     file = src/'init/y2q-read.c'
@@ -45,7 +47,6 @@ def install(src, mode, modify, once, capture, cold):
                   '/* Gated UFSHCD discovery and read-only disk transport. */')
     prefix += '#define Y7_COLD '+str(int(cold))+'\nstatic struct y2q_swap x;\n'
     prefix += s[s.index('#if FIXTURE'):s.index('/* Check the complete wire')]
-    prefix += s[s.index('static bool reset_ua'):s.index('static int transfer(')]
     prefix += s[s.index('/* The generic core'):s.index('/* A failed warm link')]
     warm = s[s.index('int y4_warm(struct device *dev'):s.index('    rc=sequence();')]
     warm = once(warm,'u32 val, run;', 'u32 run;')
@@ -179,6 +180,7 @@ def user(d, script, rows, once):
         sp.run(['file',target],check=True)
     rows['usr/bin/u7-observe'] = ((d/'tmp/u7-observe').read_bytes(),0o100700,0,0,0)
     script = once(script,'            cat y2q_ufs\n            exit 0','''            cat y2q_ufs
+            cat y2q_replies 2>/dev/null || true
             for job in partitions identify qd1 qd4; do
                 if [ -r "/run/u7-$job" ]; then cat "/run/u7-$job"; fi
             done

@@ -22,7 +22,8 @@ last = '(none)'
 number = 0
 stage = re.compile(r'U6 ([1-9][0-9]?) [a-z0-9-]+')
 summary = ('sequence=', 'warm_stopped=', 'stopped=', 'warm_rc=', 'read_rc=', 'worker=',
-           'unconfirmed=', 'descriptors=', 'gpt_', 'lu=', 'pa_', 'a=', 'pre_eol=')
+           'unconfirmed=', 'descriptors=', 'gpt_', 'lu=', 'pa_', 'a=', 'pre_eol=',
+           'items_failed=')
 
 
 def waiting():
