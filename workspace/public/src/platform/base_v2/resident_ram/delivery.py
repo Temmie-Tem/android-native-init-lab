@@ -3,7 +3,6 @@ No target/grant, session selection, live LAN lookup, device or transport call.
 """
 import json
 import gzip
-import lzma
 import os
 from pathlib import Path
 import shutil
@@ -11,7 +10,7 @@ import sys
 import tempfile
 from unittest.mock import patch
 
-from ram_build import LAB, MAIN, WORK, sk, read, sha, require
+from ram_build import INITRD, ARMED, unpack_initrd, LAB, MAIN, WORK, sk, read, sha, require
 from s22plus_native_records_v3 import pin, publish, verify
 
 LEAN = WORK/'lean'
@@ -62,7 +61,7 @@ def check(fields):
         folder=Path(scratch)
         view=peer.Station(LAB,fields,folder)
         view.preflight()
-        for change in [dict(return_seconds=fields['return_seconds']-1),
+        for change in [dict(return_seconds=view.value['duration']+peer.RETURN_MARGIN-1),
                        dict(boot_sha256='0'*64),dict(acm_serial='')]:
             try:
                 peer.Station(LAB,fields|change,folder)
@@ -87,9 +86,9 @@ def create(board, package, dest, study='BV2-RAM-SYSTEMD-30M'):
     # Bind the final archive and kernel to the actual bytes inside the sole member.
     from s22plus_autonomous_inspect_v1 import unpack_boot
     blob=unpack_boot((dest/'AP.tar.md5').read_bytes())['kernel']
-    for file in (board/'init.cpio.xz', WORK/'Image', WORK/'dtb'):
+    for file in (board/INITRD, WORK/'Image', WORK/'dtb'):
         require(blob.count(file.read_bytes())==1,'embedded member mismatch')
-    require(lzma.decompress((board/'init.cpio.xz').read_bytes())==gzip.decompress((board/'init.cpio.gz').read_bytes()),'embedded cpio')
+    require(unpack_initrd(board/INITRD)==gzip.decompress((board/'init.cpio.gz').read_bytes()),'embedded cpio')
     ram=sk.unpack((board/'init.cpio.gz').read_bytes())
     require(ram['init'][0]==(board/'init').read_bytes() and 'identity/client.key' not in ram
             and 'hostkey' not in ram and ram['debian/etc/ssh/lab.pub'][0]==(WORK/'board-client.pub').read_bytes(),
@@ -107,7 +106,7 @@ def create(board, package, dest, study='BV2-RAM-SYSTEMD-30M'):
     value.update(study=study,ap=ap,boot=boot,member=member,binding=pin(dest/'binding'))
     delivery=publish(dest/'delivery.json',value)
     fields=dict(ap=ap,boot_sha256=boot['sha256'],acm_serial=value['network']['serial'],
-                station=delivery,return_seconds=value['duration']+peer.RETURN_MARGIN)
+                station=delivery,return_seconds=value['duration']+max(1600 if ARMED else 0,peer.RETURN_MARGIN))
     member=check(fields)
     publish(dest/'station-fields.json',fields)
     print('lean AP and station replay PASS',member['name'],fields['return_seconds'])
@@ -117,5 +116,10 @@ def create(board, package, dest, study='BV2-RAM-SYSTEMD-30M'):
 
 if __name__=='__main__':
     os.umask(0o077)
-    create(WORK/'board-final',WORK/'carrier/package',
-           LAB/'workspace/private/outputs/s22plus-resident-ram30-20261223')
+    outputs=LAB/'workspace/private/outputs'
+    if ARMED:
+        from armed import armed_finish
+        create(WORK/'board-final',WORK/'carrier/package',
+               outputs/'s22plus-resident-armed-ram30-20261223',armed_finish.STUDY)
+    else:
+        create(WORK/'board-final',WORK/'carrier/package',outputs/'s22plus-resident-ram30-20261223')

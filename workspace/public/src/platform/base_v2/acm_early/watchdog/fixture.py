@@ -58,10 +58,7 @@ module_param(pings, ulong, 0444);
         print(result.strip())
 
 
-def build(dest, seconds=300):
-    require(seconds==300 or (ARMED_FINISH and seconds==60), "VM service duration")
-    info, ram = prepare(dest, virtual=True)
-    modules(dest)
+def instrument(dest, armed_finish):
     shutil.copyfile(HERE/"observe.inc", dest/"observe.inc")
     init = dest/"init.c"
     code = init.read_text()
@@ -100,9 +97,16 @@ def build(dest, seconds=300):
 #endif
 #include "download.inc" """.rstrip()))
     edit(dest/"download.inc", ('syscall(SYS_reboot,', 'vm_reboot(SYS_reboot,'))
-    if ARMED_FINISH:
+    if armed_finish:
         from armed_finish import faults
         faults(dest, edit)
+
+
+def build(dest, seconds=300):
+    require(seconds==300 or (ARMED_FINISH and seconds==60), "VM service duration")
+    info, ram = prepare(dest, virtual=True)
+    modules(dest)
+    instrument(dest, ARMED_FINISH)
     cmd = compile_init(dest, seconds, ["-DSTATION_VM","-DBACKUP_VM","-DCANARY_H0_VM"])
     for name, file in (("init","init"), ("reg.ko","g0q_wdt_lifecycle.ko"), ("driver.ko","gunyah_wdt.ko")):
         ram[name]=((dest/file).read_bytes(), *ram[name][1:])
