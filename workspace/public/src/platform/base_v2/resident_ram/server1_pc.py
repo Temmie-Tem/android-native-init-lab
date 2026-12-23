@@ -156,7 +156,7 @@ def inspect(data, expected=()):
         return len(rows)
 
 
-def current(runs, binding):
+def current(runs, binding, *, duration=1800):
     # Do not guess from directory mtimes. The signed hello binds this archive.
     from s22plus_native_records_v3 import clock, host_boot, read
     candidates=[]
@@ -166,7 +166,7 @@ def current(runs, binding):
         row=read(trace/'consumed.json')
         owner=row['owner']
         if (not row['virtual'] and owner.get('host_boot')==host_boot()
-                and row['at']<=clock()<row['at']+1800*10**9
+                and row['at']<=clock()<row["at"]+duration*10**9
                 and bytes.fromhex(row['hello'])[8:40]==binding):
             candidates.append(trace.parent)
     check(len(candidates)==1)

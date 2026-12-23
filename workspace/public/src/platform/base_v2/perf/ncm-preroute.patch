@@ -1,0 +1,74 @@
+BV21: trace the filtered station, route permit and guest netdev open
+
+Optional diagnostics on a fresh rendered board tree with acm_note.
+No observer permission, feed, transport, storage or return change.
+
+--- a/route.inc
++++ b/route.inc
+@@ -21,2 +21,16 @@
+ 
++/* Report only fixed labels and numbers. Keep the original single send,
++ * single receive and absolute bounds. Never log packet contents.
++ */
++static int route_result(const char *name, int value, int limit)
++{
++    if(value==limit)return 1;
++    char label[80];
++    int saved=errno;
++    int n=snprintf(label,sizeof label,"check=%s value=%d limit",name,value);
++    if(n>0 && (size_t)n<sizeof label)acm_note(label,limit);
++    errno=saved;
++    return 0;
++}
++
+ static int pre_route(void)
+@@ -32,2 +46,3 @@
+             if(nextbyte(pair[1],*p)||send(pair[1],ack,2,MSG_NOSIGNAL)!=2)_exit(82);
++            if(*p>='a')acm_note("station-step",(int)(p-completed)+1);
+         }
+@@ -38,5 +53,13 @@
+     if(pair[0]!=7)close(pair[0]);
++    acm_note("station-start-ms",now_ms());
+     station();
++    acm_note("station-done-ms",now_ms());
+     close(7);
+-    if(waitpid(peer,&status,0)!=peer || status || now_ms()>=85000)return 0;
++    if(!route_result("station_wait",waitpid(peer,&status,0)==peer,1) ||
++       !route_result("station_status",status,0))return 0;
++    uint64_t at=now_ms();
++    if(at>=85000){
++        acm_note("check=station_ms limit_exclusive=85000 value",at);
++        return 0;
++    }
+ 
+@@ -56,5 +79,19 @@
+     struct pollfd p={s,POLLIN,0};
+-    if(s<0 || send(s,packet,sizeof packet,0)!=sizeof packet ||
+-       poll(&p,1,8000)!=1 || p.revents!=POLLIN || recv(s,reply,sizeof reply,0)!=32 ||
+-       memcmp(reply,expected,32) || close(s) || now_ms()>=90000)return 0;
++    if(!route_result("route_socket",s>=0,1))return 0;
++    int n=send(s,packet,sizeof packet,0);
++    if(!route_result("route_send",n<0?-errno:n,sizeof packet))return 0;
++    acm_note("route-sent-ms",now_ms());
++    n=poll(&p,1,8000);
++    if(!route_result("route_poll",n<0?-errno:n,1) ||
++       !route_result("route_revents",p.revents,POLLIN))return 0;
++    n=recv(s,reply,sizeof reply,0);
++    if(!route_result("route_recv",n<0?-errno:n,32) ||
++       !route_result("route_match",memcmp(reply,expected,32)==0,1) ||
++       !route_result("route_close",close(s),0))return 0;
++    at=now_ms();
++    if(at>=90000){
++        acm_note("check=route_ms limit_exclusive=90000 value",at);
++        return 0;
++    }
++    acm_note("route-ok-ms",at);
+     dprintf(2,"BV21 route accepted\n");
+--- a/init.c
++++ b/init.c
+@@ -207,3 +207,4 @@
+     progressed();
+-    if(network("usb0"))return 9;
++    if(!route_result("usb_network",network("usb0"),0))return 9;
++    acm_note("usb-up-ms",now_ms());
+     int c=accept_peer("usb0"),pair[2];

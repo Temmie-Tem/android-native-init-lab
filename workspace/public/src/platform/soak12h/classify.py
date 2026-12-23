@@ -15,7 +15,7 @@ ROOT = HERE.parents[3] / "private/outputs/s22plus-v2-soak12h-h0-20261217"
 HORIZON = 43200
 
 
-def verdict(ring, http, ssh, usb, wlan, due, duration, *, usb_lost=False):
+def verdict(ring, http, ssh, usb, wlan, due, duration, *, usb_lost=False, server5=False):
     """Use independent path outcomes. Never infer a reset from timeouts."""
     if ring.reset:
         return "RESET_OBSERVED", []
@@ -25,7 +25,7 @@ def verdict(ring, http, ssh, usb, wlan, due, duration, *, usb_lost=False):
         return "THERMAL_STOP", []
     if usb_lost and (http or ssh or wlan):
         return "USB_LOSS_WIFI_ALIVE", []
-    if not (http or ssh):
+    if not (http or ssh) and not (server5 and usb):
         if not usb:
             check(not (http or ssh or wlan), "partial loss without USB evidence")
             return "BOTH_LOST", []
@@ -46,9 +46,11 @@ def verdict(ring, http, ssh, usb, wlan, due, duration, *, usb_lost=False):
     check(len(ring.rows) == duration//30+1 and ring.rows[-1]["elapsed"] >= duration*1000,
           "incomplete sample coverage")
     for row in ring.rows:
-        check(not row["stop"] and row["kick_ok"] and row["link"] and row["lease"] > 0 and
-              0 <= row["battery"] < 45000 and row["cpu"] < 70000 and not row["disconnect"] and
-              not row["rekey_fail"] and not row["dhcp_fail"] and not row["overruns"],
+        radio_ok = (row["link"] and row["lease"] > 0 and not row["disconnect"] and
+                    not row["rekey_fail"] and not row["dhcp_fail"])
+        check(not row["stop"] and row["kick_ok"] and not row["overruns"] and
+              0 <= row["battery"] < 45000 and
+              (row["cpu"] < 65000 and row["soc"] > 35 if server5 else row["cpu"] < 70000 and radio_ok),
               "negative or incomplete guest evidence")
     return ("HEALTHY_12H" if duration == HORIZON else None), []
 
@@ -80,6 +82,7 @@ class Replay:
     """The live prober verified MACs with its ephemeral key. Offline integrity
     relies on the retained host receipt digest and trusted local storage."""
     protocol = None
+    server5 = False
 
     def __init__(self, events, scale, *, permit_seconds=2, key=None):
         self.key = key
@@ -183,11 +186,19 @@ class Replay:
         if historical_prefix and not stop and due < duration:
             return dict(verdict=None, continue_observation=True, end=due, transient=transient,
                         samples=len(self.ring.rows), counts=self.counts)
-        name, hints = verdict(self.ring, http, ssh, usb, wlan, due, duration,
+        if self.server5:
+            check(duration == 21600 and self.station_slots and self.protocol and self.key,
+                  "wrong six-hour replay")
+        name, hints = verdict(self.ring, http, ssh, usb, wlan, due, duration, server5=self.server5,
                               usb_lost="U" in self.starts and not usb)
         rows = self.ring.rows
         last = rows[-1] if rows else {}
-        return dict(verdict=name, hints=hints, end=due, transient=transient, counts=self.counts, samples=len(rows),
+        extra = {}
+        if self.server5:
+            extra["degraded"] = bool(transient["H"] or transient["S"] or any(
+                not r["link"] or not r["lease"] or r["disconnect"] or r["rekey_fail"] or r["dhcp_fail"]
+                for r in rows))
+        return dict(**extra, verdict=name, hints=hints, end=due, transient=transient, counts=self.counts, samples=len(rows),
                     last_pre_probe_ms=pre_probe_ms,
                     since_previous_usb_ms=round((probe_ns-previous_usb_end)/1e6, 3),
                     usb_rx=self.usb_rx, fallback=self.counts["W"], reset=self.ring.reset,

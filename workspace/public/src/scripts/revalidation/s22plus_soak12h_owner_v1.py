@@ -73,7 +73,10 @@ class Observer(probe.Probe):
         self.stop_check()
         self.watch()
         iface,index,source,peer = self.routes[int(slot!=0)]
-        require(socket.if_nametoindex(iface)==index, "changed soak interface")
+        same=socket.if_nametoindex(iface)==index
+        if not same and slot and getattr(self,"server5",False):
+            raise OSError("server5 WLAN unavailable")
+        require(same, "changed soak interface")
         stream.setsockopt(socket.SOL_SOCKET,socket.SO_BINDTODEVICE,iface.encode()+b"\0")
         stream.setsockopt(socket.SOL_SOCKET,socket.SO_DONTROUTE,1)
         stream.bind((source,0))
@@ -121,6 +124,8 @@ def collect_bound(value,folder,guard,found,station,bound,window,udp):
     intent=publish(folder/"soak-intent.json",dict(owner=window,station=station,at=clock()))
     duration=value["duration"] if value["variant"]=="BV21" else 43200
     prober=Observer(folder,key,live,routes,boot,duration)
+    from s22plus_early_station_v1 import server5
+    prober.server5=server5(value,window)
     if value["variant"]=="BV21":
         import bv21
         prober.protocol=bv21.Service
@@ -143,6 +148,9 @@ def collect_bound(value,folder,guard,found,station,bound,window,udp):
             raw,peer=udp.recvfrom(117)
         except TimeoutError:
             pass
+        except OSError:
+            if not prober.server5:
+                raise
         else:
             publish(folder/"shutdown.json",dict(raw=raw.hex(),source=peer[0],at=clock()))
     publish(folder/"soak-end.json",dict(intent=intent,trace=pin(prober.trace, maximum=TRACE_MAX),result=result,at=clock()))
@@ -169,11 +177,16 @@ def proof_bound(value,folder,station,bound,window):
         import bv21
         replay.protocol=bv21.Service
     duration=value["duration"] if replay.protocol else 43200
+    from s22plus_early_station_v1 import server5
+    replay.server5=server5(value,window)
     report=replay.assess(duration)
     if replay.protocol:
         bv21.validate(replay.ring.rows)
         # The shared classifier reserves HEALTHY_12H for milestones. Its
         # complete short schedule still needs the bound shutdown evidence.
+        if replay.server5 and report["verdict"] is None and not (folder/"shutdown.json").exists():
+            # The final U is a pull, never evidence of an armed finish.
+            report["verdict"]="NO_PROOF_6H"
         if report["verdict"] in (None, "HEALTHY_12H"):
             require(report["end"]==duration and report["samples"]==duration//30+1
                     and report["elapsed_s"]>=duration, "incomplete feature trace")

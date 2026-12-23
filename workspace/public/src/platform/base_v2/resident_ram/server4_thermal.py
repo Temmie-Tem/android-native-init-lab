@@ -16,10 +16,10 @@ CASES = {
 }
 
 
-def compile_case(name):
+def compile_case(name, *, target=None):
     source, seconds, digest = CASES[name]
     src = ARM/source
-    dest = CAP/name
+    dest = target or CAP/name
     dest.mkdir(parents=True)
     for file in src.iterdir():
         if file.suffix in ('.inc','.h','.c'):
@@ -27,7 +27,7 @@ def compile_case(name):
     flags = ['-DSTATION_VM','-DBACKUP_VM','-DCANARY_H0_VM'] if name.startswith('vm-') else []
     flags.append(f"-fmacro-prefix-map={dest}={src}")
     base.compile_init(dest,seconds,flags)
-    require(sha(src/'init')==sha(WORK/name/'init')==sha(dest/'init')==digest,'donor init mismatch')
+    require((target is not None or sha(WORK/name/'init')==digest) and sha(src/'init')==sha(dest/'init')==digest,'donor init mismatch')
     for member, original, count in [('meter.c','s->cpu_mc >= 70000',2),
                                      ('board_live.inc','zones[j]>=70000',1)]:
         p = dest/member

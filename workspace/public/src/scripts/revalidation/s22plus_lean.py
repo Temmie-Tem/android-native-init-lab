@@ -446,14 +446,22 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         result['recovery_error'] = type(exc).__name__
     finally:
         stop.set()
+    six = getattr(station, 'server5', False)
+    if six:
+        result['degraded'] = station.degraded
+        if result.get('station') == 'NO_PROOF':
+            result['station'] = 'NO_PROOF_6H'
     # An armed finish alone is provisional. Never put its timing check
     # on the recovery path or treat a delayed second boot as a clean end.
     if result.get('station') == 'AWAITING_DOWNLOAD':
-        result['station'] = 'NO_PROOF'
+        result['station'] = 'NO_PROOF_6H' if six else 'NO_PROOF'
         if result['status'] == 'ANDROID_CLOSED_HEALTHY':
             try:
                 result['armed_finish'] = station.confirm_download(restored_endpoint)
-                result['station'] = 'HEALTHY_30M'
+                if six:
+                    result['station'] = 'DEGRADED_6H' if station.degraded else 'HEALTHY_6H'
+                else:
+                    result['station'] = 'HEALTHY_30M'
             except (Exception, KeyboardInterrupt) as exc:
                 result['station_error'] = type(exc).__name__
     try:
@@ -467,7 +475,7 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
         registry.retire_f1_owner(ROOT, folder, binding)
     return dict(status=result['status'], attendance=attendance, candidate=result['candidate'], diagnostic=result['diagnostic'],
                 station=result.get('station'),
-                evidence=str(folder.relative_to(ROOT)))
+                evidence=str(folder.relative_to(ROOT)), **({'degraded': station.degraded} if six else {}))
 
 
 def _health(folder, adb, device, android, start, guard):

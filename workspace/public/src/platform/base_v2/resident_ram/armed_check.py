@@ -4,7 +4,7 @@ import re
 from ram_build import read, require
 
 
-def validate_armed(folder, mode, log):
+def validate_armed(folder, mode, log, *, duration=None):
     def one(pattern):
         hits=re.findall('^'+pattern+'$',log,re.M)
         require(len(hits)==1,'expected one '+pattern)
@@ -57,7 +57,7 @@ def validate_armed(folder, mode, log):
             require(marker in log and log.rfind('RAM feed')<log.index(marker) and
                     len(feeds)==1 and restart-feeds[0]<15000,'feed after freeze')
         else:
-            rows=61 if mode=='normal' else 11
+            rows=(duration//30+1 if duration else 61) if mode=='normal' else 11
             one(rf'SOAK return active=1 armed=1 rows={rows} ms=\d+')
             one(rf'VM finish ms=\d+ fds=1 owner={pid}')
             one('VM finish'+counters)

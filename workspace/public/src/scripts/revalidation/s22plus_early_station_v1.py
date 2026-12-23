@@ -27,6 +27,18 @@ STATUS='AUTHENTICATED_STATION_TRACE'
 PORT=47649
 LAN_PORT=48479
 ARMED_STUDY='BV2-ARMED-FINISH-30M'
+SERVER5_STUDY='BV2-SERVER5-6H'
+
+
+def server5(value, window=None):
+    if value.get('study')!=SERVER5_STUDY:
+        return False
+    require(value.get('variant')=='BV21' and type(value.get('duration')) is int
+            and value['duration']==21600, 'wrong server5 study')
+    if window is not None:
+        require(window.get('study')==SERVER5_STUDY and type(window.get('duration')) is int
+                and window['duration']==21600, 'wrong server5 window')
+    return True
 
 def digest(b):
     return hashlib.sha256(b).digest()
@@ -448,10 +460,11 @@ def consume_route(udp,value,folder,guard,bound,*,virtual=False,window=None):
 
 
 def verify_shutdown(value,folder,bound,station,*,virtual=False,window=None):
-    armed=value.get('study')==ARMED_STUDY
+    six=server5(value,window)
+    armed=six or value.get('study')==ARMED_STUDY
     if armed:
         require(value['variant']=='BV21' and (virtual or
-                (window is not None and value['duration']==1800)), 'unexpected armed finish')
+                (window is not None and (six or value['duration']==1800))), 'unexpected armed finish')
     label, length=(b'BV2ARMED',116) if armed else (b'BV2CLOSE',108)
     permit=read(folder/'route-consumed.json')
     raw=bytes.fromhex(permit['raw'])

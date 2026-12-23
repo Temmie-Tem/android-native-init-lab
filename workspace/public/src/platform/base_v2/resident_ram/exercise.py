@@ -85,7 +85,7 @@ def command(src, trace, ports):
     return cmd,net,ip
 
 
-def run(src, folder, fault):
+def run(src, folder, fault, *, duration=None):
     require(os.readlink('/proc/self/ns/net')!=os.environ['OUTER_NET'] and
             [n for i,n in socket.if_nameindex()]==['lo'],'isolated loopback required')
     console=folder/'console.log'
@@ -99,6 +99,9 @@ def run(src, folder, fault):
         cmd[cmd.index('-smp')+1]='8'
         cmd+=['-append',fault,'-trace','enable=arm_psci_call,file='+str(folder/'psci.log')]
         value.update(study=station.ARMED_STUDY,duration=300 if fault=='blocked' else 1800)
+    if duration is not None:
+        require(ARMED and fault=='normal' and duration in (300,3600),'unexpected VM duration')
+        value['duration']=duration
     seconds=value['duration']
     if honey:
         from honey_ram import STUDY
@@ -117,8 +120,8 @@ def run(src, folder, fault):
                 require(guest.wait(timeout=65)==0,'early reset')
                 return
             def watch():
-                require(guest.poll() is None and console.stat().st_size<524288 and
-                        probe.clock()-now<2025*10**9,'VM stopped or expired')
+                require(guest.poll() is None and console.stat().st_size<(1048576 if duration==3600 else 524288) and
+                        probe.clock()-now<((seconds+225) if duration else 2025)*10**9,'VM stopped or expired')
                 return console.read_bytes()
             def guard():
                 require(probe.clock()<bound['end_ns'],'startup expired')
@@ -203,11 +206,11 @@ def run(src, folder, fault):
                     guest.wait()
 
 
-def validate(folder,mode):
+def validate(folder,mode, *, duration=None):
     lines=(folder/'console.log').read_text(errors='replace')
     if ARMED and mode=='between':
         from armed_check import validate_armed
-        return validate_armed(folder,mode,lines)
+        return validate_armed(folder,mode,lines,duration=duration)
     ends=re.findall(r'SOAK return active=(\d) armed=(\d) rows=(\d+) ms=(\d+)',lines)
     require(len(ends)==1,'missing or repeated guardian return')
     active,armed,rows,end=map(int,ends[0])
@@ -218,7 +221,7 @@ def validate(folder,mode):
             require(0<now-feeds[i-1][1]<15000 and sample>feeds[i-1][2],'stale or duplicate feed')
     if ARMED:
         from armed_check import validate_armed
-        return validate_armed(folder,mode,lines)
+        return validate_armed(folder,mode,lines,duration=duration)
     if mode in ('normal','honey'):
         require((active,armed,rows)==(1,0,61) and feeds and 'SOAK stopped reason=0 disarm=0' in lines
                 and read(folder/'verified.json')['shutdown']['kicks']==len(feeds),'no clean disarm')
