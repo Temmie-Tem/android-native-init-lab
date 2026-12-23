@@ -1,0 +1,120 @@
+--- a/drivers/usb/gadget/function/f_ncm.c
++++ b/drivers/usb/gadget/function/f_ncm.c
+@@ -19,6 +19,7 @@
+ #include <linux/etherdevice.h>
+ #include <linux/crc32.h>
+ #include <linux/string_choices.h>
++#include <linux/workqueue.h>
+ 
+ #include <linux/usb/cdc.h>
+ #include <linux/usb/gadget.h>
+@@ -57,6 +58,9 @@
+ 	struct usb_request		*notify_req;
+ 	u8				notify_state;
+ 	atomic_t			notify_count;
++	struct delayed_work		refresh;
++	unsigned long			open_rx;
++	u8				refresh_left;
+ 	bool				is_open;
+ 
+ 	const struct ndp_parser_opts	*parser_opts;
+@@ -618,6 +622,38 @@
+ 	ncm_do_notify(ncm);
+ }
+ 
++/* The options own the netdev across data alt changes until after unbind.
++ * Linux hosts arm their interrupt URB independently of the gadget open.
++ * Reannounce the current state twice at most, only on a silent link.
++ * RX is a hint to stop early, never authorization or proof of a peer.
++ */
++static unsigned long ncm_rx_packets(struct f_ncm *ncm)
++{
++	struct f_ncm_opts *opts = container_of(ncm->port.func.fi,
++					       struct f_ncm_opts, func_inst);
++
++	return READ_ONCE(opts->net->stats.rx_packets);
++}
++
++static void ncm_refresh(struct work_struct *work)
++{
++	struct f_ncm *ncm = container_of(to_delayed_work(work),
++					 struct f_ncm, refresh);
++	unsigned long flags;
++
++	spin_lock_irqsave(&ncm->lock, flags);
++	/* Alt zero and disable clear netdev before disconnect. */
++	if (ncm->refresh_left && READ_ONCE(ncm->netdev) &&
++	    ncm->open_rx == ncm_rx_packets(ncm)) {
++		if (--ncm->refresh_left)
++			schedule_delayed_work(&ncm->refresh, 4 * HZ);
++		/* Never steal a pending request or rewind SPEED in flight. */
++		if (!atomic_read(&ncm->notify_count))
++			ncm_notify(ncm);
++	}
++	spin_unlock_irqrestore(&ncm->lock, flags);
++}
++
+ static void ncm_notify_complete(struct usb_ep *ep, struct usb_request *req)
+ {
+ 	struct f_ncm			*ncm = req->context;
+@@ -883,7 +919,7 @@
+ 
+ 		if (ncm->netdev) {
+ 			DBG(cdev, "reset ncm\n");
+-			ncm->netdev = NULL;
++			WRITE_ONCE(ncm->netdev, NULL);
+ 			gether_disconnect(&ncm->port);
+ 			ncm_reset_values(ncm);
+ 		}
+@@ -919,7 +955,7 @@
+ 			net = gether_connect(&ncm->port);
+ 			if (IS_ERR(net))
+ 				return PTR_ERR(net);
+-			ncm->netdev = net;
++			WRITE_ONCE(ncm->netdev, net);
+ 		}
+ 	} else
+ 		goto fail;
+@@ -1409,7 +1445,7 @@
+ 	DBG(cdev, "ncm deactivated\n");
+ 
+ 	if (ncm->netdev) {
+-		ncm->netdev = NULL;
++		WRITE_ONCE(ncm->netdev, NULL);
+ 		gether_disconnect(&ncm->port);
+ 	}
+ 
+@@ -1447,6 +1483,9 @@
+ 
+ 	spin_lock(&ncm->lock);
+ 	ncm->is_open = true;
++	ncm->open_rx = ncm_rx_packets(ncm);
++	ncm->refresh_left = 2;
++	mod_delayed_work(system_percpu_wq, &ncm->refresh, 2 * HZ);
+ 	ncm_notify(ncm);
+ 	spin_unlock(&ncm->lock);
+ }
+@@ -1459,6 +1498,7 @@
+ 
+ 	spin_lock(&ncm->lock);
+ 	ncm->is_open = false;
++	ncm->refresh_left = 0;
+ 	ncm_notify(ncm);
+ 	spin_unlock(&ncm->lock);
+ }
+@@ -1767,6 +1807,7 @@
+ 
+ 	ncm_opts = container_of(f->fi, struct f_ncm_opts, func_inst);
+ 
++	cancel_delayed_work_sync(&ncm->refresh);
+ 	hrtimer_cancel(&ncm->task_timer);
+ 
+ 	kfree(f->os_desc_table);
+@@ -1814,6 +1855,7 @@
+ 	}
+ 
+ 	spin_lock_init(&ncm->lock);
++	INIT_DELAYED_WORK(&ncm->refresh, ncm_refresh);
+ 	ncm_reset_values(ncm);
+ 	ncm->port.ioport = netdev_priv(opts->net);
+ 	mutex_unlock(&opts->lock);

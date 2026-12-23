@@ -1,0 +1,60 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -342,6 +342,7 @@
+ 
+ struct brcmf_msgbuf_pktids {
+ 	u32 array_size;
++	u32 first_idx;
+ 	u32 last_allocated_idx;
+ 	enum dma_data_direction direction;
+ 	struct brcmf_msgbuf_pktid *array;
+@@ -401,7 +402,7 @@
+ 	do {
+ 		(*idx)++;
+ 		if (*idx == pktids->array_size)
+-			*idx = 0;
++			*idx = pktids->first_idx;
+ 		if (array[*idx].allocated.counter == 0)
+ 			if (atomic_cmpxchg(&array[*idx].allocated, 0, 1) == 0)
+ 				break;
+@@ -2349,10 +2350,11 @@
+ 						     DMA_TO_DEVICE);
+ 	if (!msgbuf->tx_pktids)
+ 		goto fail;
+-	msgbuf->rx_pktids = brcmf_msgbuf_init_pktids(NR_RX_PKTIDS,
++	msgbuf->rx_pktids = brcmf_msgbuf_init_pktids(NR_RX_PKTIDS + 1,
+ 						     DMA_BIDIRECTIONAL);
+ 	if (!msgbuf->rx_pktids)
+ 		goto fail;
++	msgbuf->rx_pktids->first_idx = 1;
+ 
+ 	msgbuf->flow = brcmf_flowring_attach(drvr->bus_if->dev,
+ 					     if_msgbuf->max_flowrings);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -611,7 +611,12 @@
+ {
+ 	u16 *address = devinfo->idxbuf + mem_offset;
+ 
+-	return (*(address));
++	u16 value = READ_ONCE(*address);
++
++	/* Ownership comes from a DMA index, possibly ahead of the IRQ.
++	 * Don't touch a slot before observing the producer/consumer. */
++	dma_mb();
++	return value;
+ }
+ 
+ 
+@@ -621,7 +626,10 @@
+ {
+ 	u16 *address = devinfo->idxbuf + mem_offset;
+ 
+-	*(address) = value;
++	/* Publish populated H2D slots or release consumed D2H slots
++	 * before the index. An unrelated ring can ring DB0 concurrently. */
++	dma_mb();
++	WRITE_ONCE(*address, value);
+ }
+ 
+ 

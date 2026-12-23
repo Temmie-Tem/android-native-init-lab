@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "y2q.dts"
+
+// Keep the six-tree loader and the known 7.2.11 RAM map identical in the A/B.
+/delete-node/ &adsp_rpc_remote_heap_mem;
+/delete-node/ &cam_mclk3_default;
+&adsp {
+	glink-edge {
+		fastrpc {
+			/delete-property/ memory-region;
+			/delete-property/ qcom,vmids;
+		};
+	};
+};
+&pdc {
+	reg = <0 0x0b220000 0 0x30000>, <0 0x17c000f0 0 0x60>;
+};

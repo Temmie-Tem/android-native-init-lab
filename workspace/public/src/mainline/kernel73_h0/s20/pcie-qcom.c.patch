@@ -1,0 +1,291 @@
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -1020,6 +1020,8 @@
+ 	return 0;
+ }
+ 
++extern void y2q_release(const char *stage, int rc);
++
+ static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
+ {
+ 	struct qcom_pcie_resources_2_7_0 *res = &pcie->res.v2_7_0;
+@@ -1089,7 +1091,7 @@
+ err_disable_clocks:
+ 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
+ err_disable_regulators:
+-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
++	y2q_release("rc_off", regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies));
+ 
+ 	return ret;
+ }
+@@ -1138,7 +1140,7 @@
+ 
+ 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
+ 
+-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
++	y2q_release("rc_off", regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies));
+ }
+ 
+ static int qcom_pcie_config_sid_1_9_0(struct qcom_pcie *pcie)
+@@ -1233,18 +1235,10 @@
+ 
+ 		val = readl(bdf_to_sid_base + hash * sizeof(u32));
+ 
+-		/* If the register is already populated, look for next available entry */
+-		while (val) {
+-			u8 current_hash = hash++;
+-			u8 next_mask = 0xff;
+-
+-			/* If NEXT field is NULL then update it with next hash */
+-			if (!(val & next_mask)) {
+-				val |= (u32)hash;
+-				writel(val, bdf_to_sid_base + current_hash * sizeof(u32));
+-			}
+-
+-			val = readl(bdf_to_sid_base + hash * sizeof(u32));
++		/* The two pinned entries hash to distinct slots. Never walk
++		 * an unexpected collision or a stuck register with power on. */
++		if (val) {
++				return -EIO;
+ 		}
+ 
+ 		/* BDF [31:16] | SID [15:8] | NEXT [7:0] */
+@@ -1400,16 +1394,20 @@
+ 	list_for_each_entry(port, &pcie->ports, list) {
+ 		ret = phy_set_mode_ext(port->phy, PHY_MODE_PCIE, PHY_MODE_PCIE_RC);
+ 		if (ret)
+-			return ret;
++			goto err_power_off;
+ 
+ 		ret = phy_power_on(port->phy);
+-		if (ret) {
+-			qcom_pcie_phy_power_off(pcie);
+-			return ret;
+-		}
++		if (ret)
++			goto err_power_off;
+ 	}
+ 
+ 	return 0;
++
++err_power_off:
++	list_for_each_entry_continue_reverse(port, &pcie->ports, list)
++		phy_power_off(port->phy);
++
++	return ret;
+ }
+ 
+ static void qcom_pcie_configure_ports(struct qcom_pcie *pcie)
+@@ -1536,7 +1534,7 @@
+ 	writel(ELBI_SYS_CTRL_PME_TURNOFF_MSG, pci->elbi_base + ELBI_SYS_CTRL);
+ }
+ 
+-static const struct dw_pcie_host_ops qcom_pcie_dw_ops = {
++static const struct dw_pcie_host_ops qcom_pcie_dw_ops __maybe_unused = {
+ 	.init		= qcom_pcie_host_init,
+ 	.deinit		= qcom_pcie_host_deinit,
+ 	.post_init	= qcom_pcie_host_post_init,
+@@ -1892,7 +1890,7 @@
+ 	return 0;
+ }
+ 
+-static void qcom_pcie_init_debugfs(struct qcom_pcie *pcie)
++static void __maybe_unused qcom_pcie_init_debugfs(struct qcom_pcie *pcie)
+ {
+ 	struct dw_pcie *pci = pcie->pci;
+ 	struct device *dev = pci->dev;
+@@ -1907,7 +1905,7 @@
+ 				    qcom_pcie_link_transition_count);
+ }
+ 
+-static irqreturn_t qcom_pcie_global_irq_thread(int irq, void *data)
++static irqreturn_t __maybe_unused qcom_pcie_global_irq_thread(int irq, void *data)
+ {
+ 	struct qcom_pcie *pcie = data;
+ 	struct dw_pcie_rp *pp = &pcie->pci->pp;
+@@ -2106,7 +2104,7 @@
+ 	return 0;
+ }
+ 
+-static int qcom_pcie_parse_ports(struct qcom_pcie *pcie)
++static int __maybe_unused qcom_pcie_parse_ports(struct qcom_pcie *pcie)
+ {
+ 	struct qcom_pcie_perst *perst, *tmp_perst;
+ 	struct qcom_pcie_port *port, *tmp_port;
+@@ -2153,10 +2151,6 @@
+ 	if (IS_ERR(phy))
+ 		return PTR_ERR(phy);
+ 
+-	ret = phy_init(phy);
+-	if (ret)
+-		return ret;
+-
+ 	port = devm_kzalloc(dev, sizeof(*port), GFP_KERNEL);
+ 	if (!port)
+ 		return -ENOMEM;
+@@ -2165,6 +2159,10 @@
+ 	if (!perst)
+ 		return -ENOMEM;
+ 
++	ret = phy_init(phy);
++	if (ret)
++		return ret;
++
+ 	port->phy = phy;
+ 	INIT_LIST_HEAD(&port->list);
+ 	list_add_tail(&port->list, &pcie->ports);
+@@ -2177,8 +2175,18 @@
+ 	return 0;
+ }
+ 
++#include "station.inc"
++
++/* Binding is only the reservation. Never train under the probe lock. */
+ static int qcom_pcie_probe(struct platform_device *pdev)
+ {
++	return y2q_late_match(&pdev->dev) &&
++	       of_property_present(pdev->dev.of_node, "samsung,y2q-station") ?
++	       0 : -ENODEV;
++}
++
++static int y2q_run_bound(struct platform_device *pdev)
++{
+ 	struct qcom_pcie_perst *perst, *tmp_perst;
+ 	struct qcom_pcie_port *port, *tmp_port;
+ 	const struct qcom_pcie_cfg *pcie_cfg;
+@@ -2187,9 +2195,26 @@
+ 	struct dw_pcie_rp *pp;
+ 	struct resource *res;
+ 	struct dw_pcie *pci;
+-	int ret, irq;
++	int ret;
++
++	bool y2q = of_machine_is_compatible("samsung,y2q");
++	bool station_dt = of_property_present(dev->of_node, "samsung,y2q-station");
+ 
+ 	pcie_cfg = of_device_get_match_data(dev);
++	{
++		u32 domain;
++
++		res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "parf");
++		if (!y2q || !station_dt || pcie_cfg != &cfg_1_9_0 ||
++		    !of_device_is_compatible(dev->of_node, "qcom,pcie-sm8250") ||
++		    !res || res->start != 0x01c00000 ||
++		    of_property_read_u32(dev->of_node, "linux,pci-domain", &domain) ||
++		    domain || atomic_read(&y2q_phase) != Y_TRAIN)
++			return -ENODEV;
++		if (y2q_expired())
++			return -ETIMEDOUT;
++		pr_info("Y2Q_RC0 probe\n");
++	}
+ 	if (!pcie_cfg) {
+ 		dev_err(dev, "No platform data\n");
+ 		return -ENODATA;
+@@ -2301,12 +2326,19 @@
+ 	}
+ 
+ 	ret = pcie->cfg->ops->get_resources(pcie);
+-	if (ret)
++	if (ret) {
++		y2q_note("get_resources", ret);
+ 		goto err_pm_runtime_put;
++	}
+ 
+-	pp->ops = &qcom_pcie_dw_ops;
++	pp->ops = &station_ops;
+ 
+-	ret = qcom_pcie_parse_ports(pcie);
++	pcie->reset = devm_gpiod_get(dev, "perst", GPIOD_OUT_HIGH);
++	if (IS_ERR(pcie->reset)) {
++		ret = PTR_ERR(pcie->reset);
++		goto err_pm_runtime_put;
++	}
++	ret = -ENODEV;
+ 	if (ret) {
+ 		if (ret != -ENODEV) {
+ 			dev_err_probe(pci->dev, ret,
+@@ -2320,65 +2352,38 @@
+ 		 * node. This is to maintain DT backwards compatibility.
+ 		 */
+ 		ret = qcom_pcie_parse_legacy_binding(pcie);
+-		if (ret)
++		if (ret) {
++			y2q_note("pciephy", ret);
+ 			goto err_pm_runtime_put;
++		}
+ 	}
+ 
+ 	platform_set_drvdata(pdev, pcie);
+ 
++	WRITE_ONCE(station, pcie);
+ 	ret = dw_pcie_host_init(pp);
+-	if (ret) {
+-		dev_err_probe(dev, ret, "cannot initialize host\n");
+-		goto err_phy_exit;
+-	}
+-
+-	irq = platform_get_irq_byname_optional(pdev, "global");
+-	if (irq > 0) {
+-		const char *name;
+-
+-		name = devm_kasprintf(dev, GFP_KERNEL, "qcom_pcie_global_irq%d",
+-				      pci_domain_nr(pp->bridge->bus));
+-		if (!name) {
+-			ret = -ENOMEM;
+-			goto err_host_deinit;
+-		}
+-
+-		ret = devm_request_threaded_irq(&pdev->dev, irq, NULL,
+-						qcom_pcie_global_irq_thread,
+-						IRQF_ONESHOT, name, pcie);
+-		if (ret) {
+-			dev_err_probe(&pdev->dev, ret,
+-				      "Failed to request Global IRQ\n");
+-			goto err_host_deinit;
+-		}
+-
+-		writel_relaxed(PARF_INT_ALL_LINK_DOWN | PARF_INT_MSI_DEV_0_7,
+-				pcie->parf + PARF_INT_ALL_MASK);
+-
+-		pcie->global_irq = irq;
+-	}
+-
+-	qcom_pcie_icc_opp_update(pcie);
+-
+-	if (pcie->mhi)
+-		qcom_pcie_init_debugfs(pcie);
+-
+-	return 0;
+-
+-err_host_deinit:
+-	dw_pcie_host_deinit(pp);
+-err_phy_exit:
++	if (!ret || powered)
++		return ret;
+ 	list_for_each_entry_safe(port, tmp_port, &pcie->ports, list) {
+ 		list_for_each_entry_safe(perst, tmp_perst, &port->perst, list)
+ 			list_del(&perst->list);
+-		phy_exit(port->phy);
++		int off = phy_exit(port->phy);
++
++		y2q_note("exit", off);
++		ret = ret ?: off;
+ 		list_del(&port->list);
+ 	}
+ err_pm_runtime_put:
+-	pm_runtime_put(dev);
+-	pm_runtime_disable(dev);
++	{
++		int pm = pm_runtime_put_sync(dev);
+ 
+-	return ret;
++		if (ret && !y2q_probe_error)
++			y2q_probe_fault("run_bound", ret);
++
++		pm_runtime_disable(dev);
++		y2q_note("pm_put", pm);
++		return ret ?: (pm < 0 ? pm : 0);
++	}
+ }
+ 
+ static int qcom_pcie_suspend_noirq(struct device *dev)

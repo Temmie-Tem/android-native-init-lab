@@ -1,0 +1,13 @@
+--- a/lab/power/pc_service_power.c
++++ b/lab/power/pc_service_power.c
+@@ -13,8 +13,8 @@
+ #include "pc_power_overlay.h"
+ 
+ #if defined(PC_POWER_DAY)
+-#define SAMPLE_COUNT 1441
+-#define LAST_SAMPLE_MS 43350000
++#define SAMPLE_COUNT 61
++#define LAST_SAMPLE_MS 1950000
+ #elif defined(PC_POWER_HOUR)
+ #define SAMPLE_COUNT 61
+ #define LAST_SAMPLE_MS 3750000

@@ -1,0 +1,240 @@
+--- a/drivers/i2c/busses/i2c-qcom-geni.c
++++ b/drivers/i2c/busses/i2c-qcom-geni.c
+@@ -1069,7 +1069,9 @@
+ 	return ret;
+ }
+ 
+-static int geni_i2c_init(struct geni_i2c_dev *gi2c)
++#include "se0-probe.h"
++
++static int geni_i2c_init(struct geni_i2c_dev *gi2c, unsigned int *word)
+ {
+ 	u32 proto, tx_depth;
+ 	bool fifo_disable;
+@@ -1081,7 +1083,16 @@
+ 		return ret;
+ 	}
+ 
++	se0_mark(word, 7, 0);
+ 	proto = geni_se_read_proto(&gi2c->se);
++	if (of_machine_is_compatible("samsung,y2q") &&
++	    (proto != GENI_SE_I2C ||
++	     (readl_relaxed(gi2c->se.base + GENI_IF_DISABLE_RO) & FIFO_IF_DISABLE))) {
++		se0_mark(word, proto != GENI_SE_I2C ? 8 : 9, proto);
++		ret = -ENODEV;
++		goto err;
++	}
++	se0_mark(word, 10, proto);
+ 	if (proto == GENI_SE_INVALID_PROTO) {
+ 		ret = geni_load_se_firmware(&gi2c->se, GENI_SE_I2C);
+ 		if (ret) {
+@@ -1100,6 +1111,11 @@
+ 		fifo_disable = readl_relaxed(gi2c->se.base + GENI_IF_DISABLE_RO) & FIFO_IF_DISABLE;
+ 	}
+ 
++	if (word && fifo_disable) {
++		se0_mark(word, 13, proto);
++		ret = -ENODEV;
++		goto err;
++	}
+ 	if (fifo_disable) {
+ 		/* FIFO is disabled, so we can only use GPI DMA */
+ 		gi2c->gpi_mode = true;
+@@ -1152,7 +1168,7 @@
+ 				  Bps_to_icc(gi2c->clk_freq_out));
+ }
+ 
+-static int geni_i2c_probe(struct platform_device *pdev)
++static int geni_i2c_probe_observed(struct platform_device *pdev, unsigned int *word)
+ {
+ 	struct geni_i2c_dev *gi2c;
+ 	int ret;
+@@ -1164,10 +1180,12 @@
+ 
+ 	gi2c->se.dev = dev;
+ 	gi2c->se.wrapper = dev_get_drvdata(dev->parent);
++	se0_mark(word, 2, 0);
+ 	gi2c->se.base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(gi2c->se.base))
+ 		return PTR_ERR(gi2c->se.base);
+ 
++	se0_mark(word, 3, 0);
+ 	gi2c->dev_data = device_get_match_data(&pdev->dev);
+ 	if (!gi2c->dev_data)
+ 		return -EINVAL;
+@@ -1182,6 +1200,7 @@
+ 	if (has_acpi_companion(dev))
+ 		ACPI_COMPANION_SET(&gi2c->adap.dev, ACPI_COMPANION(dev));
+ 
++	se0_mark(word, 4, 0);
+ 	gi2c->irq = platform_get_irq(pdev, 0);
+ 	if (gi2c->irq < 0)
+ 		return gi2c->irq;
+@@ -1195,6 +1214,7 @@
+ 	spin_lock_init(&gi2c->lock);
+ 	platform_set_drvdata(pdev, gi2c);
+ 
++	se0_mark(word, 5, 0);
+ 	ret = gi2c->dev_data->resources_init(&gi2c->se);
+ 	if (ret)
+ 		return ret;
+@@ -1218,10 +1238,12 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	ret = geni_i2c_init(gi2c);
++	se0_mark(word, 6, 0);
++	ret = geni_i2c_init(gi2c, word);
+ 	if (ret < 0)
+ 		return ret;
+ 
++	se0_mark(word, 12, GENI_SE_I2C);
+ 	ret = i2c_add_adapter(&gi2c->adap);
+ 	if (ret) {
+ 		release_gpi_dma(gi2c);
+@@ -1233,6 +1255,13 @@
+ 	return 0;
+ }
+ 
++static int geni_i2c_probe(struct platform_device *pdev)
++{
++	unsigned int *word = se0_target(pdev, 0x980000);
++	se0_mark(word, 1, 0);
++	return se0_finish(word, geni_i2c_probe_observed(pdev, word));
++}
++
+ static void geni_i2c_remove(struct platform_device *pdev)
+ {
+ 	struct geni_i2c_dev *gi2c = platform_get_drvdata(pdev);
+@@ -1370,3 +1399,131 @@
+ 
+ MODULE_DESCRIPTION("I2C Controller Driver for GENI based QUP cores");
+ MODULE_LICENSE("GPL v2");
++/* State belongs to this boot. Callback and device-registration order are independent. */
++#include <linux/y2q-se0-bind.h>
++static const struct device_node *se0_selected;
++static unsigned int creation, matching, binding, supplier_class;
++
++static bool se0_named(const struct device_node *node, const char *name)
++{
++	return node && node->full_name && !strcmp(kbasename(node->full_name), name);
++}
++
++void y2q_se0_select(struct device_node *node)
++{
++	if (se0_named(node, "i2c@980000") && se0_named(node->parent, "geniqup@9c0000") &&
++	    se0_named(node->parent->parent, "soc@0") && node->parent->parent->parent == of_root &&
++	    of_machine_is_compatible("samsung,y2q"))
++		WRITE_ONCE(se0_selected, node);
++}
++
++bool y2q_se0_node(const struct device_node *node)
++{
++	return node && node == READ_ONCE(se0_selected);
++}
++
++#define SE0_PENDING 65535
++static unsigned int se0_pack(unsigned int phase, unsigned int detail, int result)
++{
++	unsigned int code = result == SE0_PENDING ? SE0_PENDING :
++		result <= 0 && result >= -4095 ? -result : 65534;
++	return (phase << 24) | (detail << 16) | code;
++}
++
++void y2q_se0_create(unsigned int phase, unsigned int resource, int result)
++{
++	/* Keep a successful device_add witness through later duplicate OF population. */
++	unsigned int previous = READ_ONCE(creation);
++	while ((previous >> 24) != 9 &&
++	       !try_cmpxchg(&creation, &previous, se0_pack(phase, resource, result)))
++		cpu_relax();
++}
++
++unsigned int y2q_se0_resource(const struct platform_device *pdev)
++{
++	if (!pdev->num_resources || resource_type(&pdev->resource[0]) != IORESOURCE_MEM)
++		return 0;
++	return pdev->resource[0].start == 0x980000 && resource_size(&pdev->resource[0]) == 0x4000 ? 1 : 2;
++}
++
++void y2q_se0_match(int result)
++{
++	WRITE_ONCE(matching, result ? 2 : 1);
++}
++
++void y2q_se0_supplier(struct fwnode_handle *supplier)
++{
++	static const char *const names[] = {
++		"pinctrl@f100000", "clock-controller@100000", "power-controller",
++		"interconnect-qup-virt", "interconnect@9100000", "interconnect@1500000",
++		"interconnect@1700000", "interconnect@163d000", "dma-controller@900000",
++		"interrupt-controller@17a00000", "iommu@15000000",
++	};
++	struct device_node *node = to_of_node(supplier);
++	unsigned int depth, i;
++
++	for (depth = 0; node && depth < 4; ++depth, node = node->parent)
++		for (i = 0; i < ARRAY_SIZE(names); ++i)
++			if (se0_named(node, names[i])) {
++				WRITE_ONCE(supplier_class, i + 1);
++				return;
++			}
++	WRITE_ONCE(supplier_class, 255);
++}
++
++void y2q_se0_binding(unsigned int phase, int result)
++{
++	if (phase == 4 && result == SE0_PENDING)
++		WRITE_ONCE(supplier_class, 0);
++	WRITE_ONCE(binding, se0_pack(phase, phase == 4 && result == -EPROBE_DEFER ?
++				     READ_ONCE(supplier_class) : 0, result));
++}
++
++static int se0_bind_show(char *buf, const struct kernel_param *param)
++{
++	return sysfs_emit(buf, "%u\n", READ_ONCE(*(unsigned int *)param->arg));
++}
++static const struct kernel_param_ops se0_bind_ops = { .get = se0_bind_show };
++module_param_cb(se0_creation, &se0_bind_ops, &creation, 0444);
++module_param_cb(se0_matching, &se0_bind_ops, &matching, 0444);
++module_param_cb(se0_binding, &se0_bind_ops, &binding, 0444);
++/* Passive RAM receipts for the one RSC and its direct RPMhPD child. */
++static unsigned int rsc_stage, child_added, pd_stage;
++
++bool y2q_rsc_target(const struct device_node *node)
++{
++	return se0_named(node, "rsc@18200000") && se0_named(node->parent, "soc@0") &&
++		node->parent->parent == of_root && of_machine_is_compatible("samsung,y2q");
++}
++
++bool y2q_pd_target(const struct device_node *node)
++{
++	return se0_named(node, "power-controller") && y2q_rsc_target(node->parent);
++}
++
++void y2q_rsc_mark(const struct device_node *node, unsigned int phase, int rc)
++{
++	if (y2q_rsc_target(node))
++		WRITE_ONCE(rsc_stage, se0_pack(phase, 0, rc));
++}
++
++void y2q_pd_added(const struct device_node *node, int rc)
++{
++	unsigned int previous;
++	if (!y2q_pd_target(node))
++		return;
++	previous = READ_ONCE(child_added);
++	while (previous != se0_pack(1, 0, 0) &&
++	       !try_cmpxchg(&child_added, &previous, se0_pack(1, 0, rc)))
++		cpu_relax();
++}
++
++void y2q_pd_mark(const struct device_node *node, unsigned int phase, int rc)
++{
++	if (y2q_pd_target(node))
++		WRITE_ONCE(pd_stage, se0_pack(phase, 0, rc));
++}
++
++module_param_cb(se0_rsc, &se0_bind_ops, &rsc_stage, 0444);
++module_param_cb(se0_pd_added, &se0_bind_ops, &child_added, 0444);
++module_param_cb(se0_pd, &se0_bind_ops, &pd_stage, 0444);

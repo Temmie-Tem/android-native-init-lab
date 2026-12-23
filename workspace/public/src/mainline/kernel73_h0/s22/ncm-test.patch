@@ -1,0 +1,66 @@
+--- a/ncm.py
++++ b/ncm.py
+@@ -12,17 +12,16 @@
+ import subprocess as sp
+ import tempfile
+ 
+-ROOT = Path(__file__).resolve().parents[1]
+-SCRATCH = ROOT / 'workspace/private/scratch'
+-PERF = ROOT / 'workspace/public/src/platform/base_v2/perf'
+-OUT = ROOT.parent / 'android-native-init-lab/workspace/private/outputs'
+-BUILD = OUT / 's22plus-performance-h0-20261214/kernel'
+-SRC = BUILD / 'source'
++ROOT = Path(os.environ['R'])
++SCRATCH = Path(os.environ['D'])/'s22'
++BUILD = SCRATCH/'obj'
++SRC = SCRATCH/'src'
++PERF = Path(os.environ['C'])/'s22'
+ GADGET = SRC / 'drivers/usb/gadget'
+ FUNCTION = GADGET / 'function'
+ IMAGE = BUILD / 'arch/arm64/boot/Image'
+-QEMU = SCRATCH / 'ram30/qemu/bin/qemu-system-aarch64'
+-LOCK = Path('/tmp/claude-1000/s/771088834033/scratchpad/vm.lock')
++QEMU = Path(os.environ['H']) / 'scratch/ram30/qemu/bin/qemu-system-aarch64'
++LOCK = Path('/tmp/claude-1000/s/771088834033/scratchpad/vm3.lock')
+ 
+ 
+ def check(name, value, expected):
+@@ -42,15 +41,15 @@
+ 
+ def modules(work):
+     source = FUNCTION / 'f_ncm.c'
+-    check('function_sha256', sha(source), 'bb9de74ed95cae3d7799222e5bafd8551c9910aae6f24fde517997fd46c6d497')
++    check('function_sha256', sha(source), 'f1c97f20fd46ba81230c86ef21e6ea06f17fdeb4922ad8afcaf44a3266dec43c')
+     check('host_sha256', sha(SRC/'drivers/net/usb/cdc_ncm.c'),
+-          '1a867899755dac1928b0a42c5c06bf352812a4ae39af82ab472007218f7658d5')
++          'a74d40c49163c57f4ae28b26ee8c389781196c94c3723d6b3afe392811dc40f0')
+     path = work/'f_ncm.c'
+     shutil.copyfile(source, path)
+-    for patch, module in [('ncm-flush', 'baseline'), ('ncm-notify', 'candidate')]:
+-        sp.run(['patch', '--batch', '--forward', '--fuzz=0', path, PERF/(patch+'.patch')], check=True)
++    for direction, module in [('-R','baseline'), ('--forward','candidate')]:
++        sp.run(['patch','--batch',direction,'--fuzz=0',path,PERF/'62-ncm.patch'],check=True)
+         if module == 'baseline':
+-            check('timer_sha256', sha(path), '0c12460759232f2988d964b225d0ab5c9eb61c12558787db136afa6f2d41a8bd')
++            check('timer_sha256', sha(path), 'b70f0a08340836ace6eb771452100e36cfa347b944b97122c6d1f24b494c51a2')
+         (work/(module+'.c')).write_text(once(path.read_text(), 'DECLARE_USB_FUNCTION_INIT(ncm,',
+                                             'DECLARE_USB_FUNCTION_INIT(trial,'))
+     for name in ['mii.c', 'usb/usbnet.c', 'usb/cdc_ether.c']:
+@@ -127,7 +126,7 @@
+ def main():
+     os.umask(0o077)
+     os.nice(5)
+-    check('kernel_sha256', sha(IMAGE), '3f23ce796895f70ab92cd9b8df52291c3125790ee45956c99be14cfbc819458c')
++    check('kernel_sha256', sha(IMAGE), '796148ea726573859ebfb1d587c11112b2da325efcc17a825de1a28614c5a670')
+     check('qemu_sha256', sha(QEMU), '15d18809121fe6237c9170a5d820cc44196942d1df2df0dad0c5d8cd6154b35e')
+     logs = Path(tempfile.mkdtemp(prefix='notify-', dir=SCRATCH))
+     print(logs, flush=True)
+@@ -145,7 +144,7 @@
+         if file.stem not in ('baseline', 'candidate'):
+             shutil.copyfile(file, guest/file.name)
+     sp.run(['aarch64-linux-gnu-gcc', '-static', '-s', '-O2', '-Wall', '-Wextra', '-Werror',
+-            Path(__file__).with_suffix('.c'), '-o', guest/'init'], check=True)
++            ROOT/'tests/s22plus_ncm_notify.c', '-o', guest/'init'], check=True)
+     sp.run(['file', guest/'init', work/'candidate.ko', work/'cdc_ncm.ko'], check=True)
+     print('patched source', sha(path), flush=True)
+     run(work, guest, 'baseline', 1)
