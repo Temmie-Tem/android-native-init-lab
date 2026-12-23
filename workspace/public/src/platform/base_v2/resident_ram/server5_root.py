@@ -104,7 +104,16 @@ def overlay(ram,out,work,host,operators,case):
 
     for file in sorted((work/'tools').rglob('*')):
         if file.is_file():
-            put(str(file.relative_to(work/'tools')),file.read_bytes(),0o100755 if file.name=='bash' else 0o100644)
+            path=str(file.relative_to(work/'tools'))
+            data=file.read_bytes()
+            if path.startswith('usr/lib/aarch64-linux-gnu/') and 'debian/'+path in ram:
+                require(data==ram['debian/'+path][0],'conflicting shared library')
+                continue
+            put(path,data,0o100755 if data.startswith(b'\x7fELF') else 0o100644)
+    from root import needed, LIB
+    for path in ('usr/bin/nano','usr/bin/htop',LIB+'/libncursesw.so.6'):
+        for lib in needed(work/'tools'/path):
+            require('debian/'+LIB+'/'+lib in ram,'missing ELF dependency '+lib)
     put('etc/localtime','../usr/share/zoneinfo/Asia/Seoul',0o120777)
     put('etc/timezone','Asia/Seoul\n')
     put('etc/passwd',only(get('etc/passwd'),'/home/lab:/bin/sh','/home/lab:/bin/bash'))
@@ -113,13 +122,16 @@ def overlay(ram,out,work,host,operators,case):
     put('etc/profile','''export LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=Asia/Seoul
 export PATH=/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
 unset HISTFILE
+export XDG_CONFIG_HOME="$HOME/work/.config" XDG_CACHE_HOME="$HOME/work/.cache"
+export XDG_DATA_HOME="$HOME/work/.local/share"
 case $- in
     *i*) PS1='\\[\\e[1;36m\\]lab@s22\\[\\e[0m\\] \\w \\$ '
          cd "$HOME/work"
+         . /usr/share/bash-completion/bash_completion
          /usr/bin/s22-health welcome ;;
 esac
 ''')
-    for name in 'vi more mv cp rm rmdir chmod du find sort uniq tr xargs which true clear less'.split():
+    for name in 'vi more basename dirname env mktemp realpath stat stty tty reset mv cp rm rmdir chmod du find sort uniq tr xargs which true clear less'.split():
         if 'debian/usr/bin/'+name not in ram:
             put('usr/bin/'+name,'busybox',0o120777)
     put('usr/bin/top','busybox',0o120777)

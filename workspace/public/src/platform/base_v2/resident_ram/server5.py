@@ -26,6 +26,10 @@ def paths(name):
     DEST = first.DEST = SOURCE.with_name(name)
     WORK.mkdir(exist_ok=True)
     os.environ.update(TMPDIR=str(WORK),DEBUGINFOD_URLS='',GIT_OPTIONAL_LOCKS='0')
+    # Prepare and pack run in separate processes. Pin both to this
+    # worktree's reader and six-hour study rules.
+    import delivery
+    delivery.READERS=base.SRC/'scripts/revalidation'
 
 
 def hostkey(path):
@@ -115,7 +119,7 @@ def build(case):
         for path in ('network/modules/brcmfmac.ko',):
             ram[path]=donor[path]
         secret=WORK/'model/host'
-        operators=parse((WORK/'model/operator.pub').read_bytes())
+        operators=b'' if case=='short' else parse((WORK/'model/operator.pub').read_bytes())
     server5_init.render(out,seconds,case)
     server5_root.overlay(ram,out,WORK,secret,operators,case)
     ram['init']=((out/'init').read_bytes(),*ram['init'][1:])

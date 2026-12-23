@@ -14,6 +14,7 @@ from ram_build import INITRD, ARMED, unpack_initrd, LAB, MAIN, WORK, sk, read, s
 from s22plus_native_records_v3 import pin, publish, verify
 
 LEAN = WORK/'lean'
+READERS = MAIN/'workspace/public/src/scripts/revalidation'
 CAPTURES = (MAIN/'workspace/private/outputs/s22plus-bv2-early-fsa-attended-h0-20261221-1'
             '/task-1/operation-0001/io-preflight')
 
@@ -22,7 +23,7 @@ def prepare_reader():
     LEAN.mkdir(mode=0o700,exist_ok=True)
     for name in ('lean_boot','s22plus_lean','s22plus_lean_station','s22plus_early_station_v1',
                  's22plus_v2_attended_registry','s22plus_soak12h_owner_v1'):
-        path=MAIN/'workspace/public/src/scripts/revalidation'/f'{name}.py'
+        path=READERS/f'{name}.py'
         if not (LEAN/path.name).exists():
             shutil.copyfile(path,LEAN/path.name)
         require(sha(LEAN/path.name)==sha(path),'lean reader changed')

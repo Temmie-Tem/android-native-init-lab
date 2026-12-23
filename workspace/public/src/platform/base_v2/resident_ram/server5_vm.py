@@ -32,9 +32,9 @@ def slot(observer,due):
     return h,ssh,u,None,dict(H=int(not h),S=int(not ssh),U=0),bool(h and h[3] or observer.ring.reset)
 
 
-def repaired(ring,http,ssh,usb,wlan,due,duration,*,usb_lost=False):
+def repaired(ring,http,ssh,usb,wlan,due,duration,*,usb_lost=False,server5=False):
     records=ring.rows
-    require(due==duration==300 and http and ssh and usb and not wlan and not usb_lost
+    require(not server5 and due==duration==300 and http and ssh and usb and not wlan and not usb_lost
             and not ring.reset and len(records)==11 and records[-1]['elapsed']>=300000
             and records[0]['link'] and records[-1]['link'] and any(not r['link'] for r in records)
             and records[-1]['renew']>0 and all(not r['stop'] and r['kick_ok'] and r['soc']>35
@@ -72,6 +72,18 @@ def trial(folder,ports,boot,key,due,kind):
         require(remote('cat /proc/cmdline')==server5.prev.CMDLINE.encode()+b'\n','command line')
         pc.set_utc(usb)
         remote(pc.READY)
+        if kind=='short':
+            # Only substitute the route to this isolated guest after the
+            # normal authenticated host proof and both PC logins above.
+            from contextlib import nullcontext
+            from unittest.mock import patch
+            import server5_pc as client
+            require(remote('cat /etc/ssh/operators')==b'','expected empty operator list')
+            public=WORK/'model/operator.pub'
+            with patch.object(client,'connect',return_value=nullcontext((usb,key,folder,None,300,None))), \
+                 patch.object(sys,'argv',['s22','add',str(public)]):
+                client.main()
+            print('s22 add from empty operator list PASS')
         require(remote('id -u',operator)==b'1000\n','operator login')
         print('Operator WLAN and PC login PASS')
         if kind=='home':
@@ -101,6 +113,10 @@ test "$LANG" = C.UTF-8
 test "$(date +%z)" = +0900
 test -s /etc/ssl/certs/ca-certificates.crt
 test ! -r /etc/ssh/host && test ! -w /etc/ssh/operators
+export TERM=xterm-256color
+nano --version | grep -F 'version 8.4'
+htop --version | grep -F 'htop 3.4.1'
+bash --login -ic 'test "${BASH_COMPLETION_VERSINFO[0]}" = 2 && complete -p -D && _comp_load ssh && complete -p ssh'
 ps -e >/dev/null
 ip link >/dev/null
 ss -lnt >/dev/null
@@ -112,7 +128,7 @@ s22-health welcome
 busybox --list
 """)
         (folder/'tools.txt').write_bytes(output)
-        require(b'Memory votes' in output and b'Mem' in output.split(b'S22+')[0], 'welcome or top')
+        require(b'Memory votes' in output and re.search(rb'^Mem: \d+K used, \d+K free,',output,re.M), 'welcome or top')
         print('Tools, locale, time zone and health PASS')
     want=[]
     for link,port in zip(('usb','wifi'),harness.ports_extra):
