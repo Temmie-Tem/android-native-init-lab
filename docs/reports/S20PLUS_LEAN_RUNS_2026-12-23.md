@@ -498,7 +498,7 @@ request and was measured one to six times.
 
 ## Run 25: first look at the UFS controller from mainline, observation only
 
-AP `9d78ec4e…`, started 22:08:23. [U1 image](S20PLUS_G986N_UFS_U1_U2_H0_2026-12-23.md),
+AP `9d78ec4e…`, started 22:08:23, `ANDROID_CLOSED_HEALTHY` at 22:20:15. [U1 image](S20PLUS_G986N_UFS_U1_U2_H0_2026-12-23.md),
 Linux 7.2.11, attended. No controller write, no command, no link start.
 
 | Read at 41 s | Value |
@@ -511,3 +511,15 @@ Linux 7.2.11, attended. No controller write, no command, no link start.
 
 The bootloader leaves the controller enabled and idle. All conditions that the
 report sets for the U2 read are met.
+
+## Run 26: controller restarted by mainline, UFS link refused, nothing read
+
+AP `99e77123…`, started 22:20:29, `ANDROID_CLOSED_HEALTHY` at 22:32:01. U2 image,
+attended. The read was armed once, at 22:22:21.
+
+- Admission passed. The old request lists were retired, and controller reset, PHY
+  setup and controller enable succeeded (`retire=0`, `bcr_phy_hce=0`).
+- **Link startup returned 1**, a failure result from the UFS link command. The image
+  stopped there. No doorbell was rung and no storage command was sent.
+- The kernel log could not be read by the lab user, so the reason is open. The
+  image does not reset the UFS device itself. That is one candidate.
