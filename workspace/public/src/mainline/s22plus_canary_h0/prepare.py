@@ -146,6 +146,10 @@ def config_values(text):
 
 RDX_NODE = '/reserved-memory/g0q-retained-6@800c00000'
 RDX = (0x800c00000, 0x80b900000)
+# No stock reservation covers this part of the mainline node at 80c00000.
+HOLE = (0x81200000, 0x83e00000)
+RDX_DTBS = {'72dd97150211a4bd2f7fedeba2513d77630c987136c751745429000a0aba818e': [],
+            '6fe628894ed40db0148ba2551b3d49a3edb0039471e3d73a1ca4dc61407d1a07': [HOLE]}
 
 
 def audit_candidate(live_path, candidate_path, *, rdx_h0=False):
@@ -159,10 +163,12 @@ def audit_candidate(live_path, candidate_path, *, rdx_h0=False):
         # Only the saved FYG8 FDT and exact single-node deletion from the ACM DTB.
         # Neither an arbitrary uncovered subset nor a second, overlapping owner.
         require(digest(live_path) == '75593f93beef0fe659d595bc1eb23e515bcea8023b38256e808e5528bf891560'
-                and digest(candidate_path) == '72dd97150211a4bd2f7fedeba2513d77630c987136c751745429000a0aba818e'
+                and digest(candidate_path) in RDX_DTBS
+                and uncovered([(0x80c00000, 0x85200000)], fixed_reservations(candidate, coverage=True))
+                    == RDX_DTBS[digest(candidate_path)]
                 and RDX_NODE not in candidate and gaps == [RDX]
                 and [(a,b) for a,b in retained if a < RDX[1] and b > RDX[0]] == [RDX],
-                'expected only the FYG8 RDX H0 omission')
+                'expected only the FYG8 RDX H0 omission, with or without the split')
     else:
         require(not gaps, 'candidate lacks active non-reusable no-map reservation coverage')
     symbols = candidate['/__symbols__']
