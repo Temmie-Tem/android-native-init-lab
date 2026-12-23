@@ -206,3 +206,20 @@ survived, so the 70 °C reason is inferred from the design and the timing.
 **Consequence (inferred).** The CPUs are no longer the limit. The memory speed
 points to DDR, LLCC or L3 held at a minimal vote. A server also has to slow
 down before it stops.
+
+## Run 12: Wi-Fi firmware runs and answers, then a wrong length check
+
+AP `16744f37…`, started 17:59:18. [Station image](S20PLUS_G986N_WIFI_STATION_BUILD_H0_2026-12-23.md),
+Linux 7.2.11. First bus mastering, DMA and firmware execution on this phone.
+
+**Measured.** `wifi attach` ended after 1.8 s with code 13. Before that the driver logged:
+SID verified, strict translated DMA, shared area v7 with flags `30040007` and
+flags2 `40801001`, 511 receive buffers, 40/43/5 rings, 8 event and 8 reply
+buffers, INTx working, and the first control reply acknowledged with length 20
+through the XOR-checked completion path. MemTotal is 10,618,776 KiB: dropping
+the unused pools returned 447 MiB on 7.2.11. SoC 30.2 to 33.6 °C.
+
+**Cause (from log and source).** The next step reads the station address back
+and requires a reply length of exactly 6. This firmware returns the whole
+request buffer: 14 bytes of name plus 6 bytes of value, 20 bytes. The missing
+`local_address=1` line fits this check. No country, scan or radio step ran.
