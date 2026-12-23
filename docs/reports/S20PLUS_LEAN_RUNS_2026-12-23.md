@@ -364,3 +364,22 @@ kernel and ramdisk as run 17. The only change is `clk_ignore_unused`.
 - Highest temperature was 39.9 °C, no cooling step. The power cost of keeping
   the clocks on was not measured.
 - The clock is not named yet.
+
+## Run 19: panel shutdown refused itself, screen stayed lit
+
+AP `f6784b6f…`, started 19:45:12, `ANDROID_CLOSED_HEALTHY` at 19:56:46.
+[Debian2 image](S20PLUS_G986N_PANEL_OFF_H0_2026-12-23.md). `panel read` stopped
+at its first gate, `gcc-clock`, so no downstream register was read, no power
+vote was made and no panel command was sent.
+
+| GCC branch | Value | State |
+|---|---|---|
+| Display AHB | `00000001` | on |
+| Display XO | `80000000` | off |
+| HF AXI | `00004221` | on |
+| SF AXI | `80004220` | off |
+| QMIP | `80000002` | off, not required |
+
+The boot log stayed on the panel all the time, so this frame does not need XO
+and SF at GCC, or the panel shows a kept frame. The gate is being corrected.
+Debian with systemd and SSH ran to the fixed limit.
