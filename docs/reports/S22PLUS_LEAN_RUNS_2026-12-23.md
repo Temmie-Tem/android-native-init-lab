@@ -68,3 +68,24 @@ Download about 5.7 s after that message. No key was needed.
 udev had set its group and stopped on `PermissionError`. So this run does not
 show when the watchdog was armed after boot, and no hang was provoked. The
 1.1 s arming time is still a VM result.
+
+## Run 5: 173 MiB of debug reservation released
+
+`d8117a00…`, AP `a982ff0d…`, 15:50:48 to 16:24:09. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M`, console `DATA`. Image B of the
+[RDX pair](S22PLUS_DT_RECLAIM_RDX_H0_2026-12-23.md).
+
+| Kernel value, KiB | Run 3, reserved | Run 5, released | Gain |
+|---|---:|---:|---:|
+| MemTotal | 6,945,044 | 7,121,848 | 176,804 (172.7 MiB) |
+| MemAvailable | 6,729,572 | 6,910,520 | 180,948 (176.7 MiB) |
+
+**Measured.** 16,802 pages (about 66 MiB, 38% of the region) were taken from
+the released region, written and read back 0.05 s later without a mismatch.
+The phone then ran its normal 30 minutes and returned by itself. This is also
+the first run with the corrected console collector: it recorded the whole boot.
+
+**Limits.** The other 62% was not tested directly. The pages were held only
+briefly, so slow or periodic writes by firmware would not have been seen.
+MemAvailable was sampled once per run. No crash was provoked with the region
+released, and Samsung's RDX dump on a crash is expected to be unavailable.
