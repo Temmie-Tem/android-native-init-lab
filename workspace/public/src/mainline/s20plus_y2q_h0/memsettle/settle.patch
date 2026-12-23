@@ -1,0 +1,89 @@
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -1442,7 +1442,8 @@
+ 	clk_core_unprepare_lock(core);
+ }
+ 
+-#include "gates.inc"
++#include "settle.inc"
++#include "parent.inc"
+ 
+ static void __init clk_unprepare_unused_subtree(struct clk_core *core)
+ {
+@@ -1452,6 +1453,9 @@
+ 
+ 	hlist_for_each_entry(child, &core->children, child_node)
+ 		clk_unprepare_unused_subtree(child);
++
++	if (keep_gate(core->name))
++		return;
+ 
+ 	if (core->prepare_count)
+ 		return;
+@@ -1465,7 +1469,7 @@
+ 		if (!core->ops->unprepare_unused && !core->ops->unprepare)
+ 			return;
+ 		cpu = raw_smp_processor_id();
+-		pre = gate_speed(core);
++		pre = before_gate(core);
+ 		trace_clk_unprepare(core);
+ 		if (core->ops->unprepare_unused)
+ 			core->ops->unprepare_unused(core->hw);
+@@ -1488,6 +1492,19 @@
+ 
+ 	hlist_for_each_entry(child, &core->children, child_node)
+ 		clk_disable_unused_subtree(child);
++
++	if (keep_gate(core->name)) {
++		if ((!inverted || core->ops->disable) && core->ops->is_enabled) {
++			bool live;
++
++			flags = clk_enable_lock();
++			live = clk_core_is_enabled(core);
++			clk_enable_unlock(flags);
++			if (live || !inverted)
++				pr_info("Y2Q_KEEP name=%s live=%d\n", core->name, live);
++		}
++		return;
++	}
+ 
+ 	if ((core->ops->disable || core->ops->disable_unused) && core->ops->is_enabled) {
+ 		unsigned int refs;
+@@ -1502,7 +1519,7 @@
+ 				!!(core->flags & CLK_IGNORE_UNUSED));
+ 			if (!refs && !(core->flags & CLK_IGNORE_UNUSED)) {
+ 				cpu = raw_smp_processor_id();
+-				pre = gate_speed(core);
++				pre = before_gate(core);
+ 			}
+ 		}
+ 	}
+@@ -1565,7 +1582,9 @@
+ 	gate_model();
+ #endif
+ 	ladder("clocks", "before", 0);
+-	if (clk_ignore_unused) {
++	pr_info("Y2Q_SWEEP settle_ms=%u keep=%d inverse=%d bad=%d\n",
++		settle_ms, keep_seen, inverted, bad_args);
++	if (clk_ignore_unused || bad_args) {
+ 		ladder("clocks", "ignored", 0);
+ 		pr_warn("clk: Not disabling unused clocks\n");
+ 		return 0;
+@@ -1573,6 +1592,7 @@
+ 
+ 	pr_info("clk: Disabling unused clocks\n");
+ 	migrate_disable();
++	sweep_start = ktime_get_ns();
+ 
+ 	ret = clk_pm_runtime_get_all();
+ 	if (ret) {
+@@ -1605,7 +1625,8 @@
+ 
+ 	clk_pm_runtime_put_all();
+ 	migrate_enable();
+-	pr_info("Y2Q_GATES callbacks=%u attempted=%d\n", nr_gates, tried);
++	pr_info("Y2Q_GATES callbacks=%u attempted=%d elapsed_us=%llu timeout=%d\n",
++		nr_gates, tried, div_u64(ktime_get_ns() - sweep_start, NSEC_PER_USEC), timed_out());
+ 	ladder("clocks", "after", 0);
+ 
+ 	return 0;
