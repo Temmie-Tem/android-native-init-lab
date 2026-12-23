@@ -255,3 +255,19 @@ is 547 MHz, LLCC 300 MHz and L3 307 MHz. While `dd` moved 13 GB/s they rose to
 Bandwidth and latency monitors raise them. This kernel has neither, and nothing
 else asks for memory speed on behalf of the CPUs. A missing request is the
 leading explanation. server3 tests it by switching the request within one boot.
+
+## Run 15: memory is slow because nobody asks for speed
+
+`c67ecfdf…`, AP `f88985b2…`, 20:59:15 to 21:32:40. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M`. server3 image, CPU 7, 64 MiB, switched within one boot.
+
+| Request | DRAM clock | Read | Latency |
+|---|---:|---:|---:|
+| Off | 200 MHz | 2,814 to 2,869 MiB/s | 591 to 615 ns |
+| Medium | 1,555 MHz | 16,071 to 16,338 MiB/s | 204 to 205 ns |
+| Max | 3,205 MHz | 19,163 to 19,486 MiB/s | 139 ns |
+
+- **Cause proven.** The effect appeared and disappeared in three series.
+- Max is about 65% of the stock read speed (31.3 GB/s) and near its latency
+  (127 ns).
+- No Wi-Fi stall in this run. HoneyDispatch passed with 8 records.

@@ -466,3 +466,32 @@ operator watching the screen.
   `panel confirm-dark`, so no stay beyond 552 s was possible.
 - The operator confirmed that the screen works normally in Android after the
   return.
+
+## Run 24: the remaining memory gap is mostly the CPU speed cap
+
+AP `df41027d…`, started 21:33:10, `ANDROID_CLOSED_HEALTHY` at 21:44:50. Linux
+6.18 with the display clock held. CPU 7, 64 MiB, one boot. Each step raises one
+request and was measured one to six times.
+
+| Step | Read | Latency |
+|---|---:|---:|
+| Off (CPU 7 capped at 1,862 MHz) | 12,402 to 12,748 MiB/s | 234 to 239 ns |
+| LLCC request raised | 12,503 to 12,616 MiB/s | 231 to 237 ns |
+| L3 request raised | 12,145 to 12,631 MiB/s | 212 to 239 ns |
+| **CPU ceiling 2,842 MHz** | **16,029 to 16,838 MiB/s** | 200 to 211 ns |
+| All together (`opp`) | 15,435 to 16,767 MiB/s | 187 to 201 ns |
+| Stock Android | about 20,900 MiB/s | 134 ns |
+
+- Raising the CPU ceiling is the only single step seen to help. The `cpu`,
+  `l3` and `opp` readings on CPU 7 come from direct writes to the control file,
+  because the packaged series stopped early.
+- For `cpu` the 2,842 MHz peak was read back each time. One reading that still
+  showed 1,862 MHz is excluded. For `l3` on CPU 7 the applied state was not
+  read back, so that row is weaker.
+- The DDR step alone was measured only on CPU 0 (4,461 MiB/s, no change). CPU 0
+  stays at 4,397 to 4,533 MiB/s in every step. On CPU 7 DDR was raised only
+  within `opp`, which did not beat the CPU step alone.
+- About 20% of the read speed and 60 ns of latency are still missing.
+- **Tool fault:** the guard ended steps early with reason `thermal` at a battery
+  reading of 29.8 °C. It fires at 58 °C or on an incomplete sensor set. Which
+  one is unknown, so the packaged series never completed.
