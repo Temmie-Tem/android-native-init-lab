@@ -38,6 +38,12 @@ if trial==6:
     from check6 import negative, focus, quiet
 
 
+if trial==7:
+    import check7
+    focus = check7.focus(d.name.endswith('c'))
+    negative = focus - check7.success - {'p-readback'}
+
+
 def warm_regs(case,regs,count):
     # The model supplies a running, nonzero firmware list. Every subsequent
     # list base must be fresh, aligned and written only while RUN is zero.
@@ -80,6 +86,8 @@ def check_regs(regs):
 
 
 def trace(case, console):
+    if trial==7:
+        return check7.trace(d,r.sha,case,console)
     if trial==6:
         return check6.trace(d,r.sha,case,console,check_regs)
     result = re.findall(rb'Y2Q_UFS U(\d) worker=(-?\d+)',console)
@@ -164,6 +172,18 @@ def run():
         """for key in 'BLOCK SCSI SCSI_UFSHCD SCSI_UFSHCD_PLATFORM SCSI_UFS_QCOM PHY_QCOM_QMP_UFS'.split():
     assert (f'CONFIG_{key}=y' in board)==(trial>=2)
 for key in 'MODULES USB_DUMMY_HCD DEVMEM IPV6 WATCHDOG ARM_QCOM_CPUFREQ_HW MMC CHR_DEV_SG BLK_DEV_BSG SCSI_UFS_BSG SCSI_UFS_CRYPTO BLK_DEV_SD RPMB SCSI_UFSHCD_PCI USB_STORAGE SCSI_SCAN_ASYNC'.split():""")
+    if trial==7:
+        text = text.replace("SCSI_UFS_CRYPTO BLK_DEV_SD RPMB","SCSI_UFS_CRYPTO DEBUG_FS RPMB")
+        text = text.replace("BLOCK SCSI SCSI_UFSHCD SCSI_UFSHCD_PLATFORM", "BLOCK BLK_DEV_SD EFI_PARTITION SCSI SCSI_UFSHCD SCSI_UFSHCD_PLATFORM")
+        assert (d/'u7-client.py').is_file() and (d/'connect.sh').is_file()
+        text = text.replace("for name,(data,mode,*_) in rows.items():", '''
+assert rows['usr/bin/u7-observe']==((d/'tmp/u7-observe').read_bytes(),0o100700,0,0,0)
+assert (d/'tmp/u7-test').read_bytes() not in b''.join(row[0] for row in rows.values())
+assert b'arm7' in rows['usr/bin/u7-read'][0] and 'usr/bin/u6-read' not in rows
+assert 'CONFIG_MSDOS_PARTITION=y' not in (d/'obj-board/.config').read_text()
+assert 'CONFIG_SCSI_UFS_FAULT_INJECTION=y' not in (d/'obj-board/.config').read_text()
+assert 'CONFIG_BLK_DEV_SD=y' in (d/'obj-model/.config').read_text()
+for name,(data,mode,*_) in rows.items():''')
     # These guests boot earlier without the station files. Check the
     # actual fault-to-stop delay and keep the absolute upper deadline.
     text = text.replace("assert cause.decode()==code and lo<=t<hi", """if code=='B':

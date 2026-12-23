@@ -20,9 +20,9 @@ print(len(check(u5/'linux-board', u5/'candidate/board.dtb', quiet=True)), 'U5 li
 # An offset past a DT-owned mapping must fail too.
 if sys.argv[1:]:
     u6 = Path(sys.argv[1]).resolve(strict=True)
-    assert u6 == root/'s20-u6'
+    assert u6.parent == root and u6.name in ('s20-u6','s20-u7c','s20-u7w')
     assert not check(u6/'linux-board',u6/'candidate/board.dtb',quiet=True)
-    print('U6 accepted')
+    print(u6.name,'accepted')
 else:
     u6 = u5
 sandbox = tempfile.TemporaryDirectory(dir=u6/'tmp')
