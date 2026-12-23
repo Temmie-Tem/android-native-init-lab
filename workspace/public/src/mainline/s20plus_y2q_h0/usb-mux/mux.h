@@ -11,7 +11,7 @@
 #include "../usb-route-receipt/userspace.h"
 
 enum { PMIC = 0x66, USBC = 0x25, CONTROL1_R = 5, CONTROL1_W = 6,
-       COM_OPEN = 0x3f, COM_USB = 9 };
+       COM_OPEN = 0x3f, COM_USB = 9, CC1_BENIGN = 0x09, REPLY = 0x80 };
 static int attempted;
 static unsigned se0[5];
 static unsigned char initial[5]; /* BC_STATUS, CC_STATUS0/1, UIC_INT, CC_INT */
@@ -91,11 +91,15 @@ static int stable_sink(int fd, int first)
     if (!unattached() || !regs(fd, USBC, 8, s, 1) || !regs(fd, USBC, 10, s+1, 2) ||
         !regs(fd, USBC, 2, s+3, 2)) return 0;
     if (first) memcpy(initial, s, sizeof s);
-    /* VBUS, SDP/CDP, sink, no water/short/altmode or other CC_STATUS1 flags. */
+    /* VBUS, SDP/CDP, sink, and no short, VCONN, attach or water fault.
+     * Stock Android on this port reads CC_STATUS1 0x09 with working USB, so
+     * VSAFE0V and Altmode are allowed. The interrupt bytes are latched until
+     * read and only recorded: the levels above already show a cable change. */
     unsigned pin = s[1] >> 6;
     if ((s[0] != 0x81 && s[0] != 0x82) || (s[1] & 7) != 1 ||
-        (pin != 1 && pin != 2) || s[2] || s[3] || s[4]) return 0;
-    return !memcmp(initial, s, sizeof s) && unattached();
+        (pin != 1 && pin != 2) || (s[2] & ~CC1_BENIGN)) return 0;
+    /* A PD source may move Rp (CC_STATUS0 bits 5:4) at any time. */
+    return s[0] == initial[0] && !((s[1] ^ initial[1]) & ~0x30) && unattached();
 }
 
 static int mailbox(int fd, int write_usb, unsigned char *value, long long until)
@@ -106,7 +110,8 @@ static int mailbox(int fd, int write_usb, unsigned char *value, long long until)
     if (write_usb) {
         if (sample.tx != IDLE || !sample.have_before || sample.before != COM_OPEN ||
             !on_se0() || !stable_sink(fd, 0)) return 0;
-    } else if (!regs(fd, USBC, 2, irq, 2) || irq[0] || irq[1]) return 0;
+    } else if (!regs(fd, USBC, 2, irq, 2) || !regs(fd, USBC, 2, irq, 2) ||
+               (irq[0] & REPLY)) return 0; /* the first read clears a stale reply */
     if (!transfer(fd, &msg, 1, until, write_usb ? STAGE_ATTEMPT : IDLE)) return 0;
     if (write_usb) {
         sample.tx = STAGED;
@@ -118,8 +123,8 @@ static int mailbox(int fd, int write_usb, unsigned char *value, long long until)
     if (write_usb) sample.tx = TRIGGERED;
     for (int i = 0; i < 100; i++) {
         unsigned char reply[2];
-        if (!regs(fd, USBC, 2, irq, 1) || (irq[0] & ~0x80)) return 0;
-        if (irq[0] == 0x80) {
+        if (!regs(fd, USBC, 2, irq, 1)) return 0;
+        if (irq[0] & REPLY) {
             if (!regs(fd, USBC, 0x51, reply, 2) || reply[0] != opcode) return 0;
             *value = reply[1]; /* opaque on W, never used as proof of routing */
             if (write_usb) sample.tx = REPLIED;

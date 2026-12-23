@@ -26,7 +26,7 @@
  * 20..23   switch verified on USB, 24..27 already on USB; plus UDC state
  *          0 not attached, 1 configured, 2 any other, 3 unreadable
  * 28..33   connection check refused: 0 UDC state, 1 bus read, 2 BC status,
- *          3 CC state, 4 CC flags, 5 pending interrupts */
+ *          3 CC state, 4 CC fault flags (5 was pending interrupts) */
 static volatile unsigned return_slot;
 
 struct dent64 {

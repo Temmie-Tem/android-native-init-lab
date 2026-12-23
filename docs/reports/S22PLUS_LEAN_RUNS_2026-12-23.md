@@ -54,3 +54,17 @@ At 41.98 s the kernel reported MemTotal 6,945,044 KiB (6,782 MiB) and
 MemAvailable 6,729,572 KiB (6,572 MiB). Image B, with the 173 MiB RDX region
 released, is compared against these two numbers. Expect about 6,955 MiB total
 if the whole region becomes ordinary memory. B has not run on the phone.
+
+## Run 4: watchdog kept armed through the final restart
+
+`325fcfe0…`, AP `9fd59bf1…`, 14:59:29 to 15:32:44. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M` (61 samples, no transient failure).
+
+**Measured.** The authenticated finish at 1,869.193 s reported the watchdog
+armed and not disabled, 362 feeds, last feed 3.0 s earlier. The host saw
+Download about 5.7 s after that message. No key was needed.
+
+**Not measured.** The console log is empty: the collector opened the tty before
+udev had set its group and stopped on `PermissionError`. So this run does not
+show when the watchdog was armed after boot, and no hang was provoked. The
+1.1 s arming time is still a VM result.

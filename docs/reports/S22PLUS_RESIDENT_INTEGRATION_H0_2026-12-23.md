@@ -417,3 +417,90 @@ health, return or media state.
 | 4 | In bounded trials exercise one fault at a time, starting with unit refusal and LAN loss. Qualify stuck PID 1 and storage stalls only with independent return and demonstrated physical recovery. Measure actual destination and final health. | A blocked kernel or failed guardian may leave only a bite. A bite may re-enter BOOT. Never fill the real volume for this test. |
 | 5 | Prove independent rescue entry, exit and stock restore, then two spent launches, one signed known-good return and a 300 s health commit under L4. | A stale selector, reset loop or incompatible pair could strand the phone. Keep Android until every transition is demonstrated. |
 | 6 | Only after power and charging protection are separately qualified, measure a continuous 72 h supervised run, lease renewals, temperatures, growth and return. | Battery heating, flash wear and long gaps in independent observation remain unknown. No retirement or public service follows automatically. |
+
+## 2026-12-23 · Armed RAM Debian 13, 30 minutes · FYG8 H0
+
+**PASS_GO for the offline image.** Independent review passed the
+[combined handoff](../../workspace/public/src/platform/base_v2/resident_ram/armed.py)
+and rendered board init. No handset run, registration or device authority.
+The private delivery is
+`workspace/private/outputs/s22plus-resident-armed-ram30-20261223/`.
+
+| Measured artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `AP.tar.md5` | 40,683,561 | `5eed29ef8c448679e01db3efee179cdf05612d2b28f6ae50c6475ede78a23681` |
+| `boot.img` | 100,663,296 | `d4f97e57c7da6bdc3b1e560b74603c4d287212f92ca83e047c33a66542710646` |
+| Board init | 861,440 | `3c32746add4e48f83737a5efd2c36beff118ff5d13c997894a26c9e14ca881d7` |
+| Board initramfs | 16,623,539 | `32918c7d54518a77e563e978d28d031dcf93e86c7599be30713135b0c162f673` |
+
+**Measured differences.** Only `init` and `identity/binding` changed in the
+223-entry Debian archive. The storage-disabled kernel, DTB, 13 modules,
+network, station credentials, lab public key and entire Debian tree match.
+Compared with the [armed station](S22PLUS_EARLY_WATCHDOG_H0_2026-12-23.md#armed-finish-through-download),
+this uses the Debian kernel and station key, adds the RAM tree, removes
+`hostkey` and `ssh.conf`, and uses the Debian firewall and service checks.
+It retains the armed study and 116-byte `BV2ARMED` proof. The board archive
+round-tripped through Zstandard with 7,407,693 bytes spare in the loader gap.
+An exploratory XZ VM took 5.148 s to arm and was stopped after login.
+
+**Ownership.** Early PID 1 feeds on startup progress through the 60 s floor.
+After permission and the last helper fork, the coordinator takes the same
+open file and last ping time. Receipt within 1.2 s lets PID 1 move mounts
+and exec systemd. No feed bridges startup. The gauge waits for Debian.
+Every service kick requires the original station limits, a gap under 15 s
+and a probe under 5 s old covering PID 1, five units, pinned SSH and HTTP.
+
+A new probe must succeed after the final pull. The coordinator checks active
+status, sends the signed finish and parks holding the file. The independent
+guardian requests Download directly. No systemd stop or chroot teardown
+intervenes. The 1,600 s reserve belongs to the host's 3,400 s return
+budget. It adds no guest wait or service time.
+
+**Measured in isolated ARM64 QEMU.** Enable ranged from 1.350 to 2.102 s.
+The unscaled run armed at 1.737 s, released at 60.041 s and showed one
+coordinator descriptor at 60.068 s. Debian was ready at 63.222 s. The first
+service kick at 63.230 s followed the last early ping by 4.018 s. All 61
+samples, 31 WLAN challenges, 31 banners and seven pulls passed with no
+fallback, transient misses or resets. Both emulated links served the exact
+HTTP body and UID 1000 via pinned SSH with the existing lab key at minutes
+0, 5, 10, 15, 20 and 25. Only three stderr settings differed inside Debian.
+
+The last row was at service +1,800.001 s. Host observation took 1,805.141 s.
+One enable, 15 early pings, 362 service kicks, zero stops. Maximum active
+check gap was 5.046 s and maximum health age was 3.763 s at a kick. Last
+kick, signed finish and intercepted restart occurred at boot +1,868.949,
++1,871.961 and +1,872.116 s. The coordinator held the sole descriptor at
+finish, with no later ping and 28.833 s of nominal margin at restart.
+
+| Injected fault | Observed outcome |
+| --- | --- |
+| PID 1 stalled immediately after enable | No ping or Download request. PSCI reset about 32 s later. |
+| Coordinator stalled before receipt | Return 1.212 s after release. No service kick. |
+| Stalled Debian startup | No service kick. Armed return 15.244 s after the last early check, including guardian polling. |
+| Frozen systemd alone | One service kick. Armed return 4.272 s later, no success frame. |
+| Frozen HTTP service | One service kick. Armed return 4.274 s later, no success frame. |
+| Blocked restart after the existing 300 s fixture | 11 rows, 62 service kicks, signed finish and zero stops. PSCI reset 28.391 s after receipt, about 32.012 s from the last feed including signed age. |
+
+**Checks.** Two identical single-member packages, 20 loader cases, 1,051
+copy checks, three QEMU entry checks and 145 host tests passed. The lean
+reader accepted LAN replay. The unchanged importer copied identical AP and BOOT bytes
+with an empty target in a disposable namespace. After correcting a checker
+call mismatch, the blocked case passed replay. Fourteen altered traces
+were rejected. Flag-off Debian archives and prior watchdog builds matched
+byte for byte with original VM assertion paths mapped at compile time.
+
+**Reproduction.** At `4170fef4f9` plus this change, set `BV2_RESIDENT_ARMED=1`
+for the RAM build and packaging commands above. Reuse the retained kernel.
+Point a private copy of `run.sh` at `workspace/private/scratch/ram30-armed/`.
+Use `vm-final` for normal, between and miss, and `vm-hung`, `vm-http`,
+`vm-start` and `vm-blocked` for the other faults. See `normal30/`, the fault
+directories, `replay-*.log`, `delta.log` and `repro/` there. All VMs had
+timeouts. Both locks were free and no fixture process remained. New files
+used about 2.1 GiB with no kernel tree copy.
+
+**Inference and limits.** A stalled probe cannot refresh health or block
+the guardian. A stall after the last successful sample can escape detection.
+Startup before enable remains uncovered. QEMU models Gunyah and intercepts
+Download. The signed finish still needs direct Download and healthy restore.
+Physical timing, reset behavior and recovery remain unproved. The retained
+outer signature does not authenticate the modified BOOT.

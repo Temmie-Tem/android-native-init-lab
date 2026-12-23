@@ -17,6 +17,8 @@ from build_consolidated import local_adapter
 boot = local_adapter(Y2Q / "se0-opp-boot/verify.py",
     "5a6e60922ad33f39762909878842c764df1e06b37b2c9d5b2c586c090d2ff08e", [], {})
 usb, power = boot.usb, boot.power
+APPEND = "console=ttyAMA0 cpuidle.off=1 rdinit=/init"
+SETTLE = 0  # extra seconds before the VM is stopped
 
 # outcome, write progress, number of read commands, virtual ACM expected
 CASES = {
@@ -29,10 +31,10 @@ CASES = {
     "no-clock": ("no-adapter", 0, 0, False),
     "bad-id": ("unknown-id", 0, 0, False),
     "wet": ("skip", 0, 0, False),
-    "busy": ("skip", 0, 0, False),
+    "busy": ("no-mailbox", 0, 0, False),
     "bad-echo": ("no-mailbox", 0, 1, False),
     "slow-stage": ("write-uncertain", 2, 2, False),
-    "edge": ("write-uncertain", 2, 2, False),
+    "edge": ("usb-readback", 5, 3, True),
     "lost-strobe": ("write-uncertain", 3, 2, False),
     "write-echo": ("write-uncertain", 4, 2, True),
     "readback-open": ("readback-unproved", 5, 3, True),
@@ -68,6 +70,7 @@ def capture(out, cmd, acm, wait, seed):
                     time.sleep(.1)
             else:
                 time.sleep(wait)
+            time.sleep(SETTLE)
             qmp("stop")
             qmp("pmemsave", val=usb.vm.BASE-usb.vm.GUARD, size=seed.stat().st_size, filename=str(dump))
         finally:
@@ -96,7 +99,7 @@ def check(exp, case):
         subprocess.run(["fdtput", dt, power.SE, "lab,adapter"], check=True)
     seed = usb.REFERENCE / "seed.ram"
     cmd = usb.vm.qemu() + ["-kernel", exp/"usb-model-kernel/arch/arm64/boot/Image",
-        "-dtb", dt, "-initrd", rd, "-append", "console=ttyAMA0 cpuidle.off=1 rdinit=/init"]
+        "-dtb", dt, "-initrd", rd, "-append", APPEND]
     for path, addr in loads + [(seed, usb.vm.BASE-usb.vm.GUARD)]:
         cmd += ["-device", f"loader,file={path},addr={addr:#x},force-raw=on"]
     log, raw = capture(out, cmd, acm, 18 if case == "no-clock" else 7 if reads >= 2 else 2, seed)
@@ -128,7 +131,7 @@ def check(exp, case):
         complete = [line for line in lines if line]
         assert len(complete) >= 2 and len(set(complete)) == 1 and len(complete[0]) <= 256
         match = re.fullmatch(rb"S20PLUS_Y2Q_MAINLINE_V1 id=" + pair["nonce"].encode() +
-            rb" pid=1 se0=09010000,00000002,0c000000,03000000,0c030000 status=82a1000000"
+            rb" pid=1 se0=09010000,00000002,0c000000,03000000,0c030000 status=82b1098100"
             rb" first=([0-9a-f]{3}) route=([0-9a-f]{16})", complete[0])
         assert match and int(match[1], 16) == (9 if case == "always-usb" else 63)
         line = reader.observation(bytes.fromhex(match[2].decode()))

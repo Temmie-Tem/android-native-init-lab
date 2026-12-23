@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import sys
 
-from ram_build import LAB, MAIN, WORK, HERE, DONORS, read, sha, require
+from ram_build import INITRD, RAM, LAB, MAIN, WORK, HERE, DONORS, read, sha, require
 
 PRIVATE = LAB/'workspace/private'
 SUPPORT = WORK/'support'
@@ -41,7 +41,7 @@ def loader():
     import unicorn
     from acm import package as acm
     require(Path(unicorn.__file__).is_relative_to(SUPPORT),'wrong loader emulator')
-    acm.KERNEL=WORK/'kernel-build'
+    acm.KERNEL=RAM/'kernel-build'
     acm.IMAGE=WORK/'Image'
     acm.HERE=HERE
     require(sha(acm.KERNEL/'arch/arm64/boot/Image')==sha(acm.IMAGE),'kernel drift')
@@ -49,7 +49,7 @@ def loader():
     require(sha(src/'build-sk02.json')==DONORS['board'] and
             sha(src/'transport')==read(src/'build-sk02.json')['transport'],'station relay')
     files={k:acm.pkg.big(p) for k,p in dict(kernel=acm.IMAGE,dtb=WORK/'dtb',init=BOARD/'init',
-                                            initramfs=BOARD/'init.cpio.xz',transport=src/'transport').items()}
+                                            initramfs=BOARD/INITRD,transport=src/'transport').items()}
     CARRIER.mkdir(mode=0o700)
     prep,case=acm.prepare(CARRIER,files)
     acm.pkg.build_loader.build(SUPPORT,prep,case,CARRIER/'loader',kernel_label='session')

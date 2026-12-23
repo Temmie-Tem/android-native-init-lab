@@ -17,6 +17,7 @@ import tty
 PRIVATE = Path(__file__).resolve().parents[5]/"private"
 LIMIT = 64 << 20
 GONE = {errno.ENOENT, errno.ENODEV, errno.ENXIO, errno.EIO}
+UDEV_GRACE = 5.0
 
 
 def identify(node, port, serial):
@@ -52,11 +53,28 @@ def discover(port, serial, root=Path("/sys/class/tty")):
     return found[0] if found else None
 
 
-def connect(port, serial, *, cancelled=lambda: False):
+def connect(port, serial, *, cancelled=lambda: False, grace=None):
     match = discover(port, serial)
     if not match or cancelled():
         return None
-    fd = os.open("/dev/" + match[0], os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    # The tty can precede udev's permissions. Never retry a cached tty name
+    # after a disconnect or carry the old generation's timer into a new one.
+    if grace is None:
+        grace = {}
+    while True:
+        try:
+            fd = os.open("/dev/" + match[0], os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK | os.O_NOFOLLOW)
+            break
+        except PermissionError:
+            until = grace.setdefault(match, boottime() + UDEV_GRACE)
+            left = until - boottime()
+            if left <= 0 or cancelled():
+                raise
+            time.sleep(min(0.05, left))
+            if discover(port, serial) != match:
+                return None
+            if cancelled() or boottime() >= until:
+                raise
     try:
         info = os.fstat(fd)
         if (not stat.S_ISCHR(info.st_mode) or info.st_rdev != match[1] or
@@ -104,6 +122,9 @@ def follow(opener, log, deadline, *, clock=time.monotonic, stopped=lambda: False
             try:
                 if fd is None:
                     fd = opener()
+                    left = deadline - clock()
+                    if stopped() or left <= 0:
+                        break
                 if fd is not None:
                     if not select.select([fd], [], [], min(left, 0.25))[0]:
                         continue
@@ -146,12 +167,13 @@ def diagnostic(folder, port, serial, deadline, stop):
     if stop.is_set():
         return
     log = None
+    grace = {}
     result = {"diagnostic_only": True, "status": "ERROR", "bytes": 0,
               "start_boottime": boottime(), "deadline_boottime": deadline,
               "opens": 0, "disconnects": 0}
 
     def opener():
-        fd = connect(port, serial, cancelled=lambda: stop.is_set() or boottime() >= deadline)
+        fd = connect(port, serial, grace=grace, cancelled=lambda: stop.is_set() or boottime() >= deadline)
         if fd is not None:
             result["opens"] += 1
         return fd
@@ -194,5 +216,8 @@ if __name__ == "__main__":
     os.umask(0o077)
     with capture(PRIVATE/"raw-logs/acm") as stream:
         print(stream.name, flush=True)
-        count = follow(lambda: connect(args.port, serial), stream, time.monotonic()+args.seconds)
+        deadline = boottime()+args.seconds
+        grace = {}
+        count = follow(lambda: connect(args.port, serial, grace=grace, cancelled=lambda: boottime() >= deadline),
+                       stream, deadline, clock=boottime)
     print("console bytes", count)
