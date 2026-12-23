@@ -180,3 +180,29 @@ Each step was started over SSH.
 | Cleanup | every release step returned 0 |
 
 No firmware, bus mastering, DMA or radio operation was attempted.
+
+Run 10 closed `ANDROID_CLOSED_HEALTHY` at 17:21:03 (`783e7f15…`).
+
+## Run 11: base image with CPU scaling, thermal stop and 1 GiB more RAM
+
+`c3fbfadb…`, AP `20858f0d…`, 17:21:05 to 17:25:56. `ANDROID_CLOSED_HEALTHY`.
+[Corrected base image](S20PLUS_G986N_BASE_IMAGE_H0_2026-12-23.md#phone-result-and-fix),
+Linux 6.18, overlapping the S22+ Debian run.
+
+| Measured | Result |
+|---|---|
+| Run 9 cause | TSENS critical status `0x40000000` left by the bootloader. All sensors valid, first peak 39.9 °C |
+| Camera heap | 134,217,728 words written and verified, no mismatch, 262,144 pages released |
+| MemTotal | 11,668,256 KiB (11.13 GiB), 1,048,576 KiB more than run 6 |
+| CPU scaling | registered on all three domains; under load 1.80 GHz (CPU 0–3) and 1.86 GHz (CPU 4–7) by a dependent-add loop |
+| Memory speed | fill, verify and memset of 512 MiB at about **0.3 GB/s** |
+| SSH over USB | 3.1 MB/s to the phone |
+
+**Thermal stop on real hardware.** With a busy loop on all eight CPUs the guest
+held full clocks at 5, 10 and 15 s, then ended the run and entered Download by
+itself about 20 s into the load. No log line of the final temperature
+survived, so the 70 °C reason is inferred from the design and the timing.
+
+**Consequence (inferred).** The CPUs are no longer the limit. The memory speed
+points to DDR, LLCC or L3 held at a minimal vote. A server also has to slow
+down before it stops.
