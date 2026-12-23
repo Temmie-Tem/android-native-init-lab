@@ -610,3 +610,17 @@ AP `053b86cd…` (base v1.1), started 23:53:12, `ANDROID_CLOSED_HEALTHY` at
   verified off.
 - A 24 s CPU load did not lower the reading, USB power carried it all.
 - Next: base v1.2 with a bound taken from the gauge's real range.
+
+## Run 32: first storage read under mainline, hash matches
+
+AP `d2b9bf43…` (U5), started 00:05:01 on 12-24, attended.
+
+- U5 took over the link that the bootloader leaves running. All 14 stages passed
+  between 00:06:54 and 00:06:55. The worker ran on CPU 6.
+- NOP, device init, test unit ready, read capacity and one 4 KiB READ(10) all
+  completed without error. `sequence=0 sha256_match=1 stopped=1 warm_rc=0`.
+- **The S20+ storage works with mainline Linux.** SSH and USB stayed up.
+- Without the two wrong addresses the freeze of run 30 is gone. That fits them as
+  its cause.
+- Open: a cold link start. It failed in runs 26 and 28 with the low VCC vote. The
+  corrected vote was not needed here, so it stays untested.
