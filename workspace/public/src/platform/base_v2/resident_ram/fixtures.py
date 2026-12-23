@@ -1,5 +1,5 @@
 """Change only disposable VM inputs. Never add fault actions to the AP."""
-from ram_build import WORK, sk, require, sha, compress
+from ram_build import ARMED, INITRD, WORK, build, sk, require, sha, compress
 import os
 import shutil
 
@@ -83,12 +83,19 @@ echo "RAM failed $unit"
 
 def make():
     src=WORK/'vm-final'
-    require(sha(src/'init.cpio.xz')==(src/'public.sha256').read_text(),'wrong VM source')
+    require(sha(src/INITRD)==(src/'public.sha256').read_text(),'wrong VM source')
     ram=sk.unpack((src/'init.cpio.gz').read_bytes())
     faults=dict(FAULTS)
     if 'debian/opt/honeydispatch/passive.py' in ram:
         faults.update(honey_faults(ram))
-    for name in ('missing',*faults):
+    if ARMED:
+        faults.update(start="echo 'RAM stalled startup' >&2\nsleep 120\n",
+                      http="""cd /sys/fs/cgroup/system.slice/resident-http.service
+echo 1 >cgroup.freeze
+while ! grep -qx 'frozen 1' cgroup.events; do sleep .05; done
+echo 'RAM frozen HTTP'
+""")
+    for name in (('hung','start','http') if ARMED else ('missing',*faults)):
         folder=WORK/('vm-'+name)
         folder.mkdir(mode=0o700)
         for file in ('peer_constants.h','board.inc'):
@@ -100,16 +107,18 @@ def make():
             continue
         else:
             # The kernel accepts concatenated, individually compressed newc archives.
-            member={'full':'keys.sh','quota':'keys.sh','unit':'etc/systemd/system/resident-http.service'}.get(name,'fault.sh')
+            member={'start':'keys.sh','full':'keys.sh','quota':'keys.sh','unit':'etc/systemd/system/resident-http.service'}.get(name,'fault.sh')
             rows={'debian/'+member:(faults[name].encode(),0o100644,0,0,0)}
             if name=='quota':
                 name_journal='debian/etc/systemd/journald.conf'
                 data,*meta=ram[name_journal]
                 rows[name_journal]=(data+b'ForwardToConsole=yes\nTTYPath=/dev/ttyAMA0\n',*meta)
             extra=sk.archive(rows)
-            blob=(src/'init.cpio.xz').read_bytes()+extra
-        (folder/'init.cpio.xz').write_bytes(blob)
-        (folder/'public.sha256').write_text(sha(folder/'init.cpio.xz'))
+            blob=(src/INITRD).read_bytes()+extra
+        (folder/INITRD).write_bytes(blob)
+        (folder/'public.sha256').write_text(sha(folder/INITRD))
+    if ARMED:
+        build('vm',WORK/'vm-blocked',seconds=300)
 
 
 if __name__=='__main__':

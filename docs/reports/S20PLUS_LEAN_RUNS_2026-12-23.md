@@ -40,9 +40,73 @@ On this boot the same partition was 259:26. Name, partition number, size and
 content were right: the decoded BOOT hash equals the original
 (`d67d0af2…`). The check now reads the number on each boot (`c2b9db3b89`).
 
+## Run 3: the return time names the refused check
+
+`504124a6…`, AP `c9e8281e…`, 14:51:22 to 14:59:20. `ANDROID_CLOSED_HEALTHY`.
+Transfer 14:51:52.7, Download 14:58:14. `(381.4 - 189) / 6 = 32.1`, so slot 32:
+the mux check read a nonzero CC_STATUS1 and sent no write. SE0, the adapter,
+the chip ID, BC_STATUS and CC_STATUS0 had therefore all passed.
+
+**Measured afterwards in stock Android**, same port and cable, USB working:
+BC `0x81`, CC_STATUS0 `0xb1`, CC_STATUS1 `0x09` (VSAFE0V and Altmode). The
+refusal was ours, on flags that are normal here. `a7506b7773` allows those two
+bits, still refuses shorts, VCONN, attach and water faults, and only records
+the read-to-clear interrupt bytes. An independent API review returned GO.
+The Samsung boot logo stayed lit throughout (operator). No key was pressed.
+
+## Run 4: USB on mainline without a replug
+
+`987e2586…`, AP `940c2d63…`, 15:32:55 to 15:39:53. `ANDROID_CLOSED_HEALTHY`.
+
+| Host time | Observation |
+| --- | --- |
+| 15:33:32 | Candidate transfer complete |
+| 15:34:11 | High-speed device `1d6b:0104`, "S20+ y2q mainline witness", `cdc_acm` |
+| 15:34:12 | Witness line with this image's nonce |
+| 15:38:47 | Samsung Download, on slot 21 (switch verified, UDC configured) |
+| 15:39:53 | Rooted Android healthy, original BOOT verified |
+
+```
+se0=09010000,00000002,0c000000,03000000,0c030000 status=81b108005d first=03f route=080b013f053f0109
+```
+
+**Measured.** CONTROL1 was OPEN (`0x3f`), one COM_USB write was echoed and the
+readback was `0x09`. The phone then enumerated 39 s after the transfer. The
+cable was not touched. CC_STATUS1 was `0x08` and CC_INT `0x5d`: the old check
+would have refused on either. This is the same cause and the same command as on
+the S22+. The line is unsigned and one way. **Limits.** One boot, one cable, one
+port. The RAM record was again gone on the first Android boot.
+
 ## Next
 
-The next image keeps everything and lets the return time carry the result:
-150 s plus 6 s per result code, for example which SE0 stage failed, which
-connection check refused, or that the write was verified and the controller
-stayed detached. It needs neither USB nor surviving RAM.
+USB logs now work, so later images report directly: two-way USB and SSH first,
+then the watchdog, panel off and sensors, and a RAM Debian.
+
+## Run 5: kernel log on the panel
+
+`ad9b2071…`, AP `039c36d9…`, 16:24:20 to 16:31:21. `ANDROID_CLOSED_HEALTHY`.
+The guest reported its build id `021fd7f3` over USB 40 s after the transfer,
+with the same route status as run 4, and returned by itself. **Whether text
+appeared on the panel is not known:** only a person can see it and no
+observation was recorded.
+
+## Run 6: first SSH login on mainline
+
+AP `04a889b1…`, started 16:31:36. The [USB SSH image](S20PLUS_G986N_USB_SSH_H0_2026-12-23.md)
+enumerated 42 s after the transfer. A key-only login as the unprivileged user
+succeeded at 8.7 s of guest uptime and returned its exact exit status.
+
+| Measured in the guest | Value |
+|---|---|
+| CPUs online | 0 to 7 (four A55 class, four A77 class) |
+| MemTotal | 10,619,680 KiB (10.13 GiB) |
+| MemAvailable | 10,534,052 KiB |
+| Camera heap still reserved | 1,048,576 KiB at `0x1c0000000`, `map non-reusable` |
+| SSH throughput, 64 MiB | phone to PC 14.5 MB/s, PC to phone 6.1 MB/s |
+| SMMU | 0 preserved boot mappings, no global or context fault |
+
+**Observed gaps.** `psci: failed to set PC mode: -3` and no cpuidle driver
+(also `cpuidle.off=1` on the command line). No cpufreq, so the CPUs stay at the
+bootloader's clocks, which may explain the USB throughput; not tested. No
+thermal zone. The unprivileged user has no writable directory, so a CPU and
+memory benchmark could not be uploaded.

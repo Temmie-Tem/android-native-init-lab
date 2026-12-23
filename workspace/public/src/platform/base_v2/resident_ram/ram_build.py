@@ -16,7 +16,10 @@ sys.path[:0] = [str(HERE.parent), str(SRC), str(SRC/'scripts/revalidation'), str
 from build_l1 import sk, sha, read, only, require
 from acm_early.build_early import compile_init
 
-WORK = LAB/'workspace/private/scratch/ram30'
+RAM = LAB/'workspace/private/scratch/ram30'
+ARMED = os.environ.get('BV2_RESIDENT_ARMED') == '1'
+WORK = RAM.with_name('ram30-armed') if ARMED else RAM
+INITRD = 'init.cpio.zst' if ARMED else 'init.cpio.xz'
 MAIN = LAB.parent/'android-native-init-lab'
 NAME = 's22plus-bv2-early-fsa-board'
 SEAL = MAIN/'workspace/private/outputs'/NAME/'sealed'
@@ -29,6 +32,10 @@ DONORS = {'board':'b088921ff9b4703f8e7c285b6c4a805e2ed54450e99c1b8758f90862976a7
 
 def prepare():
     WORK.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if ARMED:
+        from armed import retain
+        retain()
+        return
     if not (WORK/'trixie').exists():
         disk = MAIN/'workspace/private/outputs/s22plus-honeydispatch-vm-20261216T183320Z-4dcs/root.ext4'
         extract(disk,WORK/'trixie')
@@ -83,10 +90,11 @@ def adapt(folder):
     a=text.index('    pid_t parent=getpid(),ssh=fork();')
     b=text.index('    pid_t wire=fork();',a)
     live.write_text(text[:a]+'    pid_t parent=getpid();\n'+text[b:])
+    floor='    while (now_ms()<60000) usleep(20000);'
     edit('board_live.inc',
          (' || waitpid(ssh,NULL,WNOHANG))', ')'),
          ('waitpid(ssh,NULL,WNOHANG) ||',''),
-         ('    while (now_ms()<60000) usleep(20000);',
+         (floor, floor if ARMED else
           '''    while ((!life->health || now_ms()<60000) && now_ms()<103000 && !life->stopped) usleep(20000);
     if (!fresh(life->health,now_ms(),5000) || life->stopped) return 65;'''),
          (' || access("/run/sshd.pid",F_OK)',''),
@@ -103,22 +111,32 @@ def adapt(folder):
     shutil.copyfile(HERE/'handoff.inc',folder/'handoff.inc')
 
 
+def unpack_initrd(path):
+    if ARMED:
+        return sp.check_output(['zstd','-dc',path])
+    return lzma.decompress(path.read_bytes())
+
+
 def compress(folder):
     raw=gzip.decompress((folder/'init.cpio.gz').read_bytes())
-    image=folder/'init.cpio.xz'
+    image=folder/INITRD
     if not image.exists():
+        codec=(['zstd','--ultra','-22','-T1','--check',f'--stream-size={len(raw)}','-c'] if ARMED else
+               ['xz','--threads=1','--check=crc32','--arm64','--lzma2=preset=9,dict=32MiB'])
         with image.open('xb') as f:
-            sp.run(['xz','--threads=1','--check=crc32','--arm64','--lzma2=preset=9,dict=32MiB'],
-                   input=raw,stdout=f,check=True)
-    require(lzma.decompress(image.read_bytes())==raw,'changed cpio bytes')
-    print(folder.name, 'XZ',image.stat().st_size,'newc',len(raw),flush=True)
+            sp.run(codec,input=raw,stdout=f,check=True)
+    require(unpack_initrd(image)==raw,'changed cpio bytes')
+    if ARMED:
+        require(image.stat().st_size<=24031232,'initrd overlaps loader')
+    print(folder.name,image.suffix[1:].upper(),image.stat().st_size,'newc',len(raw),flush=True)
     if folder.name.startswith('vm-'):
         (folder/'public.sha256').write_text(sha(image))
 
 
-def build(kind, folder):
+def build(kind, folder, seconds=1800):
     src=WORK/kind
     virtual=kind=='vm'
+    require(seconds==1800 or (ARMED and virtual and seconds==300),'unexpected duration')
     receipt=src/'build-sk02.json'
     require(sha(receipt)==DONORS[kind],'unexpected rendering')
     info=read(receipt)
@@ -133,9 +151,15 @@ def build(kind, folder):
         require(info['credentials']=='PUBLIC_VM','private VM inputs')
         shutil.copytree(src/'keys',folder/'keys')
     adapt(folder)
+    if ARMED:
+        from armed import overlay
+        overlay(folder,virtual)
     flags=['-DSTATION_VM','-DBACKUP_VM','-DCANARY_H0_VM'] if virtual else []
-    compile_init(folder,1800,flags)
+    compile_init(folder,seconds,flags)
     ram=sk.unpack((src/'init.cpio.gz').read_bytes())
+    if virtual and ARMED:
+        from armed import model
+        model(ram)
     for name in ('hostkey','ssh.conf'):
         del ram[name]
     ram['init']=((folder/'init').read_bytes(),*ram['init'][1:])

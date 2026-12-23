@@ -1,0 +1,344 @@
+--- a/drivers/base/platform.c
++++ b/drivers/base/platform.c
+@@ -1395,7 +1395,13 @@
+ }
+ 
++extern bool y2q_late_match(struct device *dev);
++
+ static int platform_match(struct device *dev, const struct device_driver *drv)
+ {
+ 	int result = se0_original_match(dev, drv);
++
++	if (result && dev->of_node && of_property_present(dev->of_node, "samsung,y2q-late") &&
++	    !y2q_late_match(dev))
++		return 0;
+ 	if (y2q_se0_driver(dev, drv))
+ 		y2q_se0_match(result);
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+@@ -4859,4 +4859,6 @@
+ }
+ 
++extern void y2q_release(const char *stage, int rc);
++
+ static int qmp_pcie_init(struct phy *phy)
+ {
+@@ -4926,7 +4928,7 @@
+ err_assert_reset:
+ 	if (!qmp->skip_init)
+-		reset_control_bulk_assert(cfg->num_resets, qmp->resets);
++		y2q_release("qmp_rst", reset_control_bulk_assert(cfg->num_resets, qmp->resets));
+ err_disable_regulators:
+-	regulator_bulk_disable(cfg->num_vregs, qmp->vregs);
++	y2q_release("qmp_off", regulator_bulk_disable(cfg->num_vregs, qmp->vregs));
+ 
+ 	return ret;
+@@ -4939,11 +4941,11 @@
+ 
+ 	if (qmp->nocsr_reset)
+-		reset_control_assert(qmp->nocsr_reset);
++		y2q_release("qmp_rst", reset_control_assert(qmp->nocsr_reset));
+ 	else
+-		reset_control_bulk_assert(cfg->num_resets, qmp->resets);
++		y2q_release("qmp_rst", reset_control_bulk_assert(cfg->num_resets, qmp->resets));
+ 
+ 	clk_bulk_disable_unprepare(ARRAY_SIZE(qmp_pciephy_clk_l), qmp->clks);
+ 
+-	regulator_bulk_disable(cfg->num_vregs, qmp->vregs);
++	y2q_release("qmp_off", regulator_bulk_disable(cfg->num_vregs, qmp->vregs));
+ 
+ 	return 0;
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -997,4 +997,6 @@
+ }
+ 
++extern void y2q_release(const char *stage, int rc);
++
+ static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
+ {
+@@ -1066,5 +1068,5 @@
+ 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
+ err_disable_regulators:
+-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
++	y2q_release("rc_off", regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies));
+ 
+ 	return ret;
+@@ -1115,5 +1117,5 @@
+ 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
+ 
+-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
++	y2q_release("rc_off", regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies));
+ }
+ 
+@@ -1211,16 +1213,9 @@
+ 		val = readl(bdf_to_sid_base + hash * sizeof(u32));
+ 
+-		/* If the register is already populated, look for next available entry */
+-		while (val) {
+-			u8 current_hash = hash++;
+-			u8 next_mask = 0xff;
+-
+-			/* If NEXT field is NULL then update it with next hash */
+-			if (!(val & next_mask)) {
+-				val |= (u32)hash;
+-				writel(val, bdf_to_sid_base + current_hash * sizeof(u32));
+-			}
+-
+-			val = readl(bdf_to_sid_base + hash * sizeof(u32));
++		/* The two pinned entries hash to distinct slots. Never walk
++		 * an unexpected collision or a stuck register with power on. */
++		if (val) {
++			kfree(map);
++			return -EIO;
+ 		}
+ 
+@@ -1802,5 +1797,5 @@
+ }
+ 
+-static void qcom_pcie_init_debugfs(struct qcom_pcie *pcie)
++static void __maybe_unused qcom_pcie_init_debugfs(struct qcom_pcie *pcie)
+ {
+ 	struct dw_pcie *pci = pcie->pci;
+@@ -2039,8 +2034,4 @@
+ 		return PTR_ERR(phy);
+ 
+-	ret = phy_init(phy);
+-	if (ret)
+-		return ret;
+-
+ 	port = devm_kzalloc(dev, sizeof(*port), GFP_KERNEL);
+ 	if (!port)
+@@ -2050,4 +2041,8 @@
+ 	if (!perst)
+ 		return -ENOMEM;
++
++	ret = phy_init(phy);
++	if (ret)
++		return ret;
+ 
+ 	port->phy = phy;
+@@ -2065,5 +2060,13 @@
+ #include "y2q-id.inc"
+ 
++/* Binding is only the reservation. Never train under the probe lock. */
+ static int qcom_pcie_probe(struct platform_device *pdev)
++{
++	return y2q_late_match(&pdev->dev) &&
++	       of_property_present(pdev->dev.of_node, "samsung,y2q-rc0-id-only") ?
++	       0 : -ENODEV;
++}
++
++static int y2q_run_bound(struct platform_device *pdev)
+ {
+ 	struct qcom_pcie_perst *perst, *tmp_perst;
+@@ -2080,5 +2083,5 @@
+ 
+ 	pcie_cfg = of_device_get_match_data(dev);
+-	if (y2q || id_only) {
++	{
+ 		u32 domain;
+ 
+@@ -2088,7 +2091,7 @@
+ 		    !res || res->start != 0x01c00000 ||
+ 		    of_property_read_u32(dev->of_node, "linux,pci-domain", &domain) ||
+-		    domain || y2q_attempted || y2q_done)
++		    domain || y2q_done)
+ 			return -ENODEV;
+-		if (ktime_get_boottime_seconds() >= 20)
++		if (ktime_get_boottime_seconds() >= 20 || y2q_expired())
+ 			return -ETIMEDOUT;
+ 		pr_info("Y2Q_RC0 probe\n");
+@@ -2230,52 +2233,22 @@
+ 	platform_set_drvdata(pdev, pcie);
+ 
+-	if (y2q) {
+-		ret = y2q_rc0(pcie);
+-		goto err_phy_exit;
+-	}
+-
+-	ret = dw_pcie_host_init(pp);
+-	if (ret) {
+-		dev_err_probe(dev, ret, "cannot initialize host\n");
+-		goto err_phy_exit;
+-	}
+-
+-	qcom_pcie_icc_opp_update(pcie);
+-
+-	if (pcie->mhi)
+-		qcom_pcie_init_debugfs(pcie);
+-
+-	return 0;
+-
+-err_phy_exit:
++	ret = y2q_rc0(pcie);
+ 	list_for_each_entry_safe(port, tmp_port, &pcie->ports, list) {
+ 		list_for_each_entry_safe(perst, tmp_perst, &port->perst, list)
+ 			list_del(&perst->list);
+-		phy_exit(port->phy);
++		int off = phy_exit(port->phy);
++
++		y2q_note("exit", off);
++		ret = ret ?: off;
+ 		list_del(&port->list);
+ 	}
+ err_pm_runtime_put:
+-	if (y2q) {
++	{
+ 		int pm = pm_runtime_put_sync(dev);
+ 
+ 		pm_runtime_disable(dev);
+-		if (ret == -EPROBE_DEFER && !y2q_attempted) {
+-			pr_info("Y2Q_RC0 resources=-517\n");
+-			return ret;
+-		}
+-		if (!y2q_attempted)
+-			y2q_note("resources", ret);
+ 		y2q_note("pm_put", pm);
+-		if (pm < 0 && !ret)
+-			ret = pm;
+-		y2q_note("end", ret);
+-		smp_store_release(&y2q_done, true);
+-		/* Even a successful observation leaves the RC driver unbound. */
+-		return -ENODEV;
+-	}
+-	pm_runtime_put(dev);
+-	pm_runtime_disable(dev);
+-
+-	return ret;
++		return ret ?: (pm < 0 ? pm : 0);
++	}
+ }
+ 
+--- a/drivers/pci/controller/dwc/y2q-id.inc
++++ b/drivers/pci/controller/dwc/y2q-id.inc
+@@ -1,27 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /* Included by pcie-qcom.c only in the 7.2.11 y2q ID experiment. */
+-#include <linux/pinctrl/consumer.h>
+-
+-static bool y2q_attempted, y2q_done;
+-static char y2q_trace[384];
+-static unsigned int y2q_used;
+-
+-/* Only the RC0 probe writes. Publish an immutable terminal line to PID 1. */
+-static void y2q_note(const char *stage, int rc)
+-{
+-	pr_info("Y2Q_RC0 %s=%d\n", stage, rc);
+-	y2q_used += scnprintf(y2q_trace + y2q_used, sizeof(y2q_trace) - y2q_used,
+-			      " %s=%d", stage, rc);
+-}
+-
+-static int y2q_get(char *buf, const struct kernel_param *kp)
+-{
+-	if (!smp_load_acquire(&y2q_done))
+-		return sysfs_emit(buf, "pending\n");
+-	return sysfs_emit(buf, "Y2Q_RC0%s\n", y2q_trace);
+-}
+-
+-static const struct kernel_param_ops y2q_ops = { .get = y2q_get };
+-module_param_cb(y2q_result, &y2q_ops, NULL, 0444);
++#include "worker.inc"
+ 
+ static int y2q_read_id(struct dw_pcie *pci, void __iomem *cfg, ktime_t end)
+@@ -46,6 +24,6 @@
+ 	ret = dw_pcie_wait_for_link(pci);
+ 	y2q_note("link", ret);
+-	if (ret)
+-		return ret;
++	if (ret || y2q_expired())
++		return ret ?: -ETIMEDOUT;
+ 
+ 	cap = dw_pcie_find_capability(pci, PCI_CAP_ID_EXP);
+@@ -60,4 +38,6 @@
+ 		return -ENOLINK;
+ 
++	if (y2q_expired())
++		return -ETIMEDOUT;
+ 	ret = dw_pcie_prog_outbound_atu(pci, &atu);
+ 	y2q_note("cfg0", ret);
+@@ -67,10 +47,15 @@
+ 		else if (!dw_pcie_link_up(pci))
+ 			ret = -ENOLINK;
++		else if (y2q_expired())
++			ret = -ETIMEDOUT;
+ 		else {
+ 			/* The sole endpoint access. No BAR sizing, retries or writes. */
+ 			id = readl(cfg + PCI_VENDOR_ID);
++			y2q_note("reads", 1);
+ 			y2q_note("vendor", id & 0xffff);
+ 			y2q_note("device", id >> 16);
+-			if (!id || id == U32_MAX)
++			if (y2q_expired())
++				ret = -ETIMEDOUT;
++			else if (!id || id == U32_MAX)
+ 				ret = -EIO;
+ 			else if (id != 0x447514e4)
+@@ -125,8 +110,9 @@
+ 
+ 	/* One powered attempt on a single platform device, even on deferral. */
+-	if (ktime_get_boottime_seconds() >= 20)
+-		return -ETIMEDOUT;
+-	y2q_attempted = true;
+-	end = ktime_add_ms(ktime_get_boottime(), 3000);
++	if (y2q_expired()) {
++		ret = -ETIMEDOUT;
++		goto restore_pins;
++	}
++	end = y2q_end;
+ 	y2q_note("resources", 0);
+ 	qcom_pcie_perst_assert(pcie);
+@@ -135,26 +121,31 @@
+ 	y2q_note("assert", ret);
+ 	if (ret)
+-		return ret;
++		goto restore_pins;
+ 
+ 	/* The fixed regulator includes the IYC2 200 ms stabilization delay. */
+-	ret = regulator_enable(wl);
++	ret = (ktime_get_boottime_seconds() >= 20 || y2q_expired()) ?
++		-ETIMEDOUT : regulator_enable(wl);
+ 	y2q_note("wlan", ret);
+ 	if (ret)
+ 		goto restore_pins;
+-	ret = pcie->cfg->ops->init(pcie);
++	ret = y2q_expired() ? -ETIMEDOUT : pcie->cfg->ops->init(pcie);
+ 	y2q_note("clocks", ret);
+ 	if (ret)
+ 		goto disable_wlan;
+-	ret = qcom_pcie_phy_power_on(pcie);
++	ret = y2q_expired() ? -ETIMEDOUT : qcom_pcie_phy_power_on(pcie);
+ 	y2q_note("phy", ret);
+ 	if (ret)
+ 		goto deinit;
+-	ret = pcie->cfg->ops->post_init(pcie);
++	ret = y2q_expired() ? -ETIMEDOUT : pcie->cfg->ops->post_init(pcie);
+ 	if (!ret)
+-		ret = pcie->cfg->ops->config_sid(pcie);
++		ret = y2q_expired() ? -ETIMEDOUT : pcie->cfg->ops->config_sid(pcie);
+ 	y2q_note("host", ret);
+ 	if (ret)
+ 		goto reset;
+ 
++	if (y2q_expired()) {
++		ret = -ETIMEDOUT;
++		goto reset;
++	}
+ 	/* Set up only the root port. Never publish a bus or enable DMA. */
+ 	dw_pcie_version_detect(pci);
+@@ -174,5 +165,14 @@
+ 		goto reset;
+ 
+-	qcom_pcie_perst_deassert(pcie);
++	if (y2q_expired()) {
++		ret = -ETIMEDOUT;
++		goto reset;
++	}
++	msleep(PCIE_T_PVPERL_MS);
++	if (y2q_expired()) {
++		ret = -ETIMEDOUT;
++		goto reset;
++	}
++	__qcom_pcie_perst_assert(pcie, false);
+ 	ret = gpiod_get_value_cansleep(pcie->reset);
+ 	ret = ret > 0 ? -EIO : ret;
