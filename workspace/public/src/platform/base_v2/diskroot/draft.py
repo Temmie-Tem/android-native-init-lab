@@ -3,8 +3,7 @@ from s1 import HERE, MOD, RO, WORK, only, require, shutil, sp
 from s2 import apply
 
 
-def draft():
-    target=WORK/'s2-objects'
+def render(target):
     target.mkdir(exist_ok=True)
     for f in MOD.iterdir():
         if (f.suffix in ('.c','.h') and not f.name.endswith('.mod.c')) or f.name=='Kbuild':
@@ -32,6 +31,11 @@ int s2_bind_hba(struct ufs_hba *hba)
             rc = s2_bind_hba(hba);
         }''')
     hand.write_text(data)
+    return target
+
+
+def draft():
+    target=render(WORK/'s2-objects')
     window=target/'window.inc'
     # A boot-time PID alone is not a grant. No provider of this symbol
     # exists in the draft. The objects cannot be linked into a working writer.

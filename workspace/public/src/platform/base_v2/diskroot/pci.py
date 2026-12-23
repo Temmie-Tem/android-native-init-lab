@@ -1,7 +1,7 @@
 """ARM64 QEMU adapter only. Share the physical reader's guarded ufshcd."""
 from s1 import WORK, MOD, SOURCE, HERE, L2, kbuild, require, sha, sp, shutil, only
 
-def module(out, writable, test=False):
+def module(out, writable, test=False, prepare=None):
     out.mkdir(exist_ok=True)
     for path in MOD.iterdir():
         if path.suffix in ('.c','.h') and not path.name.endswith('.mod.c'):
@@ -29,6 +29,7 @@ CFLAGS_ufshcd.o += -I$(src) -DG0Q_BASE_V1
         if test:
             from s2 import faults
             faults(out)
+    if prepare: prepare(out)
     kbuild(out)
     sp.run(['file',out/'g0q_ml030.ko'],check=True)
 
