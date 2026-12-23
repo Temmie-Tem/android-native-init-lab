@@ -27,6 +27,79 @@ D=$PWD/workspace/private/analysis/s20-debian3
 
 Run each line separately. Stop on unexpected replies. Never replay hold or off. After `host-complete` and visible darkness only, use `"$D/connect.sh" ssh panel confirm-dark`. This starts thermistor sampling. It leaves the 552 s limit in force. For a separately qualified **return_seconds = 3660** session only, check `"$D/connect.sh" ssh panel status` for `eligible=1`. Then run `"$D/connect.sh" ssh panel admit` before 540 s and `while "$D/connect.sh" ssh heartbeat; do sleep 10; done`. Expiry is 30 s. The cap is 3552 s. Close sessions before `"$D/connect.sh" down`.
 
+## Debian4 and base v1.1
+
+**GO for a short attended trial of base v1.1.** The debian4 pieces are now part of base v1 (`s20plus_y2q_h0/base_v1`, [first run](S20PLUS_LEAN_RUNS_2026-12-23.md)), which ran as run 27. Base v1.1 is base v1 plus one [small patch](../../workspace/public/src/mainline/s20plus_y2q_h0/debian4/base-v1.1.patch). There is no separate debian4 image. Base v1.1 has not run on the phone.
+
+**Why the battery sample never became valid. Measured in run 27.** The software refused the power chip at SPMI address 4. It expected identity 51/1f (PM8150L), but the phone answers 51/26, which Linux calls PM8150C. No conversion ever started. The old check is in [bus.h](../../workspace/public/src/mainline/s20plus_y2q_h0/long/bus.h) (`acquire_adc`) and came into Debian3 through `debian2/build.py`. It gave up for good without a message, so run 23 showed only `adc_valid=0`.
+
+**The chip is still the right one.**
+
+- Both IYC2 overlays read the battery from `pm8150l_vadc` channel 52, at address 4, ADC at 3100. The charger and USB sensors use channels 4f and 4d of the same ADC. The device tree keeps the older name PM8150L. Address 4 cannot be dropped.
+- Samsung's ADC and GPIO drivers bind by device tree node. The ADC driver looks at the chip identity only for PMI632 and a USB input workaround (`qcom-spmi-adc5.c` 408, 486 and 1255). So stock drives this same 51/26 part with this layout.
+- Linux 7.2.11 `sc8180x-pmics.dtsi` lists a PM8150C at address 4 with the same ADC5 at 3100, the same ground channel and GPIOs at c000.
+
+**Fix.** Exactly 51/26 is accepted. The old expected value 51/1f is now refused like any other.
+
+**Conversion code, already in base v1.** It waits for "done" like stock, up to 100 ms. The old code also required a "pending" bit that this 250 Hz kernel can see only in the first read. Whether that would have failed on the phone is unknown. Each sweep converts ground first, then the thermistor, which proves new data. A bad sweep withdraws validity at once and is retried. A judged reading above 40 °C ends the run. Without a sample younger than 2 seconds no longer stay is possible.
+
+**Status.** `extension=` names the first condition that blocks a longer stay. `adc=` names the last step, with raw values after it. `gpio5_40_46` shows how the firmware left the thermistor pin. `panel sense` starts only the thermistor. `klog [lines]` prints at most 2,000 lines and 128 KiB of the kernel log. All guest users can read it.
+
+**Clocks.** `clk_ignore_unused` is gone. The kernel keeps `gcc_disp_hf_axi_clk` by its own flag. The panel path needs nothing else from the removed option:
+
+| Item | Without the option |
+|---|---|
+| GCC display AHB | Set on at probe, not subject to cleanup |
+| GCC display XO | Off at handoff. `panel hold` turns it on. Its flag stays |
+| GCC display SF | Off at handoff, not needed. Its flag stays |
+| Four MMNoC TBU domains | Kept if on, as in Debian2 and Debian3 |
+| MMCX | A power domain. `panel hold` keeps the vote |
+| Display clock controller | No Linux driver, so no cleanup. Its sources are XO, its own PLLs and the DSI PHY, not a GCC PLL (dispcc-kona.c 93–200) |
+
+Run 21 turned the other 28 clocks off on this phone and memory stayed fast. They belong to USB, UFS, QUP, PCIe, GPU, NPU, random generator and boot ROM. Run 27 booted and worked in this state with the panel left on. The panel sequence has not run in it yet.
+
+**Display clock release: left out.** The driver proves an idle DSI host, stopped autorefresh and a stable line counter. It does not read whether the display memory interface (VBIF) has finished every request. Missing are the reviewed VBIF halt and acknowledge registers for this chip, a check that the source pipes stopped fetching, and one phone run that measures memory before and after. A wrong guess repeats the slow memory of run 22.
+
+**Checks.** The static package audit passed. It covers the AP, rollback, loader inputs, device tree, config and RAM filesystem. Three guests passed. `sense` accepted 51/26, gave valid samples and returned at 552.07 s. `adc-sid` answered 51/1f, was refused and returned at 552.07 s. `normal` passed. The keys, link and build identity are new.
+
+Earlier, the debian4 image with the same conversion code passed 70 guests with no failure. They include cold, open, stuck, stale and faulty sensors, a hot one at 12.7 s and 575.4 s, a lost one at 575.4 s, no admission at 552 s and the full hour at 3,552.05 s. That image is gone. The 394 loader cases and the longer guests were not repeated for base v1.1.
+
+| File in `workspace/private/analysis/s20plus-y2q-base-v1.1-20261223/` | SHA-256 |
+|---|---|
+| `packaged/AP.tar.md5` | `053b86cdabad319ea5a916215b4182b5a4eda42860c7f1d63e023d5d11c7ffeb` |
+| `packaged/boot.img` | `275441672e55365a068f44e0bc9442729af37e5a91447616b4e49cce7f995e3b` |
+| `packaged/pair.json` | `4ee4852c1a7db79d4f3a53803d6071bf1d121cf7462a4c1e67f9e326f4b240c5` |
+
+**Run.** Use **return_seconds = 660** for a short trial, 3660 from the start for an hour.
+
+```bash
+D=$PWD/workspace/private/analysis/s20plus-y2q-base-v1.1-20261223
+(cd "$D" && sha256sum -c SHA256SUMS)
+"$D/connect.sh" up
+"$D/connect.sh" ssh status
+"$D/connect.sh" ssh panel sense
+"$D/connect.sh" ssh panel status          # want adc=ok, adc_valid=1
+"$D/connect.sh" ssh panel read            # expect mmcx-unproven
+"$D/connect.sh" ssh panel hold            # once
+"$D/connect.sh" ssh panel read            # want live
+"$D/connect.sh" ssh panel off             # once
+"$D/connect.sh" ssh panel confirm-dark    # only if a person sees it dark
+"$D/connect.sh" ssh panel status          # want extension=allowed-if-admitted
+"$D/connect.sh" ssh panel admit           # before 540 s, only for the hour
+while "$D/connect.sh" ssh heartbeat; do sleep 10; done
+```
+
+Start the heartbeat loop right after `admit`. A gap of 30 seconds, an invalid temperature, cooling or a charger fault ends the longer stay at once. If the firmware left the thermistor pin loaded, a false hot reading at `panel sense` can end the run early.
+
+**Missing for HoneyDispatch on base v1.1, compared with the [S22+ server image](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md):**
+
+1. **Firewall.** No nftables in the kernel. The built-in input filter admits only ports 2222 and 8081. There is no output rule and no rule per user. Port 18080 is closed.
+2. **Programs.** No Python 3, no sqlite module, no Honey app, proxy, admin helper or export command.
+3. **Services.** No Honey units, separate network and user for the app, size-limited log volumes or memory limits. The kernel has memory cgroups but no CPU sets.
+4. **Clock.** No UTC step from the PC. Records would carry wrong dates.
+5. **PC side.** No start, test and export script for this image, and no health check that covers the app.
+6. **Time and recovery.** The hour depends on the panel, thermistor and heartbeat. There is no hardware watchdog, so a hung kernel needs a person at the phone.
+
 ## Debian2 · historical H0 results and instructions
 
 | Command | H0 decision | Limit |
