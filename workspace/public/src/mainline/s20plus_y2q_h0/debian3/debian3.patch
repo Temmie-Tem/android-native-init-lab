@@ -1,0 +1,229 @@
+--- a/drivers/clk/qcom/gcc-sm8250.c
++++ b/drivers/clk/qcom/gcc-sm8250.c
+@@ -3632,0 +3633,4 @@
++/* Passive first-probe snapshot before the first GCC probe write. */
++u32 y2q_gcc_entry[5];
++bool y2q_gcc_sampled;
++
+@@ -3640,0 +3645,10 @@
++
++	if (!y2q_gcc_sampled) {
++		static const u32 regs[] = { 0xb00c, 0xb044, 0xb034, 0xb038, 0xb020 };
++		int i;
++
++		for (i = 0; i < ARRAY_SIZE(regs); i++)
++			if (regmap_read(regmap, regs[i], &y2q_gcc_entry[i]))
++				y2q_gcc_entry[i] = ~0U;
++		smp_store_release(&y2q_gcc_sampled, true);
++	}
+--- a/init/base.c
++++ b/init/base.c
+@@ -246,0 +247,2 @@
++	struct task_struct *sensor;
++
+@@ -254,0 +257 @@
++	kthread_bind(owner, 0);
+@@ -257 +260,2 @@
+-	if (IS_ERR(kthread_run(monitor, NULL, "y2q-tsens")))
++	sensor = kthread_create(monitor, NULL, "y2q-tsens");
++	if (IS_ERR(sensor))
+@@ -258,0 +263,2 @@
++	kthread_bind(sensor, 0);
++	wake_up_process(sensor);
+--- a/init/guardian.h
++++ b/init/guardian.h
+@@ -93 +93 @@
+-	pr_info("Y2Q guardian armed\n");
++	pr_info("Y2Q guardian armed cpu=%d\n", raw_smp_processor_id());
+@@ -117,0 +118 @@
++	panel_seal();
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -290,0 +291 @@
++	extern bool y2q_panel_touched(void);
+@@ -298 +299,2 @@
+-	    smp_load_acquire(&y2q_reason_verified) && y2q_station_spent()) {
++	    smp_load_acquire(&y2q_reason_verified) &&
++	    (y2q_station_spent() || y2q_panel_touched())) {
+@@ -300 +302 @@
+-		pr_emerg("Restarting system with station mappings retained\n");
++		pr_emerg("Restarting system directly cpu=%d\n", raw_smp_processor_id());
+--- a/init/panel.h
++++ b/init/panel.h
+@@ -42,0 +43,11 @@
++static bool panel_safe(void);
++static bool abandoned;
++static u64 job_until;
++extern u32 y2q_gcc_entry[5];
++extern bool y2q_gcc_sampled;
++static bool clocks_held;
++
++static bool job_open(void)
++{
++	return !READ_ONCE(abandoned) && !READ_ONCE(stopped) && ktime_get_ns() < job_until;
++}
+@@ -50,0 +62 @@
++static struct device_node *gcc_node;
+@@ -85,0 +98 @@
++	gcc_node = gcc->dev.of_node;
+@@ -90 +103 @@
+-static u32 prd(enum pbank b, unsigned int off)
++static u32 hw_read(enum pbank b, unsigned int off)
+@@ -99 +112 @@
+-static void pwr(enum pbank b, unsigned int off, u32 v)
++static void hw_write(enum pbank b, unsigned int off, u32 v)
+@@ -106 +119,15 @@
+-static bool panel_safe(void)
++static u32 prd(enum pbank b, unsigned int off)
++{
++	return job_open() ? hw_read(b, off) : ~0U;
++}
++
++static void pwr(enum pbank b, unsigned int off, u32 v)
++{
++	if (job_open())
++		hw_write(b, off, v);
++}
++#if !MODEL
++#include "panel_clock.h"
++#endif
++
++static bool panel_health(void)
+@@ -109,0 +137,5 @@
++}
++
++static bool panel_safe(void)
++{
++	return job_open() && panel_health();
+@@ -126,4 +158,7 @@
+-	/* QMIP is a hardware-gated monitor, not an MDSS interface clock. */
+-	for (i = 0; i < 4; i++)
+-		if ((ps.gcc[i] & 0x80000001) != 1)
+-			return "gcc-clock";
++	/* Require configuration AHB and inherited MDP/DSI HF. The SF
++	 * rotator and QMIP monitor do not witness either transaction. */
++	for (i = 0; i < ARRAY_SIZE(gcc); i++)
++		if (ps.gcc[i] == ~0U)
++			return "gcc-read";
++	if ((ps.gcc[0] & 0x80000001) != 1 || (ps.gcc[2] & 0x80000001) != 1)
++		return "gcc-clock";
+@@ -131,0 +167,2 @@
++	if (!clocks_held || (ps.gcc[1] & 0x80000001) != 1)
++		return "gcc-xo";
+--- a/init/supply.h
++++ b/init/supply.h
+@@ -42 +42 @@
+-	v = pdev->dev.driver ? NULL : dev_pm_domain_attach_by_id(&pdev->dev, 0);
++	v = pdev->dev.driver || !panel_safe() ? NULL : dev_pm_domain_attach_by_id(&pdev->dev, 0);
+@@ -45,2 +45,3 @@
+-	if (IS_ERR_OR_NULL(v) || dev_pm_genpd_set_performance_state(v, RPMH_REGULATOR_LEVEL_NOM) ||
+-	    pm_runtime_resume_and_get(v) < 0)
++	if (IS_ERR_OR_NULL(v) || !panel_safe() ||
++	    dev_pm_genpd_set_performance_state(v, RPMH_REGULATOR_LEVEL_NOM) ||
++	    !panel_safe() || pm_runtime_resume_and_get(v) < 0)
+--- a/init/extend.h
++++ b/init/extend.h
+@@ -4,0 +5,3 @@
++#include "panel_worker.h"
++
++static bool admitted;
+@@ -59 +62 @@
+-	return last && time_before(jiffies, last + 30*HZ) && extendable();
++	return smp_load_acquire(&admitted) && last && time_before(jiffies, last + 30*HZ) && extendable();
+@@ -65 +68 @@
+-	    !extendable() || ktime_get_seconds() >= 3552)
++	    !smp_load_acquire(&admitted) || !extendable() || ktime_get_seconds() >= 3552)
+@@ -78 +81 @@
+-	if (!uid_eq(current_euid(), KUIDT_INIT(1000)) || !panel_safe() || !mutex_trylock(&panel_lock))
++	if (!uid_eq(current_euid(), KUIDT_INIT(1000)) || !panel_health() || !mutex_trylock(&panel_lock))
+@@ -79,0 +83,4 @@
++	if (READ_ONCE(abandoned)) {
++		mutex_unlock(&panel_lock);
++		return -ETIMEDOUT;
++	}
+@@ -81 +88 @@
+-		err = inspect_panel();
++		err = dispatch(INSPECT);
+@@ -88,2 +95,2 @@
+-		err = panel_gate();
+-		if (err && !strcmp(err, "mmcx-unproven") && hold_mmcx()) {
++		err = dispatch(HOLD);
++		if (!err) {
+@@ -93 +100 @@
+-			result = "hold-failed";
++			result = err;
+@@ -98 +105 @@
+-		err = panel_off();
++		err = dispatch(SEND);
+@@ -108,0 +116,5 @@
++	} else if (sent && dark && !admitted && count == 6 && !memcmp(buf, "admit\n", 6) &&
++		   extendable() && ktime_get_seconds() < 540) {
++		smp_store_release(&admitted, true);
++		result = "admitted";
++		ret = count;
+@@ -119,0 +132,4 @@
++	if (READ_ONCE(abandoned)) {
++		mutex_unlock(&panel_lock);
++		return sysfs_emit(buf, "panel=worker-timeout channel=closed guest=running\n");
++	}
+@@ -121 +137 @@
+-		"adc_valid=%u battery_mC=%d eligible=%u pulse_valid=%u guest=running\n"
++		"admitted=%u adc_valid=%u battery_mC=%d eligible=%u pulse_valid=%u guest=running\n"
+@@ -126 +142 @@
+-		result, live, spent, kicks, done, dark, !!smp_load_acquire(&battery_valid),
++		result, live, spent, kicks, done, dark, admitted, !!smp_load_acquire(&battery_valid),
+@@ -133,0 +150,4 @@
++	if (smp_load_acquire(&y2q_gcc_sampled))
++		n += sysfs_emit_at(buf, n, "gcc_probe_ahb_xo_hf_sf_qmip=%08x,%08x,%08x,%08x,%08x\n",
++			y2q_gcc_entry[0], y2q_gcc_entry[1], y2q_gcc_entry[2],
++			y2q_gcc_entry[3], y2q_gcc_entry[4]);
+@@ -144,0 +165 @@
++	panel_worker_init();
+--- a/init/display_model.h
++++ b/init/display_model.h
+@@ -12,0 +13,4 @@
++		if (fault("lab,panel-observed") || fault("lab,panel-ccf") ||
++		    fault("lab,panel-attach") || fault("lab,panel-late"))
++			mmcx = false;
++		clocks_held = mmcx;
+@@ -29,0 +34,4 @@
++	if (fault("lab,panel-attach"))
++		schedule_timeout_uninterruptible(MAX_SCHEDULE_TIMEOUT);
++	if (fault("lab,panel-late"))
++		msleep(2500);
+@@ -34 +42,9 @@
+-static u32 prd(enum pbank b, unsigned int r)
++static bool hold_display_clocks(void)
++{
++	if (fault("lab,panel-ccf"))
++		return false;
++	clocks_held = true;
++	return true;
++}
++
++static u32 hw_read(enum pbank b, unsigned int r)
+@@ -41,0 +58,10 @@
++		if (r == 0xb00c && fault("lab,panel-ahb"))
++			return 0x80000000;
++		if (r == 0xb038 && fault("lab,panel-gcc-read"))
++			return ~0U;
++		if (r == 0xb044 && (!clocks_held || fault("lab,panel-xo-loss")))
++			return 0x80000000;
++		if (r == 0xb038)
++			return 0x80004220;
++		if (r == 0xb034)
++			return 0x4221;
+@@ -44 +70,2 @@
+-	if (!mmcx || fault("lab,panel-clocks") || gated)
++	if (!mmcx || !clocks_held || fault("lab,panel-clocks") || fault("lab,panel-xo-loss") ||
++	    fault("lab,panel-ahb") || fault("lab,panel-gcc-read") || gated)
+@@ -45,0 +73,6 @@
++	if (b == CC_BANK && fault("lab,panel-spin")) {
++		pr_info("Y2Q simulated unresponsive cpu=%d\n", raw_smp_processor_id());
++		local_irq_disable();
++		for (;;)
++			asm volatile("wfi");
++	}
+@@ -70 +103 @@
+-static void pwr(enum pbank b, unsigned int r, u32 v)
++static void hw_write(enum pbank b, unsigned int r, u32 v)
