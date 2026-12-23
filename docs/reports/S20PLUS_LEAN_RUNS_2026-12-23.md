@@ -564,3 +564,14 @@ attended, armed once at 22:46:08.
 - The controller register CFG1 reads `5c5c052c` before our reset and `1c00052c`
   after it. We do not restore the lost bits. Whether they matter is open.
 - No storage command was sent.
+
+## Run 29: the battery thermistor works, base v1.1
+
+AP `053b86cd…`, started 22:56:35, `ANDROID_CLOSED_HEALTHY` at 23:08:42.
+Base v1 with one change: it accepts the PMIC at address 4 as 51/26.
+
+- `panel sense` now gives valid samples: 18 of 18 good, battery 31.3 °C, 775.9 mV,
+  3.9 ms per conversion.
+- The panel was not touched. Nobody was at the screen within the four minutes
+  that the client waits, so the one-hour stay was not tried. Return at the
+  normal limit.
