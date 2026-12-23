@@ -310,3 +310,9 @@ Linux 7.2.11.
 | SSH over WLAN | 4.3 MB/s in, limited by the slow memory path of run 15 or not separated from it |
 
 This is the first run with all parts of the S20+ work in one image.
+
+The guest returned by itself at its fixed limit. USB went away at 19:06:36, the
+last sample was at 540 s of uptime with Wi-Fi still joined, 38.3 °C and
+11,530,012 KiB available. Stock BOOT was restored and Android came back:
+`ANDROID_CLOSED_HEALTHY` at 19:07:38. The result file gives `return_by` as
+`unknown`, and the recorder held no record.
