@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only
- * S2 prototype for the PCI lab only. Never compiled by S1. The only user
- * process is a fixed, immutable RAM PID 1. No hotplug, other writers or PM.
+ * S2 only. Paired builds bind a fixed immutable RAM child.
+ * Standalone lab builds bind PID 1. No hotplug, other writers or PM.
  * Only conventional UTRL is supported for writes. MCQ stays read-only.
  */
 #include <crypto/sha2.h>
@@ -15,6 +15,11 @@ static struct scsi_device *s2_lu;
 static unsigned long s2_pending;
 static unsigned int s2_sent, s2_denied, s2_failed;
 static bool s2_tried;
+#ifdef S2_PAIR
+#include "owner.inc"
+#else
+#define s2_bad(reason, bad) (bad)
+#endif
 
 /* A timeout can bypass normal completion. Never clear the pending bit
  * on its behalf, and block later tags at the same lock as the doorbell. */
@@ -23,6 +28,7 @@ static void s2_stop(void)
     unsigned long flags;
     spin_lock_irqsave(&s2_lock, flags);
     if (s2_part) {
+        (void)s2_bad(137, true);
         s2_failed++;
         s2.until = 0;
     }
@@ -68,21 +74,29 @@ static int s2_begin(unsigned int disk_fd, unsigned int part_fd)
     unsigned long flags;
     u64 now;
     int rc = -ESTALE;
-    if (s2_tried || !s2_lu) return -EPERM;
+    if (s2_bad(108, s2_tried || !s2_lu)) return -EPERM;
     s2_tried = true;
     disk = fget(disk_fd);
     part = fget(part_fd);
-    if (!disk || !part || !S_ISBLK(file_inode(disk)->i_mode) ||
-        !S_ISBLK(file_inode(part)->i_mode)) goto out;
+    if (s2_bad(109, !disk || !part || !S_ISBLK(file_inode(disk)->i_mode) ||
+        !S_ISBLK(file_inode(part)->i_mode))) goto out;
     p = file_bdev(part);
-    if (file_bdev(disk) != p->bd_disk->part0 || !s2_geometry(p) ||
-        !bdev_read_only(p) || !bdev_read_only(file_bdev(disk)) ||
-        !s2_match(disk, 0, 6*4096, primary) ||
-        !s2_match(disk, 62305271, 9*4096, secondary)) goto out;
+    if (s2_bad(110, file_bdev(disk) != p->bd_disk->part0) ||
+        s2_bad(111, !s2_geometry(p)) ||
+#ifdef S2_PAIR
+        !s2_ready(p) ||
+#endif
+        s2_bad(112, !bdev_read_only(p) || !bdev_read_only(file_bdev(disk))) ||
+        s2_bad(113, !s2_match(disk, 0, 6*4096, primary)) ||
+        s2_bad(114, !s2_match(disk, 62305271, 9*4096, secondary))) goto out;
     spin_lock_irqsave(&s2_lock, flags);
     now = ktime_get_boottime_ns();
-    if (s2_geometry(p) && !s2_denied && !s2_failed &&
-        !atomic_read(&g0q_gate.scsi_refused) && l2_open(&s2, now, now+60000000000ULL)) {
+    if (!s2_bad(115, !s2_geometry(p)) &&
+#ifdef S2_PAIR
+        s2_ready(p) &&
+#endif
+        !s2_bad(116, s2_denied || s2_failed || atomic_read(&g0q_gate.scsi_refused)) &&
+        !s2_bad(117, !l2_open(&s2, now, now+60000000000ULL))) {
         s2_part = part;
         part = NULL;
         rc = 0;
@@ -101,15 +115,37 @@ static int s2_control(const char *val, const struct kernel_param *kp)
     struct file *drop = NULL;
     int rc = -EPERM;
     u64 now;
+#ifdef S2_PAIR
+    if (current != READ_ONCE(s2_owner) || !s2_alive()) return rc;
+#ifdef PAIR_PCI_TEST
+    if (sscanf(val, "fixture %u %u", &d, &p) == 2) return s2_vm_hold(d, p);
+#endif
+#else
     if (current->pid != 1) return rc;
+#endif
     if (sscanf(val, "begin %u %u", &d, &p) == 2) return s2_begin(d, p);
     spin_lock_irqsave(&s2_lock, flags);
     now = ktime_get_boottime_ns();
-    if (sysfs_streq(val, "reserve") && s2_part && !s2_failed && !s2_denied &&
+#ifdef S2_PAIR
+    if (sysfs_streq(val, "drained") && s2_part && !s2_failed &&
+        !s2_drained && !s2_pending && !s2_denied && s2.flushes == 1 &&
+        !s2.blocks && l2_nonce_room(&s2, now) && s2_ready(file_bdev(s2_part))) {
+        s2_drained = true;
+        rc = 0;
+    }
+#endif
+    if (sysfs_streq(val, "reserve") &&
+#ifdef S2_PAIR
+        s2_drained &&
+#endif
+        s2_part && !s2_failed && !s2_denied &&
         !atomic_read(&g0q_gate.scsi_refused) && l2_nonce_room(&s2, now))
         rc = 0;
     if (sysfs_streq(val, "end")) {
         if (s2_part && now < s2.until && s2.blocks && s2.flushes &&
+#ifdef S2_PAIR
+            s2_drained && s2.flushes >= 2 &&
+#endif
             !s2_pending && !s2_failed && !s2_denied && !atomic_read(&g0q_gate.scsi_refused))
             rc = 0;
         s2.until = 0;
@@ -127,8 +163,14 @@ static int s2_counts(char *buf, const struct kernel_param *kp)
     unsigned long flags;
     int n;
     spin_lock_irqsave(&s2_lock, flags);
+#ifdef S2_PAIR
+    n = sysfs_emit(buf, "%u %u %u %u %lu %u %u %u\n", s2_sent, s2.blocks, s2.flushes,
+                   s2_denied, s2_pending, s2_failed, atomic_read(&g0q_gate.scsi_refused),
+                   READ_ONCE(s2_reason));
+#else
     n = sysfs_emit(buf, "%u %u %u %u %lu %u %u\n", s2_sent, s2.blocks, s2.flushes,
                    s2_denied, s2_pending, s2_failed, atomic_read(&g0q_gate.scsi_refused));
+#endif
     spin_unlock_irqrestore(&s2_lock, flags);
     return n;
 }
@@ -153,21 +195,28 @@ static bool s2_ring(struct ufs_hba *hba, struct scsi_cmnd *cmd)
     struct block_device *p;
     bool ok = false;
     spin_lock(&s2_lock);
-    if (!s2_part || s2_failed || s2_denied || atomic_read(&g0q_gate.scsi_refused) ||
-        cmd->device != s2_lu || cmd->device->lun || u->header.lun ||
-        cmd->retries || rq->tag < 0 || rq->tag >= 32 || (s2_pending & BIT(rq->tag)))
+#ifdef S2_PAIR
+    if (s2_bad(120, !s2_alive() || (write && !s2_drained))) goto out;
+#endif
+    if (s2_bad(121, !s2_part || s2_failed || s2_denied || atomic_read(&g0q_gate.scsi_refused)) ||
+        s2_bad(122, cmd->device != s2_lu || cmd->device->lun || u->header.lun) ||
+        s2_bad(123, cmd->retries) ||
+        s2_bad(124, rq->tag < 0 || rq->tag >= 32 || (s2_pending & BIT(rq->tag))))
         goto out;
     p = file_bdev(s2_part);
-    if (rq->q != p->bd_disk->queue || !s2_geometry(p) ||
-        req_op(rq) != (write ? REQ_OP_WRITE : REQ_OP_FLUSH) ||
-        (write && (!rq->bio || rq->bio->bi_bdev != p)) ||
-        cmd->sc_data_direction != (write ? DMA_TO_DEVICE : DMA_NONE) ||
-        (u->header.flags & ~UPIU_CMD_FLAGS_CP) != (write ? UPIU_CMD_FLAGS_WRITE : 0) ||
-        lrb->utr_descriptor_ptr->header.data_direction !=
-            (write ? UTP_HOST_TO_DEVICE : UTP_NO_DATA_TRANSFER) ||
-        u->header.data_segment_length || u->header.ehs_length ||
-        !l2_admit(&s2, ktime_get_boottime_ns(), 1, u->header.lun, u->sc.cdb,
-                  cmd->cmd_len, write ? L2_OUT : L2_NONE, scsi_bufflen(cmd)))
+    if (s2_bad(125, rq->q != p->bd_disk->queue || !s2_geometry(p)) ||
+#ifdef S2_PAIR
+        s2_bad(126, write && bdev_read_only(p)) ||
+#endif
+        s2_bad(127, req_op(rq) != (write ? REQ_OP_WRITE : REQ_OP_FLUSH)) ||
+        s2_bad(128, write && (!rq->bio || rq->bio->bi_bdev != p)) ||
+        s2_bad(129, cmd->sc_data_direction != (write ? DMA_TO_DEVICE : DMA_NONE)) ||
+        s2_bad(130, (u->header.flags & ~UPIU_CMD_FLAGS_CP) != (write ? UPIU_CMD_FLAGS_WRITE : 0)) ||
+        s2_bad(131, lrb->utr_descriptor_ptr->header.data_direction !=
+            (write ? UTP_HOST_TO_DEVICE : UTP_NO_DATA_TRANSFER)) ||
+        s2_bad(132, u->header.data_segment_length || u->header.ehs_length) ||
+        s2_bad(133, !l2_admit(&s2, ktime_get_boottime_ns(), 1, u->header.lun, u->sc.cdb,
+                  cmd->cmd_len, write ? L2_OUT : L2_NONE, scsi_bufflen(cmd))))
         goto out;
     cmd->allowed = 0;
     s2_pending |= BIT(rq->tag);
@@ -187,8 +236,8 @@ static void s2_complete(struct scsi_cmnd *cmd)
     int tag = scsi_cmd_to_rq(cmd)->tag;
     if (!s2_candidate(cmd)) return;
     spin_lock_irqsave(&s2_lock, flags);
-    if (tag < 0 || tag >= 32 || !(s2_pending & BIT(tag)) ||
-        cmd->result || scsi_get_resid(cmd)) s2_failed++;
+    if (s2_bad(134, tag < 0 || tag >= 32 || !(s2_pending & BIT(tag))) ||
+        s2_bad(135, cmd->result) || s2_bad(136, scsi_get_resid(cmd))) s2_failed++;
     if (tag >= 0 && tag < 32) s2_pending &= ~BIT(tag);
     spin_unlock_irqrestore(&s2_lock, flags);
 }

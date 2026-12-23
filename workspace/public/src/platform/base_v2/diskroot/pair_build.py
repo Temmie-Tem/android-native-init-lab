@@ -17,7 +17,7 @@ from read_s1 import decode
 S1_AP='4c33cfe5cc625331c47845fd9057821aac23a263e38a6a3adcf4a95cbdf19c18'
 S1_INIT='1c73159a19df11a1acc02b4bb0a0ff5f61fec45cfcc53410ed99482a19bc81ae'
 S1_GZ='c797f6a053ec00c39e806778794c90af0bf915cfa4d2e1c1adfa6ada00e4a4e9'
-ROLES={'write':'diskroot-s2','cold':'diskroot-cold'}
+ROLES={'write':'diskroot-s2b','cold':'diskroot-coldb'}
 PRIVATE_RUN=OUT/'pair.json'
 
 
@@ -67,9 +67,10 @@ def bindings(out,census,nonce):
 
 
 def reader(out,vm=False):
+    from pair_diag import instrument
     # Share L2's fixed mount and nonce path. No caller can request any other file.
     c=(L2/'mount.inc').read_text().replace('../../../native-init/','')
-    (out/'identity.inc').write_text(only(c,'#define L2_ROOT "/l2"','#define L2_ROOT "/run/l2"'))
+    (out/'identity.inc').write_text(only(instrument(c),'#define L2_ROOT "/l2"','#define L2_ROOT "/run/l2"'))
     c=(BOARD/'observe.inc').read_text()
     c=c[:c.index('static int ro_probe')]+c[c.index('static int ro_counts'):c.index('static int ro_observe')]
     if vm:

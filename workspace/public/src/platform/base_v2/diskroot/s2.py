@@ -4,7 +4,7 @@ from s1 import WORK, L2, HERE, only, pair, require, shutil, hashlib
 
 def apply(out):
     require(out in (WORK/'pci-s2',WORK/'pci-faults',WORK/'s2-objects',
-                    WORK.parent/'diskroot2/write/driver',WORK.parent/'diskroot2/pci-write'),'wrong S2 directory')
+                    WORK.parent/'diskroot3/write/driver',WORK.parent/'diskroot3/pci-write'),'wrong S2 directory')
     table=pair()
     (out/'pair.h').write_text(''.join('static const u8 '+name+'[32]={'+
         ','.join(map(str,hashlib.sha256(data).digest()))+'};\n'
