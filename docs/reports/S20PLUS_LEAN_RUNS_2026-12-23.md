@@ -407,3 +407,28 @@ panel still reads its frame leaves transactions stuck. A varying delay of up to
 about one 60 Hz frame (16.7 ms) would fit that. Images that keep only
 this clock, and that turn off only display clocks, are being built. Until then
 `clk_ignore_unused` is the working setting.
+
+## Run 21: one display clock keeps memory fast
+
+AP `55d78d37…`, started 20:53:32, `ANDROID_CLOSED_HEALTHY` at 21:05:16.
+[Image B](S20PLUS_G986N_LONG_STAY_H0_2026-12-23.md#delayed-loss-and-display-isolation)
+turns off 28 unused GCC clocks and keeps only `gcc_disp_hf_axi_clk`.
+
+| CPU 7, 64 MiB | Read | Latency |
+|---|---:|---:|
+| Run 17, all 29 off | 244 MiB/s | 749 ns |
+| Run 18, all kept | 12,515 MiB/s | 191 ns |
+| **Run 21, only this one kept** | **12,663 MiB/s** | **194 ns** |
+
+- CPU 0 also recovers: 4,621 MiB/s and 196 ns.
+- Keeping this one clock is enough. The other 28 are free to go off. Image C
+  tests the reverse, gating only the display clocks.
+- The firmware panel was lit and scanning. The likely mechanism is a display
+  read that cannot finish and holds a shared memory path. Not proved.
+
+**Partition table, read only, on stock Android after the run.** The headers of
+all four UFS units were read. Header CRCs are valid and both copies agree. Unit 0
+has 62,458,880 blocks of 4 KiB and 44 table slots, as the offline study
+predicted. Userdata is entry 37 with 226.76 GiB, 11.48 GiB used. The tool then
+refused, because the backup table starts 32 blocks before the end and not 8 as it
+assumed. The tables themselves are not saved yet. Nothing was written.
