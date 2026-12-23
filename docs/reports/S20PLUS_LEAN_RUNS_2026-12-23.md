@@ -432,3 +432,18 @@ has 62,458,880 blocks of 4 KiB and 44 table slots, as the offline study
 predicted. Userdata is entry 37 with 226.76 GiB, 11.48 GiB used. The tool then
 refused, because the backup table starts 32 blocks before the end and not 8 as it
 assumed. The tables themselves are not saved yet. Nothing was written.
+
+## Run 22: gating that one clock alone makes memory slow
+
+AP `7d587d82…`, started 21:06:03, `ANDROID_CLOSED_HEALTHY` at 21:17:49. Image C
+allows only the three display clocks to go off. Two were already off, so exactly
+one was gated, `gcc_disp_hf_axi_clk`.
+
+CPU 7 fell to 245 MiB/s and 759 ns, CPU 0 to 182 MiB/s. Together with run 21 this
+clock is both necessary and sufficient for the loss while the panel is lit. The
+permanent fix is a one-line hold on it until the panel is shut down properly.
+
+**Partition table saved, read only.** With the corrected bound the reader copied
+both tables of all four UFS units at 21:18. All CRCs and mirrors match and the
+kernel agrees. Unit 0: 44 slots, 37 used, slots 38 to 44 free, userdata blocks
+3,015,168 to 62,458,846. A second private copy exists. Nothing was written.
