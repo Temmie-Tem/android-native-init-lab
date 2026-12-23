@@ -13,12 +13,34 @@ transfer authority, evidence, payloads or recovery between handsets.
 - Ask before taking a new kind of risk. Removing the grant revokes it.
   Stop new experiments on expiry, withdrawal or loss of required attendance.
   Finish the reserved recovery.
-- Start attended, with the operator able to use the physical Download keys.
-  Unattended use requires an earlier attended run of this exact image on
-  this handset with fresh Download before any key cue, both transfers
-  confirmed, healthy closure and an attendant report of no intervention.
-  Timing alone cannot establish this. A stall can still require the
-  operator. Stop further runs until recovery is verified.
+- An attended run requires an awake operator at home who can enter Download
+  physically. In a `mixed` session pass `present=True` only on the operator's
+  word for this run. Only that exact boolean counts as attended. Otherwise
+  the run counts as away (`unattended`), including while the operator sleeps.
+  Fixed `attended` and `unattended` grants keep their modes.
+- For every away run the operator must list in `hands_off` an original
+  attended lean `result.json` for this handset and scope, confirming no
+  intervention. Require both transfers confirmed, fresh Download before
+  any key cue, no report of keys and healthy Android closure. Fixed
+  `unattended` requires an original healthy result reporting `self`. In
+  `mixed`, listing can confirm `unknown` and a matching health-only
+  `recover()` can verify closure after the completed restore.
+- Use the same AP digest as the listed run. Only `mixed` also permits a
+  different AP if the task's `unattended` field explains in nonblank text
+  why the return mechanism is unchanged. Keep any grant AP limit. The
+  caller must check that explanation and the following exclusions.
+  Changed return, guardian or watchdog code needs independent review first.
+- Never run unattended for the first boot of a new kernel or DTB, released
+  memory reservations, a first charger or PMIC change, a first storage
+  driver, any guest storage write or a screen that stays lit.
+- Stop unattended runs if an away run has a departure record but no
+  healthy original result, or if it needs `recover()`. Also stop on
+  reported keys or missing pre-cue Download.
+  A wedged phone waits for the operator. Preserve pending recovery.
+  After checking the phone, only the operator can clear each stop by
+  listing its run directory name in `checked_runs` in a new grant. Keep
+  those names on renewal. Timestamps, renewal alone and successful
+  recovery never clear a stop.
 - Independently review changes affecting charging, PMIC, partition writes,
   recovery or watchdog once. Image swaps and fixes need no rule changes.
 

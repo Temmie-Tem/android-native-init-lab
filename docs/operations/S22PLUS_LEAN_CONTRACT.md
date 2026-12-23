@@ -8,17 +8,36 @@ recovery between devices. Preserve existing open recovery owners.
 ## Session
 
 - Only the operator may issue, change or renew a session grant. Bind the
-  individual handset, experiment scope, end time and attended or unattended
-  mode. One grant covers many runs, including in-scope image swaps and fixes
+  individual handset, experiment scope, end time and attendance.
+  One grant covers many runs, including in-scope image swaps and fixes
   unless the operator limits it to one AP digest. Remove the grant to revoke it.
 - Ask the operator only before taking a new kind of risk. Do not extend an
   expired or revoked grant. Stop new experiments on expiry, revocation or
   loss of required attendance. Finish the reserved recovery.
-- For attended runs the operator must be able to enter Download physically.
-  For unattended runs require one earlier attended run of this exact image
-  on this handset that returned and closed healthy without a hand on the
-  phone. That does not prove recovery from every stall. A wedged phone then
-  waits for the operator with all further runs stopped.
+- An attended run requires an awake operator at home who can enter Download
+  physically. In a `mixed` session pass `present=True` only on the operator's
+  word for this run. Only that exact boolean counts as attended. Otherwise
+  the run counts as away (`unattended`), including while the operator sleeps.
+  Fixed `attended` and `unattended` grants keep their modes.
+- For every away run the operator must list in `hands_off` an original
+  attended lean `result.json` for this handset and scope, confirming no
+  intervention. Require a confirmed candidate transfer, return to Download,
+  original BOOT restoration and healthy Android closure in that run.
+- Use the same AP digest as the listed run. Only `mixed` also permits a
+  different AP if the task's `unattended` field explains in nonblank text
+  why the return mechanism is unchanged. Keep any grant AP limit. The
+  caller must check that explanation and the following exclusions.
+  Changed return, guardian or watchdog code needs independent review first.
+- Never run unattended for the first boot of a new kernel or DTB, released
+  memory reservations, a first charger or PMIC change, a first storage
+  driver, any guest storage write or a screen that stays lit.
+- Stop unattended runs if an away run has a departure record but no
+  healthy original result, or if it needs `recover()`.
+  A wedged phone waits for the operator. Preserve pending recovery.
+  After checking the phone, only the operator can clear each stop by
+  listing its run directory name in `checked_runs` in a new grant. Keep
+  those names on renewal. Timestamps, renewal alone and successful
+  recovery never clear a stop.
 - Require one independent review only when code affecting the charger,
   PMIC, partition writes, recovery or watchdog changes. Review the changed
   behavior once. Image swaps and bug fixes need no contract amendment.

@@ -1,6 +1,6 @@
 # AGENTS.md - repository operating contract
 
-Contract-Revision: **173** (supersedes revision 172 for S20+ IYC2 only)
+Contract-Revision: **174** (supersedes revision 173 for S22+ and S20+ attendance only)
 
 For new S22+ FYG8 device work only, the lean contract and runner in the
 binding registry replace the device, precedence, review and reporting
