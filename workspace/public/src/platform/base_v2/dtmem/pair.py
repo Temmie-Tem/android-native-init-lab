@@ -12,17 +12,19 @@ from s22plus_native_records_v3 import verify
 OUT = sk.OUT/"rdx-pair"
 SOURCE = sk.ROOT.parent/"android-native-init-lab/workspace/private/outputs/s22plus-bv2-early-fsa-board/sealed"
 MAX = 128 << 20
+# The page test of a released image: module and PID 1 include with its tick.
+MODULE, LATE = "rdx_pages", ("late.inc", "rdx_tick")
 
 
 def module():
     folder = OUT/"mod"
     folder.mkdir(exist_ok=True)
-    shutil.copyfile(HERE/"rdx_pages.c", folder/"rdx_pages.c")
-    (folder/"Makefile").write_text("obj-m := rdx_pages.o\n")
+    shutil.copyfile(HERE/f"{MODULE}.c", folder/f"{MODULE}.c")
+    (folder/"Makefile").write_text(f"obj-m := {MODULE}.o\n")
     require(sha(OUT/"kbuild/.config") == sha(INPUT/"kernel/.config"), "different ACM config")
     subprocess.run(["make", "-j4", "-C", OUT/"src", f"O={OUT}/kbuild", f"M={folder}",
                     "ARCH=arm64", "CROSS_COMPILE=aarch64-linux-gnu-", "modules"], check=True)
-    path = folder/"rdx_pages.ko"
+    path = folder/f"{MODULE}.ko"
     require("ARM aarch64" in subprocess.check_output(["file", path], text=True), "module ABI")
     return path.read_bytes()
 
@@ -49,11 +51,12 @@ def guest(dest, board, release):
         if (available && sscanf(available,"MemAvailable: %d",&n)==1) acm_note("mem-available-kib",n);
     }"""))
     if release:
-        shutil.copyfile(HERE/"late.inc", dest/"late.inc")
+        include, call = LATE
+        shutil.copyfile(HERE/include, dest/include)
         main = "int main(int argc,char **argv)"
-        code = only(code, main, '#include "late.inc"\n' + main)
+        code = only(code, main, f'#include "{include}"\n' + main)
         tick = "        pid_t p=waitpid(child_pid,&status,WNOHANG);"
-        code = only(code, tick, "        rdx_tick();\n" + tick)
+        code = only(code, tick, f"        {call}();\n" + tick)
     init.write_text(code)
     early.compile_init(dest, 1800)
 
@@ -86,8 +89,8 @@ def package(dest, out):
     return dict(name="boot.img.lz4", **info["boot_img_lz4"])
 
 
-def build(label):
-    release = label == "B"
+def build(label, release=None):
+    release = label == "B" if release is None else release
     dest = OUT/label
     require(sha(SOURCE/"delivery.json") == "de62bca04db72530bc3b40c8d9f354d675a8a0a1c5eff1adc0146ec57d6dc648"
             and sha(SOURCE/"board.json") == "b088921ff9b4703f8e7c285b6c4a805e2ed54450e99c1b8758f90862976a7a7c",
@@ -109,8 +112,8 @@ def build(label):
         ram[k] = ((out/path).read_bytes(), *ram[k][1:])
     ram["init"] = ((dest/"init").read_bytes(), *ram["init"][1:])
     if release:
-        require("rdx_pages.ko" not in ram, "duplicate module")
-        ram["rdx_pages.ko"] = (module(), 0o100400, 0, 0, 0)
+        require(f"{MODULE}.ko" not in ram, "duplicate module")
+        ram[f"{MODULE}.ko"] = (module(), 0o100400, 0, 0, 0)
     require("identity/client.key" not in ram, "host key in guest")
     for name, ref in old["credentials"].items():
         shutil.copyfile(verify(ref), out/name)

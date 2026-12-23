@@ -13,7 +13,7 @@ import build_early as early
 from build_early import only, pin, publish, read, require, sha, sk
 sys.path.insert(0, str(sk.SRC/"mainline/s22plus_canary_h0"))
 import build_loader
-from prepare import RDX_NODE, RDX, audit_candidate, fixed_reservations, memreserve, nodes, ranges
+from prepare import HOLE, RDX_NODE, RDX, audit_candidate, fixed_reservations, memreserve, nodes, ranges
 
 HOME = sk.OUT/"rdx-h0"
 INPUT = HOME/"inputs"
