@@ -34,7 +34,7 @@ def trial(profile,mode,donor=None):
         model.clone(disk,new)
         with fs.open('xb') as f: f.truncate(model.END-model.FIRST)
         model.extent_copy(disk,fs,model.FIRST,model.END,0)
-        demo='/.diskroot/A/home/lab/vm-demo'
+        demo='/.diskroot/B/home/lab/vm-demo'
         require('saved' in model.debug(fs,'cat '+demo),'home file missing')
         model.debug(fs,'rm '+demo,True)
         model.check_fs(fs)
@@ -47,7 +47,7 @@ def trial(profile,mode,donor=None):
     sp.run([sys.executable,'-B',HERE/'pair_fixture.py',out,profile,*([mode] if terminal or mode=='connect' else [])],check=True)
     blobs={'init':(out/'write').read_bytes(),'inventory':(ROOT/'inventory').read_bytes(),
            'sd_mod.ko':(WORK/'sd/sd_mod.ko').read_bytes(),'wifi.key':bytes(32),
-           'g0q_ml030.ko':(ROOT/profile/'pci/g0q_ml030.ko').read_bytes(),
+           'g0q_ml030.ko':((ROOT if profile=='s3' else ROOT.parent/'diskroot5')/profile/'pci/g0q_ml030.ko').read_bytes(),
            'l2.gpt':(LAB/'pair').read_bytes(),'l2.uuid':(LAB/'uuid').read_bytes(),'nonce':nonce}
     if mode=='bad-inventory': blobs['inventory']=bytes(len(blobs['inventory']))
     if mode=='bad-nonce': blobs['nonce']=os.urandom(64)
@@ -65,7 +65,9 @@ def trial(profile,mode,donor=None):
         from slots import mirror
         class Reader(io.BytesIO):
             recv=io.BytesIO.read
-        wire=Reader(bytes.fromhex(re.search(r'APT_HELLO ([0-9a-f]+)',raw)[1]))
+        hello=re.search(r'APT_HELLO ([0-9a-f]+)',raw)
+        require(hello,'check=apt_hello measured=0 expected=1')
+        wire=Reader(bytes.fromhex(hello[1]))
         mirror.request(wire)
         mirror.hello(wire)
         require(not wire.read() and 'TLS_REFUSED' in raw,'Debian TLS fail-closed')

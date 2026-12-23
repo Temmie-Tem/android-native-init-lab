@@ -6,8 +6,14 @@ import pci
 import sys
 
 ROOT=WORK.parent/'diskroot4'
+SERVICE=WORK.parent/'diskroot5'
+
+
+def location(name):
+    return (ROOT if name=='s3' else SERVICE)/name
+
 # Admission interval in seconds, 4K block budget, service duration in seconds.
-PROFILES={'s3':(300,524288,1800),'s4-short':(1800,262144,1800),'s4-long':(21600,262144,21600)}
+PROFILES={'s3':(300,524288,1800),'s4-short':(1800,1048576,1800),'s4-long':(21600,2097152,21600)}
 
 
 def specialize(out,profile,vm):
@@ -30,7 +36,7 @@ def specialize(out,profile,vm):
 
 def build(profile,vm):
     require(profile in PROFILES,'profile')
-    out=ROOT/profile/('pci' if vm else 'driver')
+    out=location(profile)/('pci' if vm else 'driver')
     out.parent.mkdir(exist_ok=True)
     if vm:
         pci.module(out,True,prepare=lambda folder:specialize(folder,profile,True))

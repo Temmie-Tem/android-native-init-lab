@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 import tempfile
-from slot_driver import ROOT,PROFILES
+from slot_driver import ROOT,PROFILES,location
 from s1 import HERE,L2,sp,require,only,sha
 from s22plus_native_records_v3 import read
 
@@ -10,9 +10,9 @@ from s22plus_native_records_v3 import read
 def main():
     out=Path(tempfile.mkdtemp(dir=ROOT/'checks'))
     for profile,(seconds,blocks,_) in PROFILES.items():
-        board=ROOT/profile/'driver'
-        require(sha(board/'g0q_ml030.ko')==read(ROOT/'modules.json')[profile],'driver drift')
-        require((board/'gate.h').read_bytes()==(ROOT/profile/'pci/gate.h').read_bytes(),'different PCI limits')
+        board=location(profile)/'driver'
+        require(sha(board/'g0q_ml030.ko')==read(location(profile).parent/'modules.json')[profile],'driver drift')
+        require((board/'gate.h').read_bytes()==(location(profile)/'pci/gate.h').read_bytes(),'different PCI limits')
         base=(L2/'check_gate.c').read_text()
         base=only(base,'../../../mainline/s22plus_ufs_upstream_h0/g0q_ufs_gate.h','g0q_ufs_gate.h')
         for x,y in [(60000000001,seconds*10**9+1),(60000000002,seconds*10**9+2),

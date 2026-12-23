@@ -43,7 +43,7 @@ def specialize(out,profile,c,vm):
     for name in ('plant.inc','operate.inc','verify.inc'):
         shutil.copyfile(SLOTS/name,out/name)
     if job!=3:
-        for name in ('service.inc','session.inc','digest.inc'):
+        for name in ('service.inc','session.inc','digest.inc','request.h','egress.inc','isolate.inc','daemon.inc','copy.inc'):
             shutil.copyfile(SLOTS/name,out/name)
         # On subsequent S4 boots the authenticated clean marker binds the
         # original seed. A missing or pending marker cannot use this path.
@@ -51,6 +51,10 @@ def specialize(out,profile,c,vm):
         p.write_text(only(p.read_text(),'if (memcmp(proof.before,seed_map,32)) return problem("pre_map_match",0,1);',
                           '/* service_pass checks the S3 map or the authenticated S4 marker */'))
     pre=('#define SLOT_SERVICE 1\n' if job!=3 else '')+f'#define SLOT_SECONDS {soak}\n'
+    if job!=3:
+        from service_vm import station_peer
+        addr=station_peer((ROOT/'server5.l1').read_text())
+        pre+=f'#define SLOT_STATION "{addr}"\n#define SLOT_BLOCK_LIMIT {cap}U\n'
     pre+='static const unsigned char inventory_pin[32]={'+','.join(map(str,bytes.fromhex(PLAN)))+'};\n'
     c=pre+c
     c=only(c,'uint32_t reason,detail,kernel,samples,pre_ro,rw_ro,end_ro,pass;', '''uint32_t reason,detail,kernel,samples,pre_ro,rw_ro,end_ro,pass;

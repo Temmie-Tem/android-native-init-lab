@@ -1,0 +1,21 @@
+#!/bin/sh
+# Negative VM fixture, never included in the board archive.
+set -eu
+test "$(id -u)" = 0
+test ! -e /dev/watchdog
+test ! -e /dev/sda
+test ! -e /sys/class/power_supply
+test ! -e /slot.key
+test ! -e /debian
+test ! -e /slot/control
+test ! -e /run/systemd/private
+test ! -e /sys/fs/cgroup/cgroup.procs
+test ! -e /proc/1/root/slot.key
+test ! -e /proc/1/root/debian
+test ! -e /proc/1/root/dev/watchdog
+test "$(awk '$1=="Seccomp:" {print $2}' /proc/self/status)" = 2
+test "$(awk '$1=="NoNewPrivs:" {print $2}' /proc/self/status)" = 1
+test "$(awk '$1=="CapBnd:" {print $2}' /proc/self/status)" = 00000000000000db
+test -z "$(awk -F: 'NR>2 && $1 !~ /lo/ {print $1}' /proc/net/dev)"
+echo S4_CONFINEMENT_OK
+exit 42

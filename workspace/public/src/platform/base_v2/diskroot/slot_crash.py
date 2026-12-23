@@ -24,13 +24,13 @@ def launch(image,disk,log,target=None,delay=0):
           '-nic','none','-audio','none','-kernel',WORK/'Image','-initrd',image,
           '-append','console=ttyAMA0 rdinit=/init panic=1 loglevel=8','-device','ufs,id=testufs,mcq=off',
           '-drive',f'if=none,id=d0,file={disk},format=raw,cache=writeback','-device','ufs-lu,drive=d0,lun=0']
-    with lock.open() as gate,log.open('xb') as out,selectors.DefaultSelector() as sel:
+    with lock.open() as gate,log.open('xb',buffering=0) as out,selectors.DefaultSelector() as sel:
         fcntl.flock(gate,fcntl.LOCK_EX)
         with sp.Popen(args,env=dict(LD_LIBRARY_PATH=str(q/'usr/lib/x86_64-linux-gnu'),LANG='C'),
                       stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.STDOUT) as p:
             sel.register(p.stdout,selectors.EVENT_READ)
             try:
-                deadline=time.monotonic()+240
+                deadline=time.monotonic()+600
                 text=b''
                 while sel.select(max(0,deadline-time.monotonic())):
                     data=os.read(p.stdout.fileno(),8192)

@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /bin/bash /run/s4/inside guard

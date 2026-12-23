@@ -1,0 +1,98 @@
+"""Offline, single UFS VM per test. Production helper and real PTY, no NIC."""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess as sp
+import sys
+import tempfile
+from slot_crash import launch,model,record,require,WORK,ROOT
+from service_vm import policy,SLOTS
+from slot_packages import STORE,mirror
+D=SLOTS.parent
+BASE=Path((ROOT/'s3-final.log').read_text().splitlines()[0])
+LAB=ROOT/'media'
+PACKAGES='nano tree curl bash-completion htop strace cpio iw iputils-ping dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common libffi8 libatomic1 libjansson4 libexpat1 libbrotli1 libqrtr1 libqrtr-dev'
+
+
+def build(out,profile,kind):
+    seed=json.loads((ROOT/'post.json').read_text())['census']
+    facts=seed|json.loads((LAB/'model.json').read_text())
+    facts['map_sha256']=(BASE/'map').read_text()
+    (out/'fixture.json').write_text(json.dumps(facts))
+    nonce=(LAB/'nonce').read_bytes()
+    (out/'nonce').write_bytes(nonce)
+    if kind=='resume':(out/'resume').touch()
+    sp.run([sys.executable,'-B',D/'pair_fixture.py',out,profile,'suite'],check=True)
+    sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s',SLOTS/'client.c','-o',out/'client'],check=True)
+    sp.run(['file',out/'client'],check=True)
+    _,files=policy((ROOT/'server5.l1').read_text())
+    files['debian.sources']=b'Types: deb\nURIs: file:/run/s4/mirror\nSuites: trixie\nComponents: main\nArchitectures: arm64\nSigned-By: /run/s4/archive.gpg\n'
+    if kind in ('batch','cut','firmware','again','upgrade','reject'):
+        files.update(mirror())
+    if kind in ('upgrade','reject'):
+        # Exercise a real version transition without reaching beyond the cached pool.
+        # The VM only holds the other installed packages at their current versions.
+        status=sp.check_output(['debugfs','-R','cat /var/lib/dpkg/status',LAB/'clean.ext4'],
+                               stderr=sp.DEVNULL,text=True)
+        held=[n for n in re.findall('^Package: (.*)$',status,re.M) if n!='zlib1g']
+        files['preferences']+=('\nPackage: '+' '.join(held)+'\nPin: version *\nPin-Priority: -1\n').encode()
+    if kind=='failure':
+        fixture=out/'fixture/DEBIAN'
+        fixture.mkdir(parents=True)
+        fixture.chmod(0o755)
+        (fixture/'control').write_text("Package: s4-fixture\nVersion: 1\nArchitecture: arm64\nMaintainer: VM fixture\nDescription: VM negative case\n")
+        (fixture/'postinst').write_bytes((SLOTS/'fail-postinst').read_bytes())
+        (fixture/'postinst').chmod(0o755)
+        sp.run(['dpkg-deb','--root-owner-group','--build',fixture.parent,out/'failed.deb'],check=True)
+        files['failing.deb']=(out/'failed.deb').read_bytes()
+        files['inside']=files['inside'].replace(b'case "$op" in',(SLOTS/'negative.sh').read_bytes()+b'case "$op" in')
+    if kind=='again':
+        from hashlib import sha256
+        nginx=(STORE/'retained-nginx').read_bytes()
+        require(sha256(nginx).hexdigest()=='632d83707a73313aafc85c80d8560ea4c945e26d6bd39cb91ff3011603151e1c','nginx')
+        files['retained-nginx']=nginx
+    files['apt']=(out/'client').read_bytes()
+    files['suite']=(SLOTS/'suite.sh').read_bytes().replace(b'@PACKAGES@',PACKAGES.encode()).replace(b'@MODE@',kind.encode())
+    blobs={'init':(out/'write').read_bytes(),'inventory':(ROOT/'inventory').read_bytes(),
+           'sd_mod.ko':(WORK/'sd/sd_mod.ko').read_bytes(),'wifi.key':bytes(32),
+           'g0q_ml030.ko':(STORE/profile/'pci/g0q_ml030.ko').read_bytes(),
+           'l2.gpt':(LAB/'pair').read_bytes(),'l2.uuid':(LAB/'uuid').read_bytes(),'nonce':nonce,
+           'slot.key':bytes(32),'slot-enter':files['apt']}
+    blobs.update({'s4/'+k:v for k,v in files.items()})
+    dirs={'dev','proc','sys','l2','run'}
+    for k in blobs:dirs.update(str(p) for p in Path(k).parents if p!=Path('.'))
+    entries=[(k,stat.S_IFDIR|0o755,b'',0,0) for k in sorted(dirs)]
+    entries.append(('dev/console',stat.S_IFCHR|0o600,b'',5,1))
+    entries+= [(k,stat.S_IFREG|(0o555 if k.startswith('s4/') or k=='slot-enter' else 0o500),d,0,0) for k,d in blobs.items()]
+    (out/'job.gz').write_bytes(model.vm.archive(entries))
+
+
+def run(kind,profile,donor):
+    require(profile in ('s4-short','s4-long') and kind in ('batch','again','failure','cut','rollback','upgrade','firmware','resume','reject'),'role')
+    require(donor==BASE or (donor.parent==STORE and donor.name.startswith('vm-')),'VM seed')
+    out=Path(tempfile.mkdtemp(dir=STORE,prefix='vm-'+kind+'-'))
+    print(out,flush=True)
+    build(out,profile,kind)
+    disk=out/'scratch.raw'
+    src=donor/('job.raw' if donor==BASE else 'scratch.raw')
+    model.clone(src,disk)
+    text=launch(out/'job.gz',disk,out/'job.log','Unpacking nano' if kind=='cut' else None)
+    model.compare(src,disk,False)
+    if kind=='cut':return
+    r=record(text,bytes(32),re.search('VM id=(.*)',text)[1].strip(),json.loads((out/'fixture.json').read_text()),
+             (out/'nonce').read_bytes(),profile,vm=True)
+    print({k:v for k,v in r.items() if k!='post'})
+    if kind in ('failure','firmware','rollback','reject'):
+        expected={'failure':'S4_CONFINEMENT_OK','firmware':'forbidden_payload','rollback':'Rollback requested','reject':'UPGRADE_OK'}[kind]
+        require(expected in text and r['check']==('rollback' if kind in ('rollback','reject') else 'apt_exit')
+                and r['pending']==r['denied']==0 and r['ro']==[7,4,7],'expected negative')
+    else:
+        require('VM shell PASS' in text and not r['errno'],'failed session')
+    print('PASS')
+
+
+if __name__=='__main__':
+    os.umask(0o077)
+    run(sys.argv[1],sys.argv[2],Path(sys.argv[3]).resolve() if len(sys.argv)>3 else BASE)

@@ -30,6 +30,23 @@ def samples(run):
 
 def main(writer,cold):
     print(read_pair.decode([writer,cold]))
+    routes=[]
+    # Read only closed records. A missing route (e.g. run 26) is not a
+    # measured association timeout and cannot be fed to the decoder.
+    for result in writer.parent.glob('*/result.json'):
+        folder=result.parent
+        route=folder/'station/route-consumed.json'
+        if not route.is_file() or result.stat().st_mtime_ns>(cold/'result.json').stat().st_mtime_ns:
+            continue
+        value=read(verify(read(folder/'task.json')['station']))
+        if value.get('variant')!='BV21': continue
+        witness=read(route)
+        packet=bytes.fromhex(witness['raw'])
+        require(peer.route_request(packet,value)==witness['boot'],'route mismatch')
+        ms=int.from_bytes(packet[56:64],'big')
+        require(32000<=ms<85000,f'check=route_ms measured={ms} limit=[32000,85000)')
+        routes.append(ms)
+    print('signed routes',len(routes),min(routes),max(routes))
     data=samples(writer)
     if (cold/'station/soak-end.json').is_file(): data+=samples(cold)
     for k in ['available','battery','cpu','soc','voltage_uv']:
@@ -41,7 +58,9 @@ def main(writer,cold):
     require((board/'battery.inc').read_bytes()==
             (PRIVATE.parents[1].parent/'android-native-init-lab-honey/workspace/private/scratch/server5/capped/board-final/battery.inc').read_bytes(),
             'gauge changed')
-    out=Path(tempfile.mkdtemp(dir=g/'checks'))
+    checks=g.parent/'diskroot5/checks'
+    checks.mkdir(exist_ok=True)
+    out=Path(tempfile.mkdtemp(dir=checks))
     for profile,flags in [('s3',[]),('s4',['-DSLOT_SERVICE'])]:
         for compiler in ['cc','aarch64-linux-gnu-gcc']:
             exe=out/(profile+'-'+compiler)
