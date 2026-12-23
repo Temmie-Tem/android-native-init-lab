@@ -1,0 +1,69 @@
+--- a/base.c
++++ b/base.c
+@@ -56,6 +56,11 @@
+ }
+ #endif
+ 
++#include "epss.h"
++#include "thermal.h"
++#include "bandwidth.h"
++#include "stay.h"
++
+ /* The guardian never enters MMIO, a thermal lock, or a probe. */
+ static ssize_t health_show(struct kobject *k, struct kobj_attribute *a, char *buf)
+ {
+@@ -72,8 +77,11 @@
+ 		if (fault("lab,health-lost") && ktime_get_seconds() >= 8)
+ 			return -EIO;
+ #endif
++		WRITE_ONCE(last_control, jiffies);
+ 		if (READ_ONCE(overheated))
+ 			why = 'H';
++		else if (power_hazard())
++			why = 'B';
+ 		else if (ktime_get_seconds() >= 20 &&
+ 			 (!last || time_after_eq(jiffies, last + 5 * HZ)))
+ 			why = last ? 'L' : 'N';
+@@ -83,12 +91,13 @@
+ 		if (fault("lab,pet-stop") && ktime_get_seconds() < 6 && fresh())
+ 			WRITE_ONCE(last_pet, jiffies);
+ #endif
++		if (why == '0' && extended())
++			why = 'Y';
+ 		return sysfs_emit(buf, "%c%02x\n", why, READ_ONCE(history));
+ 	}
+ }
+ static struct kobj_attribute health_attr = __ATTR(y2q_health, 0400, health_show, NULL);
+ 
+-#include "epss.h"
+ #include "heap.h"
+ 
+ static int temperature(struct thermal_zone_device *tz, int *mc)
+@@ -147,6 +156,11 @@
+ 
+ 	if (i != SENSORS - 1)
+ 		return word;
++	if (fault("lab,throttle")) {
++		static const u32 tenth[] = { 380, 580, 600, 620, 640, 660, 680, 560, 530 };
++
++		return BIT(21) | tenth[min_t(unsigned long, sec / 2, 8)];
++	}
+ 	if (fault("lab,entry") && sec < 10)
+ 		return BIT(21) | 699;
+ 	if (fault("lab,flags"))
+@@ -236,6 +250,7 @@
+ 			previous = flags;
+ 		}
+ 		/* Never discard a valid high reading because another channel is absent. */
++		manage_heat(peak, !invalid);
+ 		hot = peak >= 70000 ? hot + 1 : 0;
+ 		if (hot == 2) {
+ 			WRITE_ONCE(stopped, true);
+@@ -264,6 +279,7 @@
+ 		return -ENODEV;
+ 	if (IS_ERR(kthread_run(monitor, NULL, "y2q-tsens")))
+ 		return -ENOMEM;
++	setup_power();
+ 	return sysfs_create_file(kernel_kobj, &health_attr.attr);
+ }
+ late_initcall(y2q_base_init);
