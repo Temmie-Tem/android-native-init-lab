@@ -228,3 +228,30 @@ console `DATA`, station `WIFI_LOSS_USB_ALIVE`.
   64.3 °C and the image stops at 65 °C in any zone. The stop line itself was lost
   to log rate limiting, so the heat stop is inferred. Idling the workers above
   60 °C is too slow for eight busy CPUs. Steps 2 and 6 gave no network result.
+
+## Run 14: memory is about eleven times slower than on stock
+
+`83820f9a…`, AP `884c9af5…`, 20:27:45 to 20:56:07. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `BOTH_LOST`.
+[server2 image](S22PLUS_SERVER2_CLOCKS_H0_2026-12-23.md).
+
+| 64 MiB, `memlat` | CPU 7 read | CPU 7 latency |
+|---|---:|---:|
+| Stock Android | 31.3 GB/s | 127 ns |
+| This image, minute 0 | 2.9 GB/s | 625 ns |
+| This image, minute 14 | 3.0 GB/s | 605 ns |
+
+- All eight CPUs read 64 MiB at 2.5 to 3.0 GB/s. Inside the caches speed is
+  normal: CPU 7 reads 21 to 25 GB/s up to 4 MiB. The limit is therefore between
+  the CPU cluster and memory, not in a core. Unused clocks are kept on here, so
+  the S20+ cause (display clock) does not explain this phone.
+- HoneyDispatch passed at minutes 0, 8, 14 and 20 with 8 records.
+- **Wi-Fi stalled at 1,513.9 s** under light use and ended the run early. The
+  minute 26 test found no link.
+
+**How stock does it, read on this phone after the run.** At idle the DDR request
+is 547 MHz, LLCC 300 MHz and L3 307 MHz. While `dd` moved 13 GB/s they rose to
+2,092 to 3,196 MHz, 806 MHz and 1,651 MHz within 0.25 s, and fell back after it.
+Bandwidth and latency monitors raise them. This kernel has neither, and nothing
+else asks for memory speed on behalf of the CPUs. A missing request is the
+leading explanation. server3 tests it by switching the request within one boot.
