@@ -16,7 +16,7 @@ with lu.open('xb') as f:
     f.truncate((62458880-int(case=='small'))*4096)
 lu.chmod(0o400)
 atexit.register(lu.unlink)
-cmd[cmd.index('-append')+1] += ' testcase='+('manual' if login else case)
+cmd[cmd.index('-append')+1] += ' testcase='+('manual' if login and case!='no-acm' else case)
 cmd += ['-device','ufs,id=testufs,addr=04.0,serial=fixture',
         '-drive','if=none,id=lu,file=test.raw,format=raw,readonly=on',
         '-device','ufs-lu,drive=lu,lun=0']

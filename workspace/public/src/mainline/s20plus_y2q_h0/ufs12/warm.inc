@@ -12,29 +12,6 @@ void y4_trace(void __iomem *b, const char *stage)
     pr_info("U4 %s hce=%x hcs=%x ie=%x is=%x ahit=%x run=%x/%x db=%x/%x\n",
             stage,readl(b+0x34),readl(b+0x30),readl(b+0x24),readl(b+0x20),
             readl(b+0x18),readl(b+0x60),readl(b+0x80),readl(b+0x58),readl(b+0x78));
-#if !FIXTURE
-    {
-        void __iomem *g=ioremap(0x1077000,0x1000);
-        void __iomem *q=ioremap(0x108c000,0x1000);
-        void __iomem *p=ioremap(0x1d87000,0x1000);
-
-        pr_info("U4 %s cfg1=%x cfg2=%x usclk=%x\n",stage,readl(b+0xdc),
-                readl(b+0xe0),readl(b+0xc0));
-        if (g && q)
-            pr_info("U4 %s bcr=%x qref=%x tx0=%x rx0=%x rx1=%x aux=%x\n",
-                    stage,readl(g),readl(q),readl(g+0x1c),readl(g+0x20),
-                    readl(g+0xb8),readl(g+0x9c));
-        if (p)
-            pr_info("U4 %s pcs=%x start=%x pwr=%x swrst=%x linecfg=%x multi=%x cap=%x/%x intf=%x/%x gm=%x/%x dcc=%x/%x\n",
-                    stage,readl(p+0xd80),readl(p+0xc00),readl(p+0xc04),readl(p+0xc08),
-                    readl(p+0xd48),readl(p+0xde0),readl(p+0xc74),readl(p+0xcb4),
-                    readl(p+0x734),readl(p+0xb34),readl(p+0x6dc),readl(p+0xadc),
-                    readl(p+0x7bc),readl(p+0xbbc));
-        if (p) iounmap(p);
-        if (g) iounmap(g);
-        if (q) iounmap(q);
-    }
-#endif
 }
 
 static bool y4_mapped(struct device *dev, void *cpu, dma_addr_t dma)

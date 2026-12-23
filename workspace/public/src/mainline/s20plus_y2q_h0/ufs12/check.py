@@ -19,12 +19,18 @@ focus = {'normal','absent','p-readback','hot','lost-write','freeze','p-entry-off
 valid = {'normal','absent','crash','freeze','p-entry-off','throttle','mismatch'}
 
 
-if trial==4:
+if trial>=4:
     negative.update({'unmapped':(-14,0),'bad-stream':(-1,0),
                      'bad-ua':(0,10),'timeout':(-110,2),'fallback':(0,8),'nolink':(0,7)})
     focus={'normal','absent','fallback','nolink','timeout','busy','bad-stream',
            'unmapped','write','bad-crc','wrong-lba','padding','wrong-tag',
            'purge','bad-ua','p-readback'}
+if trial==5:
+    # absent already uses the real host client. These two lose a receipt channel.
+    focus|={'no-ack','no-acm'}
+    quiet={'no-ack','no-acm'}
+else:
+    quiet=set()
 
 
 def warm_regs(case,regs,count):
@@ -68,7 +74,11 @@ def trace(case, console):
     result = re.findall(rb'Y2Q_UFS U(\d) worker=(-?\d+)',console)
     active = case in valid or case in negative
     rc, count = negative.get(case,(0,7 if active else 0))
-    assert result == ([(str(trial).encode(),str(rc).encode())] if active else []), (case,result)
+    want = [(str(trial).encode(),str(rc).encode())] if active else []
+    if case=='no-ack':
+        # The first stage is never confirmed. The worker stops with ETIMEDOUT.
+        want = [(b'5',b'-110')]
+    assert result == want, (case,result)
     if trial == 1:
         if case=='absent':
             assert b'sample=0\nworker=0' in (d/'vm-absent/ssh.out').read_bytes()
@@ -83,9 +93,9 @@ def trace(case, console):
         'ufs_exec_query_cmd slot 0, opcode 0x5',
         *['ufs_exec_scsi_cmd slot 0, lun 0x0, opcode '+op for op in ['0x0','0x0','0x9e','0x28']]
     ]
-    if trial==4 and case in ('fallback','timeout'):
+    if trial>=4 and case in ('fallback','timeout'):
         plan=plan[:1]+plan
-    if trial==4 and case=='bad-ua':
+    if trial>=4 and case=='bad-ua':
         # The initial TUR consumes the fixture's reset attention.
         plan=plan[:4]+plan[:3]+plan[4:]
     assert re.findall(r'^ufs_exec_.*',log,re.M)==plan[:count],case
@@ -93,7 +103,7 @@ def trace(case, console):
     assert nreads<=1
     regs = re.findall(r'^ufs_mmio_write addr (\S+) data (\S+) size 4$',log,re.M)
     expect = []
-    if trial==4 and active:
+    if trial>=4 and active:
         expect=warm_regs(case,regs,count)
     elif active:
         expect = ['0x34','0x90']
@@ -110,8 +120,24 @@ def trace(case, console):
         assert log.index('opcode 0x28') < log.rindex('blk_co_preadv')
     if case=='absent':
         ssh = (o/'ssh.out').read_text()
-        warm='warm_rc=0\n' if trial==4 else ''
+        warm='warm_rc=0\n' if trial>=4 else ''
         assert 'sequence=0 issued=7 sha256_match=1\nstopped=1\n'+warm+'worker=0' in ssh
+    if trial==5 and case in ('absent','no-acm'):
+        ssh = (o/'ssh.out').read_text()
+        stages = re.findall(r'^U5 (\d+) (\S+)$',ssh,re.M)
+        assert [int(n) for n,_ in stages]==list(range(1,len(stages)+1)),case
+        names = [n for _,n in stages]
+        if case=='absent':
+            assert names==['armed','platform','streams','inherited-hci','warm-dma','swap','nop','init-set',
+                           'init-poll','tur','tur-ua','capacity','read10','stop','done'],names
+            assert 'U5_READ_RC=0\nsecond-arm-refused\n' in ssh and 'unconfirmed' not in ssh
+        else:
+            # No ACM receipt: stop at the first stage, no worker, no HCI command, second arm refused.
+            assert names==['armed'] and 'U5_READ_RC=5\nsecond-arm-refused\n' in ssh and 'unconfirmed=armed' in ssh
+            assert 'worker=' not in ssh and 'sequence=' not in ssh
+    if trial==5 and case=='no-ack':
+        # The only stage line was never confirmed, so nothing after it ran.
+        assert (o/'console.log').read_text().count('Y5_NEXT')==1
     return dict(trace_sha256=r.sha(o/'qemu.log'),issued=count,read10=nreads,rc=rc,backend_writes=0)
 
 
@@ -119,7 +145,7 @@ def run():
     # Retained checks, with four deployed services and no radio.
     text = baseline.replace("rows['etc/station.conf'][1:]==","'etc/station.conf' not in rows and ")
     text = text.replace("b'VM_STATION_TOOLS' in log", "b'VM_STATION_TOOLS' not in log")
-    text = text.replace("live={'absent','unit','wifi-fail','lan','radio'}", "live={'absent'}\ntimes.update(dict.fromkeys(negative,552))")
+    text = text.replace("live={'absent','unit','wifi-fail','lan','radio'}", "live={'absent'}"+("|{'no-acm'}" if trial==5 else '')+"\ntimes.update(dict.fromkeys(set(negative)|quiet,552))")
     text = text.replace("b'VM_STATES=active active active active active'", "b'VM_STATES=active active active inactive active'")
     text = text.replace("if case=='absent': assert b'station=unavailable' in outdata",
                         "if case=='absent': assert b'U'+str(trial).encode()+b' uptime=' in outdata")

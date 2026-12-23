@@ -15,7 +15,7 @@ dt, cfg = {
         '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
     4: ('49586a661d1f1463f8bd035e7424c89e6a80422ec5fd65d37d65d733298ea750',
         '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
-}[2 if trial==3 else trial]
+}[{3:2,5:4}.get(trial,trial)]
 
 
 def execute(name, program):
@@ -42,11 +42,14 @@ elif op == 'loaders':
     execute('loaders.py',source)
 else:
     source = r.read(base/'fixture.py','dfedf2000b2c03e6bf661f63e0917491815ddb00368cbfe3393e6c2e00f938a9').decode()
+    if trial == 5:
+        source = once(source, "login = case in ('lan','absent','unit','wifi-fail')", "login = case in ('lan','absent','unit','wifi-fail','no-acm')")
     if trial >= 2:
         source = once(source, 'with endpoint(),', (Path(__file__).parent/'pci.inc').read_text()+'\nwith endpoint(),')
-        if op=='absent':
-            command = ("status; printf read > /sys/kernel/y2q_read_once || exit 1; "
-                       "if printf read > /sys/kernel/y2q_read_once 2>/dev/null; then exit 2; fi; "
+        if op=='absent' and trial<5:
+            token = 'arm5' if trial == 5 else 'read'
+            command = (f"status; printf {token} > /sys/kernel/y2q_read_once || exit 1; "
+                       f"if printf {token} > /sys/kernel/y2q_read_once 2>/dev/null; then exit 2; fi; "
                        "i=0; while [ $i -lt 50 ]; do i=$((i+1)); grep -q worker= /sys/kernel/y2q_ufs && break; sleep 1; done; "
                        "cat /sys/kernel/y2q_ufs; grep -q stopped=1 /sys/kernel/y2q_ufs")
             if trial >= 3:
@@ -57,6 +60,22 @@ else:
     elif op=='absent':
         source=once(source,"cwd=o,timeout=24,check=True","cwd=o,timeout=68,check=True")
         source=once(source,"echo protected; status'", "echo protected; sleep 14; echo waiting; sleep 14; status; grep -q worker=0 /sys/kernel/y2q_ufs'")
+    if trial == 5 and op in ('absent','no-acm'):
+        # The real operator path in the only SSH session this peer allows:
+        # u5-client.py echoes each numbered stage line. A second arm is refused.
+        client = (Path(__file__).parent/'u5-client.py').as_posix()
+        source = once(source, "        sp.run(['ssh','-F','/dev/null'", "        (lambda *a,**k:0)(['ssh','-F','/dev/null'")
+        source = once(source, "cwd=o,timeout=24,check=True)", """cwd=o,timeout=24,check=True)
+        wrapper=o/'connect.sh'
+        wrapper.write_text('#!/bin/sh\\nshift\\nexec ssh -q -F /dev/null -T -o ProxyCommand="nc -U ch1" -o HostKeyAlias=y2q-ram '
+                           '-o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o UserKnownHostsFile='+str(d/'keys/known_hosts')+
+                           ' -o GlobalKnownHostsFile=/dev/null -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes '
+                           '-o PreferredAuthentications=publickey -o ConnectTimeout=12 -i '+str(d/'keys/client')+' lab@y2q-ram "$@"\\n')
+        wrapper.chmod(0o700)
+        tail=('; u5-read; echo U5_READ_RC=$?; if printf arm5 > /sys/kernel/y2q_read_once 2>/dev/null; then echo SECOND_ARM_ACCEPTED; exit 2; fi; '
+              'echo second-arm-refused; cat /sys/kernel/y2q_ufs; klog 2000')
+        sp.run(['python3','CLIENT','--raw','--ssh',str(wrapper),'--cmd',script+tail],stdin=sp.DEVNULL,stdout=out,stderr=err,
+               cwd=o,timeout=120,check=(CASE!='no-acm'))""".replace('CLIENT',client).replace('CASE',repr(op)))
     with lock.open('rb') as fd:
         fcntl.flock(fd,fcntl.LOCK_EX)
         execute('fixture.py',source)

@@ -1,4 +1,4 @@
-"""Offline y2q U1–U4 overlay on the private Debian1 sources."""
+"""Offline y2q U1–U5 overlay on the private Debian1 sources."""
 from pathlib import Path
 import json
 import os
@@ -13,7 +13,7 @@ sys.path.insert(0, str(base))
 import ramdisk as r
 
 d, c = r.d, r.c
-assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4') and __debug__
+assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5') and __debug__
 trial = int(d.name[-1])
 os.environ['TMPDIR'] = str(d/'tmp')
 
@@ -56,7 +56,7 @@ def tree():
     sp.run(['fdtput',dt,extra,'regulator-allow-set-load'],check=True)
     put(extra,'regulator-allowed-modes',1,3)
     # Match the separate stock parent vote. Do not change other rails' parents.
-    put(pm+'0/ldo17','regulator-min-microvolt',2944000 if trial==4 else 2504000)
+    put(pm+'0/ldo17','regulator-min-microvolt',2944000 if trial>=4 else 2504000)
     put(pm+'0/ldo17','regulator-max-microvolt',2950000)
     put(hold,'compatible','samsung,y2q-ufs-hold')
     for key in ('power-domains','interconnects','vcc-supply','vccq-supply','vccq2-supply'):
@@ -99,6 +99,9 @@ def userspace():
         for name in ('dmesg','timeout','tail'):
             assert 'usr/bin/'+name in rows
         rows['usr/bin/klog'] = ((here/'klog').read_bytes(),0o100755,0,0,0)
+    if trial==5:
+        rows['init'] = ((c/'ramfs/init').read_bytes(), *rows['init'][1:])
+        rows['usr/bin/u5-read'] = ((here/'u5-read').read_bytes(),0o100755,0,0,0)
     raw = r.archive(rows)
     assert r.unpack(raw) == rows and b'resident-station.service' not in raw
     rd.write_bytes(sp.check_output(['zstd','-q','-T1','-15','--check','-c'],input=raw))
@@ -152,7 +155,7 @@ def kernel(mode):
         body = watch.read_text().replace('TRIAL == 2','TRIAL >= 2')
         watch.write_text(once(body,'if (sysfs_create_file(kernel_kobj,',
                               'WRITE_ONCE(dmesg_restrict, 0);\n\tif (sysfs_create_file(kernel_kobj,'))
-    if trial == 4:
+    if trial >= 4:
         from u4 import adapt, extra
         extra(src,mode,modify,once,sys.argv)
     if mode == 'board':
@@ -160,7 +163,7 @@ def kernel(mode):
         arm = Path('drivers/iommu/arm/arm-smmu')
         modify(src,arm/'arm-smmu.c',smmu)
         streams=(here/'streams.inc').read_text()
-        if trial==4:
+        if trial>=4:
             streams=once(streams,'int sid;', 'int sid, first_bank = -1;')
             anchor='ok &= count == 1 && type == S2CR_TYPE_TRANS && enabled == 1;'
             streams=once(streams,anchor,anchor+'''
@@ -173,19 +176,34 @@ def kernel(mode):
         from cold import install
         if trial >= 3 and mode == 'board':
             from u3 import overlay
-            edit = adapt(modify,once) if trial==4 else modify
+            edit = adapt(modify,once) if trial>=4 else modify
             install(src,mode,overlay(edit,once),once,sys.argv[5])
             edit(src,'drivers/pinctrl/qcom/pinctrl-msm.c',
                    lambda text:text+'\n'+(here/'reset.inc').read_text())
         else:
             install(src,mode,modify,once,sys.argv[5])
-        if trial == 4:
+        if trial >= 4:
             from u4 import queue
             queue(src,once)
+        if trial==5:
+            from u5 import apply
+            shutil.copyfile(c/'y2q-trial-data.h',src/'init/y2q-trial-data.h')
+            apply(src,mode,once)
+            if mode=='board':
+                from addresses import check
+                check(src,c/'board.dtb')
 
 
 if __name__ == '__main__':
     if sys.argv[4] == 'ram':
+        if trial==5:
+            # Keep the boot witness and its byte/PC bindings. Reuse the
+            # existing ACM writer for subsequent progress lines.
+            old = (base/'resident.inc').read_text()
+            i=old.index('                while (boot_ms() < 540000)')
+            j=old.index('                _exit(0);',i)
+            (c/'resident.inc').write_text(old[:i]+(here/'witness5.inc').read_text()+old[j:])
+            r.init()
         tree()
         userspace()
     else:
