@@ -13,7 +13,7 @@ sys.path.insert(0, str(base))
 import ramdisk as r
 
 d, c = r.d, r.c
-assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5', 's20-u6', 's20-u7c', 's20-u7w','s20-u6b','s20-u7bc','s20-u7bw') and __debug__
+assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5', 's20-u6', 's20-u7c', 's20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw') and __debug__
 trial = int(d.name[5])
 os.environ['TMPDIR'] = str(d/'tmp')
 

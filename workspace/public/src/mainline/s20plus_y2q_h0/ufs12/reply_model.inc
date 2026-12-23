@@ -41,6 +41,59 @@ static void m_hpb(u8 *r, u8 active, u8 inactive)
     s[7] = 0x34;
 }
 
+/* Descriptors as an HPB Samsung UFS 3.0 part reports them (checked against
+ * the vendor driver's offsets): unit descriptor 45 bytes with bLUEnable 2 on
+ * the HPB unit, region fields at 0x23, a 32-byte vendor health area. The
+ * identity bytes (index, block size, block count) stay what the model has. */
+static void m_resize(u8 *r, unsigned int n)
+{
+    u8 *p = r+32;
+    unsigned int old = p[0];
+
+    if (old < n) memset(p+old,0,n-old);
+    p[0] = n;
+    put_unaligned_be16(n,r+10);
+    put_unaligned_be16(n,r+18);
+}
+
+static void m_desc(u8 *r, const u8 *u)
+{
+    u8 idn = u[13], lu = u[14], *p = r+32;
+    bool real = inject("real");
+
+    if (idn == 2 && (real || inject("depth-zero"))) {
+        m_resize(r,45);
+        p[3] = lu ? 1 : 2;
+        p[6] = 0;
+        p[8] = 0;
+        p[9] = 3;
+        put_unaligned_be16(1200,p+0x23);
+        put_unaligned_be16(0,p+0x25);
+        put_unaligned_be16(lu ? 0 : 64,p+0x27);
+    }
+    if (idn == 0 && (real || inject("depth-zero"))) {
+        m_resize(r,89);
+        p[6] = real ? 6 : 4;
+        p[33] = real ? 32 : 0;
+        p[10] = 1;
+        p[12] = 1;
+    }
+    if (idn == 9 && real) {
+        m_resize(r,45);
+        p[2] = 1;
+        p[3] = 2;
+        p[4] = 1;
+        for (int i = 5; i < 37; i++) p[i] = 0x40+i;
+    }
+    if (idn == 2 && lu == 3 && inject("unit-off")) {
+        p[3] = 0;
+        memset(p+11,0,8);
+    }
+    if (idn == 2 && lu == 1 && inject("unit-bs")) p[10] = 9;
+    if (idn == 2 && lu == 2 && inject("unit-short")) m_resize(r,17), p[0] = 17;
+    if (idn == 9 && inject("desc-refused")) r[6] = 0xf6;
+}
+
 static void model_reply(u8 *r, const u8 *u, unsigned int bytes, u8 *data)
 {
     unsigned int rd = 0, cp = 0, tu = 0;
@@ -48,6 +101,7 @@ static void model_reply(u8 *r, const u8 *u, unsigned int bytes, u8 *data)
 
     /* An event alert rides on any response, including NOP and Query. */
     if ((u[0] == 0 || u[0] == 0x16) && inject("event-alert")) r[9] = 1;
+    if (u[0] == 0x16 && u[12] == 1) m_desc(r,u);
     if (u[0] != 1) return;
     if (u[16] == 0x28) rd = ++m_reads;
     else if (u[16] == 0x9e) cp = ++m_caps;

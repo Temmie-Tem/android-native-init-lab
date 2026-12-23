@@ -179,18 +179,27 @@ static int y7_judge(struct y7_slot *s, u8 *r, u16 n, unsigned int t, struct repl
     if (io->op == Y_DEVICE || io->op == Y_UNIT) {
         u8 *p = r+32;
         bool unit = io->op == Y_UNIT;
-        if (r[0] != 0x36 || r[6] || r[7] || r[12] != 1 ||
-            r[13] != (unit ? 2 : 0) || r[14] != io->lu || r[15] ||
-            n > 255 || n < (unit ? 19 : 34) || get_unaligned_be16(r+18) != n ||
-            p[0] != n || p[1] != r[13]) return -EPROTO;
+        bool body = !r[6] && !r[7] && n >= (unit ? 19 : 34) && p[0] == n &&
+                    p[1] == r[13];
+
+        /* Header echoes are protocol. The unit body carries identity (index,
+         * block size, block count) and must be readable. Everything else in
+         * a descriptor (enable state, LU count, vendor fields, queue depth
+         * when absent) is logged by the reply log and decides nothing. */
+        if (r[0] != 0x36 || r[12] != 1 || r[13] != (unit ? 2 : 0) ||
+            r[14] != io->lu || r[15] || n > 255 ||
+            get_unaligned_be16(r+18) != n) return -EPROTO;
+        pr_info("U7 descraw idx=%u lu=%u n=%u body=%d %*phN\n",r[13],io->lu,n,body,
+                min_t(int,16,n),p);
         if (!unit) {
-            if (p[6] != 4) return -ERANGE;
-            shared_depth = p[33];
+            shared_depth = body ? p[33] : 0;
         } else {
-            if (p[2] != io->lu || p[3] != 1 || p[10] != 12 ||
+            if (!body) return -EPROTO;
+            if (p[2] != io->lu || p[10] != 12 ||
                 get_unaligned_be64(p+11) != blocks[io->lu]) return -ERANGE;
-            lu_depth[io->lu] = p[6] ?: shared_depth;
-            if (!lu_depth[io->lu]) return -ERANGE;
+            /* bLUQueueDepth 0 means the shared queue. Without either value
+             * the controller's own slot count is the only limit. */
+            lu_depth[io->lu] = p[6] ?: shared_depth ?: Y7_DEPTH;
         }
         return 0;
     }
@@ -204,8 +213,11 @@ static int y7_judge(struct y7_slot *s, u8 *r, u16 n, unsigned int t, struct repl
     if (io->op == Y_CAP && (get_unaligned_be64(s->data) != blocks[io->lu]-1 ||
                             get_unaligned_be32(s->data+8) != 4096))
         rc = -ERANGE;
-    if (io->op == Y_INQ && (s->data[0] || (s->data[1]&0x80) || s->data[4]<31))
-        rc = -ENODEV;
+    /* INQUIRY data belongs to the disk driver, which decides what to attach.
+     * Log the type bytes only (no vendor or product strings). */
+    if (io->op == Y_INQ)
+        pr_info("U7 inquiry type=%02x flags=%02x version=%02x len=%02x\n",
+                s->data[0],s->data[1],s->data[2],s->data[4]);
     if (io->bytes && !rc && s->cmd &&
         scsi_sg_copy_from_buffer(s->cmd,s->data,io->bytes) != io->bytes)
         rc = -EFAULT;

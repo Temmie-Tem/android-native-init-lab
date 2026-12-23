@@ -8,7 +8,7 @@ import sys
 d = Path(sys.argv[1]).resolve(strict=True)
 assert __debug__ and d in (
     Path(__file__).resolve().parents[5]/'private/analysis/s20-u7c',
-    Path(__file__).resolve().parents[5]/'private/analysis/s20-u7bc')
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u7cc')
 src = d/'linux-board'
 
 

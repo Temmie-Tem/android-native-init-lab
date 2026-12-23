@@ -9,7 +9,7 @@ import sys
 
 here=Path(__file__).resolve().parent
 d=Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and d.parent==here.parents[4]/'private/analysis' and d.name in ('s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw')
+assert __debug__ and d.parent==here.parents[4]/'private/analysis' and d.name in ('s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw')
 tmp=d/'tmp'
 os.environ['TMPDIR']=str(tmp)
 board=d/'linux-board'

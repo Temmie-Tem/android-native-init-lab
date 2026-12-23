@@ -9,7 +9,7 @@ import tarfile
 
 here = Path(__file__).resolve().parent
 d = Path(sys.argv[1]).resolve(strict=True)
-assert __debug__ and d.parent==here.parents[4]/'private/analysis' and d.name in ('s20-u1','s20-u2','s20-u3','s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw')
+assert __debug__ and d.parent==here.parents[4]/'private/analysis' and d.name in ('s20-u1','s20-u2','s20-u3','s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw')
 expected = {
     's20-u1':'6e60ef866ea81774ee16bf6bde0ee9c36c444c4a9c976dfa8c34fd06f9b50b4a',
     's20-u4':'49586a661d1f1463f8bd035e7424c89e6a80422ec5fd65d37d65d733298ea750',
@@ -17,7 +17,7 @@ expected = {
 }
 sha=lambda b:hashlib.sha256(b).hexdigest()
 source=(d/'candidate/board.dtb').read_bytes()
-assert sha(source)==expected[{'s20-u3':'s20-u2','s20-u5':'s20-u4','s20-u6':'s20-u4','s20-u7c':'s20-u4','s20-u7w':'s20-u4','s20-u6b':'s20-u4','s20-u7bc':'s20-u4','s20-u7bw':'s20-u4'}.get(d.name,d.name)]
+assert sha(source)==expected[{'s20-u3':'s20-u2','s20-u5':'s20-u4','s20-u6':'s20-u4','s20-u7c':'s20-u4','s20-u7w':'s20-u4','s20-u6b':'s20-u4','s20-u7bc':'s20-u4','s20-u7bw':'s20-u4','s20-u6c':'s20-u4','s20-u7cc':'s20-u4','s20-u7cw':'s20-u4'}.get(d.name,d.name)]
 status = 'disabled' if d.name=='s20-u1' else 'okay'
 
 
@@ -60,6 +60,6 @@ for i in range(5):
     for row in json.loads((d/folder/'cases.json').read_text()):
         key=folder+'/'+row['case']+'/output.dtb'
         assert (key in receipts)==row['unflatten_returned'],key
-assert len(receipts)==(22 if d.name in ('s20-u3','s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw') else 394)
+assert len(receipts)==(22 if d.name in ('s20-u3','s20-u4','s20-u5','s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw') else 394)
 (d/'trees.json').write_text(json.dumps(receipts,indent=2,sort_keys=True)+'\n')
 print('DT validation',len(receipts))
