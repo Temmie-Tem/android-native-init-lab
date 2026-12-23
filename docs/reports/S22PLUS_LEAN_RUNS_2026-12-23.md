@@ -1,0 +1,323 @@
+# S22+ first runs under the lean contract, 23 December 2026
+
+The operator applied revision 172 (`d470ae89c4`) and saved one 24-hour
+attended grant. Both runs below used that one grant and the
+[lean runner](../../workspace/public/src/scripts/revalidation/s22plus_lean.py).
+Times are KST. Private evidence is under `workspace/private/runs/s22plus-lean/`.
+
+## Run 1: repeat of the BV2-30M image
+
+`adacd730…`, 05:54:33 to 06:28:22. `ANDROID_CLOSED_HEALTHY`, station
+`HEALTHY_30M`, console `DATA`. The image is the one that passed on
+[the previous run](S22PLUS_BV2_30M_FSA_RUN_2026-12-23.md) (AP `e5b6ac68…`).
+Service started at 60.325 s and ended with `status=0` at 1,869.214 s, against
+60.324 s and 1,869.203 s before. This qualifies the new runner's normal path
+on the handset: checks, transfer, signed station, console, return and health.
+
+## Run 2: one deliberate kernel panic
+
+`c68bf23f…`, 06:28:41 to 06:38:10. `ANDROID_CLOSED_HEALTHY`. The
+[image](S22PLUS_DT_RECLAIM_RDX_H0_2026-12-23.md#panic-recovery-check-built-with-the-same-packager)
+(AP `a93a5c75…`) adds only a sysrq crash from PID 1, five minutes after service.
+
+| Host time | Kernel uptime | Observation |
+| --- | --- | --- |
+| 06:29:32 | | Candidate transfer complete |
+| ~06:30:57 | 60.329 s | Service started |
+| ~06:35:57 | 360.335 s | `panic-test=1`, then the console stopped |
+| 06:36:02 | | USB gone |
+| 06:36:33 | 4.819 s | Same image running again, new boot |
+| | 15.048 s | CONTROL1 was OPEN again. One write in this boot |
+| ~06:37:09 | 40.867 s | `status=2048`, no service in the second boot |
+| 06:37:13 | | Samsung Download on the same connector |
+| 06:37:17 | | Original BOOT transfer complete |
+| 06:38:10 | | Rooted Android healthy, original BOOT verified |
+
+**Measured.** After the panic the phone restarted, did not repeat the
+experiment, and reached Download 71 s after USB was lost, 76 s after the panic
+note. The host then restored Android. `station` is `BOTH_LOST`, the expected
+verdict when the phone resets during observation.
+
+**Limits.** The console stopped before any panic text, so the log does not
+show which mechanism reset the phone. The 5 s gap to USB loss matches
+`panic=5`. This covers one panic in steady service. A hang before the
+watchdog is armed (about the first 60 s) is still uncovered. The runner sent
+no command between the panic and Download. **Operator confirmation afterwards:**
+nobody was near the phone during this run.
+
+## Run 3: memory baseline with every reservation intact
+
+`b47c32ce…`, 07:05:35 start. `ANDROID_CLOSED_HEALTHY`, station `HEALTHY_30M`,
+console `DATA`. Image A of the
+[RDX pair](S22PLUS_DT_RECLAIM_RDX_H0_2026-12-23.md) (AP `f8e28b7c…`).
+At 41.98 s the kernel reported MemTotal 6,945,044 KiB (6,782 MiB) and
+MemAvailable 6,729,572 KiB (6,572 MiB). Image B, with the 173 MiB RDX region
+released, is compared against these two numbers. Expect about 6,955 MiB total
+if the whole region becomes ordinary memory. B has not run on the phone.
+
+## Run 4: watchdog kept armed through the final restart
+
+`325fcfe0…`, AP `9fd59bf1…`, 14:59:29 to 15:32:44. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M` (61 samples, no transient failure).
+
+**Measured.** The authenticated finish at 1,869.193 s reported the watchdog
+armed and not disabled, 362 feeds, last feed 3.0 s earlier. The host saw
+Download about 5.7 s after that message. No key was needed.
+
+**Not measured.** The console log is empty: the collector opened the tty before
+udev had set its group and stopped on `PermissionError`. So this run does not
+show when the watchdog was armed after boot, and no hang was provoked. The
+1.1 s arming time is still a VM result.
+
+## Run 5: 173 MiB of debug reservation released
+
+`d8117a00…`, AP `a982ff0d…`, 15:50:48 to 16:24:09. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M`, console `DATA`. Image B of the
+[RDX pair](S22PLUS_DT_RECLAIM_RDX_H0_2026-12-23.md).
+
+| Kernel value, KiB | Run 3, reserved | Run 5, released | Gain |
+|---|---:|---:|---:|
+| MemTotal | 6,945,044 | 7,121,848 | 176,804 (172.7 MiB) |
+| MemAvailable | 6,729,572 | 6,910,520 | 180,948 (176.7 MiB) |
+
+**Measured.** 16,802 pages (about 66 MiB, 38% of the region) were taken from
+the released region, written and read back 0.05 s later without a mismatch.
+The phone then ran its normal 30 minutes and returned by itself. This is also
+the first run with the corrected console collector: it recorded the whole boot.
+
+**Limits.** The other 62% was not tested directly. The pages were held only
+briefly, so slow or periodic writes by firmware would not have been seen.
+MemAvailable was sampled once per run. No crash was provoked with the region
+released, and Samsung's RDX dump on a crash is expected to be unavailable.
+
+## Run 6: no candidate sent, new runner stopped early
+
+`86c5cfff…`, 16:50:32 to 16:52:23. `ANDROID_CLOSED_HEALTHY`, candidate
+`NOT_SENT`. The new Download node was still being set up by udev when the
+isolated runner read it once. It restored the original BOOT. Cause and fix are
+in the [two-phone report](LEAN_TWO_PHONE_RUNS_H0_2026-12-23.md#first-use-on-the-phones).
+
+## Run 7: Debian with systemd serving over USB and Wi-Fi
+
+`34443fd4…`, AP `5eed29ef…`, 17:04:31 to 17:37:45. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M`, console `DATA`.
+[Resident Debian image](S22PLUS_RESIDENT_INTEGRATION_H0_2026-12-23.md), Linux 7.2.11.
+Four S20+ runs were made on the same PC during this run.
+
+| Measured | Result |
+|---|---|
+| PID 1 and system | systemd, Debian GNU/Linux 13 (trixie), host name `s22-resident` |
+| Login | Public key as an unprivileged user over USB and over Wi-Fi, host key checked against the signed boot identity |
+| Web page | nginx answered on both links |
+| Memory in use | about 100 MiB of 6,782 MiB, unchanged from 88 s to 1,745 s of uptime |
+| Temperature | 36.6 to 40.0 °C |
+| CPU under a short load | 1.78, 2.42 and 2.84 GHz |
+| Memory speed | 3.0 GB/s (512 MiB, one core), below what this SoC should reach |
+| SSH over USB | 36.5 MB/s in, 4.4 MB/s out |
+| SSH over Wi-Fi | 11.1 MB/s in, 11.3 MB/s out |
+| Finish | watchdog still armed after 362 feeds, Download about 4.5 s after the signed finish, no keys |
+
+**Gaps.** The guest clock was wrong (no time source). `systemctl` as the lab
+user has no system bus. Everything lives in RAM and is lost at the end.
+
+## Run 8: 44 MiB more, held and checked for 25 minutes
+
+`f904bd65…`, AP `290da3f8…`, 17:37:59 to 18:11:29. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station **`NO_PROOF`**. [Image C](S22PLUS_MEMORY_SPLIT_C_H0_2026-12-23.md):
+image B plus the 44 MiB split.
+
+| Measured | Result |
+|---|---|
+| MemTotal | 7,166,820 KiB, 44,972 KiB more than run 5 and 221,776 KiB (216.6 MiB) more than run 3 |
+| 44 MiB hole | 11,264 of 11,264 pages held (100%), no abort or refused access |
+| RDX region | 27,392 of 44,288 pages held (61.8%) |
+| Checks | 1, 5, 10, 20 min, then the inverse pattern at 21 and 25 min: no mismatch, `verdict=CLEAN passes=6/6` |
+
+**Why the station says `NO_PROOF`.** All 61 samples arrived without a
+transient failure, and the guest logged its normal final `status=0`. The host
+never received the signed finish message, so the last proof is missing. The
+phone left USB and reached Download at the usual time. An S20+ run was
+returning on the same PC during those seconds. Whether that or a lost packet
+is the reason is not known. The memory result does not depend on it.
+
+## Run 9: read-only backup image returned after 31 seconds
+
+`032da444…`, AP `d6662b41…`, 18:13:12 to 18:17:20. `ANDROID_CLOSED_HEALTHY`,
+console `ABSENT`, station `NO_PROOF`. The
+[file backup image](S22PLUS_L2_STORAGE_H0_2026-12-23.md) reached Download
+30.8 s after the transfer. The working images of this family show their USB
+console at about that time and return after about 1,898 s. No guest USB device
+appeared, so the guest ended itself, reset or was refused within the first
+seconds. The cause is under analysis. Nothing shows that storage was reached.
+
+## Run 10: Wi-Fi control timeout as the load began
+
+`2076062d…`, AP `14f3d772…`, 18:18:04 to 18:21:34. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `BOTH_LOST`. The
+[load image](S22PLUS_LOAD_AND_72H_PREP_H0_2026-12-23.md) booted, joined Wi-Fi
+and accepted the first signed exchange. At 66.9 s, about 6.5 s after service
+start, the Wi-Fi driver logged `Timeout on response for query command`. All
+later checks over Wi-Fi and USB failed and the guest returned to Download by
+itself. No load result was obtained. The other runs of the day had no such
+timeout. Load as the trigger is plausible and not proven.
+
+## Run 11: Debian files copied from storage, read only
+
+`d29830c6…`, AP `a4731da5…`, 19:08:41 to 19:35:16. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`. The
+[armed backup image](S22PLUS_L2_STORAGE_H0_2026-12-23.md#1814-return-and-armed-backup-successor--23-december-2026)
+booted normally, so the early return of run 9 is gone.
+
+- **Storage:** partition 41 was mounted read only, copied to RAM and released at
+  62.8 s. Counters: 0 writes, 0 refused SCSI commands before release, 10,361
+  SCSI reads and other commands. At shutdown the guard refused the cache flush
+  and the power mode change, as designed.
+- **Copy on the PC:** 207,841,280 bytes, 9,191 entries, signature and hashes
+  verified. A restore into a disk image showed 0 differences and a clean fsck,
+  and that disk booted Debian as PID 1 in a VM. Nothing was restored to the phone.
+- **Wi-Fi went silent again.** The driver logged `Timeout on response for query
+  command` at 1,438.9 and 1,441.0 s. The copy had ended at about 129 s, so the
+  link had been almost idle for 21 minutes. Heavy sending is therefore not needed
+  for this stall. The USB channel stayed alive and the guest ended early at
+  about 1,454 s. The PCIe link uses ASPM L1. Whether that matters is not tested.
+
+## Run 12: HoneyDispatch on the phone for the first time
+
+`215124a6…`, AP `9f4e5c63…`, 19:35:28 to 19:57:50. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`.
+[server1 image](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md).
+
+- Debian answered on USB and Wi-Fi. The PC set UTC once over SSH, and
+  HoneyDispatch started after that.
+- Tests at about 0, 3, 8 and 14 minutes passed. Each sent one request per link
+  and exported the records: 2, 4, 6 and 8 JSONL records with correct UTC.
+- Between the 14 and 20 minute tests Wi-Fi went silent. The driver logged
+  `Timeout on response for query command` at 1,214.1 s and the image ended the
+  run early, as built. HoneyDispatch did not cause a fault that we can see.
+
+**A pattern that did not hold.** In runs 11 and 12 the stall was logged within
+about 30 s of an S20+ run closing healthy in Android (19:33:34 and 19:56:46).
+Runs 10 and 13 stalled with no S20+ return near, and the return at 19:45:09
+caused no stall. An S20+ return is not needed.
+
+## Run 13: Wi-Fi stops answering while sending, CPU load runs into the heat stop
+
+`c12dbbf8…`, AP `fe659a71…`, 19:58:10 to 20:27:02. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`.
+[Load image that goes on without Wi-Fi](S22PLUS_WIFI_UNDER_LOAD_H0_2026-12-23.md).
+
+- **Stall early in step 1, sending at 8 Mbit/s.** The interrupt count froze at
+  1,051 between 60 and 68 s. First timed-out query at 73.5 s: control requests
+  58 written, 57 read. Control completions 41/41 and transmit completions
+  426/426, nothing pending. 2,489 packets submitted, 2,474 completed.
+- So the chip stopped reading requests and stopped publishing completions. The
+  host drained 1,591 times and missed nothing visible. This points to the
+  firmware or the link, not to a lost interrupt. The timed-out requests stayed
+  unread, and the state was the same to the end of the run.
+- The host paces its sending. That does not prevent the stall.
+- **The run continued without Wi-Fi**, as built. Return after a loss now works.
+
+| Step | CPU workers | Highest temperature |
+|---|---:|---:|
+| 3 | 1 | 44.6 °C |
+| 4 | 2 | 47.7 °C |
+| 5 | 4 | 61.5 °C, throttled above 60 °C |
+| 6 | 8 | 64.6 °C after 6 s |
+
+- **It ended about 250 s early**, 7 s into step 6. The last samples read 64.6 and
+  64.3 °C and the image stops at 65 °C in any zone. The stop line itself was lost
+  to log rate limiting, so the heat stop is inferred. Idling the workers above
+  60 °C is too slow for eight busy CPUs. Steps 2 and 6 gave no network result.
+
+## Run 14: memory is about eleven times slower than on stock
+
+`83820f9a…`, AP `884c9af5…`, 20:27:45 to 20:56:07. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `BOTH_LOST`.
+[server2 image](S22PLUS_SERVER2_CLOCKS_H0_2026-12-23.md).
+
+| 64 MiB, `memlat` | CPU 7 read | CPU 7 latency |
+|---|---:|---:|
+| Stock Android | 31.3 GB/s | 127 ns |
+| This image, minute 0 | 2.9 GB/s | 625 ns |
+| This image, minute 14 | 3.0 GB/s | 605 ns |
+
+- All eight CPUs read 64 MiB at 2.5 to 3.0 GB/s. Inside the caches speed is
+  normal: CPU 7 reads 21 to 25 GB/s up to 4 MiB. The limit is therefore between
+  the CPU cluster and memory, not in a core. Unused clocks are kept on here, so
+  the S20+ cause (display clock) does not explain this phone.
+- HoneyDispatch passed at minutes 0, 8, 14 and 20 with 8 records.
+- **Wi-Fi stalled at 1,513.9 s** under light use and ended the run early. The
+  minute 26 test found no link.
+
+**How stock does it, read on this phone after the run.** At idle the DDR request
+is 547 MHz, LLCC 300 MHz and L3 307 MHz. While `dd` moved 13 GB/s they rose to
+2,092 to 3,196 MHz, 806 MHz and 1,651 MHz within 0.25 s, and fell back after it.
+Bandwidth and latency monitors raise them. This kernel has neither, and nothing
+else asks for memory speed on behalf of the CPUs. A missing request is the
+leading explanation. server3 tests it by switching the request within one boot.
+
+## Run 15: memory is slow because nobody asks for speed
+
+`c67ecfdf…`, AP `f88985b2…`, 20:59:15 to 21:32:40. `ANDROID_CLOSED_HEALTHY`,
+station `HEALTHY_30M`. server3 image, CPU 7, 64 MiB, switched within one boot.
+
+| Request | DRAM clock | Read | Latency |
+|---|---:|---:|---:|
+| Off | 200 MHz | 2,814 to 2,869 MiB/s | 591 to 615 ns |
+| Medium | 1,555 MHz | 16,071 to 16,338 MiB/s | 204 to 205 ns |
+| Max | 3,205 MHz | 19,163 to 19,486 MiB/s | 139 ns |
+
+- **Cause proven.** The effect appeared and disappeared in three series.
+- Max is about 65% of the stock read speed (31.3 GB/s) and near its latency
+  (127 ns).
+- No Wi-Fi stall in this run. HoneyDispatch passed with 8 records.
+
+## Run 16: USB is at its limit, and a Wi-Fi bulk send stalls at once
+
+`2a199ab0…`, same server3 AP, 21:33:39 to 21:49:07. `ANDROID_CLOSED_HEALTHY`,
+station `WIFI_LOSS_USB_ALIVE`.
+
+- **USB transfer** of 150 MiB ran at about 39.5 MB/s from the phone and 35 to
+  37 MB/s to it. The memory request made no difference. That is close to the
+  practical limit of USB 2. server1 gave about 4.4 MB/s, before the USB
+  transfer fix in server3.
+- **Wi-Fi send** of 40 MiB from the phone started at about 768 s with memory at
+  `off`. It never finished. The driver's first query timeout is at 778.3 s, so
+  the link had stopped by about 776 s. The run ended early as built.
+- Wi-Fi had been healthy for over 12 minutes of light use.
+
+## Run 17: receiving stalls it too, within one second
+
+`5e3e3695…`, same server3 AP, 21:49:56 to 21:56:34. `ANDROID_CLOSED_HEALTHY`,
+station `BOTH_LOST`. Memory request at `max` before the transfer.
+
+| 1 s samples on the phone | Before | After |
+|---|---:|---:|
+| Packets received | 196 | 954, then frozen |
+| Bytes received | 34,667 | 1,152,165, then frozen |
+| Interrupts | 580 | 903, then frozen |
+| Packets queued to send | 201 | 506, later 511 with retries |
+
+- A 10 MiB upload to the phone stopped after 1.1 MB. **Neither sending nor slow
+  memory is needed for the stall.** A burst is enough in this image.
+- Run 7 moved 64 MiB each way over Wi-Fi at 11 MB/s and stayed up for 30
+  minutes. The PC and its wired link (100 Mbit/s) are unchanged and
+  the [server1 build](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md) reports the same 13 modules.
+  Its device tree is byte-identical to that of the load images that stalled in
+  runs 10 and 13. The next run repeats the run 7 image with the same transfer.
+
+## Run 18: the run 7 image now stalls as well, at the same packet count
+
+`9bb4cbf1…`, AP `5eed29ef…` (the run 7 file), 21:57:06 to 22:00:58.
+`ANDROID_CLOSED_HEALTHY`, station `WIFI_LOSS_USB_ALIVE`.
+
+- The same upload froze at once. Received packets went from 89 to 974 and
+  stopped, 1.35 MB, interrupts 741.
+- **So nothing we changed between the images causes the stall.**
+- **The packet count is the pattern.** Received at the stall: 970 completions in
+  run 13, 954 packets in run 17, 974 in run 18. The driver posts 1,007 receive
+  buffers at start (run 13, `rxbuf_post w=1007 r=0`). Leading reading: the chip
+  uses up the first batch and never uses the buffers posted after it. Light use
+  reaches that number later, which would fit runs 12 and 14.
+- Not proved. The `r=1007` in the run 13 dump may be the host's cached copy.
+  Run 7 itself is a counterexample, with about 45,000 packets received.

@@ -1,0 +1,15 @@
+--- a/workspace/public/src/scripts/revalidation/s22plus_soak12h_owner_v1.py
++++ b/workspace/public/src/scripts/revalidation/s22plus_soak12h_owner_v1.py
+@@ -126,3 +126,11 @@
+         prober.protocol=bv21.Service
+-    result=prober.observe()
++    if "study" in window and value["study"] in ("BV2-LOAD-30M", "BV2-SLAB-72H"):
++        sys.path.insert(0, str(SOURCE.parent/"load72_h0"))
++        try:
++            import lab_pc
++        finally:
++            sys.path.pop(0)
++        result=lab_pc.observe(prober,value,folder,ip,station,live)
++    else:
++        result=prober.observe()
+     if prober.protocol and result["end"]==duration and result["samples"]==duration//30+1:

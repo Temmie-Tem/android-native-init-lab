@@ -1,0 +1,29 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -1686,6 +1686,9 @@
+ 
+ 	msgbuf->max_ioctlrespbuf = BRCMF_MSGBUF_MAX_IOCTLRESPBUF_POST;
+ 	msgbuf->max_eventbuf = BRCMF_MSGBUF_MAX_EVENTBUF_POST;
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		msgbuf->max_rxbufpost = min_t(u32, msgbuf->max_rxbufpost,
++			NR_RX_PKTIDS - msgbuf->max_eventbuf - msgbuf->max_ioctlrespbuf - 1);
+ 
+ 	msgbuf->tx_pktids = brcmf_msgbuf_init_pktids(NR_TX_PKTIDS,
+ 						     DMA_TO_DEVICE);
+@@ -1717,6 +1720,16 @@
+ 	brcmf_msgbuf_rxbuf_event_post(msgbuf);
+ 	brcmf_msgbuf_rxbuf_ioctlresp_post(msgbuf);
+ 
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		pr_info("Y2Q posted data=%u events=%u replies=%u\n", msgbuf->rxbufpost,
++			msgbuf->cur_eventbuf, msgbuf->cur_ioctlrespbuf);
++		if (msgbuf->rxbufpost != msgbuf->max_rxbufpost ||
++		    msgbuf->cur_ioctlrespbuf != msgbuf->max_ioctlrespbuf ||
++		    msgbuf->cur_eventbuf != msgbuf->max_eventbuf) {
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
++			return -ENOBUFS;
++		}
++	}
+ 	INIT_WORK(&msgbuf->flowring_work, brcmf_msgbuf_flowring_worker);
+ 	spin_lock_init(&msgbuf->flowring_work_lock);
+ 	INIT_LIST_HEAD(&msgbuf->work_queue);

@@ -1,0 +1,64 @@
+--- a/epss.h
++++ b/epss.h
+@@ -8,7 +8,7 @@
+ struct domain {
+ 	void __iomem *base;
+ 	struct cpufreq_frequency_table table[ROWS + 1];
+-	u32 khz[ROWS], posts, rows, count, ceiling;
++	u32 khz[ROWS], mv[ROWS], request_khz, posts, rows, count, ceiling;
+ 	cpumask_t mask;
+ 	bool failed;
+ #if MODEL
+@@ -41,11 +41,12 @@
+ 		writel(row, d->base + PERF + 4 * i);
+ #endif
+ 		if (epss_read(d, PERF + 4 * i) != row) {
+-			d->failed = true;
++			WRITE_ONCE(d->failed, true);
+ 			pr_err("Y2Q_BASE cpufreq readback stopped\n");
+ 			return -EIO;
+ 		}
+ 	}
++	WRITE_ONCE(d->request_khz, d->khz[row]);
+ 	return 0;
+ }
+ 
+@@ -145,6 +146,7 @@
+ 		if (i && khz == previous)
+ 			break;
+ 		previous = d->khz[i] = khz;
++		d->mv[i] = mv;
+ 		normal[i] = cores == 4 && allowed_opp(d, khz);
+ 	}
+ 	if (i == ROWS || i < 2)
+@@ -167,6 +169,9 @@
+ 	d->table[n].frequency = CPUFREQ_TABLE_END;
+ 	d->ceiling = d->table[n - 1].frequency;
+ 	d->count = n;
++	for (i = n > 3 ? n - 3 : 0; i < n; i++)
++		pr_info("Y2Q_LIMIT domain=%td kHz=%u table_mV=%u\n", d - domains,
++			d->table[i].frequency, d->mv[d->table[i].driver_data]);
+ 	return 0;
+ }
+ 
+@@ -240,6 +245,8 @@
+ }
+ #endif
+ 
++static void install_limits(void);
++static int bandwidth_thread(void *unused);
+ static int probe_epss(void *unused)
+ {
+ 	unsigned int i;
+@@ -265,6 +272,11 @@
+ 			goto out;
+ 	}
+ 	ret = cpufreq_register_driver(&epss);
++	if (!ret) {
++		install_limits();
++		if (IS_ERR(kthread_run(bandwidth_thread, NULL, "y2q-bw")))
++			pr_warn("Y2Q_BW unavailable\n");
++	}
+ out:
+ 	pr_info("Y2Q_BASE cpufreq result=%d\n", ret);
+ 	return 0;

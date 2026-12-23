@@ -79,6 +79,8 @@ def validate_rows(rows):
 class Replay:
     """The live prober verified MACs with its ephemeral key. Offline integrity
     relies on the retained host receipt digest and trusted local storage."""
+    protocol = None
+
     def __init__(self, events, scale, *, permit_seconds=2, key=None):
         self.key = key
         self.permit_seconds = permit_seconds
@@ -121,7 +123,8 @@ class Replay:
               and token[-32:] not in self.used, "wrong cursor or repeated challenge")
         self.used.add(token[-32:])
         raw = base64.b64decode(end["raw"], validate=True)
-        check(len(raw) <= MAX_REPLY, "reply too long")
+        maximum = self.protocol.MAX_REPLY if self.protocol else MAX_REPLY
+        check(len(raw) <= maximum, "reply too long")
         self.counts[op] += 1
         if op in "AU":
             self.usb_windows.append((start["ns"], end["ns"]))
@@ -133,7 +136,8 @@ class Replay:
             return None
         if op == "S":
             return True if raw.startswith(b"SSH-2.0-OpenSSH_") and raw.endswith(b"\r\n") else None
-        reply = decode(raw, token.encode(), self.key)
+        decoder = self.protocol.decode if self.protocol else decode
+        reply = decoder(raw, token.encode(), self.key)
         self.ring.accept(op, reply)
         if op == "H" or (op == "U" and self.banner and not self.ring.reset):
             check(due*1000 <= reply[2] < (due+30)*1000 and reply[1] == due//30 + 1,

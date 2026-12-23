@@ -1,0 +1,368 @@
+# AGENTS.md - repository operating contract
+
+Contract-Revision: **171** (supersedes revision 170; 2026-12-21)
+
+Revision 171 allows one attended FYG8 charge voltage decrease under L3.
+
+Revision 170 selects FYG8 base v2 L0 and L1 for one fully attended
+early ACM feature check. Only this profile permits at most one gated
+COM_USB write per candidate boot, skipped when CONTROL1 already
+shows COM_USB. Only the three FSA4480 reads at 0x00, 0x04 and 0x05 are diagnostic
+in the initial mux check. Preserve mandatory checks and immediate
+return on mandatory failure or uncertainty. Require the signed
+same-boot decision for service. No permit, transfer or operation
+is renewed.
+
+The retired Interim Fast-Loop trial contract is preserved byte-for-byte at `docs/archive/policy/AGENTS_INTERIM_FAST_LOOP_RETIRED_2026-08-03.md`; it is historical evidence only and grants no current authority.
+
+This file contains the repository-wide invariants and the binding target registry.
+Select exactly one target contract before target-specific work. A goal records
+current state and objectives; it never grants device authority.
+Historical or draft policies under `docs/archive/` or elsewhere are evidence only, even if their text says `ACTIVE`.
+
+`STATE -> SELECT -> DESIGN -> IMPLEMENT -> STATIC VALIDATE -> DEVICE -> REPORT -> COMMIT`
+
+Do not add a device step when host-only work can answer the question.
+
+## Authority and Precedence
+
+The effective contract is, in descending order:
+
+1. this file and its incorporated [common device details](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md), at the same highest common-contract precedence;
+2. the selected binding target contract;
+3. the shared risk-tier and execution-process documents named by that target;
+4. the immutable live binding required by the active policy or current runner.
+
+The more restrictive applicable rule wins. A target may specialize only
+expressly delegated behavior and may never relax permanent boundaries.
+A manifest, approval string, goal, report, archived clause, helper string, or
+sub-goal cannot override a higher layer. No document grants standing device
+authority unless this common contract or the selected target contract expressly
+activates it and all required live inputs are current. An unactivated policy
+edit remains H0 only.
+
+The incorporated details have SHA-256:
+`be4b93ee7cd528efab3e529283b1c71d2f223b6b1f39edbad547eafbd6396aad`.
+Verify that digest with existing hash tooling when first reading details for a
+device action, or after their bytes change; reuse the verified unchanged input.
+A missing, unread applicable section or mismatched digest blocks that device
+effect, while H0 work may continue. Changes to the details must update this root
+pin, so existing runners that bind AGENTS.md also bind their declared identity.
+Changing these bytes does not repin existing approvals, source closures,
+manifests, activation records, or journals. Current runner checks and device-session stops
+remain binding; change those mechanisms only through their scoped review.
+
+## Permanent Device Safety Boundaries
+
+These numbered summaries preserve the boundary references used by existing
+contracts. Their complete wording and closed exceptions remain binding in
+[Permanent Device Safety Boundaries](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#permanent-device-safety-boundaries).
+Read an exception's complete conditions before considering it applicable.
+
+1. Use only an explicitly identified operator-owned device. Device effects are
+   attended unless the common contract expressly delegates an exception and
+   the exact target has activated it. Normal control, safe stopping, automatic
+   recovery and physical attendance are separate requirements.
+2. Ordinary partition payloads are **boot only**. Recovery, vendor_boot, DTBO,
+   vbmeta/vbmeta_system, BL/CP/CSC, super, userdata, persist, EFS/sec_efs, RPMB,
+   keymaster, modem, bootloader and other partitions remain forbidden outside
+   the exact retained S20+ T0/T1/T2 recovery exceptions and the separately
+   reviewed S22+ boundary-2 exceptions expressly incorporated in the pinned
+   common details. Their individual policies remain linked through the
+   routing table below and its S22+ profile routing index; that index creates no additional exception.
+   Normal Android API staging is limited to the separately defined
+   package/shared-storage rules.
+3. No raw host `dd`, arbitrary fastboot, partition-table actions,
+   qdl/Sahara/Firehose, RAM dump, EUD/UART writes, fuse/QFPROM actions, format,
+   or unreviewed panic/RDX. Only the exact S20+ fastboot exceptions and A90
+   fixed 256-byte misc-BCB hook, and the exact S22+ G2/native ext4/Debian exceptions in the details
+   can specialize these bans.
+   Every other specialization of boundaries 2 and 3 is an exact, closed
+   exception stated in full in the incorporated details, under its own
+   target, scope, attendance, budget, evidence and recovery conditions.
+   Read its complete wording before considering it applicable. A summary
+   or routing link adds no permission, cross-profile substitution or
+   extension, and every consumed run remains consumed.
+   The separately bound S20+ early handoff successor to the USB-independent
+   OPP boot-stage observation uses disjoint slots in the same bounded
+   Samsung RAM window under the incorporated details.
+4. Before flashing, require the present, readable, hash-verified exact rollback
+   artifact and a demonstrated usable recovery path. The S20+ recovery-only
+   exceptions retain their exact stock-digest and physical-return conditions.
+5. Never flash a new experiment over an unhealthy or unverified device.
+   Recover first, verify health, and stop that experiment.
+6. Target ambiguity, unexpected archive members, forbidden partition signals,
+   changed artifacts, missing rollback, inconsistent journals, or lost physical
+   recovery immediately stop new device effects.
+7. An unexplained failure stops actions whose execution or required health is
+   uncertain. Preauthorized recovery follows durable journal state; an
+   uncertain write, transfer or control never replays. Reviewed target profiles
+   may permit bounded read-only reobservation and new prospective experiments
+   after proved closure/health. Old consumed actions and narrower legacy modes
+   retain their existing meaning.
+
+## Permanent Repository and Evidence Boundaries
+
+Do not commit firmware, boot images, ramdisks, compiled payloads, raw device
+logs, credentials, device serials, PARTUUIDs, MAC/BSSID/IP values, KASLR
+slides, or tunnel URLs. Keep private inputs and run evidence under
+`workspace/private/`.
+
+Changing a permanent device, repository, or evidence boundary is a separate
+policy change and requires an independent safety review. A target contract
+refactor must prove that these boundaries remain semantically unchanged.
+
+## Stop and Escalate
+
+Stop new device effects when target, effect occurrence, health, authority or
+recovery is uncertain, a boundary would need to bend, or the action is not
+represented by the selected tier and target contract. Preserve the journal;
+continue only allowed observation, H0 diagnosis and preauthorized recovery.
+Scope the stop to the affected effects. A reviewed read-only retry must not be
+blocked merely because its previous read failed; it also must not retire a
+pending write/control/recovery owner. Fresh observation is not retroactive proof
+of the old action. A new scoped experiment still requires current health and
+the previous operation's validated closure.
+An expected negative or unproved research result is not itself a safety fault;
+any next experiment still requires a closed run, exact health and its own
+current authority. Unexplained device-session failures retain boundary 7.
+
+H0 build, parser and test failures may be repaired and rechecked within the
+same authorized task without a new approval or a fixed failure-count stop.
+Stop an approach when it repeats without new evidence, exhausts its resource
+budget, or needs a scope change. This replaces blanket first-failure and
+one-repair H0 rules; it never permits replay of a device effect, editing a
+consumed journal, relaxing a safety assertion to obtain PASS, or ignoring an
+explicitly narrower operator instruction.
+
+## Default Research Autonomy
+
+Within the operator-authorized research task, proceed autonomously with H0 and
+with already activated, scope-matching device capabilities. Do not ask the
+operator to repeat authorization or visually confirm a fact that the approved
+machine observer can establish. A fresh target/boot/artifact binding is a
+machine check, not by itself a request for fresh human approval. Reuse a valid
+capability review and an unexpired in-scope session grant; do not ask again at
+each internal read, observation, or already authorized recovery step.
+
+Keep four questions separate: what work the operator authorized; whether the
+operator must be physically present; whether current runtime binding passes;
+and what recovery is actually available. Machine-verifiable observation,
+safe stopping without another effect, and demonstrated automatic recovery are
+different properties. A normal reboot's changed boot ID and healthy return do
+not prove recovery if the experimental component stops responding.
+
+H0 needs no device permission. A target may expressly bind named fixed D0
+profiles to the current foreground research task without per-read requests or
+physical attendance. For device effects, use the existing activated lane and
+its limits: continue autonomously where it delegates that authority; otherwise
+complete the smallest necessary H0 implementation/review/activation work first.
+Prefer reusable reviewed capabilities over experiment-by-experiment approval
+ceremonies. Do not introduce new gates or orchestration only to restate consent.
+
+An adopted task scope may bind target, allowed effects and changes, recovery
+and finite budgets once, then admit spontaneous in-scope candidates through
+fresh machine validation. Do not require a human approval for each new hash
+when that scope already grants the action. Fixed read-only reobservation may
+continue after a read failure through its reviewed profile; uncertain writes,
+transfers and control actions never gain replay authority from a later read.
+
+Request operator input only for missing information or authority that matters:
+a scope-changing persistent mutation, unavailable or uncertain recovery, an
+unresolved device-session stop, a required physical action, or an explicit
+lane-specific fresh approval/attendance requirement. Identify the applicable
+clause and missing condition; do not invent a generic screen-confirmation gate.
+The default does not waive boundary 1, activate dormant runners, renew budgets,
+transfer authority between targets, consume a new effect after uncertainty, or
+turn a possible rollback into an authorized and demonstrated recovery route.
+
+Within an operator-selected research goal, continue across topic boundaries.
+Use a verified milestone to select the next unmet objective; use a healthy
+negative to choose a changed comparison or independent in-scope work. An
+ordinary topic transition is not a new permission request. Device effects
+follow their actual scope and finite owner. The S22+ attended mainline
+goal delegation in the incorporated details permits a cross-topic parent
+for expressly enrolled successors; historical grants remain consumed.
+
+## Review Rules
+
+- One independent review is required for a coherent change to normative common/target
+  rules, authority or precedence, permanent boundaries or exceptions,
+  target/control/recovery/health or evidence-acceptance semantics, schemas,
+  reachable execution-critical F1/transfer/archive/recovery/hazard machinery,
+  incorporated pins or reference targets, runner-bound literals, or gate
+  creation/retirement.
+- For otherwise review-triggering documents, only these edits are exempt:
+  whitespace/presentation-only formatting; non-normative typo fixes; link
+  syntax repair resolving to the identical document, anchor and authority
+  scope; and byte-identical paragraph relocation within the same document
+  under the same governing heading and conditions. Record the relevant
+  diff/link/content checks in the existing change description.
+- Deleting, summarizing or deduplicating normative text, moving it between
+  documents or precedence layers, or changing conditions, numbers, identifiers,
+  registry state, modal words, pins or machine-parsed strings is not exempt.
+  An author's assertion of unchanged meaning is not enough; if classification
+  is uncertain, review the affected change. Existing machine hash and runner
+  checks remain binding; this exemption never repins an earlier approval.
+- Also exempt, with the diff check recorded in the change description:
+  removing or relocating text whose exception, run, lane or gate the record
+  shows consumed, closed, expired or retired, and relocating non-normative
+  routing indexes, when no active lane, boundary, condition, pin or
+  machine-parsed string changes. Review any part whose status is uncertain.
+- Review changed execution-critical closure and higher-precedence interactions;
+  ignore unreachable legacy helpers.
+- An independent review is one round. It holds only for BLOCKING findings: a
+  device write, reset or recovery hazard; a wrongly admitted or misbound
+  artifact; an unusable run; a decoder that would accept a report the
+  producer cannot emit for a safety-relevant field, or reject one it can
+  emit; or anything beyond the approved scope. Every other finding is
+  recorded and never holds. After a hold, one confirming round checks only
+  the fixes to those findings. A new BLOCKING finding there is fixed and
+  confirmed the same way; other new findings are recorded.
+- An independent `PASS_GO` qualifies a capability, not a run. Reuse it across candidates,
+  campaigns, manifests, qualifications, and ordinals while its named execution-critical hashes are unchanged and no new hazard or incident occurs. Fresh qualification and any runner binding still apply.
+- Bind review to hazard-relevant machinery and the selected authority. Separate
+  declarative candidate data and expressly permitted functional changes from
+  that capability identity. New target/control/privilege/recovery/health semantics
+  still require review; routine in-scope candidate data needs fresh qualification,
+  not another independent review. Retained artifacts keep their original source
+  provenance rather than inheriting later development-file contents.
+- Scope review to reachable execution and the stated threat model in
+  `docs/operations/DEVICE_ACTION_RISK_TIERS.md`. Out-of-model speculation does
+  not automatically create mandatory machinery. A concrete new hazard stops
+  the affected scope and changes that review scope. Do not reopen resolved
+  work without changed inputs or new evidence.
+- Track whether old findings affect the current path, are explicitly covered,
+  or belong to a retired path. Different-topic PASS is not automatic coverage;
+  unrelated historical pending counts are not a blanket gate on new work.
+- Every new non-permanent gate must name the hazard or incident class it
+  blocks, its scope, objective retirement evidence, and an expiry or review
+  trigger. A gate without a retirement condition must be explicitly designated
+  permanent and reviewed as a boundary; do not carry a temporary gate forward
+  by default.
+
+## Development and Commit Discipline
+
+- Read this file, the applicable sections of the selected target contract and
+  incorporated details, and every affected goal; inspect `git status --short`
+  and keep edits scoped.
+- Keep each active goal focused on current state and the selected bounded unit.
+  Review completed history for archival above 800 lines; 900 lines is the hard
+  limit for any goal file.
+- Use canonical paths under `workspace/public/src/`, `workspace/private/`, and
+  `docs/`. Do not recreate legacy root trees.
+- State the bounded task and completion criterion briefly. Read current bytes
+  and the actual consumer before diagnosing a past incident; consult history
+  when generation or cause is uncertain, not before every unchanged read.
+- For the selected goal, prioritize the smallest useful working capability
+  within existing safety and proof requirements. Keep functional evidence
+  independent from detailed causal analysis and optional diagnostics; do not
+  gate that capability on their completion unless needed for safe execution
+  or its stated success criterion.
+- Before an expensive build or device experiment, use already available
+  evidence and existing low-cost checks to resolve questions they can answer.
+- Prefer the smallest working change and existing tools. Avoid speculative
+  frameworks and candidate-specific copies; derive repeated registration,
+  encoding and result rules from one existing declaration where practical.
+  New daemons/proxies must justify their in-scope benefit and must not break
+  the existing transport or recovery through resource contention.
+- Validate touched Python with `py_compile` and focused tests. Cross-compile
+  touched C with the repository toolchain and inspect the output with `file`.
+  Exercise representative real producer/consumer and failure paths, not just
+  unrelated helpers. Use fixed fixtures and behavioral invariants; do not pin
+  growing ledger counts or the checkout's current activation state as answers.
+  Historical snapshot tests must bind their historical input.
+- Reuse successful checks and build outputs while their relevant inputs are
+  unchanged. Expand validation only for changed paths, failures or new evidence.
+  Checker-only changes revalidate retained immutable artifacts and complete raw
+  evidence with the new checker; rerun only affected or missing cases. Keep
+  artifact provenance separate from checker provenance. A result label alone
+  is not reusable evidence.
+  Documentation-only changes need content/link/diff checks, not image builds;
+  apply Review Rules to contract edits. Unrelated census counts and
+  other-target changes should not be execution identity. Remove accidental
+  bindings through reviewed code changes, never by bypassing current checks.
+- Keep prepare, activation, consumption, recovery and terminal prerequisites
+  distinct. A stage must not invalidate itself by creating its normal output;
+  recovery must not rerun a pre-consumption absence check. Actual target,
+  artifact, authority and no-replay checks remain mandatory at the effect.
+- Stop expanding a task once its completion criterion and relevant checks pass.
+  Put necessary validation rationale in the existing change description rather
+  than adding a separate approval or evidence layer for every correction.
+- Use scoped staging; never `git add -A` or `git add .`.
+- Run `git diff --check` before commit. Commit only after the selected bounded
+  unit is validated.
+- Redact all private identifiers from tracked diffs.
+
+## Binding Target Registry
+
+For FYG8 only, apply the [base v2 L0 and L1 capability](docs/operations/S22PLUS_BASE_V2_CAPABILITY.md)
+under the [BV2-30M conditions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-fyg8-base-v2-soak).
+The separate [attended L3 exception](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#one-attended-fyg8-charge-comparison)
+adds no run or SESSION authority.
+
+| Target | Current state | Binding target contract | Live process |
+| --- | --- | --- | --- |
+| Samsung Galaxy S22+ FYG8 (`SM-S906N` / `g0q` / `S906NKSS7FYG8`) | [GOAL.md](GOAL.md) | [S22+ contract](docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md) | [Process v2](docs/operations/DEVICE_ACTION_PROCESS_V2.md) |
+| Samsung Galaxy A90 5G | [GOAL_A90.md](GOAL_A90.md) | [A90 contract](docs/operations/targets/A90_TARGET_CONTRACT.md) | Target sections `A90 D1 Resident Session`, `A90 F1 Resident Install`, `Attended F1 Pre-Handoff` |
+| Samsung Galaxy S20+ 5G (`SM-G986N` / `y2q` / `G986NKSS8IYC2`) | `GOAL_S20PLUS.md` | `docs/operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md` | Active exact-target routine D0/D1 including payload-free Download return; classic-fastboot census ordinals 1/2 consumed, with ordinal 2 four-query PASS and healthy return; fastboot-boot support F1 consumed with NO_PROOF healthy return; retained-T2 TWRP-fastbootd census consumed and first staged preparation probe consumed with NO_PROOF healthy return; staged fastbootd preparation Q1 consumed with PASS healthy return; TWRP-fastbootd census Q2 consumed with NO_PROOF healthy return; attended fixed root-health D0 active; attended boot-only bootstrap, resident Magisk, and recovery-canary B0 F1 active; recovery-canary T0 and TWRP T1 F2 candidates consumed; TWRP T2 recovery retained and candidate consumed; reviewed attended native-canary R1 active; PMSG warm-reboot marker D1 V1 activated, consumed and closed `NO_PROOF` healthy with its trial path retired, V2 dormant and shelved after a second review returned blocking findings; last_kmsg observation D0 defined and dormant pending its first independent review; P1 PID1 witness consumed NO_PROOF with resident rollback and final health complete; its one-run recovery exception is closed; retained-T2 TWRP baseline qualified and default for prospective native-init owners adopting its reviewed profile |
+
+Targets, profiles, rollback identities, transports, approvals, and health
+evidence never transfer between rows. Without an exact matching contract,
+remain H0. For A90, read this file, its target contract, then GOAL_A90.md.
+
+## Proportional Device Actions
+
+Use the selected target and [risk tiers](docs/operations/DEVICE_ACTION_RISK_TIERS.md).
+The complete tier definitions and exact delegations are in the incorporated
+details; this routing table neither changes their scope nor activates a lane.
+For every named profile, read its complete conditions in those details and the
+linked policy; an abbreviated routing cell does not remove a limit or grant.
+
+| Work | Required detail when applicable |
+| --- | --- |
+| H0 host analysis/build/tests/docs | Root development rules; selected target/goal for target-specific work. Do not load unrelated live protocols. |
+| D0 bounded connected reads or D1 control | [Proportional Device Actions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#proportional-device-actions) and the target's named profile; read any invoked permanent-boundary exception. |
+| Reusable unattended D1 | [Bounded Machine-Controlled D1](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#bounded-machine-controlled-d1); target activation, finite grant, safe-stop or demonstrated recovery evidence. |
+| S20+ autonomous research | [S20+ delegation](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#s20-bounded-autonomous-research-delegation); its separate limits and attendance rules. |
+| S20+ PMSG ordinary-reboot transaction | `S20PLUS_PMSG_WARM_REBOOT_D1_DELEGATION_V1` in the D1 definition; single transaction, not a reusable autonomous session. |
+| R1 persistent privileged-data experiment | [Common R1 Invariants](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#common-r1-invariants) and its exact target lane. |
+| F1 boot-only transfer | [Common F1 Invariants](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#common-f1-invariants), Process v2 and the selected target's actual process. |
+| Bounded attended F1 session | [Bounded Attended F1 Sessions](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#bounded-attended-f1-sessions); reviewed target/runner activation and a finite explicit grant; physical attendance remains required. |
+| Conditional unattended F1 | [Conditional Autonomous F1](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#conditional-autonomous-f1); actual failure-specific automatic recovery is required. |
+| Task-scoped S22+ research | [Proportional research V1](docs/operations/S22PLUS_PROPORTIONAL_RESEARCH_V1.md); one finite scope grant, spontaneous machine-bound candidates, bounded reobservation, prospective closed-health repeats and explicit attended/deferred recovery. |
+| S22+ deferred physical F1 | [Exact native-baseline exception](docs/operations/S22PLUS_NATIVE_BASELINE_DEFERRED_RECOVERY_V1.md) |
+| F2/T1/T2 or fastboot exception | Complete permanent-boundary exception and tier/target conditions; consumed actions remain consumed. |
+| S22+ exact named profiles (mainline UFS link/capability, G2 GPT, native_data backup, native ext4, Debian boot/handoff/services/APT, native root, journal recovery and their successors) | [S22+ profile routing index](docs/operations/S22PLUS_PROFILE_ROUTING_INDEX.md); read the linked policy and the details for each profile. The index adds no permission. |
+| X | Forbidden; remain H0. |
+
+Do not split a higher-risk action into lower-tier commands. A device-connected
+action is not H0 merely because it sends no partition payload. Required reads
+are scoped to the current action and reusable while their inputs are unchanged.
+
+## Evidence and Reporting
+
+- Routine H0/D0/D1 work needs only the evidence required by its tier and target
+  contract.
+- Routine R1 output is one exact private run, append-only one-shot intents and
+  results, bounded private raw command evidence, and one terminal structured
+  result. A new R1 capability, recovery deviation, or incident also requires a
+  prose report.
+- Routine F1 output is one structured result, one append-only journal, private
+  raw logs, and the target contract's canonical timeline.
+- Write a prose report for a new capability, new hazard class, incident,
+  ambiguous result, recovery deviation, or policy change.
+- A reporting or parser failure after a proven transition must not cause that
+  device transition to be repeated. Resume only from durable journal state.
+- Preserve bounded raw failure evidence before result interpretation can fail,
+  within the selected target's existing capture/privacy rules; this does not
+  expand permitted raw collection or replace a digest-only evidence boundary.
+  Record the source version and evidence location in the existing close record
+  so later audit does not depend on the moving working tree. Routine narrative
+  may be a concise commit body; do not duplicate it across per-run documents.
+
+For S20+ deferred-worker run `run-1795780019923307510` only, boundary 7 admits the [single incident recovery](docs/operations/S20PLUS_DEFERRED_WORKER_ONE_RUN_RECOVERY_2026-11-27.md) under all its conditions, the matching target section, independent execution review and a fresh finite attended incident grant. The earlier physical observation stays consumed.
+
+For S20+ GPIO reservation run `run-1795893866079887990` only, boundary 7 admits the [single original boot recovery](docs/operations/S20PLUS_RESERVED_GPIO_ONE_RUN_RECOVERY_2026-11-29.md) under its complete conditions, matching target section, independent review and fresh finite attended grant. The original observation remains consumed.
+
+For S20+ G4 run `run-1796264156113436101` only, boundary 7 admits the [single original boot recovery](docs/operations/S20PLUS_OPP_ONE_RUN_RECOVERY_2026-12-03.md) under all its conditions, the matching target section, independent execution review and a new exact attended incident grant. The original physical observation remains consumed.

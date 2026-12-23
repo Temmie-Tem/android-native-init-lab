@@ -340,6 +340,8 @@ LINK02, LINK02_SHA = attended_registry.load_link02(Release, LISTENER, LINK)
 BRIDGE.update(LINK02)
 V2_DATA.update(LINK02)
 SOAK, SOAK_SHA = attended_registry.load_soak(Release, LINK02, LISTENER)
+BV2, BV2_SHA = attended_registry.load_bv2(Release)
+SOAK.update(BV2)
 EARLY.update(SOAK)
 V2_DATA.update(SOAK)
 V2_ATTENDED = (V2_PILOT, V2_LOSS, *V2_DATA.values())
@@ -350,6 +352,8 @@ def registered_v2(version):
 
 
 def catalog_current():
+    require(pin(attended_registry.ROOT/attended_registry.BV2_CATALOG)['sha256']==BV2_SHA,
+            'BV2-30M catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.SOAK_CATALOG)['sha256']==SOAK_SHA,
             'SK02 catalog changed')
     require(pin(attended_registry.ROOT/attended_registry.LINK02_CATALOG)['sha256']==LINK02_SHA,
@@ -504,6 +508,8 @@ def watchdog_variant(version, value=None):  # value kept for call-site symmetry
 
 
 def watchdog_minutes(version):
+    if version in BV2.values():
+        return attended_registry.BV2_SECONDS // 60
     if version in SOAK.values():
         return 720
     if version in WATCHDOG_MINUTES:
@@ -518,7 +524,8 @@ def watchdog_sources(version):
     sources = (BASE+'mainline/s22plus_wdt_h0/watchdog_owner.py',)
     if version in SOAK.values():
         return (*watchdog_sources(LISTENER['listener-20261216-1']), attended_registry.LINK02_CATALOG,
-                *attended_registry.SOAK_SOURCES)
+                *attended_registry.SOAK_SOURCES,
+                *(attended_registry.BV2_SOURCES if version in BV2.values() else ()))
     if is_session(version):
         # One session review covers the same reachable registry and observers for every candidate.
         return tuple(sorted({path for study in V2_DATA.values() for path in watchdog_sources(study)}))
@@ -587,12 +594,42 @@ def require_recovery_image(image):
             'M4 recovery identity differs')
 
 
-def check_w12_wifi_interface(image):
+def bv2_run_plan(value, grant):
+    """Keep the same host registration from foreground D0 through the last probe."""
+    ready_path = verify(grant['preapproval'])
+    ready = read(ready_path)
+    require(ready['task'] == grant['task'] and ready['host_boot'] == grant['host_boot'] == host_boot(),
+            'foreign BV2 LAN readiness')
+    return attended_registry.bv2_observed_plan(value, ready['network_permissions']['lan'], ready_path.parent)
+
+
+def check_w12_wifi_interface(image, *, grant=None):
     if watchdog_image(image):
         from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
         require_recovery_image(image)
         delivery_record = read(verify(image['qualification']))
-        require_wifi_interface(delivery_record['lan_plan'])
+        if image['schema'] == attended_registry.BV2_SCHEMA:
+            require(grant is not None, 'missing BV2 run registration')
+            require_wifi_interface(bv2_run_plan(delivery_record, grant))
+        else:
+            require_wifi_interface(delivery_record['lan_plan'])
+
+
+def bv2_collect(station, adapter, request, value, root, guard, grant):
+    from mainline.s22plus_wdt_h0.watchdog_owner import require_wifi_interface
+    plan = bv2_run_plan(value, grant)
+    def checked():
+        guard()
+        try:
+            require_wifi_interface(plan)
+        except OSError as exc:
+            # A missing registration is a stop, not a transient probe miss.
+            raise ValueError('BV2 LAN interface disappeared') from exc
+    checked()
+    # The pinned station and soak observers consume the same run-local copy.
+    result = station.collect(adapter, request, dict(value, lan_plan=plan), root, checked)
+    checked()
+    return result
 
 
 def delivery(root, version=WARM):
@@ -642,7 +679,8 @@ def binding(root, image, *, artifact_bytes=False):
             for receipt in value['runtime_sources'].values():
                 verify(receipt, maximum=128 << 20)
             require(member_receipt(value['ap']) == value['member'], 'M4 BOOT member changed')
-            verify_evidence(root, value['ap'], read(verify(value['odin'])))
+            parse = attended_registry.bv2_parse(root) if version in BV2.values() else value['odin']
+            verify_evidence(root, value['ap'], read(verify(parse)))
             tls_context(value)
             watchdog_owner.keys(value)
             for result in value['qemu']:
@@ -792,7 +830,21 @@ def verify_predecessor(root, base, previous, version=WARM):
         check_v2_mode(root, version, False)
     if version in V2_ATTENDED:
         _, value = delivery(root, version)
-        if version in SOAK.values():
+        if version in BV2.values():
+            parent = attended_registry.bv2_prior(root)
+            prior = root/attended_registry.BV2_PRIOR_OWNER/'task-1'
+            require(version.previous_owner == attended_registry.BV2_PRIOR_OWNER and
+                    previous['sha256'] == attended_registry.bv2_catalog(root)[0]['previous'] and
+                    value['after'] == task['N']['ap']['sha256'] == parent['ap'] and
+                    task['N']['schema'] == attended_registry.BV2_PRIOR_SCHEMA and
+                    task['N']['qualification']['sha256'] == parent['seal'] and
+                    closed['task']['sha256'] == attended_registry.BV2_PRIOR_TASK and
+                    closed['current_android_terminal'] == pin(prior/'operation-0001/terminal.json') and
+                    closed['operation'] == pin(prior/'operation-0001/operation.json') and
+                    closed['scientific_status'] == terminal['mainline']['status'] and
+                    closed['scientific_status'] in ('NO_PROOF','AUTHENTICATED_BV21_TRACE') and
+                    len(health['captures']) == 7, 'BV2-30M requires closed healthy rev169 early ACM')
+        elif version in SOAK.values():
             parent = read(root/attended_registry.SOAK_PRIOR_CATALOG)
             prior = root/attended_registry.SOAK_PRIOR_OWNER/'task-1'
             require(version.previous_owner == attended_registry.SOAK_PRIOR_OWNER and value['after'] == parent['ap']
@@ -1193,7 +1245,10 @@ def observe(adapter, request, guard):
         result = local_readback_owner.collect(adapter,request,value,root,guard)
     elif version in EARLY.values():
         import s22plus_early_station_v1 as station
-        result = station.collect(adapter,request,value,root,guard)
+        if version in BV2.values():
+            result = bv2_collect(station, adapter, request, value, root, guard, grant)
+        else:
+            result = station.collect(adapter,request,value,root,guard)
     elif watchdog_family(version):
         from mainline.s22plus_wdt_h0 import watchdog_owner
         result = watchdog_owner.collect(adapter, request, value, root, guard)

@@ -1,0 +1,27 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -3641,6 +3641,15 @@
+ 
+ 	status = e->status;
+ 
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		struct brcmf_escan_result_le *ev = data;
++
++		pr_info("Y2Q escan status=%d bytes=%u version=%u\n", status, e->datalen, e->version);
++		if (e->version != 2 || (e->datalen && (!ev ||
++		    e->datalen < WL_ESCAN_RESULTS_FIXED_SIZE ||
++		    le16_to_cpu(ev->sync_id) != 0x1234)))
++			goto exit;
++	}
+ 	if (status == BRCMF_E_STATUS_ABORT)
+ 		goto exit;
+ 
+@@ -3740,6 +3749,8 @@
+ 			brcmf_inform_bss(cfg);
+ 			aborted = status != BRCMF_E_STATUS_SUCCESS;
+ 			brcmf_notify_escan_complete(cfg, ifp, aborted, false);
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				pr_info("Y2Q scan_end=%d\n", !aborted);
+ 		} else
+ 			brcmf_dbg(SCAN, "Ignored scan complete result 0x%x\n",
+ 				  status);

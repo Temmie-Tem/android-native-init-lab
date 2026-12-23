@@ -1,0 +1,8 @@
+[Unit]
+Description=Bounded HoneyDispatch hdstore filesystem
+
+[Mount]
+What=/var/lib/honeydispatch/hdstore.ext4
+Where=/var/lib/hdstore
+Type=ext4
+Options=loop,sizelimit=268435456,nodev,nosuid,noexec,nosymfollow,noatime

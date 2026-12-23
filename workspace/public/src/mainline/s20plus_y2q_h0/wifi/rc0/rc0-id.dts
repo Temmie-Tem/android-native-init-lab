@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Separate H0 image only. The PCI bus and endpoint stay unpublished. */
+#include "ram-acm-7/baseline.dts"
+#include "wifi/y2q-wifi.dtsi"
+
+&y2q_wlan_enable {
+	status = "okay";
+};
+
+&pcie0_phy {
+	status = "okay";
+};
+
+&pcie0 {
+	/* Direct supply for the ID-only host. No slot or endpoint probe. */
+	samsung,y2q-rc0-id-only;
+	wlan-enable-supply = <&y2q_wlan_enable>;
+	status = "okay";
+};

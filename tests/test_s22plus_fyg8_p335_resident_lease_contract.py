@@ -3,6 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 import unittest
 
+try:
+    from tests._historical_goals import closed_resident_target
+except ModuleNotFoundError:
+    from _historical_goals import closed_resident_target
+
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md"
@@ -28,7 +33,8 @@ def compact(path: Path) -> str:
 class P335ResidentLeaseContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.target = compact(TARGET)
+        cls.live_target = compact(TARGET)
+        cls.target = closed_resident_target()
         cls.process = compact(PROCESS)
         cls.design = compact(DESIGN)
         cls.result_report = compact(RESULT_REPORT)
@@ -36,6 +42,12 @@ class P335ResidentLeaseContractTests(unittest.TestCase):
         cls.ledger = LEDGER.read_text(encoding="utf-8")
 
     def test_lease_is_nonterminal_and_rollback_owned(self) -> None:
+        self.assertIn("P329–P344 are consumed", self.live_target)
+        self.assertIn("P335 is consumed and grants no P336 session or replay authority", self.live_target)
+        self.assertIn("S22PLUS_RESIDENT_2026-12-18.md", self.live_target)
+        self.assertIn("The lease is an intermediate nonterminal observation state", self.live_target)
+        self.assertIn("Candidate replay and a replacement artifact remain forbidden", self.live_target)
+        self.assertIn("only after exact rollback and final healthy rooted FYG8 Android return", self.live_target)
         for phrase in (
             "ordinary F1 journal at `OBSERVED`",
             "intermediate nonterminal observation state",
@@ -92,7 +104,7 @@ class P335ResidentLeaseContractTests(unittest.TestCase):
             self.assertIn(phrase, self.target)
 
     def test_campaign_ledger_accounting_includes_p335(self) -> None:
-        self.assertIn("s22plus-fyg8-p335", self.target)
+        self.assertIn("s22plus-fyg8-p335", self.live_target)
         self.assertIn(
             "no campaign-ledger closure row is written while the lease remains active",
             self.design,

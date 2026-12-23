@@ -1,0 +1,225 @@
+--- a/drivers/usb/gadget/udc/dummy_hcd.c
++++ b/drivers/usb/gadget/udc/dummy_hcd.c
+@@ -930,3 +930,3 @@
+ static struct usb_gadget *vm_waiting;
+-static u8 vm_opcode, vm_route=0x3f, vm_irq;
++static u8 vm_opcode, vm_route=0x3f, vm_irq=0x81;
+ static unsigned int reads;
+@@ -950,3 +950,3 @@
+         if (reg==8 && m[1].len==1) {
+-            out[0]=0x82;
++            out[0]=mode("run4") ? 0x81 : 0x82;
+             pr_info("Y2Q_MAIL bc\n");
+@@ -955,3 +955,3 @@
+         if (reg==10 && m[1].len==2) {
+-            out[0]=0xa1; out[1]=mode("wet") ? 2 : 0;
++            out[0]=0xb1; out[1]=mode("wet") ? 0x0b : mode("run4") ? 8 : 9;
+             return 2;
+@@ -959,5 +959,5 @@
+         if (reg==2 && (m[1].len==1 || m[1].len==2)) {
+-            out[0]=mode("busy") ? 0x80 : vm_irq;
++            out[0]=mode("busy") ? 0x80 : (mode("run4") && !vm_opcode) ? 0 : vm_irq;
+             vm_irq=0;
+-            if(m[1].len==2) out[1]=mode("edge") && vm_opcode==6 ? 1 : 0;
++            if(m[1].len==2) out[1]=mode("edge") && vm_opcode==6 ? 1 : mode("run4") ? 0x5d : 0;
+             return 2;
+@@ -970,3 +970,3 @@
+             out[0]=(mode("bad-echo") || (mode("write-echo") && vm_opcode==6)) ? 7 : vm_opcode;
+-            out[1]=vm_opcode==6 ? 0x55 : vm_route;
++            out[1]=vm_opcode==6 ? (mode("run4") ? 0x3f : 0x55) : vm_route;
+             pr_info("Y2Q_MAIL reply %u %u\n",out[0],out[1]);
+@@ -987,3 +987,3 @@
+     if(reg==0x41 && m[0].len==2 && !m[0].buf[1]){
+-        vm_irq=0x80;
++        vm_irq=mode("run4") ? 0x85 : 0x80;
+         pr_info("Y2Q_MAIL trigger %u\n",vm_opcode);
+@@ -992,2 +992,3 @@
+             if (mode("lost-strobe")) return -EIO;
++            if(mode("late-usb")) msleep(21000);
+             if(vm_waiting && !mode("no-enumeration")) dummy_pullup(vm_waiting,1);
+@@ -2921,3 +2922,3 @@
+ 
+-	if (usb_disabled())
++	if (of_property_present(of_root, "lab,no-udc") || usb_disabled())
+ 		return -ENODEV;
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+@@ -5467,2 +5467,6 @@
+ {
++	if (of_property_present(of_root, "lab,y2q-id")) {
++		pr_info("RC_FIX supplier\n");
++		return of_property_present(of_root, "lab,no-supplier") ? -EPROBE_DEFER : 0;
++	}
+ 	struct device *dev = &pdev->dev;
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -2071,2 +2071,11 @@
+ {
++	if (trial("y2q-id")) {
++		static struct dw_pcie mock = { .num_ob_windows = 1 };
++		struct qcom_pcie host = { .pci = &mock, .cfg = &vm_cfg };
++		int result = y2q_rc0(&host);
++
++		y2q_note("exit", 0);
++		y2q_note("pm_put", 0);
++		return result;
++	}
+ 	struct qcom_pcie_perst *perst, *tmp_perst;
+--- a/drivers/pci/controller/dwc/worker.inc
++++ b/drivers/pci/controller/dwc/worker.inc
+@@ -145,2 +145,5 @@
+ 		return -EALREADY;
++	pr_info("RC_FIX trigger\n");
++	if (of_property_present(of_root, "lab,late-trigger"))
++		msleep(21000);
+ 	if (ktime_get_boottime_seconds() >= 20)
+--- a/drivers/pci/controller/dwc/y2q-id.inc
++++ b/drivers/pci/controller/dwc/y2q-id.inc
+@@ -3,2 +3,3 @@
+ #include "worker.inc"
++#include "fixture.inc"
+ 
+@@ -19,3 +20,3 @@
+ 		return -ETIMEDOUT;
+-	ret = dw_pcie_start_link(pci);
++	ret = vm_step("ltssm", 0);
+ 	y2q_note("ltssm", ret);
+@@ -23,3 +24,3 @@
+ 		return ret;
+-	ret = dw_pcie_wait_for_link(pci);
++	ret = vm_wait();
+ 	y2q_note("link", ret);
+@@ -28,6 +29,6 @@
+ 
+-	cap = dw_pcie_find_capability(pci, PCI_CAP_ID_EXP);
++	cap = 1;
+ 	if (!cap)
+ 		return -ENOLINK;
+-	status = dw_pcie_readw_dbi(pci, cap + PCI_EXP_LNKSTA);
++	status = vm_status();
+ 	y2q_note("gen", FIELD_GET(PCI_EXP_LNKSTA_CLS, status));
+@@ -41,3 +42,3 @@
+ 		return -ETIMEDOUT;
+-	ret = dw_pcie_prog_outbound_atu(pci, &atu);
++	ret = vm_atu(&atu);
+ 	y2q_note("cfg0", ret);
+@@ -46,3 +47,3 @@
+ 			ret = -ETIMEDOUT;
+-		else if (!dw_pcie_link_up(pci))
++		else if (trial("drop"))
+ 			ret = -ENOLINK;
+@@ -52,3 +53,3 @@
+ 			/* The sole endpoint access. No BAR sizing, retries or writes. */
+-			id = readl(cfg + PCI_VENDOR_ID);
++			id = vm_id();
+ 			y2q_note("reads", 1);
+@@ -64,3 +65,3 @@
+ 	}
+-	dw_pcie_disable_atu(pci, PCIE_ATU_REGION_DIR_OB, 0);
++	vm_step("unmap", 0);
+ 	return ret;
+@@ -71,40 +72,5 @@
+ 	struct dw_pcie *pci = pcie->pci;
+-	struct device *dev = pci->dev;
+-	struct qcom_pcie_port *port;
+-	struct pinctrl *pins;
+-	struct pinctrl_state *sleep;
+-	struct regulator *wl;
+-	struct resource *res;
+-	void __iomem *cfg;
++	void __iomem *cfg = NULL;
+ 	ktime_t end;
+ 	int ret, off;
+-	unsigned int i;
+-
+-	if (!pcie->reset || !gpiod_is_active_low(pcie->reset) ||
+-	    !list_is_singular(&pcie->ports))
+-		return -EINVAL;
+-	port = list_first_entry(&pcie->ports, struct qcom_pcie_port, list);
+-	if (!port->phy)
+-		return -ENODEV;
+-
+-	ret = dw_pcie_get_resources(pci);
+-	if (ret)
+-		return ret;
+-	res = platform_get_resource_byname(to_platform_device(dev), IORESOURCE_MEM, "config");
+-	if (!res || res->start != 0x60100000 || resource_size(res) != SZ_1M ||
+-	    pci->dbi_phys_addr != 0x60000000 || pci->atu_phys_addr != 0x60001000 ||
+-	    pci->max_link_speed != 1 || pci->num_lanes != 1)
+-		return -EINVAL;
+-	cfg = devm_pci_remap_cfg_resource(dev, res);
+-	if (IS_ERR(cfg))
+-		return PTR_ERR(cfg);
+-	pins = devm_pinctrl_get(dev);
+-	if (IS_ERR(pins))
+-		return PTR_ERR(pins);
+-	sleep = pinctrl_lookup_state(pins, PINCTRL_STATE_SLEEP);
+-	if (IS_ERR(sleep))
+-		return PTR_ERR(sleep);
+-	wl = devm_regulator_get_optional(dev, "wlan-enable");
+-	if (IS_ERR(wl))
+-		return PTR_ERR(wl);
+ 
+@@ -117,4 +83,4 @@
+ 	y2q_note("resources", 0);
+-	qcom_pcie_perst_assert(pcie);
+-	ret = gpiod_get_value_cansleep(pcie->reset);
++	vm_reset(true);
++	ret = (asserts == 2 && trial("reset-fail") ? 0 : level);
+ 	ret = ret < 0 ? ret : ret == 1 ? 0 : -EIO;
+@@ -126,3 +92,3 @@
+ 	ret = (ktime_get_boottime_seconds() >= 20 || y2q_expired()) ?
+-		-ETIMEDOUT : regulator_enable(wl);
++		-ETIMEDOUT : vm_step("on", 0);
+ 	y2q_note("wlan", ret);
+@@ -134,3 +100,3 @@
+ 		goto disable_wlan;
+-	ret = y2q_expired() ? -ETIMEDOUT : qcom_pcie_phy_power_on(pcie);
++	ret = y2q_expired() ? -ETIMEDOUT : vm_step("phy", trial("phy-fail") ? -ETIMEDOUT : 0);
+ 	y2q_note("phy", ret);
+@@ -149,15 +115,3 @@
+ 	}
+-	/* Set up only the root port. Never publish a bus or enable DMA. */
+-	dw_pcie_version_detect(pci);
+-	dw_pcie_iatu_detect(pci);
+-	for (i = 0; i < pci->num_ib_windows; i++)
+-		dw_pcie_disable_atu(pci, PCIE_ATU_REGION_DIR_IB, i);
+-	for (i = 0; i < pci->num_ob_windows; i++)
+-		dw_pcie_disable_atu(pci, PCIE_ATU_REGION_DIR_OB, i);
+-	dw_pcie_dbi_ro_wr_en(pci);
+-	dw_pcie_setup(pci);
+-	dw_pcie_writel_dbi(pci, PCI_PRIMARY_BUS, 0x00010100);
+-	dw_pcie_writew_dbi(pci, PCI_COMMAND, 0);
+-	dw_pcie_dbi_ro_wr_dis(pci);
+-	ret = (!pci->num_ob_windows || dw_pcie_readw_dbi(pci, PCI_COMMAND)) ? -EIO : 0;
++	ret = vm_step("root", 0);
+ 	y2q_note("root", ret);
+@@ -175,4 +129,4 @@
+ 	}
+-	__qcom_pcie_perst_assert(pcie, false);
+-	ret = gpiod_get_value_cansleep(pcie->reset);
++	vm_reset(false);
++	ret = (asserts == 2 && trial("reset-fail") ? 0 : level);
+ 	ret = ret > 0 ? -EIO : ret;
+@@ -183,4 +137,4 @@
+ reset:
+-	qcom_pcie_perst_assert(pcie);
+-	off = gpiod_get_value_cansleep(pcie->reset);
++	vm_reset(true);
++	off = (asserts == 2 && trial("reset-fail") ? 0 : level);
+ 	off = off < 0 ? off : off == 1 ? 0 : -EIO;
+@@ -188,3 +142,3 @@
+ 	ret = ret ?: off;
+-	off = phy_power_off(port->phy);
++	off = vm_phy_off();
+ 	y2q_note("phy_off", off);
+@@ -194,3 +148,3 @@
+ disable_wlan:
+-	off = regulator_disable(wl);
++	off = vm_step("off", trial("off-fail") ? -EIO : 0);
+ 	y2q_note("wlan_off", off);
+@@ -198,3 +152,3 @@
+ restore_pins:
+-	off = pinctrl_select_state(pins, sleep);
++	off = vm_step("sleep", 0);
+ 	y2q_note("sleep", off);

@@ -1,0 +1,55 @@
+--- a/guardian.inc
++++ b/guardian.inc
+@@ -3,6 +3,7 @@
+     unsigned int due = RETURN_S - 10, frozen = 0, alarm_at = 0;
+     const char *why;
+     char reason = '0';
++    int extended = 0;
+     struct timespec last_reply = {0};
+ 
+     (void)unused;
+@@ -19,7 +20,7 @@
+             next = now; /* Otherwise retain the previous absolute wakeup. */
+         if (n == 4 && status[3] == '\n' &&
+             (status[0] == '0' || status[0] == 'H' ||
+-             status[0] == 'L' || status[0] == 'N')) {
++             status[0] == 'L' || status[0] == 'N' || status[0] == 'Y' || status[0] == 'B')) {
+             code = status[0];
+             last_reply = next;
+             __atomic_store_n(&thermal_flags, ((unsigned)status[1] << 8) | status[2], __ATOMIC_RELEASE);
+@@ -27,8 +28,14 @@
+                    (next.tv_sec == last_reply.tv_sec + 5 && next.tv_nsec >= last_reply.tv_nsec))) {
+             code = 'G';
+         }
+-        if (code == 'H') {
+-            reason = 'H';
++        int heartbeat = code == 'Y';
++        if (heartbeat) code = '0';
++        if (code == 'H' || code == 'B') {
++            reason = code;
++            break;
++        }
++        if (extended && !heartbeat) {
++            if (code != '0') reason = code;
+             break;
+         }
+         if (!alarm_at && code != '0' && next.tv_sec >= 20) {
+@@ -43,6 +50,13 @@
+         }
+         if (alarm_at && next.tv_sec >= alarm_at) break;
+         if (next.tv_sec >= due) {
++            if (frozen && due == 552 && heartbeat && !alarm_at &&
++                __atomic_load_n(&configured, __ATOMIC_ACQUIRE)) {
++                extended = 1;
++                due = 3552;
++                return_note("STAY_EXTENDED");
++                continue;
++            }
+             if (frozen) break;
+             unsigned slot = return_slot;
+             if (__atomic_load_n(&configured, __ATOMIC_ACQUIRE)) slot = 33;
+@@ -69,3 +83,4 @@
+     __atomic_store_n(thermal_state, 2, __ATOMIC_RELEASE);
+     syscall(SYS_kill, -1, SIGKILL);
+     return_note(reason == '0' ? "TIMER_STOP" : "THERMAL_STOP");
++    #include "exit.inc"

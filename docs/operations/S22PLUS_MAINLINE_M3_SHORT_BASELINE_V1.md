@@ -2,13 +2,9 @@
 
 Status: **REVIEW_GATED_CAPABILITY**
 
-The attended server goal may enroll `installed-short-load-v1` only after rederiving the December 4 healthy M2 PASS closure
-`14673e298362e8b8b2380298d5cf90352ca82b0463fd7bec4d5b218ca0a42e43`.
-Only boot AP `acb934594e868318e42e44cbf443e00b69c27ceec88524fcd8387fe58d4807ef`
-and the existing verified FYG8 original A are eligible. A fresh parent covers this single attended operation
-and reserves 1,800 seconds. Verify exact target, fresh rooted Android health, recovery, rollback and the empty
-pre-departure Download census. After Android departure require the selected unique Download endpoint for each transfer.
-Prior owners and uncertain effects stay consumed.
+The M3 USB measurement is consumed. See the [original selection](../archive/contracts/S22PLUS_EARLY_2026-12-18.md)
+and the [common M3 evidence rules](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-m3-short-read-only-service-measurement).
+No replay or longer trial follows.
 
 Apply the complete [common M3 delegation](DEVICE_ACTION_CONTRACT_DETAILS.md#s22-attended-m3-short-read-only-service-measurement).
 Keep both eight-CPU witnesses, qualified Image, DTB, overlay, module order, read-only installed Debian,

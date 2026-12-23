@@ -1,0 +1,30 @@
+--- a/return.h
++++ b/return.h
+@@ -12,13 +12,14 @@
+ #include <sys/syscall.h>
+ #include <time.h>
+ 
+-#define RETURN_S 150
++#define RETURN_S 354
+ #define SLOT_S 6
++static unsigned configured;
+ #define PON_ROOT "/sys/bus/platform/drivers/qcom-pon/"
+ 
+ /* The return time also carries one result, because the December 23 trial
+  * showed a working return but no USB and no surviving RAM record. The main
+- * thread sets this before 140 s. The phone returns at 150 + 6 * slot seconds.
++ * thread sets this before 344 s. Return at 354 + 6 * slot, capped at 552 s.
+  *  0       main thread never finished, 1 it stopped early (no UDC, gadget)
+  *  2..13   1 + route_result, except the groups below
+  * 14..18   SE0 not registered, first failing word 0..4
+@@ -77,7 +78,9 @@
+     (void)unused;
+     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == EINTR)
+         ;
+-    until.tv_sec = RETURN_S + SLOT_S * (return_slot < 34 ? return_slot : 0);
++    unsigned slot = return_slot;
++    if (__atomic_load_n(&configured, __ATOMIC_ACQUIRE)) slot = 33;
++    until.tv_sec = RETURN_S + SLOT_S * (slot < 34 ? slot : 0);
+     while ((r = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL)) == EINTR)
+         ;
+     if (r) /* late, never early */

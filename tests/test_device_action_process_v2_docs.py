@@ -266,6 +266,9 @@ class DeviceActionProcessV2DocsTest(unittest.TestCase):
             / "docs/archive/roadmaps/"
             "GOAL_THROUGH_P312_AND_P313_DESIGN_2026-08-10.md"
         ).read_text(encoding="utf-8")
+        cls.archived_goal_through_p345 = (
+            ROOT / "docs/archive/roadmaps/GOAL_THROUGH_P345_H0_REPAIR_2026-09-06.md"
+        ).read_text(encoding="utf-8")
         cls.p313_design = (
             ROOT
             / "docs/reports/"
@@ -350,8 +353,11 @@ class DeviceActionProcessV2DocsTest(unittest.TestCase):
         )
         self.assertIn(
             "It grants no standing D0, autonomy, or per-candidate approval waiver.",
-            normalized(self.goal),
+            normalized(self.archived_goal_through_p345),
         )
+        self.assertIn("never device authority", normalized(self.goal))
+        self.assertIn("grants no standing D0, attended autonomy, or per-candidate approval waiver.",
+                      normalized(self.s22_target))
         self.assertIn("grants no device authority", normalized(self.goal_a90))
         self.assertIn(
             "Target identities, artifacts, transports, evidence, recovery, and commands never cross between the two goals.",
@@ -472,8 +478,17 @@ class DeviceActionProcessV2DocsTest(unittest.TestCase):
         ):
             with self.subTest(boundary=clause):
                 self.assertIn(clause, common)
-        for target in (self.a90_target, self.s22_target, self.s20_target):
+        for target in (self.a90_target, self.s20_target):
             self.assertIn("Conditional autonomous F1: **NOT ACTIVE**", target)
+        # The common delegation alone never suffices. FYG8 can separately
+        # select SESSION V1 subject to its closed W3 qualification.
+        declaration, = (line for line in self.s22_target.splitlines()
+                        if line.startswith("Conditional autonomous F1:"))
+        if not declaration.startswith("Conditional autonomous F1: **NOT ACTIVE**"):
+            self.assertTrue(declaration.startswith("Conditional autonomous F1: **ACTIVATED ON QUALIFICATION**"))
+            self.assertIn("(#autonomous-s22-research-session-v1)", declaration)
+            self.assertIn("### Autonomous S22+ research session V1", self.s22_target)
+            self.assertIn("the runner checks the closed W3 record mechanically", declaration)
         self.assertIn("never fabricate an attendance flag", normalized(self.process))
         self.assertIn("activates no target", normalized(self.risk))
 
@@ -716,7 +731,7 @@ class DeviceActionProcessV2DocsTest(unittest.TestCase):
                 self.assertIn(clause, a90_target_contract_issues(mutated))
 
     def test_frontier_records_closed_p315_outer_work_drift(self):
-        normalized_goal = " ".join(self.goal.split())
+        normalized_goal = normalized(self.archived_goal_through_p345)
         normalized_p313 = " ".join(
             (
                 self.p313_design
@@ -897,7 +912,9 @@ class DeviceActionProcessV2DocsTest(unittest.TestCase):
             "Unreachable retired helpers and historical reports are not",
             self.process,
         )
-        self.assertIn("Archived text is evidence only", self.goal)
+        self.assertIn("Historical or draft policies under `docs/archive/` or elsewhere are evidence only",
+                      normalized(self.agents_root))
+        self.assertIn("Archived text is evidence only", self.archived_goal_through_p345)
         self.assertIn(
             "Archived text is evidence only",
             self.archived_goal_through_p313,

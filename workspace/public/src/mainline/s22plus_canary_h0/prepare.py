@@ -144,14 +144,33 @@ def config_values(text):
     return result
 
 
-def audit_candidate(live_path, candidate_path):
+RDX_NODE = '/reserved-memory/g0q-retained-6@800c00000'
+RDX = (0x800c00000, 0x80b900000)
+# No stock reservation covers this part of the mainline node at 80c00000.
+HOLE = (0x81200000, 0x83e00000)
+RDX_DTBS = {'72dd97150211a4bd2f7fedeba2513d77630c987136c751745429000a0aba818e': [],
+            '6fe628894ed40db0148ba2551b3d49a3edb0039471e3d73a1ca4dc61407d1a07': [HOLE]}
+
+
+def audit_candidate(live_path, candidate_path, *, rdx_h0=False):
     live, candidate = nodes(live_path), nodes(candidate_path)
     banks = [n['reg'] for n in live.values() if n.get('device_type') == b'memory\0']
     actual = [n['reg'] for n in candidate.values() if n.get('device_type') == b'memory\0']
     require(len(banks)==1 and actual==banks, 'candidate RAM differs from retained banks')
     retained = fixed_reservations(live) + memreserve(live_path)
-    require(not uncovered(retained, fixed_reservations(candidate, coverage=True)),
-            'candidate lacks active non-reusable no-map reservation coverage')
+    gaps = uncovered(retained, fixed_reservations(candidate, coverage=True))
+    if rdx_h0:
+        # Only the saved FYG8 FDT and exact single-node deletion from the ACM DTB.
+        # Neither an arbitrary uncovered subset nor a second, overlapping owner.
+        require(digest(live_path) == '75593f93beef0fe659d595bc1eb23e515bcea8023b38256e808e5528bf891560'
+                and digest(candidate_path) in RDX_DTBS
+                and uncovered([(0x80c00000, 0x85200000)], fixed_reservations(candidate, coverage=True))
+                    == RDX_DTBS[digest(candidate_path)]
+                and RDX_NODE not in candidate and gaps == [RDX]
+                and [(a,b) for a,b in retained if a < RDX[1] and b > RDX[0]] == [RDX],
+                'expected only the FYG8 RDX H0 omission, with or without the split')
+    else:
+        require(not gaps, 'candidate lacks active non-reusable no-map reservation coverage')
     symbols = candidate['/__symbols__']
     usb_path = symbols['usb_1'].rstrip(b'\0').decode()
     usb = candidate[usb_path]
@@ -185,8 +204,9 @@ def audit_candidate(live_path, candidate_path):
         old_low,old_high=[int.from_bytes(old[k],'big') for k in ('regulator-min-microvolt','regulator-max-microvolt')]
         require(old_low<=low<=high<=old_high,'candidate PHY voltage exceeds retained rail range')
         result.append({'supply':destination_name,'resource':'ldo'+pmic+match[2],'minimum':low,'maximum':high})
-    return {'status':'PASS_H0_COMPILED_DT_BINDINGS','usb_phy_resources':result,
-            'active_nonreusable_nomap_coverage':True,'memory_banks_equal':True}
+    return {'status':'PASS_H0_RDX_ONLY' if gaps else 'PASS_H0_COMPILED_DT_BINDINGS',
+            'usb_phy_resources':result, 'active_nonreusable_nomap_coverage':not gaps,
+            'memory_banks_equal':True, **({'uncovered':gaps} if gaps else {})}
 
 
 def prepare(base, live_path, output, *, download_return=False):

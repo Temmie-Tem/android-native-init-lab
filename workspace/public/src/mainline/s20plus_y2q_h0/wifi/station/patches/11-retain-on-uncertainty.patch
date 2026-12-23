@@ -1,0 +1,219 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -1111,6 +1111,7 @@
+ 	pci_intx(pdev, 0);
+ 	brcmf_pcie_release_irq(di);
+ 	synchronize_net();
++	brcmf_y2q_drain(bus->drvr);
+ 	pci_clear_master(pdev);
+ 	if (pci_read_config_word(pdev, PCI_COMMAND, &cmd) ||
+ 	    (cmd & PCI_COMMAND_MASTER) || !(cmd & PCI_COMMAND_INTX_DISABLE) ||
+@@ -1128,7 +1129,9 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "W r_ptr %d (%d), ring %d\n", commonring->r_ptr,
+@@ -1146,7 +1149,9 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "W w_ptr %d (%d), ring %d\n", commonring->w_ptr,
+@@ -1163,7 +1168,9 @@
+ 	struct brcmf_pcie_ringbuf *ring = (struct brcmf_pcie_ringbuf *)ctx;
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	brcmf_dbg(PCIE, "RING !\n");
+@@ -1180,7 +1187,9 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	commonring->r_ptr = devinfo->read_ptr(devinfo, ring->r_idx_addr);
+@@ -1198,7 +1207,9 @@
+ 	struct brcmf_pciedev_info *devinfo = ring->devinfo;
+ 	struct brcmf_commonring *commonring = &ring->commonring;
+ 
+-	if (devinfo->state != BRCMFMAC_PCIE_STATE_UP)
++	if (READ_ONCE(devinfo->state) != BRCMFMAC_PCIE_STATE_UP ||
++	    (devinfo->y2q && READ_ONCE(((struct brcmf_bus *)
++		dev_get_drvdata(&devinfo->pdev->dev))->y2q_failed)))
+ 		return -EIO;
+ 
+ 	commonring->w_ptr = devinfo->read_ptr(devinfo, ring->w_idx_addr);
+@@ -1262,6 +1273,8 @@
+ 
+ 	ring = kzalloc_obj(*ring);
+ 	if (!ring) {
++		if (devinfo->y2q)
++			return NULL;
+ 		dma_free_coherent(&devinfo->pdev->dev, size, dma_buf,
+ 				  dma_handle);
+ 		return NULL;
+@@ -1498,7 +1511,8 @@
+ 
+ fail:
+ 	brcmf_err(bus, "Allocating ring buffers failed\n");
+-	brcmf_pcie_release_ringbuffers(devinfo);
++	if (!devinfo->y2q)
++		brcmf_pcie_release_ringbuffers(devinfo);
+ 	return -ENOMEM;
+ }
+ 
+@@ -1575,7 +1589,8 @@
+ 
+ fail:
+ 	brcmf_err(bus, "Allocating scratch buffers failed\n");
+-	brcmf_pcie_release_scratchbuffers(devinfo);
++	if (!devinfo->y2q)
++		brcmf_pcie_release_scratchbuffers(devinfo);
+ 	return -ENOMEM;
+ }
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.c
+@@ -574,6 +574,12 @@
+ 	u32 dma_sz;
+ 	void *dma_buf;
+ 
++	/* Even a failed creation can have made the descriptor visible.
++	 * Leave coherent storage mapped for this one-shot station. */
++	if (msgbuf->drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++		WRITE_ONCE(msgbuf->drvr->bus_if->y2q_failed, true);
++		return;
++	}
+ 	brcmf_dbg(MSGBUF, "Removing flowring %d\n", flowid);
+ 
+ 	dma_sz = BRCMF_H2D_TXFLOWRING_MAX_ITEM * BRCMF_H2D_TXFLOWRING_ITEMSIZE;
+@@ -617,6 +623,8 @@
+ 	u64 address;
+ 	int err;
+ 
++	if (READ_ONCE(drvr->bus_if->y2q_failed))
++		return BRCMF_FLOWRING_INVALID_ID;
+ 	flowid = work->flowid;
+ 	dma_sz = BRCMF_H2D_TXFLOWRING_MAX_ITEM * BRCMF_H2D_TXFLOWRING_ITEMSIZE;
+ 	dma_buf = dma_alloc_coherent(msgbuf->drvr->bus_if->dev, dma_sz,
+@@ -740,7 +748,7 @@
+ 	brcmf_commonring_lock(commonring);
+ 
+ 	count = BRCMF_MSGBUF_TX_FLUSH_CNT2 - BRCMF_MSGBUF_TX_FLUSH_CNT1;
+-	while (brcmf_flowring_qlen(flow, flowid)) {
++	while (!READ_ONCE(drvr->bus_if->y2q_failed) && brcmf_flowring_qlen(flow, flowid)) {
+ 		skb = brcmf_flowring_dequeue(flow, flowid);
+ 		if (skb == NULL) {
+ 			bphy_err(drvr, "No SKB, but qlen %d\n",
+@@ -812,6 +820,8 @@
+ {
+ 	struct brcmf_commonring *commonring;
+ 
++	if (READ_ONCE(msgbuf->drvr->bus_if->y2q_failed))
++		return -ESHUTDOWN;
+ 	set_bit(flowid, msgbuf->flow_map);
+ 	commonring = msgbuf->flowrings[flowid];
+ 	if ((force) || (atomic_read(&commonring->outstanding_tx) <
+@@ -832,6 +842,8 @@
+ 	u32 queue_count;
+ 	bool force;
+ 
++	if (READ_ONCE(drvr->bus_if->y2q_failed))
++		return -ESHUTDOWN;
+ 	flowid = brcmf_flowring_lookup(flow, eh->h_dest, skb->priority, ifidx);
+ 	if (flowid == BRCMF_FLOWRING_INVALID_ID) {
+ 		flowid = brcmf_msgbuf_flowring_create(msgbuf, ifidx, skb);
+@@ -1313,13 +1325,20 @@
+ 
+ 	if (status) {
+ 		bphy_err(drvr, "Flowring deletion failed, code %d\n", status);
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
++			return;
++		}
+ 		brcmf_flowring_delete(msgbuf->flow, flowid);
+ 		return;
+ 	}
+ 	brcmf_dbg(MSGBUF, "Flowring %d Delete response status %d\n", flowid,
+ 		  status);
+ 
+-	brcmf_msgbuf_remove_flowring(msgbuf, flowid);
++	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		brcmf_flowring_delete(msgbuf->flow, flowid);
++	else
++		brcmf_msgbuf_remove_flowring(msgbuf, flowid);
+ }
+ 
+ 
+@@ -1498,6 +1517,8 @@
+ 	int err;
+ 	int retry = BRCMF_MAX_TXSTATUS_WAIT_RETRIES;
+ 
++	if (READ_ONCE(drvr->bus_if->y2q_failed))
++		return;
+ 	/* make sure it is not in txflow */
+ 	brcmf_commonring_lock(commonring_del);
+ 	flow->rings[flowid]->status = RING_CLOSING;
+@@ -1510,6 +1531,10 @@
+ 	}
+ 	if (!retry) {
+ 		brcmf_err("timed out waiting for txstatus\n");
++		if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
++			WRITE_ONCE(drvr->bus_if->y2q_failed, true);
++			return;
++		}
+ 		atomic_set(&commonring_del->outstanding_tx, 0);
+ 	}
+ 
+@@ -1756,6 +1781,21 @@
+ }
+ 
+ 
++void brcmf_y2q_drain(struct brcmf_pub *drvr)
++{
++	struct brcmf_msgbuf *mb = drvr->proto->pd;
++
++	/* The netdev is down, submissions are closed and free_irq has drained
++	 * the threaded consumer. Wait only in the command worker. */
++	disable_work_sync(&drvr->fweh->event_work);
++	disable_work_sync(&mb->flowring_work);
++	disable_work_sync(&mb->txflow_work);
++	mutex_lock(&drvr->proto_block);
++	mutex_unlock(&drvr->proto_block);
++	pr_info("Y2Q drained ctl=%u tx=%u rx=%u waits=%u acks=%u replies=%u\n",
++		mb->epoch[0], mb->epoch[1], mb->epoch[2], mb->waits, mb->acked, mb->replies);
++}
++
+ void brcmf_proto_msgbuf_detach(struct brcmf_pub *drvr)
+ {
+ 	struct brcmf_msgbuf *msgbuf;
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.h
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/msgbuf.h
+@@ -28,6 +28,7 @@
+ 	__le32		high_addr;
+ };
+ 
++void brcmf_y2q_drain(struct brcmf_pub *drvr);
+ int brcmf_proto_msgbuf_rx_trigger(struct device *dev);
+ void brcmf_msgbuf_delete_flowring(struct brcmf_pub *drvr, u16 flowid);
+ int brcmf_proto_msgbuf_attach(struct brcmf_pub *drvr);

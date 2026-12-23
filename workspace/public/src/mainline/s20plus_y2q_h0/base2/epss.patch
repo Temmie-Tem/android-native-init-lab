@@ -1,0 +1,67 @@
+--- a/epss.h
++++ b/epss.h
+@@ -1,8 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0
+ /* SM8250 subset of drivers/cpufreq/qcom-cpufreq-hw.c. No boost, IRQ, clock
+- * provider, regulator or ICC changes. Only vote at or below the handoff. */
++ * provider, regulator or ICC changes. Only stock four-core rows intersected with board OPPs. */
+ #define ROWS 40
+-#define CAP_KHZ 1200000U
++static const u32 caps_khz[] = { 1804800, 1862400, 1862400 };
+ #define DOMAINS (MODEL ? 1 : 3)
+ #define PERF 0x320
+ struct domain {
+@@ -128,7 +128,7 @@
+ static int read_lut(struct domain *d)
+ {
+ 	bool normal[ROWS] = {};
+-	unsigned int i, n = 0, high = 0, limit = CAP_KHZ;
++	unsigned int i, n = 0, limit = caps_khz[d - domains];
+ 	u32 previous = 0;
+ 
+ 	if (!(epss_read(d, 0) & 1))
+@@ -145,9 +145,7 @@
+ 		if (i && khz == previous)
+ 			break;
+ 		previous = d->khz[i] = khz;
+-		normal[i] = cores != 1 && allowed_opp(d, khz);
+-		if (normal[i])
+-			high = khz;
++		normal[i] = cores == 4 && allowed_opp(d, khz);
+ 	}
+ 	if (i == ROWS || i < 2)
+ 		return -EINVAL;
+@@ -157,10 +155,9 @@
+ 
+ 		if (current_row >= d->rows || !normal[current_row])
+ 			return -EINVAL;
+-		limit = min(limit, d->khz[current_row]);
+ 	}
+ 	for (i = 0; i < d->rows; i++) {
+-		if (!normal[i] || d->khz[i] > limit || d->khz[i] >= high)
++		if (!normal[i] || d->khz[i] > limit)
+ 			continue;
+ 		d->table[n].driver_data = i;
+ 		d->table[n++].frequency = d->khz[i];
+@@ -178,7 +175,7 @@
+ {
+ 	struct domain *d = domains;
+ 	unsigned int i;
+-	static const u32 lut[] = { 0, 36, 61, 80, 90, 90 };
++	static const u32 lut[] = { 0, 36, 61, 80, 90, 94, 97, 100, 100 };
+ 
+ 	if (fault("lab,stuck-freq")) {
+ 		pr_info("Y2Q_TEST cpufreq blocked\n");
+@@ -188,10 +185,10 @@
+ 	cpumask_copy(&d->mask, cpu_online_mask);
+ 	d->regs[0] = 1;
+ 	for (i = 0; i < ARRAY_SIZE(lut); i++) {
+-		d->regs[64 + i] = (i ? BIT(30) : 0) | ((i >= 4 ? 1 : 4) << 16) | lut[i];
++		d->regs[64 + i] = (i ? BIT(30) : 0) | ((i == 4 ? 1 : 4) << 16) | lut[i];
+ 		d->regs[128 + i] = 800;
+ 	}
+-	d->regs[PERF / 4] = fault("lab,bad-row") ? 4 : 3;
++	d->regs[PERF / 4] = fault("lab,bad-row") ? 4 : 0;
+ 	return 0;
+ }
+ #else

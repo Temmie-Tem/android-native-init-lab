@@ -1,0 +1,29 @@
+--- a/board-handoff.py
++++ b/board-handoff.py
+@@ -92,6 +92,8 @@
+   sp.run(['aarch64-linux-gnu-as',source,'-o',out/'reset.o'],check=True)
+   sp.run(['aarch64-linux-gnu-objcopy','-j','.text','-O','binary',out/'reset.o',trampoline],check=True)
+- sock=str(p/'scratch/mux-gdb.sock')
+- args=[q/'bin/qemu-system-aarch64','-machine',f'virt,virtualization={"on" if el>1 else "off"},secure={"on" if el==3 else "off"},dtb-randomness=off','-cpu','cortex-a76','-m','2048M','-nodefaults','-nic','none','-display','none','-serial','none','-monitor','none','-S','-gdb','unix:'+sock+',server=on,wait=off']
++ import tty
++ master,slave=os.openpty();tty.setraw(slave)
++ sock=os.ttyname(slave)
++ args=[q/'bin/qemu-system-aarch64','-machine',f'virt,virtualization={"on" if el>1 else "off"},secure={"on" if el==3 else "off"},dtb-randomness=off','-cpu','cortex-a76','-m','2048M','-nodefaults','-nic','none','-display','none','-serial','none','-monitor','none','-S','-gdb','stdio']
+  for f,a in [(img,base),(tree,fp),(rdfile,rd),(trampoline,0x41000000)]:
+   args+=['-device',f'loader,file={f},addr={a},force-raw=on']
+@@ -113,13 +115,10 @@
+  script+=['detach'];(out/'check.gdb').write_text('\n'.join(script)+'\n')
+  with (out/'qemu.log').open('wb') as f:
+-  proc=sp.Popen(args,stdout=f,stderr=f,env=env)
++  proc=sp.Popen(args,stdin=master,stdout=master,stderr=f,env=env)
+   try:
+-   for _ in range(150):
+-    if Path(sock).exists():break
+-    time.sleep(.01)
+    with (out/'gdb.log').open('wb') as glog:
+     sp.run([g,'-nx','-q','-batch','-x',out/'check.gdb'],stdout=glog,stderr=glog,check=True,timeout=35)
+   finally:
+-   proc.terminate();proc.wait(timeout=5)
++   proc.terminate();proc.wait(timeout=5);os.close(master);os.close(slave)
+  rows.append(dict(case=label,level=el,expected_abort=reject,entered_kernel=not reject,unflatten_returned=not reject))
+  print(label,reject or 'unflatten returned',flush=True)

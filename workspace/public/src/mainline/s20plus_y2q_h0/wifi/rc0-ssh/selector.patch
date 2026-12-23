@@ -1,0 +1,13 @@
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-pcie.c
+@@ -5378,6 +5378,10 @@
+ 	struct regmap *tcsr;
+ 	unsigned int args[2];
+ 	int ret;
++
++	/* SYSCON=n returns -ENOTSUPP even for a missing optional selector. */
++	if (!of_property_present(qmp->dev->of_node, "qcom,4ln-config-sel"))
++		return 0;
+ 
+ 	tcsr = syscon_regmap_lookup_by_phandle_args(qmp->dev->of_node,
+ 						    "qcom,4ln-config-sel",

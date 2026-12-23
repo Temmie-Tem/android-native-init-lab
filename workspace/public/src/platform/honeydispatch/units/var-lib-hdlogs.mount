@@ -1,0 +1,8 @@
+[Unit]
+Description=Bounded HoneyDispatch hdlogs filesystem
+
+[Mount]
+What=/var/lib/honeydispatch/hdlogs.ext4
+Where=/var/lib/hdlogs
+Type=ext4
+Options=loop,sizelimit=402653184,nodev,nosuid,noexec,nosymfollow,noatime

@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "wifi/rc0/rc0-id.dts"
+
+/* Defer even pinctrl, assigned clocks and PM-domain attach until PID 1. */
+&y2q_wlan_enable { samsung,y2q-late; };
+&pcie0_phy { samsung,y2q-late; };
+&pcie0 { samsung,y2q-late; };

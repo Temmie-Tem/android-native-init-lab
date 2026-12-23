@@ -1,0 +1,495 @@
+--- a/brcmfmac/msgbuf.c
++++ b/brcmfmac/msgbuf.c
+@@ -9,6 +9,7 @@
+  ******************************************************************************/
+ 
+ #include <linux/types.h>
++#include <linux/ktime.h>
+ #include <linux/netdevice.h>
+ #include <linux/etherdevice.h>
+ #include <linux/unaligned.h>
+@@ -282,8 +283,19 @@
+ 	u16 ioctbuf_size;
+ 	void *ioctbuf;
+ 	dma_addr_t ioctbuf_handle;
+-	u32 ioctbuf_phys_hi;
+-	u32 ioctbuf_phys_lo;
++	size_t ioctbuf_bytes;
++	/* proto_block serializes producers. RX and timeout share reply_lock.
++	 * Keep timed-out input DMA owned until its exact response or detach.
++	 * A busy slot also prevents reusing its 16-bit tag across wrap. */
++	struct {
++		u32 cmd;
++		u16 tag;
++		bool busy;
++	} pending[BRCMF_MSGBUF_MAX_IOCTLRESPBUF_POST];
++	bool accepting;
++	bool control_dead;	/* last command got no reply: do not retry */
++	struct sk_buff *reply_skb;
++	u32 rechecks, rescued, expired, retries, recovered, stale;
+ 	int ioctl_resp_status;
+ 	u32 ioctl_resp_ret_len;
+ 	u32 ioctl_resp_pktid;
+@@ -509,12 +521,29 @@
+ 	header->epoch = msgbuf->submit_state[ring].sequence++ % 253;
+ }
+ 
++static void brcmf_g0q_seq_event(struct brcmf_msgbuf *m);
++
++/* Never log arbitrary iovar contents. Setters also call query_dcmd. */
++static const char *g0q_query_name(uint cmd, const void *buf, uint len)
++{
++	if (cmd == BRCMF_C_GET_VAR && buf) {
++		if (len >= sizeof("sta_info") && !memcmp(buf, "sta_info", sizeof("sta_info")))
++			return "sta_info";
++		if (len >= sizeof("tdls_sta_info") &&
++		    !memcmp(buf, "tdls_sta_info", sizeof("tdls_sta_info")))
++			return "tdls_sta_info";
++	}
++	return NULL;
++}
++
+ static int brcmf_msgbuf_tx_ioctl(struct brcmf_pub *drvr, int ifidx,
+ 				 uint cmd, void *buf, uint in_len, uint len, bool first_mac)
+ {
+ 	struct brcmf_msgbuf *msgbuf = (struct brcmf_msgbuf *)drvr->proto->pd;
+ 	struct brcmf_commonring *commonring;
+ 	struct msgbuf_ioctl_req_hdr *request;
++	unsigned int slot = 0, offset, i;
++	dma_addr_t addr;
+ 	u16 buf_len;
+ 	void *ret_ptr;
+ 	int err;
+@@ -528,10 +557,35 @@
+ 		return -ENOMEM;
+ 	}
+ 
++	if (msgbuf->g0q_submit_headers) {
++		/* The ring lock holds IRQs off, so no _bh variant here. */
++		spin_lock(&msgbuf->ioctl_reply_lock);
++		for (i = 0; i < ARRAY_SIZE(msgbuf->pending); i++) {
++			slot = (msgbuf->reqid + i + 1) % ARRAY_SIZE(msgbuf->pending);
++			if (!msgbuf->pending[slot].busy)
++				break;
++		}
++		if (i == ARRAY_SIZE(msgbuf->pending)) {
++			spin_unlock(&msgbuf->ioctl_reply_lock);
++			brcmf_commonring_write_cancel(commonring, 1);
++			brcmf_commonring_unlock(commonring);
++			return -EBUSY;
++		}
++		msgbuf->reqid += i + 1;
++		msgbuf->pending[slot].tag = (u16)msgbuf->reqid;
++		msgbuf->pending[slot].cmd = cmd;
++		msgbuf->pending[slot].busy = true;
++		msgbuf->accepting = true;
++		msgbuf->ctl_completed = false;
++		spin_unlock(&msgbuf->ioctl_reply_lock);
++	} else {
++		msgbuf->reqid++;
++		msgbuf->ctl_completed = false;
++	}
++
+ 	if (first_mac)
+ 		g0q_record_startup("ring_slot", (ret_ptr - commonring->buf_addr) /
+ 					       commonring->item_len);
+-	msgbuf->reqid++;
+ 
+ 	request = (struct msgbuf_ioctl_req_hdr *)ret_ptr;
+ 	request->msg.msgtype = MSGBUF_TYPE_IOCTLPTR_REQ;
+@@ -546,31 +600,93 @@
+ 
+ 	buf_len = min_t(u16, in_len, msgbuf->ioctbuf_size);
+ 	request->input_buf_len = cpu_to_le16(buf_len);
+-	request->req_buf_addr.high_addr = cpu_to_le32(msgbuf->ioctbuf_phys_hi);
+-	request->req_buf_addr.low_addr = cpu_to_le32(msgbuf->ioctbuf_phys_lo);
++	offset = slot * ALIGN(msgbuf->ioctbuf_size, 64);
++	addr = msgbuf->ioctbuf_handle + offset;
++	request->req_buf_addr.high_addr = cpu_to_le32(upper_32_bits(addr));
++	request->req_buf_addr.low_addr = cpu_to_le32(lower_32_bits(addr));
+ 	if (buf)
+-		memcpy(msgbuf->ioctbuf, buf, buf_len);
++		memcpy(msgbuf->ioctbuf + offset, buf, buf_len);
+ 	else
+-		memset(msgbuf->ioctbuf, 0, buf_len);
++		memset(msgbuf->ioctbuf + offset, 0, buf_len);
+ 
+ 	err = brcmf_commonring_write_complete(commonring);
+ 	brcmf_commonring_unlock(commonring);
+ 
++	if (err && msgbuf->g0q_submit_headers) {
++		spin_lock_bh(&msgbuf->ioctl_reply_lock);
++		msgbuf->accepting = false;
++		brcmu_pkt_buf_free_skb(msgbuf->reply_skb);
++		msgbuf->reply_skb = NULL;
++		spin_unlock_bh(&msgbuf->ioctl_reply_lock);
++	}
+ 	return err;
+ }
+ 
++static atomic_t g0q_control_drains = ATOMIC_INIT(0);
+ 
+-static int brcmf_msgbuf_ioctl_resp_wait(struct brcmf_msgbuf *msgbuf)
++static void g0q_dcmd_note(struct brcmf_msgbuf *m, const char *stage,
++			  uint cmd, const char *name)
+ {
+-	return wait_event_timeout(msgbuf->ioctl_resp_wait,
+-				  msgbuf->ctl_completed,
+-				  MSGBUF_IOCTL_RESP_TIMEOUT);
+-}
++	struct brcmf_commonring *req = m->commonrings[BRCMF_H2D_MSGRING_CONTROL_SUBMIT];
++	struct brcmf_commonring *cpl = m->commonrings[BRCMF_D2H_MSGRING_CONTROL_COMPLETE];
++	struct brcmf_commonring *tx = m->commonrings[BRCMF_D2H_MSGRING_TX_COMPLETE];
+ 
++	if (m->expired > 24)
++		return;
++	/* req: host write / firmware read. cpl: firmware write / host read.
++	 * A negative firmware index means that the chip could not be read. */
++	pr_info("g0q dcmd %s ms=%llu cmd=%u kind=%s tag=%u irq=%d req=%u/%d cpl=%d/%u txcpl=%u/%u tx=%d drains=%d posted=%u marker=%u stale=%u\n",
++		stage, ktime_get_boottime_ns() / NSEC_PER_MSEC, cmd, name ?: "-",
++		(u16)m->reqid, atomic_read(&g0q_mac_pcie_irq_count),
++		READ_ONCE(req->w_ptr), g0q_control_peer_index(req, true),
++		g0q_control_peer_index(cpl, false), READ_ONCE(cpl->r_ptr),
++		READ_ONCE(tx->w_ptr), READ_ONCE(tx->r_ptr),
++		atomic_read(&m->cs.tx_submitted) - atomic_read(&m->cs.tx_completed),
++		atomic_read(&g0q_control_drains), READ_ONCE(m->cur_ioctlrespbuf),
++		READ_ONCE(m->cs.marker_giveups), READ_ONCE(m->stale));
++}
++
++static bool brcmf_msgbuf_ioctl_resp_wait(struct brcmf_msgbuf *m, uint cmd,
++					const char *name, bool startup)
++{
++	bool done = wait_event_timeout(m->ioctl_resp_wait, READ_ONCE(m->ctl_completed),
++				       MSGBUF_IOCTL_RESP_TIMEOUT);
++
++	if (!m->g0q_submit_headers)
++		return done;
++	if (!done && m->seq_mode && !startup) {
++		m->rechecks++;
++		g0q_dcmd_note(m, "recheck", cmd, name);
++		/* A single kick of the existing serialized worker. No second
++		 * drain context and no synchronous wait for work cancellation. */
++		brcmf_g0q_seq_event(m);
++		wait_event_timeout(m->ioctl_resp_wait, READ_ONCE(m->ctl_completed),
++				   msecs_to_jiffies(120));
++	}
++	spin_lock_bh(&m->ioctl_reply_lock);
++	m->accepting = false;
++	if (!done && m->ctl_completed)
++		m->rescued++;
++	done = m->ctl_completed;
++	spin_unlock_bh(&m->ioctl_reply_lock);
++	if (!done) {
++		m->expired++;
++		g0q_dcmd_note(m, "timeout", cmd, name);
++	}
++	return done;
++}
++
++static struct sk_buff *g0q_take_reply(struct brcmf_msgbuf *m)
++{
++	if (m->g0q_submit_headers)
++		return xchg(&m->reply_skb, NULL);
++	return brcmf_msgbuf_get_pktid(m->drvr->bus_if->dev, m->rx_pktids,
++				      m->ioctl_resp_pktid);
++}
+ 
+ static void brcmf_msgbuf_ioctl_resp_wake(struct brcmf_msgbuf *msgbuf)
+ {
+-	msgbuf->ctl_completed = true;
++	WRITE_ONCE(msgbuf->ctl_completed, true);
+ 	wake_up(&msgbuf->ioctl_resp_wait);
+ }
+ 
+@@ -578,7 +694,7 @@
+ static atomic_t g0q_first_mac = ATOMIC_INIT(0);
+ static atomic_t g0q_ioctl_completions = ATOMIC_INIT(0);
+ 
+-static atomic_t g0q_control_drains = ATOMIC_INIT(0);
++
+ static atomic_t g0q_control_marker_waits = ATOMIC_INIT(0);
+ 
+ static void g0q_mac_ring_snapshot(struct brcmf_msgbuf *msgbuf, bool after)
+@@ -600,8 +716,8 @@
+ 			   READ_ONCE(d->r_ptr));
+ }
+ 
+-static int brcmf_msgbuf_query_dcmd(struct brcmf_pub *drvr, int ifidx,
+-				   uint cmd, void *buf, uint len, int *fwerr)
++static int brcmf_msgbuf_dcmd(struct brcmf_pub *drvr, int ifidx,
++			     uint cmd, void *buf, uint len, int *fwerr, bool get)
+ {
+ 	struct brcmf_msgbuf *msgbuf = (struct brcmf_msgbuf *)drvr->proto->pd;
+ 	struct sk_buff *skb = NULL;
+@@ -615,6 +731,11 @@
+ 			 atomic_cmpxchg(&g0q_first_mac, 0, 1) == 0;
+ 	unsigned int irq_start = 0, completion_start = 0;
+ 	unsigned int drains = 0, marker_waits = 0;
++	const char *name = get ? g0q_query_name(cmd, buf, len) : NULL;
++	bool retry = false;
++	bool safe = get && msgbuf->g0q_submit_headers &&
++		    (name || cmd == BRCMF_C_GET_BSS_INFO || cmd == BRCMF_C_GET_RATE ||
++		     cmd == BRCMF_C_GET_RSSI || cmd == BRCMF_C_GET_PM);
+ 
+ 	if (first_mac) {
+ 		irq_start = atomic_read(&g0q_mac_pcie_irq_count);
+@@ -633,7 +754,7 @@
+ 		atomic_set(&msgbuf->first_control_type, -1);
+ 	}
+ 	*fwerr = 0;
+-	msgbuf->ctl_completed = false;
++submit:
+ 	err = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, min_t(uint, len, BRCMF_TX_IOCTL_MAX_MSG_SIZE), len, first_mac);
+ 	if (first_mac)
+ 		g0q_record_startup("mac_submit", err);
+@@ -646,8 +767,7 @@
+ 		const unsigned int wait_ms = 2000;
+ 
+ 		g0q_record_startup("mac_wait_ms", wait_ms);
+-		timeout = wait_event_timeout(msgbuf->ioctl_resp_wait,
+-					     msgbuf->ctl_completed, msecs_to_jiffies(wait_ms));
++		timeout = brcmf_msgbuf_ioctl_resp_wait(msgbuf, cmd, name, true);
+ 		g0q_record_startup("mac_irq_delta", (unsigned int)atomic_read(&g0q_mac_pcie_irq_count) - irq_start);
+ 		g0q_record_startup("mac_cpl_delta", (unsigned int)atomic_read(&g0q_ioctl_completions) - completion_start);
+ 		g0q_record_startup("first_control_type",
+@@ -659,16 +779,26 @@
+ 		if (timeout)
+ 			g0q_record_startup("mac_fw_status", msgbuf->ioctl_resp_status);
+ 	} else {
+-		timeout = brcmf_msgbuf_ioctl_resp_wait(msgbuf);
++		timeout = brcmf_msgbuf_ioctl_resp_wait(msgbuf, cmd, name, false);
+ 	}
+ 	if (!timeout) {
+-		bphy_err(drvr, "Timeout on response for query command\n");
++		if (safe && !retry && !msgbuf->control_dead &&
++		    drvr->bus_if->state == BRCMF_BUS_UP) {
++			retry = true;
++			msgbuf->retries++;
++			goto submit;
++		}
++		msgbuf->control_dead = true;
++		bphy_err(drvr, "Timeout on dcmd %u retry=%d\n", cmd, retry);
+ 		return -EIO;
+ 	}
+ 
+-	skb = brcmf_msgbuf_get_pktid(msgbuf->drvr->bus_if->dev,
+-				     msgbuf->rx_pktids,
+-				     msgbuf->ioctl_resp_pktid);
++	msgbuf->control_dead = false;
++	skb = g0q_take_reply(msgbuf);
++	if (msgbuf->g0q_submit_headers && (!skb || msgbuf->ioctl_resp_ret_len > skb->len)) {
++		brcmu_pkt_buf_free_skb(skb);
++		return -EBADMSG;
++	}
+ 	if (msgbuf->ioctl_resp_ret_len != 0) {
+ 		if (!skb)
+ 			return -EBADF;
+@@ -679,6 +809,10 @@
+ 	brcmu_pkt_buf_free_skb(skb);
+ 
+ 	*fwerr = msgbuf->ioctl_resp_status;
++	if (retry && !*fwerr) {
++		msgbuf->recovered++;
++		g0q_dcmd_note(msgbuf, "recovered", cmd, name);
++	}
+ 	return 0;
+ }
+ 
+@@ -690,7 +824,7 @@
+ {
+ 	struct brcmf_msgbuf *msgbuf = drvr->proto->pd;
+ 	struct sk_buff *skb;
+-	u32 id, bytes, reply_cmd;
++	u32 bytes, reply_cmd;
+ 	u16 trans, expected;
+ 	int rc, fw_status;
+ 
+@@ -700,23 +834,19 @@
+ 		return -EMSGSIZE;
+ 	/* proto_block serializes the command producer. Snapshot one completion
+ 	 * tuple under the RX lock before returning any data to the inventory. */
+-	spin_lock_bh(&msgbuf->ioctl_reply_lock);
+-	msgbuf->ctl_completed = false;
+-	expected = (u16)(msgbuf->reqid + 1);
+-	spin_unlock_bh(&msgbuf->ioctl_reply_lock);
+ 	rc = brcmf_msgbuf_tx_ioctl(drvr, ifidx, cmd, buf, in_len, capacity, false);
+ 	if (rc)
+ 		return rc;
+-	if (!brcmf_msgbuf_ioctl_resp_wait(msgbuf))
++	expected = (u16)msgbuf->reqid;
++	if (!brcmf_msgbuf_ioctl_resp_wait(msgbuf, cmd, g0q_query_name(cmd, buf, in_len), false))
+ 		return -ETIMEDOUT;
+ 	spin_lock_bh(&msgbuf->ioctl_reply_lock);
+-	id = msgbuf->ioctl_resp_pktid;
+ 	bytes = msgbuf->ioctl_resp_ret_len;
+ 	fw_status = msgbuf->ioctl_resp_status;
+ 	trans = msgbuf->ioctl_resp_trans;
+ 	reply_cmd = msgbuf->ioctl_resp_cmd;
+ 	spin_unlock_bh(&msgbuf->ioctl_reply_lock);
+-	skb = brcmf_msgbuf_get_pktid(drvr->bus_if->dev, msgbuf->rx_pktids, id);
++	skb = g0q_take_reply(msgbuf);
+ 	if (!skb)
+ 		return -ENODATA;
+ 	if (trans != expected || reply_cmd != cmd)
+@@ -775,10 +905,16 @@
+ 	return err;
+ }
+ 
++static int brcmf_msgbuf_query_dcmd(struct brcmf_pub *drvr, int ifidx,
++				   uint cmd, void *buf, uint len, int *fwerr)
++{
++	return brcmf_msgbuf_dcmd(drvr, ifidx, cmd, buf, len, fwerr, true);
++}
++
+ static int brcmf_msgbuf_set_dcmd(struct brcmf_pub *drvr, int ifidx,
+ 				 uint cmd, void *buf, uint len, int *fwerr)
+ {
+-	return brcmf_msgbuf_query_dcmd(drvr, ifidx, cmd, buf, len, fwerr);
++	return brcmf_msgbuf_dcmd(drvr, ifidx, cmd, buf, len, fwerr, false);
+ }
+ 
+ 
+@@ -1194,34 +1330,50 @@
+ static void
+ brcmf_msgbuf_process_ioctl_complete(struct brcmf_msgbuf *msgbuf, void *buf)
+ {
+-	struct msgbuf_ioctl_resp_hdr *ioctl_resp;
++	struct msgbuf_ioctl_resp_hdr *r = buf;
++	u32 cmd = le32_to_cpu(r->cmd);
++	u16 tag = le16_to_cpu(r->trans_id);
++	u32 id = le32_to_cpu(r->msg.request_id);
++	struct sk_buff *skb = NULL;
+ 
+-	ioctl_resp = (struct msgbuf_ioctl_resp_hdr *)buf;
+ 	atomic_inc(&g0q_ioctl_completions);
+-
++	if (msgbuf->g0q_submit_headers) {
++		/* Reclaim the response ID even on a late reply. Replenish
++		 * before waking the producer, as required for suspend. */
++		skb = brcmf_msgbuf_get_pktid(msgbuf->drvr->bus_if->dev,
++					     msgbuf->rx_pktids, id);
++		if (msgbuf->cur_ioctlrespbuf)
++			msgbuf->cur_ioctlrespbuf--;
++		brcmf_msgbuf_rxbuf_ioctlresp_post(msgbuf);
++	}
+ 	spin_lock_bh(&msgbuf->ioctl_reply_lock);
+-	msgbuf->ioctl_resp_cmd = le32_to_cpu(ioctl_resp->cmd);
+-	msgbuf->ioctl_resp_trans = le16_to_cpu(ioctl_resp->trans_id);
+-	msgbuf->ioctl_resp_status =
+-			(s16)le16_to_cpu(ioctl_resp->compl_hdr.status);
+-	msgbuf->ioctl_resp_ret_len = le16_to_cpu(ioctl_resp->resp_len);
+-	msgbuf->ioctl_resp_pktid = le32_to_cpu(ioctl_resp->msg.request_id);
+-
+-	if (!msgbuf->g0q_submit_headers)
+-		brcmf_msgbuf_ioctl_resp_wake(msgbuf);
+-	spin_unlock_bh(&msgbuf->ioctl_reply_lock);
+-
+-	if (msgbuf->cur_ioctlrespbuf)
+-		msgbuf->cur_ioctlrespbuf--;
+-	brcmf_msgbuf_rxbuf_ioctlresp_post(msgbuf);
+-
+-	/* The caller may next admit system suspend. Its ordinary response
+-	 * buffer must have been reposted before the waiting command returns.
+-	 */
+ 	if (msgbuf->g0q_submit_headers) {
+-		spin_lock_bh(&msgbuf->ioctl_reply_lock);
+-		brcmf_msgbuf_ioctl_resp_wake(msgbuf);
+-		spin_unlock_bh(&msgbuf->ioctl_reply_lock);
++		typeof(msgbuf->pending[0]) *p =
++			&msgbuf->pending[tag % ARRAY_SIZE(msgbuf->pending)];
++		bool match = p->busy && p->tag == tag && p->cmd == cmd;
++
++		if (match)
++			p->busy = false;
++		if (!match || !msgbuf->accepting || tag != (u16)msgbuf->reqid) {
++			msgbuf->stale++;
++			spin_unlock_bh(&msgbuf->ioctl_reply_lock);
++			brcmu_pkt_buf_free_skb(skb);
++			return;
++		}
++		msgbuf->accepting = false;
++		msgbuf->reply_skb = skb;
++	}
++	msgbuf->ioctl_resp_cmd = cmd;
++	msgbuf->ioctl_resp_trans = tag;
++	msgbuf->ioctl_resp_status = (s16)le16_to_cpu(r->compl_hdr.status);
++	msgbuf->ioctl_resp_ret_len = le16_to_cpu(r->resp_len);
++	msgbuf->ioctl_resp_pktid = id;
++	brcmf_msgbuf_ioctl_resp_wake(msgbuf);
++	spin_unlock_bh(&msgbuf->ioctl_reply_lock);
++	if (!msgbuf->g0q_submit_headers) {
++		if (msgbuf->cur_ioctlrespbuf)
++			msgbuf->cur_ioctlrespbuf--;
++		brcmf_msgbuf_rxbuf_ioctlresp_post(msgbuf);
+ 	}
+ }
+ 
+@@ -2000,7 +2152,7 @@
+  * brcmfmac.completion_stats=1; then this one node prints host-cached state
+  * only (no firmware or TCM access): /sys/module/brcmfmac/parameters/completion_stats
+  */
+-static bool g0q_cstats_on;
++static bool g0q_cstats_on = true;
+ static DEFINE_MUTEX(g0q_cstats_lock);
+ static struct brcmf_msgbuf *g0q_cstats_msgbuf;
+ 
+@@ -2029,6 +2181,11 @@
+ 		return sysfs_emit(buf, "1 no-device\n");
+ 	}
+ 	cs = &m->cs;
++	n += sysfs_emit_at(buf, n,
++		"dcmd recheck=%u rescued=%u timeout=%u retry=%u recovered=%u stale=%u posted=%u\n",
++		READ_ONCE(m->rechecks), READ_ONCE(m->rescued), READ_ONCE(m->expired),
++		READ_ONCE(m->retries), READ_ONCE(m->recovered), READ_ONCE(m->stale),
++		READ_ONCE(m->cur_ioctlrespbuf));
+ 	for (i = 0; i < m->max_flowrings; i++)
+ 		if (m->flowrings[i])
+ 			outstanding += atomic_read(&m->flowrings[i]->outstanding_tx);
+@@ -2209,7 +2366,6 @@
+ {
+ 	struct brcmf_bus_msgbuf *if_msgbuf;
+ 	struct brcmf_msgbuf *msgbuf;
+-	u64 address;
+ 	u32 count;
+ 
+ 	if_msgbuf = drvr->bus_if->msgbuf;
+@@ -2251,15 +2407,15 @@
+ 	if (drvr->bus_if->chip == BRCM_CC_4389_CHIP_ID && drvr->settings &&
+ 	    drvr->settings->board_type && !strcmp(drvr->settings->board_type, "samsung,g0q"))
+ 		msgbuf->ioctbuf_size = BRCMF_G0Q_IOCTL_INPUT_MAX;
++	msgbuf->ioctbuf_bytes = msgbuf->g0q_submit_headers ?
++		ALIGN(msgbuf->ioctbuf_size, 64) * ARRAY_SIZE(msgbuf->pending) :
++		msgbuf->ioctbuf_size;
+ 	msgbuf->ioctbuf = dma_alloc_coherent(drvr->bus_if->dev,
+-					     msgbuf->ioctbuf_size,
++					     msgbuf->ioctbuf_bytes,
+ 					     &msgbuf->ioctbuf_handle,
+ 					     GFP_KERNEL);
+ 	if (!msgbuf->ioctbuf)
+ 		goto fail;
+-	address = (u64)msgbuf->ioctbuf_handle;
+-	msgbuf->ioctbuf_phys_hi = address >> 32;
+-	msgbuf->ioctbuf_phys_lo = address & 0xffffffff;
+ 
+ 	drvr->proto->hdrpull = brcmf_msgbuf_hdrpull;
+ 	drvr->proto->query_sized = brcmf_msgbuf_query_sized;
+@@ -2355,7 +2511,7 @@
+ 		kfree(msgbuf->flowring_dma_handle);
+ 		if (msgbuf->ioctbuf)
+ 			dma_free_coherent(drvr->bus_if->dev,
+-					  msgbuf->ioctbuf_size,
++					  msgbuf->ioctbuf_bytes,
+ 					  msgbuf->ioctbuf,
+ 					  msgbuf->ioctbuf_handle);
+ 		if (msgbuf->txflow_wq)
+@@ -2391,8 +2547,9 @@
+ 			destroy_workqueue(msgbuf->txflow_wq);
+ 
+ 		brcmf_flowring_detach(msgbuf->flow);
++		brcmu_pkt_buf_free_skb(msgbuf->reply_skb);
+ 		dma_free_coherent(drvr->bus_if->dev,
+-				  msgbuf->ioctbuf_size,
++				  msgbuf->ioctbuf_bytes,
+ 				  msgbuf->ioctbuf, msgbuf->ioctbuf_handle);
+ 		brcmf_msgbuf_release_pktids(msgbuf);
+ 		kfree(msgbuf->flowring_dma_handle);

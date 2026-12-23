@@ -1,0 +1,32 @@
+{
+  "absence": "after-attended-start",
+  "after": "84b403d09a9f94642858d36e0e7d06aab3e0b38491741ea3e0b2dad749f1a67c",
+  "ap": "0257cacc525d1de184d26231b5f0af8765937aa2b6c30fece94e6233b550eca9",
+  "attended_seconds": 1800,
+  "boot": "444a189e81c0c6e7697efae7887e57e00ce19a5655207304d5434d7792fcc92a",
+  "duration_seconds": 43200,
+  "epoch": "authenticated-service",
+  "family": "BV21",
+  "grant_seconds": 46500,
+  "h0": {
+    "ap": "95588c8e42b39a99d691977aaf0a3e74d7cbb03e6616b046251e975f1a2460c2",
+    "boot": "f6cc417d9197e46c4113f1f739b321c15ff0981be8697351d4c987e687916342",
+    "build": "776ed5db888e7634acfd534cbe5834cd231721f93484c8f4b3442443fcc4b304",
+    "manifest": "32f8c401713b3eb208ab6cf6c163a7a8de6fa11e144c6c64f6e78854accfc051"
+  },
+  "id": "BV2-12H",
+  "operation_budget": 1,
+  "panel": "r4-required-before-promotion",
+  "previous": "4ac69581f85fbc9f7bedfcddaa7fc4feb82b74aaab883a5c85d5c2fd07750565",
+  "recovery_mode": "attended",
+  "reference": {
+    "ap": "538cc649151977819fc37fb4a9af6060745f544d628b4c33c26e3ed18c722694",
+    "boot": "784d7589ceb26c0c3d06b96d3f7f084403ebf0771764e55ea95737a38f3b95db",
+    "manifest": "43dd972f998efbe969085e5fab5f9c73b4351a4c19ea66a64910a385443bfb9a"
+  },
+  "seal": "08b826cecfcb017421dc93bdc328f694dc623e523c5f2b34052e77bf45cb099a",
+  "state": "PENDING_CONTRACT",
+  "station": "6a7733a0969ebf58bf25394b23994abed45d9ac57d1254f7a445ceaccf340912",
+  "target": "SM-S906N/g0q/S906NKSS7FYG8",
+  "wifi": "a5528bd739c618d1fa70c095b95cfe83b5ffd54c4daf1b106dd82acefe35b63a"
+}

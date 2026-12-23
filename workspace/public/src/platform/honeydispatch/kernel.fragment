@@ -1,0 +1,6 @@
+# Prospective additions to the retained FYG8 baseline, not a boot configuration.
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_CFS_BANDWIDTH=y
+CONFIG_NFT_FIB_IPV4=y
+CONFIG_NFT_FIB_IPV6=y
+CONFIG_NFT_FIB_INET=y

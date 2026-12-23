@@ -1,0 +1,391 @@
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/pcie.c
+@@ -2323,6 +2323,7 @@
+ 	struct brcmf_pciedev_info *devinfo;
+ 	struct brcmf_commonring **flowrings;
+ 	u32 i, nvram_len;
++	const char *stage = "firmware_files";
+ 
+ 	bus = dev_get_drvdata(dev);
+ 	pcie_bus_dev = bus->bus_priv.pcie;
+@@ -2342,6 +2343,7 @@
+ 		devinfo->txcap_fw = fwreq->items[BRCMF_PCIE_FW_TXCAP].binary;
+ 	kfree(fwreq);
+ 
++	stage = "ram_info";
+ 	ret = brcmf_chip_get_raminfo(devinfo->ci);
+ 	if (ret) {
+ 		brcmf_err(bus, "Failed to get RAM info\n");
+@@ -2355,6 +2357,7 @@
+ 	 * the device is shared and the devision is determined by FW. Parse
+ 	 * the firmware and adjust the chip memory size now.
+ 	 */
++	stage = "ram_shape";
+ 	if (devinfo->y2q && (devinfo->ci->ramsize != 1600 * 1024 ||
+ 			    !devinfo->fwseed || !devinfo->clm_fw || nvram_len != 9812)) {
+ 		ret = -EINVAL;
+@@ -2371,25 +2374,30 @@
+ 	}
+ 	if (devinfo->y2q) {
+ 		WRITE_ONCE(y2q_radio, devinfo);
++		stage = "dma_master";
+ 		ret = y2q_master(devinfo->pdev);
+ 		if (ret)
+ 			goto fail;
+ 	}
++	stage = "firmware_start";
+ 	ret = brcmf_pcie_download_fw_nvram(devinfo, fw, nvram, nvram_len);
+ 	if (ret)
+ 		goto fail;
+ 
+ 	devinfo->state = BRCMFMAC_PCIE_STATE_UP;
+ 
++	stage = "rings";
+ 	ret = brcmf_pcie_init_ringbuffers(devinfo);
+ 	if (ret)
+ 		goto fail;
+ 
++	stage = "host_cap";
+ 	ret = brcmf_pcie_init_scratchbuffers(devinfo);
+ 	if (ret)
+ 		goto fail;
+ 
+ 	brcmf_pcie_select_core(devinfo, BCMA_CORE_PCIE2);
++	stage = "intx";
+ 	ret = brcmf_pcie_request_irq(devinfo);
+ 	if (ret)
+ 		goto fail;
+@@ -2399,6 +2407,7 @@
+ 		bus->msgbuf->commonrings[i] =
+ 				&devinfo->shared.commonrings[i]->commonring;
+ 
++	stage = "flow_table";
+ 	flowrings = kzalloc_objs(*flowrings, devinfo->shared.max_flowrings);
+ 	if (!flowrings)
+ 		goto fail;
+@@ -2413,6 +2422,7 @@
+ 
+ 	init_waitqueue_head(&devinfo->mbdata_resp_wait);
+ 
++	stage = "attach";
+ 	ret = brcmf_attach(&devinfo->pdev->dev);
+ 	if (ret)
+ 		goto fail;
+@@ -2430,6 +2440,7 @@
+ 
+ fail:
+ 	if (devinfo->y2q) {
++		y2q_result_log(bus, stage, ret ?: -ENOMEM);
+ 		pr_err("Y2Q setup_error=%d held=1 irq_count=%u\n", ret ?: -ENOMEM, devinfo->irq_count);
+ 		WRITE_ONCE(bus->y2q_failed, true);
+ 		smp_store_release(&y2q_result, ret ?: -ENOMEM);
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/common.c
+@@ -277,6 +277,7 @@
+ 	char *ptr;
+ 	s32 err;
+ 
++	const char *step = "local_set";
+ 	bus = ifp->drvr->bus_if;
+ 	if (bus->chip == BRCM_CC_4375_CHIP_ID)
+ 		eth_random_addr(ifp->mac_addr);
+@@ -354,6 +355,7 @@
+ 				ri->chipname, sizeof(ri->chipname));
+ 
+ 	/* Do any CLM downloading */
++	step = "clm_upload";
+ 	err = brcmf_c_process_clm_blob(ifp);
+ 	if (err < 0) {
+ 		bphy_err(drvr, "download CLM blob file failed, %d\n", err);
+@@ -361,6 +363,7 @@
+ 	}
+ 
+ 	/* Do TxCap downloading, if needed */
++	step = "txcap";
+ 	err = brcmf_c_process_txcap_blob(ifp);
+ 	if (err < 0) {
+ 		bphy_err(drvr, "download TxCap blob file failed, %d\n", err);
+@@ -368,6 +371,7 @@
+ 	}
+ 
+ 	/* Download external calibration blob, if available */
++	step = "calibration";
+ 	err = brcmf_c_process_cal_blob(ifp);
+ 	if (err < 0) {
+ 		bphy_err(drvr, "download calibration blob file failed, %d\n", err);
+@@ -378,6 +382,8 @@
+ 	memset(buf, 0, sizeof(buf));
+ 	err = brcmf_fil_iovar_data_get(ifp, "ver", buf, sizeof(buf));
+ 	if (err < 0) {
++		if (bus->chip == BRCM_CC_4375_CHIP_ID)
++			goto version_unknown;
+ 		bphy_err(drvr, "Retrieving version information failed, %d\n",
+ 			 err);
+ 		goto done;
+@@ -392,11 +398,17 @@
+ 	/* locate firmware version number for ethtool */
+ 	ptr = strrchr(buf, ' ');
+ 	if (!ptr) {
++		if (bus->chip == BRCM_CC_4375_CHIP_ID)
++			goto version_unknown;
+ 		bphy_err(drvr, "Retrieving version number failed");
+ 		goto done;
+ 	}
+ 	strscpy(ifp->drvr->fwver, ptr + 1, sizeof(ifp->drvr->fwver));
+ 
++	goto clm_version;
++version_unknown:
++	y2q_result_log(bus, "warn_version", err ?: -ENODATA);
++clm_version:
+ 	/* Query for 'clmver' to get CLM version info from firmware */
+ 	memset(buf, 0, sizeof(buf));
+ 	err = brcmf_fil_iovar_data_get(ifp, "clmver", buf, sizeof(buf));
+@@ -420,11 +432,11 @@
+ 	if (bus->chip == BRCM_CC_4375_CHIP_ID) {
+ 		struct brcmf_fil_country_le kr = { .country_abbrev = "KR", .ccode = "KR" };
+ 
+-		if (err || !bus->y2q_len || !buf[0])
+-			return -ENODATA;
++		if (err || !buf[0] || !memchr(buf, 0, min_t(u32, sizeof(buf), bus->y2q_len)))
++			y2q_result_log(bus, "warn_clmver", err ?: -ENODATA);
+ 		err = brcmf_fil_iovar_data_set(ifp, "country", &kr, sizeof(kr));
+ 		if (err)
+-			return err;
++			y2q_result_log(bus, "warn_country_set", err);
+ 		memset(&kr, 0, sizeof(kr));
+ 		err = brcmf_fil_iovar_data_get(ifp, "country", &kr, sizeof(kr));
+ 		if (err || memcmp(kr.country_abbrev, "KR", 3) || memcmp(kr.ccode, "KR", 3))
+@@ -435,7 +447,12 @@
+ 	}
+ 
+ 	/* set mpc */
++	step = "mpc";
+ 	err = brcmf_fil_iovar_int_set(ifp, "mpc", 1);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_mpc", err);
++		err = 0;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "failed setting mpc\n");
+ 		goto done;
+@@ -444,8 +461,14 @@
+ 	brcmf_c_set_joinpref_default(ifp);
+ 
+ 	/* Setup event_msgs, enable E_IF */
++	step = "initial_events";
+ 	err = brcmf_fil_iovar_data_get(ifp, "event_msgs", fweh->event_mask,
+ 				       fweh->event_mask_len);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_initial_events", err);
++		memset(fweh->event_mask, 0, fweh->event_mask_len);
++		goto dwell;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "Get event_msgs error (%d)\n", err);
+ 		goto done;
+@@ -457,16 +480,27 @@
+ 	 * that all vendors have.
+ 	 */
+ 	setbit(fweh->event_mask, BRCMF_E_IF);
++	step = "initial_mask";
+ 	err = brcmf_fil_iovar_data_set(ifp, "event_msgs", fweh->event_mask,
+ 				       fweh->event_mask_len);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_initial_mask", err);
++		goto dwell;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "Set event_msgs error (%d)\n", err);
+ 		goto done;
+ 	}
+ 
++dwell:
+ 	/* Setup default scan channel time */
++	step = "dwell";
+ 	err = brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_SCAN_CHANNEL_TIME,
+ 				    BRCMF_DEFAULT_SCAN_CHANNEL_TIME);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_dwell", err);
++		err = 0;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "BRCMF_C_SET_SCAN_CHANNEL_TIME error (%d)\n",
+ 			 err);
+@@ -474,8 +508,13 @@
+ 	}
+ 
+ 	/* Setup default scan unassoc time */
++	step = "unassoc_dwell";
+ 	err = brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_SCAN_UNASSOC_TIME,
+ 				    BRCMF_DEFAULT_SCAN_UNASSOC_TIME);
++	if (err && bus->chip == BRCM_CC_4375_CHIP_ID && !READ_ONCE(bus->y2q_failed)) {
++		y2q_result_log(bus, "warn_dwell", err);
++		err = 0;
++	}
+ 	if (err) {
+ 		bphy_err(drvr, "BRCMF_C_SET_SCAN_UNASSOC_TIME error (%d)\n",
+ 			 err);
+@@ -485,6 +524,8 @@
+ 	/* Enable tx beamforming, errors can be ignored (not supported) */
+ 	(void)brcmf_fil_iovar_int_set(ifp, "txbf", 1);
+ done:
++	if (bus->chip == BRCM_CC_4375_CHIP_ID && err)
++		y2q_result_log(bus, step, err);
+ 	return err;
+ }
+ 
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c
+@@ -1925,6 +1925,8 @@
+ 	}
+ 
+ done:
++	if (err && drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++		y2q_result_log(drvr->bus_if, "connect", err);
+ 	if (err)
+ 		clear_bit(BRCMF_VIF_STATUS_CONNECTING, &ifp->vif->sme_state);
+ 	brcmf_dbg(TRACE, "Exit\n");
+@@ -3645,10 +3647,10 @@
+ 		struct brcmf_escan_result_le *ev = data;
+ 
+ 		pr_info("Y2Q escan status=%d bytes=%u version=%u\n", status, e->datalen, e->version);
+-		if (e->version != 2 || (e->datalen && (!ev ||
+-		    e->datalen < WL_ESCAN_RESULTS_FIXED_SIZE ||
+-		    le16_to_cpu(ev->sync_id) != 0x1234)))
+-			goto exit;
++		if (e->version != 2 || (ev && e->datalen >= WL_ESCAN_RESULTS_FIXED_SIZE &&
++				       le16_to_cpu(ev->sync_id) != 0x1234))
++			pr_info("Y2Q step=warn_escan_header errno=%d len=%u word=%08x\n",
++				-EPROTO, e->datalen, e->version);
+ 	}
+ 	if (status == BRCMF_E_STATUS_ABORT)
+ 		goto exit;
+@@ -3688,13 +3690,15 @@
+ 			u32 len = le32_to_cpu(bss_info_le->length);
+ 			u32 off = le16_to_cpu(bss_info_le->ie_offset);
+ 
+-			if (le16_to_cpu(escan_result_le->sync_id) != 0x1234 ||
+-			    le32_to_cpu(bss_info_le->version) != 109 ||
++			if (le32_to_cpu(bss_info_le->version) != BRCMF_BSS_INFO_VERSION ||
+ 			    len != escan_buflen - WL_ESCAN_RESULTS_FIXED_SIZE ||
+ 			    len < sizeof(*bss_info_le) || off < sizeof(*bss_info_le) ||
+ 			    off > len || le32_to_cpu(bss_info_le->ie_length) > len - off ||
+-			    bss_info_le->SSID_len > sizeof(bss_info_le->SSID))
++			    bss_info_le->SSID_len > sizeof(bss_info_le->SSID)) {
++				pr_info("Y2Q step=bss_shape errno=%d len=%u word=%08x\n",
++					-EPROTO, len, le32_to_cpu(bss_info_le->version));
+ 				goto exit;
++			}
+ 		}
+ 
+ 		if (brcmf_p2p_scan_finding_common_channel(cfg, bss_info_le))
+@@ -8386,7 +8390,11 @@
+ 	}
+ 	if (err) {
+ 		bphy_err(drvr, "Failed to get D11 version (%d)\n", err);
+-		goto priv_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "d11_type", err);
++			goto priv_out;
++		}
+ 	}
+ 	cfg->d11inf.io_type = (u8)io_type;
+ 	brcmu_d11_attach(&cfg->d11inf);
+@@ -8398,7 +8406,11 @@
+ 
+ 	err = brcmf_setup_wiphy(wiphy, ifp);
+ 	if (err < 0)
+-		goto priv_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "setup_wiphy", err);
++			goto priv_out;
++		}
+ 
+ 	brcmf_dbg(INFO, "Registering custom regulatory\n");
+ 	wiphy->reg_notifier = brcmf_cfg80211_reg_notifier;
+@@ -8423,13 +8435,21 @@
+ 	err = wiphy_register(wiphy);
+ 	if (err < 0) {
+ 		bphy_err(drvr, "Could not register wiphy device (%d)\n", err);
+-		goto priv_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "register_wiphy", err);
++			goto priv_out;
++		}
+ 	}
+ 
+ 	err = brcmf_setup_wiphybands(cfg);
+ 	if (err) {
+ 		bphy_err(drvr, "Setting wiphy bands failed (%d)\n", err);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "wiphy_bands", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 
+ 	/* If cfg80211 didn't disable 40MHz HT CAP in wiphy_register(),
+@@ -8447,26 +8467,42 @@
+ 	err = brcmf_fweh_activate_events(ifp);
+ 	if (err) {
+ 		bphy_err(drvr, "FWEH activation failed (%d)\n", err);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "activate_events", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 
+ 	err = brcmf_p2p_attach(cfg, p2pdev_forced);
+ 	if (err) {
+ 		bphy_err(drvr, "P2P initialisation failed (%d)\n", err);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "p2p", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 	err = brcmf_btcoex_attach(cfg);
+ 	if (err) {
+ 		bphy_err(drvr, "BT-coex initialisation failed (%d)\n", err);
+ 		brcmf_p2p_detach(&cfg->p2p);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "btcoex", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 	err = brcmf_pno_attach(cfg);
+ 	if (err) {
+ 		bphy_err(drvr, "PNO initialisation failed (%d)\n", err);
+ 		brcmf_btcoex_detach(cfg);
+ 		brcmf_p2p_detach(&cfg->p2p);
+-		goto wiphy_unreg_out;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "pno", err);
++			goto wiphy_unreg_out;
++		}
+ 	}
+ 
+ 	if (brcmf_feat_is_enabled(ifp, BRCMF_FEAT_TDLS)) {
+@@ -8484,7 +8520,11 @@
+ 	err = brcmf_fweh_activate_events(ifp);
+ 	if (err) {
+ 		bphy_err(drvr, "FWEH activation failed (%d)\n", err);
+-		goto detach;
++		{
++			if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID)
++				y2q_result_log(drvr->bus_if, "event_mask", err);
++			goto detach;
++		}
+ 	}
+ 
+ 	/* Fill in some of the advertised nl80211 supported features */
