@@ -42,6 +42,10 @@ static bool max_read(u8 addr, u8 reg, u8 *buf, int len)
 	case 0x69b4: v = fault("lab,p-wdt") ? 0x3b : rig.mode & 1 ? 0x32 : 0x38; break;
 	case 0x69b7:
 		v = rig.mode;
+		if (rig.posts && fault("lab,p-unreadable"))
+			return false;
+		if (rig.gauge && fault("lab,p-changed") && ktime_get_seconds() >= 10)
+			v ^= 1;
 		if (rig.posts && fault("lab,p-readback"))
 			v ^= 0x10;
 		if (!rig.posts && ++rig.snaps == 2) {

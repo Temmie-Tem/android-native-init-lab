@@ -1,4 +1,4 @@
-"""Reduced first run. Reuse the pinned long builder and the original base2 guardian."""
+"""Reduced first run. Reuse the pinned long builder and base2 return path."""
 import os
 from pathlib import Path
 import shutil
@@ -44,8 +44,9 @@ def span(begin, end):
 
 builder = local_adapter(LONG/"build_stay.py", pin, [
     ("s20plus-y2q-usb-ssh-longstay-20261223", D.name),
-    # Use base2 verbatim for return.h. Keep the mux success notification.
-    (span('    body = (c/"return.h")', '    path = c/"init.c"'), ""),
+    # Add the immediate B stop and cached ACM suffix without a close handshake.
+    (span('    body = (c/"return.h")', '    path = c/"init.c"'),
+     '    run("patch", "--batch", "--fuzz=0", "-p1", cwd=c, input=(OFF/"guardian.patch").read_bytes())\n'),
     (span("        for path in HERE.glob", '        (target/"rates.h")'), '''        for name in ("thermal.h", "bandwidth.h"):
             shutil.copyfile(HERE/name, target/name)
         (target/"bindings.h").write_text(f'#define SE0_PATH "{se}"\\n')
@@ -68,7 +69,7 @@ if __name__ == "__main__":
     if step == "build":
         builder.build(10)
         c = D/"candidate"
-        assert (Z/"guardian.inc").read_bytes() in (c/"return.h").read_bytes()
+        assert b"if (code == 'H' || code == 'B')" in (c/"return.h").read_bytes()
         assert b"y2q_power" not in (c/"return.h").read_bytes()
     elif step in ("setup", "package", "audit"):
         getattr(builder, step)()

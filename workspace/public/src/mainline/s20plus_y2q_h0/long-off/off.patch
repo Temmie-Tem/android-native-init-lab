@@ -9,7 +9,7 @@
  
  /* The guardian never enters MMIO, a thermal lock, or a probe. */
  static ssize_t health_show(struct kobject *k, struct kobj_attribute *a, char *buf)
-@@ -77,11 +77,8 @@
+@@ -77,11 +77,10 @@
  		if (fault("lab,health-lost") && ktime_get_seconds() >= 8)
  			return -EIO;
  #endif
@@ -17,11 +17,12 @@
  		if (READ_ONCE(overheated))
  			why = 'H';
 -		else if (power_hazard())
--			why = 'B';
++		else if (smp_load_acquire(&danger))
+ 			why = 'B';
  		else if (ktime_get_seconds() >= 20 &&
  			 (!last || time_after_eq(jiffies, last + 5 * HZ)))
  			why = last ? 'L' : 'N';
-@@ -91,8 +88,6 @@
+@@ -91,8 +90,6 @@
  		if (fault("lab,pet-stop") && ktime_get_seconds() < 6 && fresh())
  			WRITE_ONCE(last_pet, jiffies);
  #endif

@@ -150,17 +150,19 @@ The guest authenticates the lab UID, so it cannot distinguish an interactive hum
 
 ## Reduced first variant
 
-**PASS_GO for long-off H0 only. HOLD for attended use pending review of this reduction.** The independent review rejected the original long image in c839929ea0 and accepted the B7 bit change. Do not use the earlier package for this comparison.
-[Variant sources](../../workspace/public/src/mainline/s20plus_y2q_h0/long-off/) produce `workspace/private/analysis/s20plus-y2q-usb-ssh-longoff-20261223/packaged/`. Use its own adjacent keys and link.env. **return_seconds = 660**. The unchanged base2 guardian requests Download at 552 s when configured, independently of the power worker. Thermal stops and refusal slots still apply.
+**PASS_GO for long-off H0 only. HOLD for attended use pending confirmation of the guardian fix to 12c47e0837.** The independent review rejected the original long image in c839929ea0 and accepted the B7 bit change. Do not use the earlier package for this comparison.
+[Variant sources](../../workspace/public/src/mainline/s20plus_y2q_h0/long-off/) produce `workspace/private/analysis/s20plus-y2q-usb-ssh-longoff-20261223/packaged/`. Use its own adjacent keys and link.env. **return_seconds = 660**. The configured guardian still requests Download at 552 s without waiting for the power worker. Thermal stops and refusal slots still apply.
 
 * [One off attempt](../../workspace/public/src/mainline/s20plus_y2q_h0/long-off/off.h) follows mux completion. Require two identical admissible snapshots under the bus lock. Only 05→04 or 15→14 hex can be sent, preserving buck and WDTEN. Verify full B7 and unchanged BD. A refusal sends nothing. An uncertain transfer may have taken effect. Neither outcome permits another attempt.
+* Lost ACK, missing or wrong readback, changed BD at verification, or a later B7 different from the verified off byte logs the reason and raw bytes before signaling guardian code B. The next 200 ms poll starts Download. No further charger write. Refusal and already-off do not signal B.
+* ACM keeps the accepted prefix and adds `b7=15/14 bd=6c/6c` (example, inherited/latest hex). Missing bytes show `--`. Immediate return can precede delivery. The kernel log is written first.
 * No charging enable, exit restoration, PM8150L access, ADC conversion, heartbeat or extension. After the decision only reads follow. Verified off stays requested through exit. Check Android charging after stock initialization. Neither actual current nor restoration is guaranteed.
-* Poll `status` over lab SSH or read `/sys/kernel/y2q_status`. Compare sample time with uptime. Mode bytes are decimal there and hex in the log. Gauge status, SOC in 1/256%, µV, signed µA and **cached** m°C are observations only. The first gauge read follows the off decision. No fresh battery temperature is available.
+* Poll `status` over lab SSH or read `/sys/kernel/y2q_status`. Compare sample time with uptime. Mode bytes are decimal there and hex in the log. Gauge status, SOC in 1/256%, µV, signed µA and **cached** m°C are observations only. Gauge reads start after the decision and are skipped on unverified off. No fresh battery temperature is available.
 * Logs capture inherited mode, CPU rows, ICC votes and L3 selector before their respective changes. Status shows cooling level, requested peaks and Linux ICC client, aggregate and floor at each update. DDR and LLCC hardware rates remain unknown. L3 row and kHz come from selector readback and LUT. Caps, cooling steps, vote tables, bench and applets are unchanged.
-* QEMU passed 55 full cases plus impaired SSH. All 17 power cases including stuck dispatch returned at 552.003 s rounded. Both login tests read status without write access. The 97 handoffs and 11 size cases covered all 64 slots, six boards, 4 MiB capacity and expected refusals. Rollback equals long. No phone test.
+* QEMU passed 57 full cases plus impaired SSH. The five danger cases requested Download 12.2–194.0 ms after logging. Stuck dispatch returned at 552.003 s. Both login tests read status without write access. The 97 handoffs and 11 size cases covered all 64 slots, six boards, 4 MiB capacity and expected refusals. Rollback equals long. No phone test.
 
 | File | SHA-256 |
 |---|---|
-| AP | `9029de2397547b6885a7c06217775a3c408e822443407f4c0616b1cbf8777443` |
-| Pair | `42b98da0a364dbcc8799106bc6e6b8dfc2575765ec75aaf87e0d106c447d1b35` |
-| BOOT | `b0cc6e22278b253ee67c82979e95687194fb309e5dd3b808375dafa956022700` |
+| AP | `8cd8dd0615464c9a66aba6ba2e66ce46b7f0132f97c145281f31b0160cf1faa8` |
+| Pair | `0c3fdcad08a7152bddffe442b208b23b17c2a64b0664130e82647921653d97d3` |
+| BOOT | `2093deda5e8e520c1082b4a2c2e3358592bd9eabd978cb1e2cfc62037f9b7ca9` |

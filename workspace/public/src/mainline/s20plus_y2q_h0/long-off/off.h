@@ -1,6 +1,39 @@
 // SPDX-License-Identifier: GPL-2.0
 #include "bus.h"
 
+/* One writer. ACM sees a coherent cached pair and never waits for I2C. */
+static DEFINE_SPINLOCK(cache_lock);
+static char raw[] = "b7=--/-- bd=--/--";
+static bool danger;
+
+static void publish_bytes(const struct snapshot *first, int mode, int protect,
+			  const char *reason, int ack)
+{
+	char b7[3] = "--", bd[3] = "--";
+
+	if (mode >= 0)
+		snprintf(b7, sizeof(b7), "%02x", mode);
+	if (protect >= 0)
+		snprintf(bd, sizeof(bd), "%02x", protect);
+	spin_lock(&cache_lock);
+	snprintf(raw, sizeof(raw), "b7=%02x/%s bd=%02x/%s", first->mode, b7, first->protect, bd);
+	spin_unlock(&cache_lock);
+	if (reason) {
+		pr_err("Y2Q_OFF danger reason=%s ack=%d %s\n", reason, ack, raw);
+		smp_store_release(&danger, true);
+	}
+}
+
+static ssize_t control_show(struct kobject *k, struct kobj_attribute *a, char *buf)
+{
+	int n;
+
+	spin_lock(&cache_lock);
+	n = sysfs_emit(buf, "%s\n", raw);
+	spin_unlock(&cache_lock);
+	return n;
+}
+
 /* C = Samsung SM-G986N drivers/battery_v2/max77705_charger.c.
  * Target    Old       New       Stock lines             Readback
  * MAX 69:B7 05 or 15  04 or 14  C1605-09,1716-18       entire B7
@@ -14,7 +47,7 @@ static const char *off_once(const struct snapshot *first, u64 deadline)
 	struct snapshot check;
 	u8 msg[] = { 0xb7, first->mode & ~1 };
 	u8 mode, protect;
-	bool ack;
+	bool ack, have_mode, have_protect;
 
 	if (!acceptable(first) || !snapshot(&check) || !acceptable(&check) ||
 	    memcmp(first, &check, sizeof(check)))
@@ -34,9 +67,14 @@ static const char *off_once(const struct snapshot *first, u64 deadline)
 		ack = __i2c_transfer(bus, &m, 1) == 1;
 	}
 #endif
-	if (!byte_in(0x69, 0xb7, &mode) || !byte_in(0x69, 0xbd, &protect) ||
-	    !ack || mode != msg[1] || protect != check.protect)
+	have_mode = byte_in(0x69, 0xb7, &mode);
+	have_protect = have_mode && byte_in(0x69, 0xbd, &protect);
+	if (!have_protect || !ack || mode != msg[1] || protect != check.protect) {
+		publish_bytes(first, have_mode ? mode : -1, have_protect ? protect : -1,
+			      "unverified", ack);
 		return "unverified";
+	}
+	publish_bytes(first, mode, protect, NULL, ack);
 	return "off_verified";
 }
 
@@ -49,12 +87,11 @@ struct observation {
 	unsigned int seq;
 	u64 sec;
 };
-static DEFINE_SPINLOCK(cache_lock);
 static struct observation cache;
 static int inherited = -1;
 static const char *outcome = "not_started";
 
-static void observe(unsigned int seq)
+static bool observe(unsigned int seq, const struct snapshot *first, int expected)
 {
 	struct observation row = { .seq = seq };
 	struct snapshot s;
@@ -63,6 +100,12 @@ static void observe(unsigned int seq)
 	if (lock_bus()) {
 		row.charger_ok = snapshot(&s);
 		if (row.charger_ok) {
+			if (expected >= 0 && s.mode != expected) {
+				unlock_bus();
+				publish_bytes(first, s.mode, s.protect, "changed", 1);
+				return false;
+			}
+			publish_bytes(first, s.mode, s.protect, NULL, 0);
 			row.mode = s.mode;
 			row.detail = s.detail;
 			row.protect = s.protect;
@@ -83,12 +126,14 @@ static void observe(unsigned int seq)
 			row.seq, row.charger_ok, row.mode, row.detail, row.gauge_ok, row.status,
 			row.soc, row.cell * 625 / 8, (s16)row.amps * 625 / 2,
 			(s16)row.temp * 1000 / 256);
+	return true;
 }
 
 static int charger_thread(void *unused)
 {
 	struct snapshot first;
 	const char *result;
+	int expected;
 	u64 deadline;
 	unsigned int i;
 
@@ -101,6 +146,7 @@ static int charger_thread(void *unused)
 		goto refused;
 	}
 	WRITE_ONCE(inherited, first.mode);
+	publish_bytes(&first, -1, -1, NULL, 0);
 	pr_info("Y2Q_OFF inherited mode=%02x protect=%02x detail=%02x ok=%02x input=%02x cv=%02x path=%02x limit=%02x\n",
 		first.mode, first.protect, first.detail, first.ok, first.input,
 		first.cv, first.path, first.limit);
@@ -108,13 +154,16 @@ static int charger_thread(void *unused)
 	unlock_bus();
 	WRITE_ONCE(outcome, result);
 	pr_info("Y2Q_OFF result=%s\n", result);
-	for (i = 1; ; i++) {
-		observe(i);
+	if (!strcmp(result, "unverified"))
+		goto done;
+	expected = !strcmp(result, "off_verified") ? first.mode & ~1 : -1;
+	for (i = 1; observe(i, &first, expected); i++)
 		msleep(1000);
-	}
+	goto done;
 refused:
 	WRITE_ONCE(outcome, "refused");
 	pr_warn("Y2Q_OFF result=refused bus or identity\n");
+done:
 	release_bus();
 	return 0;
 }
@@ -158,7 +207,7 @@ static ssize_t status_show(struct kobject *k, struct kobj_attribute *a, char *bu
 	return n + bandwidth_show(buf, n);
 }
 
-static struct kobj_attribute control = __ATTR(y2q_power, 0200, NULL, control_store);
+static struct kobj_attribute control = __ATTR(y2q_power, 0600, control_show, control_store);
 static struct kobj_attribute status_attr = __ATTR(y2q_status, 0444, status_show, NULL);
 
 static void __init setup_power(void)
