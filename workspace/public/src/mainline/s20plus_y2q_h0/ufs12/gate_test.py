@@ -4,9 +4,12 @@ import subprocess as sp
 import sys
 
 d=Path(sys.argv[1]).resolve(strict=True)
-assert d.name=='s20-u2' and d.parent==Path(__file__).resolve().parents[5]/'private/analysis'
+assert d.name in ('s20-u2','s20-u3') and d.parent==Path(__file__).resolve().parents[5]/'private/analysis'
 board=d/'linux-board/init'
 model=d/'linux-model/init'
+if not board.exists() and not model.exists():
+    board=d/'retained/board/init'
+    model=d/'retained/model/init'
 for f in ['pure.h','policy.h','backup_cdb.h','y2q-read.c','header-sha.h']:
     assert (board/f).read_bytes()==(model/f).read_bytes()
 source=(board/'y2q-read.c').read_text()

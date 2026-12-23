@@ -1,4 +1,4 @@
-"""Offline evidence replay for both UFS RAM trials, including negative commands."""
+"""Offline evidence replay for the UFS RAM trials, including negative commands."""
 from pathlib import Path
 import json
 import re
@@ -14,7 +14,8 @@ negative = {
     'wrong-direction':(-1,6), 'write':(-1,6), 'wrong-lba':(-1,6), 'wrong-lu':(-1,6),
     'extra-block':(-1,6), 'bad-prdt':(-1,6), 'small':(-34,6), 'wrong-tag':(-71,7),
     'residual':(-71,7), 'bad-crc':(-74,7), 'padding':(-116,7)
-} if trial==2 else {}
+} if trial>=2 else {}
+focus = {'normal','absent','p-readback','hot','lost-write','freeze','p-entry-off'} | set(negative)
 valid = {'normal','absent','crash','freeze','p-entry-off','throttle','mismatch'}
 
 
@@ -68,7 +69,7 @@ def run():
                         "if case=='absent': assert b'U'+str(trial).encode()+b' uptime=' in outdata")
     text = text.replace("for key in 'BLOCK MODULES USB_DUMMY_HCD DEVMEM IPV6 WATCHDOG ARM_QCOM_CPUFREQ_HW MMC SCSI_UFSHCD'.split():",
         """for key in 'BLOCK SCSI SCSI_UFSHCD SCSI_UFSHCD_PLATFORM SCSI_UFS_QCOM PHY_QCOM_QMP_UFS'.split():
-    assert (f'CONFIG_{key}=y' in board)==(trial==2)
+    assert (f'CONFIG_{key}=y' in board)==(trial>=2)
 for key in 'MODULES USB_DUMMY_HCD DEVMEM IPV6 WATCHDOG ARM_QCOM_CPUFREQ_HW MMC CHR_DEV_SG BLK_DEV_BSG SCSI_UFS_BSG SCSI_UFS_CRYPTO BLK_DEV_SD RPMB SCSI_UFSHCD_PCI USB_STORAGE SCSI_SCAN_ASYNC'.split():""")
     # These guests boot earlier without the station files. Check the
     # actual fault-to-stop delay and keep the absolute upper deadline.
@@ -88,10 +89,19 @@ for key in 'MODULES USB_DUMMY_HCD DEVMEM IPV6 WATCHDOG ARM_QCOM_CPUFREQ_HW MMC C
     elif sys.argv[4:]:
         raise ValueError('expected no additional arguments')
     else:
-        text = text.replace("result=dict(files=", """assert len(cases)==len({row['case'] for row in cases})==417
-assert len(covers)==394 and len(checks)==21+len(negative)
+        text = text.replace("result=dict(files=", """assert len(cases)==len({row['case'] for row in cases})==(45 if trial==3 else 417)
+assert len(covers)==(22 if trial==3 else 394)
+assert len(checks)==(len(focus) if trial==3 else 21+len(negative))
 assert all(not name.startswith('usr/lib/firmware') for name in rows)
 result=dict(files=""")
+    if trial==3:
+        text = text.replace('for j in range(64)', 'for j in (0,63)')
+        text = text.replace('for case in sorted(set(times)|set(early)|failed|live):',
+                            'for case in sorted(focus):')
+        text = text.replace('checks={}', '''
+assert rows['usr/bin/klog']==((here/'klog').read_bytes(),0o100755,0,0,0)
+assert b'Y2Q_UFS U3 worker=0' in (d/'vm-absent/ssh.out').read_bytes()
+checks={}''')
     exec(compile(text,str(base/'check.py'),'exec'),globals())
 
 
