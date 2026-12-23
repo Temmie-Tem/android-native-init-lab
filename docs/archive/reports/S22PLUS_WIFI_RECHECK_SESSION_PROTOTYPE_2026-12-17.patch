@@ -1,0 +1,1032 @@
+FYG8 Wi-Fi SESSION prototype, 17 December 2026. Historical source only.
+Base 0f29a8bb40, stash d0f23a3af8. VM addresses use @VM_*@ placeholders.
+Incomplete before SK02. The registry and catalog do not exist on this base.
+The proposed TX prerequisite for recording disarm was not adopted.
+No registration, qualification, authority or device use.
+
+diff --git a/workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py b/workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py
+index a05cb120d6..9697acedce 100644
+--- a/workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py
++++ b/workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py
+@@ -119,7 +119,11 @@ def variant_of(value):
+             'watchdog delivery differs')
+     if value['variant'] == 'W3':
+         require(value.get('diagnostics') == 'W3DIAG1', 'missing W3 diagnostic binding')
+-    if 'service_observer' in value or 'observed_keys' in value or 'station_start' in value:
++    if 'recheck' in value:
++        from s22plus_mainline_m4_v1 import RECHECK, v2_wire_release
++        require(v2_wire_release(value) in RECHECK.values() and value.get('station_start') == 'USB1'
++                and 'service_observer' not in value and 'observed_keys' not in value, 'unregistered TX study')
++    elif 'service_observer' in value or 'observed_keys' in value or 'station_start' in value:
+         from s22plus_mainline_m4_v1 import v2_wire_release
+         from s22plus_v2_attended_registry import OBS_SCOPE,BRIDGE_SCOPE
+         enrolled=v2_wire_release(value)
+@@ -159,7 +163,9 @@ def open_owner(folder, *, request, value, cert, grant, bound):
+         meta['diagnostics'] = 'W12DIAG1'
+     if meta['variant'] == 'W3':
+         meta['diagnostics'] = 'W3DIAG1'
+-    if _panel_slot(value):
++    if 'recheck' in value:
++        meta.update(recheck=value['recheck'], station_start='USB1')
++    elif _panel_slot(value):
+         meta['panel_r4'] = True
+     if _idle_mode(value):
+         meta['idle_mode'] = value['idle_mode']
+@@ -802,7 +808,8 @@ def _lan_profile(value):
+         from s22plus_native_records_v3 import canonical
+         require(hashlib.sha256(canonical(value)).hexdigest() == attended.seal and
+                 value['variant'] == 'SESSION' and value['lan_seconds'] == 180 and
+-                _panel_r4(value) and _performance(value) == 'current', 'wrong V2 attended delivery')
++                (('recheck' in value and attended.scope == 'S22PLUS_FYG8_V2_RECHECK') or
++                 (_panel_r4(value) and _performance(value) == 'current')), 'wrong V2 attended delivery')
+         return 180
+     from s22plus_autonomous_cycle_v1 import SUSTAIN_INIT, SUSTAIN_MEMBERS
+     runtime=value.get('runtime_sources',{})
+@@ -1020,9 +1027,16 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event, channels=None):
+     cancel=threading.Event()
+     heartbeat=[0]
+     panel_ok=True
++    offer = None
++    if 'recheck' in meta:
++        from s22plus_recheck_observer import Offer
++        offer = Offer(folder, meta, ctx, valid, end)
+     try:
+         while True:
+             head = _exact(tls, 8)
++            if offer and head == b'RCHKARM1':
++                offer.window(tls, i)
++                continue
+             if meta.get('performance') and head == b'W12PERF1':
+                 require(first_probe is None and i >= 2 and _exact(tls,32)==ctx, 'service marker differs')
+                 first_probe = i
+@@ -1043,6 +1057,7 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event, channels=None):
+             elif meta.get('idle_mode'):
+                 require(head != b'W12DONE1', 'missing idle report')
+             if head==b'W12DONE1' or (channels is not None and head==b'W12HALT1' and (folder/'early-report.json').is_file()):
++                require(not offer or offer.finished, 'missing TX terminal')
+                 require(_exact(tls, 32) == ctx, 'wrong disarm context')
+                 publish(folder/'done.json', dict(at=clock(), steps=i))
+                 return 'completed'
+@@ -1072,6 +1087,8 @@ def _session_steps(tls, folder, meta, ctx, valid, on_event, channels=None):
+         return 'session-lost'
+     finally:
+         cancel.set()
++        if offer:
++            offer.close()
+         if worker is not None and worker.ident is not None:
+             worker.join(3)
+
+@@ -1359,7 +1376,8 @@ def proof(adapter, request, value, root):
+             permit['task'] == meta['task'] and permit['image'] == meta['image'] and consumed['at'] <= permit['at'] < meta['end_ns'],
+             'experiment permit differs from the switch-permitted boot')
+     if variant == 'SESSION':
+-        require(meta.get('panel_r4', False) is _panel_slot(value), 'panel carrier differs')
++        require(meta.get('recheck') == value.get('recheck'), 'wrong TX study')
++        require(meta.get('panel_r4', False) is ('recheck' not in value and _panel_slot(value)), 'panel carrier differs')
+         require(meta.get('idle_mode') == _idle_mode(value), 'idle carrier differs')
+         require(meta.get('performance') == _performance(value), 'performance carrier differs')
+         require(meta.get('lan_seconds')==_lan_profile(value),'sustained profile differs')
+@@ -1478,6 +1496,8 @@ def _session_proof(folder, meta, permit, consumed, denials, route):
+             # is never an instruction to replay, re-arm or delay recovery.
+             facts['lan_observations']={k:pin(folder/k) for k in
+                 ('lan-intent.json','lan-result.json') if (folder/k).is_file()}
++        if 'recheck' in meta:
++            facts['tx_observation'] = pin(folder/'tx-result.json')
+         facts.update(session_end='DISARMED', disarm_verified_at=value['at'])
+         if meta.get('service_observer')=='SVO1':
+             from s22plus_observed_usb import receipt
+diff --git a/workspace/public/src/platform/controllers/fyg8_attended/recheck/build_recheck.py b/workspace/public/src/platform/controllers/fyg8_attended/recheck/build_recheck.py
+new file mode 100644
+index 0000000000..63a565e53e
+--- /dev/null
++++ b/workspace/public/src/platform/controllers/fyg8_attended/recheck/build_recheck.py
+@@ -0,0 +1,180 @@
++"""H0 derivative of the sealed LISTENER_01 board and its station VM."""
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++HERE = Path(__file__).resolve().parent
++sys.path.insert(0, str(HERE.parent/'early'))
++from build_station import (OUT, ROOT, SRC, GUARD, MEMBERS, build, codec, unpack, sha,
++                           only, part, require, read, pin, inputs)
++from s22plus_native_records_v3 import publish, verify
++
++BASE = OUT/'s22plus-v2-listener-qualification-20261216/01'
++POWER = OUT/'s22plus-v2-bridge-qualification-20261216/02'
++WORK = OUT/'s22plus-v2-recheck-h0-20261217'
++MODULE = OUT.parent/'analysis/s22plus-wifi-completion-20261217/build-fixed/brcmfmac/brcmfmac.ko'
++FIXED = 'a5528bd739c618d1fa70c095b95cfe83b5ffd54c4daf1b106dd82acefe35b63a'
++GUARD_SHA = 'ae1f631d1c63077e03275efc0630dbef6281c2c5cee4ee1ae267a3c8300a3e04'
++EXTRA = ('reg.ko','driver.ko','g0q_ml030.ko','g0q_dsi0_panel_off.ko',
++         'pc-power/pc_service_power.ko','pc-power/qcom-vadc-common.ko','pc-power/qcom-spmi-adc5.ko')
++RADIO = 'network/modules/brcmfmac.ko'
++
++
++def sources(dest, vm, arm):
++    donor = BASE/'build'/dest.name
++    checked = build.checked
++    for name, digest in [('board.inc',inputs[next(p for p in inputs if p.name=='board.inc')]),
++                         ('peer_constants.h', '208f35fcf50f7693b8855759aeb4f01aed306d7387b2a19a6b2063adca6e854b' if vm
++                          else '17c5072cafda45cb670cdeb100e2475ffa140e3604aa656ad1854521ac29862d')]:
++        (dest/name).write_bytes(checked(donor/name,digest))
++    c=checked(donor/'init.c','eb8f1013ce1a68f8fb5b8f9355e6980d93db4744a5f2e4947717251dddff79e0' if vm else 'eb0d49ca92e54b9eb2d7556c5259ee863189cdb6b996829ff978bd36fdd87c1d').decode()
++    h=checked(donor/'phase_peer.h','eb4575a9418ed998b19137830c9e78a4e8355b05dd6a4c9db163af563ef285fd').decode()
++    c=only(c,'#include "phase_peer.h"','static int acknowledged(char);\n#include "phase_peer.h"')
++    h=only(h,'    if(one_way)goto done;',"""    unsigned char sent[33]={'s'};
++    apt_sha(frame,123+n,sent+1);
++    if(send(7,sent,sizeof sent,MSG_NOSIGNAL)!=sizeof sent || !acknowledged('s'))_exit(94);
++    if(one_way)goto done;""")
++    if vm:
++        # Isolated user networking has no guest-to-host forwarding. Deliver the
++        # same single authenticated datagram and reply via a loopback forward.
++        h=only(h,part(h,'    int fd=socket(','    memcpy(frame,'),"""
++    int err=0,listener=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
++    dest.sin_addr.s_addr=INADDR_ANY;
++    if(listener<0 || bind(listener,(struct sockaddr*)&dest,sizeof dest) || listen(listener,1))return EIO;
++    int fd=accept(listener,NULL,NULL);
++    close(listener);
++    if(fd<0)return EIO;
++""")
++        h=only(h,'recv(fd,answer,sizeof(answer),0)','recv(fd,answer,72+expected,MSG_WAITALL)')
++    (dest/'phase_peer.h').write_text(h)
++    c=only(c,'/* First request only. No switch reply, follow-up, experiment or second attempt. */','')
++    c=only(c,'uuid[37],packet[164]={0}','uuid[37]')
++    c=only(c,part(c,'    struct sockaddr_in dst=', 'static int observe(void)'),"""    unsigned char body[41]={1},reply=0;
++    uint64_t start=now_ms();
++    if(start>=105000)_exit(89);
++    apt_w64(body+1,start);
++    apt_sha("FYG8/READY/1",12,body+9);
++    if(apt_call(&peer,5,body,sizeof body,&reply,1,3) || reply!='R' || now_ms()>=119000)_exit(90);
++    mark('y');
++}
++""")
++    c=only(c,'static int observe(void)','static int coordinator(void)')
++    c=only(c,'_exit(observe());','_exit(coordinator());')
++    c=only(c,"nextbyte(pair[0],'A')","nextbyte(pair[0],'B')")
++    c=only(c,'        return 14;\n    }\n    return 0;', '        return 14;\n    }\n    return exercise(7);')
++    c=only(c,'syscall(SYS_finit_module,f,"",0)',f'syscall(SYS_finit_module,f,i==3?"completion_recheck={arm} completion_stats=1":"",0)')
++    require((vm or '"/network/fw"' in c) and '"/run/net/fw"' not in c and '"brcmutil","brcmfmac","brcmfmac-wcc"' in c,'station drift')
++    c=only(c,'uint64_t until=150000;', 'uint64_t until=330000;')
++    c=only(c,'#ifndef STATION_VM\nextern int m4_start_return_owner(void);\nextern int m4_request_end(const char *,char);\n#endif',
++           'extern int m4_start_return_owner(void);\nextern int m4_request_end(const char *,char);')
++    c=only(c,'#ifndef STATION_VM\n    if(m4_start_return_owner())park(4);\n#endif','    if(m4_start_return_owner())park(4);')
++    c=only(c,'    reboot(RB_POWER_OFF);\n#else\n    (void)m4_request_end("/control",\'D\');\n#endif',
++           '#endif\n    (void)m4_request_end("/control",\'D\');')
++    if vm:
++        c=only(c,'    if(system_vm_usb())return 8;', '''    struct timespec start={32,0};
++    if(system_vm_usb() || clock_nanosleep(CLOCK_BOOTTIME,TIMER_ABSTIME,&start,NULL))return 8;
++    stall=fixture("diag=stall");''')
++    w=checked(build.HAND/'w12_init.c','1cd588566aa51f0359df3d937ea997ce54e16aee8d4d57da0358adca8ed351df').decode()
++    session=(build.HERE/'session.inc').read_text()
++    helpers=part(w,'enum stage {','struct observation {')+part(session,'static int observe(','/* W12_HELPERS */')
++    helpers+=part(w,'static int parameter(','static int exercise(')
++    power=checked(POWER/'build'/dest.name/'owner.c',
++                  'a46e6ddabc1d763b2c6f0913409296de160805693c7de12c04be91c591c306b3' if vm else
++                  '2da10b028447019295a0f29ba15766b927918491e7bd938a7df2ad5783fad8c5').decode()
++    meter=part(power,'static int meter_load(void)'+('{' if vm else '\n'),'static int meter_line')
++    (dest/'pc_power_calibration.h').write_bytes(checked(POWER/'build/board/pc_power_calibration.h',
++        '4596230590d7827d39938643f89e4a9f13212870af9874a2e357dc1ce20f35e8'))
++    code=f'#define RECHECK {arm}\n#define SERVICE_END 325000U\n#include "pc_power_calibration.h"\n'
++    if vm:
++        code+='static int stall;\n'
++    c=only(c,'static int coordinator(void)',code+helpers+meter+(HERE/'experiment.inc').read_text()+'\nstatic int coordinator(void)')
++    (dest/'init.c').write_text(c)
++    # Retain LISTENER TLS and signed events. Use the owner's USB1 readiness vocabulary.
++    go=checked(donor/'transport.go','b3e9f4cce87d2751efb7c90741ed4b2ccac74905624a14face888966377c8744').decode()
++    go=go[:go.index("\t\tif b[1] == '!'")]+"""        if b[1]=='y'{break}
++        if n>=28{return fmt.Errorf("station order")}
++    }
++    if err=same(sc,append([]byte("W12ALLOW"),ctx[:]...));err!=nil{return err}
++    if err=send(ctl,[]byte("A"));err!=nil{return err}
++"""+(HERE/'relay.inc').read_text()
++    for a,b in [('STAREQ01','W12REQ01'),('STAHEL01','W12HEL01'),('STAGO001','BSTART01'),
++                ('[]byte("A")','[]byte("B")'),('S22-STATION-EVENT-v1','FYG8-SERVICE-START-v1'),
++                ('ts.Sec >= 150','ts.Sec >= 120')]:
++        go=go.replace(a,b,1)
++    (dest/'transport.go').write_text(go)
++
++
++def compile_guest(dest,vm):
++    guard=GUARD
++    require(sha(guard)==inputs[guard],'guardian drift')
++    cc=['aarch64-linux-gnu-gcc','-std=gnu11','-O2','-static','-s','-ffunction-sections','-fdata-sections',
++        '-Wl,--gc-sections','-Wall','-Werror','-Wno-unused-function','-Wno-misleading-indentation','-I',SRC/'native-init']
++    if vm:
++        # Same guardian through SCM_CREDENTIALS and expiry; replace only platform and terminal reset.
++        source=build.checked(GUARD.with_name('io.c'),GUARD_SHA).decode()
++        g=source[:source.index('#include "m4_donor_peer.inc"')]+part(source,'/* Created in the RAM-only','static int open_bound')
++        g=only(g,part(g,'    if (now_ms()>=M4_LAST_RESET_MS','    _exit(74);'),'''
++    dprintf(2,"VM_GUARD_RETURN download=%d ms=%llu\\n",!normal,(unsigned long long)now_ms());
++    syscall(SYS_reboot,LINUX_REBOOT_MAGIC1,LINUX_REBOOT_MAGIC2,LINUX_REBOOT_CMD_POWER_OFF,NULL);
++''')
++        guard=dest/'guardian.c'
++        guard.write_text(g)
++        cc+=['-DSTATION_VM','-DBACKUP_VM','-DCANARY_H0_VM']
++    subprocess.run([*cc,dest/'init.c',guard,'-o',dest/'init'],check=True)
++    subprocess.run(['gofmt','-w',dest/'transport.go'],check=True)
++    subprocess.run(['go','build','-buildvcs=false','-trimpath','-ldflags=-s -w -buildid=',
++                    '-o',dest/'transport',dest/'transport.go'],check=True,
++                   env=dict(os.environ,GOOS='linux',GOARCH='arm64',CGO_ENABLED='0',GOPROXY='off',GOTOOLCHAIN='local',GOFLAGS=''))
++    for name in ('init','transport'):
++        require(b'ARM aarch64' in subprocess.check_output(['file',dest/name]),'wrong architecture')
++
++
++def archive(dest,vm):
++    raw=build.checked(BASE/'build'/dest.name/'init.cpio.gz',
++        'babfd82ecb6114c2797a604c68d4fe5713a0fb84b515bec99426cd642ba79b66' if vm else
++        'eb909f432dbc98d57c03f80505c23b5697eb9312e88c20203c36f05f5c60d873')
++    ram=unpack(raw)
++    for name,key in {**MEMBERS,'init':'init','transport':'transport'}.items():
++        data=(dest/('keys' if name in MEMBERS else '')/key).read_bytes()
++        require(data!=ram[name][0],'reused input')
++        ram[name]=(data,*ram[name][1:])
++    if vm:
++        model=unpack(build.checked(POWER/'build/vm/init.cpio.gz','af5404c3dca327fbef5ab3725b00629701c219e3e07fca93732ba554743efe7e'))
++        # Model a private LAN lease and router for the isolated QEMU network.
++        shim=ram['tool'][0].decode()
++        shim=only(shim,' udhcpc) if "$b" grep -q diag=no-dhcp /diag; then exit 1; fi ;;',
++                  ' udhcpc) interface=wlan0 ip=@VM_LAN_PEER@ router=@VM_LAN_HOST@ subnet=@VM_NETMASK@ lease=1800 exec /run/net/lease bound ;;')
++        shim=only(shim,' ping) if "$b" grep -q diag=no-gateway /diag; then exit 1; fi ;;',
++                  ' ping) echo "64 bytes from @VM_LAN_HOST@: seq=0"; exit 0 ;;')
++        ram['tool']=(shim.encode(),*ram['tool'][1:])
++        for name in ('reg.ko','driver.ko','fixture.ko'):
++            ram[name]=model[name]
++    else:
++        power=read(POWER/'delivery.json')
++        require(sha(POWER/'delivery.json')=='92105684fd458e2a69aa161e081522bb316a6e50359b43bec8370a925c064297','carrier')
++        model=unpack(verify(power['runtime_sources']['initramfs'],maximum=128<<20).read_bytes())
++        for name in ('pc-power',*EXTRA):
++            ram[name]=model[name]
++        require(build.sha(ram[RADIO][0])=='2bdde2fb8c49e5d478006f0477d8b826ff9ae962d40239316d5ca0334945a335','station module')
++        ram[RADIO]=(build.checked(MODULE,FIXED),*ram[RADIO][1:])
++    return codec().archive(ram)
++
++
++def create(q,arm,mode):
++    require(__debug__ and q.resolve()==q and q.is_relative_to(WORK) and arm in (0,1) and mode in ('board','vm'),'H0 only')
++    dest=q/'build'/mode
++    dest.mkdir(parents=True,mode=0o700)
++    vm=mode=='vm'
++    sources(dest,vm,arm)
++    compile_guest(dest,vm)
++    build.credentials(dest/'keys')
++    blob=archive(dest,vm)
++    (dest/'init.cpio.gz').write_bytes(blob)
++    publish(dest/'build.json',dict(vm=vm,arm=arm,device_actions=0,authority=False,kernel=build.PERF_SHA,
++            initramfs=build.sha(blob),components={n:sha(dest/n) for n in ('init','transport')}))
++
++
++if __name__=='__main__':
++    os.umask(0o077)
++    create(Path(sys.argv[1]).absolute(),int(sys.argv[2]),sys.argv[3])
+diff --git a/workspace/public/src/platform/controllers/fyg8_attended/recheck/experiment.inc b/workspace/public/src/platform/controllers/fyg8_attended/recheck/experiment.inc
+new file mode 100644
+index 0000000000..79108c90d4
+--- /dev/null
++++ b/workspace/public/src/platform/controllers/fyg8_attended/recheck/experiment.inc
+@@ -0,0 +1,154 @@
++/* RAM-only HTTP responder. Fork before watchdog open. Even bind requires
++ * the coordinator's first checked ACTIVE and calibrated temperature. */
++static void serve(int gate,pid_t parent)
++{
++    if(prctl(PR_SET_PDEATHSIG,SIGKILL) || getppid()!=parent ||
++       dup2(gate,3)<0 || close_range(4,UINT_MAX,0) || nextbyte(3,'A'))_exit(30);
++    int s=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
++    struct ifreq req={0};
++    strcpy(req.ifr_name,"wlan0");
++    if(s<0 || ioctl(s,SIOCGIFADDR,&req) ||
++       setsockopt(s,SOL_SOCKET,SO_BINDTODEVICE,"wlan0",6))_exit(31);
++    struct sockaddr_in local,peer;
++    memcpy(&local,&req.ifr_addr,sizeof local);
++    local.sin_port=htons(8080);
++    struct in_addr allowed;
++    char request[192],host[INET_ADDRSTRLEN];
++    static char body[1<<20];
++    static const char hdr[]="HTTP/1.0 200 OK\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\n";
++    memset(body,'Z',sizeof body);
++    if(!inet_ntop(AF_INET,&local.sin_addr,host,sizeof host) ||
++       inet_pton(AF_INET,APT_HOST_IP,&allowed)!=1 ||
++       fixed_bytes("/proc/sys/kernel/random/boot_id",(unsigned char *)body,37) ||
++       bind(s,(struct sockaddr *)&local,sizeof local) || listen(s,2) || drop() ||
++       prctl(PR_SET_PDEATHSIG,SIGKILL) || getppid()!=parent)_exit(32);
++    int len=snprintf(request,sizeof request,"GET /sustain.bin HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n",host);
++    if(len<=0 || len>=(int)sizeof request || send(3,"R",1,MSG_NOSIGNAL)!=1)_exit(33);
++    for(unsigned count=0;count<65536 && now_ms()<SERVICE_END;count++){
++        socklen_t n=sizeof peer;
++        int c=accept4(s,(struct sockaddr *)&peer,&n,SOCK_CLOEXEC);
++        char get[sizeof request];
++        if(c<0 || n!=sizeof peer || peer.sin_family!=AF_INET ||
++           peer.sin_addr.s_addr!=allowed.s_addr || recv(c,get,len,MSG_WAITALL)!=len ||
++           memcmp(get,request,len))_exit(34);
++#ifdef STATION_VM
++        if(stall && count==2)for(;;)pause();
++#endif
++        if(send(c,hdr,sizeof hdr-1,MSG_NOSIGNAL)!=sizeof hdr-1 ||
++           send(c,body,sizeof body,MSG_NOSIGNAL)!=sizeof body || close(c))_exit(35);
++    }
++    _exit(0);
++}
++
++static int battery(unsigned index, uint64_t *last)
++{
++    char buf[128],tail;
++    unsigned ordinal,soc,v,i;
++    unsigned long long begin,end;
++    int processed;
++    uint64_t t=now_ms();
++    if(t<60000 || index>=4 ||
++       parameter("/sys/module/pc_service_power/parameters/snapshot",buf,sizeof buf) ||
++       sscanf(buf,"P1 %u %llu %llu %d %u %u %u%c",&ordinal,&begin,&end,&processed,&soc,&v,&i,&tail)!=7 ||
++       ordinal!=index+1 || begin<t || end<begin || end-t>3000 || end>now_ms() ||
++       soc>65535 || v>65535 || i>65535 ||
++       (index && (begin<*last+55000 || begin>*last+65000)))return 0;
++    *last=begin;
++    for(unsigned j=0;j<sizeof(pc_cal)/sizeof(pc_cal[0]);j++)
++        if(processed==pc_cal[j].processed)
++            return pc_cal[j].deci>0 && pc_cal[j].deci<(index?380:350);
++    return 0;
++}
++
++static int sample(int ctl)
++{
++    unsigned char packet[12+4096];
++    apt_w64(packet,now_ms());
++#ifdef STATION_VM
++    int n=snprintf((char *)packet+12,4096,
++      "irq=116 empty_irq_passes=1 poll_passes=0 bell_arms=0 recheck=%d\ntx_outstanding=%d flow_blocked=%d\nring tx_cpl w=0 r=0 depth=1024 marker_waits=0\n",
++      RECHECK,stall?511:0,stall);
++#else
++    int fd=open("/sys/module/brcmfmac/parameters/completion_stats",O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
++    if(fd<0)return 0;
++    int n=read(fd,packet+12,4096);
++    close(fd);
++#endif
++    if(n<1 || n>=4096 || packet[n+11]!='\n')return 0;
++    apt_w32(packet+8,n);
++    return send(ctl,packet,n+12,MSG_NOSIGNAL)==n+12;
++}
++
++static int exercise(int ctl)
++{
++    struct pollfd p={ctl,POLLIN,0};
++    if(poll(&p,1,16000)<=0 || nextbyte(ctl,'A') || !continued(ctl,0) ||
++       now_ms()>=140000 || get_nprocs()!=8)return 1;
++    if(load_once("/reg.ko") || !registration(ctl) ||
++       !read_state(ctl,BEFORE_DRIVER,0,0,0) || now_ms()>=140000 ||
++       load_once("/driver.ko") || !check_device() ||
++       !read_state(ctl,BEFORE_OPEN,0,0,0) || get_nprocs()!=8)return 2;
++    int pair[2];
++    if(socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,pair))return 3;
++    pid_t parent=getpid(),worker=fork();
++    if(!worker)serve(pair[1],parent);
++    close(pair[1]);
++    uint64_t previous=now_ms(),last=0,first=0;
++    if(worker<0 || previous>=140000)return 3;
++    int f=open("/dev/watchdog0",O_WRONLY|O_CLOEXEC);
++    if(f<0)return 3;
++    struct watchdog_info info={0};
++    int timeout=0,zero=0,finished=0;
++    int ok=!ioctl(f,WDIOC_GETSUPPORT,&info) &&
++        !strncmp((char *)info.identity,"Gunyah Watchdog",sizeof info.identity) &&
++        (info.options&WDIOF_MAGICCLOSE) && !ioctl(f,WDIOC_GETTIMEOUT,&timeout) && timeout==32;
++    unsigned readings=0;
++    for(unsigned step=0;ok && step<48;step++){
++        if(step && (!in_window(previous,now_ms()) || !continued(ctl,step)))break;
++        uint64_t t=now_ms();
++        if((!step && t>=140000) || !in_window(previous,t) || ioctl(f,WDIOC_KEEPALIVE,&zero) ||
++           !read_state(ctl,ACTIVE,step,previous,t))break;
++        previous=t;
++        if(!step && meter_load())break;
++        if(t<60000){
++            usleep(5000000);
++            continue;
++        }
++        if(!readings || t>=last+57500){
++            if(!battery(readings++,&last))break;
++        }
++        if(!first){
++            struct pollfd gate={pair[0],POLLIN,0};
++            if(now_ms()-t>=4000 || send(pair[0],"A",1,MSG_NOSIGNAL)!=1 ||
++               poll(&gate,1,1000)!=1 || nextbyte(pair[0],'R'))break;
++            first=now_ms();
++            dprintf(2,"RECHECK_ACTIVE ms=%llu\n",(unsigned long long)first);
++        }
++        uint64_t start=now_ms();
++        unsigned char active=254;
++        if(start-first>=180000 || send(ctl,&active,1,MSG_NOSIGNAL)!=1)break;
++        for(int pulls=0;;){
++            uint64_t now=now_ms();
++            char cmd;
++            if(now>=start+7500 || now>=first+180000 || !in_window(t,now) ||
++               poll(&p,1,(int)(start+7500-now))!=1 || read(ctl,&cmd,1)!=1 ||
++               now_ms()>=first+180000 || !in_window(t,now_ms()))goto cleanup;
++            if(cmd=='F'){finished=1;goto cleanup;}
++            if(cmd=='N' && now_ms()-start>=4500)break;
++            if(cmd!='P' || pulls++>=2 || !sample(ctl))goto cleanup;
++        }
++    }
++cleanup:
++    kill(worker,SIGKILL);
++    int status;
++    int stopped=waitpid(worker,&status,0)==worker;
++    int magic=write(f,"V",1)==1;
++    int closed=close(f)==0;
++    int disabled=read_state(ctl,DISABLED,0,0,0);
++    if(!(stopped && magic && closed && disabled))return 4;
++    dprintf(2,"RECHECK_DISARMED finished=%d\n",finished);
++    unsigned char done=255;
++    if(!finished || !in_window(previous,now_ms()) ||
++       send(ctl,&done,1,MSG_NOSIGNAL)!=1 || poll(&p,1,5000)<=0 || nextbyte(ctl,'D'))return 5;
++    return 0;
++}
+diff --git a/workspace/public/src/platform/controllers/fyg8_attended/recheck/package.py b/workspace/public/src/platform/controllers/fyg8_attended/recheck/package.py
+new file mode 100644
+index 0000000000..642769a097
+--- /dev/null
++++ b/workspace/public/src/platform/controllers/fyg8_attended/recheck/package.py
+@@ -0,0 +1,34 @@
++"""Copy the listener packer and isolated Odin harness into a new private output."""
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++from build_recheck import BASE, EXTRA, HERE, ROOT, WORK, build, only, publish, read, require
++
++
++def package(q):
++    require(__debug__ and q.resolve()==q and q.is_relative_to(WORK), 'new private build required')
++    src=build.checked(HERE.parent/'early/package_station.py',
++        '3c93f4a278d9ffb59edcbbde211450fa942f1d8902ef470d7c248bfa768f86c8').decode()
++    src=only(src,"assert all(n.startswith('network/modules/') for n in archive if n.endswith('.ko'))",
++        f"assert {{n for n in archive if n.endswith('.ko') and not n.startswith('network/modules/')}}==set({EXTRA!r})")
++    src=only(src,"scope='unregistered H0 station diagnostic',variant='STA1'",
++             "scope='H0 TX completion study',variant='SESSION'")
++    with (q/'package-local.py').open('x') as f:
++        f.write(src)
++    with (q/'odin_bwrap.py').open('xb') as f:
++        f.write(build.checked(BASE/'odin_bwrap.py','41203dd181ff6539a9186fb315dcbf1a9f62421eb4bfe3f8af9bd0e11648571e'))
++    subprocess.run([sys.executable,q/'package-local.py',q],cwd=ROOT,check=True)
++    sys.path.insert(0,str(q))
++    import odin_bwrap
++    require(Path(odin_bwrap.__file__)==q/'odin_bwrap.py','nonlocal harness')
++    folder=q/'odin'
++    folder.mkdir(mode=0o700)
++    ap=read(q/'build/board/image.json')['ap']
++    publish(folder/'result.json',odin_bwrap.qualify(ROOT,ap,folder))
++
++
++if __name__=='__main__':
++    os.umask(0o077)
++    package(Path(sys.argv[1]).absolute())
+diff --git a/workspace/public/src/platform/controllers/fyg8_attended/recheck/qualify_recheck.py b/workspace/public/src/platform/controllers/fyg8_attended/recheck/qualify_recheck.py
+new file mode 100644
+index 0000000000..a6dd507b50
+--- /dev/null
++++ b/workspace/public/src/platform/controllers/fyg8_attended/recheck/qualify_recheck.py
+@@ -0,0 +1,167 @@
++"""Offline evidence for the two alternative first studies. No live registration."""
++import hashlib
++import json
++import os
++from pathlib import Path
++import re
++import sys
++import tempfile
++
++from build_recheck import (BASE, EXTRA, FIXED, HERE, MEMBERS, MODULE, OUT, RADIO, ROOT, SRC,
++                           WORK, archive, build, compile_guest, pin, publish, read, require,
++                           sha, sources, unpack, verify)
++from s22plus_autonomous_cycle_v1 import Cycle, CANDIDATE_SCHEMA, BLOCK_REFERENCE, sustained_profile
++from s22plus_autonomous_inspect_v1 import unpack_boot
++from s22plus_mainline_smp_v1 import member_receipt
++from s22plus_native_target_io_v3 import health_projection
++from s22plus_v2_attended_registry import TARGET, observe
++from s22plus_recheck_registry import PREVIOUS, OBSERVER, CASES
++from s22plus_wifi_odin_preflight_v1 import verify_evidence
++from station_vm import config
++
++OWNER=SRC/'mainline/s22plus_wdt_h0/watchdog_owner.py'
++REF=OUT/'s22plus-v2-link02-attended-h0-20261217-2/task-1/closed.json'
++
++
++def parent():
++    require(sha(REF)==PREVIOUS, 'wrong closure')
++    closed=read(REF)
++    task=read(verify(closed['task']))
++    end=read(verify(closed['current_android_terminal']))
++    health=read(verify(read(verify(end['terminal_result']))['health']))
++    require(closed['task']==pin(REF.with_name('task.json')) and task['lane']['target']==TARGET and
++            closed['terminal_state']==end['terminal_state']=='ANDROID_CLOSED_HEALTHY' and
++            closed['original_N_transfers_total']==closed['original_A_transfers_total']==1 and
++            closed['scientific_status']==end['mainline']['status']=='NO_PROOF' and closed['recovered'] and
++            end['research_closed'] and end['mainline']['original_a_return_proved'] and
++            end['mainline']['replay_authorized'] is False and health['rooted_android_health'] and
++            health==health_projection(health['captures'],task['target'],task['A']), 'wrong recovered parent')
++    return task
++
++
++def capture(q):
++    task=parent()
++    prior=read(verify(task['N']['qualification']))
++    link=read(verify(prior['lan_identity']))
++    (q/'lan').mkdir()
++    record=observe(task['mainline_access'],q/'lan',prior['lan_plan'],link['station'],link['mac'],remeasure=True)
++    publish(q/'lan.json',record)
++
++
++def rebuild(q):
++    for mode in ('vm','board'):
++        dest=q/'build'/mode
++        virtual=mode=='vm'
++        with tempfile.TemporaryDirectory(dir=q) as tmp:
++            other=Path(tmp)/mode
++            other.mkdir()
++            sources(other,virtual,'ab'.index(q.name))
++            compile_guest(other,virtual)
++            require(all(sha(p)==sha(dest/p.name) for p in other.iterdir()),'rebuild drift')
++        require(archive(dest,virtual)==(dest/'init.cpio.gz').read_bytes(),'archive drift')
++    publish(q/'repeat.json',{m:pin(q/'build'/m/'build.json') for m in ('board','vm')})
++
++
++def firmware(entries, kernel):
++    tree=kernel.parents[3]
++    config=(tree/'.config').read_text().splitlines()
++    release=(tree/'include/config/kernel.release').read_text().strip()
++    require(all(k in config for k in ('CONFIG_ARM64=y','CONFIG_SMP=y','CONFIG_PREEMPT=y',
++            'CONFIG_MODULE_UNLOAD=y','# CONFIG_MODVERSIONS is not set')) and sha(kernel)==build.PERF_SHA
++            and ('Linux version '+release+' ').encode() in kernel.read_bytes(),'kernel configuration')
++    expected=(release+' SMP preempt mod_unload aarch64').encode()
++    hashes={}
++    for name in ('brcmfmac','cfg80211','brcmutil','rfkill'):
++        data=entries['network/modules/'+name+'.ko'][0]
++        require([v.rstrip() for v in re.findall(b'vermagic=([^\x00]+)',data)]==[expected],'vermagic '+name)
++        hashes[name]=build.sha(data)
++    require(hashes['brcmfmac']==FIXED==sha(MODULE),'wrong driver')
++    return dict(vermagic=expected.decode(),modules=hashes)
++
++
++def evidence(q,arm):
++    records={}
++    for case,status in CASES.items():
++        folder=q/'tests'/dict(normal='n1',stall='s2').get(case,case)
++        record=pin(folder/'result.json')
++        result=read(verify(record))
++        serial=verify(result['serial']).read_bytes()
++        require(result['arm']==arm and result['vm']==pin(q/'build/vm/build.json') and
++                result['result']==status and result['guardian']=='download-request' and
++                result['device_actions']==0 and serial.count(b'VM_GUARD_RETURN download=1')==1,
++                'wrong VM result')
++        verify(result['fixture'],maximum=128<<20)
++        if status=='completed':
++            tx=result['tx']
++            require(tx==read(folder/'tx-result.json') and tx['series']['size']==tx['count']*58 and
++                    serial.index(b'BASE_CHECK stage=12 step=0 ok=1')<serial.index(b'RECHECK_ACTIVE')<
++                    serial.index(b'BASE_CHECK stage=15 step=0 ok=1')<serial.index(b'RECHECK_DISARMED finished=1'),
++                    'arm, active, disarm')
++            verify(tx['series'],maximum=8<<20)
++            samples=[read(verify(sample)) for sample in tx['samples']]
++            require(all(s['context']==tx['context'] and s['start']<=s['end'] for s in samples)
++                    and all(a['guest_ms']<b['guest_ms'] for a,b in zip(samples,samples[1:])), 'sample order')
++        records[case]=record
++    return records
++
++
++def seal(q):
++    task=parent()
++    require(sha(BASE/'delivery.json')=='7f795d93b888354bea009442362729d4ccad89d60a70bc82b39e928b43e7d60c',
++            'listener delivery')
++    prior=read(BASE/'delivery.json')
++    arm='ab'.index(q.name)
++    b=q/'build/board'
++    image=read(b/'image.json')
++    ap=verify(image['ap'],maximum=128<<20)
++    require(ap==b/'AP.tar.md5' and image['variant']=='SESSION' and image['authority'] is image['physical'] is False
++            and all(sha(q/'pack-scratch/package'/p/'odin4/AP.tar.md5')==sha(ap) for p in ('pack-a','pack-b')),
++            'package')
++    odin=pin(q/'odin/result.json')
++    verify_evidence(ROOT,image['ap'],read(verify(odin)))
++    runtime=dict(image['runtime'],**{k:image[k] for k in ('dtb','kernel','initramfs')})
++    require(all(runtime[k]==prior['runtime_sources'][k] for k in ('dtb','kernel')), 'kernel/DT')
++    rows=unpack(verify(runtime['initramfs'],maximum=128<<20).read_bytes())
++    radio=firmware(rows,verify(runtime['kernel'],maximum=128<<20))
++    for k in (*EXTRA,RADIO):
++        dest=b/'members'/k
++        dest.parent.mkdir(parents=True,exist_ok=True)
++        with dest.open('xb') as out:
++            out.write(rows[k][0])
++        runtime[k]=pin(dest)
++    repeats=read(q/'repeat.json')
++    for mode,record in repeats.items():
++        v=read(verify(record))
++        require(v['arm']==arm and v['vm']==(mode=='vm') and
++                v['initramfs']==sha(q/'build'/mode/'init.cpio.gz'),'repeated builds')
++    loader=[]
++    flashed=build.sha(unpack_boot(ap.read_bytes())['kernel'])
++    for name,status,n in [('entry-tests','PASS_H0_QEMU_ACTUAL_EXCEPTION_LEVELS',3),
++                          ('loader-tests','PASS_H0_ACTUAL_ARM64_LOADER',20)]:
++        ref=pin(b/name/'result.json')
++        check=read(verify(ref))
++        require(check['loader_sha256']==flashed and check['device_actions']==0 and
++                check['status']==status and len(check['cases'])==n,'loader')
++        loader.append(ref)
++    link=pin(q/'lan.json')
++    plan=read(verify(link))['plan']
++    require(prior['lan_plan']==dict(plan,ifindex=prior['lan_plan']['ifindex']) and
++            ('#define APT_HOST_IP "'+plan['host'].split('/')[0]+'"') in (b/'peer_constants.h').read_text(),
++            'LAN peer')
++    records=evidence(q,arm)
++    shared=dict(ap=image['ap'],runtime_sources=runtime,recheck=arm,device_actions=0,authority=False,
++                lan_identity=link,predecessor=pin(REF))
++    proof=publish(q/'qualification.json',dict(shared,schema='recheck-h0-v1',status='H0_ONLY',radio=radio,
++            loader=loader,records=records,repeats=repeats,owner=pin(OWNER),observer=pin(ROOT/OBSERVER)))
++    value=dict(shared,schema='s22plus-mainline-watchdog-delivery-v1',variant='SESSION',steps=None,
++               lan_seconds=180,station_start='USB1',member=member_receipt(image['ap']),odin=odin,
++               image=pin(b/'image.json'),network=prior['network'],port=47649,control_port=48479,
++               qualification=proof,qemu=list(records.values()),lan_plan=plan,**config(b))
++    print(q.name,publish(q/'delivery.json',value)['sha256'])
++
++
++if __name__=='__main__':
++    os.umask(0o077)
++    q=Path(sys.argv[2]).absolute()
++    require(__debug__ and q.parent==WORK and q.resolve()==q and q.name in ('a','b'),'private study')
++    dict(capture=capture,rebuild=rebuild,seal=seal)[sys.argv[1]](q)
+diff --git a/workspace/public/src/platform/controllers/fyg8_attended/recheck/relay.inc b/workspace/public/src/platform/controllers/fyg8_attended/recheck/relay.inc
+new file mode 100644
+index 0000000000..2755a89797
+--- /dev/null
++++ b/workspace/public/src/platform/controllers/fyg8_attended/recheck/relay.inc
+@@ -0,0 +1,33 @@
++    for step:=byte(0);step<=48; {
++        var tag [1]byte
++        if _,err=io.ReadFull(ctl,tag[:]);err!=nil{return err}
++        if err=sc.SetDeadline(time.Now().Add(12*time.Second));err!=nil{return err}
++        if tag[0]==255 && step>0 {
++            if err=send(sc,[]byte("W12DONE1"),ctx[:]);err!=nil{return err}
++            return send(ctl,[]byte("D"))
++        }
++        if tag[0]==254 && step>0 {
++            if err=send(sc,[]byte("RCHKARM1"),ctx[:],[]byte{step});err!=nil{return err}
++            for {
++                if _,err=io.ReadFull(sc,tag[:]);err!=nil{return err}
++                if err=send(ctl,tag[:]);err!=nil{return err}
++                if tag[0]!='P'{break}
++                var header [12]byte
++                if _,err=io.ReadFull(ctl,header[:]);err!=nil{return err}
++                n:=binary.BigEndian.Uint32(header[8:])
++                if n==0||n>=4096{return fmt.Errorf("counter length")}
++                data:=make([]byte,n)
++                if _,err=io.ReadFull(ctl,data);err!=nil{return err}
++                if err=send(sc,header[:],data);err!=nil{return err}
++            }
++            continue
++        }
++        if tag[0]!=step{return fmt.Errorf("step")}
++        if err=send(sc,[]byte("W12STEP1"),ctx[:],tag[:]);err!=nil{return err}
++        if err=same(sc,append(append([]byte("W12CONT1"),ctx[:]...),step));err!=nil{return err}
++        if err=send(ctl,tag[:]);err!=nil{return err}
++        step++
++    }
++    return fmt.Errorf("budget")
++}
++func main(){if run()!=nil{os.Exit(1)}}
+diff --git a/workspace/public/src/platform/controllers/fyg8_attended/recheck/virtual.py b/workspace/public/src/platform/controllers/fyg8_attended/recheck/virtual.py
+new file mode 100644
+index 0000000000..ed8fd3f536
+--- /dev/null
++++ b/workspace/public/src/platform/controllers/fyg8_attended/recheck/virtual.py
+@@ -0,0 +1,139 @@
++"""ARM64 two-NIC VM. No drives, forwarding, host USB or physical interfaces."""
++import os
++from pathlib import Path
++import socket
++import subprocess
++import sys
++import time
++import inspect
++import threading
++from build_recheck import WORK, build, codec, unpack, sha, require, read, publish, pin
++import vm
++from mainline.s22plus_wdt_h0 import watchdog_owner as owner
++from s22plus_v2_service_start import rederive
++from s22plus_mainline_backup_v1 import tls_context
++from cryptography.hazmat.primitives import hashes
++
++
++def run(q, case, tag):
++    require(__debug__ and q.resolve()==q and q.is_relative_to(WORK) and
++            case in ('normal','stall','stop','loss','deny') and tag.isalnum(),'isolated VM only')
++    x=q/'build/vm'
++    folder=q/'tests'/tag
++    folder.mkdir(mode=0o700,parents=True)
++    info=read(x/'build.json')
++    require(info['vm'] and info['kernel']==sha(build.PERF_KERNEL)==build.PERF_SHA and
++            info['initramfs']==sha(x/'init.cpio.gz'),'changed VM')
++    ram=unpack((x/'init.cpio.gz').read_bytes())
++    ram['diag']=(('diag='+case+'\n').encode(),0o100400,0,0,0)
++    image=folder/'fixture.cpio.gz'
++    image.write_bytes(codec().archive(ram))
++    cmd=vm.command(x,8,build.PERF_KERNEL)
++    i=cmd.index('-drive')
++    del cmd[i:i+4]
++    cmd[cmd.index('-initrd')+1]=image
++    # Two restricted user networks. Only loopback forwards to the three guest
++    # sockets exist. No host interface, route, admin capability or shared TAP.
++    with socket.socket() as a, socket.socket() as b, socket.socket() as c:
++        for sock in (a,b,c):
++            sock.bind(('@VM_LOOPBACK@',0))
++        usb, web, ready = [sock.getsockname()[1] for sock in (a,b,c)]
++    i=cmd.index('-netdev')
++    cmd[i+1]=('user,id=lan,restrict=on,net=@VM_LAN_NET@/24,host=@VM_LAN_HOST@,'
++              f'hostfwd=tcp:@VM_LOOPBACK@:{web}-@VM_LAN_PEER@:8080,'
++              f'hostfwd=tcp:@VM_LOOPBACK@:{ready}-@VM_LAN_PEER@:48479')
++    cmd[i+5]=('user,id=usb,restrict=on,net=@VM_USB_NET@/24,host=@VM_USB_HOST@,'
++              f'hostfwd=tcp:@VM_LOOPBACK@:{usb}-@VM_USB_PEER@:47649')
++    # Keep the guest HTTP Host and the production request, deadline and digest.
++    src=inspect.getsource(owner._fixed_web)
++    assert src.count('peer=(address,8080)')==1
++    env=dict(vars(owner))
++    exec(src.replace('peer=(address,8080)',f'peer=("@VM_LOOPBACK@",{web})'),env)
++    owner._fixed_web=env['_fixed_web']
++    ctx,cert=tls_context(dict(credentials={k:pin(x/'keys'/k) for k in ('server.crt','client.crt','client.key')}))
++    start=owner.clock()
++    meta=dict(variant='SESSION',task=(x/'keys/binding').read_bytes().hex(),image=info['initramfs'],
++              wifi=dict(network='@VM_LAN_NET@/24',local='@VM_LOOPBACK@',interface='lo',
++                        ifindex=socket.if_nametoindex('lo'),port=48479),
++              host_boot=owner.host_boot(), from_ns=start,last_permit_ns=start+120*owner.SECOND,
++              end_ns=start+350*owner.SECOND,station_start='USB1',lan_seconds=180,usb_observer='W3U1-32',
++              server_sha256=cert.fingerprint(hashes.SHA256()).hex(),recheck=info['arm'])
++    publish(folder/'owner.json',meta)
++    with (folder/'serial.log').open('xb') as serial:
++        errors=[]
++        def reply():
++            try:
++                while owner.clock()-start<75*owner.SECOND and guest.poll() is None:
++                    try:
++                        with socket.create_connection(('@VM_LOOPBACK@',ready),timeout=3) as conn:
++                            packet=owner._exact(conn,164)
++                            class Response:
++                                def sendto(self,data,peer):
++                                    conn.sendall(data)
++                            key=(x/'keys/wifi.key').read_bytes()
++                            require(owner.switch_request(folder,meta,key,packet,'@VM_LAN_PEER@',48479,Response())=='grant','readiness')
++                            return
++                    except (OSError,EOFError):
++                        time.sleep(.1)
++                raise ValueError('missing virtual readiness')
++            except Exception as exc:
++                errors.append(exc)
++        guest=None
++        try:
++            guest=subprocess.Popen(cmd,env=dict(LD_LIBRARY_PATH=str(vm.QROOT/'usr/lib/x86_64-linux-gnu'),LANG='C'),
++                                   stdin=subprocess.DEVNULL,stdout=serial,stderr=subprocess.STDOUT)
++            listener=threading.Thread(target=reply,daemon=True)
++            while True:
++                try:
++                    tcp=socket.create_connection(('@VM_LOOPBACK@',usb),timeout=3)
++                    tls=ctx.wrap_socket(tcp)
++                    break
++                except OSError:
++                    if guest.poll() is not None or owner.clock()-start>70*owner.SECOND:raise
++                    time.sleep(.1)
++            with tls:
++                listener.start()
++                def event(kind,i):
++                    if kind=='step' and i==0 and case=='stop':
++                        owner.stop(folder,'fixture')
++                    if kind=='step' and i==1 and case=='loss':
++                        tls.shutdown(socket.SHUT_RDWR)
++                    if kind=='after-consume' and case=='deny':
++                        return 'drop'
++                tls.settimeout(25)
++                result=owner.tls_exchange(tls,folder,meta,cert,virtual=True,on_event=event)
++            require(guest.wait(timeout=20)==0,'guest did not terminate')
++        finally:
++            if guest and guest.poll() is None:
++                guest.kill()
++                guest.wait()
++            if errors:
++                raise errors[0]
++    log=(folder/'serial.log').read_bytes()
++    proof=rederive(folder,cert,read(folder/'consumed.json'))
++    require(not errors and len(proof['events'])==28 and log.count(b'VM_GUARD_RETURN download=1')==1
++            and not any(x in log for x in (b'BUG:',b'WARNING:',b'Oops:',b'Kernel panic')), 'station or return')
++    tx=None
++    if case in ('normal','stall'):
++        tx=read(folder/'tx-result.json')
++        require(result=='completed' and log.index(b'RECHECK_ACTIVE') < log.index(b'RECHECK_DISARMED finished=1')
++                < log.index(b'STATION_VM_RETURN status=0') < log.index(b'VM_GUARD_RETURN')
++                and (folder/'done.json').exists() and tx['arm']==info['arm'],'unconfirmed release')
++        reasons=[read(Path(s['path']))['reason'] for s in tx['samples']]
++        require(reasons[0]=='baseline' and
++                ((case=='normal' and tx['status']=='COMPLETE' and tx['count']>0 and reasons.count('cadence')>=30)
++                 or (case=='stall' and tx['status']=='TIMEOUT' and tx['count']==2 and reasons==['baseline','stall'])),
++                'wrong HTTP or pull outcome')
++    else:
++        require(result==dict(stop='stopped',loss='session-lost',deny='lost')[case] and
++                not list(folder.glob('pull-*')) and not (folder/'done.json').exists() and
++                (b'RECHECK_DISARMED' in log)==(case=='loss') and b'RECHECK_ACTIVE' not in log,'fault scope')
++    publish(folder/'result.json',dict(case=case,arm=info['arm'],fixture=pin(image,maximum=128<<20),
++        vm=pin(x/'build.json'),result=result,tx=tx,serial=pin(folder/'serial.log'),device_actions=0,
++        physical=False,steps=len(list(folder.glob('step-*.json'))),guardian='download-request'))
++    print(case,result,tx and tx['count'])
++
++
++if __name__=='__main__':
++    os.umask(0o077)
++    run(Path(sys.argv[1]).absolute(),*sys.argv[2:])
+diff --git a/workspace/public/src/scripts/revalidation/s22plus_recheck_observer.py b/workspace/public/src/scripts/revalidation/s22plus_recheck_observer.py
+new file mode 100644
+index 0000000000..095ecc00a1
+--- /dev/null
++++ b/workspace/public/src/scripts/revalidation/s22plus_recheck_observer.py
+@@ -0,0 +1,105 @@
++"""One FYG8 short TX offer. Only the original watchdog owner controls CONT and STOP."""
++import hashlib
++import re
++import struct
++import threading
++
++from s22plus_native_records_v3 import clock, pin, publish, read, require, verify
++from mainline.s22plus_wdt_h0 import watchdog_owner as owner
++
++
++def pull(tls, folder, ctx, arm, index, reason):
++    start = clock()
++    publish(folder/f'pull-{index:02d}.json', dict(at=start, context=ctx.hex(), reason=reason))
++    tls.sendall(b'P')
++    ms, size = struct.unpack('>QI', owner._exact(tls, 12))
++    require(60000 <= ms < 325000 and 0 < size < 4096, 'bad counter envelope')
++    raw = owner._exact(tls, size)
++    receipt = publish(folder/f'stats-{index:02d}.json',
++                      dict(start=start, end=clock(), guest_ms=ms, context=ctx.hex(), raw=raw.hex(), reason=reason))
++    require(re.findall(rb'\brecheck=([01])\n', raw) == [str(arm).encode()] and
++            b'\nring tx_cpl ' in raw and b'tx_outstanding=' in raw and b'flow_blocked=' in raw,
++            'wrong completion observer or arm')
++    return receipt
++
++
++class Offer:
++    def __init__(self, folder, meta, ctx, valid, end):
++        self.folder, self.meta, self.ctx = folder, meta, ctx
++        self.valid, self.end = valid, end
++        self.stop = threading.Event()
++        self.done = threading.Event()
++        self.worker = None
++        self.samples = []
++        self.outcome = dict(status='INCOMPLETE', count=0, context=ctx.hex(), arm=meta['recheck'])
++        self.finished = False
++
++    def guard(self):
++        require(not self.stop.is_set() and self.valid(self.end) and clock()-self.heartbeat < 9*owner.SECOND,
++                'TX cancelled or stale')
++
++    def load(self):
++        state = self.outcome
++        trace = {}
++        try:
++            sw = read(self.folder/'switch-consumed.json')
++            permit = read(self.folder/'consumed.json')
++            address = read(verify(sw['received']))['station']
++            require(permit['context'] == self.ctx.hex() and permit['boot'] == sw['boot'] and
++                    owner._station_ok(self.meta, address), 'wrong TX endpoint')
++            wifi = self.meta['wifi']
++            digest = hashlib.sha256(permit['boot'].encode()+b'\n'+b'Z'*(owner.LAN_BYTES-37)).digest()
++            with (self.folder/'tx.bin').open('xb', buffering=0) as out:
++                while clock() < self.until:
++                    self.guard()
++                    require(state['count'] < owner.LAN_LIMIT, 'request ceiling')
++                    trace = dict(sequence=state['count']+1)
++                    row = owner._fixed_web(address, wifi['local'], wifi['interface'], wifi['ifindex'],
++                                           digest, self.guard, trace=trace)
++                    require(out.write(row) == len(row), 'short evidence write')
++                    state['count'] += 1
++            state.update(status='COMPLETE')
++        except Exception as exc:
++            state.update(error=type(exc).__name__, trace=trace)
++            if isinstance(exc, TimeoutError):
++                state.update(status='TIMEOUT')
++        finally:
++            state.update(ended=clock())
++            self.done.set()
++
++    def window(self, tls, step):
++        # The relay can send ARM only after checked ACTIVE and a valid meter.
++        require(not self.finished and step > 0 and owner._exact(tls, 33) == self.ctx+bytes([step]),
++                'wrong active window')
++        self.heartbeat = clock()
++        self.guard()
++        if not self.done.is_set():
++            self.sample(tls, 'cadence' if self.worker else 'baseline')
++        if not self.worker:
++            self.until = clock()+170*owner.SECOND
++            publish(self.folder/'tx-intent.json', dict(until=self.until, step=step, context=self.ctx.hex(),
++                    bytes=owner.LAN_BYTES, pacing_ns=0, timeout_s=2))
++            self.worker = threading.Thread(target=self.load, daemon=True)
++            self.worker.start()
++        if not self.done.wait(5):
++            self.guard()
++            tls.sendall(b'N')
++            return
++        self.guard()
++        if self.outcome['status'] != 'COMPLETE':
++            self.sample(tls, 'stall')
++        path = self.folder/'tx.bin'
++        if path.exists() and path.stat().st_size:
++            self.outcome['series'] = pin(path, maximum=owner.LAN_LIMIT*owner.LAN_ROW.size)
++        publish(self.folder/'tx-result.json', dict(self.outcome, samples=self.samples))
++        self.finished = True
++        tls.sendall(b'F')
++
++    def sample(self, tls, reason):
++        require(len(self.samples) < 40, 'counter budget')
++        self.samples.append(pull(tls, self.folder, self.ctx, self.meta['recheck'], len(self.samples), reason))
++
++    def close(self):
++        self.stop.set()
++        if self.worker and self.worker.ident is not None:
++            self.worker.join(3)
+diff --git a/workspace/public/src/scripts/revalidation/s22plus_recheck_registry.py b/workspace/public/src/scripts/revalidation/s22plus_recheck_registry.py
+new file mode 100644
+index 0000000000..33624a332f
+--- /dev/null
++++ b/workspace/public/src/scripts/revalidation/s22plus_recheck_registry.py
+@@ -0,0 +1,75 @@
++"""Two SESSION-only FYG8 choices after the closed LINK-02 negative."""
++from s22plus_native_records_v3 import pin, read, require, verify
++from s22plus_v2_attended_registry import ROOT, TARGET, network_digest, LISTENER_CATALOG
++
++CATALOG = 'workspace/public/src/device-action/bindings/s22plus_v2_recheck_catalog.json'
++OBSERVER = 'workspace/public/src/scripts/revalidation/s22plus_recheck_observer.py'
++SOURCES = (CATALOG, OBSERVER, 'workspace/public/src/scripts/revalidation/s22plus_recheck_registry.py')
++SCOPE = 'S22PLUS_FYG8_V2_RECHECK'
++BASE = 'workspace/private/outputs/s22plus-v2-recheck-h0-20261217/'
++PREVIOUS = '645ad58d56fcc9093da6a8e324e26f0e98c51d4634823e041b311e3994e17a5a'
++FIXED = 'a5528bd739c618d1fa70c095b95cfe83b5ffd54c4daf1b106dd82acefe35b63a'
++CASES = dict(normal='completed', stall='completed', stop='stopped', loss='session-lost', drop='lost')
++
++
++def load(release, parent, existing):
++    ref = pin(ROOT/CATALOG)
++    data = read(verify(ref))
++    require(set(data) == {'target','after','previous','arms'} and data['target'] == TARGET and
++            data['previous'] == PREVIOUS and data['after'] == parent.ap and
++            set(data['arms']) == {'a','b'}, 'wrong recheck parent')
++    result = {}
++    used = {v for study in existing for v in (study.ap, study.seal)}
++    for arm in ('a','b'):
++        item = data['arms'][arm]
++        require(set(item) == {'ap','seal','init'} and all(type(v) is str and len(v)==64 and
++                bytes.fromhex(v).hex()==v and v not in used for v in item.values()) and
++                len(set(item.values()))==3, 'bad recheck identity')
++        used.update(item.values())
++        name = 'recheck-20261217-'+arm
++        result[name] = release('s22plus-mainline-v2-'+name, item['ap'], item['seal'],
++            BASE+arm+'/delivery.json', BASE+arm+'/attended-disabled', PREVIOUS, parent.owner,
++            SCOPE, 'workspace/public/src/device-action/bindings/s22plus_mainline_autonomous_session_v1_review.json',
++            'AUTHENTICATED_SESSION_CANDIDATE')
++    return result, ref['sha256']
++
++
++def validate(value, version, artifacts):
++    arm = version.schema[-1]
++    row = read(ROOT/CATALOG)['arms'][arm]
++    runtime = value['runtime_sources']
++    require(value['ap']['sha256']==row['ap']==version.ap and version.seal==row['seal'] and
++            value['predecessor']['sha256']==version.previous==PREVIOUS and
++            value['schema']=='s22plus-mainline-watchdog-delivery-v1' and value['variant']=='SESSION'
++            and value['steps'] is None and value['authority'] is False and value['device_actions']==0
++            and value['station_start']=='USB1' and value['lan_seconds']==180
++            and type(value['recheck']) is int and value['recheck']==('ab'.index(arm))
++            and runtime['init']['sha256']==row['init'] and runtime['network/modules/brcmfmac.ko']['sha256']==FIXED
++            and network_digest(value['network'])==read(ROOT/LISTENER_CATALOG)['network_sha256']
++            and not set(value).intersection(('performance','idle_mode','service_observer','observed_keys','lan_diagnostics')),
++            'wrong recheck envelope')
++    if not artifacts:
++        return
++    link = read(verify(value['lan_identity']))
++    evidence = read(verify(value['qualification']))
++    require(link['plan']==value['lan_plan'] and evidence['schema']=='recheck-h0-v1' and
++            evidence['device_actions']==0 and evidence['authority'] is False and
++            all(evidence[k]==value[k] for k in ('recheck','ap','predecessor','lan_identity','runtime_sources'))
++            and set(evidence['records'])==set(CASES) and list(evidence['records'].values())==value['qemu']
++            and len(evidence['loader'])==2 and evidence['observer']==pin(ROOT/OBSERVER) and
++            evidence['owner']==pin(ROOT/'workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py'),
++            'wrong recheck qualification')
++    for name, status in CASES.items():
++        result = read(verify(evidence['records'][name]))
++        require(result['case']==('deny' if name=='drop' else name) and result['arm']==value['recheck']
++                and result['result']==status and result['guardian']=='download-request' and
++                result['physical'] is False and result['device_actions']==0, 'wrong recheck VM result')
++        verify(result['serial'])
++        if status=='completed':
++            tx=result['tx']
++            require(tx['status']==('TIMEOUT' if name=='stall' else 'COMPLETE') and tx['count']>0 and
++                    len(tx['samples'])>=2, 'missing counter evidence')
++            for sample in tx['samples']:
++                verify(sample)
++    for receipt in [link['address'],link['route'],*evidence['loader']]:
++        verify(receipt)

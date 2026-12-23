@@ -70,6 +70,31 @@ class SessionExchangeTest(wo.OwnerFixture):
         self.assertEqual(facts['status'], m4.SESSION_STATUS)
         self.assertEqual((facts['session_end'], len(facts['progress_acknowledgements'])), ('DISARMED', 40))
 
+    def test_wifi_timeout_does_not_block_disarm_or_allow_reentry(self):
+        boot = uuid.uuid4()
+        self.assertEqual(self.switch(boot)[0], 'grant')
+        wo.publish(self.folder / 'lan-result.json', dict(status='INCOMPLETE', error='TimeoutError'))
+        self.assertEqual(self.run_session(boot, 3), ('completed', 'done'))
+        self.assertEqual(self.switch(uuid.uuid4())[0], 'deny')
+        facts = self.proof()
+        self.assertEqual(facts['session_end'], 'DISARMED')
+        self.assertEqual(facts['disarm_verified_at'], read(self.folder / 'done.json')['at'])
+        self.assertNotIn('tx_observation', facts)
+
+    def test_tx_result_cannot_substitute_for_disarm_or_add_a_control_frame(self):
+        self.assertEqual(self.switch(uuid.uuid4())[0], 'grant')
+        wo.publish(self.folder / 'tx-result.json', dict(status='COMPLETE'))
+        ctx = b'C' * 32
+        for frame, reason in [(b'RCHKARM1', 'wrong progress step'),
+                              (b'W12DONE1', 'wrong disarm context')]:
+            stream = mock.Mock()
+            stream.recv.side_effect = [frame, b'X' * 32]
+            with self.subTest(frame=frame), self.assertRaisesRegex(wo.SessionError, reason):
+                owner._session_steps(stream, self.folder, self.meta, ctx, lambda end: True, mock.Mock())
+            stream.sendall.assert_not_called()
+            self.assertFalse((self.folder / 'done.json').exists())
+        self.assertFalse(list(self.folder.glob('step-*.json')))
+
     def test_hang_or_bite_records_the_loss_then_the_reentry_refusal(self):
         boot, reentry = uuid.uuid4(), uuid.uuid4()
         self.switch(boot)
