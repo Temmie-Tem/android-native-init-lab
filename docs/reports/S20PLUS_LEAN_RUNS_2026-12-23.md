@@ -545,3 +545,22 @@ attended, short stay, panel left on.
   conversion ever started. This blocked the longer stay in run 23 as well.
 - The Wi-Fi result matters for the S22+: this driver family crosses many ring
   laps here. The S22+ stall is not a general fault of the shared code.
+
+Run 27 closed `ANDROID_CLOSED_HEALTHY` at 22:43:55.
+
+## Run 28: the UFS device does not answer, with or without a reset
+
+AP `e7296057…`, started 22:43:59, `ANDROID_CLOSED_HEALTHY` at 22:55:48. U3 image,
+attended, armed once at 22:46:08.
+
+| Attempt | Link startup | Time |
+|---|---|---:|
+| 1, as in run 26 | failure 1, PA error `80000010`, DME error `80000001` | 100.5 ms |
+| 2, after one device reset with stock pin states | the same | 100.5 ms |
+
+- All local UniPro settings before the link command were accepted, and the PHY
+  reports ready. The device side never answers within the full 100 ms.
+- A missing device reset is ruled out as the only cause.
+- The controller register CFG1 reads `5c5c052c` before our reset and `1c00052c`
+  after it. We do not restore the lost bits. Whether they matter is open.
+- No storage command was sent.
