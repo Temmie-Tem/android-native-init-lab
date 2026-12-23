@@ -6,6 +6,12 @@
 
 These are H0 results on base `4170fef4f9`. No phone, real USB node, real ADB, live owner or grant was used, and no contract was edited.
 
+## First use on the phones
+
+**S20+, 16:43.** Candidate and original BOOT transfers, both censuses and the health check worked in the sandbox (`7fd2da23…`).
+
+**S22+, 16:50.** No candidate was sent (`86c5cfff…`). The one snapshot taken as Download appeared failed with `usbfs endpoint changed during snapshot`, because udev was still setting the owner and mode of the new node. The runner then restored the original BOOT through the sandbox and closed healthy. The S20+ code already repeated this read. `_settled` now waits up to ten seconds for two equal reads on the S22+ side too, only before any intent. A short independent review objected to the 0.25 s step at the deadline; the step is now capped by the time left, and the restore window is far longer than one step.
+
 ## What runs independently
 
 The [FYG8 runner](../../workspace/public/src/scripts/revalidation/s22plus_lean.py) and [IYC2 runner](../../workspace/public/src/scripts/revalidation/s20plus_lean.py) share [lean_boot.py](../../workspace/public/src/scripts/revalidation/lean_boot.py). Each holds a shared lock on the validated legacy registry inode and an exclusive lock on its own runs directory through health, also for `recover()`. A legacy exclusive session excludes both. There is no transfer queue, peer presence proof or shared transfer deadline. All programs need the same private tree and lock inodes. Tests used disposable registries.

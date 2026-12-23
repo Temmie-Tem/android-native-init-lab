@@ -80,6 +80,7 @@ class LeanTests(unittest.TestCase):
         self.fake(io.lane, 'revalidate_binding')
         self.fake(io, 'usb_snapshot', side_effect=self.snapshot)
         self.fake(io, 'wait_departure')
+        self.fake(lean, 'SETTLE', lean.NS//2)
         self.download = self.fake(lean, '_wait_download', side_effect=self.endpoint)
         self.fake(lean.lean_boot, 'bound_node', side_effect=lambda *a: nullcontext(1))
         self.home = self.fake(lean, '_android_present', return_value=True)
@@ -267,6 +268,18 @@ class LeanTests(unittest.TestCase):
         self.raw.side_effect = self.command
         io.usb_snapshot.side_effect = self.snapshot
         self.assertTrue(lean.recover()['restored'])
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
+    def test_udev_changing_a_new_node_is_only_waited_out(self):
+        seen = {}
+        def change(port, folder):
+            seen[folder.name] = seen.get(folder.name, 0)+1
+            if folder.name in ('candidate', 'restore') and seen[folder.name] <= 2:
+                raise io.usbfs.UsbfsIdentityError('usbfs endpoint changed during snapshot')
+            return self.snapshot()
+        io.usb_snapshot.side_effect = change
+        with patch.object(lean, 'SETTLE', 10*lean.NS):
+            self.assertEqual(self.trial()['candidate'], 'TRANSFERRED')
         self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
 
     def test_scope_mismatch(self):

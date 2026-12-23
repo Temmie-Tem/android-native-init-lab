@@ -37,6 +37,7 @@ RUNS = lean_boot.S22
 BOOT_SIZE = 96 << 20
 ADB = Path('/usr/bin/adb')
 NS = 10**9
+SETTLE = 10*NS
 LANE = target.lane.SOURCE_TOPOLOGY
 USB_ROOT = Path('/sys/bus/usb/devices')
 RESERVE = 'restore.space'
@@ -190,6 +191,30 @@ def _wait_download(deadline, guard, previous):
     raise TimeoutError('Download did not arrive on the bound port')
 
 
+def _settled(folder, previous, guard, deadline):
+    """Two equal reads of the new node. Udev changes its owner and mode just
+    after arrival, which a single read reports as a changed endpoint. Only
+    these reads are repeated, never a transfer."""
+    limit = min(deadline, clock()+SETTLE)
+    seen = None
+    while True:
+        guard()
+        try:
+            current = target.usb_snapshot(LANE, folder)
+            node = current['snapshot']
+            found = node, current['identity'], target.download_identity(node['path'])
+            require(node['birth_time_ns'] > previous['snapshot']['birth_time_ns'], 'stale Download endpoint')
+            if found == seen:
+                return current, found[2]
+            seen = found
+        except (OSError, ValueError, target.usbfs.UsbfsIdentityError):
+            seen = None
+            if clock() >= limit:
+                raise
+        require(clock() < limit, 'Download endpoint did not settle')
+        time.sleep(min(0.25, max(0, limit-clock())/NS))
+
+
 def _android_present(device):
     # Android exposes its serial. Download does not.
     node = USB_ROOT/LANE.removeprefix('usb:')
@@ -215,11 +240,9 @@ def _flash(folder, odin, ap, deadline, previous, guard, intent, locks, *, origin
     if original:
         lean_boot.spend(folder.parent, 56)
     folder.mkdir(mode=0o700, exist_ok=writer is not None)
-    current = target.usb_snapshot(LANE, folder)
+    current, identity = _settled(folder, previous, guard, deadline)
     node = current['snapshot']
     device = node['path']
-    identity = target.download_identity(device)
-    require(node['birth_time_ns'] > previous['snapshot']['birth_time_ns'], 'stale Download endpoint')
 
     def check():
         guard()
