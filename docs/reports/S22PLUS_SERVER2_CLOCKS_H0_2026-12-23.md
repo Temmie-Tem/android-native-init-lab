@@ -56,13 +56,84 @@ Private evidence is in `workspace/private/scratch/server2/`, including `trial-1/
 | Short VM Zstd | `5b126ff56296c48c4d5ee60f98dd9a557ac56063ffcf37fe985224f4ce03ce47` |
 | memlat | `4c94645cea108906ad537f1624d0c8d805e7eea449eade6be58b09bfe9be2cc3` |
 
+## server3 · controlled bandwidth comparison
+
+**PASS_GO for H0.** Both VMs finished armed. The [consumer](../../workspace/public/src/platform/base_v2/resident_ram/server3_icc.inc) requests two peak rates directly. The operator measured 0.25 → 13.1 GB/s on S20+ CPU 7 with clock retention. Both S22+ kernels already skip clock cleanup. Handset benefit remains unknown.
+The prepared perf inputs and throughput report were read in the sibling checkouts. A fixed consumer gives reproducible steps. BWMON would change the vote during each sweep. The stock memlat thresholds omit CPU LUT rows. Using those as CPU OPPs could remove CPU frequencies.
+Leave EPSS L3 alone. FYG8 has L3 policy maps but the live LUT is unknown. The B tree lacks an EPSS L3 provider. If reads remain slow with higher measured DDR, compare the cache-size transitions before adding another variable.
+
+| Mode | CPU → LLCC MHz / peak kB/s | LLCC → DDR MHz / peak kB/s |
+|---|---:|---:|
+| off, default | withdraw / 0 | withdraw / 0 |
+| medium | 600 / 9,600,000 | 1,555 / 6,220,000 |
+| max | 1,066 / 17,056,000 | 3,196 / 12,784,000 |
+
+The [table check](../../workspace/public/src/platform/base_v2/resident_ram/server3_stock.py) uses saved FYG8 DCVS rows and vendor `dcvs_icc.c:32–35`. Multiply kHz by bus widths 16 and 4. No channel multiplier, voltage writes or sleep vote. Tag 3 selects active and wake. Average requests are zero. Raise DDR first and lower LLCC first.
+Read `llcc_req` and `ddr_req` against destination `avg` and `peak` in kB/s. Recheck `synced` and initial floors if peaks stay high at idle. Other clients survive withdrawal. RPMh commit errors can be hidden by `qcom_icc_set`. Aggregates alone prove no clock rate.
+**Heat.** Default off avoids extra idle demand. Elevated votes expire after 150 s and a new selection renews the interval. Expect more fabric power and heat even between samples. A faster job might consume less total energy. No measured watt estimate. Thermal, charging, guardian, watchdog, panel and return code match server2.
+**Optional read.** Only `cat /sys/devices/server3/dram` requests the MCCC word. The saved stock phandle, Waipio syscon, `debugcc-waipio.c:758–773` and `clk-debug.c:463–470` agree. One exclusive 32-bit read, no mux writes. Hz is 10¹² / period in ps. This is an instantaneous estimate. A zero or unavailable word fails. Handset MMIO access remains unproved. The default comparison never reads it.
+
+From the main checkout, use **server3** and **40%**. Import separately from any authorized service window.
+
+```sh
+h=../android-native-init-lab-honey
+python3 -B workspace/private/tools/lean/import_delivery.py "$h/workspace/private/outputs/server3" server3 40
+pc="$h/workspace/public/src/platform/base_v2/resident_ram/server1_pc.py"
+# Once resident SSH is ready
+python3 -B "$pc" server3 start
+python3 -B "$pc" server3 compare
+python3 -B "$pc" server3 export
+```
+
+The PC saves the comparison separately from the collector tar under `workspace/private/scratch/server3/` here. For opt-in MCCC samples before and after each sweep, substitute `python3 -B "$pc" server3 compare-dram`. To compare directly as lab, use this loop.
+
+```sh
+set -eu
+v=/sys/devices/server3/bandwidth
+trap 'echo off > "$v"' EXIT
+for step in off medium max off; do
+    echo "$step" > "$v"
+    sleep 1
+    cat "$v"
+    memlat 7
+    cat "$v"
+done
+```
+
+Compare the last two sizes on the same core. Discard a sweep if the mode changes. Check the second off result for drift. Repeat after cooling. Compare NCM independently because the kernel also changes the TX timer.
+
+### server3 checks
+
+The [kernel build](../../workspace/public/src/platform/base_v2/resident_ram/server3_kernel.sh) keeps the config, release and exported symbols. All 500 required imports across 13 modules resolved. The [archive build](../../workspace/public/src/platform/base_v2/resident_ram/server3.py) checked all 696 entries. Five station identity files changed. The B tree, lab key, firewall and memlat are identical.
+The NCM callback fixture passed absent device, success, BUSY and recovery. Forty host tests passed. The loader pin refused an indirect transport path. A direct identical copy passed 20 cases and 1,051 copies. QEMU entered EL1/EL2 and refused EL3.
+Two packages matched. BOOT readback, saved LAN replay, mutual TLS, isolated empty-target import and mocked PC commands for all three names passed. No live import. The imported return budget is 3,400 s.
+The [VM checks](../../workspace/public/src/platform/base_v2/resident_ram/server3_vm.py) use this Image and the same Debian files except three stderr settings. Virt models devices, station, watchdog and ICC endpoints. The framework aggregates real requests against a simulated 240,000 average and 700,000 peak DDR client. No RPMh, MCCC or physical USB measurement.
+The 300 s case passed both logins, two UTC records, 60 benchmark rows, invalid writes, max → medium and automatic withdrawal. Signed finish at +372.041 s followed 62 service kicks. Restart interception at +372.108 s led to modeled expiry with zero stops.
+The full 1,800 s VM passed both links every five minutes through minute 25. The last tar held 12 UTC GETs and five vote log entries. It completed 27 signed station events, 61 samples and 362 service kicks. Maximum health age was 2.982 s. No fallback, reset or watchdog stop.
+The signed finish at +1,872.158 s matched the trace. Restart was intercepted at +1,872.304 s. The standalone classifier verdict is null. The armed trace and station checks passed together. See `workspace/private/scratch/server3/trial-long/verified.json` with SHA-256 `3ba9613fc61729b080133e3f5975763df582cdde3ed4efc59b74a217b81dd380`.
+Rebuild in fresh server3 scratch from the worktree root. Use `server3.py build`, `server3_kernel.sh final "$vendor"` with the retained FYG8 msm-kernel directory, then `server3.py image` and `server3.py loader`. Run [server3_vm.sh](../../workspace/public/src/platform/base_v2/resident_ram/server3_vm.sh) for `loader`, `short trial-short` and `long trial-long`, then `server3.py pack`. Rebuilding generates a fresh identity.
+
+| server3 object | SHA-256 |
+|---|---|
+| AP.tar.md5, 45,137,961 bytes | `f88985b2f2be0015c745b69350f3ac5d0aa37d190078f77470cefa09cfce4e3a` |
+| boot.img, 96 MiB | `6521c5b56458c869a8630da489c30d8e133331b7948d6cad979bf83138963f43` |
+| delivery.json | `375801bca9fc2f48c754aee5cb766a11dd104f6d0624830f08b5e69a2c167328` |
+| Image | `dce03b6f3117117113372abd2bd83f5408dbd6acc9339798b10b49ea4c10a130` |
+| Board Zstd | `1a612f8e877aca29bcaba27090bdb574841b3e1e6a9c26769f76f17f3c591691` |
+| 300 s VM | `3012aafe9175bff149323594f60b60ae5d482ca03b288595f71f3f429fd75f61` |
+| 1,800 s VM | `ae24babd5cd073523c6040dfa1c5417c9fc890569d250813338beb25fb1ba6cd` |
+
 ## Useful later
 
 - **Confirmed in source and VM.** The [clock diagnostic patch, 2023-03-06](https://lists.openwall.net/linux-kernel/2023/03/06/745) distinguishes the two branches. [Clock tracing, 2023-04-11](https://lists.openwall.net/linux-kernel/2023/04/11/1397) suggests how to observe a different kernel. Local tracepoints exist. A disable trace precedes the callback, so check hardware state too.
 - **Confirmed in local bindings only.** [linux-next 53582489](https://kernel.googlesource.com/pub/scm/linux/kernel/git/next/linux-next/%2B/5358248961ae23f7253d010ddfde1cfd2556ce22/Documentation/devicetree/bindings/interconnect/qcom%2Cmsm8998-bwmon.yaml) and [SDM845, 2022-07-20](https://lists.openwall.net/linux-kernel/2022/07/20/1306) distinguish CPU and LLCC monitors. Validate Waipio resources independently.
 - **Plausible, untested on g0q.** [SM8350 OPP votes, 2026-10-16](https://lists.openwall.net/linux-kernel/2026/10/16/550) couple L3, LLCC and DDR. Check the local EPSS LUT before any OPP experiment. [GCC CX proposal, 2026-09-24](https://lkml.rescloud.iu.edu/2609.3/00872.html) includes both SoCs. Recheck PM on an upgrade.
+- **Confirmed in source.** [Upstream SM8450 2dfaa023](https://kernel.googlesource.com/pub/scm/linux/kernel/git/torvalds/linux/%2B/2dfaa02387743306e1821ad01d4d4f5e7793cfb0/drivers/interconnect/qcom/sm8450.c) links LLCC to MC. [Downstream period reader dab845b7](https://android.googlesource.com/kernel/msm/%2B/dab845b79d4dea1850d21a1f9710313fa44638e7/drivers/clk/qcom/clk-debug.c) supports the period method. Only local FYG8 data selects the word.
+- **Plausible later.** [SM8350 monitor tests, 2026-10-16](https://lists.openwall.net/linux-kernel/2026/10/16/576) motivate dynamic votes after the fixed comparison. Checked local monitor inputs, no g0q IRQ test. [Asahi power management, 2026-08](https://asahilinux.org/2026/08/progress-report-7-2/) separates CPU idle and platform power. No cross-platform power estimate.
 
 ## Traps seen elsewhere
 
+- **Confirmed in source.** [NCM BUSY, 2026-08-17](https://lists.openwall.net/linux-kernel/2026/08/17/1825) and the [linux-usb follow-up, 2026-12-18](https://lore-kernel.gnuweeb.org/linux-usb/?t=20261218111657) explain the missing retry and already-queued timer. The prepared patch uses a fresh relative soft 300 µs start. Local `u_ether.c` also returns BUSY on suspend. Repeated wakeups, disconnect races and throughput remain unmeasured.
+- **Confirmed in config only.** [MMU-500 prefetch errata, 2024-11-14](https://lists.openwall.net/linux-kernel/2024/11/14/1149) have a configured workaround. No evidence ties them to this rate. [Samsung and postmarketOS port notes](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md#traps-seen-elsewhere) remain board-specific.
 - **Confirmed on an earlier g0q build.** In [ML034](S22PLUS_MAINLINE_ML035_BCM_ALIAS_H0_2026-11-10.md) duplicate display votes zeroed SH1 despite a valid USB request. [ML035](S22PLUS_MAINLINE_ML035_RUN_2026-11-10.md) passed that check but stopped later. Those duplicate producers are absent here. Check final votes after ICC sync.
 - **Contradicted as a description of this kernel.** The [late registration proposal, 2026-09-17](https://lists.openwall.net/linux-kernel/2026/09/17/2065) schedules later cleanup. Our source has only the one late walk. The [A510 erratum and Samsung port notes](S22PLUS_SERVER1_IMAGE_H0_2026-12-23.md#useful-later) supply no measured explanation for this gap.
