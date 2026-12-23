@@ -447,3 +447,22 @@ permanent fix is a one-line hold on it until the panel is shut down properly.
 both tables of all four UFS units at 21:18. All CRCs and mirrors match and the
 kernel agrees. Unit 0: 44 slots, 37 used, slots 38 to 44 free, userdata blocks
 3,015,168 to 62,458,846. A second private copy exists. Nothing was written.
+
+## Run 23: the panel went dark while Debian kept running
+
+AP `a1dab4ef…`, started 21:18:39, `ANDROID_CLOSED_HEALTHY` at 21:30:15.
+[Debian3 image](S20PLUS_G986N_PANEL_OFF_H0_2026-12-23.md), attended, with the
+operator watching the screen.
+
+- `panel read` stopped at `mmcx-unproven` as expected. `panel hold` succeeded and
+  turned on GCC display XO. The second read showed a live command-mode panel with
+  autorefresh on and frames advancing (2058 to 2060).
+- `panel off` at 21:20:26 sent three commands and all three completed.
+  Autorefresh stopped. **The operator saw the screen dark.**
+- Debian 13 on Linux 7.2.11 kept running for the remaining 8.8 minutes: SSH over
+  USB, Wi-Fi joined, about 38 °C, return at the fixed limit.
+- Memory stayed fast after the panel was off: 12,801 MiB/s and 183 ns on CPU 7.
+- **Open:** the battery thermistor sample never became valid after
+  `panel confirm-dark`, so no stay beyond 552 s was possible.
+- The operator confirmed that the screen works normally in Android after the
+  return.
