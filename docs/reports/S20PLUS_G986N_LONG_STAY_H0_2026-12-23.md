@@ -166,3 +166,33 @@ The guest authenticates the lab UID, so it cannot distinguish an interactive hum
 | AP | `8cd8dd0615464c9a66aba6ba2e66ce46b7f0132f97c145281f31b0160cf1faa8` |
 | Pair | `0c3fdcad08a7152bddffe442b208b23b17c2a64b0664130e82647921653d97d3` |
 | BOOT | `2093deda5e8e520c1082b4a2c2e3358592bd9eabd978cb1e2cfc62037f9b7ca9` |
+
+## Run 13 and memfix
+
+**PASS_GO for H0 comparison. HOLD on a hardware diagnosis or performance claim.** The leading suspect is the CPU-to-memory vote path. The demonstrated software defect is that the initial floor masks ordinary requests and the caller loses submission errors. The electrical bottleneck remains open. This is an attended diagnostic build with new RPMh reads.
+**Measured on long-off.** Run 13 verified charge off and near-zero current, cooling levels 0–2 under load and L3 selector movement. Prime read 253 MiB/s and copied 118.5 MiB/s. The operator measured 702–819 ns at 16–64 MiB on all clusters despite fast small sets. Both DDR and LLCC showed aggregate and floor 2,147,483,647 kB/s. A 19.2 MHz bus is an inference from throughput alone.
+
+**Source findings.** Paths refer to the retained Linux 6.18 tree and Samsung kernel identified above.
+* The [S22+ alias](S22PLUS_MAINLINE_ML035_BCM_ALIAS_H0_2026-11-10.md) does not recur in the SM8250 table. `drivers/interconnect/qcom/sm8250.c` 367, 1119, 1158, 1398–1419, 1476 and 1815–1865 give one SH4 on chm_apps, one SH0 on qns_llcc and ACV plus MC0 on ebi. Samsung board-0 DTS 10345–73 and 10606–35 gives display a different RSC. The two 1,500,000 kB/s boot proxy paths at 4937–41 originate at MDP0/1. Samsung removes apps handoff requests at late init (`msm_bus_arb_rpmh.c` 688–716,784–797).
+* Linux `core.c` 1048–1084 submits initial nodes separately. The CPU DDR request aggregates SH4, SH0, ACV, MC0 along the path before the first provider set. Sort by increasing VCD, retain order on ties, commit at each VCD end. AMC submits immediately. Equal WAKE and SLEEP cause no separate commands. `icc-rpmh.c` 120–139 loses the result of `bcm-voter.c` 276–363. Neither rc=0 nor the floor proves delivery.
+* With F=INT_MAX, compute X=floor(floor(F×width/(bytes×channels))×1000/unit) and Y with channels=1. Nonzero subunits round up to one. SH4 uses 32×2, SH0 16×4 and MC0 4×4. The products are 64-bit. Each field clamps to 16383, yielding 2fffffff hex if both saturate, 6fffffff on commit. ACV is 20000008 or 60000008. All three buckets inherit F. No wrap to zero.
+* IYC2 AOP resource names were [found earlier](S20PLUS_G986N_MAINLINE_HANDOFF_RESEARCH_2026-11-23.md). No live command DB or AOP binary is present here. The kernel logs actual unit/width/VCD and computes the old floor words from the running DB. A commit bit on the preview is illustrative. Only the new commands are transmitted.
+* `rpmhpd.c` 465–480,851–866 clamps a requested unsynced domain to its top mapped corner. No evidence that EBI was requested. Stock names mx.lvl, cx.lvl and ebi.lvl (DTS 7888,7921,8396). No supported extra ddr.lvl or LMH/MOL write was found. SCM has no ICC path in sm8250.dtsi 671–675. No rail changes here.
+* Stock `llcc-kona.c` 54 and Linux `llcc-qcom.c` 1723 agree on CPUSS slice 1, 3 MiB, enabled on driver init. That driver was absent. Four read-only bank snapshots record status and attributes. No slice programming. A missing 3 MiB cache alone would not explain the measured sustained rate.
+* The local [7.2.11 Wi-Fi fragment](../../workspace/public/src/mainline/s20plus_y2q_h0/wifi/rc0/rc0.config) selects devfreq for OPP. It contains no corresponding memory fix. Its exact kernel and benchmark are absent. [RPMh read support, July 2026](https://lkml.iu.edu/2607.2/08159.html) and the [September 2026 ICC proposal](https://lists.openwall.net/linux-kernel/2026/09/08/731) describe reading inherited votes. Checked against 6.18, which lacks both APIs. Do not infer 7.2.11 behavior from those patches.
+
+**[Memfix stages](../../workspace/public/src/mainline/s20plus_y2q_h0/memfix/steps.h).** Hold the four apps BCM submissions from probe, including early USB memory requests. Other clients still aggregate. Keep firmware's memory votes until the test. Use finite boot peaks from the lowest common stock rows with zero initial average. No forced sync. L3 stays inherited initially.
+At uptime 18 s or later the independent bandwidth worker uses CPU7 and the same 16 MiB pages. It measures a dependent chain and sequential reads before and after each change. Check `Y2Q_MEM` and the recorded CPU request. Other boot work, actual CPU speed and load can confound comparisons.
+1. Release SH4, then SH0 separately at 12,298 MiB/s. A recovery here implicates the CPU or LLCC fabric.
+2. Add MC0 and ACV at 5,931 MiB/s DDR. A recovery here implicates the memory path. Then request L3 at 1,228.8 MHz and resume long-off's dynamic policy.
+3. Compare `cmd` data, `irq` command echo and issued/completed status, then `read` resource response. These are different from physical clocks. [Read transport](../../workspace/public/src/mainline/s20plus_y2q_h0/memfix/rsc.inc) uses the active TCS and retains timed-out storage. A fault or cooling can end the worker with inherited or partial votes. A wedged fabric or inaccessible MMIO still requires attendance.
+Use `memlat` over SSH for all available CPUs, or `memlat 7 64` for prime through 64 MiB. The static applet tests powers of two from 4 KiB. Compare against Wi-Fi with the same binary and load. The 6.18 long-off charger, guardian, cooling, idle exclusion, keys policy and 552 s configured return are retained. Use **return_seconds = 660**.
+
+**Measured H0.** 59 full cases plus impaired SSH, 97 handoffs including 64 slots and six boards, and 11 size tests passed. VM stages use synthetic resources and a smaller working set. They exercise sequencing, not the physical RSC, PMIC or cache. Read failure, bad echo and blocked probe kept the return at 552.003 s rounded. SSH ran `memlat 0 1`. The audit verified the single compressed BOOT, 3,729,672-byte initrd, 64 MiB decoded image and unchanged rollback.
+Private `workspace/private/analysis/s20plus-y2q-usb-ssh-memfix-20261223/packaged/` has its own adjacent keys and link.env. Both config pins match long-off.
+
+| File | SHA-256 |
+|---|---|
+| AP | `9716c3a096d7523e7c07e1412db057d88a64d94abd2ef100492eb0ebf32bb0f4` |
+| Pair | `24840b09e2e11832e376a9121c85b5f3a3a5cebcce55418b6cecb10d890c361e` |
+| BOOT | `7d9fdde9f56c420ebf292d77a9f5c422a4888ddc0eb056fd713cad8178626261` |
