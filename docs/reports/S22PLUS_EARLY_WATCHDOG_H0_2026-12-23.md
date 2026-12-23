@@ -1,5 +1,8 @@
 # S22+ FYG8 early watchdog, host-only study, 2026-12-23
 
+For the combined 30-minute image, see the [armed finish follow-up](#armed-finish-through-download).
+The original early-open experiment below retains its verified disarm.
+
 The opt-in early-ACM BV21 boot first enabled the modeled watchdog at **1.137597 s**
 of kernel BOOTTIME in the normal ARM64 VM. The first fresh active check completed at
 1.138 s. The coordinator made its first checked kick at 60.080 s on the **same**
@@ -188,3 +191,175 @@ ARM64 file inspection, receipt comparisons, links and whitespace checks
 passed. Builds used up to four jobs. The worktree's private area stayed
 under 1 GB. All launched guests and test processes exited. No device,
 ADB, Odin or physical USB access, staging or commit occurred.
+
+## Armed finish through Download
+
+The [away-run review](S22PLUS_AWAY_RUN_REVIEW_H0_2026-12-23.md#return-and-failure-paths)
+identified a gap between the successful disarm above and actual restart.
+The new opt-in **BV2-ARMED-FINISH-30M** image keeps the same watchdog open
+through restart. The earlier image and the earlier results above still use
+verified disarm. This follow-up starts at `8941b1d58cf2c0e820580d8dbce469c81b9328ba`.
+
+### Guest change
+
+The [finish overlay](../../workspace/public/src/platform/base_v2/acm_early/watchdog/armed_finish.py)
+changes only the generated board_live.inc and route.inc relative to the early
+watchdog board. Existing timer promotion, panel, meter, authenticated final
+pull and healthy completion conditions remain in force. The coordinator
+reads STATUS without pinging, checks the enabled flags and age under 15 s,
+then rechecks the guardian, limits and last successful feed time. It attempts
+one nonblocking signed datagram and calls the existing armed stop path.
+Failure of a check takes the same stop path without a success datagram.
+
+The coordinator sets the shared stop flag and parks with the descriptor.
+It never exits, writes, closes, disables or feeds again on this path. This
+avoids the Linux last-close keepalive. The independent guardian sees the
+flag on its existing loop and attempts the same guarded Download restart.
+It needs no network reply or coordinator exit. A stuck guardian or restart
+therefore has only the remaining time on the last feed. The retained driver
+has no shutdown or restart callback and does not request watchdog stop on
+reboot. The 7.2.11 watchdog core defaults its stop override to -1 and this
+kernel command line does not force a stop. Actual hypervisor behavior during
+reset remains a handset question.
+
+### What the host can call healthy
+
+The [reader](../../workspace/public/src/scripts/revalidation/s22plus_early_station_v1.py)
+selects a single frame format by study. Existing BV21 studies still require
+the original 108-byte BV2CLOSE and retain the original disabled projection.
+Only the new study accepts the 116-byte BV2ARMED. Neither tag can substitute
+for the other. All integers in this datagram use network byte order.
+
+| Bytes | Signed meaning |
+| --- | --- |
+| 0–7 | BV2ARMED, finishing with an active timer |
+| 8–63 | Same boot UUID, nonce and timestamp from the one consumed route request |
+| 64–71 | Finish BOOTTIME in milliseconds |
+| 72–75 | Successful service kick count, excluding pre-handoff pings |
+| 76–83 | BOOTTIME in milliseconds at the last successful service kick |
+| 84–115 | HMAC-SHA256 of bytes 0–83 under the existing station key |
+
+The [schedule replay](../../workspace/public/src/scripts/revalidation/s22plus_soak12h_owner_v1.py)
+requires the complete authenticated trace, matching boot, permit, peer and
+chronology. It checks the last feed against the signed finish, last row and
+kick counts. The first service kick counts only in the coordinator. Every
+later kick increments both counters at intervals of at least 5 s. The armed
+proof can yield only **AWAITING_DOWNLOAD** at this point.
+
+The [lean station](../../workspace/public/src/scripts/revalidation/s22plus_lean_station.py)
+and [runner](../../workspace/public/src/scripts/revalidation/s22plus_lean.py)
+use the fresh, revalidated Download generation observed for the original
+BOOT restore. Its host BOOTTIME must match the same owner's persisted
+restore intent. It must follow receipt and precede each of these deadlines.
+
+- 12 s after receipt of BV2ARMED
+- 15 s after starting the final authenticated U or B request
+- the existing observation deadline
+
+The last feed was less than 15 s old at finish, and the final request
+preceded finish. The request-based cap therefore ends before the nominal
+32 s bite, even if receipt was delayed. No guest timestamp is directly
+subtracted from a host clock. Two retained 30-minute runs took 5.198 and
+6.420 s from close receipt to the verified Download snapshot. Those
+observations informed the conservative window. A slow
+clean return may receive NO_PROOF.
+
+Verification happens after the existing recovery and Android health checks.
+No extra wait, control or retry is added to recovery. Only a confirmed
+direct return can promote the pending result to HEALTHY_30M. A missing
+record, stale endpoint, late re-entry or failed recovery cannot. Android
+recovery may independently be ANDROID_CLOSED_HEALTHY with station NO_PROOF.
+This distinction covers an ordinary watchdog reset and a later refusal boot.
+The window cannot identify the physical cause of an otherwise indistinguishable
+rapid Download entry after an authentic finish.
+
+### Four ARM64 VM cases
+
+The [guest checks](../../workspace/public/src/platform/base_v2/acm_early/watchdog/verify_finish.py)
+compare the coordinator descriptor census, kernel-model counters, signed
+packet, console and PSCI trace. Each VM retained the real 32 s watchdog
+timeout, early open, handover and service loop. The normal case used the
+ordinary 300 s schedule. The three fault cases used 60 s and a final U
+pull at that endpoint, exercising three real meter rows. Neither the VM
+faults nor the shortened durations are in the board image.
+
+| Case | Last feed and finish check, guest seconds | Result |
+| --- | --- | --- |
+| Normal | 365.224 and 368.845 | 11 rows and 62 service kicks. Restart intercepted at 369.650 s with one timer start, 78 total pings and zero stops. |
+| Frozen guardian when stop became visible | 125.146 and 128.765 | Signed finish. No restart call. Guest reset 28.398 s after receipt. |
+| Blocked at the Download syscall boundary | 125.134 and 128.956 | Signed finish. Restart intercepted at 129.214 s and held. Guest reset 28.203 s after receipt. |
+| Reset immediately before sending | 125.137 and 128.956 | Injected guest restart. No signed datagram or Download request. |
+
+The normal VM armed at 1.120804 s and the coordinator made its first
+checked kick at 60.111 s. The same coordinator held the sole descriptor
+at finish. The watchdog counter did not advance between finish and the
+restart check. The two expiry intervals use host BOOTTIME through QEMU exit. Adding the
+signed feed ages gives approximately 32.017 and 32.025 s respectively.
+The VM substitutes poweroff for a successful Download syscall and models
+Gunyah. It cannot observe physical Download, original BOOT restoration or
+hardware behavior after restart begins. Host tests simulate verified endpoint
+arrival separately. No 30-minute physical or virtual run is claimed.
+
+### Compatibility and delivery
+
+The [host tests](../../tests/test_s22plus_lean.py) include both formats,
+invalid MAC and request binding, impossible counts and timestamps, missing
+finish with prompt Download, the exclusive cutoff, reversed time, stale
+generation and failed final health. The lean, BV21 delivery and registration
+suites passed 112 tests. Both retained 61-row lean runs reproduced identical
+canonical proof digests through the pre-change and updated readers.
+
+Independent review identified an impossible signed last-feed chronology.
+The corrected decoder subtracts the initial service kick and checks the
+remaining post-row kicks against their minimum spacing, including equality
+within a millisecond. Scoped confirmation returned PASS_GO. Reviewed hashes
+are in the private worktree reader receipt and board build manifest.
+
+The new output root is `workspace/private/outputs/s22plus-armed-finish-h0-20261223/`.
+Both the live reader copied from the main checkout and a private copy of
+the updated reader accepted `delivery/AP.tar.md5`, the explicit member in
+`delivery/delivery.json`, and replayed LAN preflight. **The main checkout
+still needs the new proof reader for a live armed finish.** Its existing
+reader accepts package inputs but understands only the old close datagram.
+No runner or output in that checkout was changed.
+
+| New artifact | SHA-256 |
+| --- | --- |
+| BOOT-only AP, 40,867,881 bytes | `9fd59bf112d642a907559bae66e653c452643c704a4b4111fb98e918099e4e01` |
+| boot.img.lz4, 40,861,117 bytes | `cba7f7baf087a0857e2fbd8058355a6f57e7b7b9c6640870218f121e71c2089b` |
+| BOOT, 96 MiB | `7f8d687ba9b70e118cc0de1247e46ceb4f2333185b0853426c65b5c693a9bd00` |
+| BV21 delivery | `db91abe8a7e77186a53901182f18992d9467fd49a2c00165212309a53be3d257` |
+| Board init | `55b056f398c7ff63d41227bb614e632a7085ff6ee4cb0eb8338dad313d1aeb23` |
+
+The unselected build reproduced the previous early-watchdog init byte for
+byte. Only init, the fresh binding and wifi.key differ in the new archive.
+The compiler constructs the two tags from ARM64 immediates. Disassembly
+confirmed the old and new tags in their respective binaries. Kernel, DTB,
+modules, transport, archive membership and metadata match. The
+exact loader in the AP passed 20 loader cases, 1,051 copy checks and all
+three QEMU entry checks (EL1 and EL2 enter, EL3 rejects).
+
+To reproduce the checks, start at the repository root with fresh output destinations.
+
+```sh
+export BV2_ARMED_FINISH=1
+w=workspace/public/src/platform/base_v2/acm_early/watchdog
+python3 -B "$w/fixture.py" vm1 60
+python3 -B "$w/fixture.py" vm2
+"$w/run.sh" vm1 faults frozen blocked reset
+"$w/run.sh" vm2 full normal
+python3 -B "$w/verify_finish.py" vm1 faults vm2 full
+python3 -B "$w/package_wdt.py" build
+python3 -B "$w/package_wdt.py" finish
+python3 -B "$w/accept.py"
+unset BV2_ARMED_FINISH
+```
+
+See `faults/`, `full/matrix.json`, `reference/comparison.json`,
+`board/build.json`, `accept.json`, `accept-worktree.json`, `host-tests.log`,
+`lean-legacy.json` and `worktree-legacy.json` under that root. All VM work
+used the specified flock with a 3,600 s lock wait and execution timeouts.
+The builds used at most four jobs. The private area, including the retained
+early-open experiment, used under 2 GiB. All launched jobs exited. This
+work was host-only, with no physical interface, device action, enrollment,
+grant, staging or commit.

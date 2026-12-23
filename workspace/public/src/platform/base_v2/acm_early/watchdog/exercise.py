@@ -1,12 +1,11 @@
 """One locked H0 matrix with no attached disks or physical interfaces."""
 import os
 from pathlib import Path
-import re
 import socket
 import subprocess
 import sys
 
-from early_build import IMAGE, OUT, only, pin, publish, read, require, sha
+from early_build import ARMED_FINISH, IMAGE, OUT, only, read, require, sha
 import station_soak_vm as lab
 import bv21
 
@@ -31,6 +30,9 @@ def run(src, dest, mode):
             peer.exchange("A",0)
             require(p.wait(timeout=75)==0,"no guardian return")
             return''')
+    if ARMED_FINISH:
+        from finish_vm import harness
+        program=harness(program)
     source=dest/"station_lab.py"
     source.write_text(program)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
@@ -38,7 +40,7 @@ def run(src, dest, mode):
                    raw_frame=lambda d:bytes.fromhex(read(d/"vm-frame.json")["raw"]))
         exec(compile(program,str(source),"exec"),scope)
         scope["HOME"]=dest
-        if mode in ("miss","normal"):
+        if ARMED_FINISH or mode in ("miss","normal"):
             udp.bind(("127.0.0.1",lab.sta.station.LAN_PORT))
             scope["run"](src)
         else:
@@ -56,7 +58,13 @@ if __name__=="__main__":
     require(os.environ["OUTER_NET"]!=os.readlink("/proc/self/ns/net") and
             {n for _,n in socket.if_nameindex()}=={"lo"}, "isolated loopback only")
     info=read(src/"build-sk02.json")
-    require(info["vm"] and info["credentials"]=="PUBLIC_VM" and info["duration"]==300
+    if ARMED_FINISH:
+        from finish_vm import CASES
+        require(info.get("armed_finish") is True and info["duration"] in (60,300), "armed VM")
+        CASES = CASES[:1] if info["duration"]==300 else CASES[1:]
+    else:
+        require(not info.get("armed_finish") and info["duration"]==300,"disarm VM")
+    require(info["vm"] and info["credentials"]=="PUBLIC_VM"
             and sha(src/"init.cpio.gz")==info["archive"] and sha(src/"Image")==info["kernel"]==IMAGE
             and sha(src/"station_lab.py")==info["sources"][-1]["sha256"], "VM fixture changed")
     for case in sys.argv[3:] or CASES:

@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 
-from early_build import (BOARD, DONORS, HERE, IMAGE, KERNEL, OUT, PRIVATE, SRC, compile_init,
+from early_build import (ARMED_FINISH, BOARD, DONORS, HERE, IMAGE, KERNEL, OUT, PRIVATE, SRC, compile_init,
                          edit, only, pin, prepare, publish, require, sha, sk)
 
 WDT = SRC/"mainline/s22plus_wdt_h0"
@@ -58,7 +58,8 @@ module_param(pings, ulong, 0444);
         print(result.strip())
 
 
-def build(dest):
+def build(dest, seconds=300):
+    require(seconds==300 or (ARMED_FINISH and seconds==60), "VM service duration")
     info, ram = prepare(dest, virtual=True)
     modules(dest)
     shutil.copyfile(HERE/"observe.inc", dest/"observe.inc")
@@ -99,7 +100,10 @@ def build(dest):
 #endif
 #include "download.inc" """.rstrip()))
     edit(dest/"download.inc", ('syscall(SYS_reboot,', 'vm_reboot(SYS_reboot,'))
-    cmd = compile_init(dest, 300, ["-DSTATION_VM","-DBACKUP_VM","-DCANARY_H0_VM"])
+    if ARMED_FINISH:
+        from armed_finish import faults
+        faults(dest, edit)
+    cmd = compile_init(dest, seconds, ["-DSTATION_VM","-DBACKUP_VM","-DCANARY_H0_VM"])
     for name, file in (("init","init"), ("reg.ko","g0q_wdt_lifecycle.ko"), ("driver.ko","gunyah_wdt.ko")):
         ram[name]=((dest/file).read_bytes(), *ram[name][1:])
     shutil.copytree(DONORS[True][0]/"keys",dest/"keys")
@@ -110,13 +114,13 @@ def build(dest):
     require(sha(harness)=="fcc7dc70f7ea5628da368c12f00b83ede935b49c70f6e3c95c6de06b00c20949",
             "different station harness")
     shutil.copyfile(harness,dest/"station_lab.py")
-    publish(dest/"build-sk02.json", dict(vm=True, credentials="PUBLIC_VM", duration=300,
+    publish(dest/"build-sk02.json", dict(vm=True, credentials="PUBLIC_VM", duration=seconds, armed_finish=ARMED_FINISH,
             donor=DONORS[True][1], kernel=IMAGE, archive=sha(dest/"init.cpio.gz"), command=cmd,
             sources=[pin(p) for p in (HERE/"early_build.py", HERE/"early_wdt.inc", HERE/"fixture.py",
                         HERE/"observe.inc", DRIVER, WDT/"g0q_wdt_lifecycle.c", WDT/"g0q_gunyah_wdt_reg.c",
-                        WDT/"model_smc.h", harness)], authority=False, device_actions=0))
+                        WDT/"model_smc.h", HERE/"armed_finish.py", harness)], authority=False, device_actions=0))
 
 
 if __name__=="__main__":
     os.umask(0o077)
-    build(OUT/sys.argv[1])
+    build(OUT/sys.argv[1], int(sys.argv[2]) if len(sys.argv)==3 else 300)
