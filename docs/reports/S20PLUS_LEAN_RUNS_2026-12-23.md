@@ -624,3 +624,5 @@ AP `d2b9bf43…` (U5), started 00:05:01 on 12-24, attended.
   its cause.
 - Open: a cold link start. It failed in runs 26 and 28 with the low VCC vote. The
   corrected vote was not needed here, so it stays untested.
+
+Run 32 closed `ANDROID_CLOSED_HEALTHY` at 00:16:40. The phone returned by itself.

@@ -352,3 +352,15 @@ Two driver changes against run 18: receive packet IDs run from 1 to 1,024, never
   not cure it.
 - Every S22+ mainline image needs `pktid0.patch`. The S20+ did not stall with the
   shared pool and is a different chip.
+
+Run 20 closed `ANDROID_CLOSED_HEALTHY` at 00:00:24 on 12-24, station `NO_PROOF`.
+
+## Run 21: full stock match, also no stall
+
+`d40b0f8d…`, AP `8ee03328…` (server-net-w), started 00:00:32 on 12-24.
+Packet ID 0 reserved, receive depth 2,048 and the stock completion doorbell.
+
+- All transfers completed. 410,060 packets received, 200 ring laps, ID 0 skipped
+  101 times where it would have carried data.
+- Same speed as run 19, 11.2 to 11.3 MB/s. The extra stock settings bring no
+  visible gain, so server images keep the smaller change of run 19.
