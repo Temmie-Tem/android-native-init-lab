@@ -1,6 +1,6 @@
-# S22+ FYG8 · server4 · 23 December 2026
+# S22+ FYG8 · server4 · 24 December 2026
 
-**HOLD for 30-minute service.** The P build passed loader, packaging and the five-minute VM. The single long VM returned armed 610.055 s after promotion. Keep this AP out of the live queue. Verification ended on 24 December KST.
+**GO from H0 for one attended 30-minute trial, subject to the lean review and run binding.** Both kernels reproduced stale Debian health under host contention. Both passed under lighter load. The single diagnostic long VM finished armed. The earlier two returns remain unattributed at the individual check level.
 
 SM-S906N / g0q / S906NKSS7FYG8. The private BOOT delivery is `workspace/private/outputs/server4/`. The return budget is 3,400 s. Minimum battery **40%**. No live import or device action.
 
@@ -11,8 +11,6 @@ SM-S906N / g0q / S906NKSS7FYG8. The private BOOT delivery is `workspace/private/
 The [backport](../../workspace/public/src/platform/base_v2/resident_ram/server4_wifi.patch) takes the P behavior from load commit `f2bda90ccd`. Its `pktid0.patch` assumes an earlier driver that already orders DMA indices. Server4 uses the original resident driver. Read the index once, then issue `dma_mb()`. Issue another before writing the index once.
 There are still 1,024 usable IDs, numbered 1 through 1,024. Keep the 1,007 data limit, eight event buffers, eight IOCTL replies and one spare. TX numbering, ring sizes, credit bells, TCM access and power policy stay unchanged. No experimental controls or new diagnostic reads.
 
-## What to measure
-
 [Server3](S22PLUS_SERVER2_CLOCKS_H0_2026-12-23.md#server3--controlled-bandwidth-comparison) isolated the effect of requesting memory bandwidth. The operator reported these CPU 7 readings in one synchronized boot with a 64 MiB working set.
 
 | Floor | LLCC / DDR peak kB/s | Read MiB/s | Chase ns |
@@ -22,12 +20,11 @@ There are still 1,024 usable IDs, numbered 1 through 1,024. Keep the 1,007 data 
 | Max | 17,056,000 / 12,784,000 | 19,486 | 139 |
 | Off again | withdrawn | 2,846 | 602 |
 
-**Confirmed.** The reversible 6.8× increase implicates demand on the memory path. Server3 raised two votes together. Their individual contributions remain unknown. Server4 tests whether demand tracking reproduces the gain and releases it at idle.
 **Unproved.** Physical IRQ delivery, low-vote recovery, effective CPU caps, sustained cooling, Wi-Fi stability, actual DDR rate and transfer speed all need handset evidence.
 
 ## PC commands
 
-Only after the hold clears, import once from the main checkout. Use the remaining commands only in a separately authorized resident session. The [PC tool](../../workspace/public/src/platform/base_v2/resident_ram/server1_pc.py) retains the old names and defaults to server1.
+Import once from the main checkout only after qualification and review. Use the remaining commands only in a separately authorized resident session. The [PC tool](../../workspace/public/src/platform/base_v2/resident_ram/server1_pc.py) retains the old names and defaults to server1.
 
 ```sh
 h=../android-native-init-lab-honey
@@ -38,6 +35,7 @@ python3 -B "$pc" server4 start
 # Optional follow-up during the same run
 python3 -B "$pc" server4 transfer
 python3 -B "$pc" server4 votes
+python3 -B "$pc" server4 health
 python3 -B "$pc" server4 export
 ```
 
@@ -47,8 +45,10 @@ Use `compare` for another sweep and `compare-dram` only for opt-in period reads.
 Transfer checks 200 MiB of zeros each way on USB then Wi-Fi with SSH compression off. Each direction has 240 s. The elapsed time includes setup and encryption. Each completed direction is saved immediately. Results stay in private `workspace/private/scratch/server4/` here.
 Lab can read `cat /sys/devices/server3/status` and select `echo medium > /sys/devices/server3/bandwidth`, `echo max > /sys/devices/server3/bandwidth` or `echo auto > /sys/devices/server3/bandwidth`. Run `memlat 7` between readings. The path preserves the existing ABI. The old off spelling also selects auto.
 
-## Control and limits
+The [diagnostic](../../workspace/public/src/platform/base_v2/resident_ram/server4_diag.inc) latches the first terminal check in shared RAM. It publishes a fixed line to read-only `/server4-health` and writes it to the kernel log for ACM and journald. No wait for delivery or retry. SSH and volatile journal capture can lose the final milliseconds.
+`start`, `health` and `status` show the probe timestamps. After return use `python3 -B "$pc" server4 reason < "$acm_log"` on one private capture. It prints only the terminal fields. Missing or conflicting records are inconclusive.
 
+## Control and limits
 - The [build](../../workspace/public/src/platform/base_v2/resident_ram/server4.py) applies the prepared main-checkout BWMON overlay to the 173 MiB release tree. Only the two monitors, their OPPs and symbols are added. The offline RDX preparer pins the exact merged tree. Only `CONFIG_QCOM_ICC_BWMON` changes from module to built-in.
 - CPU → LLCC uses SPI 581, v4 and six peaks from 4,577,000 to 16,265,000 kB/s. LLCC → DDR uses SPI 81, v5 and seven peaks from 2,086,000 to 12,191,000. Saved FYG8 DT confirms interrupts, ranges, 64 KiB counts and stock rates. The upstream 4 ms windows raise after one high sample and permit a drop after 16 low samples.
 - The [monitor hooks](../../workspace/public/src/platform/base_v2/resident_ram/server4_kernel.py) count handled zone interrupts and record successful OPP requests. Read `irq` deltas, `vote`, manual or fallback `req`, aggregate `peak` and `synced` together. The manual rates above are floors. Linux takes the largest peak. RPMh commit errors can be hidden. A vote does not measure hardware frequency.
@@ -59,66 +59,79 @@ Lab can read `cat /sys/devices/server3/status` and select `echo medium > /sys/de
 - [Early reads](../../workspace/public/src/platform/base_v2/resident_ram/server4_sample.inc) record up to four `S4_MEM` lines around ICC sync and just before the first two nonzero RC0 memory votes. The latter mark probe and link demand when both occur. The 16 MiB scalar scan records CPU and boot time. Allocation and reading can stimulate BWMON. Compare phases cautiously. The loop differs from memlat.
 
 ## L3 decision
-
 **Defer writes.** The saved FYG8 DT and vendor `dcvs_epss.c` match generic `qcom,epss-l3` in `drivers/interconnect/qcom/osm-l3.c` on the shared vote selector, 32-byte width, 40 four-byte LUT rows, multiplier decoding and repeated-frequency terminator. SM8250 uses another selector. Vendor source-zero assumes 300 MHz. Linux uses half the alternate clock.
 No existing SM8450 CPUFreq mapping covers the separate L3 table. No new mapping or dump was made. A later driver could use the live LUT after checking hardware enablement, the alternate rate, monotonic nonzero rows, valid termination, firmware ownership and shared-index readback. Stock policy thresholds alone do not identify safe indices.
 **Plausible.** 19,486 MiB/s is 19.03 GiB/s or 20.43 GB/s, 65% of stock 31.3 GB/s. Latency is only 12 ns above stock's 127 ns. A dependent load and parallel stream traffic stress different limits. A slow L3 could constrain concurrent fills even after the two memory votes improve latency.
 The operator saw stock DDR / LLCC / L3 move from 547 / 300 / 307 MHz to 2,092–3,196 / 806 / 1,651 MHz within 250 ms under a separate copy load. Check core frequency, thermal caps, actual DDR and cache-size transitions before attributing the remaining gap to L3.
 
 ## H0 evidence
-
 | Object | SHA-256 |
 |---|---|
-| AP.tar.md5, 45,148,201 bytes | `51fbea082ef9676fdaea0f2099c7bb8fda17da3141b99e86abda3d2921797928` |
-| boot.img, 96 MiB | `729d45d9618dbcfba2fdaa6f365eee3168531e440692e8216121d7fc4a20386a` |
-| delivery.json | `e00389e4a5ee47048e49e8f8d13716f37e72b8689b8fe38106fafde78c5c7f4b` |
+| AP.tar.md5, 45,148,201 bytes | `0731c9b0aa14017e339827cbf6995fe70dd787da1d1841ba9fe8e9269d59e8ee` |
+| boot.img, 96 MiB | `6590207f61f07771499dd6c0e59adaaad8929f4263b5a05a0502e4a717dc307c` |
+| delivery.json | `28e4873964230ce98229c5fface8490e1d239df8d011e7e669c6adec9b0910e8` |
 | Image | `13268266c3ea8d1780d7a45256c9864ed83091a2108445cee89378144e3d9e62` |
 | DTB | `5212c760db37f843365c8ba432421ed49d0a5a60432520e40ee09c0ee6db6ecb` |
-| Board init | `60c7d99927d59e7fe0750220a7cdcdca7d8d6a6c4081b1dc0155e6271e243955` |
+| Board init | `1bb148c0c828d3cb034b7d1e5a10ae7eef794018123da77485aa4151765305b3` |
 | brcmfmac.ko | `e9cd8e8400850046ae4caf4729a22cab69c3c68f592a4322c02e469bf1d3bd95` |
-| Board Zstd | `a2811bad45e3b60b7467bbb130f0e6c729380c4217ad79461dea5aae98b049b5` |
-| 300 s VM | `7daf652fda46c5f1c8f6e1d335363751d4b95601844f22806ebf62e319c374e8` |
-| 1,800 s VM | `65ec5444833da298661e6d2d376e82950b82f18a98ebc9d11cb8c7331fac0460` |
-| Short verified.json | `b3d2a2940cfd05f0df62623144f9df93f0e44991098c2881e244761f867d915a` |
-| Long console.log | `106f871a5c7514f25a75d9b01d69ba5962dd9032e0d00321f4ed534e43a16b38` |
-| Long host.tsv | `e97e3cedc3a035046f4b510e717cb531dbd14b295917b285912c196dd03e1abf` |
+| Board Zstd | `ab45e1e91f2f5898de152c24a0b366175fe0dad12f3c9cbe33fed09350e02118` |
+| 300 s VM | `6e88a1ba6b586694888470fc327865073e7b1b32031c2440996b0c121c186ebe` |
+| 1,800 s VM | `00d5c245fe0ec0ce86b0ce93b10f1aee125f642cfc32d63d58204c079a6135a2` |
+| Short verified.json | `5f7556e7c5b02377eabfe612da03d2eaf8744fd37d65a89ee897c018f266dce1` |
+| Long verified.json | `72e7d575fbe22502fcde4a423ea8d6a42376bf2076e1a4184a6ad7a1c52b1290` |
+| Long health.tsv | `fc7ec2ec03a47af6842ec9b3fe474481fe1a32e9ed988855c3508f1537996dbc` |
 
-The [driver build](../../workspace/public/src/platform/base_v2/resident_ram/server4_wifi.sh) reproduced the resident module byte for byte before patching. Only header source paths needed normalization. Both DMA accessors match the P source. A host model compiled the patched allocator under ASan and UBSan. Each of 200 simulations ran 200,000 data completions with randomized control traffic. The reserved runs issued no zero IDs and had no duplicates or exhaustion. A zero-enabled control also ran 200 cases.
-Both AP copies matched. One BOOT member. All 696 archive entries matched the prior server4 except the driver and five new station identity files. The Image, DTB and 65 °C init matched byte for byte. All 500 imports of the 13 ARM64 modules resolved.
-Unicorn passed 20 cases and 1,051 copies. QEMU reached EL1 and EL2 and refused EL3. Fresh mutual TLS, station replay and a disposable importer test with a placeholder task passed. The live queue was untouched.
-Forty host tests passed. Local pipes covered 200 MiB each way, a 64 MiB upload and a timeout followed by USB comparison. The previous heat fixture on the same init logic accepted 64,999 m°C, tripped at 65,000 and returned armed.
-The [VM harness](../../workspace/public/src/platform/base_v2/resident_ram/server4_vm.py) checks the delivered Image and both archives with virtual devices. The ICC and cooling tests use simulated endpoints. Virt NICs cannot exercise Broadcom firmware, DMA or physical links.
-The 300 s VM passed both pinned SSH links, first upload, 60 benchmark rows, both transfer directions and two UTC records. The medium floor had expired by 157 s. It finished armed with 11 samples and 62 feeds. Blocking restart then triggered the modeled watchdog on schedule.
+Both AP copies matched. The 696 BOOT archive entries match server4 P except for the diagnostic init and five new identity files. The kernel, DTB, [P module](../../workspace/public/src/platform/base_v2/resident_ram/server4_wifi.sh) and Debian probe script are unchanged. All 500 imports across 13 ARM64 modules resolved.
+Unicorn passed 20 cases and 1,051 copies. QEMU reached EL1 and EL2 and refused EL3. Mutual TLS, station replay, the isolated placeholder importer and 40 host tests passed.
+Host comparison with the original coordinator passed deadline boundaries and 3,000 randomized inputs. The [injected tests](../../workspace/public/src/platform/base_v2/resident_ram/server4_hot.py) both ended with code 72, one service feed and no watchdog stop. One reported `guard_health_ms` at 5,199 against 5,000. The other accepted 64,999 m°C and reported `cpu_mc` at 65,000 against 65,000.
 
-## Timing and earlier failures
+## What the two previous runs can establish
+| Old VM | Service s | Last health age at feed | Last printed stamp to return | LAN / USB contact ages near exit |
+|---|---:|---:|---:|---:|
+| server4 before P | 866.511 | 3.997 s | 5.107 s | 22 / 262 s |
+| server4 P | 610.055 | 2.756 s | 7.605 s | 5 / 5 s |
+| server3 successful finish | 1,808.953 | 2.880 s | 6.240 s | finished |
 
-The pre-P long VM reached 866.5 s after promotion. Two returns followed the last health timestamp printed at a feed by 5.107 and 5.073 s. These were consistent with stale health. The shared return codes do not identify the exact gate.
-The five-second health check is real. See [the generated guardian and coordinator checks](../../workspace/public/src/platform/base_v2/resident_ram/ram_build.py#L74-L103) and [probe](../../workspace/public/src/platform/base_v2/resident_ram/handoff.inc). Health is stamped at probe start and published after success. The loop sleeps 1.5 s between probes.
-The [observer](../../workspace/public/src/platform/base_v2/resident_ram/exercise.py) also reports an exited guest as “VM stopped or expired”. Its 2,025 s limit and the 2,130 s outer timeout are separate. No phone deadline changed.
-Private evidence is under `workspace/private/scratch/server4/`. See `sources.sha256`, `trial-p5/` and `trial-p30/`. Both VMs ran at nice 11 with host and QEMU scheduling counters sampled every two seconds.
+**Confirmed.** Both server4 guests requested restart before the observer stopped. Neither the 2,025 s harness limit nor the 2,130 s wrapper timeout fired. The 90 s LAN and 330 s USB windows had time left. The last rows available to the PC at minute ten showed 38.016 °C CPU, 31 °C battery and valid leases. No probe exit error was printed.
+**Unresolved.** Neither old log identifies which input expired first, or whether another condition triggered return. SSH accepted one and two new loopback logins respectively after those last feeds. Either could have refreshed health. Even server3 finished with a printed stamp older than five seconds. Error 72 alone cannot prove a stale input.
+**Plausible.** The [shared five-second limit](../../workspace/public/src/platform/base_v2/resident_ram/ram_build.py#L74-L103) checks the last successful probe's start. A [probe](../../workspace/public/src/platform/base_v2/resident_ram/handoff.inc) takes time to complete, then sleeps 1.5 s. The previous probe duration plus that pause plus the next duration must fit inside 5 s. Each probe can pass individually while their combined age trips the guardian. The P run ended during SSH export. The earlier failure fell between PC checks. Host idle fell to 67% in the last sampled ten seconds of P.
 
-**Long VM, one attempt.** The 64 MiB upload and four sweeps passed. Both links passed at 0 and 300 s with four UTC records exported. At 600 s the observer read sample 21 and both logins worked. The guest returned before export completed. There were 122 service feeds, zero watchdog stops and no signed finish.
-**Confirmed.** The guest reported error 72 and requested restart at boot +673.262 s. The harness then saw QEMU exit. Only 94,939 of 524,288 console bytes had been used. Neither host deadline fired. The observer's five-second slot offset schedules work and does not terminate the guest.
-**Plausible.** Slow health probes during concurrent SSH traffic could trip the shared limit. Maximum health age at a feed was 3.606 s. The last feed at 668.408 s used a probe started at 665.652 s. The log does not record subsequent health publications. Error 72 covers multiple conditions. The exact failing check remains unknown.
-**Host load.** Mean idle was 94.0%. Across the last ten sampled seconds it fell to 67.0% with 0.07% I/O wait. QEMU threads accumulated 8.18 CPU seconds and 0.238 s runnable wait there. Sampling ended 1.68 s before exit. This shows higher concurrent load without proving scheduler starvation. A useful next check would record the failed predicate and probe start and end times in the VM.
+## Matched VM comparison
+The [harness](../../workspace/public/src/platform/base_v2/resident_ram/server4_vm.py) ran the original kernels sequentially with one identical 300 s RAM archive, eight virtual CPUs, nice 0 and host CPUs 0, 1, 3, 6, 8 and 10. Affinity confines the processes without excluding other jobs. Every completed probe has host and selected-core idle and steal percentages in `health.tsv`. Counters are read every 0.5 s. The first row includes startup. The retained `feed-health.tsv` joins each watchdog feed to its published probe.
+Each health probe still checks systemd, starts a fresh loopback SSH login and tests HTTP. Server4 adds two RAM status updates and no per-probe journal write. BWMON handles interrupts. Separate 250 ms workers check fallback and cooling on hardware. The VM uses one boot self-test instead. The four memory scans run at boot. Vote logs accompany changes. Only VM builds print every completed probe.
+Both successful comparison runs issue the 64 MiB upload, four sweeps and the same link tests. Server4 also reads the combined status. Original server3 had no bulk upload and used simpler vote reads. Recurring checks add a status read after export. Neither version runs memlat per health check. Virtual devices cannot establish radio or thermal response.
+**Reproduced under load, before the ten-minute workload.** With both kernels the guardian reported `guard_health_ms`. The server4 failure preceded the first scheduled PC workload. No server4-only feature was required.
 
-Build order from 483df49e3e plus these changes, in fresh private scratch with retained inputs. Set `vendor` to the retained FYG8 `msm-kernel` directory. New station identities change package hashes.
+| Busy 300 s fixture | Prior work + pause + next work, ms | Failure age / limit, ms | Six cores idle | QEMU runnable wait |
+|---|---|---|---:|---:|
+| server3 | 1,409 + 1,503 + 2,286 = 5,198 | 5,060 / 5,000 | 17.6% | 9.32 s |
+| server4 | 3,218 + 1,502 + 2,177 = 6,897 | 5,039 / 5,000 | 12.4% | 13.10 s |
+
+The final columns cover about 60–73 s after monitor start and sum runnable wait across threads. Steal was zero. Both next probes completed after the modeled restart request because the short VM deliberately blocks restart. The health timestamp was already too old.
+**Quieter controls.** Both completed with 62 service feeds. Median probe work was 535 ms on server3 and 566 ms on server4. The 95th percentiles were 851 and 820 ms. Median start intervals were 2,036 and 2,067 ms. Peak health age just before renewal was 3,754 and 3,309 ms.
+Across 1,500 coordinator polls, mean active time was 1.178 versus 1.218 ms. Maximum gap was 241 ms for both. QEMU used 164.55 versus 164.56 CPU seconds. The small median difference and reversed tail do not explain a seconds-long delay.
+**Inference.** Host contention reproduced the same failure on both kernels. We found no sustained server4 overhead that explains the failures, so the service and its probe cadence are unchanged. No health or watchdog deadline was relaxed.
+**Single long run.** Both links passed all six checks. The final export contained 12 UTC records. There were 27 signed events, 61 samples, 362 feeds, no reset, no fallback and no watchdog stop. The client decoded `complete_ms` at 1,808,745 ms. Restart was requested armed.
+All 880 probes have matching host counters. Median work was 540 ms and p95 was 607 ms. Maximum age was 3,239 ms at a feed and 3,522 ms immediately before renewal. Host idle averaged 94.46%, selected-core idle 84.15% and steal zero. This supports an attended comparison. A hardware stall or instant reset may still prevent the last line reaching the PC.
+
+## Rebuild and evidence
+The build uses fresh scratch with the retained FYG8 `msm-kernel` tree in `vendor`. Fresh identities change the AP hash.
 
 ```sh
 b=workspace/public/src/platform/base_v2/resident_ram
 "$b/server4_kernel.sh" base
-python3 -B "$b/server4.py" overlay
-python3 -B "$b/server4.py" build
+for phase in overlay build; do python3 -B "$b/server4.py" "$phase" || exit; done
 "$b/server4_kernel.sh" final "$vendor"
 python3 -B "$b/server4.py" image
 "$b/server4_wifi.sh"
 python3 -B "$b/server4_thermal.py"
+python3 -B "$b/server4_hot.py" build
 timeout -k 10 780 python3 -B "$b/server4.py" loader
 "$b/server4_vm.sh" loader
 python3 -B "$b/server4.py" pack
 ```
 
-Use the wrapper for `short trial-p5` then `long trial-p30` with fresh trace directories. The long case takes vm3.lock. The others take vm.lock.
+In `workspace/private/scratch/server4/` see `sources.sha256`, `trial-stale`, `trial-hot`, `trial-control`, `trial-short`, `trial-control-busy`, `trial-short-quiet` and `trial-long`. The wrapper uses fresh trial names and modes `stale`, `hot`, `control`, `short` and `long`. Run at nice 0. Only long takes vm3.lock. The rest take vm.lock.
 
 ## Useful later
 

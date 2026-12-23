@@ -6,6 +6,7 @@ import shutil
 import sys
 
 from server4 import ARM, WORK, base, prev, require, sha, sk
+from server4_diag import instrument
 
 CAP = WORK/'capped'
 CASES = {
@@ -34,7 +35,13 @@ def compile_case(name):
         require(data.count(original)==count,'unexpected CPU check')
         p.write_text(data.replace(original,original.replace('70000','65000')))
     base.compile_init(dest,seconds,flags)
-    require(sha(dest/'init')!=digest,'no thermal change')
+    require(sha(dest/'init')=={
+        'vm-long': '71af24368adc2fb8997c33a947c3189d30fb6816ac3dbd53bd2a442736fa9d73',
+        'vm-short': '78a5bd7c0128f6d8bd66441811b71f6c366cfeef5629c16320d254b8f3f4b043',
+        'board-final': '60c7d99927d59e7fe0750220a7cdcdca7d8d6a6c4081b1dc0155e6271e243955',
+    }[name], 'pre-diagnostic server4 init changed')
+    instrument(dest)
+    base.compile_init(dest,seconds,flags)
     print(name,sha(dest/'init'),flush=True)
 
 

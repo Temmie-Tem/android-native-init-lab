@@ -100,7 +100,7 @@ def loader():
     live = LIVE
     require(config['sha256']==CONFIG
             and sha(image)==sha(kernel/'arch/arm64/boot/Image')
-            and sha(guest/'init')=='60c7d99927d59e7fe0750220a7cdcdca7d8d6a6c4081b1dc0155e6271e243955',
+            and sha(guest/'init')=='1bb148c0c828d3cb034b7d1e5a10ae7eef794018123da77485aa4151765305b3',
             'armed kernel or init')
     original = validate(tree)
     require(sha(tree)=='5212c760db37f843365c8ba432421ed49d0a5a60432520e40ee09c0ee6db6ecb','server4 DT')

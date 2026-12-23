@@ -42,9 +42,27 @@ DRAM = 'cat /sys/devices/server3/dram'
 MEASURE = {'memlat':'memlat', 'compare':COMPARE, 'dram':DRAM,
            'compare-dram':COMPARE.replace('cat "$v"', 'cat "$v"\n    '+DRAM)}
 VOTES = 'cat /sys/devices/server3/status'
+HEALTH = 'cat /server4-health'
+END = re.compile(r'S4_END name=[a-z][a-z0-9_-]{0,39} value=-?\d+ limit=\d+ '
+                 r'uptime_ms=\d+ probe_ms=\d+ last_ok_ms=\d+(?!\d)')
+PROBE = re.compile(r'S4_PROBE start_ms=\d+ end_ms=\d+ work_ms=\d+ cycle_ms=\d+ previous_age_ms=\d+')
 AUTO = COMPARE.replace('off','auto').replace('cat "$v"',VOTES)
 MEASURE4 = dict(MEASURE, votes=VOTES, compare=AUTO,
                 **{'compare-dram':AUTO.replace(VOTES,VOTES+'\n    '+DRAM)})
+
+
+def reasons(lines):
+    """Extract only the fixed numeric diagnostic from a single boot's private log."""
+    return list(dict.fromkeys(m[0] for line in lines if (m:=END.search(line))))
+
+
+def health(data):
+    rows=[line.strip() for line in data.decode('ascii').splitlines()]
+    check(len(rows)==3 and (rows[0]=='S4_RUNNING' or END.fullmatch(rows[0])))
+    check(rows[1]=='S4_WAITING' or PROBE.fullmatch(rows[1]))
+    check(rows[2]=='S4_IDLE' or re.fullmatch(r'S4_BEGIN start_ms=\d+',rows[2]))
+    print(*rows,sep='\n',flush=True)
+    return rows
 
 
 def transfer(ssh, link, work, mib=200, *, upload_only=False):
@@ -157,6 +175,10 @@ def current(runs, binding):
 
 def main(action, name='server1'):
     check(name in SERVERS)
+    if name=='server4' and action=='reason':
+        record,=reasons(sys.stdin)
+        print(record)
+        return
     from server1 import MAIN, DEST, WORK, base
     work = WORK if name=='server1' else WORK.with_name(name)
     base.WORK = work
@@ -202,10 +224,15 @@ def main(action, name='server1'):
                 continue
             if action=='start' and link=='usb':
                 set_utc(ssh)
-                remote(READY)
                 if name=='server4':
+                    health(remote(HEALTH+' && ('+READY+')'))
                     usb_remote=remote
                     continue
+                remote(READY)
+            if name=='server4' and action in ('health','status'):
+                health(remote(HEALTH))
+                if action=='health':
+                    return
             if action=='start' and name=='server4' and link=='wifi':
                 automatic(ssh,usb_remote,work)
                 honey('usb',usb['device_ip'],usb['host_ip'])
@@ -258,10 +285,12 @@ if __name__=='__main__':
     if name in ('server3','server4'):
         actions+=('compare','dram','compare-dram')
     if name=='server4':
-        actions+=('votes','transfer')
+        actions+=('votes','transfer','health','reason')
     if name not in SERVERS or len(args)!=1 or args[0] not in actions:
-        raise SystemExit('Usage: server1_pc.py [server1|server2|server3|server4] start|test|export|status|honey|web|memlat|compare|dram|compare-dram|votes|transfer')
+        raise SystemExit('Usage: server1_pc.py [server1|server2|server3|server4] start|test|export|status|honey|web|memlat|compare|dram|compare-dram|votes|transfer|health|reason')
     try:
         main(args[0],name)
     except Exception as error:
+        if args[0]=='reason':
+            raise SystemExit('Expected one complete S4_END record on standard input.')
         raise SystemExit(f'{type(error).__name__}: check the current {name} run and link. No automatic retry.')
