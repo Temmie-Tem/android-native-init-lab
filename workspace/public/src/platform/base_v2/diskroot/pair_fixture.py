@@ -6,12 +6,14 @@ from pair_build import reader,bindings
 from s1 import BOARD, WORK, sp, base, only, require, SD, kbuild, shutil
 
 out=Path(sys.argv[1]).resolve()
-require(out.is_relative_to(WORK.parent/'diskroot3'),'private fixture')
+slot_job=sys.argv[2] in ('s3','s4-short','s4-long')
+require(out.is_relative_to(WORK.parent/('diskroot4' if slot_job else 'diskroot3')),'private fixture')
 reader(out,True)
 init=(BOARD/'init.c').read_text()
 phase=(BOARD/'phase_peer.h').read_text()
 code=init[:init.index('#include "boot.inc"')]+'''
 #include <assert.h>
+#include <stdatomic.h>
 #include <sys/reboot.h>
 #include "s22plus_fyg8_max77705_result_parser.inc.c"
 static unsigned char apt_key[32];
@@ -20,6 +22,7 @@ static void acm_note(const char *s,int n){dprintf(1,"VM %s=%d\\n",s,n);}
 static struct {
     uint64_t health,last_cpu,last_ping,gauge_end,lan,usb,epoch;
     int armed,permitted,done,stopped,failed,returning,battery,peak;
+    _Atomic int slot_state,slot_stop,slot_utc;
 } state,*life=&state;
 static int fresh(uint64_t old,uint64_t now,uint64_t limit){
     return old && now>=old && now-old<limit;
@@ -59,6 +62,46 @@ int main(void){
 # In the VM only, model continuously refreshed external health.
 p=out/'worker.inc'
 c=only(p.read_text(),'uint64_t health=life->health,','now_ms();\n    uint64_t health=life->health,')
+if slot_job:
+    from slot_build import specialize,SLOTS
+    c=specialize(out,sys.argv[2],c,True)
+    if sys.argv[3:]==['connect']:
+        from service_vm import ROOT
+        from ipaddress import IPv4Address
+        import re
+        ip,=map(IPv4Address,re.findall(r'oifname "wlan0" meta skuid 0 ip daddr ([.0-9]+) udp dport 48479 ',
+                                      (ROOT/'server5.l1').read_text()))
+        shutil.copyfile(SLOTS/'connect.inc',out/'connect.inc')
+        code=only(code,'int main(void){',f'#define FIXTURE_STATION "{ip}"\n#include "connect.inc"\nint main(void){{')
+        code=only(code,'    state.epoch=now_ms();','    fake_mirror();\n    state.epoch=now_ms();')
+        (out/'init.c').write_text(code)
+        path=out/'session.inc'
+        src=path.read_text()
+        a=src.index('    if (!access("/run/s4/tree.deb"')
+        b=src.index('#else',a)
+        path.write_text(src[:a]+"""    int update=run_pkg("update",output);
+    if (update!=100) return child_error("unexpected_update",update,100,53);
+    dprintf(2,"TLS_REFUSED\\n");
+"""+src[b:])
+    if sys.argv[3:] in (['terminal'],['early']):
+        for part in ('session.inc','service.inc'):
+            path=out/part
+            src=path.read_text().replace('PAIR_VM','SKIP_LIVE_TEST')
+            if part=='session.inc':
+                src=only(src,'while (!life->slot_stop','while (life->slot_utc!=2 && !life->slot_stop')
+            path.write_text(src)
+        terminal=(SLOTS/'terminal.inc').read_text()
+        if sys.argv[3]=='early':
+            terminal=only(terminal,'life->slot_utc=2;', 'life->slot_stop=1;')
+        (out/'terminal.inc').write_text(terminal)
+        code=only(code,'int main(void){','#include "terminal.inc"\nint main(void){')
+        code=code.replace('state.','life->')
+        code=only(code,'    life->epoch=now_ms();',"""    life=mmap(NULL,sizeof state,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_ANONYMOUS,-1,0);
+    assert(life!=MAP_FAILED);
+    life->slot_utc=1;
+    life->epoch=now_ms();""")
+        code=only(code,'    int status;','    interactive();\n    int status;')
+        (out/'init.c').write_text(code)
 if sys.argv[2]=='profile':
     # QEMU's UFS LU has no transfer-size hint properties. Model both
     # values at the point where sd consumes the VPD block limits.
@@ -87,7 +130,7 @@ if sys.argv[2] in ('fast','withdrawn','guard','drain-stop','profile'):
 p.write_text(c)
 pins=json.loads((out/'fixture.json').read_text())
 bindings(out,pins,(out/'nonce').read_bytes())
-for role in ('write','cold'):
+for role in (('write',) if slot_job else ('write','cold')):
     sp.run(['aarch64-linux-gnu-gcc','-O2','-std=gnu11','-static','-Werror','-Wall','-Wno-unused-function',
             '-DPAIR_VM',*(['-DNONCE_WRITER'] if role=='write' else []),'-I',base.SRC/'native-init',
             out/'init.c','-o',out/role],check=True)

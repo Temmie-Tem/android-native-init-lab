@@ -46,6 +46,10 @@ def cold(out):
     for p in MOD.iterdir():
         if p.name=='Kbuild' or (p.suffix in ('.h','.c') and not p.name.endswith('.mod.c')):
             shutil.copyfile(p,out/p.name)
+    structural_super(out)
+
+
+def structural_super(out):
     h=out/'g0q_native_mount.h'
     c=h.read_text()
     u=c[c.index('static const u8 g0q_native_uuid'):c.index('extern void g0q_gate_write_window')]

@@ -49,7 +49,21 @@ def policy():
         nft=nft.replace(anchor,rule+'\n        '+anchor)
     require(nft.count(add)==1 and nft.count('policy drop;')==3,'set mismatch')
     # In a deployment insert the timed element only at fetch time, remove at end.
-    apt=f'''Dir::Etc::SourceList "/run/debian.sources";
+    apt=configuration(ip)
+    sources='\n'.join(f'''Types: deb
+URIs: https://deb.debian.org/{archive}
+Suites: {suite}
+Components: main
+Architectures: arm64
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+''' for archive,suite in [('debian','trixie trixie-updates'),('debian-security','trixie-security')])
+    return {'policy/empty/.keep':b'','l1.nft':nft.encode(),'policy/apt.conf':apt.encode(),'policy/debian.sources':sources.encode(),
+            'policy/preferences':b'Package: linux-image* linux-headers* linux-base initramfs-tools* dracut* flash-kernel *-bootloader* grub* u-boot* firmware-* unattended-upgrades\nPin: version *\nPin-Priority: -1\n',
+            'policy/policy-rc.d':b'#!/bin/sh\nexit 101\n','policy/probe':(HERE/'probe.sh').read_bytes()}
+
+
+def configuration(ip):
+    return f'''Dir::Etc::SourceList "/run/debian.sources";
 Dir::Etc::SourceParts "/run/empty";
 Dir::Etc::preferences "/run/preferences";
 Dir::Etc::preferencesparts "/run/empty";
@@ -72,16 +86,6 @@ APT::Get::AllowUnauthenticated "false";
 APT::Periodic::Enable "0";
 APT::Sandbox::User "_apt";
 '''
-    sources='\n'.join(f'''Types: deb
-URIs: https://deb.debian.org/{archive}
-Suites: {suite}
-Components: main
-Architectures: arm64
-Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-''' for archive,suite in [('debian','trixie trixie-updates'),('debian-security','trixie-security')])
-    return {'policy/empty/.keep':b'','l1.nft':nft.encode(),'policy/apt.conf':apt.encode(),'policy/debian.sources':sources.encode(),
-            'policy/preferences':b'Package: linux-image* linux-headers* linux-base initramfs-tools* dracut* flash-kernel *-bootloader* grub* u-boot* firmware-* unattended-upgrades\nPin: version *\nPin-Priority: -1\n',
-            'policy/policy-rc.d':b'#!/bin/sh\nexit 101\n','policy/probe':(HERE/'probe.sh').read_bytes()}
 
 
 def test():
