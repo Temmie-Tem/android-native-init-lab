@@ -195,9 +195,36 @@ console `DATA`, station `WIFI_LOSS_USB_ALIVE`.
   `Timeout on response for query command` at 1,214.1 s and the image ended the
   run early, as built. HoneyDispatch did not cause a fault that we can see.
 
-**A pattern in the three stalls.** Four runs that reached 30 minutes had no
-S20+ return to Android while they ran. In runs 11 and 12 the stall was logged
-within about 30 s of the S20+ closing healthy in Android (19:33:34 and
-19:56:46), when it probably rejoined the same access point. Another S20+ return
-at 19:45:09 caused no stall. In run 10 no S20+ return was near. A shared trigger
-on the network is plausible and will be tested on purpose.
+**A pattern that did not hold.** In runs 11 and 12 the stall was logged within
+about 30 s of an S20+ run closing healthy in Android (19:33:34 and 19:56:46).
+Runs 10 and 13 stalled with no S20+ return near, and the return at 19:45:09
+caused no stall. An S20+ return is not needed.
+
+## Run 13: Wi-Fi stops answering while sending, CPU load runs into the heat stop
+
+`c12dbbf8…`, AP `fe659a71…`, 19:58:10 to 20:27:02. `ANDROID_CLOSED_HEALTHY`,
+console `DATA`, station `WIFI_LOSS_USB_ALIVE`.
+[Load image that goes on without Wi-Fi](S22PLUS_WIFI_UNDER_LOAD_H0_2026-12-23.md).
+
+- **Stall early in step 1, sending at 8 Mbit/s.** The interrupt count froze at
+  1,051 between 60 and 68 s. First timed-out query at 73.5 s: control requests
+  58 written, 57 read. Control completions 41/41 and transmit completions
+  426/426, nothing pending. 2,489 packets submitted, 2,474 completed.
+- So the chip stopped reading requests and stopped publishing completions. The
+  host drained 1,591 times and missed nothing visible. This points to the
+  firmware or the link, not to a lost interrupt. The timed-out requests stayed
+  unread, and the state was the same to the end of the run.
+- The host paces its sending. That does not prevent the stall.
+- **The run continued without Wi-Fi**, as built. Return after a loss now works.
+
+| Step | CPU workers | Highest temperature |
+|---|---:|---:|
+| 3 | 1 | 44.6 °C |
+| 4 | 2 | 47.7 °C |
+| 5 | 4 | 61.5 °C, throttled above 60 °C |
+| 6 | 8 | 64.6 °C after 6 s |
+
+- **It ended about 250 s early**, 7 s into step 6. The last samples read 64.6 and
+  64.3 °C and the image stops at 65 °C in any zone. The stop line itself was lost
+  to log rate limiting, so the heat stop is inferred. Idling the workers above
+  60 °C is too slow for eight busy CPUs. Steps 2 and 6 gave no network result.
