@@ -644,3 +644,16 @@ AP `db5ad632…`, started 01:31:04. Login was fine. The PC client stopped on a
 wrong file path expression before the first stage line, so U6 did not run. The
 client is fixed and tested offline for all storage images. The same image runs
 again as run 35.
+
+Run 34 closed `ANDROID_CLOSED_HEALTHY` at 01:42:35.
+
+## Run 35: U6 reads two GPT blocks twice, then our reply check stops it
+
+AP `db5ad632…`, started 01:42:44 on 12-24. SSH and ACM stages in step.
+
+- Warm takeover worked for the second time. Ten commands were accepted, among them
+  capacity twice and blocks 1 and 2 of the partition table twice each.
+- The first read of block 3 came back GOOD with 18 bytes of sense data attached.
+  Our checker accepts no extra bytes on GOOD and returned `-71`. The phone and the
+  link were fine and the warm stop was clean.
+- The cold startup was not reached. A corrected U6b follows.
