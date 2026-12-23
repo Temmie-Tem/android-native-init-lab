@@ -1,0 +1,204 @@
+/* SPDX-License-Identifier: GPL-2.0-only
+ * Only the isolated child sees this mount. All bindings come from the
+ * sealed RAM image. The station never receives a write command.
+ */
+#include "observe.inc"
+#include "pins.h"
+#define WINDOW PARAM "window"
+struct s2_record {
+    uint32_t version,writer,rc,phase;
+    uint32_t sent,blocks,flushes,denied,pending,failed,refused;
+    uint32_t queries,qdenied,reads,release,verified;
+    uint64_t epoch,start,end,ino;
+    uint8_t before[32],post[32],nonce[32],seed[32];
+};
+static struct s2_record proof;
+static int whole_fd,part_fd;
+static struct l2_plan plan;
+
+static int service_live(void)
+{
+    uint64_t health=life->health, cpu=life->last_cpu, ping=life->last_ping;
+    uint64_t gauge=life->gauge_end, lan=life->lan, usb=life->usb, now=now_ms();
+    return proof.epoch && proof.epoch==life->epoch && life->armed && life->permitted &&
+        !life->done && !life->stopped && !life->failed && !life->returning &&
+        life->battery>=0 && life->battery<45000 && life->peak>0 && life->peak<65000 &&
+        fresh(health,now,5000) && fresh(cpu,now,750) && fresh(gauge,now,35000) &&
+        fresh(ping,now,15000) && fresh(lan,now,90000) && fresh(usb,now,330000);
+}
+
+static int wait_epoch(uint64_t offset)
+{
+    uint64_t at=proof.epoch+offset;
+    struct timespec ts={at/1000,(at%1000)*1000000};
+    return clock_nanosleep(CLOCK_BOOTTIME,TIMER_ABSTIME,&ts,NULL) ||
+           now_ms()>=at+1000 || !service_live();
+}
+
+static int selected(void) { return 0; }
+
+#ifdef NONCE_WRITER
+static int control(const char *cmd)
+{
+    int fd=open(WINDOW,O_WRONLY|O_NOFOLLOW|O_CLOEXEC);
+    if (fd<0) return EPERM;
+    ssize_t n=write(fd,cmd,strlen(cmd));
+    return close(fd) || n!=(ssize_t)strlen(cmd);
+}
+
+static int window(int phase)
+{
+    int ro=phase==L2_END;
+    if (ro) {
+        int rc=control("end");
+        int err=ioctl(whole_fd,BLKROSET,&ro);
+        proof.end=now_ms();
+        return rc || err;
+    }
+    if (phase==L2_RESERVE) return !service_live() || control("reserve");
+    if (phase!=L2_BEGIN || wait_epoch(45000)) return EPERM;
+    char cmd[64];
+    snprintf(cmd,sizeof cmd,"begin %d %d",whole_fd,part_fd);
+    proof.phase=4;
+    proof.start=now_ms();
+    if (proof.start>=proof.epoch+46000 || control(cmd)) return EPERM;
+    /* Flush the exclusive LU before opening ext4 RW. Refuse unsupported
+     * or silent flushes. An earlier owner may still have dirty cache. */
+    if (fsync(whole_fd) || control("drained") || !service_live()) return EIO;
+    return ioctl(whole_fd,BLKROSET,&ro);
+}
+#endif
+
+static int fingerprints(void)
+{
+    char path[64];
+    struct ro_result r={0};
+    snprintf(path,sizeof path,"/proc/self/fd/%d",part_fd);
+    if (mount(path,L2_ROOT,"ext4",L2_SAFE|MS_RDONLY,
+              "noload,nodiscard,noinit_itable,errors=remount-ro")) return errno;
+    int root=open(L2_ROOT,O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+    int rc=root<0?errno:ro_files(root,plan.part,&r);
+    if (!rc && (r.lib!=seed_ino || memcmp(r.hash,seed_files,sizeof r.hash))) rc=ESTALE;
+    if (root>=0 && close(root)) rc=EIO;
+    if (umount(L2_ROOT)) return EBUSY;
+    int claim=open(path,O_RDONLY|O_EXCL|O_CLOEXEC);
+    if (claim<0 || close(claim)) return EBUSY;
+    return rc;
+}
+
+static int do_once(void)
+{
+    int rc;
+    proof.phase=1;
+    if (unshare(CLONE_NEWNS) || mount(NULL,"/",NULL,MS_REC|MS_PRIVATE,NULL) ||
+        mount("tmpfs","/run","tmpfs",MS_NOSUID|MS_NOEXEC,"size=64k,mode=0700") ||
+        mkdir(L2_ROOT,0700) || fixed_bytes("/l2.gpt",plan.gpt,sizeof plan.gpt) ||
+        fixed_bytes("/l2.uuid",plan.uuid,16) || fixed_bytes("/nonce",plan.nonce,64)) return EINVAL;
+    apt_sha(plan.nonce,64,proof.nonce);
+    if (memcmp(proof.nonce,seed_nonce,32)) return ESTALE;
+    int sd=open("/sd_mod.ko",O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if (sd<0 || syscall(SYS_finit_module,sd,"",0) || close(sd)) return ENXIO;
+    int mod=open("/g0q_ml030.ko",O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+    if (mod<0 || syscall(SYS_finit_module,mod,"",0) || close(mod)) return ENODEV;
+    proof.phase=2;
+#ifdef PAIR_VM
+    for (int i=0;i<500 && access("/dev/sda41",F_OK);i++) usleep(10000);
+    int raw=open("/dev/sda",O_RDONLY),ro=1;
+    if (raw<0 || ioctl(raw,BLKROSET,&ro) || close(raw) ||
+        ro_dev("/sys/class/block/sda41/dev",&plan.part)) return ENXIO;
+#else
+    if ((rc=ro_dev(PARAM "handoff_partition",&plan.part))) return rc;
+#endif
+    char path[96];
+    snprintf(path,sizeof path,"/sys/dev/block/%u:%u/../dev",major(plan.part),minor(plan.part));
+    if (ro_dev(path,&plan.lu0)) return ESTALE;
+    whole_fd=ro_node("/run/disk",plan.lu0);
+    part_fd=ro_node("/run/part",plan.part);
+    if (whole_fd<0 || part_fd<0 || !l2_identity(whole_fd,part_fd,&plan)) return ESTALE;
+    plan.lib_ino=proof.ino=seed_ino;
+    plan.select_partition=selected;
+    if ((rc=census_map(part_fd,&plan,proof.before))) return rc;
+    proof.phase=3;
+#ifdef NONCE_WRITER
+    if (memcmp(proof.before,seed_map,32)) return ESTALE;
+    if ((rc=fingerprints())) return rc;
+    plan.window=window;
+    rc=l2_run(L2_CREATE,whole_fd,part_fd,&plan);
+    if (rc) return rc;
+    proof.phase=5;
+    if (!l2_identity(whole_fd,part_fd,&plan) || census_map(part_fd,&plan,proof.post) ||
+        !memcmp(proof.post,proof.before,32)) return EUCLEAN;
+    plan.window=NULL;
+#else
+    if (!memcmp(proof.before,seed_map,32) || !access(WINDOW,F_OK) || errno!=ENOENT) return ESTALE;
+    memcpy(proof.post,proof.before,32);
+#endif
+    /* New exclusive claim after ordinary unmount, reopen the partition
+     * read-only, then verify the contents via a fresh noload mount. */
+    if (close(part_fd)) return EIO;
+    part_fd=open("/run/part",O_RDONLY|O_DIRECT|O_CLOEXEC|O_NOFOLLOW);
+    if (part_fd<0 || !service_live()) return EPERM;
+    proof.phase=6;
+    if ((rc=l2_run(L2_VERIFY,whole_fd,part_fd,&plan)) || (rc=fingerprints())) return rc;
+    uint8_t final[32];
+    if (!l2_identity(whole_fd,part_fd,&plan) || census_map(part_fd,&plan,final) ||
+        memcmp(proof.post,final,32) || close(part_fd) || close(whole_fd)) return EUCLEAN;
+    proof.release=proof.verified=1;
+    struct ro_result r={0};
+    if (!ro_counts(&r) || r.counters[0] || !r.counters[1] || r.counters[2]) return EIO;
+    proof.reads=r.counters[1];
+    proof.queries=r.counters[3];
+    proof.qdenied=r.counters[4];
+#ifdef NONCE_WRITER
+    char buf[192],extra;
+    if (ro_text(WINDOW,buf,sizeof buf) ||
+        sscanf(buf,"%u %u %u %u %u %u %u %c",&proof.sent,&proof.blocks,&proof.flushes,&proof.denied,
+               &proof.pending,&proof.failed,&proof.refused,&extra)!=7 ||
+        !proof.blocks || proof.blocks>16384 || proof.flushes<2 || proof.flushes>16384 ||
+        proof.sent<=proof.flushes || proof.sent>proof.blocks+proof.flushes ||
+        proof.denied || proof.pending || proof.failed || proof.refused ||
+        proof.end<=proof.start || proof.end-proof.start>60000) return EPROTO;
+#endif
+    if (!service_live()) return ETIMEDOUT;
+    proof.phase=7;
+    return 0;
+}
+
+static void emit_record(void)
+{
+    _Static_assert(sizeof proof==224,"pair record");
+    uint8_t frame[45+sizeof proof]="S2REPORT", mac[32];
+    if (fixed_bytes("/proc/sys/kernel/random/boot_id",frame+8,37) ||
+        fixed_bytes("/wifi.key",apt_key,32)) return;
+    memcpy(frame+45,&proof,sizeof proof);
+    apt_mac(frame,sizeof frame,mac);
+    explicit_bzero(apt_key,sizeof apt_key);
+    for (unsigned i=0;i<sizeof proof/32;i++) {
+        char label[16];
+        snprintf(label,sizeof label,"s2-%u",i);
+        ro_hex(label,(uint8_t *)&proof+i*32,32);
+    }
+    ro_hex("s2-mac",mac,32);
+}
+
+static void s2_worker(pid_t parent)
+{
+    helper(parent);
+    while (!life->epoch && !life->failed && !life->stopped && !life->returning &&
+           now_ms()<105000) usleep(50000);
+    proof.version=2;
+    proof.epoch=life->epoch;
+#ifdef NONCE_WRITER
+    proof.writer=1;
+#endif
+    memcpy(proof.seed,seed_map,32);
+    if (!proof.epoch || wait_epoch(30000)) _exit(1);
+    acm_note("s2-start",proof.writer);
+    umask(077);
+    signal(SIGALRM,SIG_DFL);
+    alarm(90);
+    proof.rc=do_once();
+    emit_record();
+    acm_note("s2-status",proof.rc);
+    _exit(proof.rc?1:0);
+}

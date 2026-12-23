@@ -33,7 +33,7 @@ def fixture(out):
     return disk,pins
 
 
-def boot(out,case,orig,pins,stage,mode='R',mcq=False):
+def boot(out,case,orig,pins,stage,mode='R',mcq=False,fixture_blobs=None):
     rw=stage in ('s2','faults')
     disk=out/(case+'.raw')
     model.clone(orig,disk)
@@ -49,6 +49,8 @@ def boot(out,case,orig,pins,stage,mode='R',mcq=False):
     else:
         blobs.update({'init':(WORK/'probe/init').read_bytes(),'wifi.key':bytes(32),
                       'l2.gpt':pins['pair'],'l2.uuid':pins['uuid']})
+    if fixture_blobs is not None:
+        blobs=fixture_blobs
     files.extend((n,stat.S_IFREG|0o500,b,0,0) for n,b in blobs.items())
     image=out/(case+'.gz')
     image.write_bytes(model.vm.archive(files))
@@ -70,9 +72,9 @@ def boot(out,case,orig,pins,stage,mode='R',mcq=False):
     lock=Path(os.environ['VM7_LOCK'])
     require(lock.is_absolute() and lock.name=='vm7.lock' and lock.is_file(),'vm7 lock required')
     with log.open('xb') as f:
-        sp.run(['flock','-w','3600',lock,'timeout','-k','3','50',q/'usr/bin/qemu-system-aarch64',*args],
+        sp.run(['flock','-w','3600',lock,'timeout','-k','3','85',q/'usr/bin/qemu-system-aarch64',*args],
                env=dict(LD_LIBRARY_PATH=str(q/'usr/lib/x86_64-linux-gnu'),LANG='C'),
-               stdin=sp.DEVNULL,stdout=f,stderr=sp.STDOUT,timeout=3660,check=True)
+               stdin=sp.DEVNULL,stdout=f,stderr=sp.STDOUT,timeout=3700,check=True)
     model.compare(orig,second,True)
     model.compare(orig,disk,not (rw and mode=='W'))
     text=log.read_text(errors='replace')
