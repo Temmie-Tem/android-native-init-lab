@@ -316,3 +316,28 @@ last sample was at 540 s of uptime with Wi-Fi still joined, 38.3 °C and
 11,530,012 KiB available. Stock BOOT was restored and Android came back:
 `ANDROID_CLOSED_HEALTHY` at 19:07:38. The result file gives `return_by` as
 `unknown`, and the recorder held no record.
+
+## Run 17: memory slows down when Linux switches off unused clocks
+
+AP `ae304a4a…`, started 19:21:53, `ANDROID_CLOSED_HEALTHY` at 19:33:34.
+[Memory ladder image](S20PLUS_G986N_LONG_STAY_H0_2026-12-23.md#run-15-and-memladder).
+The kernel timed memory at each boot phase from the same CPU and pool.
+
+| Phase | Time | Latency per hop | Read speed | DRAM clock |
+|---|---:|---:|---:|---:|
+| Before SMP | 0.03 s | 168 ns | 3,823 MB/s (CPU 0) | 1.56 GHz |
+| Driver probes | 0.07 to 0.17 s | 145 to 266 ns | 7,000 to 7,700 MB/s | 1.56, then 2.74 GHz |
+| Before clock cleanup | 0.261 s | 197 ns | 7,469 MB/s | 2.74 GHz |
+| **After clock cleanup** | 0.263 s | **1,085 ns** | **226 MB/s** | 2.74 GHz |
+| Until about 1.19 s | | 526 to 2,084 ns | 207 to 248 MB/s | 2.74 GHz |
+| From about 1.22 s | | about 6,000 to 7,000 ns | about 110 MB/s | 2.74 GHz |
+
+- The first drop is between two samples 2.2 ms apart on CPU 5, around
+  `clk_disable_unused()`. DRAM keeps its highest clock. The path between CPU
+  and DRAM is the suspect. The clock is not named yet.
+- The second drop, near 1.2 s, is seen in the kernel pool only. `memlat` from
+  user space still reads about 750 ns and 245 MB/s. Not explained.
+- Activating the CPUSS cache slice worked on all four banks and did not change
+  large-set speed. It is not the cause.
+- The S22+ kernel prints the same "Disabling unused clocks" line and is also
+  about ten times slower than stock. Same cause is likely there, not shown.
