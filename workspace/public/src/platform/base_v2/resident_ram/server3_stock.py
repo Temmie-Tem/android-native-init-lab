@@ -14,7 +14,8 @@ def cells(value):
 
 
 def render(live, vendor, board, output):
-    require(output.resolve()==Path(__file__).resolve().parents[5]/'private/scratch/server3/stock.h',
+    scratch=Path(__file__).resolve().parents[5]/'private/scratch'
+    require(output.resolve() in {scratch/name/'stock.h' for name in ('server3','server4')},
             'private header required')
     lines = []
     require(hashlib.sha256(live.read_bytes()).hexdigest() ==

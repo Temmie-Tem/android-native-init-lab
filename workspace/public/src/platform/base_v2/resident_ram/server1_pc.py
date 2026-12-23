@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import select
 import subprocess as sp
 import sys
@@ -26,7 +27,7 @@ READY = """for n in $(busybox seq 1 50); do
 done
 exit 1"""
 
-SERVERS = ('server1','server2','server3')
+SERVERS = ('server1','server2','server3','server4')
 COMPARE = """set -eu
 v=/sys/devices/server3/bandwidth
 trap 'echo off > "$v"' EXIT
@@ -40,6 +41,63 @@ done"""
 DRAM = 'cat /sys/devices/server3/dram'
 MEASURE = {'memlat':'memlat', 'compare':COMPARE, 'dram':DRAM,
            'compare-dram':COMPARE.replace('cat "$v"', 'cat "$v"\n    '+DRAM)}
+VOTES = 'cat /sys/devices/server3/status'
+AUTO = COMPARE.replace('off','auto').replace('cat "$v"',VOTES)
+MEASURE4 = dict(MEASURE, votes=VOTES, compare=AUTO,
+                **{'compare-dram':AUTO.replace(VOTES,VOTES+'\n    '+DRAM)})
+
+
+def transfer(ssh, link, work, mib=200, *, upload_only=False):
+    """Timed SSH including session setup. Guest uses one 128 KiB chunk."""
+    check(link in ('usb','wifi') and 1<=mib<=200)
+    path=work/f'transfer-{link}-{time.time_ns()}.jsonl'
+    ssh=[ssh[0],'-oCompression=no','-T',*ssh[1:]]
+    size=mib<<20
+    with path.open('x') as log:
+        for direction in (('to-phone',) if upload_only else ('to-phone','to-pc')):
+            upload=direction=='to-phone'
+            op=('for i in range(n):\n if sys.stdin.buffer.read(len(b))!=b: sys.exit(2)\n'
+                'if sys.stdin.buffer.read(1): sys.exit(3)\nprint(n*len(b))' if upload else
+                'for i in range(n): sys.stdout.buffer.write(b)')
+            cmd=f"python3 -IB -c 'import sys\nn={mib*8}\nb=bytes(131072)\n{op}'"
+            start=time.monotonic()
+            result=sp.run(ssh+[cmd],input=bytes(size) if upload else b'',
+                          stdout=sp.PIPE,stderr=sp.DEVNULL,check=True,timeout=60 if upload_only else 240)
+            elapsed=time.monotonic()-start
+            check(result.stdout==str(size).encode()+b'\n' if upload else
+                  len(result.stdout)==size and result.stdout.count(0)==size)
+            entry=dict(link=link,direction=direction,bytes=size,seconds=round(elapsed,3),
+                       MiB_s=round(mib/elapsed,2),utc_ns=time.time_ns())
+            print(json.dumps(entry),file=log,flush=True)
+            print(link,direction,mib,'MiB verified',entry['MiB_s'],'MiB/s',flush=True)
+
+
+def automatic(wifi, usb_remote, work):
+    """One receive test, then a separate USB measurement even on transfer failure."""
+    print('wifi to-phone 64 MiB starting',flush=True)
+    try:
+        transfer(wifi,'wifi',work,64,upload_only=True)
+    except (OSError,sp.SubprocessError,ValueError):
+        print('Wi-Fi upload failed. Continuing comparison over USB.',flush=True)
+        failed=True
+    else:
+        failed=False
+    data=usb_remote(AUTO)
+    path=work/f'compare-{time.time_ns()}.txt'
+    with path.open('xb') as out:
+        out.write(data)
+    print('Memory measurements saved to',path,flush=True)
+    rows=[r for r in data.splitlines() if r.startswith((b'mode=',b'cpu='))]
+    check(len(rows)==68)
+    for i,mode in enumerate(('auto','medium','max','auto')):
+        block=rows[17*i:17*i+17]
+        check(all(r.startswith(f'mode={mode} '.encode()) for r in (block[0],block[-1])))
+        for j,r in enumerate(block[1:-1]):
+            result=re.fullmatch(rb'cpu=7 KiB=(\d+) latency_ns=([0-9.]+) stream_MiB_s=([0-9.]+) verify=ok',r)
+            check(result and int(result[1])==4<<j and min(float(result[2]),float(result[3]))>0)
+        print(mode,block[-2].decode(),flush=True)
+    check(not failed)
+    return data
 
 
 def set_utc(ssh):
@@ -118,6 +176,13 @@ def main(action, name='server1'):
     key=verify(v['wifi_key']).read_bytes()
     client=src/'debian/lab-client'
     expected=[]
+    measures=MEASURE4 if name=='server4' else MEASURE
+
+    def honey(link,host,source):
+        agent=name+'-'+link
+        expected.append((agent,time.time()))
+        get(host,18080,'/?'+name+'='+link,source,agent)
+
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         known=Path(tmp)/'hosts'
         for link,host,source in [('usb',usb['device_ip'],usb['host_ip']),('wifi',str(peer),str(lan.ip))]:
@@ -128,27 +193,35 @@ def main(action, name='server1'):
             ssh=['ssh','-F','/dev/null','-oBatchMode=yes','-oIdentitiesOnly=yes','-oHostKeyAlias=ram',
                  '-oStrictHostKeyChecking=yes','-oConnectTimeout=6',f'-oUserKnownHostsFile={known}',
                  '-i',str(client),'-p','2222','-b',source,'lab@'+host]
-            def remote(cmd):
-                timeout=360 if cmd in (COMPARE,MEASURE['compare-dram']) else 135 if cmd=='memlat' else 30
+            def remote(cmd,ssh=ssh):
+                timeout=360 if cmd==AUTO or action.startswith('compare') else 135 if cmd=='memlat' else 30
                 return sp.check_output(ssh+[cmd],stdin=sp.DEVNULL,stderr=sp.DEVNULL,timeout=timeout)
             check(remote('id -u')==b'1000\n')
+            if action=='transfer':
+                transfer(ssh,link,work)
+                continue
             if action=='start' and link=='usb':
                 set_utc(ssh)
                 remote(READY)
+                if name=='server4':
+                    usb_remote=remote
+                    continue
+            if action=='start' and name=='server4' and link=='wifi':
+                automatic(ssh,usb_remote,work)
+                honey('usb',usb['device_ip'],usb['host_ip'])
             if action in ('start','test'):
-                agent=name+'-'+link
-                expected.append((agent,time.time()))
-                get(host,18080,'/?'+name+'='+link,source,agent)
-            if action in MEASURE:
-                data=remote(MEASURE[action])
+                honey(link,host,source)
+            if action in measures:
+                data=remote(measures[action])
                 path=work/f'{action}-{time.time_ns()}.txt'
                 with path.open('xb') as f:
                     f.write(data)
                 print('Memory measurements saved to',path)
                 if action.startswith('compare'):
                     rows=data.splitlines()
+                    low=b'auto' if name=='server4' else b'off'
                     check([x.split()[0] for x in rows if x.startswith(b'mode=')]==
-                          [b'mode='+s for s in (b'off',b'medium',b'max',b'off') for _ in range(2)])
+                          [b'mode='+s for s in (low,b'medium',b'max',low) for _ in range(2)])
                     check(sum(x.startswith(b'cpu=7 ') and x.endswith(b'verify=ok') for x in rows)==60)
                 if action in ('dram','compare-dram'):
                     check(sum(x.startswith(b'model=0 mccc_period_ps=') and b' mccc_Hz=' in x
@@ -180,12 +253,14 @@ if __name__=='__main__':
     args=sys.argv[1:]
     name=args.pop(0) if len(args)==2 else 'server1'
     actions=('start','test','export','status','honey','web')
-    if name in ('server2','server3'):
+    if name in ('server2','server3','server4'):
         actions+=('memlat',)
-    if name=='server3':
+    if name in ('server3','server4'):
         actions+=('compare','dram','compare-dram')
+    if name=='server4':
+        actions+=('votes','transfer')
     if name not in SERVERS or len(args)!=1 or args[0] not in actions:
-        raise SystemExit('Usage: server1_pc.py [server1|server2|server3] start|test|export|status|honey|web|memlat|compare|dram|compare-dram')
+        raise SystemExit('Usage: server1_pc.py [server1|server2|server3|server4] start|test|export|status|honey|web|memlat|compare|dram|compare-dram|votes|transfer')
     try:
         main(args[0],name)
     except Exception as error:

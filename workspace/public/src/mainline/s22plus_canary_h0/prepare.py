@@ -149,6 +149,8 @@ RDX = (0x800c00000, 0x80b900000)
 # No stock reservation covers this part of the mainline node at 80c00000.
 HOLE = (0x81200000, 0x83e00000)
 RDX_DTBS = {'72dd97150211a4bd2f7fedeba2513d77630c987136c751745429000a0aba818e': [],
+            # server4 B plus the two verified BWMON clients. Same reservation map.
+            '5212c760db37f843365c8ba432421ed49d0a5a60432520e40ee09c0ee6db6ecb': [],
             '6fe628894ed40db0148ba2551b3d49a3edb0039471e3d73a1ca4dc61407d1a07': [HOLE]}
 
 
