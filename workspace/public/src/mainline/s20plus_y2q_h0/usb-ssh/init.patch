@@ -1,0 +1,50 @@
+--- a/init.c
++++ b/init.c
+@@ -36,11 +36,13 @@
+ }
+ 
+ #include "return.h"
++static void reap(int flags);
+ 
+ static _Noreturn void park(const char *stage, int error)
+ {
+     dprintf(STDERR_FILENO, WITNESS " stage=%s errno=%d\n", stage, error);
+     if (!return_slot) return_slot = 1;
++    reap(0);
+     for (;;)
+         pause();
+ }
+@@ -54,6 +56,8 @@
+         park("CONFIGFS_FAILED", errno);
+ }
+ 
++static void add_ncm(void);
++
+ static void create_gadget(void)
+ {
+     const char *const directories[] = {
+@@ -81,6 +85,7 @@
+     if (symlink(FUNCTION, CONFIGURATION "/acm.usb0") < 0)
+         park("ACM_LINK_FAILED", errno);
+ 
++    add_ncm();
+     const int error = write_attribute(GADGET "/UDC", UDC);
+     if (error)
+         park("UDC_BIND_FAILED", error);
+@@ -124,6 +129,8 @@
+     return_slot = slot;
+ }
+ 
++#include "service.h"
++
+ static _Noreturn void send_witness(void)
+ {
+     /* The only ACM function in this initramfs allocated the first port. */
+@@ -152,6 +159,7 @@
+         set_slot();
+         if (write(fd, marker, (size_t)len) == len)
+             ++complete_writes;
++        supervise();
+         sleep(1);
+     }
+     park(complete_writes ? "ACM_WRITE_WINDOW_CLOSED" : "ACM_NO_COMPLETE_WRITE", 0);
