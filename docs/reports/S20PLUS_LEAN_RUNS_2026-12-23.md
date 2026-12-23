@@ -523,3 +523,25 @@ attended. The read was armed once, at 22:22:21.
   stopped there. No doorbell was rung and no storage command was sent.
 - The kernel log could not be read by the lab user, so the reason is open. The
   image does not reset the UFS device itself. That is one candidate.
+
+## Run 27: the unified base on Linux 7.2.11 works on its first run
+
+AP `f52ba33a…`, started 22:32:12. [Base v1](S20PLUS_BASE_V1_H0_2026-12-23.md),
+attended, short stay, panel left on.
+
+| Measured | Result |
+|---|---|
+| System | Debian 13, systemd, SSH over USB at 6 s, over Wi-Fi within 22 s of uptime |
+| CPU 7, 64 MiB | **17,515 and 17,611 MiB/s**, 187 ns (run 24: 16,029 to 16,838) |
+| CPU 4 / CPU 0 | 16,075 / 4,605 MiB/s |
+| Memory requests | DDR 2.2 to 8.4 GB/s and L3 0.8 to 1.6 GHz, following CPU speed without help |
+| Eight busy CPUs, 40 s | ceilings stepped down to 1,171 / 1,382 / 1,402 MHz and held, no stop |
+| **Wi-Fi, 3 × 100 MiB each way** | 11.2 to 11.5 MB/s, 306,004 packets received, no stall |
+| USB, 2 × 100 MiB each way | 39 MB/s to the phone, 30 to 33 MB/s from it |
+
+- Results from 6.18 now hold on 7.2.11, and slightly better.
+- **Battery thermistor cause found.** The image refuses the PMIC at address 4
+  because it answers 51/26 (PM8150C upstream) where another part was expected. No
+  conversion ever started. This blocked the longer stay in run 23 as well.
+- The Wi-Fi result matters for the S22+: this driver family crosses many ring
+  laps here. The S22+ stall is not a general fault of the shared code.
