@@ -89,7 +89,7 @@ def trial(profile,mode,donor=None):
         require(not result['errno'] and tuple(result[k] for k in ('sent','blocks','flushes'))==events,'counter mismatch')
         (out/'map').write_text(result['post'])
     else:
-        if mode=='tamper': require(result['check']=='closed_match','wrong refusal')
+        if mode in ('tamper','tamper-http'): require(result['check']=='closed_match','wrong refusal')
         require(result['errno'] and events==(0,0,0),'expected refusal')
     print('PASS')
 

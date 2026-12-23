@@ -5,7 +5,7 @@ static int slot_listener;
 #endif
 #include "digest.inc"
 struct child_note {
-    _Atomic int fetch;
+    _Atomic int fetch,want,actual,pending,saved,web_error;
     char check[32];
     int64_t got,limit;
 };
@@ -26,12 +26,14 @@ static int fresh_pair,recovered_trial;
 #define CLOSED_NAME "session.closed"
 
 struct checkpoint {
-    uint8_t domain[8],seed[32],nonce[32],plan[32],whole[32],mac[32];
+    uint8_t domain[8],seed[32],nonce[32],plan[32],whole[32],web,mac[32];
 };
 
-static int checkpoint(int slot,char role,struct checkpoint *out)
+static int checkpoint(int slot,char role,int web,struct checkpoint *out)
 {
-    memcpy(out->domain,"S4ABV2-",7);
+    if(web && !web_port(web))return problem("http_policy",web,0);
+    out->web=web;
+    memcpy(out->domain,"S4ABV3-",7);
     out->domain[7]=role;
     memcpy(out->seed,seed_map,32);
     memcpy(out->nonce,proof.nonce,32);
@@ -77,10 +79,11 @@ static int check_marker(int p,int first)
     if(slot!='A' && slot!='B')return problem("slot_letter",slot,0);
     int dir=open_role(p,slot);
     if(dir<0)return problem("closed_open",errno,0);
-    int rc=checkpoint(dir,slot,&expected);
+    int rc=checkpoint(dir,slot,cached.web,&expected);
     if(close(dir))return problem("closed_close",errno,0);
     if(rc || memcmp(&cached,&expected,sizeof cached))return problem("closed_match",0,1);
     if(first){
+        policy_id=cached.web;
         current_slot=slot;
         trial_slot=slot=='A'?'B':'A';
         proof.reserved=1;
@@ -106,7 +109,7 @@ static int archive_old(int p,const char *name,int directory)
 static int record_slot(int p,int slot,char role)
 {
     struct checkpoint mark;
-    if(checkpoint(slot,role,&mark))return EIO;
+    if(checkpoint(slot,role,policy_id,&mark))return EIO;
     int fd=slot_file(p,"session.new",O_WRONLY|O_CREAT|O_EXCL);
     if(fd<0)return problem("seal_create",errno,0);
     int rc=0;
@@ -125,6 +128,11 @@ static int live_session(int a)
     int dir=fcntl(a,F_DUPFD_CLOEXEC,10);
     if (dir<0) return problem("dir_ref",errno,0);
 #ifndef PAIR_VM
+    int ch[2];
+    if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC|SOCK_NONBLOCK,0,ch))
+        return problem("ingress_pair",errno,0);
+    int end=fcntl(ch[1],F_DUPFD_CLOEXEC,10);
+    if(end<0 || close(ch[1]))return problem("ingress_ref",errno,0);
     int ctl=broker_socket(CONTROL);
     if (ctl<0) {close(dir);return problem("listen",errno,0);}
     int listener=fcntl(ctl,F_DUPFD_CLOEXEC,10);
@@ -138,12 +146,15 @@ static int live_session(int a)
 #ifndef PAIR_VM
         if (dup3(listener,4,O_CLOEXEC)<0) _exit(38);
         slot_listener=4;
+        if(dup3(end,5,O_CLOEXEC)<0)_exit(38);
+        ingress=5;
 #endif
-        if (close_range(5,~0U,0)) _exit(39);
+        if (close_range(6,~0U,0)) _exit(39);
         _exit(session(3));
     }
     close(dir);
 #ifndef PAIR_VM
+    close(end);
     close(listener);
 #endif
     int st=0,rc=0;
@@ -181,9 +192,23 @@ static int live_session(int a)
             rc=problem("service_ms",age,(SLOT_SECONDS-240)*1000ULL);
             break;
         }
+#ifndef PAIR_VM
+        if(!life->slot_stop)serve_gate(ch[0]);
+        else {
+            int e=close_gate();
+            if(e)rc=problem("gate_emergency",e,0);
+            child_detail->actual=e?-e:0;
+            /* Acknowledge even a late close. A racing open sees
+             * actual=0 and cannot renew the independent stop. */
+            child_detail->pending=0;
+        }
+#endif
         usleep(100000);
     }
 #ifndef PAIR_VM
+    close(ch[0]);
+    if(close_gate())rc=problem("gate_cleanup",EIO,0);
+    if(!rc)policy_id=child_detail->saved;
     if (unlink(CONTROL)) rc=problem("unlink_socket",errno,0);
 #endif
     munmap(child_detail,sizeof *child_detail);

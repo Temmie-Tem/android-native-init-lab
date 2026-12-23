@@ -78,15 +78,18 @@ def compile_board(profile,folder,facts,nonce):
     sp.run(['file',out/'init'],check=True)
 
 
-def prepare(run):
+def prepare(run,*,profiles=('s4-short','s4-long'),fixture=None):
     require(sha(BASE/'init.cpio.zst')==ZST and sha(BASE/'init')==INIT and sha(ROOT/'inventory')==PLAN,'base')
     folder=Path(tempfile.mkdtemp(prefix='preflight-' if not run else 'bound-',dir=SERVICE))
     print(folder,flush=True)
     facts,nonce,key=source(run)
+    if fixture:
+        require(run is None and profiles==('s4-short',),'test pins require a dry run')
+        facts,nonce=fixture
+        require(not any(key),'synthetic data with live checkpoint key')
     client=folder/'slot-enter'
     sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s',SLOTS/'client.c','-o',client],check=True)
     sp.run(['file',client],check=True)
-    profiles=('s4-short','s4-long')
     for name in profiles: compile_board(name,folder,facts,nonce)
     ram=sk.unpack(gzip.compress(base.unpack_initrd(BASE/'init.cpio.zst'),mtime=0))
     require(ram['init'][0]==(BASE/'init').read_bytes(),'RAM base mismatch')
@@ -132,13 +135,17 @@ fi
         require(sha(driver)==read(SERVICE/'modules.json')[name],'module')
         change('init',(folder/name/'init').read_bytes())
         change('g0q_ml030.ko',driver.read_bytes())
-        raw=gzip.decompress(sk.archive(ram))
+        packed=sk.archive(ram)
+        if profiles==('s4-short',):
+            (folder/name/'init.cpio.gz').write_bytes(packed)
+        raw=gzip.decompress(packed)
         z=folder/name/'unsealed.zst'
         sp.run(['zstd','-q','-T1','--ultra','-22',f'--stream-size={len(raw)}','-o',z],input=raw,check=True)
         require(base.unpack_initrd(z)==raw and sk.unpack(gzip.compress(raw,mtime=0))==ram,'readback')
         print(name,z.stat().st_size,sha(z),len(ram),flush=True)
         require(z.stat().st_size<=24031232,'loader budget')
-    print('UNSEALED')
+    print('UNSEALED',flush=True)
+    return folder
 
 
 if __name__=='__main__':

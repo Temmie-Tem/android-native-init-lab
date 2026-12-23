@@ -1,8 +1,10 @@
 /* No host service manager or bus is delegated to a package. */
-static pid_t daemon_pid[2];
+static pid_t daemon_pid[3];
+static int pause_http(void);
 static int stop_services(void)
 {
-    for(int i=0;i<2;i++)if(daemon_pid[i]>0){
+    if(pause_http())return 66;
+    for(int i=0;i<3;i++)if(daemon_pid[i]>0){
         pid_t p=daemon_pid[i];
         if(kill(p,i?SIGTERM:SIGQUIT) && errno!=ESRCH)
             return child_error("daemon_signal",errno,0,61);
@@ -26,16 +28,21 @@ static int stop_services(void)
 static int launch_service(int which,int output)
 {
     if(daemon_pid[which])return 0;
+    if(which!=1 && (daemon_pid[2-which] || (unlink("/run/http/service") && errno!=ENOENT))){
+        dprintf(output,"check=web_busy value=1 limit=0\n");
+        return 1;
+    }
     pid_t p=fork();
     if (!p) {
         int null=open("/dev/null",O_RDWR);
         if(null<0 || setsid()<0 || dup2(null,0)<0 || dup2(null,1)<0 || dup2(null,2)<0 ||
            close_range(3,~0U,0))_exit(125);
         setenv("PATH","/usr/sbin:/usr/bin:/sbin:/bin",1);
-        if(which)execl("/usr/sbin/cron","cron","-f",NULL);
+        if(which==1)execl("/usr/sbin/cron","cron","-f",NULL);
         else {
-            if(setgroups(0,NULL) || setgid(1000) || setuid(1000))_exit(125);
-            execl("/usr/sbin/nginx","nginx","-e","stderr","-c","/run/s4/nginx.conf",NULL);
+            if(setgroups(0,NULL) || setgid(33) || setuid(33))_exit(125);
+            if(which==2)execl("/usr/sbin/lighttpd","lighttpd","-D","-f","/run/s4/lighttpd.conf",NULL);
+            else execl("/usr/sbin/nginx","nginx","-e","stderr","-c","/run/s4/nginx.conf",NULL);
         }
         _exit(127);
     }
@@ -47,6 +54,6 @@ static int launch_service(int which,int output)
         return 1;
     }
     daemon_pid[which]=p;
-    dprintf(output,"%s started in slot namespace\n",which?"cron":"nginx");
+    dprintf(output,"%s started in slot namespace\n",which==2?"lighttpd":which?"cron":"nginx");
     return 0;
 }

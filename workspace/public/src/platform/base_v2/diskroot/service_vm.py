@@ -26,10 +26,26 @@ def station_peer(original):
     return peer
 
 
-def policy(original):
+def home(original):
+    from ipaddress import IPv4Network
     peer=station_peer(original)
-    nft=original
+    router,=map(IPv4Address,re.findall(r'iifname "wlan0" ip saddr ([.0-9]+) udp sport 67 ',original))
+    network=IPv4Network((peer,24),strict=False)
+    require(network.is_private and router in network and peer!=router and
+            all(p not in (network.network_address,network.broadcast_address) for p in (peer,router)),
+            'check=home_binding measured=mismatch limit=distinct_home_hosts')
+    return peer,router,network
+
+
+def policy(original):
+    peer,router,net=home(original)
+    nft=original.replace('table inet l1 {\n','table inet l1 {\n    set s4_http { type inet_service; }\n')
+    require(nft.count('set s4_http')==1 and f'ip saddr {net} ip daddr {net} tcp dport 2222' in nft,
+            'check=home_acl measured=mismatch limit=server5_prefix')
     for anchor,rule in [
+            ('iifname "lo" tcp dport',f'iifname "wlan0" ip saddr {net} ip saddr != {router} ip daddr {net} tcp dport @s4_http ct direction original ct state established counter accept'),
+            ('iifname "lo" tcp dport',f'iifname "wlan0" ip saddr {net} ip saddr != {router} ip daddr {net} tcp dport @s4_http ct direction original ct state new limit rate 8/second burst 8 packets counter accept'),
+            ('meta skuid { 981, 982 }',f'oifname "wlan0" ip saddr {net} ip daddr {net} tcp sport @s4_http ct direction reply ct state established counter accept'),
             ('iifname "lo" tcp dport',f'iifname "wlan0" ip saddr {peer} tcp sport 3143 ct direction reply ct state established counter accept'),
             ('meta skuid { 981, 982 }',f'oifname "wlan0" meta skuid 42 ip daddr {peer} tcp dport 3143 ct direction original ct state {{ new, established }} counter accept')]:
         require(nft.count(anchor)==1,'unexpected firewall')
@@ -53,7 +69,10 @@ Components: main
 Architectures: arm64
 Signed-By: /run/s4/archive.gpg
 ''' for archive,suite in [('debian','trixie trixie-updates'),('debian-security','trixie-security')])
-    return nft.encode(),{'archive.gpg':keyring, 'guard':(SLOTS/'guard').read_bytes(),
+    shut=b'flush set inet l1 s4_http\n'
+    ports={'open'+str(p):shut+f'add element inet l1 s4_http {{ {p} }}\n'.encode() for p in (80,81)}
+    return nft.encode(),{**ports,'shut':shut,'lighttpd.conf':(SLOTS/'lighttpd.conf').read_bytes(),
+             'archive.gpg':keyring, 'guard':(SLOTS/'guard').read_bytes(),
              'nginx.conf':(SLOTS/'nginx.conf').read_bytes(), 'apt.conf':apt.encode(),'debian.sources':sources.encode(),
              'empty/.keep':b'', 'preferences':b'Package: linux-image* linux-headers* linux-modules* linux-base linux-signed* *initramfs* *initrd* dracut* flash-kernel* *bootloader* *grub* *u-boot* *firmware* *microcode* *systemd-boot* *efiboot* *dkms* unattended-upgrades\nPin: version *\nPin-Priority: -1\n',
              'policy-rc.d':b'#!/bin/sh\nexit 101\n','inside':(SLOTS/'inside.sh').read_bytes()}

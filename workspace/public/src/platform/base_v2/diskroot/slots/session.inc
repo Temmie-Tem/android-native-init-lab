@@ -12,7 +12,10 @@
 #include "request.h"
 #include "isolate.inc"
 #include "egress.inc"
+#include "lan.h"
+#include "lan.inc"
 #include "daemon.inc"
+#include "forward.inc"
 #define CONTROL "/debian/slot/control"
 #define PACKAGES "/run/packages"
 static int broker_socket(const char *name)
@@ -46,7 +49,8 @@ static int mount_view(int dir)
         mount("tmpfs","dev","tmpfs",safe|MS_NOEXEC,"size=256k,mode=0755") ||
         mount("tmpfs","sys","tmpfs",safe|MS_RDONLY|MS_NOEXEC,"size=64k,mode=0555") ||
         mount("proc","proc","proc",safe|MS_NOEXEC|MS_RDONLY,NULL)) return 4;
-    if (mkdir("run/web",0700) || chown("run/web",1000,1000) || mkdir("run/s4",0755) || mount("/s4","run/s4",NULL,MS_BIND,NULL) ||
+    if (mkdir("run/web",0700) || chown("run/web",33,33) ||
+        mkdir("run/http",0700) || chown("run/http",33,33) || mkdir("run/s4",0755) || mount("/s4","run/s4",NULL,MS_BIND,NULL) ||
         mount(NULL,"run/s4",NULL,MS_REMOUNT|MS_BIND|MS_RDONLY|safe,NULL)) return 5;
     const char *nodes[]={"/dev/null","/dev/zero","/dev/random","/dev/urandom","/dev/tty"};
     for (unsigned i=0;i<sizeof nodes/sizeof nodes[0];i++) {
@@ -104,7 +108,7 @@ static int package_job(char op,int output,int count,char **packages)
 }
 
 #ifndef PAIR_VM
-static pid_t lab_shell(int terminal)
+static pid_t lab_shell(int terminal,int web)
 {
     pid_t p=fork();
     if (p) return p;
@@ -116,7 +120,7 @@ static pid_t lab_shell(int terminal)
     prompt[12]=trial_slot;
     char *const env[]={"HOME=/home/lab","USER=lab","LOGNAME=lab","SHELL=/bin/bash",
        "LANG=C.UTF-8","TERM=xterm-256color","TZ=Asia/Seoul","PATH=/run/s4:/usr/bin:/bin:/usr/sbin:/sbin",
-       prompt,NULL};
+       prompt,web?"https_proxy=http://" SLOT_STATION ":3143":NULL,NULL};
     char *const argv[]={"bash","--noprofile","--norc","-i",NULL};
     if(recovered_trial)
         dprintf(1,"Previous session incomplete. Working from verified %c. Uncommitted trial retained separately.\n",current_slot);
@@ -149,18 +153,22 @@ static int request(int listener,int login,pid_t *shell,int *reply)
         h->cmsg_level==SOL_SOCKET && h->cmsg_type==SCM_RIGHTS &&
         h->cmsg_len==CMSG_LEN(sizeof io) && !CMSG_NXTHDR(&m,h)) {
         memcpy(io,CMSG_DATA(h),sizeof io);
-        if (login && (op=='S' || (op=='Y' && recovered_trial)) && !*shell && isatty(io[0])) {
-            pid_t p=lab_shell(io[0]);
+        if (login && (op=='S' || op=='H' || (op=='Y' && recovered_trial)) && !*shell && isatty(io[0])) {
+            pid_t p=lab_shell(io[0],op=='H');
+            if(p>0 && op=='H')child_detail->fetch=2;
             if (p>0) { *shell=p; *reply=fd; fd=-1; }
         } else if(login && op=='Y' && !recovered_trial) {
             if(isatty(io[1]))dprintf(io[1],"check=previous_pending value=0 expected=1. Use a normal login.\n");
-        } else if (!login && op!='S' && op!='Y' && isatty(io[1])) {
+        } else if(login && strchr("LlWwOP",op) && isatty(io[1])) {
+            status=publication(op,io[1]);
+        } else if (!login && strchr("UIRGXDCN",op) && isatty(io[1])) {
             uint64_t age=now_ms()-proof.epoch;
             if (op=='X') {
                 dprintf(io[1],"Rollback requested. The previous verified slot stays selected.\n");
                 child_error("rollback",1,0,57);
                 status=0;
             } else if (op=='D') status=stop_services();
+            else if (child_detail->fetch==2) dprintf(io[1],"check=web_login value=1 limit=0. Reconnect with s22 for apt.\n");
             else if (!life->slot_utc) dprintf(io[1],"check=utc value=0 limit=1. Start s22 watch.\n");
             else if (age>=(SLOT_SECONDS-660)*1000ULL)
                 dprintf(io[1],"check=package_ms value=%llu limit=%llu\n",
@@ -211,31 +219,40 @@ static int session(int slot)
     if (access("/usr/bin/tree",X_OK)) return 54;
     dprintf(2,"S4_TREE_OK\n");
 #else
-    struct pollfd p[2]={{.fd=slot_listener,.events=POLLIN},
+    struct pollfd p[3]={{.fd=ingress,.events=POLLIN},{.fd=slot_listener,.events=POLLIN},
                         {.fd=broker_socket(PACKAGES),.events=POLLIN}};
-    if (p[1].fd<0) return child_error("listen_packages",errno,0,55);
+    if (p[2].fd<0) return child_error("listen_packages",errno,0,55);
+    if(recovered_trial)policy_id=0;
+    if(policy_id && publication(policy_id,output)){
+        if(child_detail->check[0])return 65;
+        policy_id=0;
+    }
     pid_t shell=0;
     int reply=-1;
     while (!life->slot_stop && now_ms()+300000<proof.epoch+SLOT_SECONDS*1000ULL && active()) {
-        int n=poll(p,2,250);
+        int n=poll(p,3,250);
         if (n<0 && errno!=EINTR) return 56;
-        if (n>0) for (int i=0;i<2;i++) if (p[i].revents&POLLIN)
-            if (request(p[i].fd,i==0,&shell,&reply)) return 57;
+        if(n>0 && p[0].revents&POLLIN)forward_http();
+        if (n>0) for (int i=1;i<3;i++) if (p[i].revents&POLLIN)
+            if (request(p[i].fd,i==1,&shell,&reply)) return 57;
         int st;
         pid_t dead;
         while ((dead=waitpid(-1,&st,WNOHANG))>0) {
             if(dead==relay_pid)return child_error("relay_exit",st,0,63);
-            for(int j=0;j<2;j++)if(dead==daemon_pid[j])return child_error("daemon_exit",st,0,64);
+            for(int j=0;j<4;j++)if(dead==streams[j])streams[j]=0;
+            for(int j=0;j<3;j++)if(dead==daemon_pid[j])return child_error("daemon_exit",st,0,64);
             if (dead==shell) {
                 unsigned char result=WIFEXITED(st)?WEXITSTATUS(st):128;
                 send(reply,&result,1,MSG_NOSIGNAL|MSG_DONTWAIT);
                 close(reply);
+                child_detail->fetch=0;
                 reply=-1;
                 shell=0;
             }
         }
     }
     if(stop_services()) return 61;
+    child_detail->saved=policy_id;
     if (shell>0) kill(shell,SIGHUP);
     if (!active()) return 58;
 #endif
