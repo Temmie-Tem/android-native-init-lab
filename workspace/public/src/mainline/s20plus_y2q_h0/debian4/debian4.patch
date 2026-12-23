@@ -1,0 +1,104 @@
+--- a/init/extend.h
++++ b/init/extend.h
+@@ -2,56 +2,38 @@
+ /* long/stay.h heartbeat applied to the Debian1 kernel guardian.
+  * No callbacks, locks or device access on the deadline path. */
+-#include "adc.h"
++#include "battery.h"
+ #include "panel_worker.h"
+ 
+ static bool admitted;
+ 
+-static unsigned long battery_valid, pulse_at;
+-static int battery_mc = INT_MIN;
++static unsigned long pulse_at;
+ 
+-static int battery_monitor(void *unused)
++/* Name the first condition that forbids a longer stay, or NULL. */
++static const char *blocked(void)
+ {
+-	if (!acquire_adc())
+-		goto out;
+-	while (!READ_ONCE(stopped) && !READ_ONCE(danger)) {
+-		unsigned long start = jiffies;
+-		int mc = battery_temp();
+-
+-		WRITE_ONCE(battery_mc, mc);
+-		if (mc > 40000)
+-			smp_store_release(&danger, true);
+-		if (mc < 10000 || mc > 40000 || time_after_eq(jiffies, start + HZ/3))
+-			break;
+-		smp_store_release(&battery_valid, start);
+-		msleep(1000);
+-	}
+-out:
+-	smp_store_release(&battery_valid, 0);
+-#if !MODEL
+-	if (adc)
+-		spmi_device_put(adc);
+-#endif
+-	return 0;
+-}
+-
+-static int battery_start(void)
+-{
+-	return IS_ERR(kthread_run(battery_monitor, NULL, "y2q-therm")) ? -ENOMEM : 0;
+-}
+-
+-static bool extendable(void)
+-{
+-	unsigned long last = smp_load_acquire(&battery_valid);
+ 	unsigned long valid = smp_load_acquire(&gauge_valid);
+ 	int i;
+ 
+-	if (!smp_load_acquire(&dark) || !last || time_after_eq(jiffies, last + 2*HZ) ||
+-	    !fresh() || READ_ONCE(cooling) || smp_load_acquire(&danger) ||
+-	    !valid || time_after_eq(jiffies, valid + 2*HZ))
+-		return false;
++	if (!smp_load_acquire(&dark))
++		return "not-confirmed-dark";
++	if (smp_load_acquire(&danger))
++		return "alarm";
++	if (!battery_ok())
++		return "battery-temperature";
++	if (!fresh())
++		return "cpu-temperature-age";
++	if (READ_ONCE(cooling))
++		return "cooling";
++	if (!valid || time_after_eq(jiffies, valid + 2*HZ))
++		return "charger-or-gauge";
+ 	for (i = 0; i < SENSORS; ++i)
+ 		if (READ_ONCE(sample[i]) >= 58000)
+-			return false;
+-	return true;
++			return "cpu-warm";
++	return NULL;
++}
++
++static bool extendable(void)
++{
++	return !blocked();
+ }
+ 
+@@ -114,4 +96,7 @@
+ 			ret = count;
+ 		}
++	} else if (!sampling && count == 6 && !memcmp(buf, "sense\n", 6)) {
++		/* Thermistor only. No panel access and no effect on the stay. */
++		ret = battery_start() ?: count;
+ 	} else if (sent && dark && !admitted && count == 6 && !memcmp(buf, "admit\n", 6) &&
+ 		   extendable() && ktime_get_seconds() < 540) {
+@@ -140,5 +125,5 @@
+ 		"ctl_active=%x,%x,%x,%x,%x,%x ctl=%d schedule=%x te=%x ar=%x frame=%u,%u line=%u,%u\n"
+ 		"dsi0_version=%x ctrl=%x status=%x fifo=%x lanes=%x clocks=%x pll=%x dma=%x len=%u irq=%x trig=%x\n",
+-		result, live, spent, kicks, done, dark, admitted, !!smp_load_acquire(&battery_valid),
++		result, live, spent, kicks, done, dark, admitted, battery_ok(),
+ 		READ_ONCE(battery_mc), extendable(), panel_extended(),
+ 		ps.gcc[0], ps.gcc[1], ps.gcc[2], ps.gcc[3], ps.gcc[4],
+@@ -148,4 +133,6 @@
+ 		ps.ver, ps.ctrl, ps.busy, ps.fifo, ps.lane, ps.clocks, ps.pll,
+ 		ps.mode, ps.len, ps.intr, ps.trig);
++	n += sysfs_emit_at(buf, n, "extension=%s\n", blocked() ?: "allowed-if-admitted");
++	n += battery_show(buf, n);
+ 	if (smp_load_acquire(&y2q_gcc_sampled))
+ 		n += sysfs_emit_at(buf, n, "gcc_probe_ahb_xo_hf_sf_qmip=%08x,%08x,%08x,%08x,%08x\n",
