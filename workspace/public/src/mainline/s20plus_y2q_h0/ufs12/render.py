@@ -1,4 +1,4 @@
-"""Offline y2q U1/U2 overlay on the private Debian1 sources."""
+"""Offline y2q U1/U2/U3 overlay on the private Debian1 sources."""
 from pathlib import Path
 import json
 import os
@@ -13,7 +13,7 @@ sys.path.insert(0, str(base))
 import ramdisk as r
 
 d, c = r.d, r.c
-assert d.name in ('s20-u1', 's20-u2') and __debug__
+assert d.name in ('s20-u1', 's20-u2', 's20-u3') and __debug__
 trial = int(d.name[-1])
 os.environ['TMPDIR'] = str(d/'tmp')
 
@@ -69,7 +69,7 @@ def tree():
     put(hold,'clock-names','ref','ref_aux','qref','core_clk','bus_aggr_clk','iface_clk',
         'core_clk_unipro','ref_clk','tx_lane0_sync_clk','rx_lane0_sync_clk','rx_lane1_sync_clk')
     put(hold,'interconnect-names','ufs-ddr','cpu-ufs')
-    if trial == 2:
+    if trial >= 2:
         put(h,'limit-gear-rate','rate-a')
         for n in (p,h):
             put(n,'status','okay')
@@ -95,6 +95,10 @@ def userspace():
             if b'y2q_ufs' not in data:
                 data += b'cat /sys/kernel/y2q_ufs\n'
         rows[k] = (data,*attrs)
+    if trial == 3:
+        for name in ('dmesg','timeout','tail'):
+            assert 'usr/bin/'+name in rows
+        rows['usr/bin/klog'] = ((here/'klog').read_bytes(),0o100755,0,0,0)
     raw = r.archive(rows)
     assert r.unpack(raw) == rows and b'resident-station.service' not in raw
     rd.write_bytes(sp.check_output(['zstd','-q','-T1','-15','--check','-c'],input=raw))
@@ -143,14 +147,25 @@ def kernel(mode):
     src = d/('linux-'+mode)
     modify(src,'init/base.c',lambda s:s+f'\n#define TRIAL {trial}\n#include "watch.inc"\n')
     shutil.copyfile(here/'watch.inc',src/'init/watch.inc')
+    if trial == 3:
+        watch = src/'init/watch.inc'
+        body = watch.read_text().replace('TRIAL == 2','TRIAL >= 2')
+        watch.write_text(once(body,'if (sysfs_create_file(kernel_kobj,',
+                              'WRITE_ONCE(dmesg_restrict, 0);\n\tif (sysfs_create_file(kernel_kobj,'))
     if mode == 'board':
         modify(src,'drivers/clk/qcom/gcc-sm8250.c',clocks)
         arm = Path('drivers/iommu/arm/arm-smmu')
         modify(src,arm/'arm-smmu.c',smmu)
         shutil.copyfile(here/'streams.inc',src/arm/'y2q-streams.inc')
-    if trial == 2:
+    if trial >= 2:
         from cold import install
-        install(src,mode,modify,once,sys.argv[5])
+        if trial == 3 and mode == 'board':
+            from u3 import overlay
+            install(src,mode,overlay(modify,once),once,sys.argv[5])
+            modify(src,'drivers/pinctrl/qcom/pinctrl-msm.c',
+                   lambda text:text+'\n'+(here/'reset.inc').read_text())
+        else:
+            install(src,mode,modify,once,sys.argv[5])
 
 
 if __name__ == '__main__':

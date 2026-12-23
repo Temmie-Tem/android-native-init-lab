@@ -13,7 +13,7 @@ dt, cfg = {
         'b8614add70afd9e030686aeeb914e9fb38c4e5c56654c32b6d4cfd95e7a92e4f'),
     2: ('bc8e0bbe0be2974b1bd55cb4ccf29434452f97cb4dab71046be316eeb988623a',
         '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
-}[trial]
+}[min(trial,2)]
 
 
 def execute(name, program):
@@ -27,21 +27,29 @@ if op == 'package':
     execute('package.py',once(source,'debian1-h0',f'y2q-u{trial}-h0'))
 elif op == 'loaders':
     source = r.read(base/'loaders.py','fce54de6518f54709bebc38f93115f09bab63aad8c2cc42b65ca7dcb738da962').decode()
-    # Keep all 417 CPU runs and every comparison. Read the paused guest's
+    # Keep all comparisons on the selected CPU cases. Read the paused guest's
     # physical memory via the shared RAM file. Cross-check boundaries via GDB.
     adapter = (Path(__file__).parent/'ramfile.inc').read_text()
     source = once(source, "(d/'handoff.py').write_text(script)", adapter+"\n(d/'handoff.py').write_text(script)")
     source = once(source,'max_workers=5','max_workers=1')
+    if trial == 3:
+        # Both endpoints for all six trees plus the full rejection corpus.
+        source = once(source,"(d/'handoff.py').write_text(script)",
+                      "script = script.replace('slot in range(64) for i', 'slot in (0,63) for i')\n(d/'handoff.py').write_text(script)")
+        source = once(source,'for n in range(64):','for n in (0,63):')
     execute('loaders.py',source)
 else:
     source = r.read(base/'fixture.py','dfedf2000b2c03e6bf661f63e0917491815ddb00368cbfe3393e6c2e00f938a9').decode()
-    if trial == 2:
+    if trial >= 2:
         source = once(source, 'with endpoint(),', (Path(__file__).parent/'pci.inc').read_text()+'\nwith endpoint(),')
         if op=='absent':
             command = ("status; printf read > /sys/kernel/y2q_read_once || exit 1; "
                        "if printf read > /sys/kernel/y2q_read_once 2>/dev/null; then exit 2; fi; "
                        "i=0; while [ $i -lt 50 ]; do i=$((i+1)); grep -q worker= /sys/kernel/y2q_ufs && break; sleep 1; done; "
                        "cat /sys/kernel/y2q_ufs; grep -q stopped=1 /sys/kernel/y2q_ufs")
+            if trial == 3:
+                command += (" && klog 2000 | grep -F \"Y2Q_UFS U3 worker=0\" && "
+                            "if klog 2001 >/dev/null 2>&1; then exit 3; fi")
             source=once(source,"cwd=o,timeout=24,check=True","cwd=o,timeout=68,check=True")
             source=once(source, "echo protected; status'", "echo protected; "+command+"'")
     elif op=='absent':

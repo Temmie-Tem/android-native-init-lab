@@ -15,7 +15,7 @@ if [ "$(basename "$out")" = s20-u1 ]; then
         bash "$base/kernel.sh" "$out" "$mode" "$2" "$3" "$4"
     done
 else
-    test "$(basename "$out")" = s20-u2
+    case "$(basename "$out")" in s20-u2|s20-u3) ;; *) exit 2 ;; esac
     # Build only the objects here. Do not package a stock discovery path.
     sed -e "s|^here=.*|here=$base|" \
         -e 's/^opts=()/opts=(-e BLOCK -e SCSI -e SCSI_DMA -e SCSI_UFSHCD -e SCSI_UFSHCD_PLATFORM -e SCSI_UFS_QCOM -e PHY_QCOM_QMP_UFS -e CRYPTO_LIB_SHA256 -d SCSI_UFS_BSG -d SCSI_UFS_CRYPTO -d SCSI_UFS_HWMON -d SCSI_UFS_FAULT_INJECTION -d SCSI_SCAN_ASYNC -d SCSI_PROC_FS -d SCSI_LOWLEVEL -d CHR_DEV_SG -d BLK_DEV_BSG -d RPMB -d BLK_DEV_SD -d BLK_SED_OPAL -d USB_STORAGE -d SCSI_UFSHCD_PCI -d BLK_DEV -d MSDOS_PARTITION -d EFI_PARTITION -d DEVMEM)/' \
