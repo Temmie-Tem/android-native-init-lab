@@ -292,3 +292,21 @@ clock meter showed the S20+ DRAM clock moving between 768 and 2,740 MHz.
 
 **Reading.** The hardware is healthy. The vote hypothesis is refuted. Mainline
 either lacks another setting or changes one during boot.
+
+## Run 16: Debian with systemd on the S20+, on Wi-Fi by itself
+
+AP `b4903344…`, started 18:55:56. [Debian1 image](S20PLUS_G986N_DEBIAN1_H0_2026-12-23.md),
+Linux 7.2.11.
+
+| Measured | Result |
+|---|---|
+| Transfer to USB | 43 s, login over USB at 8.9 s of uptime |
+| System | Debian GNU/Linux 13 (trixie), systemd as PID 1, host name `s20-resident` |
+| Wi-Fi | Joined without a command. Address seen about 19 s after kernel start. Key login and nginx page over WLAN from the bound PC |
+| Memory | MemTotal 11,665,880 KiB (11.13 GiB) with the 1 GiB heap released, 55 to 64 MiB used |
+| CPU | caps 1.80 and 1.86 GHz, conservative governor |
+| Temperature | 36.0 to 39.5 °C |
+| Charging | switched off, verified, battery current about 0 to 6 mA |
+| SSH over WLAN | 4.3 MB/s in, limited by the slow memory path of run 15 or not separated from it |
+
+This is the first run with all parts of the S20+ work in one image.
