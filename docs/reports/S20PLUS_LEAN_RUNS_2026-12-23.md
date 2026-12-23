@@ -152,3 +152,31 @@ reader groups completed at 10.2 to 10.4 s without a hang or SMMU fault.
 Reserved memory from memblock is 1,567,323,355 bytes in total,
 of which 1,073,741,824 bytes are the camera heap and 181,403,648 bytes the
 loader's own reservation at `0x100000000`.
+
+Run 8 closed `ANDROID_CLOSED_HEALTHY` at 17:04:24 (`c0553f3b…`).
+
+## Run 9: base image refuses itself after 0.7 s
+
+`839d4c48…`, AP `5e5bdd28…`, 17:06:38 to 17:09:03. `ANDROID_CLOSED_HEALTHY`,
+no USB. [Base image](S20PLUS_G986N_BASE_IMAGE_H0_2026-12-23.md). Transfer to
+Download took 41.8 s. The two SSH images measured 41.1 s of fixed overhead, so
+the guardian asked for Download about 0.7 s after kernel start, in its first
+temperature sweep. The cause (status bits left by the bootloader, or a warm CPU
+right after the loader) is not distinguished by this run. Run 8 read the same
+sensors as valid and cool ten seconds after boot. This was the first run that
+overlapped a run of the other phone: the S22+ was serving Debian throughout.
+
+## Run 10: the Wi-Fi chip answers on mainline
+
+AP `e010cccc…`, started 17:09:33, overlapping the same S22+ run.
+[Stepped PCIe image](S20PLUS_G986N_RC0_SSH_BUILD_H0_2026-12-23.md), Linux 7.2.11.
+Each step was started over SSH.
+
+| Step | Result |
+|---|---|
+| Suppliers | WLAN switch and QMP PHY bound, `qmp=0`. The run 7 failure is fixed |
+| Link | LTSSM and link up, Gen1 x1 |
+| One configuration read | vendor `14e4`, device `4475` (BCM4375) |
+| Cleanup | every release step returned 0 |
+
+No firmware, bus mastering, DMA or radio operation was attempted.
