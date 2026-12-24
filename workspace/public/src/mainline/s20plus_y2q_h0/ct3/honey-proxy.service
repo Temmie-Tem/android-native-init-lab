@@ -1,0 +1,23 @@
+[Unit]
+Description=HoneyDispatch home HTTP frontend
+DefaultDependencies=no
+Requires=honey-app.service
+After=honey-app.service
+
+[Service]
+User=hdproxy
+Group=hdproxy
+SupplementaryGroups=hdapp
+RuntimeDirectory=hdproxy
+RuntimeDirectoryMode=0700
+ExecStart=/usr/sbin/nginx -e stderr -c /etc/honeydispatch/nginx.conf
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=48M
+CPUQuota=15%
+TasksMax=6
+Restart=on-failure
+RestartSec=5

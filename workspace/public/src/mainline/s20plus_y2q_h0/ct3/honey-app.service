@@ -1,0 +1,28 @@
+[Unit]
+Description=HoneyDispatch passive request logger
+DefaultDependencies=no
+After=systemd-journald.service
+Wants=systemd-journald.service
+
+[Service]
+Type=notify
+User=hdapp
+Group=hdapp
+RuntimeDirectory=hdapp
+RuntimeDirectoryMode=0751
+StateDirectory=hdlogs/data
+StateDirectoryMode=0710
+Environment=HONEYDISPATCH_UNIX_SOCKET=/run/hdapp/http.sock HONEYDISPATCH_SOCKET_MODE=0660
+Environment=HONEYDISPATCH_STORAGE_ROOT=/var/lib/hdlogs/data HONEYDISPATCH_ACTIVE_MAX_FILE_BYTES=2097152
+ExecStart=/usr/bin/python3 -IBu /opt/honeydispatch/passive.py
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=160M
+CPUQuota=40%
+TasksMax=32
+TimeoutStartSec=55
+Restart=on-failure
+RestartSec=5

@@ -1,0 +1,60 @@
+#!/bin/sh
+# Run in the outer RAM unit exactly once. Wireless only. Do not restart the radio.
+set -u
+now() { read -r t rest </proc/uptime; }
+state() { now; echo "$* at=$t" >>/run/ct1.result; }
+read -r addr mask gw server began ttl gen </run/lease.active || exit 1
+read -r resolver </run/ct-resolver || exit 1
+now
+if test "${t%.*}" -ge 380 || test -e /run/lease.stop; then
+    state "FAIL outage value=${t%.*} limit=valid_lease_before_380"
+    exit 1
+fi
+: >/run/ct3-down
+if ! ct-ip link set dev wlan0 down; then
+    rm -f /run/ct3-down
+    state 'FAIL wlan_down value=error limit=success'
+    exit 1
+fi
+state "down gen=$gen"
+held=0
+while [ "$held" -lt 20 ]; do
+    read -r flags </sys/class/net/wlan0/flags || break
+    [ "$((flags&1))" = 0 ] || break
+    sleep 1
+    held=$((held+1))
+done
+if ct-ip link set dev wlan0 up; then
+    state 'up'
+else
+    state 'FAIL up value=error limit=success'
+fi
+rm -f /run/ct3-down
+if [ "$held" = 20 ]; then state 'PASS down seconds=20'; else state "FAIL down value=$held limit=20"; fi
+if test -s /run/ct2-usb; then state 'PASS usb'; else state 'FAIL usb value=absent limit=ack_during_down'; fi
+# server5 repair owns WPA, the live DHCP client and its validation hook.
+i=0
+renewed=0
+while [ "$i" -lt 55 ]; do
+    if read -r ip net router srv start duration seq </run/lease.active &&
+       test ! -e /run/lease.stop && test "$seq" -gt "$gen" && test ! -e /run/repairing; then
+        renewed=1
+        break
+    fi
+    sleep 1
+    i=$((i+1))
+done
+if test "$renewed" = 1; then
+    state "PASS renew gen=$seq ttl_s=$duration"
+else
+    state "FAIL renew value=${seq:-absent} limit=gt_$gen"
+fi
+# A link-down event drops routes. Never use a different tuple or trust
+# stale DNS. Do not rewrite nft rules, redo attach or flush the USB link.
+if test ! -e /run/lease.stop && read -r dns </run/ct-resolver &&
+   test "$addr $mask $gw $server" = "$ip $net $router $srv" &&
+   test "$resolver" = "$dns" && ct-ip route replace default via "$gw" dev wlan0; then
+    state 'PASS route'
+else
+    state 'FAIL route value=missing_or_changed limit=original_lease_dns_route'
+fi
