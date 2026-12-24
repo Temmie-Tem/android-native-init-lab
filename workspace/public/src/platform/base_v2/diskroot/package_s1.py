@@ -20,7 +20,8 @@ def loader():
     kernel=WORK/'kernel-build'
     tree,image=WORK/'dtb',WORK/'Image'
     expected=KERNEL
-    if WORK.is_relative_to(base.LAB/'workspace/private/server6'):
+    if any(WORK.is_relative_to(base.LAB/'workspace/private'/name)
+           for name in ('server6','server7-image')):
         from server4_thermal import HEAT_KERNEL
         if s.prev.read(WORK/'delivery.json')['duration']==1800:expected=HEAT_KERNEL
     require(sha(kernel/'.config')==s.CONFIG and sha(tree)==TREE and sha(image)==expected,'server4 inputs')

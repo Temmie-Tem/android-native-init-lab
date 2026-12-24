@@ -113,7 +113,10 @@ def build_ram(root,profile,donor,run=None):
     rendered=root/'resident'
     server4_thermal.compile_case('board-final',target=rendered)
     require((rendered/'init').read_bytes()==donor['init'][0],'server4 source drift')
+    from timing import heat_image
+    kernel=heat_image()
     server5_init.render(rendered,profile.seconds,'board')
+    server4_thermal.upgrade(rendered)
     server5_modules.modules(root/'kbuild',profile.seconds,module_build=old.kbuild,headers=RO/'kbuild')
     server5_tools.extract(root/'tools',repo=HONEY/'debs-20261224')
     if run is None:
@@ -130,7 +133,7 @@ def build_ram(root,profile,donor,run=None):
             all(x in binary for x in (b'selector_auth',b'operator_auth',b'apt_close',b'trusted_clock')) and
             not any(x in binary for x in (b'server7.cut-spent',b'cut_needs_C',b'cut_unqualified',
                                           b'VM_EXPIRY',b'simulate_late',b'panic-test')), 'profile guard')
-    for member in ('watchdog.inc','guardian_prefix.inc','ram_guard.h','server5_health.inc','radio_wire.inc'):
+    for member in ('server_heat.inc','server_heat.h','watchdog.inc','guardian_prefix.inc','ram_guard.h','server5_health.inc','radio_wire.inc'):
         require(sha(board/member)==sha(rendered/member),'changed '+member)
     keys=root/'keys'
     prev.credentials(keys)
@@ -144,6 +147,9 @@ def build_ram(root,profile,donor,run=None):
     ops=old.parse(server5.OPERATORS.read_bytes())
     require(ops and (WORK/'board-client.pub').read_bytes().split()[1] not in ops,'operator key')
     overlay(ram,root,nonce,key,ops)
+    require(b'heat-unpack' not in ram['s7/manager'][0] and
+            b'station_ssh' not in ram['s7/manager'][0] and
+            b'fixture' not in ram['s7/configure'][0],'manager diagnostics present')
     require(ram['slot.key'][0]==key and ram['nonce'][0]==nonce and
             ram['s7/host'][0]==old.HOST.read_bytes() and ram['operator.seed'][0]==ops and
             ram['g0q_ml030.ko'][0]==(OUT/'modules/board.ko').read_bytes() and
@@ -161,7 +167,9 @@ def build_ram(root,profile,donor,run=None):
     require(sk.unpack((board/'init.cpio.gz').read_bytes())==ram,'archive mismatch')
     packed=board/'init.cpio.zst'
     require(packed.stat().st_size<=24031232,f'check=size value={packed.stat().st_size} limit=24031232')
-    for name in ('Image','dtb','board-client.pub','transport'):shutil.copyfile(WORK/name,root/name)
+    shutil.copyfile(kernel,root/'Image')
+    require(sha(root/'Image')==server4_thermal.HEAT_KERNEL,'heat image readback')
+    for name in ('dtb','board-client.pub','transport'):shutil.copyfile(WORK/name,root/name)
     shutil.copytree(WORK/'kernel-build',root/'kernel-build')
     ref=read(old.OUTPUTS/'diskroot-s3/delivery.json')
     ref.update(duration=profile.seconds,study=profile.study,

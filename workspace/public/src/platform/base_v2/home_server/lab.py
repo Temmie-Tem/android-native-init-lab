@@ -32,7 +32,9 @@ import route, slot_lan
 
 def init():
     os.umask(0o077)
-    if os.nice(0)<12:os.nice(12-os.nice(0))
+    if sys.argv[1:2] in (['heat-apt'],['heat-idle']):
+        require(os.nice(0)==0,f'check=priority measured={os.nice(0)} limit=0')
+    elif os.nice(0)<12:os.nice(12-os.nice(0))
     (WORK/'tmp').mkdir(parents=True,exist_ok=True)
     (LAB/'server7-image/tmp').mkdir(parents=True,exist_ok=True)
     for key in ('TMPDIR','TMP','TEMP'):os.environ[key]=str(WORK/'tmp')
@@ -92,7 +94,7 @@ def inputs(work):
     return output
 
 
-def archive(work,mode,seed):
+def archive(work,mode,seed,heat=None):
     out=inputs(work)
     # All endpoints are in this VM. No host interface or outside resolver.
     original=(LAB/'diskroot4/server5.l1').read_text()
@@ -107,7 +109,7 @@ def archive(work,mode,seed):
     exe=work/'supervisor'
     modules=LAB/"server7-image"/'modules'
     if not (modules/'pci.ko').exists():sp.run([sys.executable,"-B",HERE/"gate.py"],check=True)
-    sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s','-I',work,'-DPAIR_VM','-DNONCE_WRITER',
+    sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s','-I',work,'-DPAIR_VM','-DNONCE_WRITER','-DSERVER7',
             '-Wno-unused-function','-I',HERE.parents[2]/'native-init',HERE/'supervisor.c','-o',exe],check=True)
     sp.run(['file',exe],check=True)
     pressure=work/'pressure'
@@ -157,6 +159,20 @@ def archive(work,mode,seed):
     if mode=='station':
         import station_fixture
         blobs.update(station_fixture.fixture(work,LAB,out))
+        if heat:blobs[heat]=b'1'
+        if heat=='heat-apt':
+            # A one-package tree install can reach configuration between
+            # samples. Keep the proof strict and exercise an actual batch.
+            line=b'apt-get --no-install-recommends -y install tree'
+            require(blobs['s7/start'].count(line)==1,'fixture install')
+            blobs['s7/start']=blobs['s7/start'].replace(line,line+b' dbus-daemon')
+        # Apt escapes the tilde in libexpat1. The test TLS server uses
+        # literal file names. Alias the identical authenticated bytes.
+        for k,data in list(blobs.items()):
+            if k.startswith('mirror/pool/') and '~' in k:
+                alias=k.replace('~','%7e')
+                require(alias not in blobs,'ambiguous encoded fixture')
+                blobs[alias]=data
         # s_server -HTTP serves a complete message. Delimit binary objects
         # explicitly. APT must not have to guess EOF on a persistent TLS link.
         for k, data in blobs.items():
@@ -232,15 +248,17 @@ def audit_recovery(seed, disk):
 
 
 def run(work,mode):
+    heat=mode if mode in ('heat-apt','heat-idle') else None
+    if heat:mode='station'
     resume=mode=='resume'
     if resume:
         require((work/'station.json').is_file(),'missing first boot')
         mode='station'
     negative=mode in refusals.CASES
     require(negative or mode in ('test','smoke','offline','station','init','cut','recover'),'mode')
-    disk=work/('negative.raw' if negative else 'ufs.raw')
+    disk=work/('heat.raw' if heat else 'negative.raw' if negative else 'ufs.raw')
     seed=seed_disk(work)
-    archive(work,mode,seed.parent)
+    archive(work,mode,seed.parent,heat)
     if not resume and mode not in ('cut','recover'):
         if disk.exists():
             require(disk.is_file() and disk.resolve()==disk and disk.stat().st_nlink==1,'old model')
@@ -253,14 +271,15 @@ def run(work,mode):
             before=refusals.digest(model,disk)
     require(disk.is_file() and disk.stat().st_nlink==1 and disk.resolve()==disk,'regular image')
     q=model.vm.retained_qemu()
-    require(sha((BOOT/'Image').read_bytes())=='13268266c3ea8d1780d7a45256c9864ed83091a2108445cee89378144e3d9e62','Image')
+    kernel=Path(sp.check_output([sys.executable,'-B',HERE/'timing.py','kernel'],text=True).strip())
+    digest=sha(kernel.read_bytes())
     args=[q/'usr/bin/qemu-system-aarch64','-machine','virt,gic-version=3','-cpu','cortex-a76','-smp','2',
           '-m',str(MODEL.ram_mib),'-nodefaults','-no-reboot','-display','none','-serial','stdio','-monitor','none',
-          '-nic','none','-device','virtio-rng-pci','-audio','none','-kernel',BOOT/'Image','-initrd',work/'boot.cpio',
+          '-nic','none','-device','virtio-rng-pci','-audio','none','-kernel',kernel,'-initrd',work/'boot.cpio',
           '-append',f'console=ttyAMA0 rdinit=/init panic=1 loglevel=5 lab={mode}',
           '-device','ufs,id=testufs,mcq=off','-drive',f'if=none,id=d0,file={disk},format=raw,cache=writeback',
           '-device','ufs-lu,drive=d0,lun=0']
-    result='resume' if resume else mode
+    result=heat or ('resume' if resume else mode)
     path=work/(result+'-'+str(time.time_ns())+'.log')
     if mode=='cut':
         args[args.index('-serial')+1]='file:'+path.name
@@ -284,7 +303,7 @@ def run(work,mode):
                         if e.get('event')=='SHUTDOWN'],['guest-reset'])
         else:
             with path.open('xb',buffering=0) as log:
-                proc=sp.run(args,cwd=work,env=env,timeout=1000,stdin=sp.DEVNULL,stdout=log,stderr=sp.STDOUT)
+                proc=sp.run(args,cwd=work,env=env,timeout=200 if heat else 1000,stdin=sp.DEVNULL,stdout=log,stderr=sp.STDOUT)
         rc=proc.returncode
     text=path.read_bytes()
     model.compare(seed,disk,False)
@@ -294,6 +313,9 @@ def run(work,mode):
         proof.check('read_only',refusals.digest(model,disk)==before,True)
         facts=refusals.verify(mode,text)
         disk.unlink()
+    elif heat:
+        facts=proof.heat(text,MODEL,heat)
+        facts['nice']=os.nice(0)
     elif mode=='station':
         counters=proof.station(text,MODEL,resume=resume)
         facts=dict(mode=result, manager=True, https=not resume, ssh=True, sudo="lab to UID 0",tls_negative=not resume, **counters)
@@ -304,7 +326,7 @@ def run(work,mode):
     facts['outside_extent_unchanged']=True
     if mode=='recover':
         facts['audit']=audit_recovery(seed,disk)
-    facts['kernel_sha256']=sha((BOOT/'Image').read_bytes())
+    facts['kernel_sha256']=digest
     facts['console_sha256']=sha(text)
     (work/(result+'.json')).write_text(json.dumps(facts,sort_keys=True,indent=2)+'\n')
     print(result,'PASS',flush=True)
@@ -313,7 +335,7 @@ def run(work,mode):
 def main():
     init()
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=[*refusals.CASES,'negative','prepare','init','test','station','resume','offline','cut','recover','smoke','check'])
+    p.add_argument('action',choices=[*refusals.CASES,'heat-apt','heat-idle','negative','prepare','init','test','station','resume','offline','cut','recover','smoke','check'])
     p.add_argument('work',nargs='?',type=Path)
     args=p.parse_args()
     work=args.work or Path(tempfile.mkdtemp(prefix='run-',dir=WORK))

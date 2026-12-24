@@ -31,5 +31,3 @@ from server_profiles import Profile
 
 STAYS = {name: Profile(name, MODEL.seconds, GATE.study, MODEL.blocks, job)
          for job, name in enumerate(('server7-30', 'server7-cut'), 6)}
-# Replace only with the shared heat implementation after it lands.
-HEAT_STOP_MC = 65000

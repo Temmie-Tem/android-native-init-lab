@@ -118,3 +118,32 @@ def station(raw, model, resume=False):
         if not 1 <= value <= limit:
             raise ValueError(f"check={key} measured={value} limit=1..{limit}")
     return counters
+
+
+def heat(raw, model, mode):
+    """Measure through verified read-only close on the independent RAM clock."""
+    text=raw.decode(errors='replace').replace('\r','')
+    check('heat_mode',mode in ('heat-apt','heat-idle'),True)
+    for name in ('RAM_FALLBACK','HEAT_END','CHECK command_line=', 's7-start.service: Failed'):
+        check(name,text.count(name),0)
+    def row(pattern):
+        hits=re.findall(pattern,text,re.M)
+        check('rows_'+pattern,len(hits),1)
+        return tuple(map(int,hits[0]))
+    start,busy,limit=row(r'^HEAT_LATCH start=(\d+) busy=(\d+) limit=(\d+)$')
+    check('held_dpkg_lock',busy,int(mode=='heat-apt'))
+    end,elapsed,ro,release,verified=row(r'^HEAT_CLOSE end=(\d+) elapsed=(\d+) ro=(\d+) release=(\d+) verified=(\d+)$')
+    check('elapsed_ms',elapsed,end-start)
+    check('disk_release',(ro,release,verified),(7,1,1))
+    if not 0 < elapsed < limit:
+        raise ValueError(f'check=heat_close measured={elapsed} limit={limit}')
+    blocks,flushes=row(r'^GATE_CLOSED commands=\d+ blocks=(\d+) flushes=(\d+) pending=0 denied=0$')
+    check('gate',0<blocks<=model.blocks and 0<flushes<=model.flushes,True)
+    before='Unpacking tree' if busy else 'STATION_HTTPS_SSH_OK'
+    cursor=0
+    for tag in (before,'HEAT_LATCH',*(['Setting up tree'] if busy else []),
+                'Exiting container.', 'HEAT_CLOSE','GATE_CLOSED','RAM_END good=1'):
+        pos=text.find(tag,cursor)
+        if pos<0:raise ValueError(f'check={tag} measured=absent limit=ordered')
+        cursor=pos+len(tag)
+    return dict(mode=mode,elapsed_ms=elapsed,limit_ms=limit,blocks=blocks,flushes=flushes)

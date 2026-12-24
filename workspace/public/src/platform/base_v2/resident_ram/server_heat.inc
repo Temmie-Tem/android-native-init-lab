@@ -12,7 +12,7 @@ static int thermal(uint32_t *mc, int *skin)
         if (mc[zone]<S4_CPU_STOP_MC) return 1;
         if (n==S4_CONFIRM || life->battery>=45000 || life->battery<0 ||
             life->failed || life->stopped) {
-#ifdef SERVER6
+#if defined(SERVER6) || defined(SERVER7)
             life->slot_heat=mc[zone];
 #endif
             acm_note("hot-zone",zone);

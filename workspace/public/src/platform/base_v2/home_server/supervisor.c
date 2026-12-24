@@ -544,6 +544,10 @@ static void station_login(void)
         sleep(4);
         if(station_ssh(0)){
             dprintf(2,"STATION_HTTPS_SSH_OK\n");
+            if(!access("/heat-idle",F_OK)){
+                close(handle("/heat-rest",O_WRONLY|O_CREAT));
+                _exit(0);
+            }
             /* The home chain admits 12 new connections per minute. Give
              * each fresh login a full interval, including after rejection. */
             if(fixture_keys(0)){
@@ -588,7 +592,10 @@ int main(void){
         state.slot_utc=1;
         pid_t tester=fork();
         OK(tester>=0);
-        if(!tester)station_login();
+        if(!tester){
+            if(!access("/heat-apt",F_OK))_exit(0);
+            station_login();
+        }
     }
     if(!strcmp(mode,"offline"))shell("ip link set wlan0 down");
     state.epoch=proof.epoch=now_ms();
@@ -597,6 +604,12 @@ int main(void){
     memcpy(proof.seed,seed_map,32);
     proof.rc=do_once();
     proof.rc=s2_snapshot();
+    if (state.slot_heat) {
+        uint64_t t=ms();
+        dprintf(2,"HEAT_CLOSE end=%llu elapsed=%llu ro=%u release=%u verified=%u\n",
+            (unsigned long long)t,(unsigned long long)(t-state.heat_at),
+            proof.end_ro,proof.release,proof.verified);
+    }
     int good=!proof.rc && proof.release && proof.verified;
     if(!good)dprintf(2,"RAM_FALLBACK check=%s measured=%lld limit=%lld stage=%u errno=%u blocks=%u\n",
         proof.check,(long long)proof.observed,(long long)proof.wanted,proof.pass,proof.rc,proof.blocks);

@@ -82,7 +82,11 @@ int main(void)
             ssize_t n=read(master,line,sizeof line);
             if (n<0 && errno!=EIO && errno!=EINTR) return 7;
 #ifdef S7_DIAGNOSTIC_VM
-            if (n>0) OK(write(2,line,n)==n);
+            if (n>0) {
+                OK(write(2,line,n)==n);
+                if (memmem(line,n,"Unpacking tree",14) && !access("/heat-apt",F_OK))
+                    close(handle("/heat-unpack",O_WRONLY|O_CREAT));
+            }
 #endif
         }
     }

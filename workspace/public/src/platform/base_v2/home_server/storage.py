@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"diskroot"))
 import pair_build
 import slot_build
-from profiles import MODEL, STAYS, HEAT_STOP_MC
+from profiles import MODEL, STAYS
 from s1 import BOARD, only, sha, require
 
 HERE = Path(__file__).resolve().parent
@@ -19,17 +19,22 @@ def specialize(out, profile, vm):
     for name in ('working.inc','replay.inc'):
         shutil.copyfile(HERE/name, out/name)
     c = f'''#define S7_CUT {int(spec.job==7)}
-#define S7_STOP_MC {HEAT_STOP_MC}
 #define S7_MAP_BASE {MODEL.map_base}
 #define RESERVE_BLOCKS {MODEL.reserve_blocks}
 #define RESERVE_FLUSHES {MODEL.reserve_flushes}
 #define SLOT_BLOCK_LIMIT {spec.blocks}
 #define SLOT_FLUSH_LIMIT {MODEL.flushes}
 ''' + c
-    c = only(c,'peak<65000,"cpu_max_mc",peak,65000','peak<S7_STOP_MC,"cpu_max_mc",peak,S7_STOP_MC')
     c = only(c, 'if ((rc=census_map(part_fd,&plan,proof.before))) return fault(9,rc);',
              'if ((rc=census_map(part_fd,&plan,proof.before))) return problem("initial_map",rc,0);')
     c = only(c, '    emit_record();\n    acm_note', '    s7_finish();\n    emit_record();\n    acm_note')
+    c = only(c,'    proof.rc=s2_snapshot();', """    proof.rc=s2_snapshot();
+    if (life->slot_heat) {
+        uint64_t elapsed=now_ms()-life->heat_at;
+        acm_note("heat-close-ms",(int)elapsed);
+        if (!proof.rc && elapsed>=S4_DRAIN_MS)
+            proof.rc=problem("cpu_drain_ms",elapsed,S4_DRAIN_MS);
+    }""")
     worker.write_text(c)
     path = out/'census.inc'
     t = only(path.read_text(),'!fs1_superblock(buf+', '!s7_super(buf+')
@@ -81,7 +86,8 @@ static void acm_note(const char *label,int n){dprintf(2,"NOTE %s=%d\\n",label,n)
 static struct {
     uint64_t health,last_cpu,last_ping,gauge_end,lan,usb,epoch;
     int armed,permitted,done,stopped,failed,returning,battery,peak;
-    _Atomic int slot_state,slot_stop,slot_utc;
+    _Atomic int slot_state,slot_stop,slot_utc,slot_heat;
+    _Atomic uint64_t heat_at;
 } state,*life=&state;
 static int fresh(uint64_t old,uint64_t now,uint64_t limit){
     return old && now>=old && now-old<limit;
@@ -103,8 +109,9 @@ def board_runtime(out):
     modules=''.join(f'    if (load_once("/{mod}.ko")) return 22;\n' for mod in (*route.NAT,'veth'))
     path.write_text(only(path.read_text(),marker,modules+marker))
     key_runtime(out)
-    stop=out/'return.inc'
-    stop.write_text(only(stop.read_text(),'life->peak>=65000',f'life->peak>={HEAT_STOP_MC}'))
+    require('heat_close(m.current.cpu_mc)' in (out/'board_live.inc').read_text() and
+            'S4_ACTIVE_STOP S4_CPU_STOP_MC' in (out/'meter.h').read_text(),
+            'thermal stop not bound')
 
 
 def key_runtime(out):
@@ -134,6 +141,8 @@ if __name__ == '__main__':
     vm_include(work,source,sys.argv[3])
     if sys.argv[4]=='station':
         key_runtime(work)
+        shutil.copyfile(HERE/'thermal_vm.inc',work/'thermal_vm.inc')
+        shutil.copyfile(slot_build.SLOTS/'thermal.inc',work/'thermal.inc')
         # Only advance the manager clock to the cut-off. All kernel,
         # guardian and storage timestamps remain the actual monotonic time.
         runtime=work/'runtime.inc'

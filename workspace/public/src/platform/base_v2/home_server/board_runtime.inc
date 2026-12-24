@@ -7,10 +7,13 @@ static int s7_banner(const char *status)
 {
     char buf[288];
     uint64_t now=now_ms(),until=proof.epoch+SLOT_SECONDS*1000ULL;
+    int heat=life->slot_heat;
     int n=snprintf(buf,sizeof buf,
         "server7 remaining_s=%llu cpu_mc=%d disk=%s last_stop=%s check=%s measured=%lld limit=%lld\n",
         (unsigned long long)(until>now?(until-now)/1000:0),life->peak,status,last_stop,
-        *proof.check?proof.check:"none",(long long)proof.observed,(long long)proof.wanted);
+        *proof.check?proof.check:heat?"cpu_drain_mc":"none",
+        (long long)(*proof.check?proof.observed:heat),
+        (long long)(*proof.check?proof.wanted:heat?S4_CPU_DRAIN_MC:0));
     return n>0 && n<(int)sizeof buf?ram_replace(S6_RAM "status",buf,n):EIO;
 }
 static void s7_finish(void)
@@ -44,6 +47,29 @@ static int s7_budget(uint32_t *blocks,uint32_t *flushes)
     if (k || r) return problem("gate_reason",k?k:r,0);
     return 0;
 }
+/* Query POSIX locks, never acquire, release or wait on a guest lock.
+ * The owner's ext4 view is nodev. Do not follow guest links or mounts. */
+static int s7_busy(int parent)
+{
+    static const char *paths[]={"C/var/lib/dpkg/lock-frontend","C/var/lib/dpkg/lock",
+        "C/var/lib/apt/lists/lock","C/var/cache/apt/archives/lock"};
+    for (unsigned i=0;i<sizeof paths/sizeof paths[0];i++) {
+        int fd=slot_file(parent,paths[i],O_RDONLY|O_NOCTTY);
+        if (fd<0) {
+            if (errno==ENOENT) continue;
+            return -1;
+        }
+        struct stat st;
+        struct flock lock={.l_type=F_WRLCK,.l_whence=SEEK_SET};
+        int ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && !fcntl(fd,F_GETLK,&lock);
+        if (close(fd) || !ok) return -1;
+        if (lock.l_type!=F_UNLCK) return 1;
+    }
+    return 0;
+}
+#ifdef PAIR_VM
+#include "thermal_vm.inc"
+#endif
 static int s7_run(int parent,int first,int replay)
 {
     /* An interrupted-write profile cannot be enabled by a station command. */
@@ -54,11 +80,12 @@ static int s7_run(int parent,int first,int replay)
         return EIO;
     last_stop=replay?"unclean":first?"first":"clean";
     if (replay && ram_replace(S6_RAM "replayed","1",1)) return problem("journal_flag",errno,0);
-    while (!life->slot_utc && active() && !life->slot_stop &&
+    while (!life->slot_utc && !life->slot_heat && active() && !life->slot_stop &&
            now_ms()<proof.epoch+300000) {
         if (s7_banner("waiting-for-clock")) return problem("banner",errno,0);
         usleep(250000);
     }
+    if (life->slot_heat) {last_stop="heat"; return 0;}
     if (!life->slot_utc) return problem("trusted_clock",0,1);
     if (!active() || life->slot_stop) return problem("start_cancelled",1,0);
     if (ram_replace(S6_RAM "allow","1",1)) return problem("admit_apt",0,1);
@@ -73,6 +100,10 @@ static int s7_run(int parent,int first,int replay)
     int rc=0,st,closed=0;
     while (!life->slot_stop && active()) {
         if (waitpid(manager,&st,WNOHANG)==manager) return problem("manager_exit",st,0);
+#ifdef PAIR_VM
+        inject_heat(parent);
+#endif
+        if (life->slot_heat) {last_stop="heat";break;}
         if ((rc=operator_poll(parent))) break;
         if (!access("/debian/slot/stop",F_OK)) {operator_stop=1;last_stop="operator";break;}
         uint32_t blocks,flushes;
@@ -96,10 +127,19 @@ static int s7_run(int parent,int first,int replay)
         usleep(100000);
     }
     unlink(S6_RAM "allow");
-    s7_banner("closing");
+    s7_banner(life->slot_heat?"thermal-stop":"closing");
     ram_replace(S6_RAM "warn","1",1);
     uint64_t deadline=now_ms()+10000;
-    while (!rc && !life->slot_stop && active() && now_ms()<deadline) usleep(100000);
+    while (!rc && !life->slot_stop && active() && now_ms()<deadline) {
+        if (life->slot_heat) {
+            /* Preserve the final part of the thermal budget for systemd,
+             * release, fresh read-only verification and final snapshot. */
+            uint64_t elapsed=now_ms()-life->heat_at;
+            if (elapsed>=S4_DRAIN_MS-S7_RELEASE_MS ||
+                (elapsed>=S7_NOTICE_MS && !s7_busy(parent))) break;
+        }
+        usleep(S4_POLL_MS*1000);
+    }
     kill(manager,SIGTERM);
     if (waitpid(manager,&st,0)!=manager) return problem("manager_wait",errno,0);
     if (st) return problem("shutdown",st,0);

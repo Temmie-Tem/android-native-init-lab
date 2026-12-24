@@ -51,7 +51,12 @@ def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False,w
     if working is None:
         p.write_text(slot_build.specialize(out,profile,p.read_text(),False))
     else:
-        require(rehearsal and source_dir is not None,'server7 rehearsal only')
+        require(source_dir is not None and profile==working.MODEL.loader and
+                working.STAYS[profile].job==6 and (source_dir/'server_heat.inc').is_file(),
+                'normal server7 requires shared cooling')
+        if not rehearsal:
+            require(any(nonce) and len(nonce)==64 and any(bytes.fromhex(facts['map_sha256'])),
+                    'unbound server7')
         working.specialize(out,profile,False)
     if rehearsal:
         require(source_dir is not None,'server6 only')
@@ -66,7 +71,7 @@ def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False,w
     fix('board_guard.inc','struct life {','struct life {\n    _Atomic int '+fields+';')
     if source_dir:
         fix('board_guard.inc','    _Atomic int slot_stop,','    _Atomic uint64_t heat_at;\n    _Atomic int slot_stop,')
-    if source_dir and profile=='s4-short':
+    if source_dir and (profile=='s4-short' or working is not None):
         shutil.copyfile(SLOTS/'thermal.inc',out/'thermal.inc')
         fix('board_live.inc','#include "server_heat.inc"','#include "server_heat.inc"\n#include "thermal.inc"')
         fix('board_live.inc','if (!within_limits(&m,NULL)) break;',
