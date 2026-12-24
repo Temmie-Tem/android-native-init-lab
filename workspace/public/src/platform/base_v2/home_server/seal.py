@@ -53,6 +53,7 @@ def main():
     p.add_argument('idle',type=Path,help='idle verified thermal close results')
     p.add_argument('publication',type=Path,help='closed publication matrix including the baseline')
     p.add_argument('recovered',type=Path,help='full station + resume after interrupted first publication')
+    p.add_argument('permits',type=Path,help='expiry and withdrawal transcripts')
     args=p.parse_args()
     run=args.installed.resolve(strict=True)
     dest=old.OUTPUTS/NAME
@@ -60,7 +61,8 @@ def main():
     post=seal_short.closure(run)
     require(hasattr(old.server4_thermal,'HEAT_KERNEL'),
             'check=shared_heat measured=absent limit=integrated')
-    kernel=old.server4_thermal.HEAT_KERNEL
+    import kernel_pin
+    kernel=kernel_pin.IMAGE
     tests=verified_vm(args.vm.resolve(strict=True),kernel)
     tests.update(verified_vm(args.active.resolve(strict=True),kernel,heat='heat-apt'))
     tests.update(verified_vm(args.idle.resolve(strict=True),kernel,heat='heat-idle'))
@@ -68,6 +70,12 @@ def main():
     matrix=args.publication.resolve(strict=True)
     require(matrix.parent==old.PRIVATE/'home-server' and matrix.name.startswith('run-'),'publication trial')
     recovery=audit.publications(matrix,kernel)
+    leases=args.permits.resolve(strict=True)
+    require(leases.parent==old.PRIVATE/'home-server' and leases.name.startswith('run-'),'lease trial')
+    permits=audit.leases(leases,kernel)
+    import checks,subprocess,sys
+    checks.reservation()
+    subprocess.run([sys.executable,'-B',phone.HERE/'consent_test.py'],check=True)
     other=audit.extra(args.vm.resolve(strict=True),kernel,MODEL)
     recovered=args.recovered.resolve(strict=True)
     restart=verified_vm(recovered,kernel)
@@ -75,8 +83,9 @@ def main():
             b'PUBLICATION_LOSS selector_parent' in (recovered/'interrupted.log').read_bytes(),
             'check=first_cut measured=missing limit=selector_parent')
     resumed=max(recovered.glob('station-*.log')).read_bytes()
-    require(b'VM STEP verified-A' in resumed and b'SERVER7_REPAIR_OK' in resumed,
+    require(b'VM STEP verified-A' in resumed and b'SERVER7_READY' in resumed,
             'check=fresh_boot measured=incomplete limit=verified_A_and_recovery')
+    require(resumed.count(b'NOTE lease-ms=')>=2,'no successful renewal')
     old.check_inputs()
     phone.gate.build(OUT/'modules')
     donor=old.sk.unpack(gzip.compress(old.base.unpack_initrd(old.WORK/'donor.zst'),mtime=0))
@@ -106,12 +115,13 @@ def main():
     for sub in ('loader','loader-tests','entry-tests'):
         shutil.copyfile(carrier/sub/'result.json',dest/(sub+'.json'))
     shutil.copyfile(root/'kernel-build/.config',dest/'.config')
+    shutil.copyfile(OUT/'leased-kernel/System.map',dest/'System.map')
     ap=sha(dest/'AP.tar.md5')
     require(ap==read(dest/'delivery.json')['ap']['sha256'] and seal_short.closure(run)==post,
             'check=seal measured=changed limit=verified')
     publish(dest/'server7.json',dict(profile=NAME,activation=False,kernel=kernel,
             ramdisk=sha(image/'init.cpio.zst'),init=sha(image/'init'),ap_sha256=ap,
-            seconds=MODEL.seconds,blocks=MODEL.blocks,flushes=MODEL.flushes,vm=tests,publication=recovery,recovered=restart,checks=other))
+            permits=permits,storage=phone.STORAGE,seconds=MODEL.seconds,blocks=MODEL.blocks,flushes=MODEL.flushes,vm=tests,publication=recovery,recovered=restart,checks=other))
     print('Sealed',dest,ap)
 
 

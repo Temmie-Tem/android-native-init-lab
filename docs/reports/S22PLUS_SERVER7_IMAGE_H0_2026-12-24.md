@@ -1,113 +1,104 @@
 # S22+ server7-30 · g0q FYG8 · 24 December 2026
 
-## 1 · One attended service
+## Attended operation under [revision 176](../operations/S22PLUS_LEAN_CONTRACT.md)
 
-**Withdrawn.** AP `177bea29…` is quarantined outside outputs. Never run it.
-[Replacement](../../workspace/public/src/platform/base_v2/home_server/seal.py) sealed against run 29 at
-`workspace/private/outputs/server7-30/`. Awaiting second review.
-
-[Revision 175](../operations/S22PLUS_LEAN_CONTRACT.md) requires independent
-review of the changes, an attended BOOT grant and separate storage approval.
-Preparation stayed on the host.
-
-**After review**, import once from this worktree root.
+**Host only. Await independent review.** Both `177bea29…` and `f1091e00…` are withdrawn.
+The [seal](../../workspace/public/src/platform/base_v2/home_server/seal.py) binds run 29. Delivery in `workspace/private/outputs/server7-30/`. Use this worktree root.
 
 ```sh
-python3 ../android-native-init-lab/workspace/private/tools/lean/import_delivery.py \
-  workspace/private/outputs/server7-30 server7-30 60
+ap=96f83aa480a816c79f53d0ef117c7f6042cd87f0468c67a17e7b370b6930b880
+s=workspace/public/src/platform/base_v2/home_server
+python3 -B "$s/import_delivery.py" "$ap" 60
 ```
 
-1. Verify the full AP digest below. After approval use the imported task with
-   the attended lean runner. Start at 60% or above. Stay connected, awake
-   and able to enter Download until restored BOOT and healthy Android.
-2. From [home_server](../../workspace/public/src/platform/base_v2/home_server/client.py)
-   run `./s22 show` for the address, host fingerprint and disk state.
-   `./s22 watch` is optional observation and export. RAM sets its own clock.
-3. When C is up, in Termux use `ssh -p 2222 lab@HOST` with the
-   existing operator key. Check the fingerprint. Allow first-boot sudo
-   installation to finish. Try `sudo apt update`, `sudo apt install tree`
-   and `tree --version`. Use `sudo systemctl` on the minimal system.
-4. On the PC use `./s22 status`, `./s22 rescue` (station key only, port
-   2223) or `./s22 stop`. Expect Download 30 minutes after promotion,
-   plus startup and recovery.
+After review import once as `server7-30-r176`. The adapter includes storage at task
+publication. The pinned main importer omits it. BOOT alone is insufficient.
+**Only the operator** adds storage to the matching session. This command prints
+both exact storage objects and uses the session expiry.
 
-**Separate approval.** “I approve one attended server7-30 run of AP SHA-256
-f1091e0006e67a95ba7aab7326fe72f8ac00bbfc7b58bf9d8593a1e9645f2b26
-on my S22+ FYG8, allowing only gated ext4 writes on verified LU0 entry 41
-native_data to stage and publish one fresh Debian C generation or resume
-the committed one, persist home files and operator keys, run services, sudo
-and apt, and write the selector, metadata and journal including necessary
-replay and bounded dpkg configuration, up to 2,097,152 blocks of 4 KiB and
-16,384 flushes within 1,800 seconds, with no guest changes to A, B or
-Android partitions, no abandoned tree cleanup, reset test or retry.”
+```sh
+( set -eu
+  g=../android-native-init-lab/workspace/private/s22plus-lean-session.json
+  d=${g%/*}/outputs/s22plus-lean-images/server7-30-r176/task.json
+  test -f "$g" && test ! -L "$g" || exit 1
+  t=$(mktemp "$g.XXXXXXXX")
+  jq -e --arg ap "$ap" --slurpfile d "$d" '
+    select(.storage==null and .end_unix>now and
+      .scope==$d[0].scope and .target==$d[0].target and
+      (.attendance=="attended" or .attendance=="mixed") and
+      (.ap_sha256 // $ap)==$ap and $d[0].ap.sha256==$ap)
+    | .storage=($d[0].storage+{away:false,end_unix:.end_unix})' "$g" >"$t"
+  mv -T "$t" "$g"
+  jq -c .storage "$d" "$g" )
+```
 
-**Limits.** Stop admitting apt with 180 seconds left and check again
-before dpkg. Start closure at 90 seconds remaining, 1,835,008 blocks or
-14,336 flushes. Root can override apt policy. Long transactions can
-overrun the reserve. UFS enforces extent, time and counters. BOOT
-restoration leaves guest writes intact.
+1. Start at ≥60% with the imported task, attendance confirmed for this run and time
+   for recovery. Start `"$s/s22" lease` immediately after station authentication.
+   Keep it running and stay for Download, original BOOT restoration and Android health.
+2. `"$s/s22" show` gives the host and fingerprint. Use `ssh -p 2222 lab@HOST` from
+   Termux. Check `sudo id`, `sudo apt update`, `sudo apt install tree`. Services,
+   keys, packages and home persist in C. Rescue on 2223 accepts the station key.
+3. Use `"$s/s22" stop` for early armed return. Otherwise expect 30 minutes from
+   promotion plus startup and recovery. **Withdrawal is an emergency stop.**
+   BOOT restoration cannot undo file writes.
 
 ---
 
-## 2 · Review findings and H0 evidence
+## Boundaries and evidence
 
-**Creation and keys.** [VM interruption tests](../../workspace/public/src/platform/base_v2/home_server/publication.py)
-reproduced `selector_open` and `operator_open` on the withdrawn logic.
-[RAM](../../workspace/public/src/platform/base_v2/home_server/working.inc)
-checks A against run 29, stages and verifies C in a fresh directory,
-syncs and authenticates its keys, then syncs the selector. One exclusive rename and
-parent fsync commit `.diskroot/server7.live/`. Missing committed keys
-never restore seed keys. Leave abandoned trees untouched. They cost space.
-The station rescue login can inspect a verified read-only copy of A in
-RAM at `/slot/A` during fresh creation after interruption.
+**Storage.** [PC](../../workspace/public/src/platform/base_v2/home_server/lease.py)
+checks live ownership, authenticated boot, AP, task, departure, attendance and
+unchanged consent. USB first, Wi-Fi fallback. Renew every 45 s. A fresh MAC binds
+the challenge, boot, scope, consent, counters and ≤180 s of phone boot time.
+UTC changes cannot extend it. Start draining 35 s before lapse. No reopen.
+Without renewal RAM stayed up. Verified close preceded expiry by 31.120 s. The local
+relay passed process kill, both paths lost, changed consent, wrong boot, future,
+stale and repeated permit tests. Withdrawal reached zero commands before admission.
+During apt and idle UFS counts froze at 1,287 and 1,072. Later requests failed.
+Neither earned clean close. Preserve evidence and use RAM. Loss of both links can
+delay revocation to local expiry. Existing station safety returns still apply.
 
-All 21 loss points passed two cold starts through key verification each.
-The last rename without parent sync led to fresh creation. After sync
-it resumed C. After a separate loss before publication, Debian booted twice
-with systemd, SSH, sudo, persistent home and packages.
+The gate counts replay, metadata and rewrites against 2,097,152 blocks of 4 KiB
+and 16,384 flushes in 1,800 s.
+Stop service at 1,835,008 blocks or 14,336 flushes. The retained UUID-matched
+superblock has zero reserved blocks. Require the budget plus 262,144 free blocks
+before service and poll blocks and inodes during it. Rapid allocation can outrun
+polling. Stop admitting apt at 180 s left, close at 90 s. Normal-priority
+thermal closure took 4.468 s during apt and 4.794 s idle against 10 s.
+Hard stops can leave dirty ext4. Only an authorized mount can replay it.
+Two interrupted dpkg cases kept SSH and sudo, left the package unpacked and
+showed `sudo dpkg --configure -a`. Inspect first. Repair needs separate authority.
 
-**Stop.** The independent [RAM guardian](../../workspace/public/src/platform/base_v2/home_server/operator.inc)
-polls the authenticated stop marker every 250 ms plus scheduling. It latches
-stop, cancels admission and initiates armed return upon release, failure
-or ten seconds, even without UTC or a responsive manager. No added wait
-after drain expiry or failed sensing. Eight old failures now pass.
+**Isolation.** RAM creates the service namespaces before joining the mapped user
+namespace. The child detaches the old tree with `pivot_root`, then locks inherited
+mounts in a private copy. OpenSSH reset connections without mapped `CAP_SYS_CHROOT`.
+Only guest mounts and deliberate exports remained. RAM pins read-only SSH policy.
+A privileged administrator can still replace guest programs. For the CT1 owner,
+carry over detach, real-root control files, seccomp, proc masks and host sysctls.
+CPU 1 gets 85 ms per 100 ms, leaving CPU 0 free. Limits include 64 PTYs, 4,096
+open files per process and 64 new outbound flows tracked concurrently. Private,
+shared and link-local destinations are blocked except DNS to the resolver. Home SSH
+is metered per source. HoneyDispatch stays in RAM.
 
-**Closure.** Same [heat kernel and policy](S22PLUS_SERVER_HEAT_H0_2026-12-24.md).
-Normal-priority VM times from the 68 °C latch to verified read-only were
-2.838 s idle and 3.309 s during a six-package apt install. The final five
-seconds of ten leave 1.691 s over the slower trial. Both passed read-only
-fsck. A hard stop can preempt release and lose unsynced work. A separately
-approved next start replays the internal journal inside the gate. C runs
-`dpkg --configure -a` automatically after replay, with 60 seconds to finish
-and a three-second kill grace period. SSH starts independently. No automatic repair fsck.
-
-**Isolation and time.** The [launcher](../../workspace/public/src/platform/base_v2/home_server/restrict.h)
-uses seccomp, user, PID and mount namespaces, filtered devices and cgroups.
-Guest root could not load modules, kexec, use BPF, keyctl or ptrace,
-or mount block devices. Rejoin, restart and memory pressure passed. Unchanged
-[CT4 modules](../../workspace/public/src/mainline/s20plus_y2q_h0/ct4/shared/README.md)
-provide time, login status and bounded volatile logs. Without three providers
-on distinct networks agreeing within two seconds, C stays offline. QEMU
-accepted three of six. S20+ run 52 had five. NTP is unauthenticated.
-
-**Checks.** Replayed 793 historical readings and the 65.7 °C event.
-Verified the signed index and 85 archives. First TLS, sudo, SSH and apt
-boot used 108,188 blocks and 135 flushes. Resume used 119 and 19. Separate
-apt update and install trials used 3 and 177 flushes including other writes.
-An unpacked package configured automatically. A failing maintainer script
-left SSH and sudo working. Inner shutdown reported locked mounts. Outer
-release and fsck passed. Nine no-write refusals covered keys, selector,
-missing C, altered A and space. UID 1000 could only read the rescue copy.
-Passed 20 loader cases, 1,051 copies, EL1–3, lean reader and offline importer.
+**H0 checks.** Replayed 793 readings and the terminal peak.
+Nine read-only refusals, network loss and rejoin, disk restart, memory pressure,
+key revocation and the packaged HoneyDispatch WSGI request passed. The TLS
+installation used 107,558 blocks and 137 flushes. Resume used 124 and 19.
+Separate apt update and install windows counted 5 and 178 flushes.
+All 21 publication cuts passed two cold starts each. After interruption at
+selector sync, verified A was available in RAM. After the final parent sync
+the same C resumed. The full recovery fixture renewed twice, booted C again
+and passed read-only fsck. The final image passed the 20 loader cases, 1,051 copy cases,
+EL1–3, identical double pack, lean reader and offline relocation.
+Sealing took 4 min 39 s. Regenerate the removed kernel with `bash "$s/kernel.sh"`
+for H0 rebuilds. No live import or grant access.
 
 ## Useful later
 
-[Device ranges](S22PLUS_SERVER6_H0_2026-12-24.md#device-value-audit),
-[station runs](S22PLUS_LEAN_RUNS_2026-12-23.md) and
-[CT4 run 52 at 8daabb40f3](S20PLUS_LEAN_RUNS_2026-12-24.md).
+[Heat](S22PLUS_SERVER_HEAT_H0_2026-12-24.md), [station runs](S22PLUS_LEAN_RUNS_2026-12-23.md)
+and [CT4](S20PLUS_LEAN_RUNS_2026-12-24.md).
 
 ## Traps seen elsewhere
 
-A clean journal cannot prove freshness or complete a dpkg transaction.
-On refusal preserve evidence and use RAM rescue. VM timing cannot bound
-handset latency or establish g0q radio continuity.
+An intact journal cannot prove freshness. Unauthenticated network time can be
+wrong. VM latency and synthetic link failure cannot qualify phone recovery.

@@ -72,7 +72,7 @@ def check(fields):
     return member
 
 
-def create(board, package, dest, study='BV2-RAM-SYSTEMD-30M'):
+def create(board, package, dest, study='BV2-RAM-SYSTEMD-30M', *, storage=None):
     lean,peer=reader()
     dest.mkdir(mode=0o700)
     old=read(WORK/'delivery.json')
@@ -105,9 +105,13 @@ def create(board, package, dest, study='BV2-RAM-SYSTEMD-30M'):
     with lean._pin(ap,'candidate') as candidate:
         member=lean._check_boot(candidate,boot['sha256'])
     value.update(study=study,ap=ap,boot=boot,member=member,binding=pin(dest/'binding'))
+    if storage is not None:
+        require(storage==old['storage'],'changed storage declaration')
+        value['storage']=storage
     delivery=publish(dest/'delivery.json',value)
     fields=dict(ap=ap,boot_sha256=boot['sha256'],acm_serial=value['network']['serial'],
                 station=delivery,return_seconds=value['duration']+max(1600 if ARMED else 0,peer.RETURN_MARGIN))
+    if storage is not None:fields["storage"]=storage
     member=check(fields)
     publish(dest/'station-fields.json',fields)
     print('lean AP and station replay PASS',member['name'],fields['return_seconds'])

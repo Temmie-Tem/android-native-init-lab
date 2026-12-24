@@ -56,7 +56,30 @@ def extra(work,kernel,model):
     return checks
 
 
+def leases(work,kernel):
+    results={}
+    for mode in ('withdraw-before','withdraw-apt','withdraw-idle','silent'):
+        rec=json.loads((work/(mode+'.json')).read_bytes())
+        log=max(work.glob(mode+'-*.log')).read_bytes()
+        expect(rec['kernel_sha256']==kernel and rec['mode']==mode and rec['outside_extent_unchanged']
+               and rec['console_sha256']==hashlib.sha256(log).hexdigest(),mode)
+        proof.revocation(log,mode)
+        results[mode]=rec
+    return results
+
+
 def image(ram):
+    import honey_check
+    honey_check.check(ram)
+    from profiles import lease_policy
+    for field in ('debian/server5_keys.py','init'):
+        expect(lease_policy()['scope'].encode() in ram[field][0],'permit_scope_'+field)
+    expect(b'permit %llu' in ram['g0q_ml030.ko'][0] and
+           b'withdraw' in ram['g0q_ml030.ko'][0],'kernel_permit')
+    expect(b'AuthorizedKeysFile none' in ram['s7/config'][0] and
+           b'Banner ' not in ram['s7/config'][0],'guest_ssh')
+    expect(not any(line.strip().startswith(b'dpkg --configure') for line in ram['s7/start'][0].splitlines()),
+           'no_auto_repair')
     for name,dest in [('banner.py','s7/banner.py'),('nettime.py','debian/nettime.py'),
                       ('journald.conf','debian/etc/systemd/journald.conf'),('journald.conf','s7/journal'),
                       ('retention.py','debian/opt/honeydispatch/retention.py')]:
