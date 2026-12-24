@@ -153,8 +153,8 @@ def instrument(dest):
         !s4_expect(life->head==SOAK_DURATION/30+1,"sample_count") || !within_limits(m,&now) ||
         !s4_expect(now>=life->epoch+SOAK_DURATION*1000ULL,"final_duration") ||
         !s4_expect(in_window(life->last_ping,now),"final_ping")) stop_armed(72);'''),
-         ('if (zones[j]>=65000) stop_armed(68);',
-          'if (!S4_TEST(zones[j]<65000,"cpu_mc",zones[j],65000,now_ms())) stop_armed(68);'),
+         ('if (zones[j]>=S4_ACTIVE_STOP) stop_armed(68);',
+          'if (!S4_TEST(zones[j]<S4_ACTIVE_STOP,"cpu_mc",zones[j],S4_ACTIVE_STOP,now_ms())) stop_armed(68);'),
          ('if (!policies() || !guardian_alive() || !within_limits(&m,NULL))',
           'if (!s4_expect(policies(),"policies") || !guardian_alive() || !within_limits(&m,NULL))'),
          ('''if (!guardian_alive() || life->stopped || now>=1949000 || life->failed || !fresh(last,now,750) ||

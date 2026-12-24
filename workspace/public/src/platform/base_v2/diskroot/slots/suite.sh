@@ -16,7 +16,7 @@ remove-test|verify-test)
     test "$(cat ~/projects/readme)" = stored
     test "$(cat ~/.config/demo/options)" = setting
     echo HOME_RESTORED ;;
-one)
+one|heat|heat-seal)
     apt update
     apt install tree
     tree --version ;;

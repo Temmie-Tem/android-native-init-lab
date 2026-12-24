@@ -3,6 +3,8 @@
  * sealed RAM image. The station never receives a write command.
  */
 #include "pins.h"
+#include "server_heat.h"
+#include "storage_heat.h"
 #define WINDOW PARAM "window"
 struct s2_record {
     uint32_t version,writer,rc,phase;
@@ -35,7 +37,7 @@ static int service_live(void)
     uint64_t gauge=life->gauge_end, lan=life->lan, usb=life->usb, now=now_ms();
     return proof.epoch && proof.epoch==life->epoch && life->armed && life->permitted &&
         !life->done && !life->stopped && !life->failed && !life->returning &&
-        life->battery>=0 && life->battery<45000 && life->peak>0 && life->peak<65000 &&
+        life->battery>=0 && life->battery<45000 && life->peak>0 && life->peak<S4_STORAGE_STOP &&
         fresh(health,now,5000) && fresh(cpu,now,750) && fresh(gauge,now,35000) &&
         fresh(ping,now,15000) && fresh(lan,now,90000) && fresh(usb,now,330000);
 }

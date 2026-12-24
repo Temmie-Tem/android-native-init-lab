@@ -21,8 +21,9 @@ static void helper(pid_t parent) {assert(getppid()==parent);}
 static void acm_note(const char *s,int n){dprintf(1,"VM %s=%d\\n",s,n);}
 static struct {
     uint64_t health,last_cpu,last_ping,gauge_end,lan,usb,epoch;
+    _Atomic uint64_t heat_at;
     int armed,permitted,done,stopped,failed,returning,battery,peak;
-    _Atomic int slot_state,slot_stop,slot_utc;
+    _Atomic int slot_state,slot_stop,slot_utc,slot_heat;
 } state,*life=&state;
 static int fresh(uint64_t old,uint64_t now,uint64_t limit){
     return old && now>=old && now-old<limit;
@@ -99,6 +100,15 @@ if slot_job:
             code='#define SLOT_SUITE 1\n'+code
         if (out/'server6').exists():
             code='#define SERVER6 1\n'+code
+            if (out/'heat-seal').exists():
+                path=out/'service.inc'
+                marker='    if(checkpoint(slot,role,policy_id,&mark,SEAL))return EIO;'
+                path.write_text(only(path.read_text(),marker,marker+r"""
+    if(role==trial_slot){
+        life->heat_at=now_ms();
+        life->slot_heat=S4_CPU_DRAIN_MC;
+        dprintf(1,"VM heat before publish\n");
+    }"""))
             if (out/'refusal').exists():
                 terminal=only(terminal,'    mkdir("/dev/pts",0755);','    return;')
                 code=only(code,'    reboot(RB_POWER_OFF);',r'''    char line[300];

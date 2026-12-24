@@ -34,7 +34,7 @@ DONOR='ab45e1e91f2f5898de152c24a0b366175fe0dad12f3c9cbe33fed09350e02118'
 def check_inputs():
     seal_short.vm_lock()
     seal_short.inputs()
-    for f,d in [(WORK/'Image',KERNEL),(WORK/'dtb',TREE),(WORK/'donor.zst',DONOR),
+    for f,d in [(WORK/'dtb',TREE),(WORK/'donor.zst',DONOR),
                 (WORK/'kernel-build/.config',s.CONFIG),(ROOT/'inventory',PLAN),
                 (RO/'kbuild/Module.symvers','68a01894e85e2a5b4b360cdba7b1e77ed6815af8968ea076b7c5087ceb780bcd')]:
         require(sha(f)==d,f'check={f.name} value=changed limit=pinned')
@@ -97,6 +97,13 @@ def make_ram(root,profile,donor,run):
     server5_init.render(rendered,profile.seconds,'board')
     if profile.seconds==21600:
         require(sha(rendered/'init')==slot_board.INIT,'check=server5_init value=mismatch limit=retained')
+        image=WORK/'Image'
+        require(sha(image)==KERNEL,'check=server5_kernel value=changed limit=pinned')
+    else:
+        # The six-hour observer is bound to the archived 65 C study.
+        image=s.WORK/'Image'
+        require(sha(image)==server4_thermal.HEAT_KERNEL,'check=heat_kernel value=changed limit=pinned')
+        server4_thermal.upgrade(rendered)
     server5_modules.modules(root/'kbuild',profile.seconds,module_build=kbuild,headers=RO/'kbuild')
     server5_tools.extract(root/'tools',repo=HONEY/'debs-20261224')
     if run:
@@ -145,7 +152,8 @@ def make_ram(root,profile,donor,run):
     require(sk.unpack((board/'init.cpio.gz').read_bytes())==ram,'archive mismatch')
     packed=board/'init.cpio.zst'
     require(packed.stat().st_size<=24031232,f'check=size value={packed.stat().st_size} limit=24031232')
-    for name in ('Image','dtb','board-client.pub','transport'):shutil.copyfile(WORK/name,root/name)
+    shutil.copyfile(image,root/'Image')
+    for name in ('dtb','board-client.pub','transport'):shutil.copyfile(WORK/name,root/name)
     shutil.copytree(WORK/'kernel-build',root/'kernel-build')
     old=read(OUTPUTS/'diskroot-s3/delivery.json')
     old.update(duration=profile.seconds,study=profile.study,
@@ -192,7 +200,7 @@ def build(name,run,folder,donor):
         shutil.copyfile(folder/'carrier'/f/'result.json',target/(f+'.json'))
     publish(target/'server6.json',dict(profile=name,study=profile.study,seconds=profile.seconds,
             synthetic=not run,activation=False,ap_sha256=sha(dest/'AP.tar.md5') if run else None,
-            kernel=KERNEL,dtb=TREE,entry_ram_mib=1856,init=sha(folder/'board-final/init'),archive=sha(folder/'board-final/init.cpio.zst'),
+            kernel=sha(folder/'Image'),dtb=TREE,entry_ram_mib=1856,init=sha(folder/'board-final/init'),archive=sha(folder/'board-final/init.cpio.zst'),
             seconds_elapsed=round(time.monotonic()-start,1)))
     print('Sealed' if run else 'REHEARSAL ONLY, no deployable AP',target,flush=True)
 

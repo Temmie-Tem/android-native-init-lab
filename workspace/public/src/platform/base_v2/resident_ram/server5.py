@@ -120,6 +120,8 @@ def build(case):
             ram[path]=donor[path]
         secret=WORK/'model/host'
         operators=b'' if case=='short' else parse((WORK/'model/operator.pub').read_bytes())
+    if not board and sha(WORK/'Image')==server4_thermal.HEAT_KERNEL:
+        server4_thermal.upgrade(out)
     server5_init.render(out,seconds,case)
     server5_root.overlay(ram,out,WORK,secret,operators,case)
     ram['init']=((out/'init').read_bytes(),*ram['init'][1:])

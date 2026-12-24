@@ -58,8 +58,16 @@ def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
     def fix(name,a,b):
         p=out/name
         p.write_text(only(p.read_text(),a,b))
-    fix('board_guard.inc','struct life {','struct life {\n    _Atomic int slot_stop,slot_state,slot_utc;')
-    fix('board_guard.inc','static void return_owner','#include "return.inc"\nstatic void return_owner')
+    fields='slot_stop,slot_state,slot_utc'+(',slot_heat' if source_dir else '')
+    fix('board_guard.inc','struct life {','struct life {\n    _Atomic int '+fields+';')
+    if source_dir:
+        fix('board_guard.inc','    _Atomic int slot_stop,','    _Atomic uint64_t heat_at;\n    _Atomic int slot_stop,')
+    if source_dir and profile=='s4-short':
+        shutil.copyfile(SLOTS/'thermal.inc',out/'thermal.inc')
+        fix('board_live.inc','#include "server_heat.inc"','#include "server_heat.inc"\n#include "thermal.inc"')
+        fix('board_live.inc','if (!within_limits(&m,NULL)) break;',
+            'if (!within_limits(&m,NULL) || heat_close(m.current.cpu_mc)) break;')
+    fix('board_guard.inc','static void return_owner','#include "server_heat.h"\n#include "storage_heat.h"\n#include "return.inc"\nstatic void return_owner')
     fix('board_guard.inc','    s4_end("guard_return"','    (void)request_disk_stop(limit);\n    s4_end("guard_return"')
     fix('board_live.inc','    shutdown_note(kicks,now,last);','''    if (!request_disk_stop(now)) stop_armed(73);
     shutdown_note(kicks,now,last);''')

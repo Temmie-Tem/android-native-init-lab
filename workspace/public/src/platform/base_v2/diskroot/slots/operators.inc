@@ -44,6 +44,10 @@ static void slot_status(const char *label)
         recovered_trial,proof.phase,
         warning?v->check:proof.check[0]?proof.check:"none",warning?v->measured:(long long)proof.observed,
         warning?v->limit:(long long)proof.wanted,proof.rc,file[0]?file:".",v&&v->sockets?v->sockets:skipped_sockets);
+    int heat=life->slot_heat;
+    if(heat && n>0 && n<(int)sizeof buf)
+        n+=snprintf(buf+n,sizeof buf-n,"Thermal shutdown check=cpu_mc measured=%d limit=%d. Verify last closed slot on return.\n",
+                    heat,heat>=S4_CPU_STOP_MC?S4_CPU_STOP_MC:S4_CPU_DRAIN_MC);
     if(n>0 && n<(int)sizeof buf){
         int e=ram_replace(S6_RAM "status",buf,n);
         if(e)acm_note("check=slot_banner limit=0 errno",e);
