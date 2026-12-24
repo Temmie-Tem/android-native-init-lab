@@ -29,7 +29,7 @@ import s22plus_native_task_v3 as tasks
 from s22plus_early_station_v1 import load_acm
 from mainline.s22plus_root_handoff_h0.m4_collect import ANDROID_RESERVE
 from s22plus_native_records_v3 import (
-    canonical, clock, digest, pin, private_path, publish, read, read_bytes, require, sync_dir, verify,
+    SessionError, canonical, clock, digest, pin, private_path, publish, read, read_bytes, require, sync_dir, verify,
 )
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -459,7 +459,11 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
 
     def station_guard():
         owned()
-        authorized()
+        try:
+            authorized()
+        except OSError as exc:
+            # The observer retries socket errors. Lost authority must end observation.
+            raise SessionError('station authorization unavailable') from exc
 
     restored_endpoint = None
 

@@ -1052,6 +1052,25 @@ class LeanTests(unittest.TestCase):
             self.trial()
         self.raw.assert_not_called()
 
+    def test_grant_removal_ends_observation_without_network_retry(self):
+        with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+            import s22plus_soak12h_owner_v1 as soak
+        self.station_fixture()
+        def observe(adapter, request, value, folder, guard, bound, *, window):
+            obs = soak.Observer(folder, bytes(32), guard, [], bytes(16))
+            self.session.side_effect = FileNotFoundError()
+            soak.probe.observe_slot(obs, 0)
+        with patch.object(bv.station, 'collect_bound', side_effect=observe), \
+                patch.object(soak.socket, 'socket') as sock, patch.object(soak.Observer, 'wait_until') as wait:
+            result = self.trial()
+        wait.assert_not_called()
+        sock.assert_called_once()
+        sock.return_value.__enter__.return_value.sendall.assert_not_called()
+        saved = lean.read(self.root/result['evidence']/'result.json')
+        self.assertEqual((saved['station'], saved['station_error']), ('NO_PROOF', 'SessionError'))
+        self.assertEqual(result['status'], 'ANDROID_CLOSED_HEALTHY')
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
     def test_withdrawal_during_service_connect_stops_permit(self):
         from unittest.mock import MagicMock
         with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
