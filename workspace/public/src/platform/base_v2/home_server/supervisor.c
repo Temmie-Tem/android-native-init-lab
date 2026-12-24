@@ -251,6 +251,32 @@ static void tmp(const char *dir,const char *data){
     mountfs("tmpfs",dir,"tmpfs",MS_NOSUID|MS_NODEV,data);
     EQ(chown(dir,MAP_BASE,MAP_BASE),0);
 }
+#include <linux/magic.h>
+#include <linux/mount.h>
+/* Trusted launcher only. Query the actual parent from the kernel before
+ * dropping initial-namespace authority. No directory traversal or mount IDs
+ * from a different namespace. Verify both the path and the held descriptor. */
+static void mount_record(uint64_t id,struct statmount *out){
+    struct mnt_id_req req={.size=MNT_ID_REQ_SIZE_VER0,.mnt_id=id,
+        .param=STATMOUNT_SB_BASIC|STATMOUNT_MNT_BASIC};
+    EQ(syscall(SYS_statmount,&req,out,sizeof *out,0),0);
+    EQ(out->mask&req.param,req.param);
+    EQ(out->mnt_id,id);
+}
+static void check_root_parent(int pinned){
+    struct statx path,fd;
+    EQ(statx(AT_FDCWD,"/",0,STATX_MNT_ID_UNIQUE,&path),0);
+    EQ(statx(pinned,"",AT_EMPTY_PATH,STATX_MNT_ID_UNIQUE,&fd),0);
+    EQ(path.stx_mask&fd.stx_mask&STATX_MNT_ID_UNIQUE,STATX_MNT_ID_UNIQUE);
+    EQ(path.stx_mnt_id,fd.stx_mnt_id);
+    struct statmount root,parent;
+    mount_record(path.stx_mnt_id,&root);
+    EQ(root.sb_magic,EXT4_SUPER_MAGIC);
+    mount_record(root.mnt_parent_id,&parent);
+    EQ(parent.sb_magic,NULL_FS_MAGIC);
+    EQ(parent.mnt_parent_id,parent.mnt_id);
+    dprintf(2,"DISK_ROOT parent=nullfs pinned=1\n");
+}
 static void child_init(int slave,const char *phase){
     dprintf(2,"CHILD pid=%d uid=%d slave=%d\n",getpid(),getuid(),slave);
     EQ(getpid(),1);
@@ -316,11 +342,13 @@ static void child_init(int slave,const char *phase){
     EQ(chmod("run/scenario",0444),0);
 #endif
     dprintf(2,"PTY_WORKS\n");
-    /* Rootfs itself has no parent. launch() supplies a temporary
-     * private bind root so the entire old mount hierarchy can go. */
+    int pinned=handle(".",O_PATH|O_DIRECTORY);
+    /* The receiver must occupy the previous RAM mount's place. */
     EQ(syscall(SYS_pivot_root,".","."),0);
     EQ(umount2(".",MNT_DETACH),0);
     EQ(chdir("/"),0);
+    check_root_parent(pinned);
+    EQ(close(pinned),0);
     struct rlimit files={1024,4096};
     EQ(setrlimit(RLIMIT_NOFILE,&files),0);
     EQ(setgroups(0,NULL),0);
@@ -357,9 +385,8 @@ static void launch(int report,int slave,const char *tty,const char *phase){
     EQ(sethostname("debian",6),0);
 #endif
     mountfs(NULL,"/",NULL,MS_PRIVATE|MS_REC,NULL);
-    mountfs("/","/realm",NULL,MS_BIND|MS_REC,NULL);
-    EQ(chroot("/realm"),0);
-    EQ(chdir("/"),0);
+    /* Linux 7.2.11 attaches mutable rootfs directly to nullfs. Pivot
+     * from that mount itself. Never interpose a bind of the RAM tree. */
     int mountfd=syscall(SYS_open_tree,AT_FDCWD,ROOT,OPEN_TREE_CLONE|OPEN_TREE_CLOEXEC);
     OK(mountfd>=0);
     struct mount_attr attr={.attr_set=MOUNT_ATTR_IDMAP|MOUNT_ATTR_NODEV,
@@ -368,6 +395,10 @@ static void launch(int report,int slave,const char *tty,const char *phase){
     EQ(syscall(SYS_move_mount,mountfd,"",AT_FDCWD,"/realm",MOVE_MOUNT_F_EMPTY_PATH),0);
     close(mountfd);
     EQ(chdir("/realm"),0);
+    /* Only this private launcher builds the guest tmpfs directories.
+     * The storage worker uses 077. Real-root-owned sys/fs, dev and run/py
+     * must be searchable by mapped root. Private files use explicit 0600. */
+    umask(022);
     /* Both initial start and restart have an empty disk subtree. Do not
      * let names in the mutable root redirect a host-side mount. Below
      * these anchors, create new nodes only on fresh tmpfs instances. */
@@ -581,7 +612,7 @@ static int station_ssh(int action)
               "-oConnectTimeout=2","-i","/client","lab@" DISK_NAME,action==2?
               "sudo -n /usr/local/sbin/prove-late":action==3?
               "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/repair-needed && grep -q 'sudo dpkg --configure -a' /run/repair-needed && dpkg-query -s tree | grep -q 'ok unpacked' && sudo -n systemctl is-active ssh":
-              "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/verified-install && tree --version >/dev/null && touch ~/checked && LD_LIBRARY_PATH=/run/py/lib /run/py/bin/python3 -IB /usr/local/lib/banner.py | grep -q 'UTC ntp'",NULL);
+              "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/verified-install && grep -q '^storage_4k used=' /run/server7/status && tree --version >/dev/null && touch ~/checked && LD_LIBRARY_PATH=/run/py/lib /run/py/bin/python3 -IB /usr/local/lib/banner.py | grep -q 'UTC ntp'",NULL);
         _exit(127);
     }
     close(pipes[1]);
@@ -685,6 +716,9 @@ int main(void){
     life->armed=life->permitted=1;
     life->battery=life->peak=30000;
     memcpy(proof.seed,seed_map,32);
+#ifdef STATION_VM
+    umask(077); /* match the real s2_worker before opening the gate */
+#endif
     proof.rc=do_once();
     proof.rc=s2_snapshot();
     if (life->slot_state==1) life->slot_state=proof.release && proof.verified && !proof.rc?2:4;

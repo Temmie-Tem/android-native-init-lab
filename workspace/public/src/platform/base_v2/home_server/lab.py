@@ -182,6 +182,9 @@ def archive(work,mode,seed,heat=None,publication=None):
             blobs['publication']=SENTINEL
             if publication=='old':
                 blobs['s7/configure']=blobs['s7/configure'].replace(b'test -f usr/lib/systemd/systemd',b'cd /run/l2/.diskroot/.C.staging')
+        if heat=='prior-root':
+            sp.run([sys.executable,'-B',HERE/'parent_check.py',work],check=True)
+            blobs['s7/manager']=(work/'prior-manager').read_bytes()
         if heat:blobs[heat]=b'1'
         if heat in ('heat-apt','withdraw-apt'):
             # A one-package tree install can reach configuration between
@@ -299,7 +302,7 @@ def run(work,mode):
         mode='station'
     repair=mode if mode in ('repair','repair-error') else None
     if repair:mode='station'
-    revoke=mode if mode in LEASE_CASES else None
+    revoke=mode if mode in (*LEASE_CASES,'prior-root') else None
     if revoke:mode='station'
     heat=mode if mode in ('heat-apt','heat-idle') else None
     if heat:mode='station'
@@ -370,7 +373,8 @@ def run(work,mode):
         facts=refusals.verify(mode,text)
         disk.unlink()
     elif revoke:
-        proof.revocation(text,revoke)
+        if revoke=='prior-root':proof.old_parent(text)
+        else:proof.revocation(text,revoke)
         facts=dict(mode=revoke)
         disk.unlink()
     elif repair:
@@ -401,7 +405,7 @@ def run(work,mode):
 def main():
     init()
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=[*refusals.CASES,*LEASE_CASES,'restart-publication','repair','repair-error','heat-apt','heat-idle','negative','prepare','init','test','station','resume','offline','cut','recover','smoke','check'])
+    p.add_argument('action',choices=[*refusals.CASES,*LEASE_CASES,'prior-root','restart-publication','repair','repair-error','heat-apt','heat-idle','negative','prepare','init','test','station','resume','offline','cut','recover','smoke','check'])
     p.add_argument('work',nargs='?',type=Path)
     args=p.parse_args()
     work=args.work or Path(tempfile.mkdtemp(prefix='run-',dir=WORK))

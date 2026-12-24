@@ -10,6 +10,7 @@ def check(label, actual, expected):
 def verify(mode, raw, model):
     text = raw.decode(errors="replace").replace("\r", "")
     if mode in ('test','smoke','offline'):
+        check('parent',text.count('DISK_ROOT parent=nullfs pinned=1'),2 if mode=='test' else 1)
         check('inner_filter',text.count('INNER_ROOT_FILTER_OK'),2 if mode=='test' else 1)
     restart = mode in ("test", "recover")
     check("scenario", mode in ("test", "smoke", "cut", "recover", "init", "offline"), True)
@@ -92,6 +93,7 @@ def verify(mode, raw, model):
 
 
 def network_time(raw):
+    check('parent',raw.count(b'DISK_ROOT parent=nullfs pinned=1'),1)
     failed=b'CLOCK_NO_QUORUM_REFUSED'
     success=b'CLOCK_INDEPENDENT_OK'
     for tag in (failed,success,b'source=ntp peers='):
@@ -104,6 +106,7 @@ def station(raw, model, resume=False):
     network_time(raw)
     check("stop_ack",raw.count(b"OPERATOR_ARMED state=2"),1)
     if resume:
+        check('budget_apt',raw.count(b'BUDGET_APT limit=1'),1)
         check("resume_sudo_unpacks",raw.count(b'Unpacking sudo'),0)
         proof=(b'RUNTIME_SUDO_OK', b'RESUMED_WITH_TREE')
     else:
@@ -196,3 +199,13 @@ def revocation(text,mode):
             check('active',busy,int(mode=='withdraw-apt'))
             check('sealed',sent==before and before>0 and ro==7,True)
             check('service',b'Unpacking tree' in text if busy else b'STATION_HTTPS_SSH_OK' in text,True)
+
+
+def old_parent(raw):
+    # The kernel reports the superblock type of the actual mount parent.
+    rows=re.findall(rb'REFUSE parent\.sb_magic line=\d+ measured=(\d+) limit=(\d+)',raw)
+    check('prior_parent_records',len(rows),1)
+    measured,limit=rows[0]
+    check('prior_parent_tmpfs_vs_nullfs',(int(measured),int(limit)),(0x01021994,0x4e554c4c))
+    check('prior_guest_started',b'SYSTEMD_EXEC' in raw,False)
+    check('ram',b'RAM_FALLBACK' in raw,True)
