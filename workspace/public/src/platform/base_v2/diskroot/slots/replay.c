@@ -33,7 +33,7 @@ static int problem(const char *key,long long x,long long y)
 #include "health.inc"
 static void acm_note(const char *stage,int x){(void)stage;(void)x;}
 #include "return.inc"
-#ifdef SERVER6
+#if defined(SERVER6) || defined(SERVER7)
 #include "heat_test.inc"
 #endif
 int main(void)
@@ -49,12 +49,12 @@ int main(void)
         life->gauge_end=gauge;
         life->armed=life->permitted=1;
         assert(service_live() && soc>35 && soc<=100);
-#ifdef SERVER6
+#if defined(SERVER6) || defined(SERVER7)
         printf("replay cpu=%d level=%u\n",cpu,s4_target(0,cpu,1,0));
 #endif
     }
     assert(n && feof(stdin));
-#ifdef SERVER6
+#if defined(SERVER6) || defined(SERVER7)
     heat_test();
 #endif
     life->battery=-1;

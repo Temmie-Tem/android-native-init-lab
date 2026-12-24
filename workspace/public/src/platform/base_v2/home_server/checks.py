@@ -88,6 +88,34 @@ def storage_reader(installed):
     print('Normal receipt bounds and one-past refusals PASS')
 
 
+def heat_replay(runs, terminal):
+    import slot_replay
+    import subprocess as sp
+    import timing
+    import zlib
+    image=timing.heat_image().read_bytes()
+    require(zlib.decompress(image[image.index(b'IKCFG_ST')+8:],31)==
+            (old.WORK/'kernel-build/.config').read_bytes(),'heat image config')
+    board=old.ROOT/'s3/board-final'
+    require((board/'battery.inc').read_bytes()==
+            (old.HONEY/'scratch/server5/capped/board-final/battery.inc').read_bytes(),'gauge drift')
+    data=[r for run in runs for r in slot_replay.samples(run)]
+    # Combine the separately observed terminal peak with the last complete
+    # health row. Do not invent the missing sub-second measurements.
+    data.append(dict(data[-1],cpu=terminal))
+    feed=''.join(' '.join(str(row[k]) for k in ('boot','gauge_ms','battery','cpu','soc'))+'\n' for row in data)
+    with tempfile.TemporaryDirectory(dir=OUT/'tmp') as tmp:
+        for cc in ('cc','aarch64-linux-gnu-gcc'):
+            exe=Path(tmp)/cc
+            sp.run([cc,'-Wall','-Werror','-Wno-unused-function','-O2','-I',board,
+                    '-DSLOT_SERVICE','-DSERVER7',old.SLOTS/'replay.c','-o',exe],check=True)
+            sp.run(['file',exe],check=True)
+            if cc!='cc':continue
+            result=sp.check_output([exe],input=feed,text=True)
+            require(f'replay cpu={terminal} level=4' in result,'terminal peak')
+            print(result.splitlines()[-1], 'including terminal peak substitution')
+
+
 def main():
     os.umask(0o077)
     parser=argparse.ArgumentParser(description=__doc__)
@@ -98,6 +126,7 @@ def main():
     before=seal_short.closure(runs[1])
     storage_reader(runs[1])
     rows=station.replay(*runs)
+    heat_replay(runs,rows[-1]["cpu_stops"][-1][0])
     require(before==seal_short.closure(runs[1]),'receipt changed')
     require(old.KERNEL==sha(old.WORK/'Image') and sha(old.WORK/'kernel-build/.config')==old.s.CONFIG,
             'phone kernel or config')
