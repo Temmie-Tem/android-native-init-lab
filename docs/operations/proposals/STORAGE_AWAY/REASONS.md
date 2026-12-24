@@ -14,10 +14,12 @@ Two VM cuts retained host caches. Away replay needs a working disk system after 
 replayed the journal on this handset in an attended mid-write interruption. A watchdog reset
 can test that path without proving survival of electrical power loss. No cut is approved here.
 
-Missing close proof normally stops away writes. If that is the only gap, the same guest can
-use its current boot or next authorized start for the gated mount. The caller must verify clean
-replay and writable operation before disk services resume. Otherwise keep the stop and use RAM.
-This cannot clear a session stop or authorize repeating an uncertain write or flush.
+Within one run the same guest may restart writable services once after interruption if the
+phone verifies clean kernel replay and a writable mount inside the gate. Otherwise use RAM.
+The restarted part gets one run's block and flush ceilings, with no extra time. The runner
+cannot see this. The caller checks the sealed image and run record. If a run ends without
+close proof, any new away run with writes needs operator clearance in `checked_runs`.
+An uncertain write or flush stops away writes. Never retry it or bypass a session stop.
 
 **What the runner can check.** The optional consent and the task's declared scope and
 ceilings must agree. A lower consent cannot reprogram a larger compiled gate.

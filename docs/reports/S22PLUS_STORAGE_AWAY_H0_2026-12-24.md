@@ -2,7 +2,7 @@
 
 **Host proposal only. Away writes remain blocked.** [Revision 176](../operations/proposals/STORAGE_AWAY/apply.patch)
 would make bounded file writes eligible for operator consent. The [runner change](../../workspace/public/src/scripts/revalidation/s22plus_lean.py)
-in `0c126aed08` (rebased from `a66744f0af`) checks the new fields. Neither supplies a reviewed delivery, consent,
+in `aa9c2e87f6` checks the new fields. Neither supplies a reviewed delivery, consent,
 a storage recovery result or a new way to restore BOOT. No AP or phone run is included.
 See the [operator summary](../operations/proposals/STORAGE_AWAY/SUMMARY.md) and
 [reasons](../operations/proposals/STORAGE_AWAY/REASONS.md).
@@ -79,13 +79,13 @@ command totals, missing samples and failures. The [phone health checks](../../wo
 still stop above the allowed temperature or on stale safety data. No new thermal threshold.
 
 **Open work before any away write.** A declared limit does not attest to AP contents.
-The caller must establish the named code match, eligible hands-off close, untouched prior copy,
+The caller must establish the named code match, eligible hands-off close, two untouched closed copies,
 independent storage review and mid-write recovery on this handset. Neither the host parser
 nor the generic away history scan validates those facts or detects storage uncertainty inside
 a healthy Android result. Check storage evidence independently, including after an attended failure.
-The narrow restart exception below applies only to missing storage close proof. A shared label or a nonblank mixed-mode
-return explanation cannot fill that gap. On-device expiry, withdrawal handling and RAM fallback
-must be demonstrated against the selected image. This branch supplies no guest changes.
+The runner cannot verify a restart inside a run. The caller checks the sealed image and run record.
+A shared label or a mixed-mode return explanation cannot establish this. Demonstrate on-device
+expiry, withdrawal, loss of required attendance and RAM fallback. This branch supplies no guest changes.
 
 ## Interrupted writes and the persistent working copy
 
@@ -99,10 +99,11 @@ It did not prove recovery on C with both prior copies preserved. The board's
 [`l2_clean`](../../workspace/public/src/platform/base_v2/l2/mount.inc) still expects a clean journal.
 No new phone check, status parser or recovery action is implemented here.
 
-| Evidence at an otherwise authorized start | Proposed outcome |
+| Storage event | Proposed outcome |
 | --- | --- |
 | Pending internal journal alone | Count kernel mount replay against the same write and flush ceilings. Away use needs the identical code to have replayed successfully and run the disk system in an attended interruption on this phone. |
-| Missing storage close alone | Only the same guest may attempt that mount in this boot or at its next authorized start. The caller must verify clean replay and a writable mount before restarting disk services. Without verification, keep the stop and use RAM. |
+| Interruption inside one run | The same guest may restart writable services once if the phone verifies clean kernel replay and a writable mount inside the gate. Otherwise use RAM. The restarted part gets one run's block and flush ceilings. No deadline moves. |
+| Run ended without storage close proof | Before any new away run with writes, the operator must inspect and list that run in the new grant's `checked_runs`, even after successful replay or healthy Android return. |
 | Recorded filesystem errors, failed replay or kernel refusal | RAM. No fsck, flag clearing, formatting, automatic repair or other fix while away. Preserve the original BOOT return. |
 | Uncertain individual write or flush, missing Android closure or other session stop | No exception. A mount result cannot clear a stop or justify a retry. Operator inspection and the existing clearance rules still apply. |
 
@@ -115,16 +116,40 @@ and [P454](S22PLUS_JOURNAL_RECOVERY_P454_RUN_2026-10-23.md). All four kept state
 head 0 while RECOVER went from 1 to 0. None used the proposed mount path. An observation
 of either value cannot prove a working system. No new numeric threshold follows.
 
+## Follow-up to the HOLD on `03fc2364b8`
+
+Reproduced both runner defects with synthetic sessions before changing either runner file.
+No sensor threshold, network retry limit or phone input domain changed.
+
+- **Grant removal.** The real observer scheduled two waits after a simulated missing grant.
+  `d823d942a1` translates authorization I/O failure in the station guard to `SessionError`.
+  The same slot now ends on its first attempt, sends nothing and reaches one reserved restore.
+  The regression also passed with just that commit's diff on main, without storage support.
+- **Thermal stop.** Expired, withdrawn and malformed storage consent each turned a completed
+  `THERMAL_STOP` into `NO_PROOF` and allowed automatic restore. In `9b717b85bd` the
+  [station](../../workspace/public/src/scripts/revalidation/s22plus_lean_station.py) returns the
+  hazard first. All three tests retain the owner without restore. A healthy report still loses
+  proof on withdrawal and proceeds to reserved recovery.
+- **Restart and summary.** The proposal separates the one writable restart above from clearance
+  for a new run. The Korean summary covers the common attended interruption test, extra replay
+  proof and offline stop limits. The risk timing and review of indirect changes are explicit again.
+
 ## Validation and scope
 
 - Python compile passed. With `PYTHONPATH=tests:workspace/public/src:workspace/public/src/scripts/revalidation`,
-  the S22+ suite passed 90 tests and the S20+ suite 103. The frozen legacy audit reported
+  the S22+ suite passed 95 tests and the S20+ suite 103. The frozen legacy audit reported
   105 files, nine archived and no differences. Both actual selectors accepted the projected documents.
-- `git apply --index --check` passed. A disposable index based on local main `400b5ad7670e` reproduced both
-  proposed texts. Reversal recovered the original tree ID. S22+ went from 83 to 95 lines.
-  Its hardware protection and entire run procedure are byte-identical. S20+, A90, the
-  old owners and the details remain unchanged. No live contract applied.
-- This is an operator proposal, without independent adoption review. Before any adoption
+- The first S22+ run stalled in the route fixture. Its clock froze before the ten-second departure
+  delay could end when setup took over one second. The suite passed on retry. With 1.25 seconds
+  of injected setup delay, the frozen clock showed 9.186 seconds after launch. The advancing
+  test clock in `05e24bb918` showed 11.016 seconds and the same route assertions passed.
+  Live timing is unchanged.
+- `git apply --index --check` passed. An isolated `git apply --index` against local main
+  `4f63ec92267f` reproduced both proposed texts. Reversal recovered the original files and tree ID.
+  S22+ went from 83 to 96 lines. Its hardware protection and entire run procedure are byte-identical.
+  The Korean summary is 36 lines. S20+, A90, the old owners and the details remain unchanged.
+  No live contract applied.
+- The fixes await independent re-review and operator adoption. Before any adoption
   or reversal, check all three original recovery owners under the current root. Defer on doubt.
   No device, live session, kernel build, VM, external executable download, firmware or deployable AP was used.
 
