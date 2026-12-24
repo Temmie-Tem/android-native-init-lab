@@ -5,17 +5,29 @@ umask 022
 b=/network/busybox
 cd /run/l2/.diskroot/.C.staging
 "$b" mkdir -p etc/apt/preferences.d etc/apt/sources.list.d etc/sudoers.d etc/ssh \
-    var/log/journal etc/systemd/system/systemd-journald.service.d usr/local/sbin
+    var/log/journal etc/systemd/system/systemd-journald.service.d usr/local/sbin usr/local/bin
 "$b" rm -f etc/resolv.conf etc/apt/sources.list.d/debian.sources
 "$b" cp /s7/resolv etc/resolv.conf
 "$b" cp /s7/config etc/ssh/sshd_config
 "$b" cp /s7/policy usr/local/sbin/s7-policy
 "$b" cp /s7/pins etc/apt/preferences.d/90-no-boot
+"$b" cp /s7/apt-open usr/local/sbin/s7-apt-open
+# Refuse normal CLI calls before the fetch phase. Keep the dpkg and
+# update hooks as well for transactions crossing the cut-off.
+for cmd in apt apt-get; do
+    "$b" cat >"usr/local/bin/$cmd" <<'CLI'
+#!/bin/sh
+/usr/local/sbin/s7-apt-open || exit 100
+exec "/usr/bin/${0##*/}" "$@"
+CLI
+    "$b" chmod 0555 "usr/local/bin/$cmd"
+done
 "$b" cp /s7/start usr/local/sbin/s7-start
 "$b" cp /s7/warn usr/local/sbin/s7-warn
 "$b" chmod 0555 usr/local/sbin/s7-*
 "$b" tr -d '-' </proc/sys/kernel/random/uuid >etc/machine-id
 echo server7 >etc/hostname
+"$b" sed -i '1s/[[:space:]]localhost$/ localhost server7/' etc/hosts
 echo 'lab ALL=(ALL:ALL) NOPASSWD: ALL' >etc/sudoers.d/90-lab
 "$b" chmod 0440 etc/sudoers.d/90-lab
 echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' >etc/apt/sources.list
@@ -28,8 +40,8 @@ Acquire::Check-Valid-Until "true";
 Acquire::https::Verify-Peer "true";
 Acquire::https::Verify-Host "true";
 Acquire::Retries "1";
-DPkg::Pre-Invoke { "test -r /run/server7/allow"; };
-APT::Update::Pre-Invoke { "test -r /run/server7/allow"; };
+DPkg::Pre-Invoke { "/usr/local/sbin/s7-apt-open"; };
+APT::Update::Pre-Invoke { "/usr/local/sbin/s7-apt-open"; };
 DPkg::Pre-Install-Pkgs { "/usr/local/sbin/s7-policy"; };
 DPkg::Tools::Options::/usr/local/sbin/s7-policy::Version "1";
 EOF

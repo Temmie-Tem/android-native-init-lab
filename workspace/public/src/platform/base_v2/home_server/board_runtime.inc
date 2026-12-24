@@ -70,7 +70,7 @@ static int s7_run(int parent,int first,int replay)
     }
     if (manager<0) return problem("manager",errno,0);
     uint64_t finish=proof.epoch+SLOT_SECONDS*1000ULL,next=0;
-    int rc=0,st;
+    int rc=0,st,closed=0;
     while (!life->slot_stop && active()) {
         if (waitpid(manager,&st,WNOHANG)==manager) return problem("manager_exit",st,0);
         if ((rc=operator_poll(parent))) break;
@@ -81,9 +81,16 @@ static int s7_run(int parent,int first,int replay)
             last_stop="budget";break;
         }
         uint64_t now=now_ms();
+        /* Stop admitting apt before shutdown. An already-running dpkg
+         * can finish during the reserve. Hard bounds remain in ufshcd. */
+        if (!closed && now+180000>=finish) {
+            if (unlink(S6_RAM "allow")) {rc=problem("apt_close",errno,0);break;}
+            closed=1;
+            next=0;
+        }
         if (now+90000>=finish) {last_stop="timer";break;}
         if (now>=next) {
-            if (s7_banner("C")) {rc=problem("banner",errno,0);break;}
+            if (s7_banner(closed?"C-apt-closed":"C")) {rc=problem("banner",errno,0);break;}
             next=now+1000;
         }
         usleep(100000);
