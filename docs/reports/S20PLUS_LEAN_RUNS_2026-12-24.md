@@ -69,3 +69,19 @@ admitted at 12:25:00. 900 s at rest. Adds NO_HZ_IDLE to O1A.
   removes the 4 ms steps.
 
 Run 48 closed `ANDROID_CLOSED_HEALTHY` at 12:42:38.
+
+## Run 49: CT1, a second Debian with its own systemd inside the RAM system
+
+AP `b28b5907…`, started 13:43:34 on 12-24, attended, normal 552 s deadline, no panel step.
+
+- The inner Debian was up at uptime 15 s. The supervisor killed its init and booted it
+  again at 18 s.
+- Root inside could not write the panel, heartbeat, return, charger, USB, mux, watchdog,
+  sysrq, sysctl or parent limit controls, load a module or remount. All 13 refused.
+- The ceilings held: 512 MiB, 96 tasks, 75 % of one CPU.
+- Address translation, clock, inner sshd and DNS over the phone's own Wi-Fi worked.
+- **`apt-get update` failed**: `certificate verify failed` for `deb.debian.org`. The
+  certificate bundle is in the tree, but not the OpenSSL default paths that point to it.
+  The VM used HTTP and could not show this. The later steps did not run.
+
+Run 49 closed `ANDROID_CLOSED_HEALTHY` at 13:55:16.
