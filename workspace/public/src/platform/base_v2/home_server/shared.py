@@ -24,6 +24,10 @@ def service(ram,add,replace,only,router):
     def text(name):return ram['debian/'+name][0].decode()
     units='etc/systemd/system/'
     for name,data in clock_files().items():put(name,data)
+    # The RAM donor uses only /etc/hosts. CT4 resolves peer names via
+    # the station router. Keep existing local lookups first for localhost.
+    nss='etc/nsswitch.conf'
+    put(nss,only(text(nss),'hosts: files\n','hosts: files dns\n'))
     put('etc/resolv.conf',f'nameserver {router}\noptions timeout:2 attempts:1\n')
     put('etc/systemd/journald.conf',(SHARED/'journald.conf').read_bytes())
     put('opt/honeydispatch/retention.py',(SHARED/'retention.py').read_bytes())

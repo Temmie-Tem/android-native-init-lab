@@ -57,10 +57,13 @@ static struct {
     int failed,armed,slot_heat,peak,battery,slot_utc;
     uint64_t last_cpu,health,gauge_end,last_ping,heat_at;
 } state,*life=&state;
-static struct {int rc,release,verified;} proof;
+static struct {int rc,release,verified,samples,blocks,flushes;} proof;
 #define S6_RAM ""
 #define unlink(x) ((void)0)
 static void operator_close(void){}
+#ifndef OLD
+static unsigned s7_blocks,s7_flushes;
+#endif
 static void s7_retire(void){}
 static void s7_banner(const char *s){}
 static int thermal(uint32_t *mc,int *skin){return 0;}

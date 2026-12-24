@@ -20,11 +20,12 @@ def specialize(out, profile, vm):
     shutil.copyfile(HERE/'lease.inc',out/'lease.inc')
     worker = out/'worker.inc'
     c = slot_build.specialize(out, profile, worker.read_text(), vm, working=spec)
-    for name in ('working.inc','replay.inc','rescue.inc','layout.h','harden.inc'):
+    for name in ('working.inc','replay.inc','rescue.inc','layout.h','harden.inc','budget.inc'):
         shutil.copyfile(HERE/name, out/name)
     c = f'''#include "term.inc"
 #define S7_CUT {int(spec.job==7)}
 #define S7_MAP_BASE {MODEL.map_base}
+#define S7_CLOSE_BLOCKS {MODEL.close_blocks}
 #define RESERVE_BLOCKS {MODEL.reserve_blocks}
 #define RESERVE_FLUSHES {MODEL.reserve_flushes}
 #define SLOT_BLOCK_LIMIT {spec.blocks}
@@ -182,8 +183,15 @@ if __name__ == '__main__':
     else:
         shutil.copyfile(HERE/'thermal_vm.inc',work/'thermal_vm.inc')
         shutil.copyfile(slot_build.SLOTS/'thermal.inc',work/'thermal.inc')
-        # Only advance the manager clock to the cut-off. All kernel,
-        # guardian and storage timestamps remain the actual monotonic time.
+        # Exercise both soft cutoffs with the real apt CLI. Only alter
+        # the manager decision. Gate counters, timers and proofs stay real.
         runtime=work/'runtime.inc'
-        runtime.write_text(only(runtime.read_text(), 'if (!closed && now+180000',
-            'if (!access("/simulate_late",F_OK)) now=finish-180000;\n        if (!closed && now+180000'))
+        mark='if (!closed && (now+180000'
+        runtime.write_text(only(runtime.read_text(), mark, r'''if (!closed && !access("/simulate_late",F_OK)) {
+            if (first) now=finish-180000;
+            else {
+                limit=s7_limit(SLOT_BLOCK_LIMIT-2*S7_CLOSE_BLOCKS,s7_flushes);
+                dprintf(2,"BUDGET_APT limit=%d\n",limit);
+            }
+        }
+        '''+mark))

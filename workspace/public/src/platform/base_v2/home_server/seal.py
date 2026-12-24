@@ -75,6 +75,7 @@ def main():
     permits=audit.leases(leases,kernel)
     import checks,subprocess,sys
     checks.reservation()
+    checks.budget()
     subprocess.run([sys.executable,'-B',phone.HERE/'consent_test.py'],check=True)
     other=audit.extra(args.vm.resolve(strict=True),kernel,MODEL)
     recovered=args.recovered.resolve(strict=True)

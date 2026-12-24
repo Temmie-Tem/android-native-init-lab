@@ -98,7 +98,17 @@ def overlay(ram,folder,nonce,key,ops):
         cfg=only(ram[path][0].decode(),'LoginGraceTime 12','LoginGraceTime 20')
         cfg=only(cfg,'MaxStartups 6','MaxStartups 4:50:10')
         if path.endswith('sshd_config'):
+            from ipaddress import IPv4Address
+            local=IPv4Address((127<<24)+1)
+            require(f'ListenAddress {local}\n' in cfg,'loopback SSH listener')
             cfg=only(cfg,'/etc/ssh/lab.pub /run/self.pub','/etc/ssh/lab.pub')
+            # Only the RAM-local readiness check, never a rescue login.
+            cfg+=f'''Match User lab Address {local} LocalAddress {local} LocalPort 2222
+    AuthorizedKeysFile /run/self.pub
+    ForceCommand id -u
+    PermitTTY no
+    DisableForwarding yes
+'''
         require('AuthenticationMethods publickey' in cfg and 'MaxAuthTries 3' in cfg and
                 'Banner ' not in cfg,'RAM SSH policy')
         replace(ram,path,cfg.encode())

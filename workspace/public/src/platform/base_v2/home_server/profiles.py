@@ -1,6 +1,6 @@
 """Shared server7 limits. No device actions."""
 from dataclasses import dataclass
-from server_profiles import SERVERS
+from server_profiles import SERVERS, SERVER7_BLOCKS
 
 GATE=SERVERS["server6-short"]
 
@@ -19,12 +19,13 @@ class Model:
     max_late_ms: int = 1000
     loader: str = "server7-30"
     seconds: int = GATE.seconds
-    blocks: int = SERVERS["server6"].blocks
+    blocks: int = SERVER7_BLOCKS
     flushes: int = 16384
     lease_seconds: int = 180
     renew_seconds: int = 45
     fresh_ms: int = 12000
     lease_drain_ms: int = 35000
+    close_blocks: int = 131072
     reserve_blocks: int = 262144
     reserve_flushes: int = 2048
 

@@ -2,10 +2,11 @@
  * socket-free directory. The disk manager never owns the UFS window. */
 #include "enroll.inc"
 #include "harden.inc"
+#include "budget.inc"
 static const char *last_stop="unknown";
 static int s7_banner(const char *status)
 {
-    char buf[480],clock[160]={0},feed[384];
+    char buf[640],clock[160]={0},feed[384];
     if (life->slot_utc && ro_text("/debian/slot/time",clock,sizeof clock)) clock[0]=0;
     uint64_t now=now_ms(),until=proof.epoch+SLOT_SECONDS*1000ULL;
     int heat=life->slot_heat;
@@ -36,6 +37,8 @@ static int s7_banner(const char *status)
         *proof.check?proof.check:heat?"cpu_drain_mc":"none",
         (long long)(*proof.check?proof.observed:heat),
         (long long)(*proof.check?proof.wanted:heat?S4_CPU_DRAIN_MC:0));
+    if (n>0 && n<(int)sizeof buf)
+        n+=s7_usage(buf+n,sizeof buf-n);
     if (n>0 && n<(int)sizeof buf && !access("/debian/slot/repair-needed",F_OK))
         n+=snprintf(buf+n,sizeof buf-n,"Interrupted dpkg. Inspect first. With authorization: sudo dpkg --configure -a\n");
     return n>0 && n<(int)sizeof buf?ram_replace(S6_RAM "status",buf,n):EIO;
@@ -45,6 +48,7 @@ static void s7_finish(void)
     s7_retire();
     operator_close();
     unlink(S6_RAM "allow");
+    if (proof.samples&2) {s7_blocks=proof.blocks;s7_flushes=proof.flushes;}
     s7_banner(proof.rc?"RAM":"closed");
 }
 static int s7_prepare(int c)
@@ -101,6 +105,8 @@ static int s7_run(int parent,int first,int replay)
 
     if (s7_keys(parent) || operator_start())
         return EIO;
+    if (s7_budget(&s7_blocks,&s7_flushes)) return EIO;
+    if (s7_limit(s7_blocks,s7_flushes)!=S7_OPEN) {last_stop="budget";return 0;}
     last_stop=replay?"unclean":first?"first":"clean";
     if (first && ram_replace(S6_RAM "first","1",1)) return problem("first_flag",errno,0);
     if (replay && ram_replace(S6_RAM "replayed","1",1)) return problem("journal_flag",errno,0);
@@ -117,6 +123,7 @@ static int s7_run(int parent,int first,int replay)
     if (s7_term_read(0)!=1) {last_stop="lease";s7_retire();return 0;}
     if (s7_harden()) return EIO;
     if (ram_replace(S6_RAM "allow","1",1)) return problem("admit_apt",0,1);
+    if (s7_banner("C")) return problem("start_banner",errno,0);
     pid_t manager=fork();
     if (!manager) {
         if (prctl(PR_SET_PDEATHSIG,SIGKILL) || close_range(3,~0U,0)) _exit(126);
@@ -142,15 +149,15 @@ static int s7_run(int parent,int first,int replay)
             acm_note("available-inodes",fs.f_favail);break;
         }
         if ((rc=operator_poll(parent))) break;
-        uint32_t blocks,flushes;
-        if ((rc=s7_budget(&blocks,&flushes))) break;
-        if (blocks>=SLOT_BLOCK_LIMIT-RESERVE_BLOCKS || flushes>=SLOT_FLUSH_LIMIT-RESERVE_FLUSHES) {
+        if ((rc=s7_budget(&s7_blocks,&s7_flushes))) break;
+        enum s7_limit limit=s7_limit(s7_blocks,s7_flushes);
+        if (limit==S7_CLOSE) {
             last_stop="budget";break;
         }
         uint64_t now=now_ms();
         /* Stop admitting apt before shutdown. An already-running dpkg
          * can finish during the reserve. Hard bounds remain in ufshcd. */
-        if (!closed && now+180000>=finish) {
+        if (!closed && (now+180000>=finish || limit==S7_NO_APT)) {
             if (unlink(S6_RAM "allow")) {rc=problem("apt_close",errno,0);break;}
             closed=1;
             next=0;
@@ -168,7 +175,9 @@ static int s7_run(int parent,int first,int replay)
     s7_banner(life->slot_heat?"thermal-stop":"closing");
     ram_replace(S6_RAM "warn","1",1);
     uint64_t notice=now_ms(),deadline=notice+10000;
-    while (!rc && active() && now_ms()<deadline) {
+    /* At the shutdown watermark spend the remaining margin on stopping
+     * writers and releasing ext4, with no additional notice delay. */
+    while (!rc && s7_limit(s7_blocks,s7_flushes)!=S7_CLOSE && active() && now_ms()<deadline) {
         if (!access(S7_RAM "withdrawn",F_OK)) break;
         if ((life->slot_stop || !strcmp(last_stop,"lease") || !strcmp(last_stop,"space")) &&
             now_ms()-notice>=S7_NOTICE_MS && !s7_busy(parent)) break;

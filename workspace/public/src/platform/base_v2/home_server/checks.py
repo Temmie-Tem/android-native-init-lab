@@ -15,6 +15,45 @@ import station
 import route
 
 
+def budget():
+    """Compile the actual admission policy. Include the last open value,
+    both crossings, saturation and the largest prior ordinary fixture."""
+    import subprocess as sp
+    source=r'''
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+#include "budget.inc"
+int main(void) {
+    assert(s7_limit(112871,0)==S7_OPEN);
+    assert(s7_limit(262143,12287)==S7_OPEN);
+    assert(s7_limit(262144,0)==S7_NO_APT);
+    assert(s7_limit(0,12288)==S7_NO_APT);
+    assert(s7_limit(393215,14335)==S7_NO_APT);
+    assert(s7_limit(393216,0)==S7_CLOSE);
+    assert(s7_limit(0,14336)==S7_CLOSE);
+    char b[128];
+    s7_blocks=112871;s7_flushes=2;
+    assert(s7_usage(b,sizeof b)>0);
+    assert(!strcmp(b,"storage_4k used=112871 remaining=411417 flushes_used=2 flushes_remaining=16382\n"));
+    s7_blocks=SLOT_BLOCK_LIMIT;s7_flushes=SLOT_FLUSH_LIMIT;
+    assert(s7_usage(b,sizeof b)>0);
+    assert(!strcmp(b,"storage_4k used=524288 remaining=0 flushes_used=16384 flushes_remaining=0\n"));
+    ++s7_blocks;++s7_flushes;
+    assert(s7_usage(b,sizeof b)>0);
+    assert(!strcmp(b,"storage_4k used=524289 remaining=0 flushes_used=16385 flushes_remaining=0\n"));
+}
+'''
+    with tempfile.TemporaryDirectory(dir=OUT/'tmp') as t:
+        exe=Path(t)/'check'
+        sp.run(['cc','-Wall','-Werror','-I',phone.HERE,'-x','c','-','-o',exe,
+                f'-DSLOT_BLOCK_LIMIT={MODEL.blocks}',f'-DSLOT_FLUSH_LIMIT={MODEL.flushes}',
+                f'-DS7_CLOSE_BLOCKS={MODEL.close_blocks}',f'-DRESERVE_FLUSHES={MODEL.reserve_flushes}'],
+               input=source,text=True,check=True)
+        sp.run([exe],check=True)
+    print('Package admission, release reserves, usage and saturation PASS')
+
+
 def controls():
     # No live path resolution, socket or real client in these tests.
     cli=client.parser()
@@ -150,7 +189,7 @@ def main():
             rows[1]['flushes']<=MODEL.flushes,'S3 budget replay')
     print(json.dumps(rows,sort_keys=True))
     require(set(p.seconds for p in STAYS.values())=={1800} and
-            set(p.blocks for p in STAYS.values())=={2097152} and MODEL.flushes==16384,'profile')
+            set(p.blocks for p in STAYS.values())=={524288} and MODEL.flushes==16384,'profile')
     require(sha(old.WORK/'sd/sd_mod.ko')=='0b1b1d7015f82bdffb67df7bfb88346756df70af816d13cc8559a87122d9289a','SCSI')
     for path in ('/dev/sda','/dev/watchdog','/slot.key','/wifi.key'):
         require(path in (phone.HERE/'inside.sh').read_text(),'guest negative coverage')
@@ -160,6 +199,7 @@ def main():
                  'meter ssh_clients { ip saddr','udp dport 53','tcp dport 53'):
         require(part in nft,'filter missing '+part)
     reservation()
+    budget()
     controls()
     print('Closed station and S3 replay, gate and kernel bindings PASS')
 

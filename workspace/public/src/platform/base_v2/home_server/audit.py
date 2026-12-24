@@ -76,6 +76,17 @@ def image(ram):
         expect(lease_policy()['scope'].encode() in ram[field][0],'permit_scope_'+field)
     expect(b'permit %llu' in ram['g0q_ml030.ko'][0] and
            b'withdraw' in ram['g0q_ml030.ko'][0],'kernel_permit')
+    from ipaddress import IPv4Address
+    local=IPv4Address((127<<24)+1)
+    ram_ssh=ram['debian/etc/ssh/sshd_config'][0].decode()
+    rule=f'Match User lab Address {local} LocalAddress {local} LocalPort 2222'
+    head,_,tail=ram_ssh.partition(rule+'\n')
+    expect('/run/self.pub' not in head and
+           b'/run/self.pub' not in ram['debian/etc/ssh/home.conf'][0] and
+           tail.split()==('AuthorizedKeysFile /run/self.pub ForceCommand id -u '
+                          'PermitTTY no DisableForwarding yes').split(),'probe_only')
+    expect(b'DISK_ROOT parent=nullfs pinned=1' in ram['s7/manager'][0],'root_parent')
+    expect(b'BOOT_RAM' not in ram['init'][0] and 'vm' not in ram,'no_vm_adapter')
     expect(b'AuthorizedKeysFile none' in ram['s7/config'][0] and
            b'Banner ' not in ram['s7/config'][0],'guest_ssh')
     expect(not any(line.strip().startswith(b'dpkg --configure') for line in ram['s7/start'][0].splitlines()),
@@ -87,6 +98,7 @@ def image(ram):
     expect(b'prune(' in ram['debian/opt/honeydispatch/honeypot/log_store.py'][0],'log_retention')
     expect(b'clock_settime' not in ram['debian/server1_admin.py'][0],'host_time_removed')
     units='debian/etc/systemd/system/'
+    expect(b'hosts: files dns' in ram['debian/etc/nsswitch.conf'][0].splitlines(),'clock_dns')
     expect(b'Wants=s7-clock.service' in ram[units+'resident.target'][0],'network_time')
     expect([k for k,(data,*_) in ram.items() if k.startswith(units) and b'CAP_SYS_TIME' in data]==
            [units+'s7-clock.service'],'clock_capability')
