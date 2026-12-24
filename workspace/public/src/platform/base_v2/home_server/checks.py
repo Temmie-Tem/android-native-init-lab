@@ -45,6 +45,7 @@ def controls():
             else:
                 raise AssertionError('multi-key command accepted')
             require(api.update.call_count==2,'rejected request sent')
+    require(api.watch.call_args.kwargs=={'observer':True},'PC clock enabled')
     api=old.parse(old.server5.OPERATORS.read_bytes())
     require(api and api==old.parse(api),'public operator seed')
     print('Control grammar and operator public key PASS')

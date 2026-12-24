@@ -30,6 +30,7 @@ if timeout 2 bash -c 'exec 3<>/dev/tcp/$1/2223' _ "$(cat /etc/ram-gateway)" 2>/d
     echo "CHECK command_line=$LINENO rescue value=reachable limit=blocked"
     exit 9
 fi
+/usr/local/bin/root-check
 echo "ISOLATION_OK"
 case "$phase" in
   cut|test)

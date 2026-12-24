@@ -9,6 +9,8 @@ def check(label, actual, expected):
 
 def verify(mode, raw, model):
     text = raw.decode(errors="replace").replace("\r", "")
+    if mode in ('test','smoke','offline'):
+        check('inner_filter',text.count('INNER_ROOT_FILTER_OK'),2 if mode=='test' else 1)
     restart = mode in ("test", "recover")
     check("scenario", mode in ("test", "smoke", "cut", "recover", "init", "offline"), True)
     events = ["SUPERVISOR phase=" + mode, "L1 nft rc=0", "RESCUE_LISTENING", "BRIDGE_READY"]
@@ -89,8 +91,18 @@ def verify(mode, raw, model):
                 gate="server7-cut" if mode=="cut" else model.loader, receipts=receipts)
 
 
+def network_time(raw):
+    failed=b'CLOCK_NO_QUORUM_REFUSED'
+    success=b'CLOCK_INDEPENDENT_OK'
+    for tag in (failed,success,b'source=ntp peers='):
+        check(tag.decode(),raw.count(tag),1)
+    check('utc_order',raw.index(failed)<raw.index(b'source=ntp peers=')<raw.index(success)<raw.index(b'SYSTEMD_EXEC'),True)
+
+
 def station(raw, model, resume=False):
     """The fixture checks an untrusted and a trusted chain before login."""
+    network_time(raw)
+    check("stop_ack",raw.count(b"OPERATOR_ARMED state=2"),1)
     if resume:
         check("resume_sudo_unpacks",raw.count(b'Unpacking sudo'),0)
         proof=(b'RUNTIME_SUDO_OK', b'RESUMED_WITH_TREE')
@@ -123,6 +135,7 @@ def station(raw, model, resume=False):
 def heat(raw, model, mode):
     """Measure through verified read-only close on the independent RAM clock."""
     text=raw.decode(errors='replace').replace('\r','')
+    network_time(raw)
     check('heat_mode',mode in ('heat-apt','heat-idle'),True)
     for name in ('RAM_FALLBACK','HEAT_END','CHECK command_line=', 's7-start.service: Failed'):
         check(name,text.count(name),0)
@@ -147,3 +160,11 @@ def heat(raw, model, mode):
         if pos<0:raise ValueError(f'check={tag} measured=absent limit=ordered')
         cursor=pos+len(tag)
     return dict(mode=mode,elapsed_ms=elapsed,limit_ms=limit,blocks=blocks,flushes=flushes)
+
+
+def repair(text,repair):
+    network_time(text)
+    expected=b'SERVER7_REPAIR_OK' if repair=='repair' else b'check=replay_dpkg measured=1 limit=0'
+    for marker in (expected,b'REPAIR_LOGIN_OK',b'OPERATOR_ARMED state=2',b'RAM_END good=1'):
+        check(marker.decode(),text.count(marker),1)
+    check('closed',b'pending=0 denied=0' in text,True)
