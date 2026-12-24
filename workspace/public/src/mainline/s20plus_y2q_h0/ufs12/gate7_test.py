@@ -8,8 +8,10 @@ here = Path(__file__).resolve().parent
 c = Path(sys.argv[1]).resolve(strict=True)
 assert __debug__ and c in (
     here.parents[4]/'private/analysis/s20-u7c',
-    here.parents[4]/'private/analysis/s20-u7cc')
-w = c.with_name(c.name[:-1]+'w')
+    here.parents[4]/'private/analysis/s20-u7cc',
+    here.parents[4]/'private/analysis/s20-c1')
+# C1 is one warm tree: it is its own warm and cold peer.
+w = c if c.name == 's20-c1' else c.with_name(c.name[:-1]+'w')
 gate = (here/'gate7.inc').read_bytes()
 for d in (c,w):
     for mode in ('board','model'):
@@ -19,7 +21,7 @@ for d in (c,w):
         assert body.count('writel(BIT(t),b+REG_UTP_TRANSFER_REQ_DOOR_BELL)')==1
         assert body.count('!y7_gate(&io,t,started,published')==1
         assert (src/'drivers/ufs/core/ufshcd.c').read_text().count('y2q generic issue refused')==2
-        assert body.replace('#define Y7_COLD 0','#define Y7_COLD 1') == (c/'linux-board/init/y2q-read.c').read_text()
+        assert (body if c.name == 's20-c1' else body.replace('#define Y7_COLD 0','#define Y7_COLD 1')) == (c/'linux-board/init/y2q-read.c').read_text()
         for p in ('drivers/scsi/sd.c','drivers/scsi/scsi_sysfs.c','block/ioctl.c','block/blk-core.c'):
             assert (src/p).read_bytes()==(c/'linux-board'/p).read_bytes()
 text = r'''

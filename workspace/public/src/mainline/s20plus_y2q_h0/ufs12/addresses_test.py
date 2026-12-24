@@ -1,11 +1,14 @@
 """Reject U4 and both out-of-range cases, check the selected successor."""
 from pathlib import Path
+import os
 import tempfile
 import sys
 
 from addresses import check
 
 root = Path(__file__).resolve().parents[5]/'private/analysis'
+if not (root/'s20-u5').is_dir() and os.environ.get('Y2Q_U4_U5_ROOT'):
+    root = Path(os.environ['Y2Q_U4_U5_ROOT'])  # another worktree that holds the retained U4 and U5 trees
 u4, u5 = root/'s20-u4', root/'s20-u5'
 assert __debug__ and u5.is_dir()
 try:
@@ -20,7 +23,7 @@ print(len(check(u5/'linux-board', u5/'candidate/board.dtb', quiet=True)), 'U5 li
 # An offset past a DT-owned mapping must fail too.
 if sys.argv[1:]:
     u6 = Path(sys.argv[1]).resolve(strict=True)
-    assert u6.parent == root and u6.name in ('s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw')
+    assert u6.parent == Path(__file__).resolve().parents[5]/'private/analysis' and u6.name in ('s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw','s20-c1')
     assert not check(u6/'linux-board',u6/'candidate/board.dtb',quiet=True)
     print(u6.name,'accepted')
 else:

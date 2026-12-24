@@ -7,6 +7,8 @@ import sys
 from render import base, c, d, once, r, trial
 
 lock = Path('/tmp/claude-1000/s/771088834033/scratchpad/vm4.lock')
+# C1 fixture cases read the F2FS census over the real client path.
+C1_LOGIN = {p.name for p in (d/'fixtures').iterdir()} if d.name == 's20-c1' else set()
 op = sys.argv[5]
 dt, cfg = {
     1: ('6e60ef866ea81774ee16bf6bde0ee9c36c444c4a9c976dfa8c34fd06f9b50b4a',
@@ -46,7 +48,7 @@ elif op == 'loaders':
 else:
     source = r.read(base/'fixture.py','dfedf2000b2c03e6bf661f63e0917491815ddb00368cbfe3393e6c2e00f938a9').decode()
     if trial >= 5:
-        source = once(source, "login = case in ('lan','absent','unit','wifi-fail')", "login = case in ('lan','absent','unit','wifi-fail','no-acm')")
+        source = once(source, "login = case in ('lan','absent','unit','wifi-fail')", "login = case in ('lan','absent','unit','wifi-fail','no-acm')"+(" or case in "+repr(sorted(C1_LOGIN)) if d.name=='s20-c1' else ''))
     if trial >= 2:
         source = once(source, 'with endpoint(),', (Path(__file__).parent/(f'pci{trial}.inc' if trial>=6 else 'pci.inc')).read_text()+'\nwith endpoint(),')
         if op=='absent' and trial<5:
@@ -63,10 +65,10 @@ else:
     elif op=='absent':
         source=once(source,"cwd=o,timeout=24,check=True","cwd=o,timeout=68,check=True")
         source=once(source,"echo protected; status'", "echo protected; sleep 14; echo waiting; sleep 14; status; grep -q worker=0 /sys/kernel/y2q_ufs'")
-    if trial >= 5 and op in ('absent','no-acm'):
+    if trial >= 5 and (op in ('absent','no-acm') or (d.name == 's20-c1' and op in C1_LOGIN)):
         # The real operator path in the only SSH session this peer allows:
         # The client echoes each numbered stage line. A second arm is refused.
-        client = (d/f'u{trial}-client.py' if trial>=6 else Path(__file__).parent/'u5-client.py').resolve().as_posix()
+        client = (d/('c1-client.py' if d.name=='s20-c1' else f'u{trial}-client.py') if trial>=6 else Path(__file__).parent/'u5-client.py').resolve().as_posix()
         source = once(source, "        sp.run(['ssh','-F','/dev/null'", "        (lambda *a,**k:0)(['ssh','-F','/dev/null'")
         source = once(source, "cwd=o,timeout=24,check=True)", """cwd=o,timeout=24,check=True)
         wrapper=o/'connect.sh'
@@ -81,7 +83,9 @@ else:
                cwd=o,timeout=120,check=(CASE!='no-acm'))""".replace('CLIENT',client).replace('CASE',repr(op)))
     if trial >= 6:
         source=source.replace('u5-read',f'u{trial}-read').replace('U5_READ',f'U{trial}_READ').replace('printf arm5',f'printf arm{trial}')
-    if trial == 7 and op not in ("absent","no-acm"):
+        if d.name == 's20-c1':
+            source=source.replace('u7-read','c1-read').replace('U7_READ','C1_READ')
+    if trial == 7 and d.name != 's20-c1' and op not in ("absent","no-acm"):
         source=once(source,"rd = c/'initrd.gz'","add('usr/bin/u7-observe',(d/'tmp/u7-test').read_bytes())\nrd = c/'initrd.gz'")
     with lock.open('rb') as fd:
         fcntl.flock(fd,fcntl.LOCK_EX)
