@@ -459,7 +459,7 @@ once in 24 registrations.
 `2ccd7b96…`, AP `ffa18399…`, started 04:40:24 on 12-24, away.
 `ANDROID_CLOSED_HEALTHY` at 10:43:40, station `HEALTHY_6H`.
 
-- 356 minute records. Zero Wi-Fi drops and zero reconnects, five lease renewals.
+- 71 health samples over 356 minutes. Zero Wi-Fi drops and zero reconnects, five lease renewals.
 - CPU peak at the last records 43 to 45 °C, battery 33.0 °C, 99 % charge, slab memory
   flat at 41 MB.
 - The operator logged in over Wi-Fi from the daily phone with their own key, added to the
