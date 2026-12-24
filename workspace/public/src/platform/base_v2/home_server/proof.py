@@ -10,28 +10,34 @@ def check(label, actual, expected):
 def verify(mode, raw, model):
     text = raw.decode(errors="replace").replace("\r", "")
     restart = mode in ("test", "recover")
-    check("scenario", mode in ("test", "smoke", "cut", "recover"), True)
-    events = ["SUPERVISOR phase=" + mode, "BRIDGE_READY"]
+    check("scenario", mode in ("test", "smoke", "cut", "recover", "init", "offline"), True)
+    events = ["SUPERVISOR phase=" + mode, "L1 nft rc=0", "RESCUE_LISTENING", "BRIDGE_READY"]
     if mode == "recover":
-        events.extend(["EXT4 journal_recovery_needed=1", "EXT4-fs (sda41): recovery complete",
+        events.extend(["EXT4-fs (sda41): recovery complete", "EXT4 journal_recovery_needed=1",
                        "GATED_MOUNT rw replay=1"])
     else:
         events.extend(["EXT4 journal_recovery_needed=0", "GATED_MOUNT rw replay=0"])
-    events.extend([f"USERSPACE {mode} pid1=systemd", "ISOLATION_OK"])
+    events.append("ROOT_C created=" + ("0" if mode in ("cut","recover") else "1"))
+    if mode == "cut":events.append("VM_CUT_COMMITTED")
+    if mode == "init":
+        events.extend(["GATE_CLOSED ", "RAM_END good=1"])
+    else:
+        events.extend([f"USERSPACE {mode} pid1=systemd", "ISOLATION_OK"])
     if mode in ("test", "cut"):
         events.extend(["VM_DNS A reply", "DNS_OK", "SIGNED_INDEX_OK", "SUDO_PLAN_ONLY",
                        "KERNEL_PIN_OK", "Unpacking tree"])
+    if mode == "cut":events.append("VM_EXPIRY armed_s=")
     if mode == "recover":
         events.append("RECOVERY_BEGIN")
     if restart:
-        events.extend(["PACKAGES_OK", "SERVER_READY " + mode, "SSH_USER_OK",
+        events.extend(["PACKAGES_OK", "SERVER_READY " + mode, "REJOIN link=up", "SSH_USER_OK",
                        "SYSTEMD_STOP reaped=1 status=0", "RAM_RESTARTING_DISK supervisor_pid=1",
                        "USERSPACE restart pid1=systemd", "ISOLATION_OK", "DISK_RESTART_OK",
                        "PACKAGES_OK", "SERVER_READY restart", "SSH_USER_OK", "FLOOD_STARTED",
                        "RAM_RETURN ", "RAM_SUBTREE_KILL generation=1", "MEMORY generation=1", "oom_group_kill ",
                        "GATE_CLOSED ", "RAM_DRAINED ", "RAM_END good=1"])
-    elif mode == "smoke":
-        events.extend(["SERVER_READY smoke", "SSH_USER_OK", "SYSTEMD_STOP reaped=1 status=0",
+    elif mode in ("smoke", "offline"):
+        events.extend(["SERVER_READY "+mode, "REJOIN link=up", "SSH_USER_OK", "SYSTEMD_STOP reaped=1 status=0",
                        "GATE_CLOSED ", "RAM_END good=1"])
     cursor = 0
     for event in events:
@@ -67,12 +73,43 @@ def verify(mode, raw, model):
         within("late_ms", late, 0, model.max_late_ms - 1)
         within("stress_feeds", feeds, model.return_s * 1000 // model.feed_ms - 2, 2**32 - 1)
     if mode != "cut":
-        blocks, = record("GATE_CLOSED", r"commands=\d+ blocks=(\d+) flushes=\d+ pending=0 denied=0")
+        blocks, flushes = record("GATE_CLOSED", r"commands=\d+ blocks=(\d+) flushes=(\d+) pending=0 denied=0")
         within("blocks", blocks, 1, model.blocks)
+        within("flushes", flushes, 1, model.flushes)
         if restart:
             margin, = record("RAM_DRAINED", r"margin_ms=(-?\d+)")
             within("margin_ms", margin, 0, model.drain_s * 1000)
         gap, = record("RAM_END", r"good=1 feeds=\d+ max_ms=(\d+)")
         within("feed_gap_ms", gap, 1, model.feed_ms + model.max_late_ms)
+    if mode == "test":
+        for key in ("UPDATE_FLUSHES", "INSTALL_FLUSHES"):
+            n, = record(key, r"(\d+)")
+            within(key,n,0,model.flushes)
     return dict(mode=mode, events=events, ram_mib=model.ram_mib,
-                gate=model.loader, receipts=receipts)
+                gate="server7-cut" if mode=="cut" else model.loader, receipts=receipts)
+
+
+def station(raw, model):
+    """The TLS fixture substitutes tree for the absent sudo archive."""
+    events = (b'L1 nft rc=0', b'RESCUE_LISTENING', b'VM_DNS A reply',
+              b'https://mirror.test', b'SERVER7_READY', b'STATION_HTTPS_SSH_OK',
+              b'REVOKED_LOGIN_DENIED', b'KEY_READBACK_OK', b'RESTORED_LOGIN_OK',
+              b's7-warn.service: Deactivated successfully', b'Exiting container.',
+              b'GATE_CLOSED', b'pending=0 denied=0', b'RAM_END good=1')
+    cursor = 0
+    for event in events:
+        pos = raw.find(event, cursor)
+        if pos < 0:
+            raise ValueError(f'check={event.decode()} measured=absent limit=ordered')
+        cursor = pos + len(event)
+    for tag in (b'REFUSE ', b'RAM_FALLBACK', b's7-start.service: Failed'):
+        check(tag.decode(), raw.count(tag), 0)
+    rows = re.findall(rb"^GATE_CLOSED commands=\d+ blocks=(\d+) flushes=(\d+) pending=0 denied=0$",
+                      raw.replace(b"\r", b""), re.MULTILINE)
+    check("station_close_records", len(rows), 1)
+    counters = dict(zip(("blocks", "flushes"), map(int, rows[0])))
+    for key, value in counters.items():
+        limit = getattr(model, key)
+        if not 1 <= value <= limit:
+            raise ValueError(f"check={key} measured={value} limit=1..{limit}")
+    return counters

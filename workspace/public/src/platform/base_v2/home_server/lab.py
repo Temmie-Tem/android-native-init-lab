@@ -3,7 +3,6 @@ import argparse
 import fcntl
 import gzip
 import lzma
-from ipaddress import IPv4Network
 import json
 import os
 from pathlib import Path
@@ -16,7 +15,9 @@ import tempfile
 import time
 
 import bridge
+import refusals
 import proof
+
 
 HERE=Path(__file__).resolve().parent
 LAB=HERE.parents[4]/'private'
@@ -27,11 +28,13 @@ from virtual import model, require, WORK as BOOT
 from slot_packages import index,sha,STORE,POOL
 from profiles import MODEL
 from server6_vm import vm_lock
+import route, slot_lan
 
 def init():
     os.umask(0o077)
     if os.nice(0)<12:os.nice(12-os.nice(0))
     (WORK/'tmp').mkdir(parents=True,exist_ok=True)
+    (LAB/'server7-image/tmp').mkdir(parents=True,exist_ok=True)
     for key in ('TMPDIR','TMP','TEMP'):os.environ[key]=str(WORK/'tmp')
     tempfile.tempdir=str(WORK/'tmp')
     vm_lock()
@@ -89,19 +92,23 @@ def inputs(work):
     return output
 
 
-def archive(work,mode):
+def archive(work,mode,seed):
     out=inputs(work)
-    # Random isolated VM-only subnet. No host interface, tap or outside resolution.
-    subnet=work/'subnet'
-    if not subnet.exists():subnet.write_bytes(os.urandom(2))
-    net=IPv4Network(((10<<24)|(int.from_bytes(subnet.read_bytes(),'big')<<8),24))
-    peer,guest=net[1],net[2]
+    # All endpoints are in this VM. No host interface or outside resolver.
+    original=(LAB/'diskroot4/server5.l1').read_text()
+    upstream,router,lan,peer,guest=route.addresses(original)
+    host=next(x for x in lan.hosts() if x not in (upstream,router))
     (work/'model.h').write_text(''.join(f'#define {k.upper()} {v}\n' for k,v in vars(MODEL).items() if isinstance(v,int))+
-        f'#define RAM_IP {int(peer)}U\n#define DISK_IP {int(guest)}U\n#define DISK_NAME "{guest}"\n')
+        f'#define RAM_IP {int(peer)}U\n#define DISK_IP {int(guest)}U\n#define DISK_NAME "{host}"\n'
+        f'#define HOME_IP {int(host)}U\n#define MIRROR_IP {int(upstream)}U\n#define DISK_ROUTER "{peer}"\n')
     wire=(DISK/'slots/lan_vm.inc').read_text()
     (work/'links.inc').write_text('static int peer_ns;\n'+wire[wire.index('static struct rtattr'):wire.index('static void vm_lan')])
+    sp.run([sys.executable,"-B",HERE/"storage.py",work,seed,'server7-cut' if mode in ('cut','spent') else 'server7-30',mode],check=True)
     exe=work/'supervisor'
-    sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s','-I',work,HERE/'supervisor.c','-o',exe],check=True)
+    modules=LAB/"server7-image"/'modules'
+    if not (modules/'pci.ko').exists():sp.run([sys.executable,"-B",HERE/"gate.py"],check=True)
+    sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s','-I',work,'-DPAIR_VM','-DNONCE_WRITER',
+            '-Wno-unused-function','-I',HERE.parents[2]/'native-init',HERE/'supervisor.c','-o',exe],check=True)
     sp.run(['file',exe],check=True)
     pressure=work/'pressure'
     sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s','-I',work,HERE/'pressure.c','-o',pressure],check=True)
@@ -116,11 +123,22 @@ def archive(work,mode):
            'known':b'lab '+(out/'host.pub').read_bytes(),'etc/passwd':b'root:x:0:0:root:/:/bin/sh\n',
            'etc/group':b'root:x:0:\n','etc/nsswitch.conf':b'passwd: files\ngroup: files\nhosts: files\n',
            'config/host':(out/'host').read_bytes(),'config/lab.pub':(out/'client.pub').read_bytes(),
-           'config/resolv.conf':f'nameserver {peer}\n'.encode(),
+           'config/resolv.conf':f'nameserver {upstream}\n'.encode(),
            'config/sshd_config':(HERE/'sshd_config').read_bytes(),
            'prepare':(HERE/'prepare.sh').read_bytes(),'config/check':(HERE/'inside.sh').read_bytes()}
-    for name,f,h in [('ufs',STORE/MODEL.loader/'pci/g0q_ml030.ko','618bb13b52741305d92350a3879edc50012ae843f047d645606b419c9715f811'),
-                     ('sd',BOOT/'sd/sd_mod.ko','0b1b1d7015f82bdffb67df7bfb88346756df70af816d13cc8559a87122d9289a'),
+    for name, data in slot_lan.network(work).items():
+        if name=='l1.nft':blobs[name]=route.rules(original)
+        elif name=='veth.ko':continue
+        else:blobs[name]=data
+    for name in route.NAT:blobs[name+'.ko']=(modules/(name+'.ko')).read_bytes()
+    blobs['config/router']=str(peer).encode()
+    media=work/'media'
+    if not (media/'pair').is_file():media=LAB/'diskroot4/media'
+    blobs.update({'g0q_ml030.ko':(modules/'pci.ko').read_bytes(),
+                  'inventory':(LAB/'diskroot4/inventory').read_bytes(),
+                  'l2.gpt':(media/'pair').read_bytes(),'l2.uuid':(media/'uuid').read_bytes(),
+                  'nonce':(seed/'nonce').read_bytes(),'slot.key':bytes(32)})
+    for name,f,h in [('sd_mod.ko',BOOT/'sd/sd_mod.ko','0b1b1d7015f82bdffb67df7bfb88346756df70af816d13cc8559a87122d9289a'),
                      ('veth',LAB/'diskroot6/veth/veth.ko','68cd0310a739494b846ee1daaa949b7bb9a961b9b5ca67821a8d4839245fd95b')]:
         blobs[name]=f.read_bytes()
         require(sha(blobs[name])==h,'module '+name)
@@ -130,12 +148,24 @@ def archive(work,mode):
         blobs[('lib/' if file.name.startswith('ld-') else 'lib/aarch64-linux-gnu/')+file.name]=file.read_bytes()
     for file in (out/'mirror').rglob('*'):
         if file.is_file():blobs[str(file.relative_to(out))]=file.read_bytes()
+    if mode=='cut':
+        sp.run([sys.executable,'-B',HERE/'gate.py','watchdog'],check=True)
+        blobs['test-watchdog']=(modules.parent/'watchdog.ko').read_bytes()
+    if mode=='station':
+        import station_fixture
+        blobs.update(station_fixture.fixture(work,LAB,out))
+        # s_server -HTTP serves a complete message. Delimit binary objects
+        # explicitly. APT must not have to guess EOF on a persistent TLS link.
+        for k, data in blobs.items():
+            if k.startswith("mirror/"):
+                header=f"HTTP/1.1 200 OK\r\nContent-Length: {len(data)}\r\nConnection: close\r\n\r\n"
+                blobs[k]=header.encode()+data
     dirs={'dev','proc','sys','tmp','run','disk','realm','root','bin','etc','config'}
     for k in blobs:dirs.update(str(p) for p in Path(k).parents if p!=Path('.'))
     files=[(k,stat.S_IFDIR|0o755,b'',0,0) for k in sorted(dirs)]
     files.append(('dev/console',stat.S_IFCHR|0o600,b'',5,1))
     for k,data in blobs.items():
-        perm=0o120777 if k=='bin/sh' else 0o100555 if k.startswith('lib/ld-') or k in ('init','bin/busybox','ssh','prepare','config/check','config/pressure','config/package-policy') else 0o100400 if k in ('client','config/host') else 0o100444
+        perm=0o120777 if k=='bin/sh' else 0o100555 if k.startswith('lib/ld-') or k in ('init','s7/manager','network/busybox','openssl','bin/busybox','ssh','l1-filter','prepare','config/check','config/pressure','config/package-policy') else 0o100400 if k in ('client','config/host') else 0o100444
         files.append((k,perm,data,0,0))
     (work/'boot.cpio').write_bytes(gzip.decompress(model.vm.archive(files)))
 
@@ -180,10 +210,12 @@ def audit_recovery(seed, disk):
             if source == seed:
                 proof.check("seed_status_present", bool(other), True)
                 retained = other
+                source_a = read("/.diskroot/A/var/lib/dpkg/status")
             else:
+                proof.check("A_status_unchanged", read("/.diskroot/A/var/lib/dpkg/status") == source_a, True)
                 proof.check("B_status_unchanged", other == retained, True)
-                proof.check("saved_home", read("/.diskroot/A/home/lab/saved") == b"persistent\n", True)
-                status = read("/.diskroot/A/var/lib/dpkg/status")
+                proof.check("saved_home", read("/.diskroot/C/home/lab/saved") == b"persistent\n", True)
+                status = read("/.diskroot/C/var/lib/dpkg/status")
                 installed = set()
                 for stanza in status.split(b"\n\n"):
                     fields = dict(line.split(b": ",1) for line in stanza.splitlines()
@@ -193,19 +225,25 @@ def audit_recovery(seed, disk):
                 for name in ("tree", "dbus-daemon"):
                     proof.check(name + "_installed", name.encode() in installed, True)
             image.unlink()
-    return dict(read_only_fsck=True, saved_home=True, packages_on_disk=True, b_status_unchanged=True)
+    return dict(read_only_fsck=True, saved_home=True, packages_on_disk=True, a_status_unchanged=True, b_status_unchanged=True)
 
 
 def run(work,mode):
-    require(mode in ('test','smoke','cut','recover'),'mode')
-    archive(work,mode)
-    disk=work/'ufs.raw'
+    negative=mode in refusals.CASES
+    require(negative or mode in ('test','smoke','offline','station','init','cut','recover'),'mode')
+    disk=work/('negative.raw' if negative else 'ufs.raw')
     seed=seed_disk(work)
-    if mode!='recover':
+    archive(work,mode,seed.parent)
+    if mode not in ('cut','recover'):
         if disk.exists():
             require(disk.is_file() and disk.resolve()==disk and disk.stat().st_nlink==1,'old model')
             disk.unlink()
-        model.clone(seed,disk)
+        source=work/'ufs.raw' if negative and mode!='altered' else seed
+        require(source.resolve()==source and source.is_file() and source.stat().st_size==model.SIZE,'disposable model')
+        model.clone(source,disk)
+        if negative:
+            refusals.mutate(model,mode,disk)
+            before=refusals.digest(model,disk)
     require(disk.is_file() and disk.stat().st_nlink==1 and disk.resolve()==disk,'regular image')
     q=model.vm.retained_qemu()
     require(sha((BOOT/'Image').read_bytes())=='13268266c3ea8d1780d7a45256c9864ed83091a2108445cee89378144e3d9e62','Image')
@@ -216,32 +254,44 @@ def run(work,mode):
           '-device','ufs,id=testufs,mcq=off','-drive',f'if=none,id=d0,file={disk},format=raw,cache=writeback',
           '-device','ufs-lu,drive=d0,lun=0']
     path=work/(mode+'-'+str(time.time_ns())+'.log')
+    if mode=='cut':
+        args[args.index('-serial')+1]='file:'+path.name
+        args+=['-device','i6300esb','-action','watchdog=reset','-qmp','stdio']
     print(path,flush=True)
-    import selectors
-    text=b''
-    cut=False
-    with Path(os.environ['VM7_LOCK']).open() as lock,path.open('xb',buffering=0) as log,selectors.DefaultSelector() as sel:
+    cut=mode=='cut'
+    with Path(os.environ['VM7_LOCK']).open() as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
-        with sp.Popen(args,env=dict(LD_LIBRARY_PATH=str(q/'usr/lib/x86_64-linux-gnu'),LANG='C',
-                      TMPDIR=os.environ['TMPDIR']),stdin=sp.DEVNULL,stdout=sp.PIPE,stderr=sp.STDOUT) as vm:
-            try:
-                sel.register(vm.stdout,selectors.EVENT_READ)
-                deadline=time.monotonic()+1000
-                while sel.select(max(0,deadline-time.monotonic())):
-                    data=os.read(vm.stdout.fileno(),32768)
-                    if not data:break
-                    log.write(data);text+=data
-                    if mode=='cut' and b'Unpacking tree' in text:
-                        vm.kill();cut=True
-                        break
-                rc=vm.wait(5)
-            finally:
-                if vm.poll() is None:vm.kill()
-                vm.wait()
+        env=dict(LD_LIBRARY_PATH=str(q/'usr/lib/x86_64-linux-gnu'),LANG='C',TMPDIR=os.environ['TMPDIR'])
+        if cut:
+            # Keep QMP and the guest console separate. A killed hypervisor
+            # or the mere presence of a guest log line is never a watchdog.
+            proc=sp.run(args,cwd=work,env=env,timeout=1000,capture_output=True,
+                        input=b'{"execute":"qmp_capabilities"}\r\n')
+            (work/'watchdog.jsonl').write_bytes(proc.stdout)
+            (work/'qemu.log').write_bytes(proc.stderr)
+            events=[json.loads(line) for line in proc.stdout.splitlines()]
+            actions=[e['data']['action'] for e in events if e.get('event')=='WATCHDOG']
+            proof.check('watchdog',actions,['reset'])
+            proof.check('power_end',[e['data']['reason'] for e in events
+                        if e.get('event')=='SHUTDOWN'],['guest-reset'])
+        else:
+            with path.open('xb',buffering=0) as log:
+                proc=sp.run(args,cwd=work,env=env,timeout=1000,stdin=sp.DEVNULL,stdout=log,stderr=sp.STDOUT)
+        rc=proc.returncode
+    text=path.read_bytes()
     model.compare(seed,disk,False)
     proof.check('interrupted',cut,mode=='cut')
-    proof.check('qemu_exit',rc,-9 if cut else 0)
-    facts=proof.verify(mode,text,MODEL)
+    proof.check('qemu_exit',rc,0)
+    if negative:
+        proof.check('read_only',refusals.digest(model,disk)==before,True)
+        facts=refusals.verify(mode,text)
+        disk.unlink()
+    elif mode=='station':
+        counters=proof.station(text,MODEL)
+        facts=dict(mode=mode, manager=True, https=True, ssh=True, sudo="simulation only", **counters)
+    else:
+        facts=proof.verify(mode,text,MODEL)
+    if cut:facts['watchdog']='reset'
     facts['boot_sha256']=sha((work/'boot.cpio').read_bytes())
     facts['outside_extent_unchanged']=True
     if mode=='recover':
@@ -253,15 +303,17 @@ def run(work,mode):
 def main():
     init()
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=['prepare','test','cut','recover','smoke','check'])
+    p.add_argument('action',choices=[*refusals.CASES,'negative','prepare','init','test','station','offline','cut','recover','smoke','check'])
     p.add_argument('work',nargs='?',type=Path)
     args=p.parse_args()
     work=args.work or Path(tempfile.mkdtemp(prefix='run-',dir=WORK))
     require(work.parent==WORK and work.resolve()==work and work.name.startswith('run-'),'private run')
     print(work,flush=True)
     if args.action=='check':
-        for phase in ('test','cut','recover'):
+        for phase in ('test','init','cut','recover',*refusals.CASES,'offline','station'):
             run(work,phase)
+    elif args.action=='negative':
+        for phase in refusals.CASES:run(work,phase)
     elif args.action=='prepare':inputs(work)
     else:run(work,args.action)
 
