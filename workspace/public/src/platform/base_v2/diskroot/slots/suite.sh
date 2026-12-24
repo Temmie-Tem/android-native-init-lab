@@ -21,6 +21,36 @@ one)
     apt install tree
     tree --version ;;
 idle) echo NO_PACKAGE_JOB ;;
+refuse-links|stuck-seed)
+    # 65 groups of two names. The VM build lowers only SLOT_GROUPS to 64.
+    mkdir ~/links
+    perl -e 'for $i (1..65){$f="$ENV{HOME}/links/f$i";open F,">$f" or die;close F;link($f,"$ENV{HOME}/links/g$i") or die}'
+    ln -s target ~/links/sym
+    ln -s ~/links/sym ~/links/sym2 2>/dev/null || true
+    echo saved > ~/vm-demo
+    if [[ @MODE@ = refuse-links ]]; then
+        code=0
+        apt check || code=$?
+        test "$code" = 1
+        echo LIVE_CHECK_REFUSED
+    else echo LINKS_SEALED; fi ;;
+after-refuse)
+    test ! -e ~/links
+    test ! -e ~/vm-demo
+    echo CLEAN_AFTER_REFUSAL ;;
+stuck-boot)
+    test "$(ls ~/links | wc -l)" = 132
+    test "$(cat ~/vm-demo)" = saved
+    if touch ~/links/new 2>/dev/null; then exit 2; fi
+    if echo x > ~/other 2>/dev/null; then exit 2; fi
+    if apt install tree; then exit 2; fi
+    echo RESCUE_READONLY_OK ;;
+stuck-fixed)
+    test "$(ls ~/links | wc -l)" = 132
+    test "$(stat -c %h ~/links/f1)" = 2
+    test "$(cat ~/vm-demo)" = saved
+    echo new > ~/links/new
+    echo FIXED_CLONE_OK ;;
 
 nginx)
     [[ $https_proxy = http://*:3143 ]]

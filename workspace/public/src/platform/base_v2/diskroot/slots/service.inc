@@ -5,7 +5,7 @@ static int slot_listener;
 #endif
 #include "digest.inc"
 struct child_note {
-    _Atomic int ready,fetch,want,actual,pending,saved,web_error;
+    _Atomic int inspect,ready,fetch,want,actual,pending,saved,web_error;
     char check[32];
     int64_t got,limit;
 };
@@ -20,10 +20,17 @@ static int child_error(const char *check,int got,int wanted,int status)
     return status;
 }
 static char current_slot='A', trial_slot='B';
-static int fresh_pair,recovered_trial;
+static int fresh_pair,recovered_trial,read_only_session;
+struct walk_report {
+    char check[32],path[SLOT_ESCAPED];
+    long long measured,limit;
+    unsigned sockets;
+};
+static struct walk_report *notice;
 #include "session.inc"
 #ifdef SERVER6
 #include "operators.inc"
+#include "inspect.inc"
 #endif
 #define ACTIVE_NAME "session.pending"
 #define CLOSED_NAME "session.closed"
@@ -32,7 +39,7 @@ struct checkpoint {
     uint8_t domain[8],seed[32],nonce[32],plan[32],whole[32],web,mac[32];
 };
 
-static int checkpoint(int slot,char role,int web,struct checkpoint *out)
+static int checkpoint(int slot,char role,int web,struct checkpoint *out,enum walk_mode mode)
 {
     if(web && !web_port(web))return problem("http_policy",web,0);
     out->web=web;
@@ -41,7 +48,7 @@ static int checkpoint(int slot,char role,int web,struct checkpoint *out)
     memcpy(out->seed,seed_map,32);
     memcpy(out->nonce,proof.nonce,32);
     memcpy(out->plan,proof.inventory_hash,32);
-    if (walk_slot(slot,out->whole,-1,0)) return EIO;
+    if (walk_slot(slot,out->whole,-1,mode)) return EIO;
     if (fixed_bytes("/slot.key",apt_key,sizeof apt_key)) return problem("slot_key",0,1);
     apt_mac((const void*)out,offsetof(struct checkpoint,mac),out->mac);
     explicit_bzero(apt_key,sizeof apt_key);
@@ -82,7 +89,7 @@ static int check_marker(int p,int first)
     if(slot!='A' && slot!='B')return problem("slot_letter",slot,0);
     int dir=open_role(p,slot);
     if(dir<0)return problem("closed_open",errno,0);
-    int rc=checkpoint(dir,slot,cached.web,&expected);
+    int rc=checkpoint(dir,slot,cached.web,&expected,AUTH);
     if(close(dir))return problem("closed_close",errno,0);
     if(rc || memcmp(&cached,&expected,sizeof cached))return problem("closed_match",0,1);
     if(first){
@@ -112,7 +119,7 @@ static int archive_old(int p,const char *name,int directory)
 static int record_slot(int p,int slot,char role)
 {
     struct checkpoint mark;
-    if(checkpoint(slot,role,policy_id,&mark))return EIO;
+    if(checkpoint(slot,role,policy_id,&mark,SEAL))return EIO;
     int fd=slot_file(p,"session.new",O_WRONLY|O_CREAT|O_EXCL);
     if(fd<0)return problem("seal_create",errno,0);
     int rc=0;
@@ -123,11 +130,25 @@ static int record_slot(int p,int slot,char role)
     return rc;
 }
 
+static int slot_floor(int root)
+{
+    struct statvfs s;
+    struct walk w={0};
+    if(fstatvfs(root,&s))return problem("space",errno,0);
+    return clone_space(&w,&s,0);
+}
+
 static int live_session(int a,int parent_dir)
 {
     child_detail=mmap(NULL,sizeof *child_detail,PROT_READ|PROT_WRITE,
                       MAP_ANONYMOUS|MAP_SHARED,-1,0);
     if (child_detail==MAP_FAILED) return problem("child_note",errno,0);
+#ifdef SERVER6
+    pid_t inspector=0;
+    int warned=0;
+    notice=mmap(NULL,sizeof *notice,PROT_READ|PROT_WRITE,MAP_ANONYMOUS|MAP_SHARED,-1,0);
+    if(notice==MAP_FAILED)return problem("notice_alloc",errno,0);
+#endif
     int dir=fcntl(a,F_DUPFD_CLOEXEC,10);
     if (dir<0) return problem("dir_ref",errno,0);
 #ifndef PAIR_VM
@@ -189,7 +210,12 @@ static int live_session(int a,int parent_dir)
             }
         }
 #ifdef SERVER6
-        if(!life->slot_stop && child_detail->ready && active()){
+        if(!read_only_session && !life->slot_stop && child_detail->ready && active()){
+            if(!warned && age>=(SLOT_SECONDS-540)*1000ULL){
+                warned=1;
+                child_detail->inspect=1;
+            }
+            inspect_poll(&inspector,a);
             int e=key_socket<0?operator_start():operator_poll(parent_dir);
             if(e){rc=e;life->slot_stop=1;}
         }
@@ -216,16 +242,35 @@ static int live_session(int a,int parent_dir)
     }
 #ifndef PAIR_VM
     close(ch[0]);
-    if(close_gate())rc=problem("gate_cleanup",EIO,0);
+    if(!read_only_session && close_gate())rc=problem("gate_cleanup",EIO,0);
     if(!rc)policy_id=child_detail->saved;
     if (unlink(CONTROL)) rc=problem("unlink_socket",errno,0);
 #endif
 #ifdef SERVER6
+    if(inspector>0){
+        kill(inspector,SIGKILL);
+        while(waitpid(inspector,NULL,0)<0 && errno==EINTR){}
+    }
+    munmap(notice,sizeof *notice);
+    notice=NULL;
     operator_close();
     slot_status("disk closing");
 #endif
     munmap(child_detail,sizeof *child_detail);
     return rc;
+}
+
+/* A valid selector is immutable. A copy refusal cannot make a partial
+ * trial authoritative. No package, key or publication changes in rescue. */
+static void rescue_slot(int source)
+{
+    if(life->slot_stop || !active())return;
+    read_only_session=1;
+    policy_id=0;
+#ifdef SERVER6
+    slot_status("disk read-only rescue");
+#endif
+    (void)live_session(source,-1);
 }
 
 static int service_write(int p)
@@ -259,6 +304,7 @@ static int service_write(int p)
     int trial=-1;
     if(!rc && (trial=open_role(p,trial_slot))<0)rc=problem("trial_open",errno,0);
     if(!rc && !fresh_pair)rc=clone_slot(source,trial);
+    if(rc && !fresh_pair)rescue_slot(source);
     if(close(source))rc=problem("source_close",errno,0);
     if(!rc && fsync(p))rc=problem("trial_sync",errno,0);
     if(!rc && (life->slot_stop || !active()))rc=problem("trial_live",0,1);
@@ -289,6 +335,15 @@ static int service_pass(int root,int pass)
 #ifdef SERVER6
     if(!rc && pass!=2)rc=read_operators(p,pass==3);
 #endif
+    if(!rc && pass==1){
+        int source=open_role(p,current_slot);
+        if(source<0)rc=problem("check_source",errno,0);
+        else {
+            rc=walk_slot(source,NULL,-1,PLAN);
+            if(rc && !fresh_pair)rescue_slot(source);
+            if(close(source))rc=problem("check_close",errno,0);
+        }
+    }
     if(close(p))rc=problem("close_slots",errno,0);
     return rc;
 }

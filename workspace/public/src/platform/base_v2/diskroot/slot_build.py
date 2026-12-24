@@ -44,13 +44,31 @@ def specialize(out,profile,c,vm):
     for name in ('plant.inc','operate.inc','verify.inc'):
         shutil.copyfile(SLOTS/name,out/name)
     if job!=3:
-        for name in ('service.inc','session.inc','digest.inc','request.h','egress.inc','lan.inc','lan.h','forward.inc','isolate.inc','daemon.inc','copy.inc','operators.inc'):
+        for name in ('service.inc','session.inc','digest.inc','request.h','egress.inc','lan.inc','lan.h','forward.inc','isolate.inc','daemon.inc','copy.inc','operators.inc','clone_limits.h','inspect.inc'):
             shutil.copyfile(SLOTS/name,out/name)
+        # Test-only markers written by the VM suite. 'tiny' lowers the one
+        # link-group constant so a small tree crosses it. 'legacy' makes the
+        # checkpoint blind to link policy, as the earlier build was, to
+        # produce a closed selector that today's clone refuses.
+        if (out/'tiny').exists():
+            h=out/'clone_limits.h'
+            h.write_text(only(h.read_text(),'#define SLOT_GROUPS 32768U','#define SLOT_GROUPS 64U'))
+        if (out/'legacy').exists():
+            d=out/'digest.inc'
+            t=only(d.read_text(),'else if(mode!=AUTH && !S_ISDIR','else if(mode!=AUTH && mode!=SEAL && !S_ISDIR')
+            d.write_text(only(t,'if(!rc && mode!=AUTH)rc=complete_groups','if(!rc && mode!=AUTH && mode!=SEAL)rc=complete_groups'))
         # On subsequent S4 boots the authenticated clean marker binds the
         # original seed. A missing or pending marker cannot use this path.
         p=out/'operate.inc'
         p.write_text(only(p.read_text(),'if (memcmp(proof.before,seed_map,32)) return problem("pre_map_match",0,1);',
                           '/* service_pass checks the S3 map or the authenticated S4 marker */'))
+        # S3 stays byte-identical. Authenticate a closed slot before space
+        # policy so even a nearly full filesystem permits a read-only login.
+        cpart=p.read_text()
+        a=cpart.index('static int space_for_job')
+        b=cpart.index('static int run_pass',a)
+        cpart=cpart[:a]+cpart[b:]
+        p.write_text(only(cpart,'pass!=3 && space_for_job(root)','pass==2 && slot_floor(root)'))
     pre=('#define SLOT_SERVICE 1\n' if job!=3 else '')+f'#define SLOT_SECONDS {soak}\n'
     if job!=3:
         from service_vm import home

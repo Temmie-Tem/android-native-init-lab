@@ -34,13 +34,16 @@ static void slot_status(const char *label)
     if(!strcmp(proof.check,"slots_parent"))why=" (slot directory missing or inaccessible)";
     if(!strcmp(proof.check,"first_S3_map"))why=" (S3 receipt mismatch)";
     if(!strcmp(proof.check,"closed_match"))why=" (slot verification failed)";
-    char buf[300];
+    const struct walk_report *v=notice && notice!=MAP_FAILED && !proof.reason?notice:NULL;
+    int warning=v && v->check[0];
+    const char *file=warning?v->path:refusal_path;
+    static char buf[SLOT_ESCAPED+512];
     int n=snprintf(buf,sizeof buf,
-        "server6 %s%s source=%c trial=%c recovered=%d phase=%u check=%s measured=%lld limit=%lld errno=%u\n",
-        label,why,fresh_pair||proof.reserved?current_slot:'-',fresh_pair||proof.reserved?trial_slot:'-',
+        "server6 %s%s source=%c trial=%c recovered=%d phase=%u check=%s measured=%lld limit=%lld errno=%u file=%s skipped_sockets=%u\n",
+        label,why,fresh_pair||proof.reserved?current_slot:'-',!read_only_session&&(fresh_pair||proof.reserved)?trial_slot:'-',
         recovered_trial,proof.phase,
-        proof.check[0]?proof.check:"none",(long long)proof.observed,
-        (long long)proof.wanted,proof.rc);
+        warning?v->check:proof.check[0]?proof.check:"none",warning?v->measured:(long long)proof.observed,
+        warning?v->limit:(long long)proof.wanted,proof.rc,file[0]?file:".",v&&v->sockets?v->sockets:skipped_sockets);
     if(n>0 && n<(int)sizeof buf){
         int e=ram_replace(S6_RAM "status",buf,n);
         if(e)acm_note("check=slot_banner limit=0 errno",e);
