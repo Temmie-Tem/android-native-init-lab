@@ -22,7 +22,6 @@ with patch.object(sys, "path", [str(PLATFORM/"controllers/fyg8_attended"),
     import bv21
     import classify
     import probe
-    import bv2_12h as build
     import s22plus_autonomous_inspect_v1 as inspect
     import s22plus_mainline_task_v1 as tasks
 m4 = attended.m4
@@ -281,6 +280,11 @@ class Registration(unittest.TestCase):
             reg.verify_bv2_payload(dict(boot=dict(sha256="22"*32),ap={}), {})
 
     def test_member_exclusion(self):
+        # check_delta is pure. Do not load the private ARM loader emulator
+        # when other suites import sample(). Any actual packaging call fails.
+        with patch.object(sys, "path", [str(PLATFORM/"base_v2"), *sys.path]), \
+                patch.dict(sys.modules, package_l0=object()):
+            import bv2_12h as build
         a = {"init":(b"before",1), "other":(b"same",1)}
         b = dict(a,init=(b"after",1))
         build.check_delta(a,b,True)
