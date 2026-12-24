@@ -767,3 +767,25 @@ AP `b8ffb30b…`, started 09:40:15 on 12-24, attended. All 47 stages, `worker=0`
   the U7 figures measured the 4 ms polling.
 - Not shown: sustained load, error recovery, idle power states, writes.
 
+Run 41 closed `ANDROID_CLOSED_HEALTHY` at 09:51:57.
+
+## Run 42: base v1.2, 15 minutes at rest, the reference for power work
+
+AP `a467acce…`, started 10:14:37 on 12-24, attended. Dark screen confirmed by the operator.
+
+| 900 s, idle, dark | Value |
+|---|---|
+| Timer interrupts | 2,000 per second, exactly 250 on each of 8 CPUs |
+| CPU idle share | 98.9 to 99.99 % per CPU |
+| CPU idle states | none, no cpuidle driver |
+| USB input current | mean 244 mA, about 1.2 W if VBUS is 5 V |
+| Battery | gained 3.5 mW, so the input carried the whole load |
+| A 20 ms sleep | 24 ms, 4 ms late every time |
+| SSH echo | 4.0 ms |
+| CPU 7 stream | 17,636 MiB/s |
+
+- VBUS was not measured, so the wattage is an estimate.
+- The 4 ms delay and the 2,000 wake-ups both come from the periodic 250 Hz tick. How much
+  of the 1.2 W it causes is not known. Three images test it one change at a time.
+
+Run 42 closed `ANDROID_CLOSED_HEALTHY` at 10:41:53.
