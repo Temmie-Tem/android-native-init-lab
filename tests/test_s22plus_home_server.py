@@ -15,7 +15,7 @@ with patch.object(sys, 'path', [str(SERVER), *sys.path]), patch.dict(sys.modules
 
 class HomeServer(unittest.TestCase):
     def test_thermal_close(self):
-        self.assertEqual((MODEL.blocks, MODEL.flushes), (2097152, 16384))
+        self.assertEqual((MODEL.blocks, MODEL.flushes), (524288, 16384))
         for busy, mode in enumerate(('heat-idle', 'heat-apt')):
             before = 'Unpacking tree' if busy else 'STATION_HTTPS_SSH_OK'
             done = 'Setting up tree' if busy else ''
@@ -24,13 +24,13 @@ HEAT_LATCH start=100 busy={busy} limit=8000
 {done}
 Exiting container.
 HEAT_CLOSE end=8099 elapsed=7999 ro=7 release=1 verified=1
-GATE_CLOSED commands=3 blocks=2097152 flushes=16384 pending=0 denied=0
+GATE_CLOSED commands=3 blocks=524288 flushes=16384 pending=0 denied=0
 RAM_END good=1
 """.encode()
             self.assertEqual(proof.heat(trace, MODEL, mode)['elapsed_ms'], 7999)
             for old, new in [(b'limit=8000', b'limit=7999'), (b'ro=7', b'ro=6'),
                              (b'pending=0', b'pending=1'), (b'verified=1', b'verified=0'),
-                             (b'2097152', b'2097153'), (b'16384', b'16385')]:
+                             (b'524288', b'524289'), (b'16384', b'16385')]:
                 with self.subTest(mode=mode, field=old), self.assertRaises(ValueError):
                     proof.heat(trace.replace(old, new), MODEL, mode)
 
