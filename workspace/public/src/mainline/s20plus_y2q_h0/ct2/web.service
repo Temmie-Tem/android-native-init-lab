@@ -1,0 +1,14 @@
+[Unit]
+Description=CT2 local web check
+DefaultDependencies=no
+
+[Service]
+User=www-data
+Group=www-data
+ExecStart=/usr/bin/busybox httpd -f -p 8080 -h /usr/share/ct2-web
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=second.target third.target
