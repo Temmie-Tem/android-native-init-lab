@@ -171,3 +171,23 @@ operator's look did not come in time, so the half-hour extension was never admit
 image ended at its normal 552 s deadline. The 30 minutes of base v1.3 are still not shown.
 
 Run 55 closed `ANDROID_CLOSED_HEALTHY` at 03:27:31.
+
+## Run 56: v14s, the base on Linux 7.3.11, every step passed
+
+AP `57e2a09f…`, started 03:40:50 on 12-25, attended, normal 552 s deadline.
+
+- The same steps as run 53 passed on the new kernel. Five time sources agreed within 1 ms.
+- One 20 MB download from the mirror gave 9.5 MiB/s, run 53 gave 7.4 MiB/s. Single samples.
+
+Run 56 closed `ANDROID_CLOSED_HEALTHY` at 03:52:27.
+
+## Run 57: v14h, the base on Linux 7.3.11 for 30 minutes
+
+AP `83a11728…`, started 03:52:33 on 12-25, attended. The operator saw the panel dark and the
+run went to its full 1,800 s.
+
+- Samples every five minutes: hottest CPU sensor 37.5 to 38.3 °C, inner Debian steady at
+  92 MB, input current 224 to 281 mA, clock within 2 ms, SSH and web service answering.
+- One Wi-Fi drop, the planned 20 s cut early in the run. None after it.
+
+Run 57 closed `ANDROID_CLOSED_HEALTHY` at 04:25:05.

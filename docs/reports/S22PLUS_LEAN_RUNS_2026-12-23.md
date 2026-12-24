@@ -581,3 +581,30 @@ work. `ANDROID_CLOSED_HEALTHY` at 22:46:37, station `HEALTHY_6H`, returned by it
 - The PC logged in over home Wi-Fi with the pinned host key at 61.8 s of that boot.
 - The rescue service ended after exactly 120 s and the phone returned to Download. No key.
 - Runs 33 and 34 failed at this point with the old 15 s deadline.
+
+## Run 37: server5-73k-30, first boot with the RDX reservation kept
+
+`c35db569…`, AP `08faa63a…`, started 03:24:34 on 12-25, attended. `ANDROID_CLOSED_HEALTHY` at
+03:57:54, station `HEALTHY_30M`.
+
+- The phone reported the 173 MiB reservation intact and outside system RAM.
+- Available memory stayed at 6.30 GiB from minute 10 to 20. No Wi-Fi drop. CPU up to
+  43.4 °C, battery 31.3 °C.
+- The operator saw the panel dark and touched nothing. This run is the attended first boot
+  for the six-hour away image with the same kernel, tree and guest.
+
+## Run 38: server7-30b, the same Debian after a restart of the phone
+
+`28ac7c48…`, AP `e0ed1f32…`, started 03:59:54 on 12-25, attended, storage consent of the operator.
+`ANDROID_CLOSED_HEALTHY` at 04:33:18, station `HEALTHY_30M`.
+
+- `~/hello.txt` from run 35 had its old content and time. The package `tree` was still
+  installed. Both files with the wrong mode were repaired, the clock showed KST.
+- `apt update` and the installation of `htop` worked without help.
+- The signed record verifies on the PC: `errno=0`, 32,822 blocks, 58 flushes, 304 writes.
+- At the operator's request the agent logged in. It added a PC test key with the signed
+  key command and removed it again after the test.
+- The operator's own login from the daily phone did not reach the server this time. The
+  server log shows no attempt.
+- After the close the agent removed the storage consent from the session on the operator's
+  word. It added nothing.
