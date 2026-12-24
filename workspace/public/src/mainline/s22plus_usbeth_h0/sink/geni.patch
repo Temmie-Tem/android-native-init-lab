@@ -1,0 +1,42 @@
+--- a/i2c-qcom-geni.c
++++ b/i2c-qcom-geni.c
+@@ -1022,13 +1022,16 @@
+ 	return ret;
+ }
+ 
++#include "g0q_guard.h"
++
+ static u32 geni_i2c_func(struct i2c_adapter *adap)
+ {
+-	return I2C_FUNC_I2C | (I2C_FUNC_SMBUS_EMUL & ~I2C_FUNC_SMBUS_QUICK);
++	return I2C_FUNC_I2C | I2C_FUNC_SMBUS_READ_BYTE_DATA |
++	       I2C_FUNC_SMBUS_READ_WORD_DATA;
+ }
+ 
+ static const struct i2c_algorithm geni_i2c_algo = {
+-	.xfer = geni_i2c_xfer,
++	.xfer = g0q_read_only,
+ 	.functionality = geni_i2c_func,
+ };
+ 
+@@ -1158,6 +1161,12 @@
+ 	int ret;
+ 	struct device *dev = &pdev->dev;
++	struct device_node *expected = of_find_node_by_path(FYG8_NODE);
++	bool matched = expected && expected == dev->of_node;
+ 
++	of_node_put(expected);
++	if (!matched)
++		return g0q_deny("power_controller", 0, "1");
++
+ 	gi2c = devm_kzalloc(dev, sizeof(*gi2c), GFP_KERNEL);
+ 	if (!gi2c)
+ 		return -ENOMEM;
+@@ -1187,6 +1196,7 @@
+ 		return gi2c->irq;
+ 
+ 	gi2c->adap.algo = &geni_i2c_algo;
++	gi2c->adap.dev.groups = g0q_groups;
+ 	init_completion(&gi2c->done);
+ 	init_completion(&gi2c->abort_done);
+ 	init_completion(&gi2c->cancel_done);
