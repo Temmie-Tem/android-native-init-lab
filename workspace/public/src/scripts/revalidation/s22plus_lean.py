@@ -10,6 +10,8 @@ workspace/private/s22plus-lean-session.json with device (target.TARGET),
 target, scope, end_unix (seconds), attendance (attended, unattended or mixed:
 attended only when run is called with present=True) and hands_off
 (paths of physical results the operator confirms needed no intervention).
+Optional storage consent narrows one session. The caller must verify the
+sealed writer, actual on-phone limits, prior evidence and storage stops.
 """
 import os
 from pathlib import Path
@@ -27,7 +29,7 @@ import s22plus_native_task_v3 as tasks
 from s22plus_early_station_v1 import load_acm
 from mainline.s22plus_root_handoff_h0.m4_collect import ANDROID_RESERVE
 from s22plus_native_records_v3 import (
-    canonical, clock, digest, pin, private_path, publish, read, read_bytes, require, sync_dir, verify,
+    SessionError, canonical, clock, digest, pin, private_path, publish, read, read_bytes, require, sync_dir, verify,
 )
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -63,7 +65,7 @@ def _grant(path):
     require(private_path(ROOT, path) == ROOT/SESSION and not path.stat().st_mode & 0o077,
             'expected private operator session')
     value = read(path)
-    require(set(value) - {'hands_off', 'ap_sha256', 'checked_runs'} == {'device', 'target', 'scope', 'end_unix', 'attendance'},
+    require(set(value) - {'hands_off', 'ap_sha256', 'checked_runs', 'storage'} == {'device', 'target', 'scope', 'end_unix', 'attendance'},
             'unexpected session fields')
     return value
 
@@ -94,12 +96,37 @@ def load_task(path):
                 **{k: task[k] for k in ('scope', 'min_battery_pct', 'return_seconds', 'unattended') if k in task})
 
 
+def _storage(task, grant, mode):
+    """Compare the declared image limits with explicit operator consent only."""
+    consent, image = grant.get('storage'), task.get('storage')
+    fields = {'scope', 'blocks', 'flushes'}
+    for name, value, keys in (('grant', consent, fields | {'end_unix', 'away'}), ('task', image, fields)):
+        require(type(value) is dict and set(value) == keys,
+                f'check=storage_{name} value={"missing" if value is None else "invalid"} limit={sorted(keys)}')
+    require(isinstance(consent['scope'], str) and consent['scope'].strip() and image['scope'] == consent['scope'],
+            'check=storage_scope value=mismatch limit=exact_nonblank')
+    away = consent['away']
+    require(type(away) is bool and (mode == 'attended' or away),
+            f'check=storage_away value={away if type(away) is bool else type(away).__name__} '
+            f'limit={"boolean" if mode == "attended" else "true"}')
+    for key, actual, limit in (('blocks', image['blocks'], consent['blocks']),
+                               ('flushes', image['flushes'], consent['flushes']),
+                               ('end_unix', consent['end_unix'], grant['end_unix'])):
+        require(type(limit) is int and limit > 0 and type(actual) is int and 0 < actual <= limit,
+                f'check=storage_{key} value={actual if type(actual) is int else type(actual).__name__} '
+                f'limit=1..{limit if type(limit) is int else type(limit).__name__}')
+    now = time.time()
+    require(now < consent['end_unix'], f"check=storage_expiry value={now} limit=<{consent['end_unix']}")
+
+
 def _authorize(task, grant, present=False):
     """Return how this run counts. `present` repeats the operator's own word for this run."""
     mode = grant['attendance']
     if mode == 'mixed':
         mode = 'attended' if present is True else 'unattended'
-    require(set(task)-{'station', 'unattended'} == {'min_battery_pct', 'target', 'scope', 'ap', 'boot_sha256', 'acm_serial', 'return_seconds',
+    if 'storage' in grant or 'storage' in task:
+        _storage(task, grant, mode)
+    require(set(task)-{'station', 'unattended', 'storage'} == {'min_battery_pct', 'target', 'scope', 'ap', 'boot_sha256', 'acm_serial', 'return_seconds',
                           'recovery_evidence'}, 'unexpected task fields')
     require(grant['device'] == target.TARGET and grant['target'] == task['target']
             and set(task['target']) == {'serial', 'topology'} and task['target']['topology'] == LANE
@@ -273,14 +300,22 @@ def run(task_path, grant_path, *, present=False):
 
     def authorized():
         _selected()
-        require(_grant(grant_path) == grant and clock() < end and time.time() < grant['end_unix'],
-                'expired or withdrawn session')
+        current = _grant(grant_path)
+        if 'storage' in grant:
+            require(canonical(current) == canonical(grant),
+                    'check=storage_consent value=changed limit=unchanged')
+            remaining = min(end - clock(), (expiry - time.time()) * NS)
+            require(remaining > 0, f'check=storage_remaining_ns value={remaining} limit=>0')
+        else:
+            require(current == grant and clock() < end and time.time() < expiry,
+                    'expired or withdrawn session')
 
     with lean_boot.session(ROOT, RUNS) as locks:
         registry.require_no_f1_owner(ROOT)
         lean_boot.admit(ROOT, RUNS)
         attendance = _authorize(task, grant, present)
-        end = clock() + int((grant['end_unix'] - time.time()) * NS)
+        expiry = grant.get('storage', grant)['end_unix']
+        end = clock() + int((expiry - time.time()) * NS)
         profile = read(ROOT/tasks.PROFILE)
         rollback = profile['rollback']['ap'].copy()
         rollback['path'] = str(private_path(ROOT, ROOT/rollback['path']))
@@ -334,8 +369,13 @@ def run(task_path, grant_path, *, present=False):
             def budget(seconds):
                 admit()
                 needed = reserve+seconds*NS
-                require(clock()+needed <= end and time.time()+needed/NS <= grant['end_unix'],
-                        'insufficient recovery time')
+                if 'storage' in grant:
+                    remaining = min(end - clock(), (expiry - time.time()) * NS)
+                    require(remaining >= needed,
+                            f'insufficient recovery time check=storage_reserve_ns value={remaining} limit=>={needed}')
+                else:
+                    require(clock()+needed <= end and time.time()+needed/NS <= expiry,
+                            'insufficient recovery time')
 
             budget(105)
             try:
@@ -419,7 +459,11 @@ def _cycle(task, folder, lane, client, start, collect, odin, original, safe, bud
 
     def station_guard():
         owned()
-        authorized()
+        try:
+            authorized()
+        except OSError as exc:
+            # The observer retries socket errors. Lost authority must end observation.
+            raise SessionError('station authorization unavailable') from exc
 
     restored_endpoint = None
 

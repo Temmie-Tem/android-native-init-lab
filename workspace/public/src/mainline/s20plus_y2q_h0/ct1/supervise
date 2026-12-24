@@ -1,0 +1,110 @@
+#!/bin/sh
+# Outer, immutable RAM tree. Never joins a child namespace.
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+result=/run/ct1.result
+: >"$result"
+exec >>/run/ct1.log 2>&1
+log() {
+    echo "$*" >>"$result"
+}
+finish() {
+    trap - EXIT
+    log "RESULT CT1 $1 stage=$stage"
+    log "END CT1"
+    /keeper acm || :
+}
+stage=prepare
+trap 'log "check=$stage value=$? limit=0"; finish FAIL' EXIT
+log "CT1 start"
+log "guard=outer deadline_s=552"
+touch /run/ct1.clock
+chown 1000:1000 /run/ct1.clock
+chmod 600 /run/ct1.clock
+base=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+cd "$base"
+mkdir host box second
+echo $$ >host/cgroup.procs
+echo '+memory +cpu +pids' >cgroup.subtree_control
+for group in box second; do
+    echo 536870912 >"$group"/memory.max
+    echo 96 >"$group"/pids.max
+    echo '75000 100000' >"$group"/cpu.max
+    chown 200000:200000 "$group" "$group"/cgroup.procs "$group"/cgroup.threads "$group"/cgroup.subtree_control
+done
+stage=root
+mount -t tmpfs -o nodev,size=320m,mode=755 tmpfs /ct
+cp -a /seed/. /ct/
+cp -a /usr/lib/aarch64-linux-gnu /usr/lib/systemd /usr/lib/openssh /ct/usr/lib/
+cp /usr/bin/busybox /usr/bin/systemctl /ct/usr/bin/
+mkdir -p /ct/usr/sbin
+cp /usr/sbin/sshd /ct/usr/sbin/
+chmod 1777 /ct/tmp
+chown -Rh 200000:200000 /ct
+chown 201000:201000 /ct/home/lab
+chmod 700 /ct/home/lab
+mount -t tmpfs -o nosuid,noexec,mode=755,size=1m tmpfs /ct/dev
+mkdir /ct/dev/shm /ct/dev/pts
+for f in null zero random urandom full tty; do
+    touch "/ct/dev/$f"
+    mount -o bind "/dev/$f" "/ct/dev/$f"
+done
+ln -s pts/ptmx /ct/dev/ptmx
+ln -s /proc/self/fd /ct/dev/fd
+ln -s null /ct/dev/console
+
+log "root_ready kib=$(du -sk /ct | cut -f1)"
+stage=network
+i=0
+while ! test -s /run/lease.active || test -e /run/lease.stop; do
+    i=$((i+1))
+    if [ "$i" -gt 115 ]; then log "check=lease value=absent limit_s=115"; exit 1; fi
+    sleep 1
+done
+net online
+log "nat=ready"
+stage=clock
+i=0
+while ! test -s /run/ct1.clock; do
+    i=$((i+1))
+    if [ "$i" -gt 95 ]; then log "check=UTC value=missing limit_s=95"; exit 1; fi
+    sleep 1
+done
+utc=$(head -c 12 /run/ct1.clock)
+case "$utc" in *[!0-9]*|'') log "check=UTC value=invalid limit=epoch"; exit 1 ;; esac
+if [ "$utc" -lt 1798070400 ] || [ "$utc" -gt 1830211200 ]; then
+    log "check=UTC value=$utc limit=1798070400..1830211200"; exit 1
+fi
+date -u -s "@$utc" >/dev/null
+log "clock=ready"
+for stage in first second; do
+    /keeper "$stage" &
+    keeper=$!
+    log "boot=$stage"
+    while :; do
+        read -r t rest </proc/uptime
+        if [ "${t%.*}" -ge 500 ]; then log "check=deadline value=${t%.*} limit=500"; exit 1; fi
+        if ! kill -0 "$keeper" 2>/dev/null; then
+            log "check=init value=exited limit=alive"; exit 1
+        fi
+        if /keeper read >/run/ct1.new; then
+            cat /run/ct1.new >/run/ct1.metrics
+            if grep -qx 'inside=failed' /run/ct1.new; then cat /run/ct1.new >>"$result"; exit 1; fi
+            if grep -qx "done=$stage" /run/ct1.new; then
+                cat /run/ct1.new >>"$result"
+                break
+            fi
+        fi
+        sleep 1
+    done
+    if [ "$stage" = first ]; then
+        log "init_kill=supervisor"
+        touch /run/ct1.stop
+        wait "$keeper"
+        grep -qx 'populated 0' box/cgroup.events
+        log "init_reaped=1"
+    fi
+done
+stage=serving
+finish PASS
+wait "$keeper"

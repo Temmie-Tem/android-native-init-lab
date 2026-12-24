@@ -1,0 +1,68 @@
+--- a/keeper.c
++++ b/keeper.c
+@@ -122,20 +122,23 @@
+     put(file,"0 200000 65536");
+ }
+ 
+-static int report(void)
++static int report(bool errors)
+ {
+     int root=open("/ct",O_DIRECTORY|O_PATH|O_NOFOLLOW);
+     REQUIRE(root>=0);
+     struct open_how how={.flags=O_RDONLY|O_NONBLOCK|O_CLOEXEC,
+         .resolve=RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_XDEV};
+-    int fd=syscall(SYS_openat2,root,"report",&how,sizeof how);
++    int fd=syscall(SYS_openat2,root,errors ? "failures" : "report",&how,sizeof how);
+     if(fd<0) return 1;
+     struct stat st;
+-    REQUIRE(!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size<4096);
+-    char buf[4096];
++    REQUIRE(!fstat(fd,&st) && S_ISREG(st.st_mode) && st.st_size<(errors ? 65536 : 4096));
++    char buf[65536];
+     int n=read(fd,buf,sizeof buf-1);
+     REQUIRE(n>=0);
+-    for(int i=0;i<n;i++) REQUIRE(strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.= -\n",buf[i]) && buf[i]);
++    for(int i=0;i<n;i++) {
++        if(errors) REQUIRE((buf[i]>=32 && buf[i]<=126) || buf[i]==10);
++        else REQUIRE(strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.= -\n",buf[i]) && buf[i]);
++    }
+     REQUIRE(write(1,buf,n)==n);
+     return 0;
+ }
+@@ -151,28 +154,30 @@
+         if(n>0 && fd>=0) (void)!write(fd,buf,n);
+         return 0;
+     }
+-    if(!strcmp(argv[1],"read")) return report();
++    if(!strcmp(argv[1],"read")) return report(false);
++    if(!strcmp(argv[1],"errors")) return report(true);
+     bool first=!strcmp(argv[1],"first");
+-    REQUIRE(first || !strcmp(argv[1],"second"));
++    bool second=!strcmp(argv[1],"second");
++    REQUIRE(first || second || !strcmp(argv[1],"third"));
+     REQUIRE(setgroups(0,NULL)==0);
+     REQUIRE(pipe2(syncpipe,O_CLOEXEC)==0);
+     static char stack[262144] __attribute__((aligned(16)));
+     pid_t child=clone(child_main,stack+sizeof stack,CLONE_NEWUSER|CLONE_NEWPID|
+         CLONE_NEWUTS|CLONE_NEWIPC|CLONE_NEWNS|CLONE_NEWNET|SIGCHLD,
+-        first ? "--unit=first.target" : "--unit=second.target");
++        first ? "--unit=first.target" : second ? "--unit=second.target" : "--unit=third.target");
+     REQUIRE(child>0);
+     close(syncpipe[0]);
+     mapped(child,"uid");
+     mapped(child,"gid");
+     char num[32];
+     snprintf(num,sizeof num,"%d",child);
+-    put(first ? "box/cgroup.procs" : "second/cgroup.procs",num);
++    put(first ? "box/cgroup.procs" : second ? "second/cgroup.procs" : "third/cgroup.procs",num);
+     command("/usr/bin/net","outer",num);
+     REQUIRE(write(syncpipe[1],"Y",1)==1);
+     close(syncpipe[1]);
+     int st;
+-    if(first) {
+-        while(access("/run/ct1.stop",F_OK)) {
++    if(first || second) {
++        while(access(first ? "/run/ct1.stop" : "/run/ct2.stop",F_OK)) {
+             if(waitpid(child,&st,WNOHANG)!=0) return 1;
+             usleep(100000);
+         }

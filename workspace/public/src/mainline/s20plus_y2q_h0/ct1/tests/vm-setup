@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/bin:/usr/sbin:/bin
+/vm-peer
+until test -s /run/peer.pid; do sleep 1; done
+ct-ip link add wlan0 type veth peer name peer0 netns "$(cat /run/peer.pid)"
+export interface=wlan0 ip=PHONE subnet=NETMASK router=PC serverid=PC dns=PC mask=24 lease=7200
+ct-ip link set wlan0 up
+/bin/lease bound
+echo 1798110000 >/run/ct1.clock
+touch /run/proceed
+exec sleep 510

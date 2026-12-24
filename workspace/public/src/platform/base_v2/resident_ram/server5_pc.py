@@ -18,6 +18,7 @@ from server5_keys import TAG, parse, enroll
 from s22plus_native_records_v3 import read, verify
 
 MAIN=first.MAIN/'workspace/private'
+HONEY=first.MAIN.with_name('android-native-init-lab-honey')/'workspace/private'
 IMAGES=MAIN/'outputs/s22plus-lean-images'
 RUNS=MAIN/'runs/s22plus-lean'
 
@@ -39,19 +40,20 @@ def update(ssh,secret,op,public):
                 proc.kill()
 
 
-def fingerprint():
-    info=sp.check_output(['ssh-keygen','-E','sha256','-lf',HOST.with_suffix('.pub')],text=True)
+def fingerprint(host=HOST):
+    info=sp.check_output(['ssh-keygen','-E','sha256','-lf',host.with_suffix('.pub')],text=True)
     print('S22+ host',info.split()[1])
 
 
 @contextmanager
 def connect(name,link):
-    work=PRIVATE/'scratch'/name
+    private=HONEY if name in ('server5','server5-73') else PRIVATE
+    work=private/'scratch'/name
     first.base.WORK=work
     from exercise import station, host_key
     value=read(IMAGES/name/'delivery.json')
     seconds=value['duration']
-    pc.check(value['ap']['sha256']==read(PRIVATE/'outputs'/name/'delivery.json')['ap']['sha256']
+    pc.check(value['ap']['sha256']==read(private/'outputs'/name/'delivery.json')['ap']['sha256']
              and seconds in range(3600,43201,3600) and value['study']==f'BV2-SERVER5-{seconds//3600}H')
     trace=pc.current(RUNS,verify(value['binding']).read_bytes(),duration=seconds)/'station'
     report=station.decode(trace,value,read(trace/'consumed.json')['owner'])
@@ -68,7 +70,7 @@ def connect(name,link):
         active=pc.current(RUNS,verify(value['binding']).read_bytes(),duration=seconds)
         pc.check(active/'station'==trace)
         public=host_key(pc.get(host,8081,'/host',source),report['boot'],secret)
-        pc.check(public==HOST.with_suffix('.pub').read_bytes())
+        pc.check(public==(private/'keys-server/s22.pub').read_bytes())
         return public
 
     public=proof()
@@ -132,29 +134,33 @@ def repack(name):
     print(PRIVATE/'outputs'/name)
 
 
-def main():
+def main(argv=None,profile=None):
     os.umask(0o077)
-    args=sys.argv[1:]
+    args=sys.argv[1:] if argv is None else list(argv)
+    name=profile or os.environ.get('SERVER5_NAME','server5')
     if args in (['-h'],['--help']):
-        print('s22 [usb|wifi] [command ...] | show | fingerprint | watch | export | add/remove public-file | repack server5-suffix')
+        print('s22 [usb|wifi] [command ...] | show | fingerprint | watch | export | add/remove public-file'
+              + ('' if name=='server5-73' else ' | repack server5-suffix'))
         return
-    name=os.environ.get('SERVER5_NAME','server5')
+    host=HONEY/'keys-server/s22' if name in ('server5','server5-73') else HOST
     if len(args)==2 and args[0]=='repack':
+        if 'server5-73' in (name,args[1]):
+            raise ValueError('check=repack_kernel value=7.3.11 limit=7.2.11 (use server573.py)')
         name=args[1]
     if not re.fullmatch(r'server5(?:-[a-z0-9]+)?',name):
         raise SystemExit('invalid image name')
     if args==['fingerprint']:
-        return fingerprint()
+        return fingerprint(host)
     if args and args[0]=='repack':
         pc.check(len(args)==2)
         return repack(name)
-    link=args.pop(0) if args and args[0] in ('usb','wifi') else 'usb'
+    link=args.pop(0) if args and args[0] in ('usb','wifi') else ('wifi' if profile else 'usb')
     with connect(name,link) as (ssh,secret,work,peer,seconds,proof):
         if args==['show']:
             # Private terminal only. Ensure the station address is still assigned.
             addrs=sp.check_output(ssh+['ip -o -4 addr show dev wlan0'],timeout=12,text=True)
             pc.check(any(v.startswith(str(peer)+'/') for v in addrs.split()))
-            fingerprint()
+            fingerprint(host)
             print(f'ssh -p 2222 lab@{peer}')
         elif args and args[0] in ('add','remove'):
             pc.check(len(args)==2)
