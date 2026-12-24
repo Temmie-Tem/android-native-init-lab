@@ -1,0 +1,68 @@
+--- a/init/extend.h
++++ b/init/extend.h
+@@ -78,6 +78,15 @@
+ 	return count;
+ }
+ 
++/* Diagnostic only. DPU and DSI are both on the host side. No new I/O. */
++static bool dpu_quiet, dsi_complete;
++static void log_panel_pair(const char *human)
++{
++	pr_info("Y2Q shadow dpu_quiet=%d te_enable=%u ar_enable=%u dsi_complete=%d kicks=%u done=%u expected=3 busy=%u fifo_empty=%d lanes_stop=%d panel_read=absent rail_read=absent verdict=unknown human=%s\n",
++		dpu_quiet, !!(ps.te & BIT(20)), !!(ps.ar & BIT(31)), dsi_complete,
++		kicks, done, ps.busy, (ps.fifo & P_EMPTY) == P_EMPTY, (ps.lane & 0x1f1f) == 0x1f1f, human);
++}
++
+ static bool hold_used;
+ 
+ static ssize_t panel_store(struct kobject *k, struct kobj_attribute *a, const char *buf, size_t count)
+@@ -85,8 +94,10 @@
+ 	ssize_t ret = -EPERM;
+ 	const char *err;
+ 
+-	if (!uid_eq(current_euid(), KUIDT_INIT(1000)) || !panel_health() || !mutex_trylock(&panel_lock))
++	if (!uid_eq(current_euid(), KUIDT_INIT(1000)) || !panel_health() || !mutex_trylock(&panel_lock)) {
++		explain_stay("panel-health-or-busy");
+ 		return ret;
++	}
+ 	if (READ_ONCE(abandoned)) {
+ 		mutex_unlock(&panel_lock);
+ 		return -ETIMEDOUT;
+@@ -111,6 +122,13 @@
+ 		live = false;
+ 		err = dispatch(SEND);
+ 		sent = !err;
++		if (!READ_ONCE(abandoned)) {
++			dpu_quiet = sent && !(ps.te & BIT(20)) && !(ps.ar & BIT(31)) && (ps.ctl & 1) &&
++			    (!(ps.line & 0xffff) || (ps.line & 0xffff) == 3200);
++			dsi_complete = sent && kicks == 3 && done == 3 && !ps.busy &&
++			       (ps.fifo & P_EMPTY) == P_EMPTY;
++			log_panel_pair("pending");
++		}
+ 		result = err ?: "host-complete";
+ 		ret = err ? -EIO : count;
+ 	} else if (sent && !dark && count == 13 && !memcmp(buf, "confirm-dark\n", 13)) {
+@@ -118,8 +136,12 @@
+ 		if (!battery_start()) {
+ 			smp_store_release(&dark, true);
+ 			result = "operator-confirmed";
++			log_panel_pair("dark");
+ 			ret = count;
+ 		}
++	} else if (sent && !dark && count == 10 && !memcmp(buf, "still-lit\n", 10)) {
++		log_panel_pair("lit");
++		ret = count;
+ 	} else if (!sampling && count == 6 && !memcmp(buf, "sense\n", 6)) {
+ 		/* Thermistor only. No panel access and no effect on the stay. */
+ 		ret = battery_start() ?: count;
+@@ -160,6 +182,10 @@
+ 		ps.ver, ps.ctrl, ps.busy, ps.fifo, ps.lane, ps.clocks, ps.pll,
+ 		ps.mode, ps.len, ps.intr, ps.trig);
+ 	n += sysfs_emit_at(buf, n, "extension=%s\n", blocked() ?: "allowed-if-admitted");
++	n += sysfs_emit_at(buf, n, "shadow=unknown dpu_quiet=%u dsi_complete=%u panel_read=absent rail_read=absent end_s=%u cooling_s=%u grace_s=60 pulse_age_ms=%u pulse_limit_ms=30000\n",
++		dpu_quiet, dsi_complete, READ_ONCE(server_end),
++		READ_ONCE(cooling) ? (unsigned int)((jiffies - READ_ONCE(cooling_since)) / HZ) : 0,
++		READ_ONCE(pulse_at) ? jiffies_to_msecs(jiffies - READ_ONCE(pulse_at)) : ~0U);
+ 	n += battery_show(buf, n);
+ 	if (smp_load_acquire(&y2q_gcc_sampled))
+ 		n += sysfs_emit_at(buf, n, "gcc_probe_ahb_xo_hf_sf_qmip=%08x,%08x,%08x,%08x,%08x\n",

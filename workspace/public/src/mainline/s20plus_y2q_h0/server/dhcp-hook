@@ -1,0 +1,46 @@
+#!/bin/sh
+# server5 network/lease for the existing y2q station. No default route or DNS.
+set -f
+umask 077
+b=/bin/busybox
+fail() {
+    printf 'check=%s value=%s limit=%s\n' "$1" "$2" "$3" >/run/lease.reason
+    : >/run/lease.stop
+    "$b" ip addr flush dev wlan0 || "$b" ifconfig wlan0 down || :
+    exit 1
+}
+[ "$interface" = wlan0 ] || fail interface "$interface" wlan0
+case "$1" in
+    deconfig)
+        [ ! -e /run/lease.active ] || fail lease deconfig active
+        exit 0 ;;
+    bound) if [ -e /run/lease.active ]; then set -- renew; fi ;;
+    renew) [ -f /run/lease.active ] || fail renew absent active ;;
+    *) fail event "$1" bound,renew ;;
+esac
+case "$lease" in ''|0*|*[!0-9]*) fail ttl "$lease" positive-decimal ;; esac
+[ "${#lease}" -le 6 ] && [ "$lease" -ge 120 ] && [ "$lease" -le 604800 ] || fail ttl "$lease" 120..604800
+[ "$mask" = 24 ] && [ "$subnet" = NETMASK ] || fail prefix "$mask" 24
+pc=$(cat /etc/lan-pc) || fail binding unreadable readable
+for item in "$ip" "$router" "$serverid"; do
+    octet=${item##*.}
+    case "$octet" in ''|0*|*[!0-9]*) fail host invalid 1..254 ;; esac
+    [ "${item%.*}" = "${pc%.*}" ] && [ "$octet" -le 254 ] || fail subnet outside bound-24
+done
+[ "$ip" != "$pc" ] && [ "$ip" != "$router" ] && [ "$ip" != "$serverid" ] || fail conflict duplicate unique
+read -r up rest </proc/uptime
+now=${up%.*}
+gen=1
+if [ "$1" = renew ]; then
+    read -r addr net gw server began ttl prev </run/lease.active || fail renew unreadable active
+    [ "$addr $net $gw $server" = "$ip $subnet $router $serverid" ] || fail tuple changed original
+    gen=$((prev+1))
+fi
+"$b" ip addr replace "$ip/24" dev wlan0 || fail address $? 0
+"$b" ip route get "$router" | "$b" awk -v gw="$router" '
+    NR==1 && $1==gw {for(i=1;i<=NF;i++){if($i=="via")via=1;if($i=="dev" && $(i+1)=="wlan0")ok=1}}
+    END{exit !ok || via}' || fail gateway indirect connected
+printf '%s %s %s %s %s %s %s\n' "$ip" "$subnet" "$router" "$serverid" "$now" "$lease" "$gen" >/run/new-lease || fail publish $? 0
+"$b" mv /run/new-lease /run/lease.active || fail publish $? 0
+"$b" rm -f /run/lease.stop
+echo "$router" >/run/gateway
