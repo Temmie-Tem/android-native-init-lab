@@ -1,12 +1,12 @@
-# Current experiments · 24 December 2026 (KST)
+# Current experiments · 25 December 2026 (KST)
 
 Start with one row. Read its contract before planning a run. This page
 summarizes the two lean logs. It cannot show live ownership or grant access.
 
 | Handset and process | Last evidence | Next question |
 | --- | --- | --- |
-| S22+ SM-S906N / g0q / S906NKSS7FYG8 · [contract](S22PLUS_LEAN_CONTRACT.md) · [runner](../../workspace/public/src/scripts/revalidation/s22plus_lean.py) | [Runs 28–31](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md) showed a six-hour RAM Debian server without a Wi-Fi drop, two Debian copies verified on `native_data`, Linux 7.3.11 equal to 7.2.11, and the first Debian start from those copies, ended by our own 65 °C limit. | A six-hour stay on 7.3.11 (started 16:43 on 12-24). Then server7, a separate Debian with its own disk session, once its repairs pass review and the operator consents to its writes. [Restart and watchdog trials](../reports/S22PLUS_RESTART_TRIALS_H0_2026-12-24.md) are built and wait for an attended slot. |
-| S20+ SM-G986N / y2q / G986NKSS8IYC2 · [contract](S20PLUS_LEAN_CONTRACT.md) · [runner](../../workspace/public/src/scripts/revalidation/s20plus_lean.py) | [Runs 45–52](../reports/S20PLUS_LEAN_RUNS_2026-12-24.md) served Debian for 30 minutes, showed that timers do not cause the 1.2 W idle power, and ran an independent Debian with `sudo`, `apt` and HoneyDispatch without help from the PC. Earlier runs reached cold UFS reads at 804 MiB/s. | Base version 1.3, which joins the passed parts, first short and then for 30 minutes. Then the idle power cause, six hours, and where Linux storage goes. |
+| S22+ SM-S906N / g0q / S906NKSS7FYG8 · [contract](S22PLUS_LEAN_CONTRACT.md) · [runner](../../workspace/public/src/scripts/revalidation/s22plus_lean.py) | [Runs 28–35](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md) showed six hours of RAM Debian on 7.2.11 and on 7.3.11 without a Wi-Fi drop, a self restart, a watchdog reset that brought the phone back, and server7, a separate Debian on `native_data`, for 30 minutes with a verified clean close. | [restart2](../reports/S22PLUS_RESTART2_WIFI_H0_2026-12-25.md): does Wi-Fi return after a restart. Then a second server7 start on the same disk session. No away run of the server5 family until its released memory reservation is settled with the contract. |
+| S20+ SM-G986N / y2q / G986NKSS8IYC2 · [contract](S20PLUS_LEAN_CONTRACT.md) · [runner](../../workspace/public/src/scripts/revalidation/s20plus_lean.py) | [Runs 45–54](../reports/S20PLUS_LEAN_RUNS_2026-12-24.md) served Debian for 30 minutes and passed base v1.3 in its short form. Idle power stays near 240 mA. Wi-Fi power saving already helps, three other switches showed nothing above the 11 mA limit. | Base v1.3 for 30 minutes, then six hours. [Where Linux storage goes](../reports/S20PLUS_DISK_SERVER_H0_2026-12-25.md): one pinned file inside userdata is recommended and awaits the operator. |
 
 ## Decisions
 

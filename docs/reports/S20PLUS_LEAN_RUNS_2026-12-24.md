@@ -137,3 +137,29 @@ nothing but `ct1-read`.
 - Full log areas were tested in the VM only.
 
 Run 52 closed `ANDROID_CLOSED_HEALTHY` at 15:57:38.
+
+## Run 53: v13s, the short trial of base v1.3
+
+AP `6b4c8cbd…`, started 01:47:56 on 12-25, attended, normal 552 s deadline.
+
+- Every step of the PC client passed: logins, `apt`, `sudo`, HoneyDispatch, the kill and
+  return of the inner Debian, 20 s without Wi-Fi, lease renewal and the load test.
+- Download from the mirror 7.4 MiB/s. Five time sources agreed within 6 ms.
+
+Run 53 closed `ANDROID_CLOSED_HEALTHY` at 01:59:33.
+
+## Run 54: v13p, four idle power switches
+
+AP `79932324…`, started 01:59:39 on 12-25, attended, panel confirmed dark by the operator, full
+1,800 s. Nine windows of 98 samples, no reconnect, no memory vote error.
+
+| Switch | Change of input current | Reference drift | Result, limit 11 mA |
+|---|---|---|---|
+| Wi-Fi power saving off | +40.4 mA | 1.4 mA | Higher. Saving is already on and stays on |
+| Lower idle memory votes | −4.2 mA | 6.5 mA | Unresolved |
+| Added display clock halted | −6.4 mA | −12.4 mA | Unresolved |
+| CPU1 deeper idle state | +6.7 mA | 7.2 mA | Unresolved, zero entries into the state |
+
+- The idle draw stays near 240 mA. None of the three open switches explains it.
+
+Run 54 closed `ANDROID_CLOSED_HEALTHY` at 02:32:13.

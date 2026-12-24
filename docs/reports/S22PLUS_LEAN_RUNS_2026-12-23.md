@@ -527,3 +527,45 @@ work. `ANDROID_CLOSED_HEALTHY` at 22:46:37, station `HEALTHY_6H`, returned by it
   7.2.11 had no Wi-Fi drop either.
 - RAM server only. No disk writes. The panel was not confirmed dark for this run.
 - Revision 176 was adopted 18 s after the start. The run kept its original grant.
+- **Rule missed.** The contract, before and after revision 176, excludes released memory
+  reservations from away runs. This image releases the RDX reservation and the caller did
+  not check it. The run closed healthy. No further away run of this family until that is settled.
+
+## Run 33: restart1, the phone restarts itself
+
+`a5abc230…`, AP `699b9fc0…`, started 01:47:56 on 12-25, attended. `ANDROID_CLOSED_HEALTHY` at
+01:53:36, station `NO_PROOF` as expected.
+
+- After 75 healthy seconds Linux asked for a plain restart at uptime 141 s. The same BOOT
+  came up again with a different boot tag. No key was pressed.
+- The second boot loaded the Wi-Fi firmware as the first did, then ended at 47.07 s and went
+  to Download. The rescue login never opened.
+- Cause by VM reproduction: our own 15 s progress deadline. The exact radio state on the
+  phone is unknown. [restart2](S22PLUS_RESTART2_WIFI_H0_2026-12-25.md) carries the fix.
+
+## Run 34: stall1, the hardware watchdog brings the phone back
+
+`680f44c6…`, AP `ca942270…`, started 01:54:21 on 12-25, attended. `ANDROID_CLOSED_HEALTHY` at
+02:01:02, station `BOTH_LOST` as expected.
+
+- Feeding stopped at uptime 140.9 s while all other checks went on. The console was lost
+  and a new boot with a different tag followed. No key was pressed. The log does not name
+  the reset source.
+- The second boot ended at 47.07 s exactly like run 33 and returned to Download.
+
+## Run 35: server7, a separate Debian on the phone's own disk
+
+`e9e01042…`, AP `527d09ba…`, started 02:02:42 on 12-25, attended, storage consent of the operator.
+`ANDROID_CLOSED_HEALTHY` at 02:36:12, station `HEALTHY_30M`.
+
+- Storage came up at 91 s and the inner Debian ran from entry 41, `native_data`. The PC
+  renewed the storage permit every 45 s, 38 times. It closed on its timer at 1,782 s.
+- The signed record verifies on the PC: `errno=0`, all seven steps, 108,845 of 524,288
+  blocks, 142 of 16,384 flushes, 1,036 writes, nothing pending or refused.
+- The operator logged in from the daily phone. A chroot walk as inner root stayed on the
+  inner root (same device and inode).
+- `apt` first failed to resolve names. Our setup had copied `/etc/resolv.conf` and one apt
+  preference file with mode 0400, and apt downloads as an ordinary user. After
+  `chmod 644`, `apt update` and `apt install tree` worked. The VM had other file modes.
+- `~/hello.txt` and `tree` were left on the disk for the next start to check.
+- Not shown: a second start of this Debian, an interrupted write, away use.
