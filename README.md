@@ -1,190 +1,161 @@
 # Android Native Init Lab
 
-[![license](https://img.shields.io/github/license/Temmie-Tem/android-native-init-lab)](LICENSE)
 [![repository boundary](https://github.com/Temmie-Tem/android-native-init-lab/actions/workflows/boundary.yml/badge.svg)](../../actions/workflows/boundary.yml)
+[![lean host tests](https://github.com/Temmie-Tem/android-native-init-lab/actions/workflows/lean-host.yml/badge.svg)](../../actions/workflows/lean-host.yml)
+[![license](https://img.shields.io/github/license/Temmie-Tem/android-native-init-lab)](LICENSE)
 [![last commit](https://img.shields.io/github/last-commit/Temmie-Tem/android-native-init-lab)](../../commits)
 
 **English** · [한국어](README.ko.md)
 
-**Running Linux on retired Android hardware.** The A90 work uses a custom
-static `/init` on the vendor kernel. The S22+ and S20+ work now tests mainline
-Linux, Debian and storage on the phones.
+**Turning old Samsung phones into small Linux servers, one measured step at a time.**
 
-Start with [current experiments](docs/operations/CURRENT.md) for results,
-open questions, recovery and the two lean runners.
+A Galaxy S22+ here runs Debian on mainline Linux, from RAM and from its own
+storage, with Wi-Fi and SSH. Android is not running during these tests, and each
+one ends by putting it back. Results link to the runs that showed them,
+and the failed runs are kept too.
 
 <p align="center">
-  <img src="docs/images/a90/01-debian-pid1-appliance.jpg" width="36%" alt="Debian 12.14 running as PID 1 on the A90">
-  <img src="docs/images/a90/boot-sequence.gif" width="41%" alt="A90 native init booting on the stock Linux 4.14 vendor kernel">
+  <img src="docs/images/s22plus-native-runtime/05-boot-to-native-hud.gif" width="25%" alt="S22+ booting into its own status screen, drawn by PID 1">
+  <img src="docs/images/a90/boot-sequence.gif" width="28%" alt="A90 booting a custom init on the stock vendor kernel">
+  <img src="docs/images/a90/01-debian-pid1-appliance.jpg" width="24%" alt="Debian 12.14 running as PID 1 on the A90">
 </p>
 
 <p align="center"><sub>
-Two separate A90 runs, on different builds, recorded on the physical device.<br>
-<b>Left</b> — Debian 12.14 with <code>/usr/sbin/init</code> as PID 1 on an ext4 root,
-with Dropbear SSH on the local USB-NCM link and a loopback HTTP service also
-reached through an outbound Cloudflare Quick Tunnel.<br>
-<b>Right</b> — a native-init cold boot on the stock Samsung Linux 4.14 vendor
-kernel, from the Samsung splash through the USB serial gadget coming up to the
-HUD.<br>
-<a href="docs/devices/A90_VISUAL_EVIDENCE.md">More A90 visual evidence and run references →</a>
+Filmed on the real phones, in three separate runs on Samsung's vendor kernels.
+Left: S22+ status screen. Middle: A90 cold boot. Right: Debian as PID 1 on the A90.<br>
+The mainline servers below run with the panel off.
+More pictures: <a href="docs/devices/A90_VISUAL_EVIDENCE.md">A90</a> ·
+<a href="docs/devices/S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.md">S22+ boot</a> ·
+<a href="docs/devices/S22PLUS_DISPLAY_VISUAL_EVIDENCE.md">S22+ display</a>
 </sub></p>
 
-## Why this approach
+## Where it stands
 
-For an unsupported Android device the usual options are:
+As of 25 December 2026. [Current experiments](docs/operations/CURRENT.md) has the live state.
 
-| Path | Hardware support | Cost |
-| --- | --- | --- |
-| Keep stock Android | Good | The entire Android framework comes along |
-| Custom ROM | Good | Still Android; still the framework |
-| Mainline Linux port | Poor initially | Per-model GPU/display/USB/power bring-up |
+| | Galaxy S22+ (`SM-S906N`) | Galaxy S20+ 5G (`SM-G986N`) | Galaxy A90 5G (`SM-A908N`) |
+| --- | --- | --- | --- |
+| **Role** | Home server candidate | Quick test bed | Where the project began, now paused |
+| **Chip** | Snapdragon 8 Gen 1 | Snapdragon 865 | Snapdragon 855 |
+| **Kernel** | Mainline 7.3.11 (disk server still on 7.2.11) | Mainline 7.3.11 | Samsung vendor 4.14 |
+| **Debian** | From RAM, and from the phone's storage | From RAM | Bounded runs as PID 1 |
+| **Wi-Fi and SSH** | Yes | Yes | Yes, in bounded runs |
+| **Storage from Linux** | Read and write | Read only | Read and write, in bounded runs |
+| **Details** | [Goal](GOAL.md) · [device page](docs/devices/S22PLUS.md) | [Goal](GOAL_S20PLUS.md) · [device page](docs/devices/S20PLUS.md) | [Goal](GOAL_A90.md) · [device page](docs/devices/A90.md) |
 
-This project explores the gap between them: **vendor kernel + native
-Linux-style userspace**. Vendor drivers keep working, the Android framework is
-gone, and control starts at PID 1.
+### What the S22+ has shown
 
-```text
-vendor bootloader
-  -> stock or source-matched rebuilt Android vendor kernel
-    -> custom static /init (PID 1)
-      -> serial console / display HUD / input
-      -> logging and runtime layer
-      -> USB gadget, networking, server-oriented userspace
+| Result | Evidence |
+| --- | --- |
+| Six hours as a RAM server without a Wi-Fi drop, once per kernel version | [Runs 28 and 32](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+| Debian on its own storage for 30 minutes, with `apt` | [Run 35](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+| Files and packages still there after the phone restarted | [Run 38](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+| Hardware watchdog restarts a stalled kernel | [Run 34](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+| Wi-Fi and login return 61 s after a self restart, without the PC | [Run 36](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+
+These are separate runs. No single run has shown all of it together.
+
+### What is still missing
+
+- Recovery from an interrupted disk write without the PC
+- Unattended disk writes
+- A stay of days on a charger, with no PC attached
+- Wired LAN
+- Lower idle power
+
+## How a phone starts Linux here
+
+```mermaid
+flowchart LR
+    A["Boot ROM<br/>Qualcomm"] --> B["XBL<br/>starts RAM"]
+    B --> C["ABL<br/>Samsung bootloader"]
+    C --> D["Our loader"]
+    D --> E["Mainline Linux"]
+    E --> F["Our PID 1"]
+    F --> G["Debian"]
+    classDef ours fill:#1f6feb,color:#fff,stroke:#1f6feb
+    class D,E,F,G ours
 ```
 
-## Why it might matter beyond these devices
+In normal runs only the blue part changes, and it lives in the BOOT partition. The bootloader
+stages stay as Samsung shipped them, so Download mode remains available to put
+the original BOOT back. That is the main reason a failed kernel does not mean a dead phone.
 
-The device-independent output is not the individual device ports — it is the
-**method**.
+- **S22+** uses [uniLoader](workspace/public/src/mainline/s22plus_canary_h0/README.md) with a patch for this model.
+- **S20+** uses [its own small loader](workspace/public/src/mainline/s20plus_y2q_h0/mainline-handoff/),
+  because in emulation uniLoader stopped at some of the addresses this phone's bootloader can choose.
+- **A90** keeps Samsung's kernel and replaces only `/init`.
 
-Bring-up work on locked-down hardware is normally ad hoc, undocumented, and
-occasionally destructive. This repository is an attempt to make it auditable and
-repeatable:
+## Problems worth reading about
 
-- a binding safety contract ([`AGENTS.md`](AGENTS.md)) that classifies every
-  action by risk tier — host-only, connected read-only, transient control, and
-  boot-only transfer;
-- mandatory pre-declared rollback, no-replay rules, and target isolation, so a
-  failed experiment cannot quietly brick a device or contaminate another target;
-- reproducible candidate identity, evidence ledgers, and host-side validation
-  that must pass before any device is touched.
+- **Wi-Fi died after about 970 packets.** The driver was using packet ID 0.
+  Reserving that number stopped the stall, allowing it again brought it back.
+  [Runs 16 to 20](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md)
+- **Memory ran eleven times slower than on Android.** No driver had asked the
+  hardware for more bandwidth. [Runs 14 and 15](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md)
+- **The first mainline boot showed nothing.** The logo froze and USB stayed silent.
+  [ML001](docs/reports/S22PLUS_MAINLINE_ML001_RUN_2026-10-28.md)
+- **We audited the wrong kernel.** The symbols under study did not belong to the
+  image on the phone. [Project history](docs/overview/PROJECT_HISTORY.md)
 
-## Current scope
+## How the work is done
 
-Research currently spans three maintainer-owned devices. The architecture and
-validation methodology are developed around device-independent boundaries where
-practical. See the [device progress guide](docs/devices/README.md) for the
-evidence-bounded overview.
+1. Ask one question that a run can answer.
+2. Test on the PC and in a virtual machine first.
+3. Send one image to the BOOT partition of one phone.
+4. Watch over USB or Wi-Fi for a fixed time. Heat, battery and watchdog limits run on the phone itself.
+5. Restore the original BOOT and check that Android is healthy.
+6. Write down what happened, also when it failed.
 
-- **Galaxy A90 5G (`SM-A908N`)** — custom native PID 1, ACM/NCM, native Wi-Fi
-  and audio, plus bounded Debian PID 1/SSH/display results. The [H41 recovery work](GOAL_A90.md#selected-bounded-unit-h41-rollback-recovery-dormant)
-  is dormant. Isolated Debian server work remains paused.
-  Memory-boundary research on its SM8150 runs as a separate derived project,
-  [soc-memory-boundary-lab](https://github.com/Temmie-Tem/soc-memory-boundary-lab).
-- **Galaxy S22+ FYG8** · [Goal](GOAL.md) · [Lean contract](docs/operations/S22PLUS_LEAN_CONTRACT.md).
-  A small file survived a reboot. The Debian installation needs separate approval.
-- **Galaxy S20+ IYC2** · [Goal](GOAL_S20PLUS.md) · [Lean contract](docs/operations/S20PLUS_LEAN_CONTRACT.md).
-  Linux started a cold UFS link and read at gear 3. Sustained reads remain open.
+Storage writes and other new risks need separate consent from the owner.
+AI coding agents, including Codex and Claude, write much of the code, reviews and reports inside the same rules.
 
-Target-specific source, helpers, reports, rollback identities, and safety gates
-stay explicitly separated. A result on one target never authorizes a device
-action on another.
-
-## What this is not
-
-- Not a completed Debian/Ubuntu/Red Hat port.
-- Not a project to restore the Android framework, apps, SurfaceFlinger, or Zygote.
-- Not a general-purpose custom ROM.
-- Not an environment that immediately supports camera, modem, or GPU
-  acceleration, which depend on Android vendor userspace.
-- Not a rooting, bypass, or exploit-practice project. Nothing here is a method
-  for reaching devices, services, accounts, or networks belonging to anyone else.
-
-## How work is validated
-
-Follow the [experiment workflow](docs/operations/EXPERIMENT_WORKFLOW.md).
-The [V1 baseline](workspace/public/src/legacy/s22plus_v1/README.md) and
-[V2 platform](docs/operations/S22PLUS_PLATFORM_V2.md) are historical for new
-lean runs. Keep prior recovery with its original owner.
-
-Changes move through bounded units with an explicit completion criterion.
-Start with available evidence and focused host checks; reuse unchanged build
-and validation results. Independent review applies to the contract, execution,
-and safety changes named in [`AGENTS.md`](AGENTS.md#review-rules).
-Use device validation when the question requires it, under the selected
-target's recovery and approval rules. Results and their evidence are recorded
-in the target logs linked from [CURRENT](docs/operations/CURRENT.md).
-
-AI coding agents, including Codex, are used for implementation and analysis
-inside those same boundaries. The contract is the authority, not the agent.
-
-The test suite is host-only and touches no device. Run tests for the changed
-area first, expanding coverage when the change or a failure requires it;
-see [test guidance](CONTRIBUTING.md#running-the-tests). Documentation-only
-edits normally need content, link, and diff checks rather than image builds.
-
-CI also tests the historical V1 snapshot and isolated V2 code. The **Repository boundary** badge asserts exactly one
-thing: the public tree satisfies the identifier boundary in
-[`docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md`](docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md).
-It is not a test-suite status — the full suite depends on maintainer-private
-fixtures and is not run in CI.
+| Read this | For |
+| --- | --- |
+| [Current experiments](docs/operations/CURRENT.md) | Latest results and the next question |
+| [Experiment workflow](docs/operations/EXPERIMENT_WORKFLOW.md) | How a run is planned and closed |
+| [S22+ contract](docs/operations/S22PLUS_LEAN_CONTRACT.md) · [S20+ contract](docs/operations/S20PLUS_LEAN_CONTRACT.md) | What a run may do to each phone |
+| [`AGENTS.md`](AGENTS.md) | Binding safety rules for people and agents |
+| [Device guide](docs/devices/README.md) | What each phone has and has not shown |
+| [Project history](docs/overview/PROJECT_HISTORY.md) | How it got here, wrong turns included |
+| [Documentation map](docs/README.md) | Everything else, and which file is authoritative |
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `docs/` | Documentation index, project status, per-cycle reports |
-| `docs/operations/` | Risk tiers, device-action process, per-target contracts, campaign ledgers |
-| `workspace/public/src/native-init/` | Native init source closure |
-| `workspace/public/src/scripts/` | Analyzers, validators, build and revalidation helpers |
-| `workspace/public/archive/` | Historical script and native-init provenance |
-| `workspace/private/` | Local private inputs, images, build outputs, raw logs (not published) |
-| `tests/` | Host-only regression suite |
+| [`docs/`](docs/) | Reports, contracts, device pages, history |
+| [`workspace/public/src/mainline/`](workspace/public/src/mainline/) | Mainline kernel patches, loaders and phone images |
+| [`workspace/public/src/platform/`](workspace/public/src/platform/) | Server platform: PID 1, guardian, disk gate, clients |
+| [`workspace/public/src/native-init/`](workspace/public/src/native-init/) | The A90's custom `/init` |
+| [`workspace/public/src/scripts/`](workspace/public/src/scripts/) | Runners, validators and build helpers |
+| [`tests/`](tests/) | Host-only tests, no phone needed |
+| `workspace/private/` | Firmware, images, keys and raw logs. Not published |
 
-## Key documents
+The badges cover [public-tree identifier checks](docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md)
+and the lean host tests. The full suite also needs private inputs and does not run in CI.
 
-- [`GOAL.md`](GOAL.md) / [`GOAL_A90.md`](GOAL_A90.md) / [`GOAL_S20PLUS.md`](GOAL_S20PLUS.md) — current frontier and next bounded unit per target
-- [`AGENTS.md`](AGENTS.md) — binding safety contract and absolute device boundaries
-- [`docs/operations/ENGINEERING_INVARIANTS.md`](docs/operations/ENGINEERING_INVARIANTS.md) — cross-target build, addressing, and record-keeping invariants
-- [`docs/README.md`](docs/README.md) — documentation map and the index of which file is authoritative for what
-- [`docs/devices/README.md`](docs/devices/README.md) — per-device progress, established results, and open boundaries
-- [`docs/overview/PROJECT_HISTORY.md`](docs/overview/PROJECT_HISTORY.md) — how the project got here, era by era (narrative; not evidence)
-- [`CHANGELOG.md`](CHANGELOG.md) — historical A90 native-init and boot-image history; not the current multi-device status record
-- [`README.ko.md`](README.ko.md) — Korean counterpart. This file is the structural canonical; the Korean page follows its section skeleton and carries additional local operating detail
+## Limits
 
-## Safety, scope, and ethics
-
-This work is performed only on local devices that the repository owner
-personally owns and maintains a recovery path for. Nothing here should be read
-as a method for accessing third-party devices, services, accounts, or networks.
-
-This repository may reference real flashable binaries and vendor-specific
-images. Before any experiment, confirm the current boot/recovery/vbmeta state
-and a recoverable known-good image.
-
-Device serials and other private identifiers are not published; see
-[`docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md`](docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md).
+- This is research on phones the maintainer owns. It is not an installer or a custom ROM,
+  and the images fit one exact model and firmware.
+- Camera, modem, GPU and sound are not goals for the servers.
+- Nothing here is a way into devices, accounts or networks of other people.
+- Before trying anything similar, have the exact stock firmware and a tested way back.
+- Device serials and other private identifiers are [kept out of the public tree](docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md).
 
 ## Contributing
 
-Most of the useful work here needs no device — analyzers, validators, tests, and
-documentation are all host-only. See [`CONTRIBUTING.md`](CONTRIBUTING.md), and
-[`SECURITY.md`](SECURITY.md) for reporting security-relevant findings.
+Most useful work needs no phone: analyzers, tests and documentation. See
+[`CONTRIBUTING.md`](CONTRIBUTING.md), and [`SECURITY.md`](SECURITY.md) for security reports.
 
 ## License
 
-Original documentation, scripts, and source in this repository are MIT licensed —
-see [`LICENSE`](LICENSE).
+Original code and documentation are under the [MIT license](LICENSE). Samsung
+firmware, kernel sources and vendor images are not covered and not distributed
+here. Third-party parts keep their own licenses, see [`NOTICE`](NOTICE).
 
-Vendor firmware, kernel sources, patched AP/TWRP images, and other proprietary
-components are **not** covered by that license, are not distributed here, and
-remain under their own terms. Third-party components vendored into the published
-tree (such as AOSP `mkbootimg`) keep their own licenses. See [`NOTICE`](NOTICE).
-
-## A note on the repository name
-
-This repository was originally named `A90_5G_rooting`, when the Galaxy A90 5G was
-its only target. It was renamed after the research expanded to the Galaxy S22+
-and to a reusable, device-independent native PID 1 method. Historical paths and
-target-specific `a90_*` identifiers are retained where they remain technically or
-historically meaningful.
+The repository was called `A90_5G_rooting` until July 2026, when it grew beyond the A90.
+Older `a90_*` names remain where they still mean something. Memory-boundary
+research on the A90's chip lives in
+[soc-memory-boundary-lab](https://github.com/Temmie-Tem/soc-memory-boundary-lab).

@@ -64,6 +64,7 @@ A90 전용 루프입니다.
 | [`overview/`](overview/) | 프로젝트 연혁과 버전 서술 | [`overview/PROJECT_HISTORY.ko.md`](overview/PROJECT_HISTORY.ko.md) |
 | [`security/`](security/) | 리뷰 findings, hardening 노트, batch | [`security/README.md`](security/README.md) |
 | [`artifacts/`](artifacts/) | 생성된 인벤토리와 frontier 후보 데이터 | [`artifacts/README.md`](artifacts/README.md) |
+| [`../site/`](../site/) | 공개 소개 페이지의 소스. 영어와 한국어가 한 파일에 있음 | [`site/index.html`](../site/index.html) |
 | [`images/`](images/) | 시각 증거 페이지가 참조하는 공개 사진·클립 | 그 페이지들 |
 | [`archive/`](archive/) | 대체된 문서, 폐기된 계약 텍스트, 역사적 스냅샷 | [`archive/README.md`](archive/README.md) |
 

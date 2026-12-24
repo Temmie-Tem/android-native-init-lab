@@ -66,6 +66,7 @@ for the A90-specific loop.
 | [`overview/`](overview/) | Project history and versioning narrative | [`overview/PROJECT_HISTORY.md`](overview/PROJECT_HISTORY.md) |
 | [`security/`](security/) | Review findings, hardening notes, batches | [`security/README.md`](security/README.md) |
 | [`artifacts/`](artifacts/) | Generated inventories and frontier candidate data | [`artifacts/README.md`](artifacts/README.md) |
+| [`../site/`](../site/) | Source of the public project page, English and Korean in one file | [`site/index.html`](../site/index.html) |
 | [`images/`](images/) | Published photographs and clips referenced by the visual evidence pages | the pages that use them |
 | [`archive/`](archive/) | Superseded documents, retired contract text, historical snapshots | [`archive/README.md`](archive/README.md) |
 
