@@ -40,7 +40,7 @@ def init():
     for key in ('TMPDIR','TMP','TEMP'):os.environ[key]=str(WORK/'tmp')
     tempfile.tempdir=str(WORK/'tmp')
     vm_lock()
-    require(WORK.resolve()==WORK and MODEL.ram_mib<=2048,f'check=vm_memory measured={MODEL.ram_mib} limit=2048')
+    require(WORK.resolve()==WORK and MODEL.ram_mib<=1536,f'check=vm_memory measured={MODEL.ram_mib} limit=1536')
 
 
 def inputs(work):
@@ -169,9 +169,11 @@ def archive(work,mode,seed,heat=None,publication=None):
     if mode=='cut':
         sp.run([sys.executable,'-B',HERE/'gate.py','watchdog'],check=True)
         blobs['test-watchdog']=(modules.parent/'watchdog.ko').read_bytes()
+    archive_modes={}
     if mode=='station':
         import station_fixture
-        blobs.update(station_fixture.fixture(work,LAB,out))
+        fixture,archive_modes=station_fixture.fixture(work,LAB,out)
+        blobs.update(fixture)
         if not publication:
             blobs['s7/configure']+=b'/network/busybox cp /config/root-check usr/local/sbin/root-check\n/network/busybox chmod 0555 usr/local/sbin/root-check\n'
             blobs['s7/start']=blobs['s7/start'].replace(b'test -r /run/server7/allow',b'test -r /run/server7/allow\n/usr/local/sbin/root-check station')
@@ -214,10 +216,15 @@ def archive(work,mode,seed,heat=None,publication=None):
         perm=0o120777 if k=='bin/sh' else 0o100555 if k.startswith('lib/ld-') or k in ('init','s7/manager','network/busybox','openssl','bin/busybox','ssh','l1-filter','prepare','config/check','config/pressure','config/root-check','config/package-policy') else 0o100400 if k in ('client','config/host') else 0o100444
         if k=='debian/usr/bin/python3' or k.endswith('/ld-linux-aarch64.so.1'):
             perm=0o100555
-        files.append((k,perm,data,0,0))
+        if mode=='station' and k.startswith('s7/'):
+            require(k in archive_modes,'no phone mode for '+k)
+        files.append((k,archive_modes.get(k,perm),data,0,0))
     if 'time-test' in blobs:
         files.extend([('debian/lib',0o120777,b'usr/lib',0,0),
                       ('debian/usr/lib/ld-linux-aarch64.so.1',0o120777,b'aarch64-linux-gnu/ld-linux-aarch64.so.1',0,0)])
+    if mode=='station':
+        import original as first_archive
+        first_archive.match(files)
     # The initrd is used uncompressed. Avoid compressing 100 MiB only to
     # decompress it immediately. Keep the existing CPIO writer unchanged.
     from unittest.mock import patch

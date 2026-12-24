@@ -20,7 +20,7 @@ def specialize(out, profile, vm):
     shutil.copyfile(HERE/'lease.inc',out/'lease.inc')
     worker = out/'worker.inc'
     c = slot_build.specialize(out, profile, worker.read_text(), vm, working=spec)
-    for name in ('working.inc','replay.inc','rescue.inc','layout.h','harden.inc','budget.inc'):
+    for name in ('working.inc','replay.inc','rescue.inc','layout.h','harden.inc','budget.inc','upgrade.inc'):
         shutil.copyfile(HERE/name, out/name)
     c = f'''#include "term.inc"
 #define S7_CUT {int(spec.job==7)}

@@ -73,7 +73,7 @@ static int guest_login(void)
     pid_t login=fork();
     OK(login>=0);
     if(!login){
-        alarm(20);
+        alarm(50);
         EQ(setns(peer_ns,CLONE_NEWNET),0);
         EQ(unshare(CLONE_NEWNS),0);
         mountfs(NULL,"/",NULL,MS_PRIVATE|MS_REC,NULL);
@@ -86,7 +86,7 @@ static int guest_login(void)
               "-oConnectTimeout=3","-i","/run/client","lab@" DISK_NAME,
               "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && "
               "test $(cat /proc/1/comm) = systemd && sudo -n systemctl is-active --quiet ssh && "
-              "sudo -n systemctl is-active --quiet s7-start && echo BOOT_LOGIN && /bin/bash -lc 'test -t 0 && test -t 1'",NULL);
+              "sudo -n systemctl is-active --quiet s7-start && echo BOOT_LOGIN && /bin/bash -lc 'test -t 0 && test -t 1'" VM_LOGIN,NULL);
         _exit(127);
     }
     int st;
@@ -200,6 +200,10 @@ int main(void)
     isolate("/vm/enroll","/slot.key");
     isolate("/vm/host","/s7/host");
     isolate("/vm/public","/operator.seed");
+    if (!access("/vm/sample.deb",F_OK)) {
+        command("/network/busybox cp /vm/sample.deb /debian/slot/view/model.deb");
+        EQ(chmod("/debian/slot/view/model.deb",0444),0);
+    }
     vm_links();
     int pair[2],ready[2],one=1;
     EQ(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair),0);

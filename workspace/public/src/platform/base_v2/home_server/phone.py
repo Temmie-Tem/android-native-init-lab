@@ -227,7 +227,7 @@ def main():
         configuration(ram,root,original,route.addresses(original)[0])
         (root/'s7').mkdir()
         (root/'debian/slot/view').mkdir(parents=True)
-        for name,(data,*_) in ram.items():
+        for name,(data,mode,*_) in ram.items():
             if name=='s7/configure':
                 data=data.replace(b'deb.debian.org/debian',b'mirror.test')
                 data=data.replace(b'Type=oneshot', b'Type=oneshot\nStandardOutput=tty\nStandardError=tty\nTTYPath=/dev/console')
@@ -237,6 +237,7 @@ def main():
                 require(data.count(marker)==1,'start fixture')
                 data=data.replace(marker,(HERE/'fixture_tls.sh').read_bytes()+marker)
             (root/name).write_bytes(data)
+            (root/name).chmod(mode & 0o7777)
         return
     require(len(sys.argv)==1,'rehearsal only')
     old.check_inputs()

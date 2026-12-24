@@ -3,6 +3,7 @@
 #include "enroll.inc"
 #include "harden.inc"
 #include "budget.inc"
+#include "upgrade.inc"
 static const char *last_stop="unknown";
 static int s7_banner(const char *status)
 {
@@ -121,6 +122,7 @@ static int s7_run(int parent,int first,int replay)
     if (!life->slot_utc) return problem("trusted_clock",0,1);
     if (!active() || life->slot_stop) return problem("start_cancelled",1,0);
     if (s7_term_read(0)!=1) {last_stop="lease";s7_retire();return 0;}
+    if (!first && s7_upgrade(parent)) return EIO;
     if (s7_harden()) return EIO;
     if (ram_replace(S6_RAM "allow","1",1)) return problem("admit_apt",0,1);
     if (s7_banner("C")) return problem("start_banner",errno,0);
