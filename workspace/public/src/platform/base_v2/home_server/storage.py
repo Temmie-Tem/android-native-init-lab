@@ -27,6 +27,7 @@ def specialize(out, profile, vm):
     for name in ('working.inc','replay.inc','rescue.inc','layout.h','harden.inc','budget.inc','upgrade.inc'):
         shutil.copyfile(HERE/name, out/name)
     c = f'''#include "term.inc"
+#define S7_RESUME_ONLY {int(not vm)}
 #define S7_CUT {int(spec.job==7)}
 #define S7_MAP_BASE {MODEL.map_base}
 #define S7_CLOSE_BLOCKS {MODEL.close_blocks}
@@ -182,6 +183,9 @@ if __name__ == '__main__':
             source.parent==home/'diskroot4' and source.name.startswith('s3-vm-'),'private VM paths')
     vm_include(work,source,sys.argv[3])
     key_runtime(work)
+    if sys.argv[4]=='absent':
+        w=work/'worker.inc'
+        w.write_text(only(w.read_text(),'#define S7_RESUME_ONLY 0','#define S7_RESUME_ONLY 1'))
     if sys.argv[4]!='station':
         shutil.copyfile(HERE/'vm_runtime.inc',work/'runtime.inc')
     else:

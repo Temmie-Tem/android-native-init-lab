@@ -160,9 +160,9 @@ def build_ram(root,profile,donor,run=None):
     (root/profile.slot).rename(board)
     binary=(board/'init').read_bytes()
     require((b'rehearsal_only' in binary)==(run is None) and
-            all(x in binary for x in (b'selector_auth',b'operator_auth',b'apt_close',b'trusted_clock')) and
+            all(x in binary for x in (b'resume_missing',b'selector_auth',b'operator_auth',b'apt_close',b'trusted_clock')) and
             not any(x in binary for x in (b'server7.cut-spent',b'cut_needs_C',b'cut_unqualified',
-                                          b'VM_EXPIRY',b'simulate_late',b'panic-test')), 'profile guard')
+                                          b'VM_EXPIRY',b'LAB_TERM',b'lab-secret',b'TICKET_SPENT',b'simulate_late',b'panic-test')), 'profile guard')
     for member in ('server_heat.inc','server_heat.h','watchdog.inc','guardian_prefix.inc','ram_guard.h','server5_health.inc','radio_wire.inc'):
         require(sha(board/member)==sha(rendered/member),'changed '+member)
     keys=root/'keys'

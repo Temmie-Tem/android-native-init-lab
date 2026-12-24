@@ -54,11 +54,23 @@ def main():
     p.add_argument('publication',type=Path,help='closed publication matrix including the baseline')
     p.add_argument('recovered',type=Path,help='full station + resume after interrupted first publication')
     p.add_argument('permits',type=Path,help='expiry and withdrawal transcripts')
+    p.add_argument('first',type=Path,help='closed first attended server7')
+    p.add_argument('baseline',type=Path,help='retained unchanged fault and isolation results')
     args=p.parse_args()
     run=args.installed.resolve(strict=True)
     dest=old.OUTPUTS/NAME
     require(not os.path.lexists(dest),'check=destination measured=exists limit=absent')
     post=seal_short.closure(run)
+    import original
+    first=args.first.resolve(strict=True)
+    require(first.parent==seal_short.RUNS and (first/'result.json').is_file(),'first closure')
+    closure=read(first/'result.json')
+    prior=old.OUTPUTS/'server7-30'
+    require(closure['status']=='ANDROID_CLOSED_HEALTHY' and closure['station']=='HEALTHY_30M' and
+            closure['attendance']=='attended' and closure['ap_sha256']==original.FIRST_AP==sha(prior/'AP.tar.md5') and
+            read(prior/'delivery.json')['storage']==phone.STORAGE,'first AP/approval envelope')
+    record=seal_short.slot_read.decode(first,'server7-30',run)
+    require(not record['errno'] and record['ro']==[7,4,7] and record['completed']==7,'first proof')
     require(hasattr(old.server4_thermal,'HEAT_KERNEL'),
             'check=shared_heat measured=absent limit=integrated')
     import kernel_pin
@@ -77,7 +89,15 @@ def main():
     checks.reservation()
     checks.budget()
     subprocess.run([sys.executable,'-B',phone.HERE/'consent_test.py'],check=True)
-    other=audit.extra(args.vm.resolve(strict=True),kernel,MODEL)
+    inherited=args.baseline.resolve(strict=True)
+    require(inherited.parent==old.PRIVATE/'home-server' and inherited.name.startswith('run-'),'baseline VM')
+    other=audit.extra(inherited,kernel,MODEL)
+    missing=read(args.vm/'absent.json')
+    raw=max(args.vm.glob('absent-*.log')).read_bytes()
+    require(missing['outside_extent_unchanged'] and missing['kernel_sha256']==kernel and
+            missing['console_sha256']==hashlib.sha256(raw).hexdigest(),'absent evidence')
+    audit.refusals.verify('absent',raw)
+    subprocess.run([sys.executable,'-B',phone.HERE/'upgrade_test.py'],check=True)
     recovered=args.recovered.resolve(strict=True)
     restart=verified_vm(recovered,kernel)
     require(recovered!=args.vm.resolve(strict=True) and
@@ -89,6 +109,8 @@ def main():
     require(resumed.count(b'NOTE lease-ms=')>=2,'no successful renewal')
     old.check_inputs()
     phone.gate.build(OUT/'modules')
+    require(sha(OUT/'modules/board.ko')=='c47aa3fab632277e4b07d9d2980b219bfca21695d7e851d78ab5b72fc311b42b',
+            'first attended UFS gate changed')
     donor=old.sk.unpack(gzip.compress(old.base.unpack_initrd(old.WORK/'donor.zst'),mtime=0))
     require(hashlib.sha256(donor['network/modules/brcmfmac.ko'][0]).hexdigest()==old.WIFI,'packet ID')
     batch=Path(tempfile.mkdtemp(prefix='normal-',dir=OUT))
@@ -110,7 +132,7 @@ def main():
     carrier=root/'carrier'
     for level in (1,2,3):
         cmd=read(carrier/'entry-tests'/f'el{level}'/'command.json')['qemu']
-        require(cmd.count('-m')==1 and cmd[cmd.index('-m')+1]=='1856M','entry RAM')
+        qualify.entry_memory(cmd)
     require(seal_short.closure(run)==post,'S3 receipt changed')
     seal_short.fresh(qualify.offline,root,dest)
     for sub in ('loader','loader-tests','entry-tests'):
@@ -121,6 +143,7 @@ def main():
     require(ap==read(dest/'delivery.json')['ap']['sha256'] and seal_short.closure(run)==post,
             'check=seal measured=changed limit=verified')
     publish(dest/'server7.json',dict(profile=NAME,activation=False,kernel=kernel,
+            predecessor=original.FIRST_AP,resume_only=True,missing=missing,
             ramdisk=sha(image/'init.cpio.zst'),init=sha(image/'init'),ap_sha256=ap,
             permits=permits,storage=phone.STORAGE,seconds=MODEL.seconds,blocks=MODEL.blocks,flushes=MODEL.flushes,vm=tests,publication=recovery,recovered=restart,checks=other))
     print('Sealed',dest,ap)

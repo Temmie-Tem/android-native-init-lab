@@ -41,7 +41,7 @@ def publications(work,kernel):
 
 def extra(work,kernel,model):
     checks={}
-    for mode in ('test','offline','repair','repair-error',*(p for p in refusals.CASES if p!='spent')):
+    for mode in ('test','offline','repair','repair-error',*(p for p in refusals.CASES if p not in ('spent','absent'))):
         receipt=json.loads((work/(mode+'.json')).read_bytes())
         raw=max(work.glob(mode+'-*.log')).read_bytes()
         if mode=='repair':

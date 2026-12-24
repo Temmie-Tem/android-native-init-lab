@@ -54,7 +54,16 @@ def entry():
     lock=base.Path(os.environ['VM7_LOCK'])
     require(lock.is_absolute() and lock.name=='vm7.lock' and lock.is_file(),'vm7 lock required')
     source=only(original.read_text(),str(lock.with_name('vm2.lock')),str(lock))
-    if any(WORK.is_relative_to(base.LAB/'workspace/private'/name) for name in ('server6','server7-image')):
+    if WORK.is_relative_to(base.LAB/'workspace/private/server7-image'):
+        # The PC and destination are in the third GiB. Map it as the
+        # upper DIMM rather than allocating the intervening hole. The
+        # firmware stub enables GED. GDB must see the original PC and EL.
+        stub=WORK/'entry-blank'
+        stub.write_bytes(bytes(4))
+        source=only(source,"'-m','3G'",repr(['-m','256M,slots=1,maxmem=1280M',
+            '-bios',str(stub),'-object','memory-backend-ram,id=upper,size=1024M',
+            '-device','pc-dimm,memdev=upper'])[1:-1])
+    elif WORK.is_relative_to(base.LAB/'workspace/private/server6'):
         # virt RAM starts at 1 GiB. The linked destination is 1712 MiB
         # into RAM. Keep both source and complete relocation below 2 GB.
         source=only(source,"'-m','3G'","'-m','1856M'")

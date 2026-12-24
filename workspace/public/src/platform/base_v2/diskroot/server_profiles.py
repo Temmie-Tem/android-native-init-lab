@@ -11,6 +11,7 @@ class Profile(NamedTuple):
 
 
 SERVER7_BLOCKS=524288
+SERVER7_SECOND="server7-30b"
 
 SERVERS={
     'server6-short':Profile('s4-short',1800,'BV2-ARMED-FINISH-30M',1048576,4),

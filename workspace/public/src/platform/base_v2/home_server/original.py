@@ -37,7 +37,7 @@ def manifest(cpio,modes=False):
     raise ValueError('missing cpio trailer')
 
 
-def members():
+def members(*,modes=True):
     from lab import LAB,require
     folder=LAB/'outputs/server7-30'
     ap=folder/'AP.tar.md5'
@@ -52,7 +52,24 @@ def members():
         with cache.open('xb') as out:out.write(blob)
     blob=cache.read_bytes()
     require(hashlib.sha256(blob).hexdigest()==digest,'original archive digest')
-    return manifest(sp.check_output(['zstd','-dc'],input=blob),modes=True)
+    return manifest(sp.check_output(['zstd','-dc'],input=blob),modes=modes)
+
+
+def compare(current):
+    from lab import require
+    prior=members(modes=False)
+    require(set(prior)==set(current),'unexpected member change')
+    for name,old in prior.items():
+        require(old[:2]==current[name][:2],f'check=metadata member={name} measured=mismatch limit=unchanged')
+    # New run credentials and clock floor. Other files, including the
+    # UFS module, enrollment seed, host key and operator list, stay fixed.
+    fresh={'identity/binding','wifi.key','identity/client.crt','identity/server.key',
+           'identity/server.crt','debian/etc/ssh/enroll'}
+    expected=fresh|{'init','s7/configure'}
+    changes={name for name in current if current[name]!=prior[name]}
+    require(expected<=changes<=expected|{'debian/etc/systemd/system/s7-clock.service'},
+            'check=changed_members measured='+str(sorted(changes))+' limit=known')
+    print('phone archive identity and modes PASS',len(current))
 
 
 def match(rows):
@@ -83,7 +100,7 @@ def match(rows):
 
 
 if __name__=='__main__':
-    from phone import OUT, old, require
+    from phone import OUT, old, require, sha
     import kernel_pin
     from s22plus_autonomous_inspect_v1 import unpack_boot
     ap=old.OUTPUTS/'server7-30/AP.tar.md5'

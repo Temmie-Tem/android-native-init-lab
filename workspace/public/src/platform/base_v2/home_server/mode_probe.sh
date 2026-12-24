@@ -26,6 +26,11 @@ for user in _apt lab; do
     ' probe "$user" "$expected" "$digest"
 done
 if test "$expected" = 400; then
+    if test "$manual" = 1; then
+        sudo -n chmod 0644 /etc/resolv.conf /etc/apt/preferences.d/90-no-boot
+        sudo -n -u _apt getent ahostsv4 deb.debian.org >/dev/null
+        echo MANUAL_MODES_644
+    fi
     test ! -e "$HOME/hello.txt"
     echo retained >"$HOME/hello.txt"
     sudo -n dpkg -i /run/server7/model.deb

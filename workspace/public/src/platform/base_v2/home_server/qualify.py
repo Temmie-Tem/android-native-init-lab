@@ -15,6 +15,12 @@ from profiles import IMPORT_NAME, STORAGE
 from import_delivery import PIN as IMPORTER
 
 
+def entry_memory(cmd):
+    require(cmd.count('-m')==1 and cmd[cmd.index('-m')+1]=='256M,slots=1,maxmem=1280M' and
+            cmd.count('-object')==1 and 'memory-backend-ram,id=upper,size=1024M' in cmd and
+            'pc-dimm,memdev=upper' in cmd,'entry RAM')
+
+
 def relocation(src, dst):
     # Replay just the reviewed pure path rewrite. Never evaluate the body
     # that would import into the operator's checkout.
@@ -91,7 +97,7 @@ def main():
         seal_short.fresh(seal_short.qualify,root)
     for level in (1,2,3):
         cmd=read(root/'carrier/entry-tests'/f'el{level}'/'command.json')['qemu']
-        require(cmd.count('-m')==1 and cmd[cmd.index('-m')+1]=='1856M','entry RAM')
+        entry_memory(cmd)
     seal_short.fresh(offline,root)
     print(name,'qualified H0 only',flush=True)
 

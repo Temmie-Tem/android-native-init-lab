@@ -1,6 +1,6 @@
 """Shared server7 limits. No device actions."""
 from dataclasses import dataclass
-from server_profiles import SERVERS, SERVER7_BLOCKS
+from server_profiles import SERVERS, SERVER7_BLOCKS, SERVER7_SECOND
 
 GATE=SERVERS["server6-short"]
 
@@ -17,7 +17,7 @@ class Model:
     return_s: int = 12
     drain_s: int = 8
     max_late_ms: int = 1000
-    loader: str = "server7-30"
+    loader: str = SERVER7_SECOND
     seconds: int = GATE.seconds
     blocks: int = SERVER7_BLOCKS
     flushes: int = 16384
@@ -35,7 +35,7 @@ MODEL=Model()
 from server_profiles import Profile
 
 STAYS = {name: Profile(name, MODEL.seconds, GATE.study, MODEL.blocks, job)
-         for job, name in enumerate(('server7-30', 'server7-cut'), 6)}
+         for job, name in enumerate((MODEL.loader, 'server7-cut'), 6)}
 
 SCOPE=("server7-30 g0q LU0 entry 41 native_data ext4 only, stage one .diskroot/.s7-* "
        "generation from verified A and publish .diskroot/server7.live or resume it. "

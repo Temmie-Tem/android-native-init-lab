@@ -110,7 +110,7 @@ def archive(work,mode,seed,heat=None,publication=None,*,continuation=False):
         f'#define HOME_IP {int(host)}U\n#define MIRROR_IP {int(upstream)}U\n#define DISK_ROUTER "{peer}"\n')
     wire=(DISK/'slots/lan_vm.inc').read_text()
     (work/'links.inc').write_text('static int peer_ns;\n'+wire[wire.index('static struct rtattr'):wire.index('static void vm_lan')])
-    sp.run([sys.executable,"-B",HERE/"storage.py",work,seed,'server7-cut' if mode in ('cut','spent') else 'server7-30',mode],check=True)
+    sp.run([sys.executable,"-B",HERE/"storage.py",work,seed,'server7-cut' if mode in ('cut','spent') else MODEL.loader,mode],check=True)
     if continuation:
         require(mode=='cut' and not publication and not heat,'isolated VM recovery only')
         import continuation as experiment
@@ -335,7 +335,7 @@ def run(work,mode):
         if disk.exists():
             require(disk.is_file() and disk.resolve()==disk and disk.stat().st_nlink==1,'old model')
             disk.unlink()
-        source=work/'ufs.raw' if repair or (negative and mode not in ('altered','rescue')) else seed
+        source=work/'ufs.raw' if repair or (negative and mode not in ('altered','rescue','absent')) else seed
         require(source.resolve()==source and source.is_file() and source.stat().st_size==model.SIZE,'disposable model')
         model.clone(source,disk)
         if repair:
