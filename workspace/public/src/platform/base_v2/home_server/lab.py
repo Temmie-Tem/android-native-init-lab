@@ -42,7 +42,7 @@ def init():
     from scripts.lab.build_inputs import prepare
     prepare('server7-30')
     vm_lock()
-    require(WORK.resolve()==WORK and MODEL.ram_mib<=2048,f'check=vm_memory measured={MODEL.ram_mib} limit=2048')
+    require(WORK.resolve()==WORK and MODEL.ram_mib<=1536,f'check=vm_memory measured={MODEL.ram_mib} limit=1536')
 
 
 def inputs(work):
@@ -97,7 +97,7 @@ def inputs(work):
     return output
 
 
-def archive(work,mode,seed,heat=None,publication=None):
+def archive(work,mode,seed,heat=None,publication=None,*,continuation=False):
     out=inputs(work)
     # All endpoints are in this VM. No host interface or outside resolver.
     original=(LAB/'diskroot4/server5.l1').read_text()
@@ -113,7 +113,11 @@ def archive(work,mode,seed,heat=None,publication=None):
         f'#define HOME_IP {int(host)}U\n#define MIRROR_IP {int(upstream)}U\n#define DISK_ROUTER "{peer}"\n')
     wire=(DISK/'slots/lan_vm.inc').read_text()
     (work/'links.inc').write_text('static int peer_ns;\n'+wire[wire.index('static struct rtattr'):wire.index('static void vm_lan')])
-    sp.run([sys.executable,"-B",HERE/"storage.py",work,seed,'server7-cut' if mode in ('cut','spent') else 'server7-30',mode],check=True)
+    sp.run([sys.executable,"-B",HERE/"storage.py",work,seed,'server7-cut' if mode in ('cut','spent') else MODEL.loader,mode],check=True)
+    if continuation:
+        require(mode=='cut' and not publication and not heat,'isolated VM recovery only')
+        import continuation as experiment
+        experiment.inject(work)
     if publication:
         from publication import instrument
         instrument(work,publication=='old')
@@ -172,9 +176,15 @@ def archive(work,mode,seed,heat=None,publication=None):
     if mode=='cut':
         sp.run([sys.executable,'-B',HERE/'gate.py','watchdog'],check=True)
         blobs['test-watchdog']=(modules.parent/'watchdog.ko').read_bytes()
+    if continuation:
+        blobs['lab-secret']=os.urandom(32)
+        blobs['lab-binding']=hashlib.sha256(os.urandom(32)+b''.join(
+            hashlib.sha256(blobs[k]).digest() for k in sorted(blobs))).digest()
+    archive_modes={}
     if mode=='station':
         import station_fixture
-        blobs.update(station_fixture.fixture(work,LAB,out))
+        fixture,archive_modes=station_fixture.fixture(work,LAB,out)
+        blobs.update(fixture)
         if not publication:
             blobs['s7/configure']+=b'/network/busybox cp /config/root-check usr/local/sbin/root-check\n/network/busybox chmod 0555 usr/local/sbin/root-check\n'
             blobs['s7/start']=blobs['s7/start'].replace(b'test -r /run/server7/allow',b'test -r /run/server7/allow\n/usr/local/sbin/root-check station')
@@ -217,15 +227,21 @@ def archive(work,mode,seed,heat=None,publication=None):
         perm=0o120777 if k=='bin/sh' else 0o100555 if k.startswith('lib/ld-') or k in ('init','s7/manager','network/busybox','openssl','bin/busybox','ssh','l1-filter','prepare','config/check','config/pressure','config/root-check','config/package-policy') else 0o100400 if k in ('client','config/host') else 0o100444
         if k=='debian/usr/bin/python3' or k.endswith('/ld-linux-aarch64.so.1'):
             perm=0o100555
-        files.append((k,perm,data,0,0))
+        if mode=='station' and k.startswith('s7/'):
+            require(k in archive_modes,'no phone mode for '+k)
+        files.append((k,archive_modes.get(k,perm),data,0,0))
     if 'time-test' in blobs:
         files.extend([('debian/lib',0o120777,b'usr/lib',0,0),
                       ('debian/usr/lib/ld-linux-aarch64.so.1',0o120777,b'aarch64-linux-gnu/ld-linux-aarch64.so.1',0,0)])
+    if mode=='station':
+        import original as first_archive
+        first_archive.match(files)
     # The initrd is used uncompressed. Avoid compressing 100 MiB only to
     # decompress it immediately. Keep the existing CPIO writer unchanged.
     from unittest.mock import patch
     with patch.object(model.vm.gzip,'compress',lambda data,mtime:data):
         (work/'boot.cpio').write_bytes(model.vm.archive(files))
+    if continuation:return blobs['lab-secret'],blobs['lab-binding']
 
 
 def seed_disk(work):
@@ -322,7 +338,7 @@ def run(work,mode):
         if disk.exists():
             require(disk.is_file() and disk.resolve()==disk and disk.stat().st_nlink==1,'old model')
             disk.unlink()
-        source=work/'ufs.raw' if repair or (negative and mode not in ('altered','rescue')) else seed
+        source=work/'ufs.raw' if repair or (negative and mode not in ('altered','rescue','absent')) else seed
         require(source.resolve()==source and source.is_file() and source.stat().st_size==model.SIZE,'disposable model')
         model.clone(source,disk)
         if repair:

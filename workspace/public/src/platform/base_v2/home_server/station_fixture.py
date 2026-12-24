@@ -46,4 +46,8 @@ def fixture(work, lab, out):
                       'openssl':exe,'operator.seed':(out/'client.pub').read_bytes(),
                       's7/host':(out/'host').read_bytes(),'network/busybox':(out/'busybox').read_bytes(),
                       'debian/slot/view/status':b'waiting\n'})
-        return files
+        modes={name:(root/name).stat().st_mode for name in files
+               if name.startswith('s7/') and name!='s7/host' or name=='debian/slot/view/sudo.deb'}
+        modes.update({'s7/host':0o100400,'operator.seed':0o100400,
+                      'debian/slot/view/status':0o100644})
+        return files,modes

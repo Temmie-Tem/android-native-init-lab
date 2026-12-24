@@ -160,9 +160,9 @@ def build_ram(root,profile,donor,run=None):
     (root/profile.slot).rename(board)
     binary=(board/'init').read_bytes()
     require((b'rehearsal_only' in binary)==(run is None) and
-            all(x in binary for x in (b'selector_auth',b'operator_auth',b'apt_close',b'trusted_clock')) and
+            all(x in binary for x in (b'resume_missing',b'selector_auth',b'operator_auth',b'apt_close',b'trusted_clock')) and
             not any(x in binary for x in (b'server7.cut-spent',b'cut_needs_C',b'cut_unqualified',
-                                          b'VM_EXPIRY',b'simulate_late',b'panic-test')), 'profile guard')
+                                          b'VM_EXPIRY',b'LAB_TERM',b'lab-secret',b'TICKET_SPENT',b'simulate_late',b'panic-test')), 'profile guard')
     for member in ('server_heat.inc','server_heat.h','watchdog.inc','guardian_prefix.inc','ram_guard.h','server5_health.inc','radio_wire.inc'):
         require(sha(board/member)==sha(rendered/member),'changed '+member)
     keys=root/'keys'
@@ -229,7 +229,7 @@ def main():
         configuration(ram,root,original,route.addresses(original)[0])
         (root/'s7').mkdir()
         (root/'debian/slot/view').mkdir(parents=True)
-        for name,(data,*_) in ram.items():
+        for name,(data,mode,*_) in ram.items():
             if name=='s7/configure':
                 data=data.replace(b'deb.debian.org/debian',b'mirror.test')
                 data=data.replace(b'Type=oneshot', b'Type=oneshot\nStandardOutput=tty\nStandardError=tty\nTTYPath=/dev/console')
@@ -239,6 +239,7 @@ def main():
                 require(data.count(marker)==1,'start fixture')
                 data=data.replace(marker,(HERE/'fixture_tls.sh').read_bytes()+marker)
             (root/name).write_bytes(data)
+            (root/name).chmod(mode & 0o7777)
         return
     require(len(sys.argv)==1,'rehearsal only')
     old.check_inputs()

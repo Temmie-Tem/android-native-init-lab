@@ -5,7 +5,7 @@ import subprocess as sp
 import tempfile
 from pathlib import Path
 
-CASES = {'wrong':'selector_auth', 'damaged':'selector_record', 'missing':'C_open',
+CASES = {'absent':'resume_missing', 'wrong':'selector_auth', 'damaged':'selector_record', 'missing':'C_open',
          'nokeys':'operator_open', 'badkeys':'operator_auth', 'noselector':'selector_open',
          'full':'free_blocks', 'rescue':'free_blocks', 'altered':'verify_mode', 'spent':'exists'}
 
@@ -13,7 +13,7 @@ CASES = {'wrong':'selector_auth', 'damaged':'selector_record', 'missing':'C_open
 def mutate(model, mode, disk):
     assert mode in CASES and disk.name=='negative.raw' and disk.resolve()==disk
     assert disk.is_file() and disk.stat().st_nlink==1 and disk.stat().st_size==model.SIZE
-    if mode=='spent':return  # real prior watchdog marker, no injection
+    if mode in ('spent','absent'):return  # inspect as-is
     with tempfile.TemporaryDirectory(dir=disk.parent) as t:
         fs=Path(t)/'test.ext4'
         with fs.open('xb') as f:

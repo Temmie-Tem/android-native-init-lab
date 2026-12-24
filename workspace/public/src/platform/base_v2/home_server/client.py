@@ -10,13 +10,13 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent/'diskroot'))
 import slot_pc
-from profiles import STAYS
+from profiles import MODEL, STAYS
 from route import RESCUE, SSH
 
 
 def parser():
     cli=argparse.ArgumentParser(prog='s22')
-    cli.add_argument('--profile',choices=STAYS,default='server7-30')
+    cli.add_argument('--profile',choices=STAYS,default=MODEL.loader)
     actions=cli.add_subparsers(dest='command',required=True)
     for name in ('show','status','watch','stop','rescue','lease'):
         actions.add_parser(name)

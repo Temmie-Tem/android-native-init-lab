@@ -3,31 +3,41 @@
 set -eu
 umask 022
 b=/network/busybox
+# Only the stopped, newly copied A tree. cp inherits the archive's
+# private mode on creation and preserves existing destination modes.
+install_file() {
+    "$b" cp "$2" "$3"
+    "$b" chmod "$1" "$3"
+}
 test -f usr/lib/systemd/systemd
+"$b" ln -snf /usr/share/zoneinfo/Asia/Seoul etc/localtime
 "$b" mkdir -p etc/apt/preferences.d etc/apt/sources.list.d etc/sudoers.d etc/ssh \
     var/log/journal etc/systemd/system/systemd-journald.service.d usr/local/sbin usr/local/bin
 "$b" rm -f etc/resolv.conf etc/apt/sources.list.d/debian.sources
-"$b" cp /s7/resolv etc/resolv.conf
-"$b" cp /s7/journal etc/systemd/journald.conf
+install_file 0644 /s7/resolv etc/resolv.conf
+install_file 0644 /s7/journal etc/systemd/journald.conf
 "$b" mkdir -p usr/local/lib
-"$b" cp /s7/banner.py usr/local/lib/banner.py
-"$b" cp /s7/config etc/ssh/sshd_config
-"$b" cp /s7/policy usr/local/sbin/s7-policy
-"$b" cp /s7/pins etc/apt/preferences.d/90-no-boot
-"$b" cp /s7/apt-open usr/local/sbin/s7-apt-open
+install_file 0644 /s7/banner.py usr/local/lib/banner.py
+install_file 0644 /s7/config etc/ssh/sshd_config
+install_file 0555 /s7/policy usr/local/sbin/s7-policy
+install_file 0644 /s7/pins etc/apt/preferences.d/90-no-boot
+install_file 0555 /s7/apt-open usr/local/sbin/s7-apt-open
 # Refuse normal CLI calls before the fetch phase. Keep the dpkg and
 # update hooks as well for transactions crossing the cut-off.
 for cmd in apt apt-get; do
     "$b" cat >"usr/local/bin/$cmd" <<'CLI'
 #!/bin/sh
 /usr/local/sbin/s7-apt-open || exit 100
+if test -z "${DEBIAN_FRONTEND:-}"; then
+    if test -t 0; then DEBIAN_FRONTEND=teletype; else DEBIAN_FRONTEND=noninteractive; fi
+    export DEBIAN_FRONTEND
+fi
 exec "/usr/bin/${0##*/}" "$@"
 CLI
     "$b" chmod 0555 "usr/local/bin/$cmd"
 done
-"$b" cp /s7/start usr/local/sbin/s7-start
-"$b" cp /s7/warn usr/local/sbin/s7-warn
-"$b" chmod 0555 usr/local/sbin/s7-*
+install_file 0555 /s7/start usr/local/sbin/s7-start
+install_file 0555 /s7/warn usr/local/sbin/s7-warn
 "$b" tr -d '-' </proc/sys/kernel/random/uuid >etc/machine-id
 echo server7 >etc/hostname
 "$b" sed -i '1s/[[:space:]]localhost$/ localhost server7/' etc/hosts

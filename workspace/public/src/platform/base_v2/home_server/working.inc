@@ -98,6 +98,7 @@ static int s7_preflight(int parent)
         return rc;
     }
     if (errno!=ENOENT) return problem("live_stat",errno,0);
+    if (S7_RESUME_ONLY) return problem("resume_missing",0,1);
     if (S7_CUT) return problem("cut_needs_C",0,1);
     if (!s7_admit()) return problem("bootstrap_stop",1,0);
     int a=slot_file(parent,"A",O_DIRECTORY|O_RDONLY);

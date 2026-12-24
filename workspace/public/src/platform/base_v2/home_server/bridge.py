@@ -19,7 +19,7 @@ def build(out,private):
     rules=(out/'bridge/Makefile').read_text()
     (out/'bridge/Kbuild').write_text('\n'.join(x for x in rules.splitlines()
         if 'br_netfilter' not in x and 'netfilter/' not in x)+'\n')
-    sp.run(['make','-s','-j6','-C',private/'l2ro/src','O='+str(private/'l2ro/kbuild'),
+    sp.run(['make','-s','-j4','-C',private/'l2ro/src','O='+str(private/'l2ro/kbuild'),
             'M='+str(out),'ARCH=arm64','CROSS_COMPILE=aarch64-linux-gnu-','modules'],check=True)
     for name in ('llc/llc.ko','802/stp.ko','bridge/bridge.ko'):
         sp.run(['file',out/name],check=True)

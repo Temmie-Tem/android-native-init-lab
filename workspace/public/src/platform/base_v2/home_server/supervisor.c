@@ -519,13 +519,17 @@ static int cycle(const char *phase,int stress){
         if(used>2048){memmove(buf,buf+used-128,128);used=128;}
     }
     if(updated && ready)dprintf(2,"INSTALL_FLUSHES %u\n",gate_flushes()-baseline);
-    if(ready && !stress){
+    int offline_test=0;
+#ifdef VM_TICKET
+    offline_test=!strcmp(phase,"offline");
+#endif
+    if(ready && !stress && !offline_test){
         shell("ip link set wlan0 down");
         usleep(200000);
         shell("ip link set wlan0 up");
         dprintf(2,"REJOIN link=up manager=%d\n",manager);
     }
-    if(ready)ssh_test(stress);
+    if(ready && !offline_test)ssh_test(stress);
     int status;
     if(ready && !stress){
         EQ(kill(manager,SIGRTMIN+3),0);

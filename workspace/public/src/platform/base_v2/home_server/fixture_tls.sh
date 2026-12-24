@@ -1,4 +1,9 @@
 # Test fixture inside the disposable C only. No verification overrides.
+test "$(date '+%Z %z')" = "KST +0900"
+for file in /etc/resolv.conf /etc/apt/preferences.d/90-no-boot; do
+    test "$(stat -c %a "$file")" = 644
+done
+echo STATION_MODES_AND_KST_OK
 test "$(dpkg-query -W -f='${Version}' sudo)" = '1.9.16p2-3+deb13u5'
 test -z "$(dpkg --verify sudo)"
 echo RUNTIME_SUDO_OK
