@@ -570,3 +570,14 @@ work. `ANDROID_CLOSED_HEALTHY` at 22:46:37, station `HEALTHY_6H`, returned by it
   `chmod 644`, `apt update` and `apt install tree` worked. The VM had other file modes.
 - `~/hello.txt` and `tree` were left on the disk for the next start to check.
 - Not shown: a second start of this Debian, an interrupted write, away use.
+
+## Run 36: restart2, Wi-Fi and a login after the phone restarts itself
+
+`03c72666…`, AP `fccbc054…`, started 03:16:19 on 12-25, attended. `ANDROID_CLOSED_HEALTHY` at
+03:24:20, station `NO_PROOF` as expected.
+
+- Plain restart at uptime 141.4 s. The second boot had no answer from the PC and went on by
+  itself. Wi-Fi came back and the rescue login opened at 60.9 s.
+- The PC logged in over home Wi-Fi with the pinned host key at 61.8 s of that boot.
+- The rescue service ended after exactly 120 s and the phone returned to Download. No key.
+- Runs 33 and 34 failed at this point with the old 15 s deadline.

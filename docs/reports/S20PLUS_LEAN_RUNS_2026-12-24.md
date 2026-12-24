@@ -158,8 +158,16 @@ AP `79932324…`, started 01:59:39 on 12-25, attended, panel confirmed dark by t
 | Wi-Fi power saving off | +40.4 mA | 1.4 mA | Higher. Saving is already on and stays on |
 | Lower idle memory votes | −4.2 mA | 6.5 mA | Unresolved |
 | Added display clock halted | −6.4 mA | −12.4 mA | Unresolved |
-| CPU1 deeper idle state | +6.7 mA | 7.2 mA | Unresolved, zero entries into the state |
+| CPU1 deeper idle state | +6.7 mA | 7.2 mA | Unresolved. The state was used, 1,085 entries and 93.3 s |
 
 - The idle draw stays near 240 mA. None of the three open switches explains it.
 
 Run 54 closed `ANDROID_CLOSED_HEALTHY` at 02:32:13.
+
+## Run 55: v13h, cut to the short form because nobody confirmed the dark panel
+
+AP `cdaadc63…`, started 03:15:50 on 12-25, attended. The panel was off by its own record. The
+operator's look did not come in time, so the half-hour extension was never admitted. The
+image ended at its normal 552 s deadline. The 30 minutes of base v1.3 are still not shown.
+
+Run 55 closed `ANDROID_CLOSED_HEALTHY` at 03:27:31.
