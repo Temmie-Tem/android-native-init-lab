@@ -4,6 +4,7 @@ import re
 import shutil
 import sys
 
+from server4_thermal import STOP
 from server4 import WORK, INITRD, base, require, sha, sk
 
 
@@ -25,8 +26,12 @@ def build(kind):
         p=out/'board_live.inc'
         text=base.only(p.read_text(), '*skin=30000;', '''*skin=30000;
     static unsigned test;
-    if (life->head) mc[16]=test++ ? 65000 : 64999;''')
-        p.write_text(base.only(text, 'if (s4_reason(&m.current)) break;', '''if (zones[16]>=64999)
+    if (life->head) {
+        /* First spike clears. The following full sequence must stop. */
+        mc[16]=test==1 ? S4_CPU_STOP_MC-1 : S4_CPU_STOP_MC;
+        dprintf(2,"S4_SCAN n=%u mc=%u\\n",test++,mc[16]);
+    }''')
+        p.write_text(base.only(text, 'if (s4_reason(&m.current)) break;', '''if (zones[16]>=S4_CPU_STOP_MC-1)
             dprintf(2,"S4_HOT cpu=%d reason=%u\\n",m.current.cpu_mc,m.current.reason);
         if (s4_reason(&m.current)) break;'''))
     flags=['-DSTATION_VM','-DBACKUP_VM','-DCANARY_H0_VM']
@@ -63,9 +68,11 @@ def run(name,kind):
                 'wrong stale diagnosis')
         print('Stale probe, single captured cause and armed return PASS')
         return
-    require('name=cpu_mc value=65000 limit=65000 ' in record,'wrong heat diagnosis')
+    require(f'name=cpu_mc value={STOP} limit={STOP} ' in record,'wrong heat diagnosis')
     readings=re.findall(r'^S4_HOT cpu=(\d+) reason=(\d+)$',log,re.M)
-    require(readings==[('64999','0'),('65000','1')],'temperature transition')
+    require(readings==[(str(STOP-1),'0'),(str(STOP),'1')],'temperature transition')
+    scans=[int(x) for x in re.findall(r'^S4_SCAN n=\d+ mc=(\d+)$',log,re.M)]
+    require(scans==[STOP,STOP-1,STOP,STOP,STOP],f'check=scans value={scans} limit=spike_then_three')
     feeds=re.findall(r'^RAM feed \d+ (\d+) \d+$',log,re.M)
     ends=re.findall(r'^VM intercepted RESTART2 download ms=(\d+)$',log,re.M)
     require(len(feeds)==len(ends)==1 and 0<int(ends[0])-int(feeds[0])<15000 and
@@ -73,7 +80,7 @@ def run(name,kind):
             'SOAK return active=1 armed=1 rows=1' in log and 'VM finishing' not in log and
             re.search(r'^VM end ms=\d+ arm_us=\d+ starts=1 pings=\d+ stops=0$',log,re.M)
             and not (dst/'shutdown.json').exists(),'incorrect heat return')
-    print('64999 accepted, 65000 HOT, armed return PASS',int(ends[0])-int(feeds[0]),'ms after feed')
+    print(f'{STOP-1} accepted, {STOP} HOT, armed return PASS',int(ends[0])-int(feeds[0]),'ms after feed')
 
 
 if __name__=='__main__':

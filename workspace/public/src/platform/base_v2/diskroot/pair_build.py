@@ -84,6 +84,8 @@ def reader(out,vm=False):
 }
 '''
     (out/'census.inc').write_text(c)
+    shutil.copyfile(HERE.parent/'resident_ram/server_heat.h',out/'server_heat.h')
+    shutil.copyfile(HERE/'slots/storage_heat.h',out/'storage_heat.h')
     shutil.copyfile(HERE/'pair_worker.inc',out/'worker.inc')
 
 

@@ -34,6 +34,14 @@ static void interactive(void)
         if (n<=0) break;
         assert(write(2,log+pos,n)==n);
         pos+=n;
+#ifdef SERVER6
+        if (step==1 && strstr(log,"Unpacking tree") && !access("/heat",F_OK)) {
+            life->heat_at=now_ms();
+            life->slot_heat=S4_CPU_DRAIN_MC;
+            dprintf(1,"VM drain begin=%llu limit=%u\n",(unsigned long long)life->heat_at,S4_DRAIN_MS);
+            step=2;
+        }
+#endif
         if (!step && strstr(log,"lab@s22-")) {
 #ifdef SLOT_SUITE
             dprintf(master,"%s","id -u; pwd; bash /run/s4/suite && echo DISK_''OK; exit\n");
@@ -46,6 +54,13 @@ static void interactive(void)
     close(master);
     int st;
     assert(waitpid(child,&st,0)==child);
+#ifdef SERVER6
+    if(!access("/heat",F_OK)){
+        assert(life->slot_heat && strstr(log,"Thermal shutdown check=cpu_mc"));
+        dprintf(1,"VM drain notification PASS\n");
+        return;
+    }
+#endif
     if(st || !strstr(log,"DISK_OK")){
         life->slot_utc=2;
         dprintf(1,"VM shell failed status=%d\n",st);

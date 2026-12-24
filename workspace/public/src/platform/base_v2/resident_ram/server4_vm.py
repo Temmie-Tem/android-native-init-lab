@@ -8,7 +8,8 @@ import sys
 import threading
 import time
 
-from server4 import WORK, prev, require
+from server4 import WORK, prev, require, sha
+from server4_thermal import HEAT_KERNEL, PRIME
 import server1_pc as pc
 import server1_vm as harness
 import exercise as vm
@@ -128,7 +129,9 @@ def trial(folder, ports, boot, key, due):
     status=remote(pc.VOTES if length!='control' else 'cat '+VOTE)
     (folder/f'status-{due}.txt').write_bytes(status)
     if length!='control':
-        require(b'fault_mask=0 fallback=0' in status and b'cooling=0 qos_errors=0 cap_kHz=0,0,0' in status
+        prime=PRIME if sha(WORK/'Image')==HEAT_KERNEL else 0
+        cap=f'cooling=0 qos_errors=0 cap_kHz=0,0,{prime}'.encode()
+        require(b'fault_mask=0 fallback=0' in status and cap in status
                 and status.count(b'ready=1 irq=1')==2 and status.count(b'S4_MEM ')==4,
                 'missing monitor, release or sampling proof')
     if due:

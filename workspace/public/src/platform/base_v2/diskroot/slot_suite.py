@@ -31,6 +31,7 @@ def build(out,profile,kind):
     (out/'nonce').write_bytes(nonce)
     lan=kind in ('nginx','lan','restore','disabled','stop')
     if SERVER6:(out/'server6').touch()
+    if kind=='heat-seal':(out/'heat-seal').touch()
     if lan:(out/'lan').touch()
     if kind=='nginx':(out/'web').touch()
     if kind in ('resume','after-refuse'):(out/'resume').touch()
@@ -43,7 +44,7 @@ def build(out,profile,kind):
     sp.run(['file',out/'client'],check=True)
     _,files=policy((ROOT/'server5.l1').read_text())
     files['debian.sources']=b'Types: deb\nURIs: file:/run/s4/mirror\nSuites: trixie\nComponents: main\nArchitectures: arm64\nSigned-By: /run/s4/archive.gpg\n'
-    if kind in ('one','batch','cut','firmware','again','upgrade','reject'):
+    if kind in ('one','heat','heat-seal','batch','cut','firmware','again','upgrade','reject'):
         files.update(mirror())
     if kind in ('upgrade','reject'):
         # Exercise a real version transition without reaching beyond the cached pool.
@@ -126,7 +127,7 @@ def link_checks(kind,text,r):
 
 
 def run(kind,profile,donor):
-    require(profile in ('s4-short','s4-long') and (SERVER6 and (kind in REFUSAL or kind=='cut-remove') or kind in ('home-test','remove-test','verify-test','one','idle','nginx','lan','restore','disabled','stop','batch','again','failure','cut','rollback','upgrade','firmware','resume','reject')+LINKS),'role')
+    require(profile in ('s4-short','s4-long') and (SERVER6 and (kind in REFUSAL or kind in ('heat','heat-seal','cut-remove')) or kind in ('home-test','remove-test','verify-test','one','idle','nginx','lan','restore','disabled','stop','batch','again','failure','cut','rollback','upgrade','firmware','resume','reject')+LINKS),'role')
     require(donor==BASE or (donor.parent==STORE and donor.name.startswith('vm-')),'VM seed')
     out=Path(tempfile.mkdtemp(dir=STORE,prefix='vm-'+kind+'-'))
     print(out,flush=True)
@@ -182,6 +183,19 @@ def run(kind,profile,donor):
                 ('check='+r['check']+' measured=') in text,'unchanged refusal')
     elif kind in LINKS:
         link_checks(kind,text,r)
+    elif kind in ('heat','heat-seal'):
+        marker='VM drain notification PASS' if kind=='heat' else 'VM heat before publish'
+        require(marker in text and 'Installed tree (arm64)' in text and 'END_TRANSACTION' in text,
+                'thermal package transaction')
+        if kind=='heat' and r['errno']:
+            # Slow TCG may exhaust the reserve during the content walk.
+            limit=int(re.search(r"VM drain begin=\d+ limit=(\d+)",text)[1])
+            require(r['check']=='cpu_drain_ms' and r['measured']>=r['limit']==limit
+                    and r['completed']==3 and r['ro']==[7,4,7] and not (r['pending'] or r['denied'] or r['failed']),
+                    'late thermal refusal')
+            print('thermal deadline, trial refused')
+        else:
+            require(r['completed']==7 and not r['errno'],'thermal verified close')
     elif kind=='stop':
         require('VM STOP CLOSED' in text and 'VM HTTP port=80 peer=home ready=0' in text and
                 r['check']=='publish_live' and r['pending']==r['denied']==0,'early stop cleanup')

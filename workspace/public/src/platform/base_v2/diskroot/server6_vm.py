@@ -100,6 +100,10 @@ def main():
         done(first)
         done(test('stuck-fixed',seed))
         done(seed)
+        print('server6 original storage cases complete',flush=True)
+        # Run the additional deadline-sensitive heat tests after all regressions.
+        # An overrun still fails the suite.
+        for kind in ('heat','heat-seal'):done(test(kind))
         discard(suite.BASE,'job.gz','job.raw','job.other','write')
         print('server6 storage suite PASS',flush=True)
     finally:

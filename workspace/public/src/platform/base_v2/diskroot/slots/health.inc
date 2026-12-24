@@ -13,13 +13,21 @@ static int service_live(void)
     SLOT_TEST(life->armed,"armed",0,1);
     SLOT_TEST(life->permitted,"permit",0,1);
     SLOT_TEST(!life->done,"done",1,0);
+#ifdef SERVER6
+    int heat=life->slot_heat;
+    SLOT_TEST(heat<S4_CPU_STOP_MC,"cpu_max_mc",heat,S4_CPU_STOP_MC);
+    if (heat) {
+        uint64_t at=life->heat_at, t=now_ms();
+        SLOT_TEST(fresh(at,t,S4_DRAIN_MS),"cpu_drain_ms",t-at,S4_DRAIN_MS);
+    }
+#endif
     SLOT_TEST(!life->stopped,"stopped",1,0);
     SLOT_TEST(!life->failed,"failed",1,0);
     SLOT_TEST(!life->returning,"returning",1,0);
     SLOT_TEST(battery>=0,"battery_min_mc",battery,0);
     SLOT_TEST(battery<45000,"battery_max_mc",battery,45000);
     SLOT_TEST(peak>0,"cpu_min_mc",peak,0);
-    SLOT_TEST(peak<65000,"cpu_max_mc",peak,65000);
+    SLOT_TEST(peak<S4_STORAGE_STOP,"cpu_max_mc",peak,S4_STORAGE_STOP);
     SLOT_AGE("health_ms",health,5000);
     SLOT_AGE("cpu_ms",cpu,750);
     SLOT_AGE("gauge_ms",gauge,35000);

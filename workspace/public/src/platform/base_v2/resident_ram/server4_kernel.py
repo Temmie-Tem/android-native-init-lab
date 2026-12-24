@@ -89,7 +89,7 @@ def build(src, w, vendor):
     floor=once(floor,'if (i == ARRAY_SIZE(s3_levels))','''if (sysfs_streq(buf, "off") && (count == 3 || (count == 4 && buf[3] == '\\n')))
 \t\ti = 0;
 \tif (i == ARRAY_SIZE(s3_levels))''')
-    floor=once(floor,'static int __init s3_init(void)',zones+decl+(HERE/'server4_policy.inc').read_text()+'\nstatic int __init s3_init(void)')
+    floor=once(floor,'static int __init s3_init(void)',zones+decl+(HERE/'server_heat.h').read_text()+(HERE/'server4_policy.inc').read_text()+'\nstatic int __init s3_init(void)')
     floor=once(floor,'&dev_attr_bandwidth, &dev_attr_dram','&dev_attr_bandwidth, &dev_attr_dram, &dev_attr_status')
     floor=once(floor,'\treturn 0;\n}\nlate_initcall(s3_init);','\treturn s4_start();\n}\nlate_initcall(s3_init);')
     (w/'src'/f).write_text(core+(w/'stock.h').read_text()+floor)

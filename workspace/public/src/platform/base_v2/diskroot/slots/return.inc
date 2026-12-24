@@ -10,8 +10,11 @@ static int request_disk_stop(uint64_t limit)
     while (life->slot_state==1) {
         uint64_t cpu=life->last_cpu,health=life->health,gauge=life->gauge_end,ping=life->last_ping;
         uint64_t t=now_ms();
+#ifdef SERVER6
+        if (life->slot_heat>=S4_CPU_STOP_MC) break;
+#endif
         if (t>=limit || t-start>=5000 || life->failed || !life->armed ||
-            life->peak<=0 || life->peak>=65000 || life->battery<0 || life->battery>=45000 ||
+            life->peak<=0 || life->peak>=S4_STORAGE_STOP || life->battery<0 || life->battery>=45000 ||
             !fresh(cpu,t,750) || !fresh(gauge,t,35000) || !fresh(ping,t,15000) ||
             !fresh(health,t,5000)) break;
         usleep(10000);

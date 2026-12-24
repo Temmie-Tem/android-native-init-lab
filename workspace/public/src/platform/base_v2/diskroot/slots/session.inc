@@ -151,7 +151,11 @@ static int request(int listener,int login,pid_t *shell,int *reply)
     char *packages[PKG_ARGS];
     int count=n>0?unpack_request(&req,n,packages):-1;
     char op=req.op;
-    if (!life->slot_stop && count>=0 && !(m.msg_flags&(MSG_TRUNC|MSG_CTRUNC)) && h &&
+    if (!life->slot_stop &&
+#ifdef SERVER6
+        !life->slot_heat &&
+#endif
+        count>=0 && !(m.msg_flags&(MSG_TRUNC|MSG_CTRUNC)) && h &&
         h->cmsg_level==SOL_SOCKET && h->cmsg_type==SCM_RIGHTS &&
         h->cmsg_len==CMSG_LEN(sizeof io) && !CMSG_NXTHDR(&m,h)) {
         memcpy(io,CMSG_DATA(h),sizeof io);
@@ -167,7 +171,7 @@ static int request(int listener,int login,pid_t *shell,int *reply)
         } else if(op=='V' && isatty(io[1])){
             child_detail->inspect=1;
             uint64_t until=now_ms()+SLOT_SCAN_MS+2000;
-            while(child_detail->inspect && !life->slot_stop && now_ms()<until)usleep(50000);
+            while(child_detail->inspect && !life->slot_heat && !life->slot_stop && now_ms()<until)usleep(50000);
             if(!child_detail->inspect){
                 status=notice->check[0]?1:0;
                 if(!login)dprintf(io[1],"checkpoint %s file=%s check=%s measured=%lld limit=%lld skipped_sockets=%u\n",
@@ -241,6 +245,9 @@ static int session(int slot)
                         {.fd=broker_socket(PACKAGES),.events=POLLIN}};
     if (p[2].fd<0) return child_error("listen_packages",errno,0,55);
     if(recovered_trial)policy_id=0;
+#ifdef SERVER6
+    if(life->slot_heat)return child_error("cpu_drain_mc",life->slot_heat,S4_CPU_DRAIN_MC,66);
+#endif
     if(policy_id && publication(policy_id,output)){
         if(child_detail->check[0])return 65;
         policy_id=0;
@@ -249,6 +256,9 @@ static int session(int slot)
     pid_t shell=0;
     int reply=-1;
     while (!life->slot_stop && now_ms()+300000<proof.epoch+SLOT_SECONDS*1000ULL && active()) {
+#ifdef SERVER6
+        if (life->slot_heat) break;
+#endif
         int n=poll(p,3,250);
         if (n<0 && errno!=EINTR) return 56;
         if(n>0 && p[0].revents&POLLIN)forward_http();
