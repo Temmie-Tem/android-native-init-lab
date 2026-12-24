@@ -5,12 +5,11 @@ import subprocess as sp
 import sys
 import tempfile
 
-import slot_suite as suite
-import slot_vm
-from slot_suite import SLOTS, require
+from service_vm import SLOTS, require
+from slot_packages import STORE
 from server_profiles import SERVERS
 
-OUT=suite.STORE.parent/'server6'
+OUT=STORE.parent/'server6'
 
 
 def vm_lock():
@@ -20,8 +19,9 @@ def vm_lock():
 
 
 def discard(folder,*names):
+    import slot_vm
     require(folder.is_dir() and folder.resolve()==folder and
-            folder.parent in (slot_vm.ROOT,suite.STORE,OUT) and
+            folder.parent in (slot_vm.ROOT,STORE,OUT) and
             folder.name.startswith(('s3-vm-','vm-','suite-')),'generated fixture only')
     for name in names:
         p=folder/name
@@ -31,6 +31,8 @@ def discard(folder,*names):
 
 
 def main():
+    import slot_suite as suite
+    import slot_vm
     os.umask(0o077)
     if os.nice(0)<18:os.nice(18-os.nice(0))
     vm_lock()

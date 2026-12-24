@@ -18,7 +18,7 @@ import receive
 from restore import model, image, require, manifest
 PRIVATE=model.HOME.parent
 LAB=PRIVATE.parents[1]
-L=LAB.parent/'android-native-init-lab-l2store/workspace/private'
+L=PRIVATE/'build-inputs/l2'
 M=LAB.parent/'android-native-init-lab/workspace/private'
 W=PRIVATE/'diskroot2/slots'
 OLD=L/'l2export'

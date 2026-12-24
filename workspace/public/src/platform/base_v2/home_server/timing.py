@@ -16,11 +16,9 @@ import honey_ram
 
 
 def heat_image():
-    source=old.PRIVATE.parents[2]/'android-native-init-lab-superspeed/workspace/private/server6'
-    kernel=server4_thermal.HEAT_KERNEL
-    image=next((p for p in source.glob('build-*/rehearsal-server6-short/Image')
-                if p.resolve()==p and sha(p)==kernel),None)
-    require(image and sha(image.parent/'.config')==old.s.CONFIG and
+    from scripts.lab.build_inputs import resolve
+    image=resolve('s22-heat')/'Image'
+    require(sha(image)==server4_thermal.HEAT_KERNEL and sha(image.parent/'.config')==old.s.CONFIG and
             sha(image.parent/'dtb')==old.TREE,'check=heat_kernel measured=unbound limit=shared')
     return image
 

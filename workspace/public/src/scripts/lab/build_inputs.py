@@ -16,13 +16,13 @@ ROOT = Path(__file__).resolve().parents[5]
 PRIVATE = ROOT / 'workspace/private'
 VERSION = '20261224'
 SUPPLEMENT = ('s22-s1', 's22-host', 's22-dt', 's22-headers', 's22-trixie')
-COMMON = ('s22-ram', 's22-pack', 's22-armed')
+COMMON = ('s22-ram', 's22-pack', 's22-armed', 's22-dt')
 MODULES = ('s22-kbuild', 's22-net', 's22-debs', 's22-host')
 PROFILES = {
-    'server5': COMMON + MODULES + ('s22-server4', 's22-vm', 's22-extra', 's22-dt'),
+    'server5': COMMON + MODULES + ('s22-server4', 's22-vm', 's22-extra'),
     'server5-73': COMMON + ('s22-server5', 's22-73', 's22-73-ap', 's22-73-source', 's22-watch', 's22-headers'),
     'server7-30': COMMON + MODULES + ('s22-heat', 's22-disk', 's22-harness', 's22-fixture',
-                                        's22-s1', 's22-trixie'),
+                                      's22-s1', 's22-trixie', 's22-restore'),
     'server30': ('s20-base', 's20-overlay'),
     'o1b': ('s20-base', 's20-overlay'),
     'ct4': ('s20-base', 's20-ct3'),
@@ -57,6 +57,7 @@ REQUIRED = {
                 'diskroot4/inventory diskroot5/pool.json outputs/diskroot-s3/delivery.json',
     's22-harness': 'l2ro/loader-tools/loader_entry_vm.py',
     's22-fixture': 'l2armed/keys/server.crt l2export/vm/plain/virtio_blk.ko packages/tree.deb',
+    's22-restore': 'l2export/board/tar_worker.inc',
     's22-s1': 'diskroot/board-final/init diskroot/board-final/observe.inc',
     's22-host': 'meter/Makefile meter/pc_service_power.c meter/pc_power_overlay.h meter/telemetry_core.h',
     's22-headers': 'lib/libcrypto.so lib/libssl.so lib/libz.so lib/libelf.so',
@@ -66,6 +67,8 @@ REQUIRED = {
 
 
 def revision(name):
+    if name == 's22-restore':
+        return VERSION + '.2'
     return VERSION + '.1' if name in SUPPLEMENT else VERSION
 
 
@@ -112,7 +115,8 @@ def copy(source, dest, entry, *, writable=False):
         for chunk in iter(lambda: inp.read(1024 * 1024), b''):
             out.write(chunk)
         os.fchmod(out.fileno(), 0o400 | (0o100 if entry['executable'] else 0) | (0o200 if writable else 0))
-        os.fsync(out.fileno())
+        if not writable:
+            os.fsync(out.fileno())
     check(fingerprint(dest, sealed=not writable) == entry, 'copy digest mismatch')
 
 
@@ -205,6 +209,7 @@ def materialize(source, dest):
     """Copy a verified group into private scratch. Refuse drift and never replace a file."""
     dest = direct(dest)
     direct(source)
+    check(source.is_dir(), 'missing input directory')
     for file in source.rglob('*'):
         check(not file.is_symlink(), 'indirect working input')
         if file.is_dir():
@@ -227,7 +232,8 @@ def prepare(profile, *, directory=None, private=PRIVATE):
             materialize(paths[name], dest)
     for name, target in (('s22-armed', 'build-inputs/armed'), ('s22-debs', 'debs-20261224'),
                          ('s22-net', 'build-inputs/net'), ('s22-harness', 'build-inputs/l2'),
-                         ('s22-fixture', 'build-inputs/l2'), ('s20-ct3', 'analysis/s20plus-y2q-ct3-20261224')):
+                         ('s22-dt', 'build-inputs/dt'), ('s22-restore', 'build-inputs/l2'),
+                         ('s22-fixture', 'build-inputs/l2')):
         if name in paths:
             materialize(paths[name], private / target)
     if profile == 'ct4':

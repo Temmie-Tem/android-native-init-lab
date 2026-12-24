@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,7 @@ class Store(unittest.TestCase):
     def populate(self):
         groups = {k: {member: str(self.donor) for member in ['dir/tool', *names.split()]}
                   for k, names in inputs.REQUIRED.items()}
+        groups['s22-ram'].update({'support/tool': str(self.donor), 'qemu/tool': str(self.donor)})
         for version in {inputs.revision(k) for k in groups}:
             inputs.ingest({k: v for k, v in groups.items() if inputs.revision(k) == version},
                           self.directory)
@@ -46,6 +48,17 @@ class Store(unittest.TestCase):
                 self.assertFalse(tool.samefile(self.base / 'moved'))
         with self.assertRaises(ValueError):
             inputs.ingest(groups, self.directory)
+
+    def test_builder_imports_do_not_need_donor_checkouts(self):
+        # Load the actual entry modules with no store or previous run log present.
+        src = ROOT / 'workspace/public/src'
+        for where, statement in (
+            ('platform/base_v2/air60', 'import air_build'),
+            ('platform/base_v2/home_server', 'import lab'),
+            ('platform/base_v2/home_server', 'import phone'),
+            ('mainline/kernel73_h0/s22', 'import server573'),
+        ):
+            subprocess.run([sys.executable, '-B', '-c', statement], cwd=src / where, check=True)
 
     def test_changed_bytes_and_writable_inputs_are_refused(self):
         self.populate()
@@ -116,6 +129,29 @@ class Store(unittest.TestCase):
         inputs.ingest({k: {'file': str(self.donor)} for k in inputs.PROFILES['ct4']}, self.directory)
         with self.assertRaisesRegex(ValueError, 'missing manifest'):
             inputs.plan('ct4')
+
+    def test_working_layouts_are_local_and_separate(self):
+        self.populate()
+        private = self.base / 'fresh/workspace/private'
+        inputs.prepare('ct4', private=private)
+        self.assertTrue((private / 'analysis/s20plus-y2q-ct4-20261224/input/lz4').is_file())
+        self.assertFalse((private / 'analysis/s20plus-y2q-ct3-20261224').exists())
+        inputs.prepare('server5', private=private)
+        self.assertTrue((private / 'build-inputs/armed/rdx.dtb').is_file())
+        self.assertTrue((private / 'l2ro/kbuild/Module.symvers').is_file())
+        inputs.prepare('server7-30', private=private)
+        self.assertTrue((private / 'diskroot/support/tool').is_file())
+        self.assertTrue((private / 'build-inputs/l2/l2export/board/tar_worker.inc').is_file())
+        self.assertFalse(any(p.is_symlink() for p in private.rglob('*')))
+
+    def test_receipt_relocation_preserves_the_donor(self):
+        old = dict(inputs.fingerprint(self.donor), path='original')
+        new = inputs.local_receipt(old, self.donor)
+        self.assertEqual(old['path'], 'original')
+        self.assertEqual(new, dict(old, path=str(self.donor)))
+        self.donor.write_bytes(b'different')
+        with self.assertRaises(ValueError):
+            inputs.local_receipt(old, self.donor)
 
     def test_limit_fails_before_publication(self):
         with self.assertRaises(ValueError):

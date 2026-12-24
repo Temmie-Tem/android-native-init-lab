@@ -5,7 +5,7 @@ import subprocess as sp
 
 
 def build(out,private):
-    src=private.parents[1].parent/'android-native-init-lab-acm/workspace/private/outputs/acm/src'
+    src=private/'build-inputs/net'
     for tree in ('bridge','llc','802'):
         shutil.copytree(src/'net'/tree,out/tree,ignore=shutil.ignore_patterns('*.o','*.ko','*.cmd'))
     # Trace headers include ../../../net/bridge/br_private.h.

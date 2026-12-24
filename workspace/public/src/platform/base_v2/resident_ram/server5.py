@@ -13,6 +13,8 @@ from server4 import ARM, HERE, INITRD, RAM, base, first, prev, require, sha, sk,
 from server5_modules import modules
 import server4_thermal
 
+from scripts.lab.build_inputs import local_receipt, prepare as prepare_inputs
+
 SOURCE = four.DEST
 PRIVATE = RAM.parents[1]
 HOST = PRIVATE/'keys-server/s22'
@@ -24,7 +26,7 @@ def paths(name):
     WORK = four.WORK = three.WORK = prev.WORK = first.WORK = base.WORK = RAM.with_name(name)
     four.KERNEL = WORK/'kernel-build'
     DEST = first.DEST = SOURCE.with_name(name)
-    WORK.mkdir(exist_ok=True)
+    WORK.mkdir(parents=True, exist_ok=True)
     os.environ.update(TMPDIR=str(WORK),DEBUGINFOD_URLS='',GIT_OPTIONAL_LOCKS='0')
     # Prepare and pack run in separate processes. Pin both to this
     # worktree's reader and six-hour study rules.
@@ -44,12 +46,14 @@ def hostkey(path):
 
 
 def prepare(seconds):
+    inputs = prepare_inputs('server5')
+    source = inputs['s22-server4']
     first.prepare()
     (WORK/'delivery.json').rename(WORK/'template.json')
-    require(sha(SOURCE/'boot.img')=='6590207f61f07771499dd6c0e59adaaad8929f4263b5a05a0502e4a717dc307c'
-            and sha(SOURCE/'delivery.json')=='28e4873964230ce98229c5fface8490e1d239df8d011e7e669c6adec9b0910e8',
+    require(sha(source/'boot.img')=='6590207f61f07771499dd6c0e59adaaad8929f4263b5a05a0502e4a717dc307c'
+            and sha(source/'delivery.json')=='28e4873964230ce98229c5fface8490e1d239df8d011e7e669c6adec9b0910e8',
             'server4 donor')
-    boot=(SOURCE/'boot.img').read_bytes()
+    boot=(source/'boot.img').read_bytes()
     off=boot.index(bytes.fromhex('28b52ffd'))
     kernel=four.KERNEL
     for p in ('arch/arm64/boot','include/config'):
@@ -72,7 +76,8 @@ def prepare(seconds):
     (WORK/'donor.gz').write_bytes(gzip.compress(sp.check_output(['zstd','-dc'],input=raw),mtime=0))
     keys=WORK/'station'
     three.credentials(keys)
-    old=prev.read(SOURCE/'delivery.json')
+    old=prev.read(source/'delivery.json')
+    old['lan_identity'] = local_receipt(old['lan_identity'], source/'lan_identity')
     old.update(credentials={k:prev.pin(keys/k) for k in old['credentials']},
                wifi_key=prev.pin(keys/'wifi.key'),binding=prev.pin(keys/'binding'),duration=seconds)
     prev.publish(WORK/'delivery.json',old)

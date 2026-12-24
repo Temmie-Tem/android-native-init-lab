@@ -172,6 +172,8 @@ def build_ram(root,profile,donor,run=None):
     for name in ('dtb','board-client.pub','transport'):shutil.copyfile(WORK/name,root/name)
     shutil.copytree(WORK/'kernel-build',root/'kernel-build')
     ref=read(old.OUTPUTS/'diskroot-s3/delivery.json')
+    from scripts.lab.build_inputs import local_receipt
+    ref['lan_identity']=local_receipt(ref['lan_identity'],old.OUTPUTS/'diskroot-s3/lan_identity')
     ref.update(duration=profile.seconds,study=profile.study,
                credentials={k:pin(keys/k) for k in ref['credentials']},wifi_key=pin(keys/'wifi.key'),
                binding=pin(keys/'binding'))
