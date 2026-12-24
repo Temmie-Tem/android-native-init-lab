@@ -120,3 +120,20 @@ AP `b802663e…`, started 15:09:40 on 12-24, attended, normal 552 s deadline.
 - Not shown: loss of the access point itself, hours of service, storage.
 
 Run 51 closed `ANDROID_CLOSED_HEALTHY` at 15:21:18.
+
+## Run 52: CT4, no help from the PC, every step passed
+
+AP `c0c791a0…`, started 15:46:02 on 12-24, attended, normal 552 s deadline. The PC sent
+nothing but `ct1-read`.
+
+- **Clock.** Five network time sources agreed within 3 ms. The phone set its clock before
+  uptime 21 s and then agreed with the PC to the second. Network time is not
+  authenticated, so someone inside the home network could falsify it.
+- The phone ran its own checks: logins, `sudo`, `apt`, HoneyDispatch with 200 requests,
+  the kill of the inner Debian, 20 s without Wi-Fi and the return of every service. The web
+  service answered 7.6 s after link-up.
+- An interactive login shows remaining time, temperature, battery, Wi-Fi, clock and
+  service state.
+- Full log areas were tested in the VM only.
+
+Run 52 closed `ANDROID_CLOSED_HEALTHY` at 15:57:38.
