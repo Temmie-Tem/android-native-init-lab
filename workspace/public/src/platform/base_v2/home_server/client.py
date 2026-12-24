@@ -53,7 +53,7 @@ def main(args):
         if cmd=='status':
             return sp.call(ssh+['s22-health welcome && cat /slot/view/status'])
         if cmd=='watch':
-            return server.watch(ssh,work,seconds,False,proof)
+            return server.watch(ssh,work,seconds,False,proof,observer=True)
         if cmd=='rescue':
             return sp.call([ssh[0],'-tt',*ssh[1:]])
         if cmd=='stop':

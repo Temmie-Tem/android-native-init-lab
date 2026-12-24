@@ -16,7 +16,7 @@ from server6 import (require, read, sha, pin, publish, sk, base, WORK, HONEY, RO
                      ROOT, server5, server5_root, server5_init, server5_modules,
                      server5_tools, server4_thermal, slot_board, seal_short, prev,
                      only, add, replace, SLOTS)
-import gate, storage, route, archives
+import gate, storage, route, archives, shared
 from profiles import MODEL, STAYS
 
 OUT=gate.ROOT
@@ -47,6 +47,8 @@ def configuration(ram,folder,original,gateway):
     add(ram,'s7/manager',manager(folder,original),0o100500)
     for name in ('configure','start','warn','apt-open'):
         add(ram,'s7/'+name,(HERE/(name+'.sh')).read_bytes())
+    for name,src in [('banner.py','banner.py'),('journal','journald.conf')]:
+        add(ram,'s7/'+name,(shared.SHARED/src).read_bytes(),0o100444)
     add(ram,'s7/resolv',f'nameserver {gateway}\n'.encode())
     conf=(HERE/'sshd_config').read_text().replace('/etc/ssh/lab_host','/run/s7-host').replace('/etc/ssh/lab.pub','/run/server7/operators')
     add(ram,'s7/config',(conf+'\nPrintMotd no\nBanner /run/server7/status\n').encode())
@@ -75,6 +77,7 @@ def overlay(ram,folder,nonce,key,ops):
     for mod in route.NAT:
         add(ram,mod+'.ko',(modules/(mod+'.ko')).read_bytes())
     configuration(ram,folder,original,gateway)
+    shared.service(ram,add,replace,only,gateway)
     add(ram,'s7/host',old.HOST.read_bytes())
     replace(ram,'l1.nft',route.rules(original))
     replace(ram,'network/station',slot_board.association(ram['network/station'][0]))
@@ -147,6 +150,9 @@ def build_ram(root,profile,donor,run=None):
     ops=old.parse(server5.OPERATORS.read_bytes())
     require(ops and (WORK/'board-client.pub').read_bytes().split()[1] not in ops,'operator key')
     overlay(ram,root,nonce,key,ops)
+    import audit, control_test
+    audit.image(ram)
+    control_test.check(ram)
     require(b'heat-unpack' not in ram['s7/manager'][0] and
             b'station_ssh' not in ram['s7/manager'][0] and
             b'fixture' not in ram['s7/configure'][0],'manager diagnostics present')

@@ -41,7 +41,8 @@
  * hierarchy. Keep both outside the RAM guardian's subtree. */
 static unsigned generation;
 #define JOB(file) (generation?CG "/second" file:CG "/first" file)
-#define ROOT "/run/l2/.diskroot/C"
+#include "layout.h"
+#define ROOT S7_CROOT
 #define PART "/dev/sda41"
 static uint64_t ms(void){
     struct timespec t;clock_gettime(CLOCK_BOOTTIME,&t);
@@ -58,6 +59,7 @@ static _Noreturn void fail(const char *name,long long value,long long want,int l
 #define EQ(x,y) do{long long a_=(x),b_=(y);if(a_!=b_)fail(#x,a_,b_,__LINE__);}while(0)
 #define assert(x) OK(x)
 #include "links.inc"
+#include "restrict.h"
 
 static int handle(const char *path,int flags){
     int fd=open(path,flags|O_CLOEXEC,0600);
@@ -173,6 +175,11 @@ static void link_setup(void){
     configure("br0",MIRROR_IP);
     pid_t p=fork();OK(p>=0);
     if(!p)dns();
+    if (!access("/peer-setup",F_OK)) {
+        pid_t peer=fork();
+        OK(peer>=0);
+        if(!peer){execl("/bin/sh","sh","/peer-setup",NULL);_exit(120);}
+    }
     p=fork();OK(p>=0);
     if(!p && !strcmp(mode,"station")){
         EQ(chdir("/mirror"),0);
@@ -253,6 +260,17 @@ static void child_init(int slave,const char *phase){
     EQ(setsid(),1);
     for(int i=0;i<3;i++)EQ(dup2(slave,i),i);
 #ifdef S7_MANAGER
+    /* The small A image has no Python. Export only the immutable
+     * interpreter and library, never the RAM root or station config. */
+    dir("run/py");dir("run/py/bin");dir("run/py/lib");dir("run/py/lib/python3.13");
+    const char *from[]={"/debian/usr/bin/python3","/debian/usr/lib/python3.13",
+                        "/debian/usr/lib/aarch64-linux-gnu/libexpat.so.1"};
+    const char *to[]={"run/py/bin/python3","run/py/lib/python3.13","run/py/lib/libexpat.so.1"};
+    for(int i=0;i<3;i++){
+        if(i!=1)close(handle(to[i],O_WRONLY|O_CREAT|O_EXCL));
+        mountfs(from[i],to[i],NULL,MS_BIND,NULL);
+        mountfs(NULL,to[i],NULL,MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NODEV|MS_NOSUID,NULL);
+    }
     dir("run/server7");
     mountfs("/debian/slot/view","run/server7",NULL,MS_BIND,NULL);
     mountfs(NULL,"run/server7",NULL,MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NODEV|MS_NOEXEC|MS_NOSUID,NULL);
@@ -285,6 +303,7 @@ static void child_init(int slave,const char *phase){
         EQ(prctl(PR_CAPBSET_DROP,i,0,0,0),0);
     }
     EQ(close_range(3,~0U,0),0);
+    restrict_root();
     clearenv();setenv("container","lab",1);setenv("PATH","/usr/sbin:/usr/bin:/sbin:/bin",1);
     setenv("LANG","C",1);setenv("SYSTEMD_LOG_TARGET","console",1);setenv("SYSTEMD_COLORS","0",1);
     dprintf(2,"SYSTEMD_EXEC uid=%d gid=%d executable=%d\n",getuid(),getgid(),access("/usr/lib/systemd/systemd",X_OK));
@@ -323,6 +342,8 @@ static void launch(int report,int slave,const char *tty,const char *phase){
         if(!S_ISDIR(st.st_mode))fail(anchors[i],st.st_mode&S_IFMT,S_IFDIR,__LINE__);
     }
     tmp("run","size=48m,mode=0755");tmp("tmp","size=64m,mode=1777");
+    dir("run/lock");tmp("run/lock","size=4m,mode=1777");
+    dir("run/log");tmp("run/log","size=8m,mode=0755");
     tmp("sys","size=64k,mode=0755");dir("sys/fs");dir("sys/fs/cgroup");
     mountfs(NULL,"sys",NULL,MS_REMOUNT|MS_RDONLY|MS_NODEV|MS_NOSUID|MS_NOEXEC,NULL);
     tmp("dev","size=1m,mode=0755");dir("dev/pts");dir("dev/shm");
@@ -522,8 +543,9 @@ static int station_ssh(int action)
         execl("/ssh","ssh","-p","2222","-F","/dev/null","-oHostKeyAlias=lab",
               "-oStrictHostKeyChecking=yes","-oUserKnownHostsFile=/known","-oBatchMode=yes",
               "-oConnectTimeout=2","-i","/client","lab@" DISK_NAME,action==2?
-              "sudo -n /usr/local/sbin/prove-late":
-              "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/verified-install && tree --version >/dev/null && touch ~/checked",NULL);
+              "sudo -n /usr/local/sbin/prove-late":action==3?
+              "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/repair-failed && sudo -n systemctl is-active ssh":
+              "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/verified-install && tree --version >/dev/null && touch ~/checked && LD_LIBRARY_PATH=/run/py/lib /run/py/bin/python3 -IB /usr/local/lib/banner.py | grep -q 'UTC ntp'",NULL);
         _exit(127);
     }
     close(pipes[1]);
@@ -542,7 +564,12 @@ static void station_login(void)
     EQ(setns(home_ns,CLONE_NEWNET),0);
     for(int i=0;i<36;i++){
         sleep(4);
-        if(station_ssh(0)){
+        int bad=!access("/repair-error",F_OK);
+        if(station_ssh(bad?3:0)){
+            if (bad || !access("/repair",F_OK)){
+                dprintf(2,"REPAIR_LOGIN_OK\n");
+                break;
+            }
             dprintf(2,"STATION_HTTPS_SSH_OK\n");
             if(!access("/heat-idle",F_OK)){
                 close(handle("/heat-rest",O_WRONLY|O_CREAT));
@@ -557,7 +584,12 @@ static void station_login(void)
                     if(fixture_keys(1)){
                         dprintf(2,"KEY_READBACK_OK\n");
                         sleep(7);
-                        if(station_ssh(0)){
+                        int bad=!access("/repair-error",F_OK);
+        if(station_ssh(bad?3:0)){
+            if (bad || !access("/repair",F_OK)){
+                dprintf(2,"REPAIR_LOGIN_OK\n");
+                break;
+            }
                             dprintf(2,"RESTORED_LOGIN_OK\n");
                             close(handle("/simulate_late",O_WRONLY|O_CREAT));
                             sleep(7);
@@ -587,27 +619,45 @@ int main(void){
     dprintf(2,"SUPERVISOR phase=%s\n",mode);
     shell("/bin/busybox --install -s /bin");
     if(strcmp(mode,"station"))namespaces();
+    life=mmap(NULL,sizeof *life,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_ANONYMOUS,-1,0);
+    OK(life!=MAP_FAILED);
+    pid_t observer=-1;
     feed();link_setup();
     if(!strcmp(mode,"station")){
-        state.slot_utc=1;
+        if(access("/publication",F_OK)) {
+            shell("sh /time-test $(date +%s)");
+            OK(!access("/debian/run/server1.utc",F_OK));
+            life->slot_utc=1;
+        }
+        observer=fork();
+        OK(observer>=0);
+        if(!observer){
+            while (!s7_operator_due(ms())) usleep(250000);
+            dprintf(2,"OPERATOR_ARMED state=%d\n",life->slot_state);
+            _exit(0);
+        }
         pid_t tester=fork();
         OK(tester>=0);
         if(!tester){
-            if(!access("/heat-apt",F_OK))_exit(0);
+            if(!access("/heat-apt",F_OK) || !access("/publication",F_OK))_exit(0);
             station_login();
         }
     }
     if(!strcmp(mode,"offline"))shell("ip link set wlan0 down");
-    state.epoch=proof.epoch=now_ms();
-    state.armed=state.permitted=1;
-    state.battery=state.peak=30000;
+    life->epoch=proof.epoch=now_ms();
+    life->armed=life->permitted=1;
+    life->battery=life->peak=30000;
     memcpy(proof.seed,seed_map,32);
     proof.rc=do_once();
     proof.rc=s2_snapshot();
-    if (state.slot_heat) {
+    if (life->slot_state==1) life->slot_state=proof.release && proof.verified && !proof.rc?2:4;
+    /* The synthetic VM otherwise powers off between two guardian polls
+     * and loses the last serial observation on a fast unmount. */
+    if (observer>0 && !access("/debian/slot/stop",F_OK)) successful(observer);
+    if (life->slot_heat) {
         uint64_t t=ms();
         dprintf(2,"HEAT_CLOSE end=%llu elapsed=%llu ro=%u release=%u verified=%u\n",
-            (unsigned long long)t,(unsigned long long)(t-state.heat_at),
+            (unsigned long long)t,(unsigned long long)(t-life->heat_at),
             proof.end_ro,proof.release,proof.verified);
     }
     int good=!proof.rc && proof.release && proof.verified;
@@ -615,6 +665,21 @@ int main(void){
         proof.check,(long long)proof.observed,(long long)proof.wanted,proof.pass,proof.rc,proof.blocks);
     else dprintf(2,"GATE_CLOSED commands=%u blocks=%u flushes=%u pending=%u denied=%u\n",
         proof.sent,proof.blocks,proof.flushes,proof.pending,proof.denied);
+    if (!strcmp(mode,"rescue")) {
+        pid_t p=fork();
+        OK(p>=0);
+        if (!p) {
+            EQ(setgroups(0,NULL),0);
+            EQ(setresgid(1000,1000,1000),0);
+            EQ(setresuid(1000,1000,1000),0);
+            EQ(chdir("/debian/slot/A"),0);
+            OK(!access("var/lib/dpkg/status",R_OK) && access("var/lib/dpkg/status",W_OK));
+            OK(access(".",W_OK) && access("home/lab",W_OK));
+            dprintf(2,"RESCUE_READ_ONLY\n");
+            _exit(0);
+        }
+        successful(p);
+    }
     pulse->done=1;successful(feeder);
     if(return_deadline){
         long long margin=(long long)return_deadline-(long long)ms();

@@ -1,13 +1,34 @@
 /* Station child only. Status and keys are passed through a read-only,
  * socket-free directory. The disk manager never owns the UFS window. */
-#include "keys.inc"
-static int operator_stop;
+#include "enroll.inc"
 static const char *last_stop="unknown";
 static int s7_banner(const char *status)
 {
-    char buf[288];
+    char buf[288],clock[160]={0},feed[384];
+    if (life->slot_utc && ro_text("/debian/slot/time",clock,sizeof clock)) clock[0]=0;
     uint64_t now=now_ms(),until=proof.epoch+SLOT_SECONDS*1000ULL;
     int heat=life->slot_heat;
+    const char *wifi="unknown";
+    int level=-1,charging=-1;
+    unsigned voltage=0;
+#ifndef PAIR_VM
+    unsigned k=life->acquired;
+    if (k && k<=sizeof life->readings/sizeof life->readings[0]) {
+        const struct battery_reading *r=&life->readings[k-1];
+        level=r->soc;
+        charging=r->charging;
+        voltage=r->voltage_uv;
+    }
+    char carrier[8];
+    wifi=!access("/run/repairing",F_OK)?"repairing":
+        !ro_text("/sys/class/net/wlan0/carrier",carrier,sizeof carrier) &&
+        carrier[0]=='1' && access("/run/lease.stop",F_OK)?"up":"down";
+#endif
+    int len=snprintf(feed,sizeof feed,"sample_s=%llu wifi=%s charging=%s %s",
+        (unsigned long long)(now/1000),wifi,charging<0?"unknown":charging==1?"on":"off",clock);
+    if (level>=0 && len>0 && len<(int)sizeof feed)
+        len+=snprintf(feed+len,sizeof feed-len," soc256=%d uv=%u",level*256,voltage);
+    if (len<=0 || len>=(int)sizeof feed || ram_replace(S6_RAM "telemetry",feed,len)) return EIO;
     int n=snprintf(buf,sizeof buf,
         "server7 remaining_s=%llu cpu_mc=%d disk=%s last_stop=%s check=%s measured=%lld limit=%lld\n",
         (unsigned long long)(until>now?(until-now)/1000:0),life->peak,status,last_stop,
@@ -21,13 +42,12 @@ static void s7_finish(void)
     operator_close();
     unlink(S6_RAM "allow");
     s7_banner(proof.rc?"RAM":"closed");
-    if (operator_stop && proof.release && proof.verified && !proof.rc) life->stopped=1;
 }
-static int s7_prepare(void)
+static int s7_prepare(int c)
 {
     pid_t pid=fork();
     if (!pid) {
-        close_range(3,~0U,0);
+        if (fchdir(c) || close_range(3,~0U,0)) _exit(125);
         execl("/network/busybox","busybox","sh","/s7/configure",NULL);
         _exit(127);
     }
@@ -75,17 +95,17 @@ static int s7_run(int parent,int first,int replay)
     /* An interrupted-write profile cannot be enabled by a station command. */
     if (S7_CUT) return problem("cut_unqualified",0,1);
     if (chown(S6_RAM,S7_MAP_BASE,S7_MAP_BASE)) return problem("owner_view",errno,0);
-    fresh_pair=first;
-    if (read_operators(parent,0) || (first && save_operators(parent)) || operator_start())
+    if (s7_keys(parent) || operator_start())
         return EIO;
     last_stop=replay?"unclean":first?"first":"clean";
     if (replay && ram_replace(S6_RAM "replayed","1",1)) return problem("journal_flag",errno,0);
     while (!life->slot_utc && !life->slot_heat && active() && !life->slot_stop &&
            now_ms()<proof.epoch+300000) {
-        if (s7_banner("waiting-for-clock")) return problem("banner",errno,0);
+        if (s7_banner("waiting-for-utc")) return problem("banner",errno,0);
         usleep(250000);
     }
     if (life->slot_heat) {last_stop="heat"; return 0;}
+    if (life->slot_stop) {last_stop="operator";return 0;}
     if (!life->slot_utc) return problem("trusted_clock",0,1);
     if (!active() || life->slot_stop) return problem("start_cancelled",1,0);
     if (ram_replace(S6_RAM "allow","1",1)) return problem("admit_apt",0,1);
@@ -105,7 +125,6 @@ static int s7_run(int parent,int first,int replay)
 #endif
         if (life->slot_heat) {last_stop="heat";break;}
         if ((rc=operator_poll(parent))) break;
-        if (!access("/debian/slot/stop",F_OK)) {operator_stop=1;last_stop="operator";break;}
         uint32_t blocks,flushes;
         if ((rc=s7_budget(&blocks,&flushes))) break;
         if (blocks>=SLOT_BLOCK_LIMIT-RESERVE_BLOCKS || flushes>=SLOT_FLUSH_LIMIT-RESERVE_FLUSHES) {
@@ -127,10 +146,12 @@ static int s7_run(int parent,int first,int replay)
         usleep(100000);
     }
     unlink(S6_RAM "allow");
+    if (life->slot_stop) last_stop="operator";
     s7_banner(life->slot_heat?"thermal-stop":"closing");
     ram_replace(S6_RAM "warn","1",1);
-    uint64_t deadline=now_ms()+10000;
-    while (!rc && !life->slot_stop && active() && now_ms()<deadline) {
+    uint64_t notice=now_ms(),deadline=notice+10000;
+    while (!rc && active() && now_ms()<deadline) {
+        if (life->slot_stop && now_ms()-notice>=S7_NOTICE_MS) break;
         if (life->slot_heat) {
             /* Preserve the final part of the thermal budget for systemd,
              * release, fresh read-only verification and final snapshot. */

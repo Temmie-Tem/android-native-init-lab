@@ -25,6 +25,16 @@ def rules(original):
                 continue
             line = line.replace('2222, ', f'{RESCUE}, ')
         fw.append(line)
+        # The only new RAM egress is root DNS to the leased resolver
+        # and client-mode CT4 time. Replies must match a prior flow.
+        if 'type filter hook input ' in line:
+            fw.extend([f'        iifname "wlan0" ip saddr {gateway} {proto} sport 53 ct direction reply ct state established counter accept'
+                       for proto in ('udp','tcp')])
+            fw.append('        iifname "wlan0" meta nfproto ipv4 udp sport 123 ct direction reply ct state established counter accept')
+        if 'type filter hook output ' in line:
+            fw.extend([f'        oifname "wlan0" meta skuid 0 ip daddr {gateway} {proto} dport 53 counter accept'
+                       for proto in ('udp','tcp')])
+            fw.append('        oifname "wlan0" meta skuid 0 meta nfproto ipv4 udp dport 123 counter accept')
     text = '\n'.join(fw)+'\n'
     require('wlan0" ip saddr '+str(station)+' tcp dport { 2223,' in text,'station-only rescue')
     hook = '        type filter hook forward priority filter; policy drop;'

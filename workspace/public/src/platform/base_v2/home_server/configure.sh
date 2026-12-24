@@ -3,11 +3,14 @@
 set -eu
 umask 022
 b=/network/busybox
-cd /run/l2/.diskroot/.C.staging
+test -f usr/lib/systemd/systemd
 "$b" mkdir -p etc/apt/preferences.d etc/apt/sources.list.d etc/sudoers.d etc/ssh \
     var/log/journal etc/systemd/system/systemd-journald.service.d usr/local/sbin usr/local/bin
 "$b" rm -f etc/resolv.conf etc/apt/sources.list.d/debian.sources
 "$b" cp /s7/resolv etc/resolv.conf
+"$b" cp /s7/journal etc/systemd/journald.conf
+"$b" mkdir -p usr/local/lib
+"$b" cp /s7/banner.py usr/local/lib/banner.py
 "$b" cp /s7/config etc/ssh/sshd_config
 "$b" cp /s7/policy usr/local/sbin/s7-policy
 "$b" cp /s7/pins etc/apt/preferences.d/90-no-boot
@@ -45,7 +48,7 @@ APT::Update::Pre-Invoke { "/usr/local/sbin/s7-apt-open"; };
 DPkg::Pre-Install-Pkgs { "/usr/local/sbin/s7-policy"; };
 DPkg::Tools::Options::/usr/local/sbin/s7-policy::Version "1";
 EOF
-echo 'test ! -r /run/server7/status || cat /run/server7/status' >>etc/profile
+echo 'if test -t 0 && test -t 1; then LD_LIBRARY_PATH=/run/py/lib /run/py/bin/python3 -IB /usr/local/lib/banner.py; fi' >>etc/profile
 cd etc/systemd/system
 printf '[Service]\nOOMScoreAdjust=0\n' >systemd-journald.service.d/container.conf
 "$b" cat >server7.target <<'EOF'
@@ -59,12 +62,14 @@ EOF
 "$b" cat >s7-start.service <<'EOF'
 [Unit]
 After=systemd-journald.service
-Before=ssh.service
+
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/s7-start
 RemainAfterExit=yes
-TimeoutStartSec=240
+TimeoutStartSec=120
+TimeoutStopSec=3
+KillMode=control-group
 EOF
 "$b" cat >s7-warn.service <<'EOF'
 [Unit]

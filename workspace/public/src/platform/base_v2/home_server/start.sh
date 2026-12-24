@@ -14,7 +14,14 @@ for pair in cert.pem:certs/ca-certificates.crt certs:certs openssl.cnf:openssl.c
 done
 test -s /usr/lib/ssl/cert.pem
 if [[ -e /run/server7/replayed ]]; then
-    dpkg --configure -a
+    # Separate Wants= unit. No ssh.service dependency, even on timeout.
+    if timeout -k 3s 60s dpkg --configure -a; then
+        echo SERVER7_REPAIR_OK >/dev/console
+    else
+        rc=$?
+        echo "check=replay_dpkg measured=$rc limit=0" | tee /run/repair-failed >/dev/console
+        exit "$rc"
+    fi
 fi
 if ! dpkg-query -W -f='${Status}\n' sudo 2>/dev/null | grep -qx 'install ok installed'; then
     dpkg --install /run/server7/sudo.deb

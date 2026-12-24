@@ -89,10 +89,10 @@ def schedule(seconds,elapsed):
     return [s-60 for s in range(1800,seconds+1,1800) if s-60>elapsed]
 
 
-def watch(ssh,work,seconds,once,proof):
+def watch(ssh,work,seconds,once,proof,*,observer=False):
     def remote(cmd,timeout=35):
         return sp.check_output(ssh+[cmd],stdin=sp.DEVNULL,timeout=timeout)
-    if not once and remote('if test -s /run/server1.utc; then echo ready; fi')!=b'ready\n':
+    if not once and not observer and remote('if test -s /run/server1.utc; then echo ready; fi')!=b'ready\n':
         pc.set_utc(ssh)
     remote(pc.READY)
     def export():

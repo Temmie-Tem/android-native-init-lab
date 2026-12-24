@@ -12,6 +12,9 @@ static int request_disk_stop(uint64_t limit)
         uint64_t t=now_ms();
 #if defined(SERVER6) || defined(SERVER7)
         if (life->slot_heat>=S4_CPU_STOP_MC) break;
+#ifdef SERVER7
+        if (life->stopped || (life->slot_heat && !fresh(life->heat_at,t,S4_DRAIN_MS))) break;
+#endif
 #endif
         if (t>=limit || t-start>=5000 || life->failed || !life->armed ||
             life->peak<=0 || life->peak>=S4_STORAGE_STOP || life->battery<0 || life->battery>=45000 ||
