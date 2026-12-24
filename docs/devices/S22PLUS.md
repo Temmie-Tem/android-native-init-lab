@@ -2,267 +2,185 @@
 
 **English** · [한국어](S22PLUS.ko.md)
 
-## Device / SoC / kernel
+## The phone
 
-- Device: Samsung Galaxy S22+ (`SM-S906N`, `g0q`), exact firmware
-  `S906NKSS7FYG8`.
-- SoC: Qualcomm SM8450 / Snapdragon 8 Gen 1 (`taro`).
-- Kernel: source-matched Samsung vendor Linux
-  `5.10.226-android12-9-30958166-abS906NKSS7FYG8`.
+- Samsung Galaxy S22+ (`SM-S906N`, `g0q`), firmware `S906NKSS7FYG8`.
+- Qualcomm SM8450, sold as Snapdragon 8 Gen 1.
+- Kernels in this project: mainline Linux 7.2.11 and 7.3.11 today, Samsung's
+  vendor Linux 5.10.226 before that.
+- Storage: Android keeps a 32 GiB data partition. Linux has its own ext4
+  partition, `native_data`, of 191.458 GiB.
 
-## Role
+The goal is a Debian home server that runs from a charger and home Wi-Fi
+without a PC. [GOAL.md](../../GOAL.md) tracks the steps.
 
-The S22+ is the source-matched rebuilt-kernel and direct-native-PID1 research
-target. It now has bounded native-PID1 USB communication and authenticated
-command execution without Android userspace. P348 additionally proved bounded
-caller-selected shell commands in a read-only child view. Work since then moved
-to driving the panel directly from native PID 1: the P353-P361 series compared
-framebuffer paths and culminated in operator-observed clean output and repeated
-cached-buffer selection, and P362-P364 turned to native reboot/Download control,
-which remains unproved. Work since P375 has added an authenticated root command
-console and a native status HUD painted by PID 1. The P349 RAM workspace unit stays host-qualified and
-paused. Functional transport proof and
-detailed USB/Max77705 causal explanations are evaluated separately.
+## Where it stands on 25 December 2026
 
-## Visual evidence
+Every run sends one image to the BOOT partition, watches it for a fixed time,
+then puts the original BOOT back and checks Android. Mainline Linux is not
+installed permanently. The results below come from separate runs. No single
+run has shown all of them together.
 
-Photographs and clips of the P353-P361 display bring-up runs, ordered as a
-comparison rather than a chronology, are on a separate page:
-[S22+ display visual evidence](S22PLUS_DISPLAY_VISUAL_EVIDENCE.md).
+### What works on mainline Linux
 
-Continuous recordings of native PID 1 painting its own status text on the panel
-— the P376 boot HUD, then the P384 gauge HUD and its transition into Download —
-are collected on their own page:
-[S22+ boot HUD visual evidence](S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.md).
+| Result | What the run showed | Evidence |
+| --- | --- | --- |
+| Debian server from RAM | Six hours, twice, without a Wi-Fi drop. Once on 7.2.11, once on 7.3.11. | [Run 28](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-28-server5-a-six-hour-debian-server-with-the-operator-logged-in) · [Run 32](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-32-six-hours-on-linux-7311-with-nobody-at-home) |
+| Long observation | 12 hours in one boot, three times, with regular health checks. The first answered all 721 web and 721 SSH checks. | [18 Dec](../reports/S22PLUS_V2_SOAK12H_RUN2_2026-12-18.md) · [19 Dec](../reports/S22PLUS_BV2_12H_RUN2_2026-12-19.md) · [20 Dec](../reports/S22PLUS_BV2_ACM_12H_2026-12-20.md) |
+| Debian from the phone's own storage | About 28 minutes with the disk open in a 30-minute run. Login, `apt` and a clean close worked. | [Run 35](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-35-server7-a-separate-debian-on-the-phones-own-disk) |
+| Files survive a restart | The next disk run found the same file and the same package, then installed another. | [Run 38](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-38-server7-30b-the-same-debian-after-a-restart-of-the-phone) |
+| Wi-Fi under load | 407,046 packets and 54 of 54 transfers in 30 minutes, about 11 MB/s. | [Run 19](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-19-packet-id-0-reserved-plus-a-dma-barrier-no-stall-in-30-minutes) |
+| Memory speed | 18,048 and 18,731 MiB/s with automatic requests. An earlier run without any request read about 2,850. | [Run 22](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-22-server4-automatic-memory-speed-and-the-wi-fi-fix-together) · [Run 15](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-15-memory-is-slow-because-nobody-asks-for-speed) |
+| Return after a self restart | Wi-Fi was back and the rescue login open 60.9 s into the second boot. No PC answer, no key. | [Run 36](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-36-restart2-wi-fi-and-a-login-after-the-phone-restarts-itself) |
+| Return after missed watchdog feeds | A new boot followed when feeding stopped. It ended after 47 s, before a login. The log does not name the reset source. | [Run 34](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-34-stall1-the-hardware-watchdog-brings-the-phone-back) |
+| Linux 7.3.11 | Same speed as 7.2.11 in a 30-minute comparison from RAM. | [Run 30](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-30-first-boot-of-linux-7311-on-this-phone-equal-to-7211) |
 
-## Proven capabilities
+### What does not work yet
 
-- **PROVED — reproducible source-matched kernel build.** The rebuilt Full-LTO
-  kernel has the expected format and identity, and a bounded live candidate
-  booted the exact FYG8 Android userspace before clean rollback.
-- **PROVED — rebuilt-kernel early Android witness.** A later guarded candidate
-  reached the expected early Android PID1 path and preserved its retained
-  marker through the accepted acquisition channel.
-- **PROVED — direct native `/init` exec acceptance.** R4W1-D produced one exact
-  retained marker after successful `kernel_execve("/init")` while current was
-  PID 1. This proves the kernel accepted the intended native executable as PID
-  1. That historical marker alone did not prove the first userspace instruction;
-  the later native-PID1 communication results below establish runtime execution.
-- **PROVED — native-PID1 ACM arrival and bidirectional commands.** P3.25
-  retained the exact native banner. P3.26 proved the fixed bidirectional
-  exchange and BusyBox child execution; P3.27 proved three framed fixed
-  commands with clean completion.
-- **PROVED — authenticated bounded sessions.** P3.30 completed authentication
-  and three fixed commands. P3.35 proved three authenticated sessions in one
-  run: two on one tty descriptor and one after a planned host close/reopen,
-  with nine command executions, all exiting zero, and clean session closes. Exact
-  rollback and rooted FYG8 final health passed for those successful runs.
-- **PROVED — bounded read-only research shell.** P347 passed five shell
-  qualification sessions. P348 passed six initial sessions / 18 commands,
-  including a 120-second idle and clean reopen, then all five later acceptance
-  actions: checked snapshot, exit 7, timeout, authenticated cancel and
-  post-cancel output. Exact Magisk rollback and rooted FYG8 final health passed.
-  P348's last later witness was 390.137 seconds after lease opening; this does
-  not prove one hour. Both candidates are closed and consumed.
-- **PROVED — recovery-safe experiment mechanics.** Process-v2 runs distinguish
-  transfer, observation, rollback, and final health and preserve candidate
-  no-replay. Several later USB experiments closed safely as no-proof or
-  refutation without promoting candidate success.
-- **PROVED host-side — historical P3.19 USB plan static closure.** The plan has 73
-  rows, no missing declared dependency or ordering violation, exact module
-  bytes for its 72 vendor rows, and a built-in DWC3/gadget core. This is only a
-  static membership/order/ABI result.
-- **PROVED — P3.19 recovered final health.** The exact candidate and rollback
-  each transferred once, the journal closed, and rooted FYG8 Android health
-  passed. The formal result is `NO_PROOF_OBSERVER`, not USB success, and the
-  candidate is consumed without replay.
+- **It still needs the PC.** The PC sends the image and restores Android. In
+  disk runs it also renews a short write permit every 45 seconds.
+  A stay on a charger with no USB host has not been started.
+- **An interrupted disk write is untested.** The [recovery test](../reports/S22PLUS_SERVER7_CUT_H0_2026-12-25.md)
+  is on hold at the design stage. All disk writes so far were attended.
+- **The disk server still uses 7.2.11.** The [7.3.11 storage port](../reports/S22PLUS_SERVER7_STORAGE_7311_H0_2026-12-25.md)
+  has passed host tests only.
+- **Heat under full load is open.** Eight busy cores reached 64.6 °C in
+  [Run 13](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-13-wi-fi-stops-answering-while-sending-cpu-load-runs-into-the-heat-stop). Our own 65 °C limit ended [Run 31](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-31-server6-short-first-debian-from-the-phones-own-disk-ended-by-our-heat-limit) during a package install.
+  The [new cooling steps](../reports/S22PLUS_SERVER_HEAT_H0_2026-12-24.md) have
+  run at normal load only.
+- **A self restart does not bring the server back.** The rescue login closes
+  after 120 seconds and the phone goes to Download mode. The design for
+  [remembering a run across a restart](../reports/S22PLUS_SOLO1_H0_2026-12-25.md) is not built.
+- **Wired LAN is planned, not tested on the phone.** A
+  [host build](../reports/S22PLUS_USB_ETHERNET_BUILD_H0_2026-12-23.md) exists.
 
-## Partially proven / observed
+One rule was missed. [Run 26](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-26-cold-check-not-reached-usb-network-never-got-its-carrier), [Run 27](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-27-the-file-survived-the-reboot), [Run 28](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-28-server5-a-six-hour-debian-server-with-the-operator-logged-in) and [Run 32](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-32-six-hours-on-linux-7311-with-nobody-at-home) were away runs
+with a memory reservation released. The contract forbids that combination. All four
+closed healthy, and [the review](../reports/S22PLUS_RDX_AWAY_H0_2026-12-25.md)
+led to an image that keeps the reservation.
 
-- **observed — stock Android and stock first-stage CDC ACM are functional.** A
-  bounded stock control completed 128 framed exchanges, and an early Android
-  boot service repeated that result. Neither proves native-PID1 USB bring-up.
-- **observed — older direct-native runs lacked an accepted ACM receipt.**
-  This did not always mean no endpoint existed: P3.23/P3.24 later localized
-  host selector and tty-property defects. Their consumed no-proof results
-  remain separate from P3.25's accepted native banner.
-- **observed — historical session failures remain distinct.** P3.35's later idle action was
-  uncertain before authentication or command execution. P3.36–P3.39 retained
-  native banners but no successful authenticated session. P3.39 exposed a host
-  collector that stopped before the additional failure diagnostics.
-- **designed / host-qualified — P349 RAM workspace.** A/B builds, bounded
-  namespace/syscall tests and independent capability review passed for `/work`
-  (8 MiB, 256 inodes, UID/GID 65534) and fixed BusyBox script execution. Both
-  approved invocations aborted during host authentication before Download or
-  candidate transfer. No P349 native session ran.
-- **PROVED within P3.15 only — restart-side functional witnesses executed.**
-  The same run refuted the clean four-outer-work model. It did not prove USB2
-  pull-up at the connector, attachment, or transport.
-- **observed — stock recovery can write the SSUSB mode to `peripheral` and wait
-  for `a600000.dwc3`.** This positive control supports the direct-role design
-  shape, but uses a different runtime/Image and does not prove candidate bind.
+### Next step
 
-## Not yet proven
+A six-hour stay away from home with the reservation kept. It started at 04:33 on
+25 December. Its result was not recorded when this page was written. After that
+come recovery from an interrupted write without the PC, and the disk server on
+7.3.11. [Current experiments](../operations/CURRENT.md) has the live state.
 
-- **unproved —** actual hour-long residency and reliable long-idle/reopen
-  beyond the bounded successful sessions.
-- On-device P349 RAM persistence, script execution and its timed witnesses.
-- A general interactive PTY, unrestricted root shell, general file transfer,
-  persistent service, arbitrary ELF qualification or autonomous F1 operation.
-  P348's proved caller-selected commands remain confined to its bounded view.
-- A complete causal account of the USB/Max77705 bring-up and natural
-  UCSI/PMIC-GLINK role path. End-to-end transport success does not independently
-  measure every intermediate driver event or resolve the supplemental Carrier.
-- The cause of the later initial OPEN header rejection. Missing diagnostic
-  bytes from a failed collector do not prove the device sent none.
+## How mainline got this far
 
-## Current frontier
+| Date | Turning point | Evidence |
+| --- | --- | --- |
+| 28 Oct | First mainline image. The boot logo froze and USB stayed silent. | [ML001](../reports/S22PLUS_MAINLINE_ML001_RUN_2026-10-28.md) |
+| 4 Nov | First proof of Linux and USB, after one replug of the cable. | [ML021](../reports/S22PLUS_MAINLINE_ML021_RUN_2026-11-04.md) |
+| 5 Nov | Debian in RAM answered one SSH command. | [ML026](../reports/S22PLUS_MAINLINE_ML026_RUN_2026-11-05.md) |
+| 26 Nov | One write to the USB switch chip removed the replug. | [Route run](../reports/S22PLUS_MAINLINE_MAX77705_ROUTE_RUN_2026-11-26.md) |
+| 28 Nov | First storage write. Stock Android and a second mainline boot read it back. | [ML060 and ML061](../reports/S22PLUS_MAINLINE_ML060_ML061_UFS_PERSISTENCE_PASS_2026-11-28.md) |
+| 29 Nov | `native_data` mounted read-only, then one marker written. | [ML067](../reports/S22PLUS_MAINLINE_ML067_UFS_NATIVE_MOUNT_PASS_2026-11-29.md) · [ML069](../reports/S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md) |
+| 1 Dec | Wi-Fi joined the home network and reached an HTTPS server. | [Wi-Fi study](../reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#can-the-mainline-station-reach-a-public-https-endpoint) |
+| 2 Dec | Installed Debian ran as PID 1 from a read-only disk, with SSH over the LAN. | [Installed network](../reports/S22PLUS_INSTALLED_NETWORK_2026-12-02.md) |
+| 3 Dec | A common base image, and all eight CPUs. | [Base v1](../reports/S22PLUS_MAINLINE_BASE_V1_2026-12-03.md) · [SMP](../reports/S22PLUS_MAINLINE_SMP_RUN_2026-12-03.md) |
+| 13–14 Dec | Hands-off return after a deliberate stall. A dark panel seen by the maintainer. | [Stall trial](../reports/S22PLUS_W3_USB_2026-12-13.md) · [Panel](../reports/S22PLUS_SESSION_OLED_2026-12-14.md) |
+| 23 Dec | Wi-Fi stall traced to packet ID 0. | [Run 20](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-20-id-0-allowed-again-stall-at-976-packets-cause-proved) |
 
-Snapshot checked on 2026-09-12. The most recent completed display milestone is
-the P353-P361 line. Those runs compared framebuffer paths, and each closed with a
-machine verdict that **PROVED** authenticated dispatch and exact rollback, while
-the clean output itself is **observed** by the operator and corroborated by
-photographs and clips, not proved by readback. P361 is the furthest of them:
-eleven blocking atomic commits alternating between two prepainted cached buffers,
-ending held on the first. Why write-combine buffers corrupted and cached buffers
-did not remains **unproved**. See
-[display visual evidence](S22PLUS_DISPLAY_VISUAL_EVIDENCE.md).
+[Project history](../overview/PROJECT_HISTORY.md) tells why the direction changed.
 
-P362 closed as host analysis plus one fixed D0 module census. P363 and P364
-attempted native reboot/Download control and both closed `NO_PROOF_OBSERVER`
-with healthy rollback; P364's diagnostic channel retained 28 authenticated
-progress frames before an SDAM provider check returned EINVAL, so renderer
-creation and Download control were not reached. **Native normal reboot remains
-unproved, and at this point in the history Download had not been reached at
-all.**
+## Earlier work on Samsung's vendor kernel
 
-P365 then closed `NO_PROOF_OBSERVER` as well, but reached further: its corrected
-ARM64 flags passed every preparation stage, and 46 authenticated progress
-records, ten swap submissions and an accepted Download CONTROL were retained.
-The operator **OBSERVED** changing screen output followed by screen-off and
-arrival in Download mode without physical intervention, further than P363 or
-P364 reached. The machine's bounded Download-arrival and causal proof remained
-**unproved** for that run. The execution stopped during post-CONTROL USB
-inventory after the device node disappeared; one same-journal rollback-only
-recovery then restored the exact rooted FYG8 state and verified final health.
+From July to October 2026 this phone ran Samsung's Linux 5.10.226, first
+with our own `/init` as PID 1 and then with Debian. That line ended when the
+project chose mainline on 27 October. Its results stand, each within its own
+run. Its open points are kept as they were.
 
-P375 and P376 then closed successfully. P375 gave native PID 1 an authenticated
-root command console over its CDC ACM transport; P376 added a separate text HUD
-child beside it. P376's attended run passed all six fixed qualifications and its
-three planned commands, retained three matched HUD frames and a later
-`HUD_STILL_UPDATING` confirmation, and completed one exact rollback with verified
-final health. The operator **OBSERVED** the `NATIVE INIT` text and an increasing
-uptime on the physical panel; machine pixel proof is not claimed, and the run's
-ACK-only `software_download_arrival=UNPROVED` and supplemental
-`p376_proof_class=NO_PROOF_OBSERVER` are unchanged. See
-[boot HUD visual evidence](S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.md).
+### Pictures
 
-Work after P376 extended the HUD to fixed system-status collection — uptime,
-console state, memory used/total/available, aggregate CPU usage, and battery
-capacity, charge status and temperature — under the same immutable-buffer and
-matched-flip retirement rules. Physical display remains operator observation
-there too, and kernel/PID1-stall recovery is still not claimed.
+- [Display](S22PLUS_DISPLAY_VISUAL_EVIDENCE.md): photos and clips of P353 to P361, ordered as a comparison.
+- [Boot HUD](S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.md): PID 1 drawing its own status text, P376 and P384.
 
-P384 closed the first attended native roundtrip. One N installation reached
-authenticated native health and a timely exact Download; the same N was then
-restored, came up with a fresh kernel boot identity and a distinct nonce, passed
-authenticated health again and returned to Download a second time; one exact
-Android A cleanup and a final health check closed the run. It completed
-`PASS_F1_V2_P384_ROOT_CONSOLE_AND_ROLLED_BACK`, CLOSED/19, with
-`recovery_required=false`, and is consumed and not replayable. Its HUD carried
-live gauge values — state of charge, voltage and current — which had taken five
-candidates to confirm. Software-causal attribution for either Download arrival
-remains **UNPROVED**, and the run's records mark physical intervention
-**UNOBSERVED** rather than proving its absence. A continuous operator recording
-of the native-to-Download transition is on the
-[boot HUD visual evidence](S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.md) page.
+### Proved
 
-P385 then established the first **admitted native baseline**. An ordinary
-candidate is one-shot: its installation claim is consumed and the same content
-cannot be reinstalled. An admitted baseline is the single reviewed exception, so
-the same image may be restored later under a separately intended role. The live
-bootstrap closed `NATIVE_CLOSED` with `recovery_required=false`, proving
-same-boot reentry across a clean DETACH and an actual descriptor close and
-reopen on each of two boots, with two successful authentications per boot. Six
-authentication slots and 893.438 seconds of the original native lifetime were
-still unused at final descriptor close. A separately approved exact Android A
-exit later returned the device to Android with verified final health. An
-admitted baseline is **not** a resident install: every session keeps the
-original eight-authentication and 900-second boot limit and ends by leaving
-native. Unlimited service, automatic stall recovery, persistent data work and a
-v0.2.0 release are not established.
+- **Rebuilt kernel.** A Full-LTO kernel built from Samsung's matching source
+  booted the FYG8 Android.
+  [R3C1](../reports/S22PLUS_FYG8_R3C1_LIVE_RESULT_2026-07-12.md)
+- **Our `/init` accepted as PID 1.** The kernel executed it and left one exact
+  marker. That marker alone did not show the first userspace instruction. The
+  USB results below did.
+  [R4W1-D](../reports/S22PLUS_FYG8_R4W1D_F1_LIVE_PASS_2026-07-21.md)
+- **USB serial from PID 1.** First the
+  [banner](../reports/S22PLUS_FYG8_P325_F1_ACM_PRIMARY_PASS_2026-09-02.md),
+  then [two-way traffic and BusyBox](../reports/S22PLUS_FYG8_P326_F1_BIDIRECTIONAL_USB_BUSYBOX_PASS_2026-09-02.md),
+  then [three framed commands](../reports/S22PLUS_FYG8_P327_F1_FRAMED_EXEC_FIXED_COMMANDS_PASS_2026-09-02.md).
+- **Authenticated sessions.** [P3.30](../reports/S22PLUS_FYG8_P330_F1_AUTHENTICATED_COMMAND_PASS_2026-09-03.md)
+  ran three commands. [P3.35](../reports/S22PLUS_FYG8_P335_F1_ATTENDED_RESIDENT_PASS_2026-09-04.md)
+  ran three sessions with nine commands, all with exit status zero.
+- **Read-only shell.** [P347](../reports/S22PLUS_FYG8_P347_OUTPUT_TIMING_PREPARED_2026-09-06.md)
+  passed five sessions. [P348](../reports/S22PLUS_FYG8_P348_RETAINED_SHELL_PREPARED_2026-09-06.md)
+  passed six sessions with 18 commands and a 120-second idle, then five later
+  actions. Its last witness came 390 seconds after the start, not an hour.
+- **Display control.** P353 to [P361](../reports/S22PLUS_FYG8_P361_REPEATED_FRAME_PREPARATION_2026-09-07.md)
+  proved the commands and the rollback. The clean picture was observed by the
+  maintainer and filmed, not read back.
+- **Root console and status HUD.** [P375](../reports/S22PLUS_FYG8_P375_ROOT_CONSOLE_H0_2026-09-09.md)
+  gave PID 1 an authenticated root command console.
+  [P376](../reports/S22PLUS_FYG8_P376_BOOT_HUD_H0_2026-09-09.md) drew the status
+  text beside it. The picture is again an observation.
+- **Native round trip.** [P384](../reports/S22PLUS_FYG8_NATIVE_ROUNDTRIP_FOLLOWUP_V2_H0_2026-09-10.md)
+  installed one image, went to Download, installed the same image again and
+  returned to Android. What caused each arrival in Download is unproved.
+- **First reusable native image.** [P385](../reports/S22PLUS_FYG8_NATIVE_BASELINE_V1_H0_2026-09-10.md)
+  proved reconnecting within one boot, on two boots. It was not a permanent
+  installation.
+- **Thirty minutes of native PID 1.** [P386](../reports/S22PLUS_P385_EXIT_P386_F1_PREPARATION_2026-09-11.md)
+  passed four authenticated checks over 30 minutes 25 seconds.
+- **The storage split.** A native partition was
+  [created](../reports/S22PLUS_NATIVE_GPT_128G_LIVE_2026-09-15.md),
+  [enlarged](../reports/S22PLUS_ANDROID32_LIVE_2026-09-16.md) and
+  [formatted with ext4](../reports/S22PLUS_NATIVE_EXT4_FIRST_RUN_2026-09-17.md).
+  A test file survived into a fresh boot.
+- **Debian as PID 1 from that partition.** [P410](../reports/S22PLUS_DEBIAN_HANDOFF_P410_FIRST_RUN_2026-09-30.md)
+  reached Debian's init but no service. [P456](../reports/S22PLUS_DEBIAN_MINIMAL_P456_RUN_2026-10-24.md)
+  was the first full boot to SSH and watched services for 120 seconds.
+- **Debian across a reboot.** [P458](../reports/S22PLUS_DEBIAN_REBOOT_P458_SUCCESSOR_RUN_2026-10-25.md)
+  passed two boots, [P459](../reports/S22PLUS_DEBIAN_CRON_P459_RUN_2026-10-25.md)
+  kept the result of a cron job, and [P462](../reports/S22PLUS_DEBIAN_PACKAGE_P462_RUN_2026-10-27.md)
+  kept an installed package.
+- **Recovery that never repeats a transfer.** P3.19 closed healthy although the
+  experiment gave no USB proof. On the host, its
+  [USB plan](../reports/S22PLUS_FYG8_P319_SSUSB_UDC_PLAN_CLOSURE_H0_2026-08-24.md)
+  was complete: 73 rows with no missing dependency.
 
-Completed scopes are named as functional versions under the
-[S22+ version/candidate/run naming convention](../operations/S22PLUS_FYG8_VERSIONING.md),
-which maps each version to unchanged artifacts and to its historical P number.
-**The exact current functional version and the active bounded unit are
-maintained in [`GOAL.md`](../../GOAL.md), not on this page.** A version name
-records a verified bounded scope; it is never a new build, a resident native
-install, or a claim of stability, repeated boot or long-running operation.
+### Observed, failed or left open
 
-The P349 RAM workspace and actual-hour witness unit remains
-host-qualified and paused; neither of its prepared invocations transferred a
-candidate.
+- Samsung's own USB serial worked in [stock Android](../reports/NATIVE_INIT_V3403_S22PLUS_O0_STOCK_USB_CONTROL_LIVE_2026-07-10.md)
+  for 128 exchanges. It was the control for the later failures.
+- P3.23 and P3.24 looked silent because of faults in the PC tools. P3.36 to
+  [P3.39](../reports/S22PLUS_FYG8_P339_INITIAL_CAPTURE_INCIDENT_2026-09-05.md)
+  showed banners but no authenticated session.
+- P3.15 proved that its restart functions ran. It did not prove a USB connection.
+- [P349](../reports/S22PLUS_FYG8_P349_RAM_WORKSPACE_PREPARED_2026-09-06.md), a RAM
+  workspace, was only tested on the host. Both live attempts stopped before any transfer.
+- P363, P364 and [P365](../reports/S22PLUS_FYG8_P365_ARM64_AND_PERSISTENCE_PREPARATION_2026-09-08.md)
+  did not prove a native way into Download. In P365 the maintainer saw it happen
+  without touching the phone.
+- After P386, a [long native stay](../reports/S22PLUS_NATIVE_RESIDENT_D0_2026-09-14.md)
+  stopped answering its serial console. The cause was not found.
+- [P401](../reports/S22PLUS_DEBIAN_P401_FIRST_RUN_2026-09-23.md) and
+  [P404](../reports/S22PLUS_DEBIAN_INSTALLED_BOOT_P404_FIRST_RUN_2026-09-23.md),
+  the first Debian attempts, never appeared on USB.
+- [P463](../reports/S22PLUS_DEBIAN_APT_P463_RUN_2026-10-27.md), `apt` over USB,
+  failed because the PC tool could not read a Korean network name.
+- Why write-combined framebuffers looked corrupted and cached ones did not is
+  unproved. So is a full account of the USB start-up on the vendor kernel.
 
-The exact current state belongs in [GOAL.md](../../GOAL.md) and the target
-contract. This page creates no execution authority or replay.
+### Record keeping
 
-## Major milestones
+- [Version, candidate and run names](../operations/S22PLUS_FYG8_VERSIONING.md)
+- [Run ledger](../operations/CAMPAIGN_LEDGER_S22PLUS.md) · [evidence index](../reports/S22PLUS_FYG8_NATIVE_PID1_USERSPACE_EXPERIMENT_EVIDENCE_LEDGER_2026-07-22.md)
+- [P3.19 USB audit](../reports/S22PLUS_FYG8_USB_COMPREHENSIVE_INVESTIGATION_AUDIT_H0_2026-08-30.md)
+- P3.19 tools: [post-live decoder](../../workspace/public/src/scripts/revalidation/s22plus_fyg8_p319_postlive_decoder.py) ·
+  [kmsg prototype](../../workspace/public/src/scripts/analysis/s22plus_fyg8_p319_kmsg_record_envelope.py)
 
-1. Exact FYG8 source and Full-LTO build closure produced a rebuilt kernel that
-   booted Android.
-2. Retained-witness work established reliable acquisition and strict absence
-   classification boundaries.
-3. R4W1-D proved direct native `/init` exec acceptance at PID 1.
-4. Later USB runs separated functional restart witnesses from connector and
-   transport claims, including explicit refutations and no-proof terminals.
-5. P3.19 closed static module/order/ABI questions but its live result exposed
-   an observer failure and provided no USB success.
-6. P3.25 proved native-PID1 ACM arrival; P3.26/P3.27 added bidirectional
-   BusyBox execution and framed fixed commands.
-7. P3.30 proved authentication; P3.34/P3.35 established bounded multiple
-   sessions with healthy rollback. Later idle/reopen failures remain separate.
+## Where the rules are
 
-8. P347 qualified the isolated read-only shell; P348 proved later caller-selected
-   use and clean reopen, followed by exact healthy rollback.
-9. P349 qualified a RAM workspace on the host. Both live invocations stopped
-   before transfer; the actual-hour and on-device RAM tests await attendance.
-
-## Architecture summary
-
-```text
-bootloader
-  -> source-matched Samsung 5.10.226 kernel
-    -> custom static /init running as PID 1
-      -> vendor USB bring-up and CDC ACM
-      -> authenticated bounded session
-        -> bounded read-only BusyBox shell commands and framed results
-      -> exact boot rollback and rooted Android health
-```
-
-The bounded flow is supported by the linked successful runs. It is not an
-unrestricted root shell or a continuously operating service, and it does not settle
-every internal USB causal question.
-
-## Authoritative evidence links
-
-- [Read-only shell qualification](../reports/S22PLUS_FYG8_P347_OUTPUT_TIMING_PREPARED_2026-09-06.md)
-- [Retained read-only shell result](../reports/S22PLUS_FYG8_P348_RETAINED_SHELL_PREPARED_2026-09-06.md)
-- [RAM workspace preparation and authentication stops](../reports/S22PLUS_FYG8_P349_RAM_WORKSPACE_PREPARED_2026-09-06.md)
-- Native ACM arrival: [Native ACM arrival](../reports/S22PLUS_FYG8_P325_F1_ACM_PRIMARY_PASS_2026-09-02.md)
-- Bidirectional BusyBox proof: [Bidirectional BusyBox proof](../reports/S22PLUS_FYG8_P326_F1_BIDIRECTIONAL_USB_BUSYBOX_PASS_2026-09-02.md)
-- Framed fixed commands: [Framed fixed commands](../reports/S22PLUS_FYG8_P327_F1_FRAMED_EXEC_FIXED_COMMANDS_PASS_2026-09-02.md)
-- Authenticated commands: [Authenticated commands](../reports/S22PLUS_FYG8_P330_F1_AUTHENTICATED_COMMAND_PASS_2026-09-03.md)
-- Three-session proof: [Three-session proof](../reports/S22PLUS_FYG8_P335_F1_ATTENDED_RESIDENT_PASS_2026-09-04.md)
-- Initial capture failure: [Initial capture failure](../reports/S22PLUS_FYG8_P339_INITIAL_CAPTURE_INCIDENT_2026-09-05.md)
-- Current frontier: [GOAL.md](../../GOAL.md)
-- Binding target contract: [S22+ FYG8 target contract](../operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md)
-- Historical run ledger: [S22+ campaign ledger](../operations/CAMPAIGN_LEDGER_S22PLUS.md)
-- Epistemic experiment index: [native PID1/userspace evidence ledger](../reports/S22PLUS_FYG8_NATIVE_PID1_USERSPACE_EXPERIMENT_EVIDENCE_LEDGER_2026-07-22.md)
-- Rebuilt-kernel Android proof: [R3C1 live result](../reports/S22PLUS_FYG8_R3C1_LIVE_RESULT_2026-07-12.md)
-- Direct PID1 boundary: [R4W1-D live pass](../reports/S22PLUS_FYG8_R4W1D_F1_LIVE_PASS_2026-07-21.md)
-- Stock ACM positive control: [O0 stock USB control](../reports/NATIVE_INIT_V3403_S22PLUS_O0_STOCK_USB_CONTROL_LIVE_2026-07-10.md)
-- Historical static USB closure: [P3.19 SSUSB/UDC plan closure](../reports/S22PLUS_FYG8_P319_SSUSB_UDC_PLAN_CLOSURE_H0_2026-08-24.md)
-- Historical USB audit and live interpretation: [P3.19 comprehensive USB audit](../reports/S22PLUS_FYG8_USB_COMPREHENSIVE_INVESTIGATION_AUDIT_H0_2026-08-30.md)
-- Additive post-live decoder: [`s22plus_fyg8_p319_postlive_decoder.py`](../../workspace/public/src/scripts/revalidation/s22plus_fyg8_p319_postlive_decoder.py)
-- Historical H0 kmsg prototype: [`s22plus_fyg8_p319_kmsg_record_envelope.py`](../../workspace/public/src/scripts/analysis/s22plus_fyg8_p319_kmsg_record_envelope.py)
+The [S22+ lean contract](../operations/S22PLUS_LEAN_CONTRACT.md) governs new
+runs. The [older target contract](../operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md)
+is history. This page gives no permission to touch a phone.

@@ -47,9 +47,9 @@
 | 결과 | 근거 |
 | --- | --- |
 | RAM 서버로 6시간 동안 Wi-Fi 끊김 없음, 커널 두 버전에서 한 번씩 | [실행 28, 32](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
-| 폰 저장장치의 데비안이 30분 동안 돌고 `apt`도 됨 | [실행 35](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+| 폰 저장장치의 데비안이 30분 동안 돌고 `apt`도 됨. 쓰기 허가는 PC가 45초마다 갱신 | [실행 35](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
 | 폰을 재시작한 뒤에도 파일과 설치한 프로그램이 남아 있음 | [실행 38](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
-| 커널이 멈추면 하드웨어 워치독이 재시작함 | [실행 34](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+| 워치독에 신호를 끊으면 폰이 재시작함. 로그에 재시작 원인은 남지 않음 | [실행 34](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
 | 스스로 재시작한 뒤 PC 도움 없이 61초 만에 Wi-Fi와 로그인 복귀 | [실행 36](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
 
 모두 별개의 실행입니다. 이 모든 것을 한 번에 보여준 실행은 아직 없습니다.

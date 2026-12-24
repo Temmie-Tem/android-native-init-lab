@@ -28,7 +28,7 @@ there (38).
 | --- | --- | --- |
 | 1. Heat | Eight busy cores and `apt` are held by frequency steps, reviewed | Policy built and reviewed. Run 35 carried it at normal load and stayed below 65 °C. No eight-core load on the phone yet |
 | 2. Disk session kept | Packages and home files survive the next start | **Shown.** Files and packages of run 35 were there after a restart (38) |
-| 3. A real system on disk | systemd, own network access and `apt` without the PC, no 2 GiB ceiling | **Shown** for 30 minutes without help from anyone (38) |
+| 3. A real system on disk | systemd, own network access and `apt` without the PC, no 2 GiB ceiling | **Shown** for 30 minutes (38). The PC still admits the storage and renews the write permit every 45 s |
 | 4. Unattended writes | Contract terms adopted by the operator, dirty stop recovered without the PC | Revision 176 adopted, one clean close shown (35). Open: [recovery from an interrupted write](docs/reports/S22PLUS_SERVER7_CUT_H0_2026-12-25.md) without the PC |
 | 5. Return without the PC | A hang, panic and power loss each end in a running server or a safe stop | Self restart and watchdog reset shown (33, 34). With the longer deadline Wi-Fi and login came back after a self restart (36). Open: remember the run across a restart, [kept on disk](docs/reports/S22PLUS_SOLO1_H0_2026-12-25.md) |
 | 6. Detached stay | 24 hours, then a week, on a charger with no USB host | Not started |

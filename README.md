@@ -48,9 +48,9 @@ As of 25 December 2026. [Current experiments](docs/operations/CURRENT.md) has th
 | Result | Evidence |
 | --- | --- |
 | Six hours as a RAM server without a Wi-Fi drop, once per kernel version | [Runs 28 and 32](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
-| Debian on its own storage for 30 minutes, with `apt` | [Run 35](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+| Debian on its own storage for 30 minutes, with `apt`. A PC renewed the write permit every 45 s | [Run 35](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
 | Files and packages still there after the phone restarted | [Run 38](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
-| Hardware watchdog restarts a stalled kernel | [Run 34](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
+| The phone resets and starts again once the watchdog is no longer fed. The log does not name the reset source | [Run 34](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
 | Wi-Fi and login return 61 s after a self restart, without the PC | [Run 36](docs/reports/S22PLUS_LEAN_RUNS_2026-12-23.md) |
 
 These are separate runs. No single run has shown all of it together.

@@ -2,36 +2,45 @@
 
 [English](README.md) · **한국어**
 
-이 디렉터리는 저장소의 세 기기를 외부 독자가 빠르게 이해할 수 있게 정리한
-안내서입니다. Binding target contract, 현재 GOAL 파일, campaign ledger, run
-report를 대체하지 않으며, 해당 기록이 계속 정본입니다.
-
-## 증거 용어
-
-- **PROVED(증명됨)** — 하나의 bounded run에서 명시된 evidence contract가
-  받아들였거나, 명시된 범위에 대해 재현 가능한 host-side proof가 성립한 상태.
-- **OBSERVED(관측됨)** — PROVED로 올라가지 않은 직접 관측. 등급 라벨로 쓸 때는
-  대문자 토큰을 쓰고, 일반 문장에서는 "observed"를 문법에 맞게 씁니다.
-- **designed(설계됨)** — host-side에서 구현하거나 문서화했지만, 별도 명시가
-  없으면 runtime에서 증명되지 않은 상태.
-- **unproved(미증명)** — 해당 claim을 받아들일 수 있는 증거가 저장소에 없는 상태.
-
-이 label은 각 claim의 범위 안에서만 유효합니다. 서로 다른 run의 증거를 합쳐
-새로운 end-to-end 성공으로 만들지 않습니다.
+폰 세 대가 무엇을 보여 줬고 무엇을 아직 못 보여 줬는지 정리했습니다. 폰은 모두
+관리자의 것입니다. 이 페이지들은 요약이고, 정본은 링크된 보고서와 목표 문서, 계약입니다.
 
 ## 한눈에 보기
 
-S22+ 행은 2026-09-12 기준이며, 나머지 행은 2026-09-05 시점 요약을 유지합니다. 이후 변동은 각 GOAL을 확인합니다.
+2026년 12월 25일 기준입니다. A90 행은 9월 5일 이후 달라진 것이 없습니다.
 
-| 기기 | SoC / kernel | 확립된 결과 | 현재 프론티어 | 핵심 미증명 경계 |
+| 폰 | 칩과 커널 | 지금까지 보여 준 것 | 다음 질문 | 아직 못 보여 준 것 |
 | --- | --- | --- | --- | --- |
-| [Galaxy A90 5G](A90.ko.md) (`SM-A908N`)<br>[시각 증거](A90_VISUAL_EVIDENCE.ko.md) | Qualcomm SM8150 / vendor Linux 4.14.190 | **PROVED(증명됨):** native PID 1, ACM/NCM, native Wi-Fi/audio와 bounded Debian PID 1/SSH/display 결과 | 마지막 추적 상태는 H41 Native에 주차; exact V2321 rollback/health 종결이 아직 남아 있으며 isolated-Debian 서버 작업은 일시 중지 | 선택한 isolated-Debian architecture를 통합한 persistent run; H41 playback과 복구 종결 |
-| [Galaxy S22+](S22PLUS.ko.md) (`SM-S906N`, FYG8)<br>[디스플레이 시각 증거](S22PLUS_DISPLAY_VISUAL_EVIDENCE.ko.md)<br>[부팅 HUD 시각 증거](S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.ko.md) | Qualcomm SM8450 / vendor Linux 5.10.226 | **PROVED(증명됨):** rebuilt-kernel Android boot, native-PID1 ACM, 인증된 제한적 읽기 전용 셸과 healthy rollback (P348까지); P353~P361은 display dispatch/rollback을 **PROVED**, 반복 framebuffer 선택을 포함한 깨끗한 cached-buffer 출력을 **OBSERVED(관측)**; P375 이후 작업은 인증된 루트 명령 콘솔과 uptime·콘솔 상태·메모리·CPU·배터리 항목을 싣는 네이티브 PID1 상태 HUD를 **PROVED**, 패널 위 출력을 **OBSERVED(관측)**; P384는 설치·인증된 건강·기한 내 정확한 Download·새 커널 부팅 신원 위의 same-N 복원·정확한 Android 정리로 이어지는 완전한 입회 네이티브 왕복을 **PROVED**, P385는 두 부팅에 걸친 same-boot 재진입과 함께 첫 admitted native baseline을 **PROVED** | 완료된 각 범위는 정확한 롤백과 최종 건강 확인으로 닫히고 native 세션·재실행 권한을 남기지 않음; 정확한 현재 기능 버전과 다음 bounded unit은 `GOAL.md`가 정본 | 기기에서 뒷받침된 P349 1시간 witness, 상주·무제한 root shell, pixel readback, WC/CACHED 깨짐 원인, 네이티브 정상 reboot, Download의 software-causal 귀속, 무인 운용, 상주 네이티브 운용, PID1/커널 정지 복구 |
-| [Galaxy S20+ 5G](S20PLUS.ko.md) (`SM-G986N`) | Qualcomm SM8250 / vendor Linux 4.19.113 | **PROVED(증명됨):** onboarding, resident Magisk, retained T2 TWRP, P0 V3 전송/정상 rollback | P0 V3 NO_PROOF 이후 초기 부팅 pstore/PMSG 관측 | Custom native PID 1, live 초기 부팅 retention, autonomous F1 |
+| [Galaxy S22+](S22PLUS.ko.md)<br>`SM-S906N` | SM8450<br>메인라인 7.2.11, 7.3.11 | RAM에서 Debian 서버 6시간, 두 번. 별도로 폰 저장소에서 30분씩, 재시작 뒤 파일 유지. | 디스크 서버가 쓰기 중단에서 PC 없이 복구되는가? | PC 없이 버티기. 사람 없는 디스크 쓰기. |
+| [Galaxy S20+ 5G](S20PLUS.ko.md)<br>`SM-G986N` | SM8250<br>메인라인 7.3.11 | 7.3.11에서 RAM Debian 30분. 7.2.11에서 저장소 읽기 804 MiB/s. | 여섯 시간을 버티는가? 쉴 때 전력은 어디에 쓰이는가? | Linux용 저장 공간. 멈췄을 때 키 없이 복귀. |
+| [Galaxy A90 5G](A90.ko.md)<br>`SM-A908N` | SM8150<br>벤더 4.14.190 | **PROVED:** 네이티브 PID 1, USB 시리얼과 네트워크, Wi-Fi, 오디오, 제한된 Debian PID 1·SSH·화면 실행. | 중단 상태. 마지막 기록은 H41 Native. V2321 복원과 상태 확인이 남음. | 격리된 Debian을 합친 지속 실행. H41 재생과 복구 마무리. |
+
+사진과 영상: [A90](A90_VISUAL_EVIDENCE.ko.md) ·
+[S22+ 디스플레이](S22PLUS_DISPLAY_VISUAL_EVIDENCE.ko.md) ·
+[S22+ 부팅 HUD](S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.ko.md)
+
+## 증거 용어
+
+- **PROVED(증명됨)**: 범위를 정한 실행 한 번에서 정해 둔 증거 기준을 통과했거나, 밝힌
+  범위 안에서 PC로 되풀이해 확인할 수 있는 것.
+- **OBSERVED(관측됨)**: 직접 봤지만 PROVED로 올리지 않은 것. 일반 문장의 "관측"은
+  평소 뜻으로 씁니다.
+- **designed(설계됨)**: PC에서 만들었거나 문서로 정리한 것. 따로 밝히지 않으면 폰에서
+  보여 준 적이 없습니다.
+- **unproved(미증명)**: 받아들일 만한 증거가 저장소에 없는 것.
+
+12월 23일 이후의 실행 기록은 주로 무엇을 쟀고, 무엇을 추론했고, 무엇을 보여 주지
+못했는지로 씁니다. 서로 다른 실행의 결과를 더해 하나의 완전한 성공으로 만들지 않습니다.
 
 ## 읽는 순서
 
-먼저 위의 기기별 페이지를 읽습니다. 현재 상태는 각 GOAL 링크, 기기 authority는
-target contract, 과거 결과는 ledger와 개별 report를 확인합니다. Host-side
-`PASS_GO`는 명시된 capability만 qualification하며, live result나 standing device
-authority의 증거가 아닙니다.
+1. 위 표에서 폰 페이지를 고릅니다.
+2. 지금 상태는 [현재 실험](../operations/CURRENT.md)에서 보고, 이어서 목표 문서를
+   읽습니다. [S22+](../../GOAL.md), [S20+](../../GOAL_S20PLUS.md), [A90](../../GOAL_A90.md).
+3. 실행 기록: [S22+](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md),
+   [S20+ 1~44](../reports/S20PLUS_LEAN_RUNS_2026-12-23.md),
+   [S20+ 45부터](../reports/S20PLUS_LEAN_RUNS_2026-12-24.md).
+4. 방향이 바뀐 이유는 [프로젝트 연혁](../overview/PROJECT_HISTORY.ko.md)에 있습니다.
+
+PC 쪽 검토 결과인 `PASS_GO`는 이름을 밝힌 작업에만 해당합니다. 폰에서 나온 결과가
+아닙니다. 폰을 만질 권한은 [AGENTS.md](../../AGENTS.md)와 선택된 계약에서만 나옵니다.

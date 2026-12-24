@@ -18,10 +18,14 @@ This document traces the repository from its first commit to the present, at the
 granularity of eras. Its purpose is to record what opened and closed when — and
 **why direction changed.**
 
-- Span: 2025-11-13 to 2026-09-02
-- Commits: 5,754
-- Active days: 125 (including one five-month dormancy)
+- Span: 2025-11-13 to 2026-12-25
+- Commits: 7,960, merges included
+- Active days: 213, with one pause of five months
 - Targets: Galaxy A90 5G → Galaxy S22+ → Galaxy S20+ 5G
+
+Totals and era counts were measured with git at commit `9b285d53c1`, by author
+date. An earlier version of this page gave 125 active days up to 2 September.
+Git shows 123.
 
 Day-level detail belongs to `git log`, not to this file. Information that can be
 regenerated is not frozen into documentation here.
@@ -41,7 +45,12 @@ regenerated is not frozen into documentation here.
 | 7 | The hardware stack | 2026-06-14 – 06-27 | 903 | Audio → video → input → direct GPU rendering |
 | 8 | Kernel REPL and Debian | 2026-06-28 – 07-05 | 608 | Runtime kernel call proofs, self-flash, Debian PID 1 / SSH |
 | 9 | A second device, a formal process | 2026-07-06 – 07-31 | 914 | S22+ rebuilt kernel boots; `/init` exec accepted; risk tiers formalized |
-| 10 | Three devices and going public | 2026-08-01 – 09-02 | 930 | S20+ joins; OSS surface; deep USB frontier work |
+| 10 | Three devices and going public | 2026-08-01 – 09-02 | 942 | S20+ joins; OSS surface; deep USB frontier work |
+| 11 | A native console and a place for data | 2026-09-03 – 09-17 | 413 | S22+ console, status display, own ext4 partition |
+| 12 | Debian on the vendor kernel | 2026-09-19 – 10-27 | 182 | Debian from boot to SSH, twice in a row; then the choice of mainline |
+| 13 | Mainline, from silence to USB | 2026-10-28 – 11-26 | 342 | Twenty silent images, one cable replug, one USB switch write |
+| 14 | Storage, Wi-Fi and the first long stays | 2026-11-27 – 12-22 | 841 | S22+ disk, Wi-Fi, eight CPUs, 12 hours in one boot |
+| 15 | Short contracts and two servers | 2026-12-23 – 12-25 | 416 | One-page contracts; Debian on both phones; S22+ files survive a restart |
 
 ---
 
@@ -137,7 +146,7 @@ imitating parts of the Android runtime inside a native environment.
 
 ## Era 5 — The Wi-Fi campaign
 
-**2026-05-19 – 06-06 · 1,754 commits (30% of the repository)**
+**2026-05-19 – 06-06 · 1,754 commits (22% of the repository)**
 
 The hardest stretch of the project. The Qualcomm WLAN stack is not a single
 kernel driver but a set of components waiting on each other — CNSS ↔ QRTR ↔ WLFW
@@ -151,7 +160,8 @@ Major waypoints:
 - Native Wi-Fi SELinux handoff proof, policy load, scan-only gate
 - Modem subsystem hold/offlining, QRTR registration, service-manager ordering
 - SSCTL boot proofs (`0.9.65`–`0.9.67`) and the qrtr-ns boot hook (**`0.9.68` /
-  v724, 2026-05-24 — still the last image flashed to the A90**)
+  v724, 2026-05-24 — the last entry in the changelog; later A90 images are
+  recorded elsewhere**)
 - Peripheral manager boundary tracing, per-proxy timing reduced from 2159 ms to
   800 ms, mdm_helper SELinux context repair, eSoC trigger routes
 - PMIC pinctrl and GPIO reproduction, WLAN-PD DIAG sessions, the macloader gate
@@ -308,7 +318,8 @@ On 07-19 the repository was renamed from `A90_5G_rooting` to
 [`../reports/REPOSITORY_RENAME_ANDROID_NATIVE_INIT_LAB_2026-07-19.md`](../reports/REPOSITORY_RENAME_ANDROID_NATIVE_INIT_LAB_2026-07-19.md)
 
 The **P-series USB frontier** began on 07-24. An SSUSB timeout was recorded as
-the frontier for the first time, and it remains the frontier today. UCSI race
+the frontier for the first time. It held until the first accepted USB banner on
+[2 September](../reports/S22PLUS_FYG8_P325_F1_ACM_PRIMARY_PASS_2026-09-02.md). UCSI race
 analysis, the PMIC GLINK activation path, and kprobe-based electrical boundary
 measurement all closed in this window.
 
@@ -319,9 +330,10 @@ Evidence index:
 
 ## Era 10 — Three devices and going public
 
-**2026-08-01 – 2026-09-02 · 930 commits**
+**2026-08-01 – 2026-09-02 · 942 commits**
 
-Three tracks running at once — the current structure.
+Three tracks ran at once. That did not last: the A90 was parked, and the two
+newer phones moved to mainline Linux in Era 13.
 
 ### A90 — the self-built kernel track
 
@@ -364,7 +376,7 @@ vmlinux being audited did not belong to the Image that was actually flashed.* Th
 discipline that candidate runtime must be read from materialized sources comes
 from here.
 
-Current static closure and comprehensive audit:
+Static closure and comprehensive audit of that time:
 
 - [`../reports/S22PLUS_FYG8_P319_SSUSB_UDC_PLAN_CLOSURE_H0_2026-08-24.md`](../reports/S22PLUS_FYG8_P319_SSUSB_UDC_PLAN_CLOSURE_H0_2026-08-24.md)
 - [`../reports/S22PLUS_FYG8_USB_COMPREHENSIVE_INVESTIGATION_AUDIT_H0_2026-08-30.md`](../reports/S22PLUS_FYG8_USB_COMPREHENSIVE_INVESTIGATION_AUDIT_H0_2026-08-30.md)
@@ -389,7 +401,7 @@ under the contract and risk-tier system.
 A boot recovery canary F1 and a TWRP T2 recovery owner were activated on 08-31,
 and TWRP boot identity D0 was proven on 09-01. **The N3-U0 ACM path and the
 autonomous research infrastructure are host-qualified but deliberately not
-activated.**
+activated.** No later phone run of either is recorded.
 
 ### Public surface
 
@@ -397,6 +409,202 @@ The OSS surface was settled on 08-07 — correcting the NOTICE third-party list 
 shipping mkbootimg's license, adding `.github`, and establishing the public-tree
 identifier sanitization policy. On 08-09 the host test suite baseline and its
 failure taxonomy were recorded, and the Korean README was completed on 08-10.
+
+---
+
+## Era 11 — A native console and a place for data
+
+**2026-09-03 – 09-17 · 413 commits**
+
+The S22+ had answered over USB from its own PID 1 for the first time on
+2 September. The next two weeks turned that into something usable, still on
+Samsung's kernel.
+
+- Authenticated sessions, a read-only shell and a root console over USB:
+  [P3.30](../reports/S22PLUS_FYG8_P330_F1_AUTHENTICATED_COMMAND_PASS_2026-09-03.md),
+  [P348](../reports/S22PLUS_FYG8_P348_RETAINED_SHELL_PREPARED_2026-09-06.md),
+  [P375](../reports/S22PLUS_FYG8_P375_ROOT_CONSOLE_H0_2026-09-09.md)
+- PID 1 drew its own status on the panel. The pictures were
+  [observed and filmed](../devices/S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.md), not read back
+- The [first reusable native image](../reports/S22PLUS_FYG8_NATIVE_BASELINE_V1_H0_2026-09-10.md)
+  and a [30-minute native stay](../reports/S22PLUS_P385_EXIT_P386_F1_PREPARATION_2026-09-11.md)
+- A [Linux partition](../reports/S22PLUS_NATIVE_GPT_128G_LIVE_2026-09-15.md) next to
+  Android, then [ext4 on it](../reports/S22PLUS_NATIVE_EXT4_FIRST_RUN_2026-09-17.md)
+
+Not everything held. A longer native stay
+[stopped answering](../reports/S22PLUS_NATIVE_RESIDENT_D0_2026-09-14.md) and the cause was not found.
+On the S20+, the [P1 trial](../reports/S20PLUS_G986N_P1_RUN_RECOVERY_2026-09-08.md)
+ended without proof of PID 1.
+
+**Why the direction changed:** the console and the display were working. With a
+partition of its own, the S22+ could now hold a real system. The next question
+was Debian.
+
+---
+
+## Era 12 — Debian on the vendor kernel
+
+**2026-09-19 – 10-27 · 182 commits**
+
+It took a month to get from "Debian's init runs" to "Debian is usable".
+
+The first attempt, [P401](../reports/S22PLUS_DEBIAN_P401_FIRST_RUN_2026-09-23.md),
+never appeared on USB. [P410](../reports/S22PLUS_DEBIAN_HANDOFF_P410_FIRST_RUN_2026-09-30.md)
+proved Debian's init as PID 1 on 30 September, but no service and no login.
+A [review on 13 October](../reports/S22PLUS_DEBIAN_INTEGRATION_SYNTHESIS_2026-10-13.md)
+found that three trials had carried the same wrong device name in one of our
+own checks. It also said that this could not explain every failure.
+
+[P456](../reports/S22PLUS_DEBIAN_MINIMAL_P456_RUN_2026-10-24.md) went through on
+24 October: Debian from boot to SSH, with its services watched for
+120 seconds. A [second boot](../reports/S22PLUS_DEBIAN_REBOOT_P458_SUCCESSOR_RUN_2026-10-25.md)
+and an [installed package that survived a reboot](../reports/S22PLUS_DEBIAN_PACKAGE_P462_RUN_2026-10-27.md)
+followed.
+
+On the S20+ the [P2 trial](../reports/S20PLUS_G986N_P2_RAM_SNAPSHOT_H0_2026-09-23.md) of 23 September
+was the last on its vendor kernel. It ended without proof of PID 1, like P0
+and P1. That phone then rested until late November.
+
+Two failures in the same days had nothing to do with the phone.
+[One run](../reports/S22PLUS_DEBIAN_REBOOT_P458_RUN_2026-10-25.md) stopped because
+our own deadline had expired 2.2 seconds before the command was even recorded.
+[Another](../reports/S22PLUS_DEBIAN_APT_P463_RUN_2026-10-27.md) stopped because the PC tool could not
+read a Korean network name. A [cost review](../reports/S22PLUS_PROCEDURE_COST_AUDIT_H0_2026-10-27.md)
+on 27 October called part of the procedure too expensive for the progress it brought.
+
+**Why the direction changed:** on the same day an
+[assessment](../reports/S22PLUS_MAINLINE_SERVER_ASSESSMENT_H0_2026-10-27.md)
+recommended mainline Linux for a server without a screen. A public port for
+the sister model S22 made a limited trial credible. The maintainer chose
+mainline that day. Debian and the recovery steps could be reused. Everything
+tied to the kernel had to be proved again.
+
+---
+
+## Era 13 — Mainline, from silence to USB
+
+**2026-10-28 – 11-26 · 342 commits**
+
+[ML001](../reports/S22PLUS_MAINLINE_ML001_RUN_2026-10-28.md) showed nothing. The boot
+logo froze and USB stayed silent. [ML002](../reports/S22PLUS_MAINLINE_ML002_RUN_2026-10-29.md)
+looked like a boot loop. A [control run](../reports/S22PLUS_LOADER_ANDROID_LA001_RUN_2026-10-29.md)
+with the same kind of loader and Samsung's kernel reached Android, so the loader could work.
+
+The following images wrote markers into memory that survives a restart.
+[ML010](../reports/S22PLUS_MAINLINE_ML010_RUN_2026-10-30.md) returned a trace that ended
+at the 1,794th start-up function. Later images returned no markers at all.
+No image up to [ML020](../reports/S22PLUS_MAINLINE_ML020_RUN_2026-11-04.md) ever appeared on USB.
+
+[ML021](../reports/S22PLUS_MAINLINE_ML021_RUN_2026-11-04.md) changed one physical thing
+on 4 November. The maintainer unplugged the cable at the phone and plugged it
+back in. Linux, its PID 1 and USB answered at once, with the same functional
+setup as ML020. The idea came from the S22 port's log. [Debian](../reports/S22PLUS_MAINLINE_ML022_RUN_2026-11-04.md),
+[SSH](../reports/S22PLUS_MAINLINE_ML026_RUN_2026-11-05.md) and a
+[return to Download on command](../reports/S22PLUS_MAINLINE_ML027_RUN_2026-11-05.md)
+followed within a day, all from RAM.
+
+Storage was slower. From ML036 to
+[ML047](../reports/S22PLUS_MAINLINE_ML047_RUN_2026-11-11.md) each run ended at one of
+our own checks. An [audit on 19 November](../reports/S22PLUS_MAINLINE_UFS_UPSTREAM_TOLERANCE_AUDIT_H0_2026-11-19.md)
+lined them up. None had found a hardware fault. Each check was stricter than
+the normal Linux driver.
+
+The replug was explained in the same way, by looking at the whole setup.
+Samsung's driver sets a USB switch chip, and mainline had no driver for it.
+[One write](../reports/S22PLUS_MAINLINE_MAX77705_ROUTE_RUN_2026-11-26.md) to that chip
+on 26 November made USB appear with an untouched cable.
+
+The S20+ came back on 22 November, also on mainline. Its
+[first kernel trial](../reports/S20PLUS_G986N_MAINLINE_HANDOFF_RESEARCH_2026-11-23.md)
+was as silent as ML001.
+
+**Why the direction changed:** with USB working on its own, each run could
+report what happened. Storage, Wi-Fi and a real system were now open.
+
+---
+
+## Era 14 — Storage, Wi-Fi and the first long stays
+
+**2026-11-27 – 12-22 · 841 commits**
+
+The S22+ gained its missing parts within a week.
+
+| Date | Result |
+| --- | --- |
+| 27 Nov | [First completed storage link](../reports/S22PLUS_MAINLINE_ML054_UFS_ROUTE_RUN_2026-11-27.md) |
+| 28 Nov | [First write, read back by Android and by a second mainline boot](../reports/S22PLUS_MAINLINE_ML060_ML061_UFS_PERSISTENCE_PASS_2026-11-28.md) |
+| 29 Nov | [First file on the Linux partition](../reports/S22PLUS_MAINLINE_ML069_UFS_NATIVE_WRITE_PASS_2026-11-29.md) |
+| 1 Dec | [Wi-Fi joined the home network and reached the internet](../reports/S22PLUS_MAINLINE_WIFI_PORT_RESEARCH_2026-11-29.md#did-reserving-control-buffers-bring-up-wi-fi-on-the-handset) |
+| 2 Dec | [Installed Debian as PID 1, read-only, with SSH over the LAN](../reports/S22PLUS_INSTALLED_NETWORK_2026-12-02.md) |
+| 3 Dec | [All eight CPUs](../reports/S22PLUS_MAINLINE_SMP_RUN_2026-12-03.md) |
+
+Then the work turned to staying up and coming back.
+A [deliberate stall](../reports/S22PLUS_W3_USB_2026-12-13.md) on 13 December ended in
+a return without a hand on the phone. That made the
+[first unattended run](../reports/S22PLUS_SESSION_FIRST_PREFLIGHT_2026-12-14.md)
+possible a day later. The first 12-hour attempt
+[ended after 45 minutes](../reports/S22PLUS_V2_SOAK12H_RUN1_2026-12-17.md), because our
+rule gave up on a single missed reply. The [next one](../reports/S22PLUS_V2_SOAK12H_RUN2_2026-12-18.md)
+lasted the full 12 hours with every check answered, and two more followed.
+
+The S20+ reached [PID 1 over USB](../reports/S20PLUS_G986N_MAINLINE_HOST_RESEARCH_2026-11-27.md)
+on 29 November, but only after a replug. Several
+[trials without one](../reports/S20PLUS_G986N_USB_DOWNLOAD_2026-12-03.md) stayed
+silent on 3 and 4 December. The phone then rested until 23 December.
+
+**Why the direction changed:** the procedure had become the slow part. From
+17 to 23 December the common contract went from revision 159 to 171, often to
+admit a single image. On 21 December a [new image](../reports/S22PLUS_BV2_30M_EARLY_ACM_FAILURE_H0_2026-12-21.md)
+ended about 30 seconds after its transfer. The leading explanation was one of our own checks, which
+refused a harmless sensor error. [The next run](../reports/S22PLUS_BV2_30M_FSA_RUN_2026-12-23.md)
+showed that the check would indeed have refused that boot.
+
+---
+
+## Era 15 — Short contracts and two servers
+
+**2026-12-23 – 12-25 · 416 commits**
+
+On 23 December each mainline phone got a contract of about one page. The
+[S22+ text](../operations/S22PLUS_LEAN_CONTRACT.md) replaced a target
+contract of more than 2,700 lines, the
+[S20+ text](../operations/S20PLUS_LEAN_CONTRACT.md) one of more than 6,100.
+One grant from the maintainer now covers repeated runs and image
+changes. Permanent damage and loss of recovery stayed the hard limits. In less than
+three days the logs recorded 38 S22+ entries and 57 S20+ entries. One on
+each phone stopped before anything was sent.
+
+**The S20+ caught up in a day.** On 23 December it got
+[USB without a replug, SSH, Wi-Fi, Debian and a dark panel](../reports/S20PLUS_LEAN_RUNS_2026-12-23.md).
+Storage reads followed the next day.
+
+**Three slow problems found their cause.**
+
+- S22+ Wi-Fi stopped after about 970 packets. Reserving packet ID 0 cured it,
+  and allowing it again brought it back. [Run 19](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-19-packet-id-0-reserved-plus-a-dma-barrier-no-stall-in-30-minutes), [Run 20](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-20-id-0-allowed-again-stall-at-976-packets-cause-proved)
+- S22+ memory was about eleven times slower than on Android. Nothing asked the
+  hardware for speed. [Run 15](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-15-memory-is-slow-because-nobody-asks-for-speed)
+- S20+ memory was slow for another reason. Linux had switched off one display
+  clock. [Run 21](../reports/S20PLUS_LEAN_RUNS_2026-12-23.md#run-21-one-display-clock-keeps-memory-fast), [Run 22](../reports/S20PLUS_LEAN_RUNS_2026-12-23.md#run-22-gating-that-one-clock-alone-makes-memory-slow)
+
+**The S22+ became a server in separate steps.** Six hours from RAM
+([Run 28](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-28-server5-a-six-hour-debian-server-with-the-operator-logged-in)), a Debian on its own storage ([Run 35](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-35-server7-a-separate-debian-on-the-phones-own-disk)) and files that
+survived a restart ([Run 38](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-38-server7-30b-the-same-debian-after-a-restart-of-the-phone)).
+
+**Failures of these days, most of them ours.**
+
+- A wrong address in our own code froze the S20+. Only the physical keys
+  brought it back. [Run 30](../reports/S20PLUS_LEAN_RUNS_2026-12-23.md#run-30-u4-froze-the-phone-right-after-the-trigger-nothing-learned-about-ufs)
+- The first disk write approved under the new S22+ contract refused itself. A second read-only
+  flag was missing from the virtual machine. [Run 24](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-24-diskroot-s2-refuses-itself-before-the-write)
+- Our own 65 °C limit ended the first Debian from disk. [Run 31](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md#run-31-server6-short-first-debian-from-the-phones-own-disk-ended-by-our-heat-limit)
+- Four away runs broke a contract rule about reserved memory. All four closed
+  healthy. [Review](../reports/S22PLUS_RDX_AWAY_H0_2026-12-25.md)
+
+**Open at the end of this page:** recovery from an interrupted write without
+the PC, a stay with no PC attached, and the idle power of the S20+.
+The A90 is paused. A [host study](../reports/A90_MAINLINE_ROUTE_H0_2026-12-23.md)
+advised keeping Samsung's kernel on it for now.
 
 ---
 
@@ -419,7 +627,8 @@ For per-device current state and frontiers, see
 ## What this document does not do
 
 - **It does not state current status.** Current frontiers and next bounded units
-  are defined by `GOAL.md` (S22+), `GOAL_A90.md`, and `GOAL_S20PLUS.md`.
+  are defined by [`CURRENT.md`](../operations/CURRENT.md), `GOAL.md` (S22+),
+  `GOAL_A90.md`, and `GOAL_S20PLUS.md`.
 - **It does not grant device authority.** No device work opens on the basis of
   this file. Only `AGENTS.md` and the selected binding target contract create
   authority.
