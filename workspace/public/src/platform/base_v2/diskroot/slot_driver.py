@@ -13,7 +13,8 @@ def location(name):
     return (ROOT if name=='s3' else SERVICE)/name
 
 # Admission interval in seconds, 4K block budget, service duration in seconds.
-PROFILES={'s3':(300,524288,1800),'s4-short':(1800,1048576,1800),'s4-long':(21600,2097152,21600)}
+from server_profiles import SERVERS
+PROFILES={'s3':(300,524288,1800),**{p.slot:(p.seconds,p.blocks,p.seconds) for p in SERVERS.values()}}
 
 
 def specialize(out,profile,vm):
@@ -34,9 +35,9 @@ def specialize(out,profile,vm):
     w.write_text(only(w.read_text(),'now+60000000000ULL',f'now+{seconds}000000000ULL'))
 
 
-def build(profile,vm):
+def build(profile,vm,*,folder=None):
     require(profile in PROFILES,'profile')
-    out=location(profile)/('pci' if vm else 'driver')
+    out=(folder or location(profile))/('pci' if vm else 'driver')
     out.parent.mkdir(exist_ok=True)
     if vm:
         pci.module(out,True,prepare=lambda folder:specialize(folder,profile,True))

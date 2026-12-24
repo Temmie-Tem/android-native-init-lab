@@ -4,6 +4,24 @@ test "$(id -u)" = 1000
 echo SUITE_LOGIN
 packages=(@PACKAGES@)
 case @MODE@ in
+home-test)
+    test "$PWD" = "$HOME"
+    mkdir "$HOME/projects"
+    echo stored > "$HOME/projects/readme"
+    mkdir -p "$HOME/.config/demo"
+    echo setting > "$HOME/.config/demo/options"
+    test ! -e /slot/enroll
+    echo HOME_OK ;;
+remove-test|verify-test)
+    test "$(cat ~/projects/readme)" = stored
+    test "$(cat ~/.config/demo/options)" = setting
+    echo HOME_RESTORED ;;
+one)
+    apt update
+    apt install tree
+    tree --version ;;
+idle) echo NO_PACKAGE_JOB ;;
+
 nginx)
     [[ $https_proxy = http://*:3143 ]]
     code=0

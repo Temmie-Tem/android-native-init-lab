@@ -1,94 +1,133 @@
-"""Optional s22 entry for a future approved S4. Never starts or changes a run."""
+"""Single operator entry for an already running server6. Never starts a run."""
 import contextlib
+import hmac
 from ipaddress import IPv4Address,IPv4Interface
 import os
 from pathlib import Path
 import subprocess as sp
 import sys
 import tempfile
+from server_profiles import SERVERS
 from slots.mirror import relay,web_site,SITE
 
-WORK=Path(__file__).resolve().parents[5]/'private'
-HONEY=WORK.parents[1].parent/'android-native-init-lab-honey/workspace/public/src/platform/base_v2/resident_ram'
-PROFILES={'s4-short':(1800,'BV2-ARMED-FINISH-30M'),'s4-long':(21600,'BV2-SERVER5-6H')}
+HERE=Path(__file__).resolve().parent
+WORK=HERE.parents[4]/'private'
+HOST=WORK.parents[1].parent/'android-native-init-lab-honey/workspace/private/keys-server/s22.pub'
+HELP="""s22 [--profile server6-short|server6] [wifi|usb] [command]
+  no command       interactive disk shell, RAM rescue on failure
+  show | slots | apt status | watch | export | ram | resume
+  publish lighttpd|nginx 80|81 | ports | unpublish
+  add PUBLIC_FILE | remove PUBLIC_FILE | web HOST
+Default is server6-short over Wi-Fi. The package relay needs the home network."""
+
+
+def check(ok,name,value='mismatch',limit='bound'):
+    if not ok:raise ValueError(f'check={name} value={value} limit={limit}')
+
+
+def verified_host(body,boot,secret,public):
+    packet=b'RAMSSH01'+boot.encode()+b'\n'+public
+    check(hmac.compare_digest(body,packet+hmac.digest(secret,packet,'sha256')),'boot_host_key')
+    return public
 
 
 @contextlib.contextmanager
-def session(profile):
-    sys.path.insert(0,str(HONEY))
+def session(profile,link):
+    sys.path.insert(0,str(HERE.parent/'resident_ram'))
     import server5_pc as server
-    server.first.base.WORK=server.PRIVATE/'scratch/server5'
-    from exercise import station,host_key
+    import s22plus_early_station_v1 as station
     from s22plus_native_records_v3 import read,verify
+    from slot_read import portable
     pc=server.pc
-    seconds,study=PROFILES[profile]
-    name='diskroot-'+profile
-    value=read(server.IMAGES/name/'delivery.json')
-    sealed=read(WORK/'outputs'/name/'delivery.json')
-    pc.check(value['ap']['sha256']==sealed['ap']['sha256'] and
-             value['boot']['sha256']==sealed['boot']['sha256'] and
-             value['duration']==seconds and value['study']==study)
+    spec=SERVERS[profile]
+    value=read(server.IMAGES/profile/'delivery.json')
+    sealed=read(WORK/'outputs'/profile/'delivery.json')
+    check(portable(value)==portable(sealed),'delivery')
+    check(value['duration']==spec.seconds,'duration',value['duration'],spec.seconds)
+    check(value['study']==spec.study,'study')
     binding=verify(value['binding']).read_bytes()
-    run=pc.current(server.RUNS,binding,duration=seconds)
+    run=pc.current(server.RUNS,binding,duration=spec.seconds)
     trace=run/'station'
     owner=read(trace/'consumed.json')['owner']
     task=read(run/'task.json')
-    pc.check(read(verify(task['station']))==value and task['ap']==value['ap'] and
-             owner['run']==run.name and owner['study']==study and owner['duration']==seconds)
+    check(read(verify(task['station']))==value and task['ap']==value['ap'] and
+          task['boot_sha256']==value['boot']['sha256'] and owner['run']==run.name and
+          owner['study']==spec.study and owner['duration']==spec.seconds,'owner')
     report=station.decode(trace,value,owner)
-    pc.check(report['send_accepted'] and len(report['events'])==27)
+    check(report['send_accepted'],'station_ack',0,1)
+    check(len(report['events'])==27,'station_events',len(report['events']),27)
     lan=IPv4Interface(value['lan_plan']['host'])
     peer=IPv4Address(read(verify(report['packet_received']))['source'])
-    pc.check(peer in lan.network and peer!=lan.ip and peer.is_private and lan.ip.is_private)
+    check(peer in lan.network and peer!=lan.ip and peer.is_private and lan.ip.is_private,'home_peer')
     secret=verify(value['wifi_key']).read_bytes()
+    host,src=((value['network']['device_ip'],value['network']['host_ip'])
+              if link=='usb' else (str(peer),str(lan.ip)))
     def live():
         return not (trace/'shutdown.json').exists() and not (run/'result.json').exists()
     def proof():
-        pc.check(live() and pc.current(server.RUNS,binding,duration=seconds)==run)
-        public=host_key(pc.get(str(peer),8081,'/host',str(lan.ip)),report['boot'],secret)
-        pc.check(public==server.HOST.with_suffix('.pub').read_bytes())
-        return public
-    work=WORK/'diskroot5'/profile
+        check(live() and pc.current(server.RUNS,binding,duration=spec.seconds)==run,'live_owner')
+        return verified_host(pc.get(host,8081,'/host',src),report['boot'],secret,HOST.read_bytes())
+    work=WORK/'server6'/profile
+    work.mkdir(parents=True,exist_ok=True,mode=0o700)
     with tempfile.TemporaryDirectory(dir=work) as folder:
         known=Path(folder)/'known_hosts'
         known.write_bytes(b'ram '+proof())
         ssh=['ssh','-F','/dev/null','-oBatchMode=yes','-oIdentitiesOnly=yes','-oIdentityAgent=none',
              '-oHostKeyAlias=ram','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',
              '-oServerAliveInterval=15','-oServerAliveCountMax=2',f'-oUserKnownHostsFile={known}',
-             '-i',str(server.IMAGES/'debian/lab-client'),'-b',str(lan.ip),'-p','2222','lab@'+str(peer)]
-        yield server,ssh,work,seconds,proof,lan.ip,peer,live
+             '-i',str(server.IMAGES/'debian/lab-client'),'-b',src,'-p','2222','lab@'+host]
+        yield server,ssh,work,spec.seconds,proof,lan.ip,peer,live,secret
 
 
 def arguments(args):
-    if args in ([],['watch'],['ram'],['resume'],['ports'],['unpublish']):return SITE
+    if args in ([],['watch'],['export'],['show'],['slots'],['apt','status'],
+                ['ram'],['resume'],['ports'],['unpublish']):return SITE
+    if len(args)==2 and args[0] in ('add','remove'):return SITE
     if len(args)==2 and args[0]=='web':return web_site(args[1])
-    if len(args)==3 and args[:1]==['publish'] and args[1] in ('nginx','lighttpd'):
+    if len(args)==3 and args[0]=='publish' and args[1] in ('nginx','lighttpd'):
         if args[2] in ('80','81'):return SITE
         value=args[2] if args[2].isascii() and args[2].isdecimal() and len(args[2])<=5 else 'invalid'
         raise ValueError(f'check=http_port value={value} limit=80,81')
-    raise ValueError('check=s22_request value=invalid limit=watch|ram|resume|ports|unpublish|publish (lighttpd|nginx) (80|81)|web HOST')
+    raise ValueError('check=s22_request value=invalid limit=see_help')
 
 
-def main(args):
-    profile=os.environ.get('S22_SLOT','s4-short')
-    if profile not in PROFILES:raise SystemExit('check=profile value=unknown limit=s4-short|s4-long')
-    try:site=arguments(args)
-    except ValueError as error:raise SystemExit(str(error))
-    with session(profile) as (server,ssh,work,seconds,proof,ip,peer,live):
-        if args==['watch']:
-            return server.watch(ssh,work,seconds,False,proof)
-        if args==['ram']:
-            return sp.call(
-                [ssh[0],'-tt',*ssh[1:],'exec bash --noprofile --norc -i'])
+def main(argv):
+    args=list(argv)
+    if args in (['--help'],['-h']):
+        print(HELP)
+        return 0
+    profile=os.environ.get('S22_PROFILE','server6-short')
+    if args[:1]==['--profile'] and len(args)>1:
+        profile=args[1]
+        del args[:2]
+    check(profile in SERVERS,'profile','unknown',','.join(SERVERS))
+    link=args.pop(0) if args and args[0] in ('wifi','usb') else 'wifi'
+    site=arguments(args)
+    with session(profile,link) as (server,ssh,work,seconds,proof,ip,peer,live,secret):
+        def tty(*cmd):return sp.call([ssh[0],'-tt',*ssh[1:],*cmd])
+        if args in (['watch'],['export']):
+            return server.watch(ssh,work,seconds,args==['export'],proof)
+        if args==['show']:
+            if sys.stdout.isatty():
+                print(sp.check_output(['ssh-keygen','-lf',HOST],text=True).split()[1])
+                print(f'ssh -p 2222 lab@{peer}')
+            return sp.call(ssh+['s22-health welcome && cat /slot/status'])
+        if args and args[0] in ('add','remove'):
+            public=server.parse(Path(args[1]).read_bytes())
+            server.update(ssh,secret,args[0],public)
+            print('Operator list committed. Applies to new logins.')
+            return 0
+        if args==['slots']:return sp.call(ssh+['cat /slot/status'])
+        if args==['apt','status']:return tty('cat /slot/status && exec /usr/bin/slot-enter apt-status')
+        if args==['ram']:return tty('cat /slot/status && exec bash --noprofile --norc -i')
         if args and args[0] in ('publish','ports','unpublish'):
-            if args[0]=='ports' and sys.stdout.isatty():
-                print(f'Home Wi-Fi host {peer}. Use the active HTTP port below.',flush=True)
-            return sp.call([ssh[0],'-tt',*ssh[1:],'exec /usr/bin/slot-enter '+' '.join(args)])
+            if args[0]=='ports' and sys.stdout.isatty():print(f'Home Wi-Fi host {peer}',flush=True)
+            return tty('exec /usr/bin/slot-enter '+' '.join(args))
         with relay(ip,peer,live,site):
-            command=['exec /usr/bin/slot-enter '+args[0]] if args else []
-            return sp.call([ssh[0],'-tt',*ssh[1:],*command])
+            return tty('exec /usr/bin/slot-enter '+args[0]) if args else tty()
 
 
 if __name__=='__main__':
     os.umask(0o077)
-    sys.exit(main(sys.argv[1:]))
+    try:sys.exit(main(sys.argv[1:]))
+    except ValueError as error:raise SystemExit(str(error))

@@ -143,6 +143,9 @@ static void vm_ctl(int expected,char *op,char *name,char *port)
 }
 static void vm_publish(void)
 {
+#ifdef SERVER6
+    vm_ctl(0,"apt-status",NULL,NULL);
+#endif
     vm_ctl(0,"ports",NULL,NULL);
     if(!access("/restore",F_OK)){
         vm_http(test_ip,80,1);

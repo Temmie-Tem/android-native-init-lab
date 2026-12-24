@@ -9,6 +9,7 @@ import sys
 import pair_build
 from pair_driver import OUT as PREV
 from slot_driver import ROOT,PROFILES
+from server_profiles import SERVERS
 from s1 import HERE, PRIVATE, WORK, require, only, sha, publish, pin, sp
 from s22plus_native_records_v3 import read, verify
 import read_pair
@@ -39,11 +40,11 @@ def bind(run):
 
 def specialize(out,profile,c,vm):
     duration,cap,soak=PROFILES[profile]
-    job=list(PROFILES).index(profile)+3
+    job=3 if profile=='s3' else next(p.job for p in SERVERS.values() if p.slot==profile)
     for name in ('plant.inc','operate.inc','verify.inc'):
         shutil.copyfile(SLOTS/name,out/name)
     if job!=3:
-        for name in ('service.inc','session.inc','digest.inc','request.h','egress.inc','lan.inc','lan.h','forward.inc','isolate.inc','daemon.inc','copy.inc'):
+        for name in ('service.inc','session.inc','digest.inc','request.h','egress.inc','lan.inc','lan.h','forward.inc','isolate.inc','daemon.inc','copy.inc','operators.inc'):
             shutil.copyfile(SLOTS/name,out/name)
         # On subsequent S4 boots the authenticated clean marker binds the
         # original seed. A missing or pending marker cannot use this path.
@@ -121,6 +122,17 @@ def specialize(out,profile,c,vm):
         c=only(c,'    proof.rc=s2_snapshot();','''    proof.rc=s2_snapshot();
     if (life->slot_state==1)
         life->slot_state=proof.release && proof.verified && !proof.rc ? 2 : 4;''')
+    if job!=3:
+        c=only(c,'    emit_record();\n    acm_note', '''#ifdef SERVER6
+    operator_close();
+    slot_status(proof.rc?"RAM fallback":"disk closed");
+#endif
+    emit_record();
+    acm_note''')
+        c=only(c,'        emit_record();','''#ifdef SERVER6
+        slot_status("RAM fallback");
+#endif
+        emit_record();''')
     if vm:
         c=only(c,'wait_epoch(30000)','wait_epoch(200)')
     return c

@@ -31,8 +31,10 @@ def recover(cut):
     model.compare(original,disk,False)
     fs.unlink()
     print('offline preen',rc,'and forced check PASS',flush=True)
-    run('resume','s4-short',p)
-    disk.unlink()
+    try:
+        return run('resume','s4-short',p)
+    finally:
+        disk.unlink()
 
 
 if __name__=='__main__':

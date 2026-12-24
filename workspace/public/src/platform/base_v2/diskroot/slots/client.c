@@ -50,6 +50,7 @@ int main(int argc,char **argv)
     if(argc==2 && !strcmp(argv[1],"rollback"))op='X';
     if(!strcmp(base?base+1:argv[0],"slot-enter")){
         if(argc==2 && !strcmp(argv[1],"web"))op='H';
+        if(argc==2 && !strcmp(argv[1],"apt-status"))op='T';
         if(argc==2 && !strcmp(argv[1],"ports"))op='P';
         if(argc==2 && !strcmp(argv[1],"unpublish"))op='O';
         if(argc==4 && !strcmp(argv[1],"publish")){
@@ -73,7 +74,7 @@ int main(int argc,char **argv)
     int login=op=='S'||op=='Y'||op=='H';
     int s=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0);
     struct sockaddr_un a={.sun_family=AF_UNIX};
-    strcpy(a.sun_path,(login || strchr("LlWwOP",op))?"/slot/control":"/run/packages");
+    strcpy(a.sun_path,(login || strchr("TLlWwOP",op))?"/slot/control":"/run/packages");
     if(s<0)return 125;
     if(op=='Y'){
         for(int n=0;access(a.sun_path,F_OK) && n<300;n++)sleep(1);
