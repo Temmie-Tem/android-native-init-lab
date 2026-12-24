@@ -2,11 +2,9 @@ name: Project page
 
 # Publishes site/index.html with the pictures it names. Nothing else from the
 # repository is copied, so reports and contracts stay on GitHub only.
+# Manual only while GitHub Pages is disabled for this repository.
 
 on:
-  push:
-    branches: [main]
-    paths: ["site/**", "docs/images/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
