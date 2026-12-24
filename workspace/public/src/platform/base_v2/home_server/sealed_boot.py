@@ -234,8 +234,10 @@ def check(work,role,log,key):
         ok=int(role!='legacy')
         for user in ('_apt','lab'):
             require(f'MODE_PROBE user={user} dns={ok} download={ok}'.encode() in raw,user+' download')
+        require(b'falling back to frontend' not in raw and b'capitalize the first' not in raw,'debconf warning')
         require(b'PERSISTED_HOME_AND_TREE' in raw and raw.count(b'MODEL_DOWNLOAD')>=2*ok,'persistent login')
         if role!='legacy':
+            require(b'KST_AND_DEBCONF_OK' in raw,'guest time and debconf')
             require(b'NOTE resolver_mode=420' in raw and b'NOTE pins_mode=420' in raw,'mode update')
     return dict(probe=True,promoted=True,seconds=int(elapsed)/1000,
                 permits=raw.count(b'BOOT_PERMIT'),blocks=row['blocks'],flushes=row['flushes'])

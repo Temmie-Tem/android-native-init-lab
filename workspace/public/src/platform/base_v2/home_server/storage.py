@@ -18,6 +18,10 @@ def specialize(out, profile, vm):
     (out/'term.inc').write_text(gate.lease_header()+
         f'#define S7_SCOPE_HASH "{lease_policy()["scope"]}"\n#define S7_DRAIN_MS {MODEL.lease_drain_ms}ULL\n')
     shutil.copyfile(HERE/'lease.inc',out/'lease.inc')
+    import json
+    cli=(HERE/'configure.sh').read_text().split("<<'CLI'\n")[1].split('\nCLI\n')[0]+'\n'
+    (out/'defaults.inc').write_text('static const char next_cli[]='+json.dumps(cli)+';\n'+
+                                    (HERE/'defaults.inc').read_text())
     worker = out/'worker.inc'
     c = slot_build.specialize(out, profile, worker.read_text(), vm, working=spec)
     for name in ('working.inc','replay.inc','rescue.inc','layout.h','harden.inc','budget.inc','upgrade.inc'):

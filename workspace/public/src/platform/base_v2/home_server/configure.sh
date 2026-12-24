@@ -10,6 +10,7 @@ install_file() {
     "$b" chmod "$1" "$3"
 }
 test -f usr/lib/systemd/systemd
+"$b" ln -snf /usr/share/zoneinfo/Asia/Seoul etc/localtime
 "$b" mkdir -p etc/apt/preferences.d etc/apt/sources.list.d etc/sudoers.d etc/ssh \
     var/log/journal etc/systemd/system/systemd-journald.service.d usr/local/sbin usr/local/bin
 "$b" rm -f etc/resolv.conf etc/apt/sources.list.d/debian.sources
@@ -27,6 +28,10 @@ for cmd in apt apt-get; do
     "$b" cat >"usr/local/bin/$cmd" <<'CLI'
 #!/bin/sh
 /usr/local/sbin/s7-apt-open || exit 100
+if test -z "${DEBIAN_FRONTEND:-}"; then
+    if test -t 0; then DEBIAN_FRONTEND=teletype; else DEBIAN_FRONTEND=noninteractive; fi
+    export DEBIAN_FRONTEND
+fi
 exec "/usr/bin/${0##*/}" "$@"
 CLI
     "$b" chmod 0555 "usr/local/bin/$cmd"

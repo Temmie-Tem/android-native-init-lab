@@ -36,6 +36,7 @@ static int s7_config_check(int c,struct s7_config_file *file)
     file->change=1;
     return 0;
 }
+#include "defaults.inc"
 static int s7_upgrade(int parent)
 {
     struct s7_config_file files[]={
@@ -58,6 +59,9 @@ static int s7_upgrade(int parent)
         }
         if (f->fd>=0 && close(f->fd) && !rc) rc=problem(f->label,-errno,0);
     }
+    if (!rc) rc=s7_default(c,"etc","localtime",1);
+    if (!rc) rc=s7_default(c,"usr/local/bin","apt",0);
+    if (!rc) rc=s7_default(c,"usr/local/bin","apt-get",0);
     if (close(c) && !rc) rc=problem("config_root",-errno,0);
     return rc;
 }

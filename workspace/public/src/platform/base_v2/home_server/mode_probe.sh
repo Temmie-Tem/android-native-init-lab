@@ -11,7 +11,7 @@ for user in _apt lab; do
         dir=$(mktemp -d)
         dns=0; download=0
         getent ahostsv4 deb.debian.org >"$dir/dns" && dns=1
-        /usr/lib/apt/apt-helper -o Acquire::Retries=0 -o Acquire::http::Timeout=4 download-file \
+        /usr/lib/apt/apt-helper -o Acquire::ForceIPv4=true -o Acquire::Retries=0 -o Acquire::http::Timeout=4 download-file \
             http://deb.debian.org/tree.deb "$dir/tree.deb" SHA256:"$3" >"$dir/log" 2>&1 && download=1
         echo "MODE_PROBE user=$1 dns=$dns download=$download"
         if test "$2" = 400; then
@@ -31,6 +31,21 @@ if test "$expected" = 400; then
     sudo -n dpkg -i /run/server7/model.deb
 else
     test "$(cat "$HOME/hello.txt")" = retained
+    test "$(date '+%Z %z')" = "KST +0900"
+    for cmd in apt apt-get; do
+        test "$(command -v "$cmd")" = "/usr/local/bin/$cmd"
+        # Exercise the actual preamble on a tty and a pipe, replacing
+        # only the final exec so the test starts no package transaction.
+        pre=$(sed '/^exec /,$d' "/usr/local/bin/$cmd")
+        pre="$pre"'
+echo "$DEBIAN_FRONTEND"'
+        test "$(env -u DEBIAN_FRONTEND sh -ec "$pre")" = teletype
+        test "$(env -u DEBIAN_FRONTEND sh -ec "$pre" </dev/null)" = noninteractive
+        test "$(DEBIAN_FRONTEND=editor sh -ec "$pre")" = editor
+    done
+    sudo -n env DEBIAN_FRONTEND=teletype perl -MDebconf::AutoSelect -e '
+        die unless ref(Debconf::AutoSelect::make_frontend()) eq "Debconf::FrontEnd::Teletype";'
+    echo KST_AND_DEBCONF_OK
 fi
 tree --version >/dev/null
 dpkg-query -s tree | grep -q '^Status: install ok installed$'
