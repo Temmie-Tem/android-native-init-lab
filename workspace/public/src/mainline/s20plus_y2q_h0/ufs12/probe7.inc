@@ -13,13 +13,29 @@ int y2q_owned(struct device *dev, void __iomem *b);
 int y2q_owned(struct device *dev, void __iomem *b)
 {
     int rc;
+#ifdef Y8_PROBE
+    rc = y8_stage("cold-dma");
+    if (rc) return rc;
+    if (!y4_streams()) return y8_fail("translated_streams",0,1,1,-EPERM);
+#else
     if (!Y7_COLD || y5_stage("cold-dma") || !y4_streams()) return -EPERM;
+#endif
     x.base = b;
     x.hcs = readl(b+REG_CONTROLLER_STATUS);
     x.is = readl(b+REG_INTERRUPT_STATUS);
     if ((x.hcs & 0xff) != 15 || (x.is & ~(UIC_COMMAND_COMPL | UIC_LINK_STARTUP)) ||
-        !swap_ready(&x,0,0,false)) return -EBUSY;
+        !swap_ready(&x,0,0,false)) {
+#ifdef Y8_PROBE
+        y4_trace(b,"cold-refused");
+        pr_info("U8 refuse check=cold_entry measured=%x/%x/%d limit=hcs_low_0xf/is_mask_0x%x/zero_base_idle_1\n",
+                x.hcs,x.is,swap_ready(&x,0,0,false),UIC_COMMAND_COMPL | UIC_LINK_STARTUP);
+#endif
+        return -EBUSY;
+    }
     rc = y7_alloc(dev);
+#ifdef Y8_PROBE
+    if (rc) return y8_fail("dma_alloc_map",rc,0,0,rc);
+#endif
     if (rc) return rc;
     if (!swap_ready(&x,0,0,false) || !y2q_permit()) return -EPERM;
     writel(0,b+REG_UTP_TRANSFER_REQ_LIST_BASE_H);
@@ -123,11 +139,21 @@ static int y7_observe(void)
             rc = -ECANCELED;
             break;
         }
+#ifdef Y8_PROBE
+        u32 old_irq = READ_ONCE(irq_done), old_fallback = READ_ONCE(fallback_done);
+#endif
         WRITE_ONCE(peak,0);
         rc = call_usermodehelper(argv[0],argv,envp,UMH_WAIT_PROC);
         y2q_ufs_note("job=%s rc=%d peak_slots=%u\n",jobs[i],rc,READ_ONCE(peak));
         pr_info("U7 job=%s rc=%d peak_slots=%u\n",jobs[i],rc,READ_ONCE(peak));
+#ifdef Y8_PROBE
+        y2q_ufs_note("completions=%s interrupt=%u fallback=%u interrupts_seen=%u\n",jobs[i],
+            READ_ONCE(irq_done)-old_irq,READ_ONCE(fallback_done)-old_fallback,READ_ONCE(irq_seen));
+        pr_info("U8 completions=%s interrupt=%u fallback=%u interrupts_seen=%u\n",jobs[i],
+            READ_ONCE(irq_done)-old_irq,READ_ONCE(fallback_done)-old_fallback,READ_ONCE(irq_seen));
+#else
         if (!rc && i == 3 && READ_ONCE(peak) < 2) rc = -ENODATA;
+#endif
 #if FIXTURE
         if (!i && !rc) {
             rc = y7_bad_bios();

@@ -8,7 +8,8 @@ here = Path(__file__).resolve().parent
 d = Path(sys.argv[1]).resolve(strict=True)
 assert __debug__ and d in (
     here.parents[4]/'private/analysis/s20-u7c',
-    here.parents[4]/'private/analysis/s20-u7cc')
+    here.parents[4]/'private/analysis/s20-u7cc',
+    here.parents[4]/'private/analysis/s20-u8')
 source = (here/'observe7.c').read_text()
 body = source[source.index('static const char *identify('):source.index('static int inventory(')]
 test = r'''

@@ -15,6 +15,8 @@ dt, cfg = {
         '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
     4: ('49586a661d1f1463f8bd035e7424c89e6a80422ec5fd65d37d65d733298ea750',
         '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
+    8: ('c1b5e0de5446dbf1d10ee76b8fb7cc2df577d075950a6a45d6a319c60525c564',
+        'c63d548c51c8e2b0cbb930a14b5638081ddd035caf332ae06a4bd0fa010ee04c'),
     7: ('49586a661d1f1463f8bd035e7424c89e6a80422ec5fd65d37d65d733298ea750',
         'c63d548c51c8e2b0cbb930a14b5638081ddd035caf332ae06a4bd0fa010ee04c'),
 }[{3:2,5:4,6:4}.get(trial,trial)]
@@ -48,7 +50,7 @@ else:
     if trial >= 5:
         source = once(source, "login = case in ('lan','absent','unit','wifi-fail')", "login = case in ('lan','absent','unit','wifi-fail','no-acm')")
     if trial >= 2:
-        source = once(source, 'with endpoint(),', (Path(__file__).parent/(f'pci{trial}.inc' if trial>=6 else 'pci.inc')).read_text()+'\nwith endpoint(),')
+        source = once(source, 'with endpoint(),', (Path(__file__).parent/(f'pci{min(7,trial)}.inc' if trial>=6 else 'pci.inc')).read_text()+'\nwith endpoint(),')
         if op=='absent' and trial<5:
             token = 'read'
             command = (f"status; printf {token} > /sys/kernel/y2q_read_once || exit 1; "
@@ -81,8 +83,8 @@ else:
                cwd=o,timeout=120,check=(CASE!='no-acm'))""".replace('CLIENT',client).replace('CASE',repr(op)))
     if trial >= 6:
         source=source.replace('u5-read',f'u{trial}-read').replace('U5_READ',f'U{trial}_READ').replace('printf arm5',f'printf arm{trial}')
-    if trial == 7 and op not in ("absent","no-acm"):
-        source=once(source,"rd = c/'initrd.gz'","add('usr/bin/u7-observe',(d/'tmp/u7-test').read_bytes())\nrd = c/'initrd.gz'")
+    if trial >= 7 and op not in ("absent","no-acm"):
+        source=once(source,"rd = c/'initrd.gz'",f"add('usr/bin/u{trial}-observe',(d/'tmp/u{trial}-test').read_bytes())\nrd = c/'initrd.gz'")
     with lock.open('rb') as fd:
         fcntl.flock(fd,fcntl.LOCK_EX)
         execute('fixture.py',source)

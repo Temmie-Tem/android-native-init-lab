@@ -137,13 +137,19 @@ static void model_reply(u8 *r, const u8 *u, unsigned int bytes, u8 *data)
         }
     } else if (inject("ua-cap") && cp == 1) m_check(r,32,6,0x29,0);
     else if (inject("ua-read") && rd == 1) m_check(r,4096,6,0x2a,1);
+#ifdef Y8_PROBE
+    else if (inject("ua-live") && rd == 33) m_check(r,4096,6,0x29,0);
+    else if (inject("hpb-bad") && rd == 34) m_hpb(r,3,0);
+#else
     else if (inject("ua-live") && rd == 2) m_check(r,4096,6,0x29,0);
+    else if (inject("hpb-bad") && rd == 3) m_hpb(r,3,0);
+#endif
     else if (inject("ua-exhaust") && rd >= 1 && rd <= 3) m_check(r,4096,6,0x29,0);
     else if (inject("malformed") && rd == 1) { m_sense(r,0x70,0,0,0); s[7] = 11; }
     else if (inject("trunc-sense") && rd == 1) {
         m_sense(r,0x70,0,0,0);
         put_unaligned_be16(16,r+32);
-    } else if (inject("hpb-bad") && rd == 3) m_hpb(r,3,0);
+    }
     else if (inject("cc-nosense") && rd == 1) {
         put_unaligned_be16(0,r+10);
         r[6] = 1;
