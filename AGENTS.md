@@ -1,6 +1,6 @@
 # AGENTS.md - Samsung phone research lab
 
-Contract-Revision: **175**
+Contract-Revision: **176**
 
 This file contains the repository-wide invariants and the binding target registry.
 Select exactly one target contract before target-specific work. Read its applicable rules and all
@@ -42,16 +42,18 @@ On expiry, revocation or loss of required attendance stop new experiments and fi
 - The runner transfers only a single-member BOOT AP. Its grant covers no payload or raw write to
   recovery, vendor_boot, DTBO, vbmeta, vbmeta_system, BL, CP, CSC, super, userdata, persist, EFS,
   sec_efs, RPMB, keymaster, modem, bootloader or any other partition.
-- Any other partition or UFS write requires separate explicit operator approval outside the runner.
-  With that approval, an **attended** lean run may boot a guest that performs the approved
-  filesystem writes. For example, S22+ may write files through ext4 on verified LU0 entry 41
-  `native_data`, including approved metadata, journal writes and cache flushes. Stay within the exact
-  operation, time and write limits. File approval alone covers no direct block writes, repairs, cleanup or retries.
-  Restoring BOOT does not undo filesystem writes.
+- Only on S22+ FYG8 may the operator add `storage` to a session grant for guest writes to
+  regular files through ext4 on verified LU0 entry 41 `native_data`. The kernel may replay
+  its internal journal at writable mount under the S22+ contract's reviewed gate, ceilings
+  and proof requirements for attended and away use. No other guest writes.
+- On S20+ IYC2 any other partition or UFS write still needs separate explicit operator approval
+  outside the runner. All guest writes remain attended only, within the approved operation,
+  time and write limits. Neither phone's file consent permits direct block writes, repairs, cleanup
+  or retries. Restoring BOOT never rolls back files.
 - Repartitioning (GPT or PIT) requires its own explicit operator decision outside the runner and a
   separately reviewed plan for the exact changes and recovery. Neither a BOOT grant nor file approval
   authorizes partition-table changes or formatting. No such change is granted here. Old exceptions stay closed.
-- No approval permits unattended guest storage writes, non-BOOT flashing, arbitrary raw writes, raw
+- No approval permits non-BOOT flashing, arbitrary raw writes, raw
   host `dd`, fastboot, qdl/Sahara/Firehose, RAM dumps, EUD/UART writes, fuse/QFPROM actions or unreviewed
   panic/RDX. Never compromise the bootloader, Download, physical recovery or hardware protections,
   make irreversible hardware changes, exceed stock limits or override charging or thermal safeguards.
