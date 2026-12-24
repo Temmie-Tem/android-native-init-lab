@@ -85,3 +85,21 @@ AP `b28b5907…`, started 13:43:34 on 12-24, attended, normal 552 s deadline, no
   The VM used HTTP and could not show this. The later steps did not run.
 
 Run 49 closed `ANDROID_CLOSED_HEALTHY` at 13:55:16.
+
+## Run 50: CT2, an independent Debian that needs no PC, every step passed
+
+AP `b46a52ac…`, started 14:15:29 on 12-24, attended, normal 552 s deadline. Certificate
+paths repaired, the rest of the design as in run 49.
+
+- Without the PC: `apt update`, installation of `tree` and of a web service, `sudo`, and a
+  direct login over home Wi-Fi.
+- The inner Debian was killed and booted a third time at uptime 33 s. Its sshd and the web
+  service came back by themselves.
+- Download of 20 MB from the Debian mirror at 10,076 KiB/s. 200 SSH commands over Wi-Fi:
+  p50 3.5 ms, p95 9.7 ms, p99 10.1 ms.
+- All containment checks and ceilings held as in run 49.
+- Not shown: hours of service, Wi-Fi loss while it runs, storage. Everything was in RAM.
+
+This is the arrangement planned for server7 on the S22+ disk.
+
+Run 50 closed `ANDROID_CLOSED_HEALTHY` at 14:27:04.
