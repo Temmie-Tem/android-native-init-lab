@@ -933,6 +933,10 @@ class LeanTests(unittest.TestCase):
         self.index = self.fake(bv.station.socket, 'if_nametoindex', return_value=fixture.row['ifindex'])
         self.fake(access, 'host_command', side_effect=fixture.capture)
         self.fake(bv.station, 'tls_context')
+        # Station resolves these before calling pin. A clean CI host need
+        # not have NetworkManager. Leave all delivery paths untouched.
+        tools = {'/usr/bin/nmcli', '/usr/sbin/ip'}
+        self.fake(bv, 'Path', side_effect=lambda p: Path(item['path'] if p in tools else p))
         self.fake(bv, 'pin', return_value=item)
         return fixture
 

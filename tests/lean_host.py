@@ -34,8 +34,9 @@ EXCLUDE = {
     's22plus_v2_soak12h_hold.Hold.test_arm64_control_loss': 'ARM compiler and QEMU',
 }
 PRIVATE = {
-    'resident_ram': 'armed_check exercise server1_vm server2_vm server3_vm server4_vm server4_hot server5_vm server5_clock',
-    'home_server': 'checks station_fixture timing qualify lab',
+    'resident_ram': 'armed_check exercise server1_vm server2_vm server3_vm server3_stock '
+                    'server4_vm server4_hot server4_thermal server5_vm server5_clock',
+    'home_server': 'checks station station_fixture archives timing gate qualify lab',
     'standalone_h0': 'evidence replay',
     'restart_trials': 'checks.previous checks.vetoes checks.importer checks.trace vm',
     'soak12h': 'qualify_ram review_soak station_model station_faults station_renewal_vm station_soak_vm virt',
@@ -142,6 +143,7 @@ def main(tmp):
 
 
 if __name__ == '__main__':
+    os.umask(0o077)
     if len(sys.argv) == 1:
         with tempfile.TemporaryDirectory() as directory:
             main(Path(directory))
