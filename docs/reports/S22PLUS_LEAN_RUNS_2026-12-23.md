@@ -529,7 +529,8 @@ work. `ANDROID_CLOSED_HEALTHY` at 22:46:37, station `HEALTHY_6H`, returned by it
 - Revision 176 was adopted 18 s after the start. The run kept its original grant.
 - **Rule missed.** The contract, before and after revision 176, excludes released memory
   reservations from away runs. This image releases the RDX reservation and the caller did
-  not check it. The run closed healthy. No further away run of this family until that is settled.
+  not check it. Away runs 26, 27 and 28 missed the same rule. All four closed healthy. No
+  further away run releases RDX. [The review](S22PLUS_RDX_AWAY_H0_2026-12-25.md) recommends an image that keeps it.
 
 ## Run 33: restart1, the phone restarts itself
 
