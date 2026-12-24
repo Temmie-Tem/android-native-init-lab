@@ -12,6 +12,12 @@ import unittest
 from pathlib import Path
 
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
+
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = (
     ROOT
@@ -24,7 +30,6 @@ REPORT = (
     "S22PLUS_FYG8_P319_FYD9_FYG8_USB_DELTA_CLOSURE_H0_2026-08-23.md"
 )
 LEDGER = ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md"
-GOAL = ROOT / "GOAL.md"
 
 
 def load_module():
@@ -251,7 +256,7 @@ class P319Fyd9Fyg8UsbDeltaAuditTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertIn("P319_FYD9_FYG8_USB_DELTA_CLOSURE_IMPLEMENTED_REVIEW_PENDING", rows[0])
         self.assertNotIn("PASS_GO_", rows[0])
-        goal = GOAL.read_text(encoding="utf-8")
+        goal = historical_goal(TOPIC34)
         self.assertIn("topic 33", goal)
         self.assertIn("FYD9-to-FYG8 22-file delta", goal)
 

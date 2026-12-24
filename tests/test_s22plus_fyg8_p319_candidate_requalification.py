@@ -9,6 +9,12 @@ import sys
 import unittest
 
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
+
 ROOT = Path(__file__).resolve().parents[1]
 REVALIDATION = ROOT / "workspace/public/src/scripts/revalidation"
 sys.path.insert(0, str(REVALIDATION))
@@ -27,7 +33,6 @@ INTEGRATION = BASE / "process-v2-integration-qualification-v1-20260823-04/result
 INTERMEDIATE_INTEGRATION = BASE / "process-v2-integration-qualification-v1-20260823-03/result.json"
 REPORT = ROOT / "docs/reports/S22PLUS_FYG8_P319_CANDIDATE_REQUALIFICATION_H0_2026-08-23.md"
 LEDGER = ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md"
-GOAL = ROOT / "GOAL.md"
 
 
 def load(path: Path, name: str):
@@ -201,7 +206,7 @@ class P319CandidateRequalificationTest(unittest.TestCase):
 
     def test_report_goal_and_ledger_keep_review_and_authority_boundaries(self):
         report = REPORT.read_text(encoding="utf-8")
-        goal = GOAL.read_text(encoding="utf-8")
+        goal = historical_goal(TOPIC34)
         ledger = LEDGER.read_text(encoding="utf-8")
         self.assertIn(
             "Status: `PASS_GO_P319_CANDIDATE_REQUALIFICATION_H0_CAPABILITY_V1`",

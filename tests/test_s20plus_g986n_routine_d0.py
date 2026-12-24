@@ -236,7 +236,7 @@ class S20PlusG986NRoutineD0Tests(unittest.TestCase):
         self.assertIn("Status: **BINDING - ROUTINE D0 PUBLIC-PROPERTY READS ACTIVE**", contract)
         self.assertIn("s20plus_g986n_routine_d0.py", contract)
         self.assertIn("PASS_GO - ROUTINE D0 ACTIVATED", report)
-        goal = (ROOT / "GOAL_S20PLUS.md").read_text(encoding="utf-8")
+        goal = (ROOT / "docs/archive/goals/GOAL_S20PLUS_2026-12-24.md").read_text(encoding="utf-8")
         self.assertIn("boot_sales_code=KTC", goal)
         self.assertIn("carrier_id` property is\n  `KOO`", goal)
         self.assertIn("5c1825b643f1745c6ed0c84b19cf4cce0246b20c4e3eb60cdb8e6047d03ba04f", goal)

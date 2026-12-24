@@ -6,20 +6,12 @@
 
 **English** · [한국어](README.ko.md)
 
-**Building a minimal Linux-style userspace on Android vendor kernels — keeping
-the device drivers, replacing everything above them.**
+**Running Linux on retired Android hardware.** The A90 work uses a custom
+static `/init` on the vendor kernel. The S22+ and S20+ work now tests mainline
+Linux, Debian and storage on the phones.
 
-An Android phone that loses vendor support is still a capable computer: ARM64
-SoC, RAM, flash, display, battery, Wi-Fi, USB. What ages out is the software
-stack, not the silicon. The hard part of reusing that hardware is that its
-drivers exist only inside its vendor kernel.
-
-This repository researches a reproducible, recovery-safe way to keep that vendor
-kernel and its device-specific drivers while replacing the Android userspace
-entry point with a **custom static `/init` running as PID 1** and a minimal
-native runtime.
-
-It is not a distribution port and not a custom ROM.
+Start with [current experiments](docs/operations/CURRENT.md) for results,
+open questions, recovery and the two lean runners.
 
 <p align="center">
   <img src="docs/images/a90/01-debian-pid1-appliance.jpg" width="36%" alt="Debian 12.14 running as PID 1 on the A90">
@@ -77,9 +69,6 @@ repeatable:
 - reproducible candidate identity, evidence ledgers, and host-side validation
   that must pass before any device is touched.
 
-See [`docs/operations/DEVICE_ACTION_RISK_TIERS.md`](docs/operations/DEVICE_ACTION_RISK_TIERS.md)
-and [`docs/operations/DEVICE_ACTION_PROCESS_V2.md`](docs/operations/DEVICE_ACTION_PROCESS_V2.md).
-
 ## Current scope
 
 Research currently spans three maintainer-owned devices. The architecture and
@@ -92,40 +81,10 @@ evidence-bounded overview.
   is dormant. Isolated Debian server work remains paused.
   Memory-boundary research on its SM8150 runs as a separate derived project,
   [soc-memory-boundary-lab](https://github.com/Temmie-Tem/soc-memory-boundary-lab).
-- **Galaxy S22+ (`SM-S906N`, FYG8)** — the [mainline server goal](GOAL.md#autonomous-frontier)
-  now has a [ten-minute CPU and LAN measurement](docs/reports/S22PLUS_SUSTAIN_2026-12-14.md).
-  The [twelve-hour study](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md) is host-only.
-  On the earlier native-PID1 path, P348 supported bounded read-only shell work. The P353-P361 display
-  series then reached repeated cached-buffer framebuffer selection with clean
-  output observed by the operator and corroborated by photographs and clips;
-  authenticated dispatch and exact rollback are proved separately from the
-  visual observation. P363 and P364 closed `NO_PROOF_OBSERVER` before native
-  Download control was reached. P365 progressed further after correcting the
-  ARM64 preparation defects: authenticated diagnostics reached an accepted
-  Download CONTROL, and the operator OBSERVED screen-off followed by
-  Download-mode arrival without physical intervention. The bounded machine proof
-  that the control caused or completed that arrival remains unproved. P375 and
-  P376 then closed successfully, adding an authenticated root command console
-  and a native status HUD painted by PID 1, now carrying uptime, console state,
-  memory, aggregate CPU, and battery capacity, charge and temperature. P384
-  then closed a complete attended native roundtrip — install, authenticated
-  health, timely exact Download, same-N restoration on a fresh kernel boot
-  identity, and exact Android cleanup — and P385 admitted the first
-  restorable native baseline, still bounded to eight authentications and 900
-  seconds per boot. The
-  operator OBSERVED that output on the panel; machine pixel proof is not
-  claimed, and none of it is a resident install or a claim of repeated-boot or
-  long-running operation. The exact current functional version and the active
-  bounded unit are maintained in [`GOAL.md`](GOAL.md). The P349
-  RAM-workspace/hour-witness unit remains host-qualified and paused.
-- **Galaxy S20+ 5G (`SM-G986N`)** — exact onboarding, resident Magisk root, and
-  retained T2 TWRP recovery are established. The P0 V3 native-PID1 attempt
-  ended with no exact ACM banner and healthy Magisk rollback. Native PID 1
-  remains unproved; current work investigates an early-boot observation path.
-
-The S22+ entry was checked on 2026-09-12; other entries retain their 2026-09-05 snapshot. The device pages link
-the accepted results; each target's GOAL and contract govern its changing
-frontier and execution requirements.
+- **Galaxy S22+ FYG8** · [Goal](GOAL.md) · [Lean contract](docs/operations/S22PLUS_LEAN_CONTRACT.md).
+  A small file survived a reboot. The Debian installation needs separate approval.
+- **Galaxy S20+ IYC2** · [Goal](GOAL_S20PLUS.md) · [Lean contract](docs/operations/S20PLUS_LEAN_CONTRACT.md).
+  Linux started a cold UFS link and read at gear 3. Sustained reads remain open.
 
 Target-specific source, helpers, reports, rollback identities, and safety gates
 stay explicitly separated. A result on one target never authorizes a device
@@ -135,7 +94,7 @@ action on another.
 
 - Not a completed Debian/Ubuntu/Red Hat port.
 - Not a project to restore the Android framework, apps, SurfaceFlinger, or Zygote.
-- Not a mainline kernel port or a general-purpose custom ROM.
+- Not a general-purpose custom ROM.
 - Not an environment that immediately supports camera, modem, or GPU
   acceleration, which depend on Android vendor userspace.
 - Not a rooting, bypass, or exploit-practice project. Nothing here is a method
@@ -143,13 +102,10 @@ action on another.
 
 ## How work is validated
 
-For new S22+ host research, start with the [standalone V2 platform](docs/operations/S22PLUS_PLATFORM_V2.md).
-The [V1 baseline](workspace/public/src/legacy/s22plus_v1/README.md) preserves all 105 original digests, including five shared files archived through the v173 adoption.
-
-The [operator and agent workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
-covers experiment selection, approval requests, evidence reuse, recovery
-handoff and post-run review. Start by checking what the current path can
-actually observe and whether an earlier owner still has work to finish.
+Follow the [experiment workflow](docs/operations/EXPERIMENT_WORKFLOW.md).
+The [V1 baseline](workspace/public/src/legacy/s22plus_v1/README.md) and
+[V2 platform](docs/operations/S22PLUS_PLATFORM_V2.md) are historical for new
+lean runs. Keep prior recovery with its original owner.
 
 Changes move through bounded units with an explicit completion criterion.
 Start with available evidence and focused host checks; reuse unchanged build
@@ -157,7 +113,7 @@ and validation results. Independent review applies to the contract, execution,
 and safety changes named in [`AGENTS.md`](AGENTS.md#review-rules).
 Use device validation when the question requires it, under the selected
 target's recovery and approval rules. Results and their evidence are recorded
-in per-target ledgers under `docs/operations/`.
+in the target logs linked from [CURRENT](docs/operations/CURRENT.md).
 
 AI coding agents, including Codex, are used for implementation and analysis
 inside those same boundaries. The contract is the authority, not the agent.
@@ -167,7 +123,7 @@ area first, expanding coverage when the change or a failure requires it;
 see [test guidance](CONTRIBUTING.md#running-the-tests). Documentation-only
 edits normally need content, link, and diff checks rather than image builds.
 
-One check runs continuously. The **Repository boundary** badge asserts exactly one
+CI also tests the historical V1 snapshot and isolated V2 code. The **Repository boundary** badge asserts exactly one
 thing: the public tree satisfies the identifier boundary in
 [`docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md`](docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md).
 It is not a test-suite status — the full suite depends on maintainer-private

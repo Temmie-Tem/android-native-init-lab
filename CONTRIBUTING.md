@@ -4,10 +4,11 @@ Thanks for looking. This is a research repository, so contribution works a
 little differently from a typical library: **most of the value can be
 contributed without owning any of the target devices.**
 
-Everything here is governed by [`AGENTS.md`](AGENTS.md), the binding safety
-contract, and by the risk tiers in
-[`docs/operations/DEVICE_ACTION_RISK_TIERS.md`](docs/operations/DEVICE_ACTION_RISK_TIERS.md).
-Please skim both before opening a substantial pull request.
+Start with the [registry](AGENTS.md#binding-target-registry) and
+[current experiments](docs/operations/CURRENT.md). For new runs select the
+[S22+ lean contract](docs/operations/S22PLUS_LEAN_CONTRACT.md) or
+[S20+ lean contract](docs/operations/S20PLUS_LEAN_CONTRACT.md).
+V1 and V2 material is historical for these runs. A90 keeps its separate rules.
 
 ## Host-only contributions (no device required)
 
@@ -27,17 +28,8 @@ existing analyzer is always welcome.
 
 ## Device-backed contributions
 
-Anything that touches real hardware is only acceptable on a device **you
-personally own and can recover**, and must follow the tier rules:
-
-Start with the [experiment workflow](docs/operations/EXPERIMENT_WORKFLOW.md)
-and select exactly one [target contract](AGENTS.md#binding-target-registry).
-The tier alone does not determine attendance or permission. For example, the
-S20+ attended root check differs from a routine public-property read. The A90
-resident exception covers only its qualified actions. S22+ autonomous work
-requires the activated path and a matching finite operator grant. The
-[common details](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md#proportional-device-actions)
-and current target owner decide the exact requirements.
+Read the [workflow](docs/operations/EXPERIMENT_WORKFLOW.md). Only use
+a device you own and can recover. Keep the original owner of pending recovery.
 
 Before touching hardware, settle the target, authorized scope and recovery
 path. For proposed changes to those boundaries, discuss the change with the
@@ -85,10 +77,14 @@ is available when that scope is warranted:
 python3 -m unittest discover -s tests -p "test_*.py"
 ```
 
-Before opening a pull request, confirm the repository boundary check is clean:
+Before pushing, run all public CI checks against the exact local commit.
+The command defaults to HEAD. Pass a revision or use `--staged` before a
+commit. It creates a temporary checkout under private scratch, checks the
+boundary and its tests, verifies the frozen V1 files and runs both V2 suites
+in isolation. It never pushes. The existing hook alone covers less.
 
 ```bash
-python3 workspace/public/src/scripts/security/repository_boundary_check.py
+python3 workspace/public/src/scripts/security/pre_push.py
 ```
 
 Some tests depend on private fixtures or a cross-toolchain that are not part of

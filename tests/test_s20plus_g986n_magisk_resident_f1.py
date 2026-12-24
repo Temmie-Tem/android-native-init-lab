@@ -329,7 +329,7 @@ class S20ResidentF1Tests(unittest.TestCase):
         self.assertEqual(receipt["normalized_sha256"], "d9a47bbc6627fbfc2f57ee18952c5d9524527c23978873ea541e04c7617c8fdc")
         self.assertTrue(MODULE.RESIDENT_F1_ACTIVE)
         contract = (ROOT / "docs/operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md").read_text()
-        goal = (ROOT / "GOAL_S20PLUS.md").read_text()
+        goal = (ROOT / "docs/archive/goals/GOAL_S20PLUS_2026-12-24.md").read_text()
         report = (ROOT / "docs/reports/S20PLUS_G986N_MAGISK_RESIDENT_F1_H0_2026-08-15.md").read_text()
         for document in (contract, goal, report):
             self.assertIn(receipt["sha256"], document)

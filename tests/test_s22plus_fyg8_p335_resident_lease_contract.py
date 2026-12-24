@@ -22,7 +22,7 @@ RESULT_REPORT = (
     / "docs/reports/"
     "S22PLUS_FYG8_P335_F1_ATTENDED_RESIDENT_PASS_2026-09-04.md"
 )
-GOAL = ROOT / "GOAL.md"
+GOAL = ROOT / "docs/archive/roadmaps/GOAL_THROUGH_P345_H0_REPAIR_2026-09-06.md"
 LEDGER = ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md"
 
 

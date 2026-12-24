@@ -12,13 +12,18 @@ The previous Korean index, which did carry that state, is preserved byte for
 byte at
 [`archive/documentation/DOCS_README_KO_LEGACY_2026-09-09.md`](archive/documentation/DOCS_README_KO_LEGACY_2026-09-09.md).
 
+For new S22+ or S20+ experiments, start with [CURRENT](operations/CURRENT.md).
+It links both lean contracts, runners and logs. The [lab command](operations/LAB.md)
+is a host trial. See the [cleanup audit](reports/PROCESS_CLEANUP_2026-12-24.md)
+for the dependency and checkout inventories.
+
 ## Where current state lives
 
 | Question | Authoritative source |
 | --- | --- |
 | What is the current frontier, active bounded unit and functional version for a target? | [`GOAL.md`](../GOAL.md) (S22+), [`GOAL_A90.md`](../GOAL_A90.md), [`GOAL_S20PLUS.md`](../GOAL_S20PLUS.md) |
 | Who should decide, what can be reused, and when should work pause? | [Experiment workflow](operations/EXPERIMENT_WORKFLOW.md) and [process audit](reports/EXPERIMENT_PROCESS_AUDIT_2026-12-15.md) |
-| What is a device allowed to do, and under what approval? | [`AGENTS.md`](../AGENTS.md) and the [target contracts](operations/targets/) |
+| What is a device allowed to do, and under what approval? | [`AGENTS.md`](../AGENTS.md) and the [binding registry](../AGENTS.md#binding-target-registry) |
 | What did one run actually establish? | that run's report in [`reports/`](reports/) |
 | What has a target established overall, and what is still unproved? | [`devices/README.md`](devices/README.md) and the per-device pages |
 | How are versions, candidates and runs named, and which artifacts does a version map to? | [`operations/S22PLUS_FYG8_VERSIONING.md`](operations/S22PLUS_FYG8_VERSIONING.md), [`operations/VERSIONING_POLICY.md`](operations/VERSIONING_POLICY.md) |
@@ -37,15 +42,10 @@ evidence page if you want to see it rather than read it:
 [S22+ display](devices/S22PLUS_DISPLAY_VISUAL_EVIDENCE.md),
 [S22+ boot HUD](devices/S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.md).
 
-**Before touching a device or reviewing work that does.**
-[`AGENTS.md`](../AGENTS.md) first, then
-[`operations/DEVICE_ACTION_RISK_TIERS.md`](operations/DEVICE_ACTION_RISK_TIERS.md),
-[`operations/DEVICE_ACTION_PROCESS_V2.md`](operations/DEVICE_ACTION_PROCESS_V2.md)
-and the selected [target contract](operations/targets/). The relevant `GOAL*.md`
-tells you what the current unit is; it grants no authority by itself.
-
-**Picking up in-flight work.** The target's `GOAL*.md`, then its campaign ledger
-in [`operations/`](operations/), then the newest reports for that target.
+**Before device work.** Use the [registry](../AGENTS.md#binding-target-registry)
+and the contract it selects. For S22+ and S20+, follow [CURRENT](operations/CURRENT.md)
+to the target log. A90 keeps its own process. Keep unresolved effects with the
+original recovery owner. Goals grant no authority.
 
 **Engineering practice.**
 [`operations/ENGINEERING_INVARIANTS.md`](operations/ENGINEERING_INVARIANTS.md)
@@ -59,7 +59,7 @@ for the A90-specific loop.
 | --- | --- | --- |
 | [`devices/`](devices/) | Per-device pages and visual evidence, English and Korean | [`devices/README.md`](devices/README.md) |
 | [`operations/`](operations/) | Contracts, risk tiers, the device-action process, per-target contracts, capability specs, campaign ledgers, runbooks | listed below |
-| [`operations/targets/`](operations/targets/) | The binding per-target contracts | one per target |
+| [`operations/targets/`](operations/targets/) | A90 contract and older target policies | [registry](../AGENTS.md#binding-target-registry) |
 | [`reports/`](reports/) | Immutable per-run and per-cycle evidence, thousands of files | by filename, see conventions |
 | [`plans/`](plans/) | Designs and handoffs written before a unit runs | by filename |
 | [`module-map/`](module-map/) | Subsystem research maps | [`module-map/s22plus-fyg8/README.md`](module-map/s22plus-fyg8/README.md) |
@@ -75,7 +75,7 @@ a hand-maintained list of them would be stale before it was useful.
 ### Frequently opened operations documents
 
 - [`operations/DEVICE_ACTION_RISK_TIERS.md`](operations/DEVICE_ACTION_RISK_TIERS.md) — validation effort proportional to the action
-- [`operations/DEVICE_ACTION_PROCESS_V2.md`](operations/DEVICE_ACTION_PROCESS_V2.md) — the reusable boot-only process
+- [`operations/DEVICE_ACTION_PROCESS_V2.md`](operations/DEVICE_ACTION_PROCESS_V2.md) — historical for new S22+ and S20+ runs
 - [`operations/DEVICE_ACTION_CONTRACT_DETAILS.md`](operations/DEVICE_ACTION_CONTRACT_DETAILS.md) — permanent device safety boundaries
 - [`operations/ENGINEERING_INVARIANTS.md`](operations/ENGINEERING_INVARIANTS.md) — cross-target engineering invariants
 - [`operations/PUBLIC_TREE_SANITIZATION_POLICY.md`](operations/PUBLIC_TREE_SANITIZATION_POLICY.md) — identifier boundary and the boundary check

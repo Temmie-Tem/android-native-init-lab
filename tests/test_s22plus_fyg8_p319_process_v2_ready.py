@@ -12,6 +12,12 @@ import tempfile
 import unittest
 
 
+try:
+    from tests._historical_goals import P319, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import P319, historical_goal
+
+
 ROOT = Path(__file__).resolve().parents[1]
 ANALYSIS = ROOT / "workspace/public/src/scripts/analysis"
 REVALIDATION = ROOT / "workspace/public/src/scripts/revalidation"
@@ -20,7 +26,6 @@ REPORT = ROOT / (
     "S22PLUS_FYG8_P319_PREPARED_RUNTIME_BOUND_REPAIR_H0_2026-08-30.md"
 )
 LEDGER = ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md"
-GOAL = ROOT / "GOAL.md"
 for directory in (ANALYSIS, REVALIDATION):
     if str(directory) not in sys.path:
         sys.path.insert(0, str(directory))
@@ -313,7 +318,7 @@ class P319ProcessV2ReadyTest(unittest.TestCase):
 
     def test_report_goal_and_ledger_keep_ready_non_authoritative(self):
         report = REPORT.read_text(encoding="utf-8")
-        goal = GOAL.read_text(encoding="utf-8")
+        goal = historical_goal(P319)
         ledger = LEDGER.read_text(encoding="utf-8")
         for token in (
             "15,075 bytes / `54db40b2fc63f98b",

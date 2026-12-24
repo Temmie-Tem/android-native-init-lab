@@ -1,0 +1,102 @@
+id,directory,branch,head,in_main,private_allocated_bytes,private_contents,dirty_entries,head_reflog_kst,private_mtime_kst,last_use_proxy_kst,verdict,ignored_cache_entries,other_ignored_outside_private
+W001,dev/android-native-init-lab,main,1ddf1a278caa,yes,582254858240,lower bound,18,2026-12-24 10:29,2026-12-24 10:33,2026-12-24 10:33,keep,62,11
+W002,codex/s20-pmsg-calibration/android-native-init-lab,codex/s20-pmsg-calibration,53e3377a4fe9,no,155648,tracked only,0,2026-11-22 23:53,2026-11-22 23:19,2026-11-22 23:53,needs operator,2,0
+W003,codex/s20-seclog-physical/android-native-init-lab,codex/s20-seclog-physical,e6dcf2a313c5,no,155648,tracked only,0,2026-11-26 04:24,2026-11-25 08:01,2026-11-26 04:24,needs operator,4,3
+W004,codex/s20-uniloader-proca-h0/android-native-init-lab,codex/s20-uniloader-proca-h0,10358000b6e2,no,155648,tracked only,0,2026-11-23 00:01,2026-11-22 23:59,2026-11-23 00:01,needs operator,2,0
+W005,codex/s20-uniloader-proca-live/android-native-init-lab,codex/s20-uniloader-proca-live,8f3aae5d0681,no,155648,tracked only,0,2026-11-23 00:10,2026-11-23 00:03,2026-11-23 00:10,needs operator,3,0
+W006,codex/s22-debian-udc-pc-h0/android-native-init-lab,codex/s22-debian-udc-pc-h0,385c1c224df0,no,155648,tracked only,0,unknown,2026-11-15 14:47,2026-11-17 15:59,needs operator,8,0
+W007,codex/s22-mainline-ci-80639f9264/android-native-init-lab,(detached),80639f9264d9,yes,155648,tracked only,0,unknown,2026-11-10 08:40,2026-11-10 08:41,retire 1,2,0
+W008,codex/s22-mainline-efficiency-h0/android-native-init-lab,codex/s22-mainline-efficiency-h0,5feed3658a2a,yes,145707008,extra,0,unknown,2026-11-10 08:33,2026-11-10 08:33,needs operator,5,0
+W009,codex/s22-mainline-ordinary-cue-h0/android-native-init-lab,codex/s22-mainline-ordinary-cue-h0,a5ece6a6cb35,no,1273856,extra,0,2026-11-22 11:33,2026-11-22 11:33,2026-11-22 11:33,needs operator,8,0
+W010,codex/s22-push-ci-e3e61e7468/android-native-init-lab,(detached),e3e61e74680e,yes,155648,tracked only,0,2026-11-20 06:49,2026-11-20 06:49,2026-11-20 06:49,retire 1,2,0
+W011,codex/s22-scm-attended-adoption/android-native-init-lab,codex/s22-scm-attended-adoption,f95650a5b4bc,yes,155648,tracked only,0,2026-11-22 10:44,2026-11-22 10:37,2026-11-22 10:44,retire 1,5,0
+W012,codex/s22-scm-attended-h0/android-native-init-lab,codex/s22-scm-attended-h0,3b6ee4fb5b83,no,163840,extra,0,2026-11-22 02:44,2026-11-22 02:42,2026-11-22 02:44,needs operator,4,0
+W013,codex/s22-stage2-diagnostics-h0/android-native-init-lab,codex/s22-stage2-diagnostics-h0,30d74d0ac72c,yes,1994752,extra,0,unknown,2026-11-10 06:05,2026-11-10 06:05,needs operator,5,0
+W014,codex/s22plus-root5a-census-h0,codex/s22plus-root5a-census-h0,1f7a6df35b20,no,196608,extra,0,2026-12-01 09:19,2026-12-01 09:16,2026-12-01 09:19,needs operator,5,0
+W015,codex/s22plus-w12-wifi-preflight/android-native-init-lab,codex/s22plus-w12-wifi-preflight,f8a4711e30da,yes,159744,tracked only,0,2026-12-12 01:20,2026-12-12 01:19,2026-12-12 01:20,retire 1,9,0
+W016,dev/android-native-init-lab-acm,base-v2-acm,4e3645b0b869,yes,11241672704,extra,0,2026-12-21 23:04,2026-12-23 23:25,2026-12-23 23:25,keep,14,1
+W017,dev/android-native-init-lab-awayrev,s22-awayrev,bd1bb226b2bf,yes,155648,tracked only,0,2026-12-23 09:07,2026-12-23 08:57,2026-12-23 09:07,keep,0,0
+W018,dev/android-native-init-lab-basev2,base-v2,dc301ddd90cb,yes,9503490048,extra,0,2026-12-18 22:26,2026-12-23 23:25,2026-12-23 23:25,keep,0,0
+W019,dev/android-native-init-lab-charge,s22-charge,f3b423cd947f,yes,5609185280,extra,0,2026-12-23 05:46,2026-12-23 05:44,2026-12-23 05:46,keep,1,0
+W020,dev/android-native-init-lab-crash,s22-crash,bf31a337a8e1,yes,1641218048,extra,1,2026-12-23 05:31,2026-12-23 07:09,2026-12-23 07:09,keep,0,1
+W021,dev/android-native-init-lab-diskroot,s22-diskroot-20261224,8ef8f9c015d8,yes,3235631104,extra,0,2026-12-24 10:23,2026-12-24 10:30,2026-12-24 10:31,keep,0,1
+W022,dev/android-native-init-lab-docclean,docs-cleanup,a4493b1a8b71,no,80572416,extra,0,2026-12-18 18:53,2026-12-24 10:07,2026-12-24 10:07,keep,2,0
+W023,dev/android-native-init-lab-dtmem,s22-dtmem,1f73aa41dcbc,yes,4260139008,extra,0,2026-12-23 17:22,2026-12-23 17:22,2026-12-23 17:22,keep,12,0
+W024,dev/android-native-init-lab-earlywdt,s22-earlywdt,0b336f267a0f,yes,1752326144,extra,0,2026-12-23 09:38,2026-12-23 09:37,2026-12-23 09:38,keep,0,0
+W025,dev/android-native-init-lab-honey,s22-honey,638787c1da51,yes,7635787776,extra,0,2026-12-24 10:05,2026-12-24 10:28,2026-12-24 10:28,keep,14,0
+W026,dev/android-native-init-lab-l1,base-v2-l1,2a6776a1b2b0,no,5875113984,extra,0,2026-12-23 22:44,2026-12-23 23:26,2026-12-23 23:26,keep,2,0
+W027,dev/android-native-init-lab-l2store,s22-l2store,4baeebeab568,no,15349813248,extra,18,2026-12-24 10:32,2026-12-24 10:30,2026-12-24 10:32,keep,0,1
+W028,dev/android-native-init-lab-l3,l3-charge,34a3f919b868,yes,260927488,extra,0,2026-12-22 00:15,2026-12-22 00:14,2026-12-22 00:15,needs operator,23,0
+W029,dev/android-native-init-lab-lean,s22-lean,d9fe2dd2df19,yes,188416,extra,0,2026-12-23 16:55,2026-12-23 16:55,2026-12-23 16:55,keep,11,0
+W030,dev/android-native-init-lab-load,s22-wifiload,f2bda90ccdeb,no,12922593280,extra,3,2026-12-23 23:08,2026-12-23 23:07,2026-12-23 23:08,keep,12,1
+W031,dev/android-native-init-lab-process,process-cleanup-20261224,290b520ef0a0,no,1564672,extra,4,2026-12-24 10:26,2026-12-24 10:31,2026-12-24 10:32,keep,0,1
+W032,dev/android-native-init-lab-recovery,recovery-twrp,5c56c026e02d,no,155648,tracked only,0,2026-12-18 23:43,2026-12-18 23:33,2026-12-18 23:43,needs operator,0,0
+W033,dev/android-native-init-lab-rescue,s22-rescue,d1774a2e6f83,yes,155648,tracked only,0,2026-12-23 05:15,2026-12-23 05:15,2026-12-23 05:15,keep,2,0
+W034,dev/android-native-init-lab-resident,s22-resident,2b348681e699,yes,8669356032,extra,0,2026-12-23 21:47,2026-12-23 15:56,2026-12-23 21:47,keep,0,0
+W035,dev/android-native-init-lab-rev163,agents-rev163,448af0a19156,no,155648,tracked only,0,2026-12-18 08:11,2026-12-18 08:07,2026-12-18 08:13,needs operator,11,0
+W036,dev/android-native-init-lab-rev175,agents-rev175,eaa53523559e,no,155648,tracked only,0,2026-12-24 10:31,2026-12-24 10:31,2026-12-24 10:31,keep,0,0
+W037,dev/android-native-init-lab-s20lean,s20-lean,c9e9d166d029,yes,410423296,extra,0,2026-12-23 15:47,2026-12-23 15:46,2026-12-23 15:47,keep,2,0
+W038,dev/android-native-init-lab-s20port,s20-port,69ac11bb86cb,yes,7237971968,extra,0,2026-12-23 15:41,2026-12-23 18:28,2026-12-23 18:28,keep,0,0
+W039,dev/android-native-init-lab-s20screen,s20-screen,1730b89a3cd4,yes,2290491392,extra,0,2026-12-23 22:50,2026-12-23 22:49,2026-12-23 22:50,keep,5,1
+W040,dev/android-native-init-lab-s20usb,s20-usbmux,8da96225e084,yes,16969256960,extra,0,2026-12-24 10:20,2026-12-24 10:20,2026-12-24 10:20,keep,0,1
+W041,dev/android-native-init-lab-soak12h,soak12h-reg,fedd2edb0415,yes,2255478784,extra,0,2026-12-17 05:35,2026-12-17 05:35,2026-12-17 05:35,needs operator,0,0
+W042,dev/android-native-init-lab-superspeed,s22-superspeed,5b8d0e4b93ab,yes,5069266944,extra,0,2026-12-24 10:13,2026-12-24 10:13,2026-12-24 10:13,keep,0,0
+W043,dev/android-native-init-lab-uart,uart-h0,e35de8bec348,no,155648,tracked only,0,2026-12-18 21:58,2026-12-18 21:43,2026-12-18 21:58,needs operator,0,0
+W044,dev/android-native-init-lab-unatt,lean-unattended,a06be1917626,yes,176128,extra,0,2026-12-23 07:51,2026-12-23 07:50,2026-12-23 07:51,keep,0,0
+W045,dev/android-native-init-lab-usbeth,s22-usbeth,16d2d2057f44,yes,2384576512,extra,0,2026-12-24 00:36,2026-12-24 00:35,2026-12-24 00:36,keep,0,1
+W046,dev/android-native-init-lab-usbhost,s22-usbhost,607ffb09039f,yes,18129190912,extra,0,2026-12-24 10:28,2026-12-24 10:28,2026-12-24 10:28,keep,1,1
+W047,dev/android-native-init-lab-wifiab,wifi-ab,538210edad4f,yes,123670528,extra,0,2026-12-23 22:25,2026-12-18 20:23,2026-12-23 22:25,keep,8,0
+W048,dev/android-native-init-lab-wifiload,wifi-load,73046c882d29,no,50380800,extra,0,2026-12-18 23:39,2026-12-18 23:36,2026-12-18 23:39,needs operator,0,0
+W049,private/analysis/s22plus-backup-calibration-20261205,codex/s22plus-backup-calibration,493d21e14875,yes,159744,extra,0,2026-12-05 03:04,2026-12-05 02:57,2026-12-05 03:04,needs operator,6,0
+W050,private/analysis/s22plus-backup-enrollment-20261204,codex/s22plus-backup-enrollment,879143c765b1,no,159744,extra,0,2026-12-05 00:19,2026-12-04 23:56,2026-12-05 00:19,needs operator,12,0
+W051,private/analysis/s22plus-backup-route-20261205,codex/s22plus-backup-usb-route,54f9a082958f,yes,159744,extra,0,2026-12-05 02:47,2026-12-05 02:37,2026-12-05 02:47,needs operator,6,0
+W052,private/analysis/s22plus-backup-ufs-ready-20261205,codex/s22plus-backup-ufs-ready,d477e956a7f1,no,159744,extra,0,2026-12-05 03:29,2026-12-05 03:15,2026-12-05 03:29,needs operator,6,0
+W053,private/analysis/s22plus-cue-v56-integrate.suffix/tree,codex/s22-mainline-ordinary-cue-v56-h0,1eecb1946cf9,no,10981376,extra,0,2026-11-22 22:03,2026-11-22 21:42,2026-11-22 22:03,needs operator,9,0
+W054,private/analysis/s22plus-file-backup-20261205,(detached),c3cb293b54b1,yes,155648,tracked only,0,2026-12-05 04:20,2026-12-05 04:07,2026-12-05 04:20,retire 1,10,0
+W055,private/analysis/s22plus-file-calibration-20261205,(detached),ada373771935,no,155648,tracked only,0,2026-12-05 04:40,2026-12-05 04:33,2026-12-05 04:40,needs operator,10,0
+W056,private/analysis/s22plus-host-return-json-20261204,codex/s22plus-host-return-json,1bb0ef31a740,no,159744,tracked only,0,2026-12-04 22:04,2026-12-04 22:04,2026-12-04 22:04,needs operator,10,0
+W057,private/analysis/s22plus-loader-adb-followup.suffix/tree,(detached),04ee5462e2c6,yes,155648,tracked only,5,2026-11-22 11:28,2026-11-22 11:28,2026-11-22 11:30,needs operator,6,0
+W058,private/analysis/s22plus-loader-review-refresh.suffix/review-tree,(detached),58725bdc0094,yes,155648,tracked only,1,2026-11-22 03:39,2026-11-22 03:39,2026-11-22 03:39,needs operator,0,0
+W059,private/analysis/s22plus-loader-timing-ab.suffix/tree,codex/s22-loader-timing-h0,f95650a5b4bc,yes,155648,tracked only,17,2026-11-22 10:48,2026-11-22 10:48,2026-11-22 11:01,needs operator,7,0
+W060,private/analysis/s22plus-loader-timing-ab.suffix/tree-followup,(detached),1c231b5fcd7c,yes,155648,tracked only,7,2026-11-22 10:58,2026-11-22 10:59,2026-11-22 11:03,needs operator,6,0
+W061,private/analysis/s22plus-m2-compare-wt,(detached),872cea914448,yes,48250880,extra,3,2026-12-03 10:35,2026-12-03 10:39,2026-12-03 10:39,needs operator,9,1
+W062,private/analysis/s22plus-m2-enrollment-wt,s22plus-m2-enrollment-h0,942c916d75bd,yes,610201600,extra,7,2026-12-03 10:45,2026-12-03 11:17,2026-12-03 11:17,needs operator,10,1
+W063,private/analysis/s22plus-m2-observation-20261203,(detached),b29ab832794f,yes,323522560,extra,4,2026-12-03 11:06,2026-12-03 11:20,2026-12-03 11:20,needs operator,9,1
+W064,private/analysis/s22plus-m2-pretransfer-20261204,(detached),50b353c82665,yes,155648,tracked only,11,2026-12-04 14:57,2026-12-04 15:01,2026-12-04 15:01,needs operator,8,0
+W065,private/analysis/s22plus-m2-rev94-20261203,(detached),6d7cc58ee4b1,yes,3575926784,extra,18,2026-12-03 11:40,2026-12-03 12:24,2026-12-03 12:28,needs operator,10,1
+W066,private/analysis/s22plus-m2-successor-20261204,(detached),a5352f31ce93,yes,1113792512,extra,15,2026-12-04 14:33,2026-12-04 14:42,2026-12-04 14:42,needs operator,10,0
+W067,private/analysis/s22plus-m2-wt,s22plus-m2,872cea914448,yes,682565632,extra,3,2026-12-03 09:43,2026-12-03 10:40,2026-12-03 10:40,needs operator,9,1
+W068,private/analysis/s22plus-m3-baseline-20261204,(detached),02fd4d86fe8b,yes,2812637184,extra,19,2026-12-04 15:15,2026-12-04 15:47,2026-12-04 15:48,needs operator,11,0
+W069,private/analysis/s22plus-mainline-ready-closed.222248,claude/s22-mainline-ready-closed,f3943b7f9a2c,no,163840,tracked only,0,2026-11-26 22:27,2026-11-26 22:25,2026-11-26 22:27,needs operator,4,0
+W070,private/analysis/s22plus-mainline-ready-settle.005330,claude/s22-mainline-ready-settle,4b3a535bd7fa,no,163840,tracked only,0,2026-11-27 01:13,2026-11-27 01:13,2026-11-27 01:13,needs operator,7,0
+W071,private/analysis/s22plus-max77705-route.071558/tree,claude/s22-max77705-route-v60,b9ccfd498652,no,163840,tracked only,0,2026-11-25 07:57,2026-11-25 07:56,2026-11-25 07:57,needs operator,5,0
+W072,private/analysis/s22plus-max77705-session-draft.suffix/tree,claude/s22-max77705-attended-h0,242f2f524c24,no,163840,tracked only,0,2026-11-22 11:03,2026-11-22 10:59,2026-11-22 11:03,needs operator,5,0
+W073,private/analysis/s22plus-max77705-v2.220850/tree,claude/s22-max77705-attended-h0-v2,3390287612cb,no,5820416,extra,0,2026-11-22 22:31,2026-11-22 22:33,2026-11-22 22:33,needs operator,6,0
+W074,private/analysis/s22plus-mx-target-adoption.225816,adopt/s22-max77705-target-v59,8e3c7052511e,no,163840,tracked only,0,2026-11-22 22:58,2026-11-22 22:58,2026-11-22 22:58,needs operator,5,0
+W075,private/analysis/s22plus-mx-target.224018/tree,claude/s22-max77705-target-adoption,e04d911c3834,no,2011136,extra,0,2026-11-22 22:46,2026-11-22 22:44,2026-11-22 22:46,needs operator,6,0
+W076,private/analysis/s22plus-odin-departure-race.015830,claude/s22-odin-departure-race,7088127f108a,no,163840,tracked only,0,2026-11-27 02:19,2026-11-27 02:17,2026-11-27 02:19,needs operator,7,0
+W077,private/analysis/s22plus-oled-off-wt,claude/s22-oled-off-h0,d3823ed0a2e9,yes,159744,tracked only,0,2026-12-08 01:37,2026-12-08 00:40,2026-12-08 01:37,retire 1,12,0
+W078,private/analysis/s22plus-route-timer-repeat.215104,claude/s22-route-timer-repeat,641d56507fcc,no,163840,tracked only,0,2026-11-26 21:58,2026-11-26 21:55,2026-11-26 21:58,needs operator,4,0
+W079,private/analysis/s22plus-route-timer-repeat3.030549,claude/s22-route-timer-repeat3,7e446f8f816a,no,163840,tracked only,0,2026-11-27 03:10,2026-11-27 03:10,2026-11-27 03:10,needs operator,7,0
+W080,private/analysis/s22plus-route-timer.070004/tree,claude/s22-route-timer-h0,37a7846a16c3,no,163840,tracked only,0,2026-11-26 07:21,2026-11-26 07:20,2026-11-26 07:21,needs operator,6,0
+W081,private/analysis/s22plus-ufs-4b,claude/s22-ufs-4b-handover,3b8d2ed11bba,no,1883492352,extra,0,2026-11-29 00:03,2026-12-23 23:25,2026-12-23 23:25,keep,7,0
+W082,private/analysis/s22plus-ufs-4c-tree,claude/s22-ufs-4c-mount,65a4072f5978,no,955244544,extra,0,2026-11-29 04:05,2026-12-23 23:25,2026-12-23 23:25,keep,7,0
+W083,private/analysis/s22plus-ufs-4d-tree,claude/s22-ufs-4d-write,ac5e8e08bdf0,no,1439567872,extra,0,2026-11-29 05:42,2026-12-23 23:25,2026-12-23 23:25,keep,7,0
+W084,private/analysis/s22plus-ufs-floor.065203,claude/s22-ufs-witness-floor,f10583d8cc4b,no,163840,tracked only,0,2026-11-27 19:04,2026-11-27 19:01,2026-11-27 19:04,needs operator,4,0
+W085,private/analysis/s22plus-ufs-modfloor,claude/s22-ufs-module-floor,f9d87b1728e4,no,163840,tracked only,0,2026-11-27 19:50,2026-11-27 19:48,2026-11-27 19:50,needs operator,3,0
+W086,private/analysis/s22plus-ufs-route-fix.050520,claude/s22-ufs-route-fix,2baad884403e,no,1077248,extra,0,2026-11-27 05:14,2026-11-27 05:14,2026-11-27 05:14,needs operator,7,0
+W087,private/analysis/s22plus-ufs-route-strobe.052011,claude/s22-ufs-route-strobe,4af8eafae709,no,163840,tracked only,0,2026-11-27 05:25,2026-11-27 05:23,2026-11-27 05:25,needs operator,6,0
+W088,private/analysis/s22plus-ufs-route.043200,claude/s22-ufs-route,7bcd25576162,no,163840,tracked only,0,2026-11-27 05:00,2026-11-27 04:58,2026-11-27 05:00,needs operator,7,0
+W089,private/analysis/s22plus-ufs-rw2a,claude/s22-ufs-rw-2a,1ec4a566e6dd,no,2199552,extra,0,2026-11-27 23:30,2026-11-27 23:31,2026-11-27 23:31,needs operator,3,0
+W090,private/analysis/s22plus-ufs-rw2a-adoption.233205,adopt/s22-ufs-rw2a-v72,b6e0d3bc59f2,yes,163840,tracked only,0,2026-11-27 23:32,2026-11-27 23:32,2026-11-27 23:34,retire 1,4,0
+W091,private/analysis/s22plus-ufs-rw2a2,claude/s22-ufs-rw-2a-ehs,e92b3c3c168b,no,163840,tracked only,0,2026-11-28 00:26,2026-11-28 00:26,2026-11-28 00:26,needs operator,5,0
+W092,private/analysis/s22plus-ufs-rw2a3,claude/s22-ufs-rw-2a-response,1a0624134619,no,163840,tracked only,0,2026-11-28 01:11,2026-11-28 01:11,2026-11-28 01:11,needs operator,5,0
+W093,private/analysis/s22plus-usb-v59-20261125.suffix/tree,(detached),70a5449b4911,yes,155648,tracked only,0,2026-11-25 06:38,2026-11-25 06:38,2026-11-25 06:38,retire 1,0,0
+W094,private/analysis/s22plus-v78-restage,claude/s22-v78-restage,8eeb086b0ccb,no,163840,tracked only,0,2026-11-29 04:50,2026-11-29 04:50,2026-11-29 04:50,needs operator,4,0
+W095,private/analysis/s22plus-wdt-wt,claude/s22-wdt-h0,a333398b56ec,yes,155648,tracked only,0,2026-12-08 05:05,2026-12-08 02:17,2026-12-08 05:05,retire 1,9,0
+W096,private/analysis/s22plus-wifi-45-50-20261204,(detached),9e212aad0384,yes,1328361472,extra,18,2026-12-04 17:31,2026-12-04 22:49,2026-12-04 22:49,needs operator,12,0
+W097,private/analysis/s22plus-wifi-return-check-20261204,codex/s22plus-wifi-return-check,ed59750dff55,yes,1073868800,extra,0,2026-12-04 22:49,2026-12-04 22:48,2026-12-04 22:49,needs operator,11,0
+W098,private/analysis/s22plus-wifi-ten-minute-20261204,(detached),2a3b66c49474,yes,4935974912,extra,19,2026-12-04 17:03,2026-12-08 05:32,2026-12-08 05:32,needs operator,12,0
+W099,private/outputs/s22plus-local-lan-service-vm-suffix/source,(detached),98f6fdf76dab,yes,155648,tracked only,0,2026-12-05 07:46,2026-12-05 07:35,2026-12-05 07:46,retire 1,9,0
+W100,private/outputs/s22plus-m4-readback-h0-suffix/source,(detached),6068c2fbc655,yes,155648,tracked only,0,2026-12-05 07:02,2026-12-05 06:55,2026-12-05 07:02,retire 1,11,0
+W101,external/s22plus-wifi-dma-h0-20261130,(detached),2d597943fcb8,yes,3573096448,extra,0,2026-11-30 18:34,2026-12-08 05:31,2026-12-08 05:31,needs operator,3,0

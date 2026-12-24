@@ -526,7 +526,7 @@ class S20PlusNativeCanaryN1Tests(unittest.TestCase):
             hashlib.sha256(SCRIPT.read_bytes()).hexdigest(),
             EXPECTED_BUILDER_SOURCE_SHA256,
         )
-        goal = (ROOT / "GOAL_S20PLUS.md").read_text()
+        goal = (ROOT / "docs/archive/goals/GOAL_S20PLUS_2026-12-24.md").read_text()
         report = (
             ROOT / "docs/reports/S20PLUS_G986N_NATIVE_CANARY_N1_H0_2026-08-15.md"
         ).read_text()

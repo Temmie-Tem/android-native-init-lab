@@ -12,12 +12,17 @@ build, 현재 unit이나 P 번호, 기능 버전 같은 것은 넣지 않습니�
 [`archive/documentation/DOCS_README_KO_LEGACY_2026-09-09.md`](archive/documentation/DOCS_README_KO_LEGACY_2026-09-09.md)에
 byte 단위로 동일하게 보존되어 있습니다.
 
+S22+와 S20+의 새 실험은 [현행 안내](operations/CURRENT.md)에서 시작합니다.
+기기별 계약과 실행기, 실험 기록을 연결합니다. [lab 명령](operations/LAB.md)은
+호스트 시험 단계입니다. [정리 보고서](reports/PROCESS_CLEANUP_2026-12-24.md)에서
+의존성과 작업 트리 목록을 볼 수 있습니다.
+
 ## 현재 상태의 정본
 
 | 질문 | 정본 |
 | --- | --- |
 | 특정 대상의 현재 frontier, 활성 bounded unit, 기능 버전은? | [`GOAL.md`](../GOAL.md) (S22+), [`GOAL_A90.md`](../GOAL_A90.md), [`GOAL_S20PLUS.md`](../GOAL_S20PLUS.md) |
-| 기기에 무엇이 허용되며, 어떤 승인 아래인가? | [`AGENTS.md`](../AGENTS.md)와 [타겟 계약](operations/targets/) |
+| 기기에 무엇이 허용되며, 어떤 승인 아래인가? | [`AGENTS.md`](../AGENTS.md)와 [기기별 등록표](../AGENTS.md#binding-target-registry) |
 | 어떤 한 번의 실행이 실제로 무엇을 성립시켰나? | [`reports/`](reports/)의 해당 런 리포트 |
 | 한 대상이 전체적으로 무엇을 확립했고 무엇이 미증명인가? | [`devices/README.ko.md`](devices/README.ko.md)와 기기별 페이지 |
 | 버전·후보·실행의 명명 규칙과 버전↔산출물 대응은? | [`operations/S22PLUS_FYG8_VERSIONING.md`](operations/S22PLUS_FYG8_VERSIONING.md), [`operations/VERSIONING_POLICY.md`](operations/VERSIONING_POLICY.md) |
@@ -35,15 +40,10 @@ GOAL·계약이 옳고 요약이 낡은 것입니다.
 [S22+ 디스플레이](devices/S22PLUS_DISPLAY_VISUAL_EVIDENCE.ko.md),
 [S22+ 부팅 HUD](devices/S22PLUS_BOOT_HUD_VISUAL_EVIDENCE.ko.md).
 
-**기기를 건드리거나 그런 작업을 검토하기 전.** [`AGENTS.md`](../AGENTS.md)가
-먼저이고, 그다음
-[`operations/DEVICE_ACTION_RISK_TIERS.md`](operations/DEVICE_ACTION_RISK_TIERS.md),
-[`operations/DEVICE_ACTION_PROCESS_V2.md`](operations/DEVICE_ACTION_PROCESS_V2.md),
-그리고 선택한 [타겟 계약](operations/targets/)입니다. 해당 `GOAL*.md`는 현재 unit이
-무엇인지 알려줄 뿐, 그 자체로는 어떤 권한도 부여하지 않습니다.
-
-**진행 중인 작업을 이어받는 경우.** 대상의 `GOAL*.md`, 그다음
-[`operations/`](operations/)의 campaign ledger, 그다음 해당 대상의 최신 리포트입니다.
+**기기 작업 전**에는 [등록표](../AGENTS.md#binding-target-registry)에서 계약을
+선택합니다. S22+와 S20+의 진행 상황은 [현행 안내](operations/CURRENT.md)의
+기기별 기록을 확인하세요. A90은 별도 절차를 유지합니다. 미완료 복구는 기존
+실행기가 맡습니다. 목표 문서는 실행 권한을 부여하지 않습니다.
 
 **엔지니어링 관행.**
 [`operations/ENGINEERING_INVARIANTS.md`](operations/ENGINEERING_INVARIANTS.md)가
@@ -57,7 +57,7 @@ A90 전용 루프입니다.
 | --- | --- | --- |
 | [`devices/`](devices/) | 기기별 페이지와 시각 증거, 영어·한국어 | [`devices/README.ko.md`](devices/README.ko.md) |
 | [`operations/`](operations/) | 계약, 위험 등급, device-action 프로세스, 타겟 계약, capability 명세, campaign ledger, 런북 | 아래 목록 |
-| [`operations/targets/`](operations/targets/) | 결속력 있는 대상별 계약 | 대상당 하나 |
+| [`operations/targets/`](operations/targets/) | A90 계약과 이전 대상별 규정 | [등록표](../AGENTS.md#binding-target-registry) |
 | [`reports/`](reports/) | 실행·사이클별 불변 증거, 수천 개 | 파일명 규칙 참고 |
 | [`plans/`](plans/) | unit 실행 전에 작성한 설계와 인계 문서 | 파일명 |
 | [`module-map/`](module-map/) | 서브시스템 연구 맵 | [`module-map/s22plus-fyg8/README.md`](module-map/s22plus-fyg8/README.md) |
@@ -73,7 +73,7 @@ A90 전용 루프입니다.
 ### 자주 여는 operations 문서
 
 - [`operations/DEVICE_ACTION_RISK_TIERS.md`](operations/DEVICE_ACTION_RISK_TIERS.md) — 동작에 비례하는 검증 강도
-- [`operations/DEVICE_ACTION_PROCESS_V2.md`](operations/DEVICE_ACTION_PROCESS_V2.md) — 재사용 가능한 boot-only 프로세스
+- [`operations/DEVICE_ACTION_PROCESS_V2.md`](operations/DEVICE_ACTION_PROCESS_V2.md) — S22+와 S20+의 이전 절차
 - [`operations/DEVICE_ACTION_CONTRACT_DETAILS.md`](operations/DEVICE_ACTION_CONTRACT_DETAILS.md) — 영구 기기 안전 경계
 - [`operations/ENGINEERING_INVARIANTS.md`](operations/ENGINEERING_INVARIANTS.md) — 대상 공통 엔지니어링 불변식
 - [`operations/PUBLIC_TREE_SANITIZATION_POLICY.md`](operations/PUBLIC_TREE_SANITIZATION_POLICY.md) — 식별자 경계와 boundary check

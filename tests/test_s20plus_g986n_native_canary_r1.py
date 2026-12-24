@@ -5582,7 +5582,7 @@ except SystemExit as exc:
             "b029afc3d4a899e4d83304773f8405519bacdb02de742de015a52c97689cc2a6",
         )
         for relative in (
-            "GOAL_S20PLUS.md",
+            "docs/archive/goals/GOAL_S20PLUS_2026-12-24.md",
             "docs/operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md",
             "docs/reports/S20PLUS_G986N_NATIVE_CANARY_R1_H0_2026-08-15.md",
         ):
