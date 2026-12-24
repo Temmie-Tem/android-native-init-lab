@@ -16,6 +16,14 @@ import honey_ram
 
 
 def heat_image():
+    import kernel_pin
+    image=old.PRIVATE/'server7-image/leased-kernel/Image'
+    require(sha(image)==kernel_pin.IMAGE and sha(image.parent/'.config')==kernel_pin.CONFIG,
+            'leased heat kernel pin')
+    return image
+
+
+def original_image():
     from scripts.lab.build_inputs import resolve
     image=resolve('s22-heat')/'Image'
     require(sha(image)==server4_thermal.HEAT_KERNEL and sha(image.parent/'.config')==old.s.CONFIG and
@@ -29,7 +37,7 @@ def build(which):
     delivery.LEAN=out/'lean'
     delivery.READERS=base.SRC/'scripts/revalidation'
     delivery.prepare_reader()
-    shutil.copyfile(heat_image(),out/'Image')
+    shutil.copyfile(original_image(),out/'Image')
     src=old.s.ARM/('vm-blocked' if which=='server4' else 'vm-final')
     shutil.copyfile(old.s.ARM/'vm-client',out/'vm-client')
     short=which=='server4'

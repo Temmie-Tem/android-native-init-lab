@@ -1,0 +1,67 @@
+#!/bin/sh
+set -eu
+. /etc/ct-net
+case "$1" in
+inside)
+    ct-ip link set lo up
+    ct-ip addr add "$inside/30" dev cte
+    ct-ip link set cte up
+    ct-ip route add default via "$outside"
+    ;;
+outer)
+    ct-ip link add cth type veth peer name cte netns "$2"
+    ct-ip addr add "$outside/30" dev cth
+    ct-ip link set cth up
+    ;;
+online)
+    read -r phone mask gw server began ttl gen </run/lease.active
+    test ! -e /run/lease.stop
+    read -r resolver </run/ct-resolver
+    case "$phone" in "${peer%.*}".*) ;; *) exit 81 ;; esac
+    # Literal private addresses are supplied only by the pinned profile and
+    # the existing validated lease hook. Default drop before forwarding.
+    nft -f - <<EOF
+table ip ct1 {
+ chain forward {
+  type filter hook forward priority filter; policy drop;
+  ct state invalid drop
+  iifname "cth" ip saddr != $inside drop
+  iifname "testh" ip saddr != $testip drop
+  iifname "testh" oifname "cth" ip daddr $inside tcp dport { 2223, 18080 } accept
+  iifname "cth" oifname "testh" ip daddr $testip ct state established,related accept
+  iifname "wlan0" oifname "testh" ip daddr $testip ct state established,related accept
+  iifname "testh" oifname "wlan0" ip daddr $resolver udp dport 53 accept
+  iifname "testh" oifname "wlan0" ip daddr $resolver tcp dport 53 accept
+  iifname "testh" ip daddr { PRIVATE_NETS } drop
+  iifname "testh" oifname "wlan0" udp dport 123 accept
+  iifname "cth" oifname "wlan0" ct direction reply ct state established accept
+  iifname "wlan0" oifname "cth" ct state established,related accept
+  iifname "wlan0" oifname "cth" ip saddr $lan ip daddr $inside tcp dport { 2223, 18080 } ct status dnat accept
+  iifname "cth" oifname "wlan0" ip daddr $resolver udp dport 53 accept
+  iifname "cth" oifname "wlan0" ip daddr $resolver tcp dport 53 accept
+  iifname "cth" ip daddr { PRIVATE_NETS } drop
+  iifname "cth" oifname "wlan0" tcp dport { 80, 443 } accept
+ }
+ chain local {
+  type filter hook input priority filter; policy accept;
+  iifname "cth" drop
+  iifname "testh" drop
+ }
+ chain inbound {
+  type nat hook prerouting priority dstnat; policy accept;
+  iifname "wlan0" ip saddr $lan ip daddr $phone tcp dport 2223 dnat to $inside
+  iifname "wlan0" ip saddr $peer ip daddr $phone tcp dport 18080 dnat to $inside
+ }
+ chain outward {
+  type nat hook postrouting priority srcnat; policy accept;
+  oifname "wlan0" ip saddr { $inside, $testip } masquerade
+ }
+}
+EOF
+    ct-ip route replace default via "$gw" dev wlan0
+    echo 1 >/proc/sys/net/ipv4/ip_forward
+    echo "nameserver $resolver" >/ct/etc/resolv.conf
+    echo "nameserver $resolver" >/etc/resolv.conf
+    ;;
+*) exit 2 ;;
+esac

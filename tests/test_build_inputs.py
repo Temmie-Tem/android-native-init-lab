@@ -60,6 +60,20 @@ class Store(unittest.TestCase):
         ):
             subprocess.run([sys.executable, '-B', '-c', statement], cwd=src / where, check=True)
 
+    def test_restart_builder_can_import_the_stored_reference(self):
+        self.populate()
+        trial = ROOT / 'workspace/public/src/platform/base_v2/restart_trials'
+        # The entry point runs as a script. Importing it as "build" shadows a
+        # different module used in the original board preparation code.
+        probe = """
+import inspect
+import runpy
+trial = runpy.run_path('build.py')
+assert (trial['REF'] / 'Image').read_bytes() == b'input fixture'
+inspect.signature(trial['base'].extract).bind(trial['DONOR'])
+"""
+        subprocess.run([sys.executable, '-B', '-c', probe], cwd=trial, check=True)
+
     def test_changed_bytes_and_writable_inputs_are_refused(self):
         self.populate()
         file = inputs.resolve('s20-base') / 'dir/tool'

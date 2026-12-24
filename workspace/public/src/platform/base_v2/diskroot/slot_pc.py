@@ -33,7 +33,7 @@ def verified_host(body,boot,secret,public):
 
 
 @contextlib.contextmanager
-def session(profile,link,*,home_server=False):
+def session(profile,link,*,home_server=False,lease=False):
     sys.path.insert(0,str(HERE.parent/'resident_ram'))
     import server5_pc as server
     import s22plus_early_station_v1 as station
@@ -45,13 +45,20 @@ def session(profile,link,*,home_server=False):
     if home_server:
         from profiles import STAYS
         from route import RESCUE
-        check(link=='wifi','station_transport')
+        check(link=='wifi' or (lease and link=='usb'),'station_transport')
         spec=STAYS[profile]
         host_key=WORK/'server7-image/host-rescue.pub'
-        port=RESCUE
+        port=RESCUE if link=="wifi" else 2222
     else:
         spec=SERVERS[profile]
-    value=read(server.IMAGES/profile/'delivery.json')
+    if lease:
+        from profiles import MODEL,STORAGE
+        check(home_server and profile==MODEL.loader,'lease_profile')
+    import_name=profile
+    if home_server:
+        from profiles import IMPORT_NAME
+        import_name=IMPORT_NAME
+    value=read(server.IMAGES/import_name/'delivery.json')
     sealed=read(WORK/'outputs'/profile/'delivery.json')
     check(portable(value)==portable(sealed),'delivery')
     check(value['duration']==spec.seconds,'duration',value['duration'],spec.seconds)
@@ -64,6 +71,9 @@ def session(profile,link,*,home_server=False):
     check(read(verify(task['station']))==value and task['ap']==value['ap'] and
           task['boot_sha256']==value['boot']['sha256'] and owner['run']==run.name and
           owner['study']==spec.study and owner['duration']==spec.seconds,'owner')
+    if lease:
+        check(value.get('storage')==STORAGE==task.get('storage') and
+              task['ap']['sha256']==sealed['ap']['sha256'],'storage_declaration')
     report=station.decode(trace,value,owner)
     check(report['send_accepted'],'station_ack',0,1)
     check(len(report['events'])==27,'station_events',len(report['events']),27)
@@ -87,7 +97,8 @@ def session(profile,link,*,home_server=False):
              '-oHostKeyAlias=ram','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',
              '-oServerAliveInterval=15','-oServerAliveCountMax=2',f'-oUserKnownHostsFile={known}',
              '-i',str(server.IMAGES/'debian/lab-client'),'-b',src,'-p',str(port),'lab@'+host]
-        yield server,ssh,work,spec.seconds,proof,lan.ip,peer,live,secret
+        result=server,ssh,work,spec.seconds,proof,lan.ip,peer,live,secret
+        yield (*result,run,report['boot']) if lease else result
 
 
 def arguments(args):

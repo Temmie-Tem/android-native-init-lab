@@ -1,0 +1,10 @@
+[Unit]
+DefaultDependencies=no
+[Service]
+CapabilityBoundingSet=~CAP_SYS_CHROOT
+Type=simple
+TasksMax=infinity
+OOMPolicy=continue
+ExecStart=/bin/sh /inside first
+StandardOutput=null
+StandardError=null

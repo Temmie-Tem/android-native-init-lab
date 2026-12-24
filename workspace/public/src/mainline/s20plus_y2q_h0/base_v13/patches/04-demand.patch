@@ -1,0 +1,175 @@
+--- a/drivers/interconnect/qcom/icc-rpmh.c
++++ b/drivers/interconnect/qcom/icc-rpmh.c
+@@ -49,6 +49,14 @@
+ 	}
+ }
+ 
++static bool y2q_ready;
++
++void y2q_finite_floors(void);
++void y2q_finite_floors(void)
++{
++	WRITE_ONCE(y2q_ready, true);
++}
++
+ /**
+  * qcom_icc_pre_aggregate - cleans up stale values from prior icc_set
+  * @node: icc node to operate on
+@@ -61,6 +69,18 @@
+ 
+ 	qn = node->data;
+ 	qp = to_qcom_provider(node->provider);
++
++	/* Under the ICC bandwidth lock after the CPU paths are bound.
++	 * Keep real concurrent requests, all other floors and global sync. */
++	if (READ_ONCE(y2q_ready) && node->init_avg == INT_MAX && node->init_peak == INT_MAX) {
++		if (!strcmp(qn->name, "chm_apps") || !strcmp(qn->name, "qns_llcc")) {
++			node->init_avg = 0;
++			node->init_peak = 2399141;
++		} else if (!strcmp(qn->name, "ebi")) {
++			node->init_avg = 0;
++			node->init_peak = 799014;
++		}
++	}
+ 
+ 	for (i = 0; i < QCOM_ICC_NUM_BUCKETS; i++) {
+ 		qn->sum_avg[i] = 0;
+--- a/drivers/interconnect/qcom/osm-l3.c
++++ b/drivers/interconnect/qcom/osm-l3.c
+@@ -38,6 +38,7 @@
+ 
+ struct qcom_osm_l3_icc_provider {
+ 	void __iomem *base;
++	bool failed;
+ 	unsigned int max_state;
+ 	unsigned int reg_perf_state;
+ 	unsigned long lut_tables[LUT_MAX_ENTRIES];
+@@ -108,12 +109,32 @@
+ 	.reg_perf_state = EPSS_REG_L3_VOTE,
+ };
+ 
++/* Do not issue ICC's default INT_MAX request at registration. Leave the
++ * inherited hardware state alone until the first consumer asks for a row. */
++static int y2q_initial(struct icc_node *node, u32 *avg, u32 *peak)
++{
++	*avg = *peak = 0;
++	return 0;
++}
++
++extern void y2q_l3_readback(bool initial, u32 index, int khz);
++
++static void note_row(struct qcom_osm_l3_icc_provider *qp, bool initial, u32 row)
++{
++	int khz = -1;
++
++	if (row < qp->max_state)
++		khz = qp->lut_tables[row] / 1000;
++	y2q_l3_readback(initial, row, khz);
++}
++
+ static int qcom_osm_l3_set(struct icc_node *src, struct icc_node *dst)
+ {
+ 	struct qcom_osm_l3_icc_provider *qp;
+ 	struct icc_provider *provider;
+ 	const struct qcom_osm_l3_node *qn;
+-	unsigned int index;
++	unsigned int index, actual;
++	static bool seen;
+ 	u64 rate;
+ 
+ 	qn = src->data;
+@@ -128,10 +149,48 @@
+ 			break;
+ 	}
+ 
+-	writel_relaxed(index, qp->base + qp->reg_perf_state);
+-
++	/* ICC reapplies old constraints on error. Do not issue another
++	 * transaction after an invalid row or unverifiable write. */
++	if (qp->failed)
++		return -EIO;
++	qp->failed = true;
++	if (qp->lut_tables[index] > 1612800000UL || qp->lut_tables[index] < rate)
++		return -ERANGE;
++	if (!seen) {
++#if IS_ENABLED(CONFIG_USB_DUMMY_HCD)
++		note_row(qp, true, 1);
++#else
++		note_row(qp, true, readl(qp->base + qp->reg_perf_state));
++#endif
++		seen = true;
++	}
++#if IS_ENABLED(CONFIG_USB_DUMMY_HCD)
++	pr_info("Y2Q_SIM L3 write index=%d\n", index);
++	actual = of_property_read_bool(of_root, "lab,l3-fail") ? index + 1 : index;
++#else
++	writel(index, qp->base + qp->reg_perf_state);
++	actual = readl(qp->base + qp->reg_perf_state);
++#endif
++	note_row(qp, false, actual);
++	if (actual != index)
++		return -EIO;
++	qp->failed = false;
+ 	return 0;
+ }
++
++#if IS_ENABLED(CONFIG_USB_DUMMY_HCD)
++int y2q_l3_fixture(u32 peak);
++int y2q_l3_fixture(u32 peak)
++{
++	static struct qcom_osm_l3_icc_provider sim = {
++		.max_state = 4, .lut_tables = { 300000000, 614400000, 1228800000, 1612800000 }
++	};
++	struct icc_node src = { .provider = &sim.provider, .data = (void *)&epss_l3_master };
++	struct icc_node dst = { .peak_bw = peak };
++
++	return qcom_osm_l3_set(&src, &dst);
++}
++#endif
+ 
+ static void qcom_osm_l3_remove(struct platform_device *pdev)
+ {
+@@ -187,6 +246,8 @@
+ 	if (!desc)
+ 		return -EINVAL;
+ 
++	if (desc != &epss_l3_perf_state || xo_rate != 19200000 || hw_rate != 300000000)
++		return -EINVAL;
+ 	qp->reg_perf_state = desc->reg_perf_state;
+ 
+ 	for (i = 0; i < LUT_MAX_ENTRIES; i++) {
+@@ -205,9 +266,13 @@
+ 
+ 		dev_dbg(&pdev->dev, "index=%d freq=%d\n", i, freq);
+ 
++		if (!freq || freq < prev_freq || (src && lval > 200))
++			return -EINVAL;
+ 		qp->lut_tables[i] = freq;
+ 		prev_freq = freq;
+ 	}
++	if (i < 2 || i == LUT_MAX_ENTRIES)
++		return -EINVAL;
+ 	qp->max_state = i;
+ 
+ 	qnodes = desc->nodes;
+@@ -220,6 +285,7 @@
+ 
+ 	provider = &qp->provider;
+ 	provider->dev = &pdev->dev;
++	provider->get_bw = y2q_initial;
+ 	provider->set = qcom_osm_l3_set;
+ 	provider->aggregate = icc_std_aggregate;
+ 	provider->xlate = of_icc_xlate_onecell;
+@@ -288,7 +354,11 @@
+ 		.sync_state = icc_sync_state,
+ 	},
+ };
+-module_platform_driver(osm_l3_driver);
++int y2q_register_l3(void);
++int y2q_register_l3(void)
++{
++	return platform_driver_register(&osm_l3_driver);
++}
+ 
+ MODULE_DESCRIPTION("Qualcomm OSM L3 interconnect driver");
+ MODULE_LICENSE("GPL v2");

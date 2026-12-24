@@ -11,7 +11,8 @@ import tempfile
 
 from phone import MODEL, OUT, STAYS, old, seal_short, require, read, sha, pin, publish
 
-IMPORTER = '3ef68169f1fe795b938eca00230b558a680cf34413002d0b4ee378acaef57847'
+from profiles import IMPORT_NAME, STORAGE
+from import_delivery import PIN as IMPORTER
 
 
 def relocation(src, dst):
@@ -41,9 +42,9 @@ def offline(root, destination=None):
                 (disabled or destination==old.OUTPUTS/MODEL.loader),'normal destination')
         old.pair_build.pack('write',[],work=root,dest=src)
         package(carrier/'loader',carrier/'loader-tests',carrier/'entry-tests',stage/'package')
-        delivery.create(root/'board-final',stage/'package',src,STAYS[root.name].study)
+        delivery.create(root/'board-final',stage/'package',src,STAYS[root.name].study,storage=STORAGE)
         dst=stage/'relocated'
-        hypothetical=old.base.MAIN/'workspace/private/outputs/s22plus-lean-images'/root.name
+        hypothetical=old.base.MAIN/'workspace/private/outputs/s22plus-lean-images'/IMPORT_NAME
         projected=relocation(src,hypothetical)
         require('/android-native-init-lab-' not in json.dumps(projected),'external path')
         new=relocation(src,dst)
@@ -60,10 +61,17 @@ ref=r.load_task(r.ROOT/'workspace/private/outputs/s22plus-lean-contract-20261223
 print(json.dumps({k:ref[k] for k in ('target','scope','recovery_evidence','min_battery_pct')}))
 """],cwd=old.base.MAIN))
         fields={k:ref[k] for k in ('target','scope','recovery_evidence','min_battery_pct')}
-        fields.update(ap=new['ap'],boot_sha256=new['boot']['sha256'],acm_serial=new['network']['serial'],
+        require(projected['storage']==new['storage']==STORAGE,'import storage')
+        fields.update(storage=new['storage'],ap=new['ap'],boot_sha256=new['boot']['sha256'],acm_serial=new['network']['serial'],
                       station=publish(dst/'delivery.json',new),
                       return_seconds=read(src/'station-fields.json')['return_seconds'])
         delivery.check(fields)
+        import import_delivery
+        import_delivery.verify(src)
+        lean,_=delivery.reader()
+        import time
+        end=int(time.time())+7200
+        lean._storage(fields,dict(end_unix=end,storage=STORAGE|dict(end_unix=end,away=False)),'attended')
         print('offline relocation and armed station preflight PASS',root.name,flush=True)
 
 

@@ -24,6 +24,7 @@ def special(out, vm):
     finally:
         del slot_driver.PROFILES[name]
     require(f'flushes >= {MODEL.flushes}' in (out/'gate.h').read_text(), 'flush cap')
+    leased(out)
     if vm:
         return
     # Allow NEEDS_RECOVERY with a possible legacy orphan list. No external
@@ -39,6 +40,47 @@ def special(out, vm):
              get_unaligned_le32(s + 0xe8) <= get_unaligned_le32(s))) &&'''))
 
 
+def lease_header():
+    return (f"#define S7_FRESH_MS {MODEL.fresh_ms}ULL\n"
+            f"#define S7_LEASE_MS {MODEL.lease_seconds*1000}ULL\n"
+            f"#define S7_STAY_MS {MODEL.seconds*1000}ULL\n"
+            f"#define S7_BLOCKS {MODEL.blocks}U\n#define S7_FLUSHES {MODEL.flushes}U\n"
+            +(Path(__file__).with_name('lease_gate.h')).read_text())
+
+
+def leased(out):
+    (out/'lease_gate.h').write_text(lease_header())
+    p=out/'window.inc'
+    c=only(p.read_text(),'static struct l2_gate s2;',"""static struct l2_gate s2;
+#include "lease_gate.h"
+static struct s7_term term;""")
+    c=only(c,f'!l2_open(&s2, now, now+{MODEL.seconds}000000000ULL)',
+           'term.revoked || !l2_open(&s2, now, term.until*NSEC_PER_MSEC)')
+    c=only(c,'    if (current != READ_ONCE(s2_owner)',r"""    /* Never turn a stop into a grant, even if the worker is blocked.
+     * Only real RAM uid 0 has access to the private sysfs mount. */
+    if (sysfs_streq(val,"withdraw") && uid_eq(current_euid(),GLOBAL_ROOT_UID)) {
+        spin_lock_irqsave(&s2_lock, flags);
+        term.revoked=1;
+        s2.until=0;
+        spin_unlock_irqrestore(&s2_lock, flags);
+        return 0;
+    }
+    if (current != READ_ONCE(s2_owner)""")
+    c=only(c,'    if (sysfs_streq(val, "drained")',r"""    {
+        unsigned long long issued,until;
+        char extra;
+        if (sscanf(val,"permit %llu %llu %u %u %c",&issued,&until,&d,&p,&extra)==4 &&
+            (!s2_tried || (s2_part && now<s2.until && !s2_denied && !s2_failed)) &&
+            s7_term_set(&term,div_u64(now,NSEC_PER_MSEC),issued,until,d,p)) {
+            if (s2_part) s2.until=term.until*NSEC_PER_MSEC;
+            rc=0;
+        }
+    }
+    if (sysfs_streq(val, "drained")""")
+    c=only(c,'        s2.spent = 1;', '        term.revoked=1;\n        s2.spent = 1;')
+    p.write_text(c)
+
+
 def check(out):
     base = (L2/'check_gate.c').read_text()
     base = only(base, '../../../mainline/s22plus_ufs_upstream_h0/g0q_ufs_gate.h', 'g0q_ufs_gate.h')
@@ -50,6 +92,23 @@ def check(out):
     g.flushes={MODEL.flushes-1};
     assert(l2_admit(&g, end-1, 1, 0, c, len, L2_NONE, 0));
     assert(!l2_admit(&g, end-1, 1, 0, c, len, L2_NONE, 0));''')
+    base=lease_header()+base
+    at=base.index('{',base.index('int main('))+1
+    base=base[:at]+"""
+    {
+        struct s7_term t={0};
+        assert(!s7_term_set(&t,100,101,200,S7_BLOCKS,S7_FLUSHES));
+        assert(!s7_term_set(&t,100,1,200,S7_BLOCKS+1,S7_FLUSHES));
+        assert(!s7_term_set(&t,100,1,200,S7_BLOCKS,S7_FLUSHES+1));
+        assert(!s7_term_set(&t,100,1,S7_LEASE_MS+2,S7_BLOCKS,S7_FLUSHES));
+        assert(s7_term_set(&t,100,1,S7_LEASE_MS+1,S7_BLOCKS,S7_FLUSHES));
+        assert(!s7_term_set(&t,100,1,S7_LEASE_MS+1,S7_BLOCKS,S7_FLUSHES));
+        assert(s7_term_set(&t,45001,45001,S7_LEASE_MS+45001,S7_BLOCKS,S7_FLUSHES));
+        assert(!s7_term_set(&t,t.until,t.until,t.until+1,S7_BLOCKS,S7_FLUSHES));
+        t.revoked=1;
+        assert(!s7_term_set(&t,45002,45002,S7_LEASE_MS+45002,S7_BLOCKS,S7_FLUSHES));
+    }
+""" +base[at:]
     for cc in ('cc','aarch64-linux-gnu-gcc'):
         exe = out/cc
         sp.run([cc,'-Werror','-Wall','-O2','-I',out,'-x','c','-','-o',exe], text=True,input=base,check=True)
@@ -67,7 +126,7 @@ def build(target):
         kbuild(board)
         check(board)
         pci.module(vm,True,prepare=lambda out:special(out,True))
-        for name in ('gate.h','window.inc','owner.inc'):
+        for name in ('gate.h','window.inc','owner.inc','lease_gate.h'):
             require(sha(board/name)==sha(vm/name),'different gate '+name)
         for folder in (board,vm):
             mod=folder/'g0q_ml030.ko'

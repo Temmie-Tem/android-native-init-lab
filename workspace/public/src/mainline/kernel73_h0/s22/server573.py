@@ -71,7 +71,16 @@ def closed(folder,expected,seconds):
     raise ValueError('check=closed_result value=0 limit=1')
 
 
-def extract(folder, reference, *, previous=False):
+def __getattr__(name):
+    # The restart builder imports REF. Reader-only imports need no private inputs.
+    if name == 'REF':
+        return resolve('s22-73')
+    raise AttributeError(name)
+
+
+def extract(folder, reference=None, *, previous=False):
+    if reference is None:
+        reference = resolve('s22-73')
     obj=unpack_boot((folder/'AP.tar.md5').read_bytes())
     check('outer_boot',obj['image_sha256'],s.sha(folder/'boot.img'))
     blob=obj['kernel']

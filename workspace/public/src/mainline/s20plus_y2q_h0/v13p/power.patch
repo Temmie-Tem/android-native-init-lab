@@ -1,0 +1,349 @@
+--- a/drivers/cpuidle/cpuidle-psci.c
++++ b/drivers/cpuidle/cpuidle-psci.c
+@@ -72,6 +72,9 @@
+ 	u32 state = states[idx];
+ 	int ret;
+ 
++	if (dev->cpu != 1 || idx != 1 || s2idle ||
++	    READ_ONCE(dev->states_usage[idx].disable))
++		return -1;
+ 	ret = cpu_pm_enter();
+ 	if (ret)
+ 		return -1;
+@@ -87,7 +90,7 @@
+ 		state = ds->state;
+ 
+ 	trace_psci_domain_idle_enter(dev->cpu, state, s2idle);
+-	ret = psci_cpu_suspend_enter(state) ? -1 : idx;
++	ret = state == 0x40000004 && !psci_cpu_suspend_enter(state) ? idx : -1;
+ 	trace_psci_domain_idle_exit(dev->cpu, state, s2idle);
+ 
+ 	if (s2idle)
+@@ -347,6 +350,31 @@
+ 	psci_cpuidle_use_syscore = false;
+ }
+ 
++/* This image exposes exactly one OSI state, on CPU1 only. Start
++ * driver-disabled, even before the first selection by the governor.
++ * Registration lasts for this boot. No new CPU hotplug or regulator path.
++ */
++static struct cpuidle_driver *test_driver;
++int y2q_idle1(int change, u64 *calls, u64 *usec);
++int y2q_idle1(int change, u64 *calls, u64 *usec)
++{
++	struct cpuidle_driver *drv = smp_load_acquire(&test_driver);
++	struct cpuidle_device *dev;
++	struct cpuidle_state_usage *u;
++
++	if (!drv)
++		return -ENODEV;
++	dev = per_cpu(cpuidle_devices, 1);
++	if (!dev || !cpu_online(1))
++		return -ENODEV;
++	if (change >= 0)
++		cpuidle_driver_state_disabled(drv, 1, !change);
++	u = &dev->states_usage[1];
++	*calls = READ_ONCE(u->usage);
++	*usec = div_u64(READ_ONCE(u->time_ns), 1000);
++	return !READ_ONCE(u->disable);
++}
++
+ static int psci_idle_init_cpu(struct device *dev, int cpu)
+ {
+ 	struct cpuidle_driver *drv;
+@@ -409,11 +437,20 @@
+ 		return ret;
+ 	}
+ 
++	if (cpu != 1 || drv->state_count != 2 ||
++	    drv->states[1].enter != psci_enter_domain_idle_state ||
++	    !(drv->states[1].flags & CPUIDLE_FLAG_TIMER_STOP) ||
++	    per_cpu(psci_cpuidle_data, 1).psci_states[1] != 0x40000004) {
++		pr_warn("check=idle1 value=unexpected_topology limit=one_silver_OSI_timer_stop\n");
++		ret = -EINVAL;
++		goto deinit;
++	}
++	drv->states[1].flags |= CPUIDLE_FLAG_UNUSABLE;
+ 	ret = cpuidle_register(drv, NULL);
+ 	if (ret)
+ 		goto deinit;
+ 
+-	cpuidle_cooling_register(drv);
++	smp_store_release(&test_driver, drv);
+ 
+ 	return 0;
+ deinit:
+@@ -421,38 +458,21 @@
+ 	return ret;
+ }
+ 
+-/*
+- * psci_idle_probe - Initializes PSCI cpuidle driver
+- *
+- * Initializes PSCI cpuidle driver for all present CPUs, if any CPU fails
+- * to register cpuidle driver then rollback to cancel all CPUs
+- * registration.
++/* Other CPUs retain the architectural WFI fallback, including the
++ * CPU0 guardian and all gold cores. No parent domain state in this DT.
+  */
+ static int psci_cpuidle_probe(struct platform_device *pdev)
+ {
+-	int cpu, ret;
+-	struct cpuidle_driver *drv;
+-	struct cpuidle_device *dev;
+-
+-	for_each_present_cpu(cpu) {
+-		ret = psci_idle_init_cpu(&pdev->dev, cpu);
+-		if (ret)
+-			goto out_fail;
+-	}
++	int ret;
+ 
++	if (!cpu_online(1) || !of_machine_is_compatible("samsung,y2q"))
++		return -ENODEV;
++	ret = psci_idle_init_cpu(&pdev->dev, 1);
++	if (ret)
++		return ret;
+ 	psci_idle_init_syscore();
+ 	psci_idle_init_cpuhp();
+ 	return 0;
+-
+-out_fail:
+-	while (--cpu >= 0) {
+-		dev = per_cpu(cpuidle_devices, cpu);
+-		drv = cpuidle_get_cpu_driver(dev);
+-		cpuidle_unregister(drv);
+-		psci_cpu_deinit_idle(cpu);
+-	}
+-
+-	return ret;
+ }
+ 
+ static struct platform_driver psci_cpuidle_driver = {
+--- a/drivers/interconnect/qcom/icc-rpmh.c
++++ b/drivers/interconnect/qcom/icc-rpmh.c
+@@ -138,6 +138,8 @@
+  *
+  * Return: 0 on success, or an error code otherwise
+  */
++atomic_t y2q_bcm_errors = ATOMIC_INIT(0);
++
+ int qcom_icc_set(struct icc_node *src, struct icc_node *dst)
+ {
+ 	struct qcom_icc_provider *qp;
+@@ -150,7 +152,8 @@
+ 
+ 	qp = to_qcom_provider(node->provider);
+ 
+-	qcom_icc_bcm_voter_commit(qp->voter);
++	if (qcom_icc_bcm_voter_commit(qp->voter))
++		atomic_inc(&y2q_bcm_errors);
+ 
+ 	return 0;
+ }
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/core.c
+@@ -16,6 +16,7 @@
+ #include <net/ipv6.h>
+ #include <brcmu_utils.h>
+ #include <brcmu_wifi.h>
++#include <defs.h>
+ 
+ #include "core.h"
+ #include "bus.h"
+@@ -643,6 +644,41 @@
+ 	.ndo_set_rx_mode = brcmf_netdev_set_multicast_list
+ };
+ 
++/* No cached wdev->ps or PM timeout writes. Query exactly the native
++ * firmware PM word on the bound station, under normal device lifetime
++ * and driver command serialization. No interface commands or retries.
++ */
++int y2q_station_pm(int set);
++int y2q_station_pm(int set)
++{
++	struct net_device *ndev;
++	struct brcmf_if *ifp;
++	u32 pm = ~0U;
++	int rc = -ENODEV;
++
++	rtnl_lock();
++	ndev = __dev_get_by_name(&init_net, "wlan0");
++	if (!ndev || ndev->netdev_ops != &brcmf_netdev_ops_pri ||
++	    !netif_running(ndev))
++		goto out;
++	ifp = netdev_priv(ndev);
++	if (ifp->ifidx || !ifp->vif ||
++	    ifp->vif->wdev.iftype != NL80211_IFTYPE_STATION)
++		goto out;
++	if (set == PM_FAST || set == PM_OFF)
++		rc = brcmf_fil_cmd_int_set(ifp, BRCMF_C_SET_PM, set);
++	else if (set < 0) {
++		rc = brcmf_fil_cmd_int_get(ifp, BRCMF_C_GET_PM, &pm);
++		if (!rc)
++			rc = pm > INT_MAX ? -ERANGE : (int)pm;
++	} else {
++		rc = -EINVAL;
++	}
++out:
++	rtnl_unlock();
++	return rc;
++}
++
+ int brcmf_net_attach(struct brcmf_if *ifp, bool locked)
+ {
+ 	struct brcmf_pub *drvr = ifp->drvr;
+--- a/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil.c
++++ b/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fwil.c
+@@ -127,6 +127,9 @@
+ 	if (drvr->bus_if->chip == BRCM_CC_4375_CHIP_ID) {
+ 		struct brcmf_bus *bus = drvr->bus_if;
+ 
++		if (!err && !set && cmd == BRCMF_C_GET_PM &&
++		    bus->y2q_len < sizeof(__le32))
++			return -EMSGSIZE;
+ 		if (!err && !set && cmd == BRCMF_C_GET_VERSION) {
+ 			if (bus->y2q_len < sizeof(__le32))
+ 				err = -EMSGSIZE;
+--- a/init/bandwidth.h
++++ b/init/bandwidth.h
+@@ -129,6 +129,46 @@
+ }
+ #endif
+ 
++/* Sample the same indices in all phases. Omit only an idle domain at
++ * its minimum firmware row. No change to L3, ICC floors or other clients.
++ */
++static bool trim, trim_applied;
++static u32 polls, reductions;
++
++static bool idle_min(int domain, u32 khz)
++{
++	struct domain *d = &domains[domain];
++	int cpu;
++
++	if (!domain || d->table[0].frequency != khz)
++		return false;
++	for_each_cpu_and(cpu, &d->mask, cpu_online_mask)
++		if (!idle_cpu(cpu))
++			return false;
++	return true;
++}
++
++static void account_trim(bool on, u32 *full, u32 *req)
++{
++	bool match = true;
++	int i;
++
++	for (i = 0; i < PATH_COUNT; ++i) {
++		struct icc_path *p = links[i];
++		struct icc_req *end = &p->reqs[p->num_nodes - 1];
++
++		if (READ_ONCE(end->peak_bw) != req[i])
++			match = false;
++		if (i != L3 && READ_ONCE(end->node->peak_bw) >= full[i])
++			match = false;
++	}
++	if (on && match && req[DDR] < full[DDR] && req[LLCC] < full[LLCC] &&
++	    req[L3] == full[L3])
++		WRITE_ONCE(reductions, reductions + 1);
++	WRITE_ONCE(polls, polls + 1);
++	WRITE_ONCE(trim_applied, on);
++}
++
+ static int bandwidth_thread(void *unused)
+ {
+ 	u32 previous[PATH_COUNT] = {};
+@@ -150,7 +190,8 @@
+ 	y2q_finite_floors();
+ 	WRITE_ONCE(paths_seen, true);
+ 	while (!READ_ONCE(stopped)) {
+-		u32 req[PATH_COUNT] = {};
++		u32 req[PATH_COUNT] = {}, full[PATH_COUNT] = {};
++		bool on = READ_ONCE(trim);
+ 
+ 		for (i = 0; i < DOMAINS; i++) {
+ 			u32 khz = READ_ONCE(domains[i].request_khz);
+@@ -159,10 +200,25 @@
+ 				rc = -EINVAL;
+ 				goto failed;
+ 			}
+-			rc = requirements(i, khz, req);
++			rc = requirements(i, khz, full);
+ 			if (rc)
+ 				goto failed;
++			if (!on || !idle_min(i, khz)) {
++				rc = requirements(i, khz, req);
++				if (rc)
++					goto failed;
++			}
+ 		}
++#if MODEL
++		/* The VM has only a little domain. Model one idle big request. */
++		if (fault("lab,power-plan")) {
++			full[DDR] = max(full[DDR], 3072000U);
++			full[LLCC] = max(full[LLCC], 15999172U);
++			if (!on)
++				memcpy(req, full, sizeof(req));
++		}
++#endif
++		req[L3] = full[L3];
+ 		if (fresh() && memcmp(previous, req, sizeof(req))) {
+ 			for (i = 0; i < PATH_COUNT; i++) {
+ 				if (req[i] == previous[i])
+@@ -183,6 +239,8 @@
+ 			}
+ 			pr_info_ratelimited("Y2Q_BW request kBps=%u/%u/%u\n", req[0], req[1], req[2]);
+ 		}
++		if (!memcmp(previous, req, sizeof(req)))
++			account_trim(on, full, req);
+ 		msleep(100);
+ 	}
+ 	return 0;
+--- a/init/base.c
++++ b/init/base.c
+@@ -63,6 +63,7 @@
+ #include "off.h"
+ 
+ #include "guardian.h"
++#include "probe.h"
+ #include "heap.h"
+ 
+ static int temperature(struct thermal_zone_device *tz, int *mc)
+@@ -266,6 +267,8 @@
+ 	wake_up_process(sensor);
+ 	setup_power();
+ 	panel_setup();
++	if (sysfs_create_file(kernel_kobj, &probe_attr.attr))
++		pr_warn("Y2Q check=power_file value=absent limit=present\n");
+ 	filtered = !nf_register_net_hook(&init_net, &input_filter);
+ 	return sysfs_create_file(kernel_kobj, &slot_attr.attr);
+ }
+--- a/init/panel_clock.h
++++ b/init/panel_clock.h
+@@ -4,6 +4,7 @@
+ 
+ /* Board only. Keep the firmware scanout path. Never restart a halted
+  * fetch master. Kona marks the separate GCC XO branch critical. */
++static struct clk *added_xo;
+ static bool retain_branch(unsigned int index, u32 off)
+ {
+ 	struct of_phandle_args spec = {
+@@ -21,10 +22,13 @@
+ 	clk = of_clk_get_from_provider(&spec);
+ 	if (IS_ERR_OR_NULL(clk))
+ 		return false;
+-	/* Boot-long reference. No rate, parent, PLL or reset programming.
+-	 * No retry or release of a possibly acquired vote under live scanout. */
+-	return panel_safe() && !clk_prepare_enable(clk) && panel_safe() &&
+-	       __clk_is_enabled(clk) && (prd(GCC_BANK, off) & 0x80000001) == 1;
++	/* Never borrow a firmware reference. HF remains held unconditionally. */
++	if (!panel_safe() || clk_prepare_enable(clk) || !panel_safe() ||
++	    !__clk_is_enabled(clk) || (prd(GCC_BANK, off) & 0x80000001) != 1)
++		return false;
++	if (index == GCC_DISP_XO_CLK && old == BIT(31))
++		added_xo = clk;
++	return true;
+ }
+ 
+ static bool hold_display_clocks(void)

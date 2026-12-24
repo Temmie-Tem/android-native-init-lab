@@ -1,0 +1,16 @@
+Port 2223
+AddressFamily inet
+HostKey /etc/ssh/host
+PidFile /run/sshd.pid
+AuthorizedKeysFile /etc/ssh/lab.pub
+AllowUsers lab
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+DisableForwarding yes
+PermitUserRC no
+UsePAM no
+LoginGraceTime 20
+MaxAuthTries 3
+MaxStartups 4:50:10

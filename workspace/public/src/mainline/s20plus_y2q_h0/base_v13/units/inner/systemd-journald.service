@@ -1,0 +1,16 @@
+[Unit]
+Description=Container volatile journal
+DefaultDependencies=no
+Requires=systemd-journald.socket systemd-journald-dev-log.socket
+After=systemd-journald.socket systemd-journald-dev-log.socket
+
+[Service]
+Type=notify
+Sockets=systemd-journald.socket systemd-journald-dev-log.socket
+ExecStart=/usr/lib/systemd/systemd-journald
+RuntimeDirectory=systemd/journal
+RuntimeDirectoryPreserve=yes
+StandardOutput=null
+StandardError=null
+Restart=on-failure
+RestartSec=2

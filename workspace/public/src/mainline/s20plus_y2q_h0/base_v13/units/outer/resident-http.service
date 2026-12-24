@@ -1,0 +1,8 @@
+[Unit]
+DefaultDependencies=no
+Requires=resident-keys.service
+After=resident-keys.service
+[Service]
+StandardOutput=null
+StandardError=journal
+ExecStart=/usr/sbin/nginx -e stderr -c /etc/nginx.conf

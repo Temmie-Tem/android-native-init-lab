@@ -7,46 +7,59 @@ recovery between devices. Preserve existing open recovery owners.
 
 ## Session
 
-- Only the operator may issue, change or renew a session grant. Bind the
-  individual handset, experiment scope, end time and attendance.
-  One grant covers many runs, including in-scope image swaps and fixes
-  unless the operator limits it to one AP digest. Remove the grant to revoke it.
-- Ask the operator only before taking a new kind of risk. Do not extend an
-  expired or revoked grant. Stop new experiments on expiry, revocation or
-  loss of required attendance. Finish the reserved recovery.
-- An attended run requires an awake operator at home who can enter Download
-  physically. In a `mixed` session pass `present=True` only on the operator's
-  word for this run. Only that exact boolean counts as attended. Otherwise
-  the run counts as away (`unattended`), including while the operator sleeps.
-  Fixed `attended` and `unattended` grants keep their modes.
-- For every away run the operator must list in `hands_off` an original
-  attended lean `result.json` for this handset and scope, confirming no
-  intervention. Require a confirmed candidate transfer, return to Download,
-  original BOOT restoration and healthy Android closure in that run.
-- Use the same AP digest as the listed run. Only `mixed` also permits a
-  different AP if the task's `unattended` field explains in nonblank text
-  why the return mechanism is unchanged. Keep any grant AP limit. The
-  caller must check that explanation and the following exclusions.
-  Changed return, guardian or watchdog code needs independent review first.
-- Never run unattended for the first boot of a new kernel or DTB, released
-  memory reservations, a first charger or PMIC change, a first storage
-  driver, any guest storage write or a screen that stays lit.
-- Stop unattended runs if an away run has a departure record but no
-  healthy original result, or if it needs `recover()`.
-  A wedged phone waits for the operator. Preserve pending recovery.
-  After checking the phone, only the operator can clear each stop by
-  listing its run directory name in `checked_runs` in a new grant. Keep
-  those names on renewal. Timestamps, renewal alone and successful
-  recovery never clear a stop.
-- Require one independent review only when code affecting the charger,
-  PMIC, partition writes, recovery or watchdog changes. Review the changed
-  behavior once. Image swaps and bug fixes need no contract amendment.
+- Only the operator issues, changes or renews a grant for one handset, scope, end time and attendance.
+  It covers repeated runs, fixes and image swaps within any AP limit. Remove the grant to revoke it.
+  Ask the operator only before taking a new kind of risk. Never extend an expired or revoked grant.
+  On expiry, revocation or loss of required attendance finish reserved recovery only.
+- Attended requires an awake operator at home who can physically enter Download.
+  Keep fixed `attended` and `unattended` modes. In `mixed` only literal `present=True` on the
+  operator's word for this run counts as attended. Otherwise count it as away, including sleep.
+- For each away run require the operator's `hands_off` listing of an original attended lean
+  `result.json` for this handset and scope confirming no intervention, confirmed candidate
+  transfer, Download return, original BOOT restore and healthy Android closure.
+  Match its AP digest. Only `mixed` allows a different AP within grant limits with a nonblank
+  task `unattended` explanation of unchanged return. The caller verifies it and all exclusions.
+- Never run unattended with released memory reservations or a screen that stays lit, on first
+  boot of a new kernel, DTB, storage driver or gate, or for a first charger or PMIC change.
+  Only the storage exception below permits away writes.
+- Stop away runs if an away run has a departure record without a healthy original result
+  or needs `recover()`. A wedged phone waits for the operator. Keep pending recovery.
+  Only the operator after inspection can clear each stop by naming its run directory in a new grant's
+  `checked_runs`. Keep names on renewal. Timestamps, renewal alone and successful recovery never clear stops.
+- Independently review changes affecting charging, PMIC, partition writes, recovery, return, guardian or watchdog
+  once before use. Image swaps and fixes need no contract amendment.
 
 ## Damage prevention
 
-- Write only BOOT through a single-member BOOT AP. Any other partition or
-  UFS write, including from a running candidate or filesystem, requires
-  separate explicit operator approval outside this runner.
+- Flash only a single-member BOOT AP. Only the running guest may write regular files via
+  ext4 on verified LU0 entry 41 `native_data` through the reviewed block-layer gate.
+  Include only necessary filesystem metadata, journal writes and LU0 cache flushes.
+  No raw writes, discard, partition changes, formatting, repair or other UFS writes.
+- A writer needs explicit session `storage`. Never infer it from BOOT or prior runs.
+  Only the operator grants, changes, spends or revokes it. Reuse within scope without per-run prompts.
+  Require exact file/operation `scope`, integer `end_unix` no later than session expiry,
+  positive integer per-run `blocks` (4 KiB) and `flushes`, and boolean `away` (false for attended
+  only, true also permits away). Stop writing on expiry, withdrawal or loss of required attendance.
+  The caller verifies task `storage` matches the scope and actual sealed image caps within consent.
+  From mount to close the phone must enforce caps (including rewrites), time, heat and stops even offline. If unsure, use RAM.
+- Before away writes the caller checks prior storage results and independent storage `PASS_GO`.
+  Match named SHA-256s for kernel/ext4, UFS driver, gate, writer and close code across review,
+  image and an attended `hands_off` run with clean storage close and self-return.
+  Require attended recovery with that code on this phone without PC help after power loss or a watchdog reset mid-write.
+  Write directly to the persistent working copy. Keep both verified closed copies untouched.
+- An ordinary writable start may replay the internal ext4 journal only through the kernel's
+  own mount inside the reviewed gate and its ceilings. Away replay requires the same code to
+  have replayed it and started a working disk system at least once in that attended phone test.
+  Recorded filesystem errors, failed replay or a refused writable mount mean RAM. Never block BOOT return.
+  While away, never run fsck, repair, reformat, clear error flags or attempt any other fix.
+- Clean close requires sync, unmount, flush, closed gate, no failed or pending I/O and verified read-only readback.
+  Stop away writes on an uncertain write or flush. Never retry it or override a session stop.
+  After such a stop or a run ending without close proof, any new away run with writes needs
+  operator inspection and clearance of that run in `checked_runs`, even if Android is healthy.
+- Within one run the same guest may restart its writable disk system once after interruption, only
+  if the phone verifies clean kernel journal replay and a writable mount inside the gate. Otherwise use RAM.
+  The restarted part gets one run's block and flush ceilings without extending any deadline.
+  The runner cannot verify this restart. The caller checks the sealed image and the run record.
 - Preserve the bootloader, Download entry, hardware protections and physical
   recovery route. Never program fuses or make irreversible hardware changes.
 - Keep candidate clocks, voltage rails and panel brightness within stock limits. Turn the panel off for runs over 10 minutes.

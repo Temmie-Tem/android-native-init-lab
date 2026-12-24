@@ -1,0 +1,52 @@
+"""Respond only on the VM's isolated veth peer, independent of guest wall time."""
+import socket
+import select
+import struct
+import sys
+import time
+from pathlib import Path
+
+def stamp(skew):
+    seconds=1798110000+time.monotonic()+skew+2208988800
+    return struct.pack('!II',int(seconds)&0xffffffff,int(seconds%1*(1<<32)))
+
+def question(name):
+    return b''.join(bytes([len(x)])+x.encode() for x in name.split('.'))+bytes([0,0,1,0,1])
+
+records={question('deb.debian.org'):sys.argv[2]}
+for name,addr in zip(NTP_NAMES,sys.argv[3:],strict=True):
+    records[question(name)]=addr
+dns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+dns.bind((sys.argv[1],53))
+peers={}
+for i,a in enumerate(sys.argv[3:]):
+    s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+    s.bind((a,123))
+    peers[s]=i
+print('VM_NTP_READY',flush=True)
+while True:
+    for s in select.select([dns,*peers],[],[])[0]:
+        data,remote=s.recvfrom(1024)
+        if s is dns:
+            for q,value in records.items():
+                if data[12:].startswith(q):
+                    reply=data[:2]+bytes([129,128,0,1,0,1,0,0,0,0])+q
+                    reply+=bytes([192,12,0,1,0,1,0,0,0,30,0,4])+socket.inet_aton(value)
+                    dns.sendto(reply,remote)
+                    print('VM_DNS_NTP' if value!=sys.argv[2] else 'VM_DNS_APT',flush=True)
+                    break
+            continue
+        if len(data)!=48:
+            continue
+        i=peers[s]
+        reply=bytearray(48)
+        reply[0]=36
+        reply[1]=2
+        reply[24:32]=data[40:48]
+        if i==0 or Path('/no-time').exists():
+            reply[0]|=192
+        if i==1:
+            reply[24]^=1
+        reply[32:40]=stamp(7200 if i==2 else 0)
+        reply[40:48]=stamp(7200 if i==2 else 0)
+        s.sendto(reply,remote)

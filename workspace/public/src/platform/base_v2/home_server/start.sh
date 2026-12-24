@@ -1,6 +1,6 @@
 #!/bin/bash
 # First boot of C. The trusted .deb is on the read-only RAM view.
-set -eu
+set -euo pipefail
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 trap 'echo "check=start_line_$LINENO measured=$? limit=0" >/dev/console' ERR
 test -r /run/server7/allow
@@ -13,10 +13,17 @@ for pair in cert.pem:certs/ca-certificates.crt certs:certs openssl.cnf:openssl.c
     fi
 done
 test -s /usr/lib/ssl/cert.pem
-if [[ -e /run/server7/replayed ]]; then
-    dpkg --configure -a
+# Observe only. dpkg --audit can be empty after an interrupted status
+# update, so also check its numbered journal and nonterminal states.
+if ! audit=$(dpkg --audit 2>&1) || [[ -n $audit ]] ||
+   compgen -G '/var/lib/dpkg/updates/[0-9]*' >/dev/null ||
+   ! dpkg-query -W -f='${db:Status-Status}\n' |
+        awk '/^(half-installed|unpacked|half-configured|triggers-awaited|triggers-pending)$/ { bad=1 } END { exit bad }'; then
+    echo 'Package operation interrupted. Inspect dpkg --audit. With authorization run sudo dpkg --configure -a.' >/run/repair-needed
+    echo SERVER7_DPKG_PENDING >/dev/console
+    exit 0
 fi
-if ! dpkg-query -W -f='${Status}\n' sudo 2>/dev/null | grep -qx 'install ok installed'; then
+if [[ -f /run/server7/first ]] && ! dpkg-query -W -f='${Status}\n' sudo 2>/dev/null | grep -qx 'install ok installed'; then
     dpkg --install /run/server7/sudo.deb
 fi
 audit=$(dpkg --audit 2>&1)

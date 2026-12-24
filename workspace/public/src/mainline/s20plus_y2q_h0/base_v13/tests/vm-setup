@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/bin:/usr/sbin:/bin
+/vm-peer
+until test -s /run/peer.pid; do sleep 1; done
+ct-ip link add wlan0 type veth peer name peer0 netns "$(cat /run/peer.pid)"
+ct-ip link set wlan0 up
+touch /run/proceed
+mkdir -p /run/net
+touch /run/net/virtio-model
+until test -s /run/dhcp.ready; do sleep 1; done
+/bin/busybox udhcpc -f -n -t 4 -T 3 -i wlan0 -s /bin/lease &
+dhcp=$!
+until test -e /run/lease.active; do kill -0 "$dhcp"; sleep 1; done
+. /repair.sh

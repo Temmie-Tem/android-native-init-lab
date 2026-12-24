@@ -8,9 +8,9 @@
 #endif
 
 #ifdef SERVER7
-/* Two idle and two in-transaction trials reached verified RO within
- * 2544 ms including warning. Leave the last five seconds to release
- * even if the frontend lock remains held. Never delay a hard stop. */
+/* Reserve the last five seconds for verified release, including when
+ * the frontend lock stays held. See measured timings in the image report.
+ * Never delay a hard stop. */
 #define S7_RELEASE_MS 5000
 #define S7_NOTICE_MS 1100
 _Static_assert(S7_NOTICE_MS + S7_RELEASE_MS < S4_DRAIN_MS, "thermal close budget");

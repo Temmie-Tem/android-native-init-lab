@@ -15,6 +15,45 @@ import station
 import route
 
 
+def budget():
+    """Compile the actual admission policy. Include the last open value,
+    both crossings, saturation and the largest prior ordinary fixture."""
+    import subprocess as sp
+    source=r'''
+#include <stdio.h>
+#include <assert.h>
+#include <string.h>
+#include "budget.inc"
+int main(void) {
+    assert(s7_limit(112871,0)==S7_OPEN);
+    assert(s7_limit(262143,12287)==S7_OPEN);
+    assert(s7_limit(262144,0)==S7_NO_APT);
+    assert(s7_limit(0,12288)==S7_NO_APT);
+    assert(s7_limit(393215,14335)==S7_NO_APT);
+    assert(s7_limit(393216,0)==S7_CLOSE);
+    assert(s7_limit(0,14336)==S7_CLOSE);
+    char b[128];
+    s7_blocks=112871;s7_flushes=2;
+    assert(s7_usage(b,sizeof b)>0);
+    assert(!strcmp(b,"storage_4k used=112871 remaining=411417 flushes_used=2 flushes_remaining=16382\n"));
+    s7_blocks=SLOT_BLOCK_LIMIT;s7_flushes=SLOT_FLUSH_LIMIT;
+    assert(s7_usage(b,sizeof b)>0);
+    assert(!strcmp(b,"storage_4k used=524288 remaining=0 flushes_used=16384 flushes_remaining=0\n"));
+    ++s7_blocks;++s7_flushes;
+    assert(s7_usage(b,sizeof b)>0);
+    assert(!strcmp(b,"storage_4k used=524289 remaining=0 flushes_used=16385 flushes_remaining=0\n"));
+}
+'''
+    with tempfile.TemporaryDirectory(dir=OUT/'tmp') as t:
+        exe=Path(t)/'check'
+        sp.run(['cc','-Wall','-Werror','-I',phone.HERE,'-x','c','-','-o',exe,
+                f'-DSLOT_BLOCK_LIMIT={MODEL.blocks}',f'-DSLOT_FLUSH_LIMIT={MODEL.flushes}',
+                f'-DS7_CLOSE_BLOCKS={MODEL.close_blocks}',f'-DRESERVE_FLUSHES={MODEL.reserve_flushes}'],
+               input=source,text=True,check=True)
+        sp.run([exe],check=True)
+    print('Package admission, release reserves, usage and saturation PASS')
+
+
 def controls():
     # No live path resolution, socket or real client in these tests.
     cli=client.parser()
@@ -45,6 +84,7 @@ def controls():
             else:
                 raise AssertionError('multi-key command accepted')
             require(api.update.call_count==2,'rejected request sent')
+    require(api.watch.call_args.kwargs=={'observer':True},'PC clock enabled')
     api=old.parse(old.server5.OPERATORS.read_bytes())
     require(api and api==old.parse(api),'public operator seed')
     print('Control grammar and operator public key PASS')
@@ -95,7 +135,7 @@ def heat_replay(runs, terminal):
     import zlib
     image=timing.heat_image().read_bytes()
     require(zlib.decompress(image[image.index(b'IKCFG_ST')+8:],31)==
-            (old.WORK/'kernel-build/.config').read_bytes(),'heat image config')
+            (timing.heat_image().parent/'.config').read_bytes(),'heat image config')
     board=old.ROOT/'s3/board-final'
     require((board/'battery.inc').read_bytes()==
             (old.HONEY/'scratch/server5/capped/board-final/battery.inc').read_bytes(),'gauge drift')
@@ -114,6 +154,20 @@ def heat_replay(runs, terminal):
             result=sp.check_output([exe],input=feed,text=True)
             require(f'replay cpu={terminal} level=4' in result,'terminal peak')
             print(result.splitlines()[-1], 'including terminal peak substitution')
+
+
+def reservation():
+    import struct, hashlib
+    saved=old.base.MAIN/'workspace/private/outputs/s22plus-debian-apt-p463-h0-20261027-1'
+    record=saved/'post-recovery-superblock-analysis-1.json'
+    require(sha(record)=='085859f432e76a9cef79baebcbbea853562924c823303753652de58b6153ab74',
+            'retained superblock report')
+    capture=(saved/'post-recovery-baseline-d0-1/read/baseline.stdout.bin').read_bytes()
+    raw=capture[163:163+4096]
+    require(hashlib.sha256(raw).hexdigest()==json.loads(record.read_bytes())['block_sha256'] and
+            raw[1128:1144]==(old.RO/'uuid').read_bytes(),'retained superblock or UUID')
+    low,high=(struct.unpack_from('<I',raw,1024+off)[0] for off in (8,0x154))
+    print('Reserved blocks (retained ext4)',low+(high<<32),'running reserve',MODEL.reserve_blocks)
 
 
 def main():
@@ -135,14 +189,17 @@ def main():
             rows[1]['flushes']<=MODEL.flushes,'S3 budget replay')
     print(json.dumps(rows,sort_keys=True))
     require(set(p.seconds for p in STAYS.values())=={1800} and
-            set(p.blocks for p in STAYS.values())=={2097152} and MODEL.flushes==16384,'profile')
+            set(p.blocks for p in STAYS.values())=={524288} and MODEL.flushes==16384,'profile')
     require(sha(old.WORK/'sd/sd_mod.ko')=='0b1b1d7015f82bdffb67df7bfb88346756df70af816d13cc8559a87122d9289a','SCSI')
     for path in ('/dev/sda','/dev/watchdog','/slot.key','/wifi.key'):
         require(path in (phone.HERE/'inside.sh').read_text(),'guest negative coverage')
     require(sha(OUT/'modules/pci.ko')!=sha(OUT/'modules/board.ko'),'adapter roles')
     nft=route.rules((old.ROOT/'server5.l1').read_text()).decode()
-    for part in ('ct status dnat','oifname "s7net"','masquerade','dport 2222 dnat','policy drop'):
+    for part in ('ct status dnat','oifname "s7net"','masquerade','dport 2222 dnat','policy drop','ct count over 64',
+                 'meter ssh_clients { ip saddr','udp dport 53','tcp dport 53'):
         require(part in nft,'filter missing '+part)
+    reservation()
+    budget()
     controls()
     print('Closed station and S3 replay, gate and kernel bindings PASS')
 

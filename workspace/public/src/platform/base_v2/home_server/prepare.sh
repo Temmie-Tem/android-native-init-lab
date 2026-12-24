@@ -1,13 +1,14 @@
 #!/bin/sh
 # VM only. Only run on the original disposable copy of the verified model.
 set -eu
-cd /run/l2/.diskroot/.C.staging
+# cwd set by RAM from the verified directory fd
 test -f usr/lib/systemd/systemd
 cp /config/host etc/ssh/lab_host
 cp /config/lab.pub etc/ssh/lab.pub
 cp /config/sshd_config etc/ssh/sshd_config
 rm -f etc/resolv.conf
 cp /config/resolv.conf etc/resolv.conf
+cp /config/root-check usr/local/bin/root-check
 cp /config/check usr/local/bin/prove
 cp /config/router etc/ram-gateway
 echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://mirror.test/ trixie main' > etc/apt/sources.list

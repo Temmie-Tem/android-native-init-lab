@@ -30,11 +30,20 @@ if timeout 2 bash -c 'exec 3<>/dev/tcp/$1/2223' _ "$(cat /etc/ram-gateway)" 2>/d
     echo "CHECK command_line=$LINENO rescue value=reachable limit=blocked"
     exit 9
 fi
+/usr/local/bin/root-check
 echo "ISOLATION_OK"
 case "$phase" in
   cut|test)
     getent ahostsv4 mirror.test >/dev/null
     echo DNS_OK
+    # The same VM mirror answers on a LAN alias and a global alias.
+    # DNS on the LAN works, but only the global alias may serve HTTP.
+    lan=$(awk '/^nameserver/{print $2;exit}' /etc/resolv.conf)
+    if timeout 2 bash -c 'exec 3<>/dev/tcp/$1/80' _ "$lan" 2>/dev/null; then
+        echo "CHECK command_line=$LINENO private_http value=reachable limit=blocked"
+        exit 9
+    fi
+    echo PRIVATE_HTTP_BLOCKED
     apt-get -o Acquire::Retries=0 update
     test -s /var/lib/apt/lists/mirror.test_dists_trixie_InRelease
     echo SIGNED_INDEX_OK

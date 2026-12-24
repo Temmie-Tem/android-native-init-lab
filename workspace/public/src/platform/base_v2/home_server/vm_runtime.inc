@@ -1,8 +1,14 @@
-static int s7_prepare(void)
+#include "enroll.inc"
+static int s7_prepare(int c)
 {
+    int prev=handle(".",O_DIRECTORY|O_RDONLY);
+    EQ(fchdir(c),0);
     shell("/bin/sh /prepare");
+    EQ(fchdir(prev),0);
+    EQ(close(prev),0);
     return 0;
 }
+static const char *last_stop="virtual";
 static void s7_finish(void) {}
 static int s7_run(int parent,int first,int replay)
 {

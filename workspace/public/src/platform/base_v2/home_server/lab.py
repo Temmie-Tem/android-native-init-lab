@@ -97,24 +97,35 @@ def inputs(work):
     return output
 
 
-def archive(work,mode,seed,heat=None):
+def archive(work,mode,seed,heat=None,publication=None):
     out=inputs(work)
     # All endpoints are in this VM. No host interface or outside resolver.
     original=(LAB/'diskroot4/server5.l1').read_text()
     upstream,router,lan,peer,guest=route.addresses(original)
     host=next(x for x in lan.hosts() if x not in (upstream,router))
+    from ipaddress import IPv4Address
+    import hashlib
+    public=next(ip for ip in (IPv4Address(hashlib.sha256(('mirror'+str(i)).encode()).digest()[:4])
+                         for i in range(100)) if ip.is_global and not ip.is_multicast)
     (work/'model.h').write_text(''.join(f'#define {k.upper()} {v}\n' for k,v in vars(MODEL).items() if isinstance(v,int))+
         f'#define RAM_IP {int(peer)}U\n#define DISK_IP {int(guest)}U\n#define DISK_NAME "{host}"\n'
+        f'#define PUBLIC_IP {int(public)}U\n#define PUBLIC_NAME "{public}"\n#define PEER_NAME "{upstream}"\n'
         f'#define HOME_IP {int(host)}U\n#define MIRROR_IP {int(upstream)}U\n#define DISK_ROUTER "{peer}"\n')
     wire=(DISK/'slots/lan_vm.inc').read_text()
     (work/'links.inc').write_text('static int peer_ns;\n'+wire[wire.index('static struct rtattr'):wire.index('static void vm_lan')])
     sp.run([sys.executable,"-B",HERE/"storage.py",work,seed,'server7-cut' if mode in ('cut','spent') else 'server7-30',mode],check=True)
+    if publication:
+        from publication import instrument
+        instrument(work,publication=='old')
     exe=work/'supervisor'
     modules=LAB/"server7-image"/'modules'
     if not (modules/'pci.ko').exists():sp.run([sys.executable,"-B",HERE/"gate.py"],check=True)
     sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s','-I',work,'-DPAIR_VM','-DNONCE_WRITER','-DSERVER7',
             '-Wno-unused-function','-I',HERE.parents[2]/'native-init',HERE/'supervisor.c','-o',exe],check=True)
     sp.run(['file',exe],check=True)
+    rootcheck=work/'root-check'
+    sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s',HERE/'root_check.c','-o',rootcheck],check=True)
+    sp.run(['file',rootcheck],check=True)
     pressure=work/'pressure'
     sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s','-I',work,HERE/'pressure.c','-o',pressure],check=True)
     sp.run(['file',pressure],check=True)
@@ -131,8 +142,10 @@ def archive(work,mode,seed,heat=None):
            'config/resolv.conf':f'nameserver {upstream}\n'.encode(),
            'config/sshd_config':(HERE/'sshd_config').read_bytes(),
            'prepare':(HERE/'prepare.sh').read_bytes(),'config/check':(HERE/'inside.sh').read_bytes()}
+    blobs['operator.seed']=(out/'client.pub').read_bytes()
+    blobs['config/root-check']=rootcheck.read_bytes()
     for name, data in slot_lan.network(work).items():
-        if name=='l1.nft':blobs[name]=route.rules(original)
+        if name=='l1.nft':blobs[name]=route.rules(original,fixture=True)
         elif name=='veth.ko':continue
         else:blobs[name]=data
     for name in route.NAT:blobs[name+'.ko']=(modules/(name+'.ko')).read_bytes()
@@ -162,8 +175,21 @@ def archive(work,mode,seed,heat=None):
     if mode=='station':
         import station_fixture
         blobs.update(station_fixture.fixture(work,LAB,out))
+        if not publication:
+            blobs['s7/configure']+=b'/network/busybox cp /config/root-check usr/local/sbin/root-check\n/network/busybox chmod 0555 usr/local/sbin/root-check\n'
+            blobs['s7/start']=blobs['s7/start'].replace(b'test -r /run/server7/allow',b'test -r /run/server7/allow\n/usr/local/sbin/root-check station')
+            import clock_vm
+            blobs.update(clock_vm.fixture(work,router))
+        if publication:
+            from publication import SENTINEL
+            blobs['publication']=SENTINEL
+            if publication=='old':
+                blobs['s7/configure']=blobs['s7/configure'].replace(b'test -f usr/lib/systemd/systemd',b'cd /run/l2/.diskroot/.C.staging')
+        if heat=='prior-root':
+            sp.run([sys.executable,'-B',HERE/'parent_check.py',work],check=True)
+            blobs['s7/manager']=(work/'prior-manager').read_bytes()
         if heat:blobs[heat]=b'1'
-        if heat=='heat-apt':
+        if heat in ('heat-apt','withdraw-apt'):
             # A one-package tree install can reach configuration between
             # samples. Keep the proof strict and exercise an actual batch.
             line=b'apt-get --no-install-recommends -y install tree'
@@ -184,12 +210,22 @@ def archive(work,mode,seed,heat=None):
                 blobs[k]=header.encode()+data
     dirs={'dev','proc','sys','tmp','run','disk','realm','root','bin','etc','config'}
     for k in blobs:dirs.update(str(p) for p in Path(k).parents if p!=Path('.'))
+    dirs.update(('debian','debian/slot'))
     files=[(k,stat.S_IFDIR|0o755,b'',0,0) for k in sorted(dirs)]
     files.append(('dev/console',stat.S_IFCHR|0o600,b'',5,1))
     for k,data in blobs.items():
-        perm=0o120777 if k=='bin/sh' else 0o100555 if k.startswith('lib/ld-') or k in ('init','s7/manager','network/busybox','openssl','bin/busybox','ssh','l1-filter','prepare','config/check','config/pressure','config/package-policy') else 0o100400 if k in ('client','config/host') else 0o100444
+        perm=0o120777 if k=='bin/sh' else 0o100555 if k.startswith('lib/ld-') or k in ('init','s7/manager','network/busybox','openssl','bin/busybox','ssh','l1-filter','prepare','config/check','config/pressure','config/root-check','config/package-policy') else 0o100400 if k in ('client','config/host') else 0o100444
+        if k=='debian/usr/bin/python3' or k.endswith('/ld-linux-aarch64.so.1'):
+            perm=0o100555
         files.append((k,perm,data,0,0))
-    (work/'boot.cpio').write_bytes(gzip.decompress(model.vm.archive(files)))
+    if 'time-test' in blobs:
+        files.extend([('debian/lib',0o120777,b'usr/lib',0,0),
+                      ('debian/usr/lib/ld-linux-aarch64.so.1',0o120777,b'aarch64-linux-gnu/ld-linux-aarch64.so.1',0,0)])
+    # The initrd is used uncompressed. Avoid compressing 100 MiB only to
+    # decompress it immediately. Keep the existing CPIO writer unchanged.
+    from unittest.mock import patch
+    with patch.object(model.vm.gzip,'compress',lambda data,mtime:data):
+        (work/'boot.cpio').write_bytes(model.vm.archive(files))
 
 
 def seed_disk(work):
@@ -236,8 +272,8 @@ def audit_recovery(seed, disk):
             else:
                 proof.check("A_status_unchanged", read("/.diskroot/A/var/lib/dpkg/status") == source_a, True)
                 proof.check("B_status_unchanged", other == retained, True)
-                proof.check("saved_home", read("/.diskroot/C/home/lab/saved") == b"persistent\n", True)
-                status = read("/.diskroot/C/var/lib/dpkg/status")
+                proof.check("saved_home", read("/.diskroot/server7.live/C/home/lab/saved") == b"persistent\n", True)
+                status = read("/.diskroot/server7.live/C/var/lib/dpkg/status")
                 installed = set()
                 for stanza in status.split(b"\n\n"):
                     fields = dict(line.split(b": ",1) for line in stanza.splitlines()
@@ -250,7 +286,27 @@ def audit_recovery(seed, disk):
     return dict(read_only_fsck=True, saved_home=True, packages_on_disk=True, a_status_unchanged=True, b_status_unchanged=True)
 
 
+LEASE_CASES=('withdraw-before','withdraw-idle','withdraw-apt','silent')
+
+
 def run(work,mode):
+    # Additional full service trial after a real VM interruption. The
+    # matrix itself stops just after authenticated operator activation.
+    interrupted=mode=='restart-publication'
+    if interrupted:
+        from publication import execute
+        seed=seed_disk(work)
+        archive(work,'station',seed.parent,publication='new')
+        kernel=Path(sp.check_output([sys.executable,'-B',HERE/'timing.py','kernel'],text=True).strip())
+        labdisk=work/'ufs.raw'
+        require(not labdisk.exists(),'fresh model required')
+        model.clone(seed,labdisk)
+        execute(work,kernel,'interrupted',labdisk,'selector_parent')
+        mode='station'
+    repair=mode if mode in ('repair','repair-error') else None
+    if repair:mode='station'
+    revoke=mode if mode in (*LEASE_CASES,'prior-root') else None
+    if revoke:mode='station'
     heat=mode if mode in ('heat-apt','heat-idle') else None
     if heat:mode='station'
     resume=mode=='resume'
@@ -259,16 +315,19 @@ def run(work,mode):
         mode='station'
     negative=mode in refusals.CASES
     require(negative or mode in ('test','smoke','offline','station','init','cut','recover'),'mode')
-    disk=work/('heat.raw' if heat else 'negative.raw' if negative else 'ufs.raw')
+    disk=work/('permit.raw' if revoke else 'repair.raw' if repair else 'heat.raw' if heat else 'negative.raw' if negative else 'ufs.raw')
     seed=seed_disk(work)
-    archive(work,mode,seed.parent,heat)
-    if not resume and mode not in ('cut','recover'):
+    archive(work,mode,seed.parent,repair or heat or revoke or ('with-renew' if interrupted else None))
+    if not interrupted and not resume and mode not in ('cut','recover'):
         if disk.exists():
             require(disk.is_file() and disk.resolve()==disk and disk.stat().st_nlink==1,'old model')
             disk.unlink()
-        source=work/'ufs.raw' if negative and mode!='altered' else seed
+        source=work/'ufs.raw' if repair or (negative and mode not in ('altered','rescue')) else seed
         require(source.resolve()==source and source.is_file() and source.stat().st_size==model.SIZE,'disposable model')
         model.clone(source,disk)
+        if repair:
+            import inspect_vm
+            inspect_vm.image(work,disk,fault=repair)
         if negative:
             refusals.mutate(model,mode,disk)
             before=refusals.digest(model,disk)
@@ -282,7 +341,7 @@ def run(work,mode):
           '-append',f'console=ttyAMA0 rdinit=/init panic=1 loglevel=5 lab={mode}',
           '-device','ufs,id=testufs,mcq=off','-drive',f'if=none,id=d0,file={disk},format=raw,cache=writeback',
           '-device','ufs-lu,drive=d0,lun=0']
-    result=heat or ('resume' if resume else mode)
+    result=repair or heat or revoke or ('resume' if resume else mode)
     path=work/(result+'-'+str(time.time_ns())+'.log')
     if mode=='cut':
         args[args.index('-serial')+1]='file:'+path.name
@@ -316,11 +375,22 @@ def run(work,mode):
         proof.check('read_only',refusals.digest(model,disk)==before,True)
         facts=refusals.verify(mode,text)
         disk.unlink()
+    elif revoke:
+        if revoke=='prior-root':proof.old_parent(text)
+        else:proof.revocation(text,revoke)
+        facts=dict(mode=revoke)
+        disk.unlink()
+    elif repair:
+        proof.repair(text,repair)
+        facts=dict(mode=repair,replayed=True,ssh=True)
     elif heat:
         facts=proof.heat(text,MODEL,heat)
         facts['nice']=os.nice(0)
     elif mode=='station':
         counters=proof.station(text,MODEL,resume=resume)
+        if interrupted:
+            for mark in (b'VM STEP verified-A',b'SERVER7_READY'):
+                proof.check(mark.decode(),mark in text,True)
         facts=dict(mode=result, manager=True, https=not resume, ssh=True, sudo="lab to UID 0",tls_negative=not resume, **counters)
     else:
         facts=proof.verify(mode,text,MODEL)
@@ -338,7 +408,7 @@ def run(work,mode):
 def main():
     init()
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=[*refusals.CASES,'heat-apt','heat-idle','negative','prepare','init','test','station','resume','offline','cut','recover','smoke','check'])
+    p.add_argument('action',choices=[*refusals.CASES,*LEASE_CASES,'prior-root','restart-publication','repair','repair-error','heat-apt','heat-idle','negative','prepare','init','test','station','resume','offline','cut','recover','smoke','check'])
     p.add_argument('work',nargs='?',type=Path)
     args=p.parse_args()
     work=args.work or Path(tempfile.mkdtemp(prefix='run-',dir=WORK))

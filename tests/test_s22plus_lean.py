@@ -12,7 +12,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT/'workspace/public/src/scripts/revalidation'
-with patch.object(sys, 'path', [str(SCRIPTS), str(ROOT/'tests'), *sys.path]):
+HOST_PATHS = [str(SCRIPTS), str(ROOT/'tests'), str(ROOT/'workspace/public/src')]
+with patch.object(sys, 'path', [*HOST_PATHS, *sys.path]):
     from build_s22plus_direct_p3_boot import lz4_frame_store
     from test_s22plus_boot_verify import ap_with_members
     import s22plus_lean as lean
@@ -43,6 +44,8 @@ class LeanTests(unittest.TestCase):
         return self.enterContext(patch.object(module, name, *args, **kwargs))
 
     def setUp(self):
+        # Station fixtures also import helpers during the test, after module discovery.
+        self.fake(sys, 'path', [*HOST_PATHS, *sys.path])
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT/'workspace/private/scratch')))
         private = self.root/'workspace/private'
         private.mkdir(parents=True)
@@ -933,6 +936,10 @@ class LeanTests(unittest.TestCase):
         self.index = self.fake(bv.station.socket, 'if_nametoindex', return_value=fixture.row['ifindex'])
         self.fake(access, 'host_command', side_effect=fixture.capture)
         self.fake(bv.station, 'tls_context')
+        # Station resolves these before calling pin. A clean CI host need
+        # not have NetworkManager. Leave all delivery paths untouched.
+        tools = {'/usr/bin/nmcli', '/usr/sbin/ip'}
+        self.fake(bv, 'Path', side_effect=lambda p: Path(item['path'] if p in tools else p))
         self.fake(bv, 'pin', return_value=item)
         return fixture
 

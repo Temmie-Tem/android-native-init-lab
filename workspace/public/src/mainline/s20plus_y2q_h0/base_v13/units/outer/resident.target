@@ -1,0 +1,5 @@
+[Unit]
+Wants=resident-station.service ct1.service
+DefaultDependencies=no
+Requires=resident-ssh.service resident-http.service
+After=resident-ssh.service resident-http.service
