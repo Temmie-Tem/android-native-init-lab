@@ -47,7 +47,7 @@ RAM_END good=1
                 refusals.verify('wrong', bad+b'RAM_END good=0')
 
     def test_rescue_binding(self):
-        self.assertEqual({k: v.job for k, v in STAYS.items()}, {'server7-30': 6, 'server7-cut': 7})
+        self.assertEqual({k: v.job for k, v in STAYS.items()}, {'server7-30b': 6, 'server7-cut': 7})
         args = client.parser().parse_args(['rescue'])
         for port, live in [('2223', True), ('2222', True), ('2223', False)]:
             ssh = ['ssh', '-p', port, 'fixture']
