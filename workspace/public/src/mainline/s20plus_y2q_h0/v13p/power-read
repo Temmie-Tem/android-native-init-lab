@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+[ "$#" -eq 0 ] || exit 2
+exec cat /run/v13p.rows

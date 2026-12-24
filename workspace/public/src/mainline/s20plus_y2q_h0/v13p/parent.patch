@@ -1,0 +1,17 @@
+--- a/drivers/cpuidle/cpuidle-psci-domain.c
++++ b/drivers/cpuidle/cpuidle-psci-domain.c
+@@ -75,6 +75,14 @@
+ 		pd->flags |= GENPD_FLAG_ALWAYS_ON;
+ 	}
+ 
++	/* A no-state domain still gets a genpd default state. Keep the
++	 * cluster (apps RSC PRE_OFF) and all sibling domains on before
++	 * scheduling any unused-domain work. Keep all providers attached.
++	 */
++	if (of_machine_is_compatible("samsung,y2q") &&
++	    !of_node_name_eq(np, "power-domain-cpu1"))
++		pd->flags |= GENPD_FLAG_ALWAYS_ON;
++
+ 	/* Use governor for CPU PM domains if it has some states to manage. */
+ 	pd_gov = pd->states ? &pm_domain_cpu_gov : NULL;
+ 
