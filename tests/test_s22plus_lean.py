@@ -1038,6 +1038,40 @@ class LeanTests(unittest.TestCase):
         self.assertEqual((result['station'], result['status']), ('NO_PROOF', 'ANDROID_CLOSED_HEALTHY'))
         self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
 
+    def storage_verdict(self, change, verdict='THERMAL_STOP'):
+        grant = self.storage_pair()
+        self.station_fixture()
+        def finish(*args, **kwargs):
+            if change == 'expired':
+                self.now.return_value = grant['storage']['end_unix']
+            elif change == 'withdrawn':
+                self.session.return_value = {k: v for k, v in grant.items() if k != 'storage'}
+            else:
+                self.session.return_value = dict(grant, storage=None)
+            return dict(report=dict(verdict=verdict))
+        with patch.object(bv.station, 'collect_bound', side_effect=finish):
+            result = self.trial()
+        if verdict == 'THERMAL_STOP':
+            self.assertTrue(result['station'] == 'THERMAL_STOP', result)
+            self.assertEqual(result['status'], 'RECOVERY_FAILED')
+            self.assertEqual(self.calls, ['download', 'candidate'])
+            self.assertTrue((self.root/registry.F1_OWNER).exists())
+        return result
+
+    def test_thermal_stop_survives_storage_expiry(self):
+        self.storage_verdict('expired')
+
+    def test_thermal_stop_survives_storage_withdrawal(self):
+        self.storage_verdict('withdrawn')
+
+    def test_thermal_stop_survives_malformed_storage(self):
+        self.storage_verdict('malformed')
+
+    def test_healthy_station_still_rechecks_storage(self):
+        result = self.storage_verdict('withdrawn', 'HEALTHY_30M')
+        self.assertEqual((result['station'], result['status']), ('NO_PROOF', 'ANDROID_CLOSED_HEALTHY'))
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
     def test_thermal_stop_holds_automatic_restore_until_safe(self):
         self.station_fixture()
         with patch.object(bv.Station, 'collect', return_value='THERMAL_STOP'):
