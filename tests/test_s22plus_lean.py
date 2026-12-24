@@ -219,6 +219,76 @@ class LeanTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'session fields'):
                 read_grant(path)
 
+    def storage_pair(self):
+        # server6-short compiled limits. No real session or storage is opened.
+        self.task['storage'] = dict(scope='trial home', blocks=1048576, flushes=16384)
+        grant = self.session.return_value
+        grant['storage'] = dict(self.task['storage'], end_unix=1_900_010_000, away=False)
+        return grant
+
+    def test_storage_explicit_pair_and_recorded_counts(self):
+        grant = self.storage_pair()
+        path = self.root/lean.SESSION
+        path.touch(mode=0o600)
+        with patch.object(lean, 'read', return_value=grant):
+            self.assertEqual(read_grant(path), grant)
+        # Runs 25, 29 and 31. Replay counts as lower-bound requests, not new caps.
+        for blocks, flushes in ((22, 10), (113424, 18), (38603, 24), (1048576, 16384)):
+            self.task['storage'].update(blocks=blocks, flushes=flushes)
+            self.assertEqual(lean._authorize(self.task, grant), 'attended')
+        for t, g in ((self.task, {k:v for k,v in grant.items() if k != 'storage'}),
+                     ({k:v for k,v in self.task.items() if k != 'storage'}, grant)):
+            with self.assertRaisesRegex(ValueError, 'check=storage_.* value=missing limit='):
+                lean._authorize(t, g)
+
+    def test_storage_refusals_before_contact(self):
+        grant = self.storage_pair()
+        for obj, changes in ((grant, [None, {}, dict(extra=True), dict(scope=' '), dict(away=1),
+                                     dict(blocks=False), dict(flushes=-1), dict(end_unix=True),
+                                     dict(end_unix=grant['end_unix']+1), dict(end_unix=int(self.now()))]),
+                             (self.task, [None, {}, dict(scope='other'), dict(away=True), dict(blocks=True),
+                                          dict(blocks=1048577), dict(flushes=16385), dict(flushes=0),
+                                          dict(blocks=1.0), dict(flushes='10')])):
+            for change in changes:
+                value = dict(obj['storage'], **change) if change else change
+                with self.subTest(change=change), patch.dict(obj, storage=value):
+                    with self.assertRaisesRegex(ValueError, 'check=storage_.* value=.* limit='):
+                        lean._authorize(self.task, grant)
+        grant['storage']['end_unix'] = int(self.now())+1
+        with self.assertRaisesRegex(ValueError, 'recovery time'):
+            self.trial()
+        self.assertFalse(self.calls)
+
+    def test_storage_away_narrows_existing_attendance(self):
+        grant = self.storage_pair()
+        grant['attendance'] = 'mixed'
+        self.assertEqual(lean._authorize(self.task, grant, True), 'attended')
+        with self.assertRaisesRegex(ValueError, 'check=storage_away value=False limit=true'):
+            lean._authorize(self.task, grant, 1)
+        grant['storage']['away'] = True
+        with self.assertRaisesRegex(ValueError, 'automatic return'):
+            lean._authorize(self.task, grant)
+        first = self.root/self.trial(present=True)['evidence']
+        grant['hands_off'] = [str(first/'result.json')]
+        self.assertEqual(lean._authorize(self.task, grant), 'unattended')
+        grant['attendance'] = 'unattended'
+        grant['storage']['away'] = False
+        with self.assertRaisesRegex(ValueError, 'storage_away'):
+            lean._authorize(self.task, grant, True)
+
+    def test_storage_change_before_transfer_still_restores(self):
+        grant = self.storage_pair()
+        publish = lean.publish
+        def change(path, value):
+            saved = publish(path, value)
+            if path.name == 'intent.json' and path.parent.name == 'candidate':
+                # False and 0 compare equal as Python values but differ on the wire.
+                self.session.return_value = dict(grant, storage=dict(grant['storage'], away=0))
+            return saved
+        with patch.object(lean, 'publish', side_effect=change):
+            self.assertEqual(self.trial()['status'], 'ANDROID_CLOSED_HEALTHY')
+        self.assertEqual(self.calls, ['download', 'restore'])
+
     def test_image_limited_grant(self):
         self.session.return_value['ap_sha256'] = self.original['sha256']
         with self.assertRaisesRegex(ValueError, 'scope'):
@@ -968,6 +1038,40 @@ class LeanTests(unittest.TestCase):
         self.assertEqual((result['station'], result['status']), ('NO_PROOF', 'ANDROID_CLOSED_HEALTHY'))
         self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
 
+    def storage_verdict(self, change, verdict='THERMAL_STOP'):
+        grant = self.storage_pair()
+        self.station_fixture()
+        def finish(*args, **kwargs):
+            if change == 'expired':
+                self.now.return_value = grant['storage']['end_unix']
+            elif change == 'withdrawn':
+                self.session.return_value = {k: v for k, v in grant.items() if k != 'storage'}
+            else:
+                self.session.return_value = dict(grant, storage=None)
+            return dict(report=dict(verdict=verdict))
+        with patch.object(bv.station, 'collect_bound', side_effect=finish):
+            result = self.trial()
+        if verdict == 'THERMAL_STOP':
+            self.assertTrue(result['station'] == 'THERMAL_STOP', result)
+            self.assertEqual(result['status'], 'RECOVERY_FAILED')
+            self.assertEqual(self.calls, ['download', 'candidate'])
+            self.assertTrue((self.root/registry.F1_OWNER).exists())
+        return result
+
+    def test_thermal_stop_survives_storage_expiry(self):
+        self.storage_verdict('expired')
+
+    def test_thermal_stop_survives_storage_withdrawal(self):
+        self.storage_verdict('withdrawn')
+
+    def test_thermal_stop_survives_malformed_storage(self):
+        self.storage_verdict('malformed')
+
+    def test_healthy_station_still_rechecks_storage(self):
+        result = self.storage_verdict('withdrawn', 'HEALTHY_30M')
+        self.assertEqual((result['station'], result['status']), ('NO_PROOF', 'ANDROID_CLOSED_HEALTHY'))
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
+
     def test_thermal_stop_holds_automatic_restore_until_safe(self):
         self.station_fixture()
         with patch.object(bv.Station, 'collect', return_value='THERMAL_STOP'):
@@ -981,6 +1085,25 @@ class LeanTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'duration'):
             self.trial()
         self.raw.assert_not_called()
+
+    def test_grant_removal_ends_observation_without_network_retry(self):
+        with patch.object(sys, 'path', [str(SCRIPTS), *sys.path]):
+            import s22plus_soak12h_owner_v1 as soak
+        self.station_fixture()
+        def observe(adapter, request, value, folder, guard, bound, *, window):
+            obs = soak.Observer(folder, bytes(32), guard, [], bytes(16))
+            self.session.side_effect = FileNotFoundError()
+            soak.probe.observe_slot(obs, 0)
+        with patch.object(bv.station, 'collect_bound', side_effect=observe), \
+                patch.object(soak.socket, 'socket') as sock, patch.object(soak.Observer, 'wait_until') as wait:
+            result = self.trial()
+        wait.assert_not_called()
+        sock.assert_called_once()
+        sock.return_value.__enter__.return_value.sendall.assert_not_called()
+        saved = lean.read(self.root/result['evidence']/'result.json')
+        self.assertEqual((saved['station'], saved['station_error']), ('NO_PROOF', 'SessionError'))
+        self.assertEqual(result['status'], 'ANDROID_CLOSED_HEALTHY')
+        self.assertEqual(self.calls, ['download', 'candidate', 'restore'])
 
     def test_withdrawal_during_service_connect_stops_permit(self):
         from unittest.mock import MagicMock
@@ -1139,7 +1262,7 @@ class LeanTests(unittest.TestCase):
         udp.sendto.return_value = 32
         self.fake(station.socket, 'socket')
         station.tls_context.return_value = (MagicMock(), None)
-        self.fake(station, 'clock', return_value=lean.clock()+11*lean.NS)
+        self.fake(station, 'clock', side_effect=lambda: lean.clock()+11*lean.NS)
         found = dict(interface='fixture')
         self.fake(m4_collect, 'wait_endpoint', return_value=found)
         self.fake(access, 'configure', return_value=found)

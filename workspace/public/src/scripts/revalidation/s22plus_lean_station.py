@@ -73,8 +73,13 @@ class Station:
         require(clock() < bound['end_ns'], 'station startup expired')
         proof = station.collect_bound(self, {}, dict(self.value, lan_plan=self.plan), self.folder,
                                       checked, bound, window=window)
-        checked()
         report = proof['report']
+        # Loss of consent or LAN cannot erase a known hazard and release automatic restore.
+        if report['verdict'] == 'THERMAL_STOP':
+            if self.server5:
+                self.degraded = report.get('degraded', False)
+            return 'THERMAL_STOP'
+        checked()
         if self.server5:
             self.degraded = report['degraded']
         if report['verdict'] == 'AWAITING_DOWNLOAD':
