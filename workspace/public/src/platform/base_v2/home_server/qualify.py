@@ -1,5 +1,5 @@
-"""Offline only. Package the write-disabled carrier inside a disposable
-directory, check relocation and the actual station reader, leave no AP."""
+"""Offline packaging and station replay. The CLI accepts only the
+write-disabled normal rehearsal and leaves no transferable AP."""
 import ast
 import json
 import os
@@ -9,7 +9,7 @@ import subprocess as sp
 import sys
 import tempfile
 
-from phone import OUT, STAYS, old, seal_short, require, read, sha, pin, publish
+from phone import MODEL, OUT, STAYS, old, seal_short, require, read, sha, pin, publish
 
 IMPORTER = '3ef68169f1fe795b938eca00230b558a680cf34413002d0b4ee378acaef57847'
 
@@ -28,14 +28,17 @@ def relocation(src, dst):
     return new
 
 
-def offline(root):
+def offline(root, destination=None):
     import delivery, package_s1
     from package_loader import package
     delivery.READERS=old.base.SRC/'scripts/revalidation'
     carrier=root/'carrier'
     with tempfile.TemporaryDirectory(dir=root) as scratch:
         stage=Path(scratch)
-        src=stage/'source'
+        src=destination or stage/'source'
+        disabled=b'rehearsal_only' in (root/'board-final/init').read_bytes()
+        require(root.name==MODEL.loader and disabled==(destination is None) and
+                (disabled or destination==old.OUTPUTS/MODEL.loader),'normal destination')
         old.pair_build.pack('write',[],work=root,dest=src)
         package(carrier/'loader',carrier/'loader-tests',carrier/'entry-tests',stage/'package')
         delivery.create(root/'board-final',stage/'package',src,STAYS[root.name].study)
@@ -72,17 +75,17 @@ def main():
     seal_short.vm_lock()
     batch=Path(sys.argv[1]).resolve(strict=True)
     require(batch.parent==OUT and batch.name.startswith('profiles-'),'private rehearsal')
-    for name in STAYS:
-        root=batch/name
-        require(root.resolve()==root and b'rehearsal_only' in (root/'board-final/init').read_bytes(),
-                'write-enabled input')
-        if not (root/'carrier/entry-tests/result.json').exists():
-            seal_short.fresh(seal_short.qualify,root)
-        for level in (1,2,3):
-            cmd=read(root/'carrier/entry-tests'/f'el{level}'/'command.json')['qemu']
-            require(cmd.count('-m')==1 and cmd[cmd.index('-m')+1]=='1856M','entry RAM')
-        seal_short.fresh(offline,root)
-        print(name,'qualified H0 only',flush=True)
+    name=MODEL.loader
+    root=batch/name
+    require(root.resolve()==root and b'rehearsal_only' in (root/'board-final/init').read_bytes(),
+            'write-enabled input')
+    if not (root/'carrier/entry-tests/result.json').exists():
+        seal_short.fresh(seal_short.qualify,root)
+    for level in (1,2,3):
+        cmd=read(root/'carrier/entry-tests'/f'el{level}'/'command.json')['qemu']
+        require(cmd.count('-m')==1 and cmd[cmd.index('-m')+1]=='1856M','entry RAM')
+    seal_short.fresh(offline,root)
+    print(name,'qualified H0 only',flush=True)
 
 
 if __name__=='__main__':
