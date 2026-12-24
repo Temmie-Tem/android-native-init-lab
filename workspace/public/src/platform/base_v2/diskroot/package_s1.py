@@ -24,16 +24,20 @@ def loader():
            for name in ('server6','server7-image')):
         from server4_thermal import HEAT_KERNEL
         if s.prev.read(WORK/'delivery.json')['duration']==1800:expected=HEAT_KERNEL
-    require(sha(kernel/'.config')==s.CONFIG and sha(tree)==TREE and sha(image)==expected,'server4 inputs')
+    config=s.CONFIG
+    if WORK.is_relative_to(base.LAB/'workspace/private/server7-image'):
+        import kernel_pin
+        config,expected=kernel_pin.CONFIG,kernel_pin.IMAGE
+    require(sha(kernel/'.config')==config and sha(tree)==TREE and sha(image)==expected,'server4 inputs')
     nodes=s.validate(tree)
     banks,=[ranges(n['reg']) for n in nodes.values() if n.get('device_type')==b'memory\0']
     prep=publish(dest/'prepared.json',dict(kernel_build=str(kernel),live_fdt=pin(s.LIVE),
-                 config_sha256=s.CONFIG,dtb_sha256=TREE,memory_banks=banks,
+                 config_sha256=config,dtb_sha256=TREE,memory_banks=banks,
                  candidate_reservations=fixed_reservations(nodes)))
     offset,size,flags=struct.unpack_from('<QQQ',image.read_bytes(),8)
     require(offset==0 and size>=image.stat().st_size and flags==10,'header')
     publish(dest/'kernel-1-result.json',dict(image=str(image),sha256=expected,runtime_size=size,
-            text_offset=offset,flags=flags,config_sha256=s.CONFIG,
+            text_offset=offset,flags=flags,config_sha256=config,
             command=dict(prepared_sha256=prep['sha256'],script=pin(base.Path(__file__)))))
     publish(dest/'result.json',dict(vm=False,dtb=pin(tree),initrd_address=build_loader.INITRD,
             kernel_release=(kernel/'include/config/kernel.release').read_text().strip(),

@@ -61,6 +61,7 @@ static struct {int rc,release,verified;} proof;
 #define S6_RAM ""
 #define unlink(x) ((void)0)
 static void operator_close(void){}
+static void s7_retire(void){}
 static void s7_banner(const char *s){}
 static int thermal(uint32_t *mc,int *skin){return 0;}
 ''' + ('' if old else (board/'operator.inc').read_text()+sampler) + finish + release + '''

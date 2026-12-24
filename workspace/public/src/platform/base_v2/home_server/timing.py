@@ -16,6 +16,14 @@ import honey_ram
 
 
 def heat_image():
+    import kernel_pin
+    image=old.PRIVATE/'server7-image/leased-kernel/Image'
+    require(sha(image)==kernel_pin.IMAGE and sha(image.parent/'.config')==kernel_pin.CONFIG,
+            'leased heat kernel pin')
+    return image
+
+
+def original_image():
     source=old.PRIVATE.parents[2]/'android-native-init-lab-superspeed/workspace/private/server6'
     kernel=server4_thermal.HEAT_KERNEL
     image=next((p for p in source.glob('build-*/rehearsal-server6-short/Image')
@@ -31,7 +39,7 @@ def build(which):
     delivery.LEAN=out/'lean'
     delivery.READERS=base.SRC/'scripts/revalidation'
     delivery.prepare_reader()
-    shutil.copyfile(heat_image(),out/'Image')
+    shutil.copyfile(original_image(),out/'Image')
     src=old.s.ARM/('vm-blocked' if which=='server4' else 'vm-final')
     shutil.copyfile(old.s.ARM/'vm-client',out/'vm-client')
     short=which=='server4'

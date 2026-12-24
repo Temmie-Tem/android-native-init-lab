@@ -1,10 +1,11 @@
 /* Station child only. Status and keys are passed through a read-only,
  * socket-free directory. The disk manager never owns the UFS window. */
 #include "enroll.inc"
+#include "harden.inc"
 static const char *last_stop="unknown";
 static int s7_banner(const char *status)
 {
-    char buf[288],clock[160]={0},feed[384];
+    char buf[480],clock[160]={0},feed[384];
     if (life->slot_utc && ro_text("/debian/slot/time",clock,sizeof clock)) clock[0]=0;
     uint64_t now=now_ms(),until=proof.epoch+SLOT_SECONDS*1000ULL;
     int heat=life->slot_heat;
@@ -35,10 +36,13 @@ static int s7_banner(const char *status)
         *proof.check?proof.check:heat?"cpu_drain_mc":"none",
         (long long)(*proof.check?proof.observed:heat),
         (long long)(*proof.check?proof.wanted:heat?S4_CPU_DRAIN_MC:0));
+    if (n>0 && n<(int)sizeof buf && !access("/debian/slot/repair-needed",F_OK))
+        n+=snprintf(buf+n,sizeof buf-n,"Interrupted dpkg. Inspect first. With authorization: sudo dpkg --configure -a\n");
     return n>0 && n<(int)sizeof buf?ram_replace(S6_RAM "status",buf,n):EIO;
 }
 static void s7_finish(void)
 {
+    s7_retire();
     operator_close();
     unlink(S6_RAM "allow");
     s7_banner(proof.rc?"RAM":"closed");
@@ -94,13 +98,15 @@ static int s7_run(int parent,int first,int replay)
 {
     /* An interrupted-write profile cannot be enabled by a station command. */
     if (S7_CUT) return problem("cut_unqualified",0,1);
-    if (chown(S6_RAM,S7_MAP_BASE,S7_MAP_BASE)) return problem("owner_view",errno,0);
+
     if (s7_keys(parent) || operator_start())
         return EIO;
     last_stop=replay?"unclean":first?"first":"clean";
+    if (first && ram_replace(S6_RAM "first","1",1)) return problem("first_flag",errno,0);
     if (replay && ram_replace(S6_RAM "replayed","1",1)) return problem("journal_flag",errno,0);
     while (!life->slot_utc && !life->slot_heat && active() && !life->slot_stop &&
            now_ms()<proof.epoch+300000) {
+        if (s7_term_read(0)!=1) {last_stop="lease";s7_retire();return 0;}
         if (s7_banner("waiting-for-utc")) return problem("banner",errno,0);
         usleep(250000);
     }
@@ -108,6 +114,8 @@ static int s7_run(int parent,int first,int replay)
     if (life->slot_stop) {last_stop="operator";return 0;}
     if (!life->slot_utc) return problem("trusted_clock",0,1);
     if (!active() || life->slot_stop) return problem("start_cancelled",1,0);
+    if (s7_term_read(0)!=1) {last_stop="lease";s7_retire();return 0;}
+    if (s7_harden()) return EIO;
     if (ram_replace(S6_RAM "allow","1",1)) return problem("admit_apt",0,1);
     pid_t manager=fork();
     if (!manager) {
@@ -124,6 +132,15 @@ static int s7_run(int parent,int first,int replay)
         inject_heat(parent);
 #endif
         if (life->slot_heat) {last_stop="heat";break;}
+        if (s7_term_read(0)!=1) {last_stop="lease";break;}
+        /* Account unsynced allocation, sparse preallocation and inode
+         * exhaustion too. Don't depend on ext4 reserving blocks for uid 0. */
+        struct statvfs fs;
+        if (fstatvfs(parent,&fs)) {rc=problem("service_space",errno,0);break;}
+        if (fs.f_bavail<=RESERVE_BLOCKS || fs.f_favail<=NITEMS) {
+            last_stop="space";acm_note("available-blocks",fs.f_bavail);
+            acm_note("available-inodes",fs.f_favail);break;
+        }
         if ((rc=operator_poll(parent))) break;
         uint32_t blocks,flushes;
         if ((rc=s7_budget(&blocks,&flushes))) break;
@@ -145,13 +162,16 @@ static int s7_run(int parent,int first,int replay)
         }
         usleep(100000);
     }
+    s7_retire();
     unlink(S6_RAM "allow");
     if (life->slot_stop) last_stop="operator";
     s7_banner(life->slot_heat?"thermal-stop":"closing");
     ram_replace(S6_RAM "warn","1",1);
     uint64_t notice=now_ms(),deadline=notice+10000;
     while (!rc && active() && now_ms()<deadline) {
-        if (life->slot_stop && now_ms()-notice>=S7_NOTICE_MS) break;
+        if (!access(S7_RAM "withdrawn",F_OK)) break;
+        if ((life->slot_stop || !strcmp(last_stop,"lease") || !strcmp(last_stop,"space")) &&
+            now_ms()-notice>=S7_NOTICE_MS && !s7_busy(parent)) break;
         if (life->slot_heat) {
             /* Preserve the final part of the thermal budget for systemd,
              * release, fresh read-only verification and final snapshot. */

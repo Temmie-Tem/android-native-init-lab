@@ -18,7 +18,7 @@ def parser():
     cli=argparse.ArgumentParser(prog='s22')
     cli.add_argument('--profile',choices=STAYS,default='server7-30')
     actions=cli.add_subparsers(dest='command',required=True)
-    for name in ('show','status','watch','stop','rescue'):
+    for name in ('show','status','watch','stop','rescue','lease'):
         actions.add_parser(name)
     for name in ('add','remove'):
         actions.add_parser(name).add_argument('key',type=Path)
@@ -42,6 +42,10 @@ def request_stop(server,ssh,secret):
 def main(args):
     os.umask(0o077)
     cmd=args.command
+    if cmd=='lease':
+        import lease
+        slot_pc.check(args.profile==lease.MODEL.loader,'attended_profile')
+        return lease.main()
     with slot_pc.session(args.profile,'wifi',home_server=True) as active:
         server,ssh,work,seconds,proof,_,peer,live,secret=active
         slot_pc.check(ssh[-2]==str(RESCUE) and live(),'rescue_port_or_owner')

@@ -12,6 +12,7 @@ def check(ram):
     scope={'__name__':'control_test'}
     exec(compile(code,'<RAM service>','exec'),scope)
     nonce=bytes(range(32))
+    scope["challenge"]=lambda:nonce
     secret=bytes(reversed(nonce))
     public=b'disk\n'
     frame=scope['enroll'](secret,nonce,'stop',public)
@@ -35,9 +36,37 @@ def check(ram):
             except ValueError:pass
             else:raise AssertionError('invalid stop accepted')
             assert not marker.exists()
+        from profiles import lease_policy
+        from uuid import uuid4
+        from functools import partial
+        policy=lease_policy()
+        assert scope['POLICY']==policy
+        boot=str(uuid4())
+        issue=int.from_bytes(nonce[:8],'big')
+        scope['uptime_ms']=lambda:issue
+        identity=work/'boot'
+        identity.write_text(boot+'\n')
+        window=work/'window'
+        scope['receive']=partial(scope['receive'],root=work,bootfile=identity,window=window)
+        data=(' '.join(map(str,(boot,issue,issue+policy['duration_ms'],policy['blocks'],
+                              policy['flushes'],policy['scope'],'1'*64)))+'\n').encode()
+        signed=scope['enroll'](secret,nonce,'permit',data)
+        for bad in (signed[:-2]+b'0\n',scope['enroll'](bytes(32),nonce,'permit',data)):
+            try:send(bad)
+            except ValueError:pass
+            else:raise AssertionError('invalid permit accepted')
+        assert not (work/'permit').exists()
+        send(signed)
+        assert (work/'permit').read_bytes()==data
+        try:send(signed)
+        except ValueError:pass
+        else:raise AssertionError('replayed permit accepted')
+        send(scope['enroll'](secret,nonce,'withdraw',data))
+        assert window.read_text()=='withdraw' and (work/'withdrawn').exists()
+        assert not marker.exists()
         send(frame)
         assert marker.is_file()
         try:send(frame)
         except FileExistsError:pass
         else:raise AssertionError('second stop acknowledged')
-    print('RAM stop authentication, marker and duplicate refusal PASS')
+    print('RAM permit, withdrawal and stop authentication, markers and duplicate refusal PASS')

@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include "layout.h"
 static uint8_t s7_binding[32];
-static int s7_admit(void) {return !life->slot_stop && !life->slot_heat && active();}
+static int s7_admit(void) {return !life->slot_stop && !life->slot_heat && active() &&
+    (!s7_lease.until || (now_ms()+S7_DRAIN_MS<s7_lease.until && access(S7_RAM "withdrawn",F_OK) && errno==ENOENT));}
 static int s7_enroll(int p);
 static int s7_keys(int p);
 #include "rescue.inc"
@@ -26,7 +27,8 @@ static int s7_room(int parent)
     struct statvfs fs;
     if (fstatvfs(parent,&fs)) return problem("capacity",errno,0);
     if (fs.f_frsize!=FS1_BLOCK) return problem("block_bytes",fs.f_frsize,FS1_BLOCK);
-    if (fs.f_bavail<RESERVE_BLOCKS) return problem("free_blocks",fs.f_bavail,RESERVE_BLOCKS);
+    if (fs.f_bavail<S7_BLOCKS+RESERVE_BLOCKS)
+        return problem("free_blocks",fs.f_bavail,S7_BLOCKS+RESERVE_BLOCKS);
     if (fs.f_favail<NITEMS*2) return problem("free_inodes",fs.f_favail,NITEMS*2);
     return 0;
 }

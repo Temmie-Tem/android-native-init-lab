@@ -21,6 +21,10 @@ class Model:
     seconds: int = GATE.seconds
     blocks: int = SERVERS["server6"].blocks
     flushes: int = 16384
+    lease_seconds: int = 180
+    renew_seconds: int = 45
+    fresh_ms: int = 12000
+    lease_drain_ms: int = 35000
     reserve_blocks: int = 262144
     reserve_flushes: int = 2048
 
@@ -31,3 +35,17 @@ from server_profiles import Profile
 
 STAYS = {name: Profile(name, MODEL.seconds, GATE.study, MODEL.blocks, job)
          for job, name in enumerate(('server7-30', 'server7-cut'), 6)}
+
+SCOPE=("server7-30 g0q LU0 entry 41 native_data ext4 only, stage one .diskroot/.s7-* "
+       "generation from verified A and publish .diskroot/server7.live or resume it. "
+       "C files for sudo, apt, services and home, server7.keys, server7.active, "
+       "necessary metadata, journal including internal replay and LU0 flushes for "
+       "1800s. No A/B changes, repair, cleanup, reset test or retry.")
+IMPORT_NAME=MODEL.loader+"-r176"
+STORAGE=dict(scope=SCOPE,blocks=MODEL.blocks,flushes=MODEL.flushes)
+
+
+def lease_policy():
+    from hashlib import sha256
+    return dict(scope=sha256(SCOPE.encode()).hexdigest(),blocks=MODEL.blocks,flushes=MODEL.flushes,
+                fresh_ms=MODEL.fresh_ms,duration_ms=MODEL.lease_seconds*1000,drain_ms=MODEL.lease_drain_ms)

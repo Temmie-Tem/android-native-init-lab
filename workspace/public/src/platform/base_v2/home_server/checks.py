@@ -96,7 +96,7 @@ def heat_replay(runs, terminal):
     import zlib
     image=timing.heat_image().read_bytes()
     require(zlib.decompress(image[image.index(b'IKCFG_ST')+8:],31)==
-            (old.WORK/'kernel-build/.config').read_bytes(),'heat image config')
+            (timing.heat_image().parent/'.config').read_bytes(),'heat image config')
     board=old.ROOT/'s3/board-final'
     require((board/'battery.inc').read_bytes()==
             (old.HONEY/'scratch/server5/capped/board-final/battery.inc').read_bytes(),'gauge drift')
@@ -115,6 +115,20 @@ def heat_replay(runs, terminal):
             result=sp.check_output([exe],input=feed,text=True)
             require(f'replay cpu={terminal} level=4' in result,'terminal peak')
             print(result.splitlines()[-1], 'including terminal peak substitution')
+
+
+def reservation():
+    import struct, hashlib
+    saved=old.base.MAIN/'workspace/private/outputs/s22plus-debian-apt-p463-h0-20261027-1'
+    record=saved/'post-recovery-superblock-analysis-1.json'
+    require(sha(record)=='085859f432e76a9cef79baebcbbea853562924c823303753652de58b6153ab74',
+            'retained superblock report')
+    capture=(saved/'post-recovery-baseline-d0-1/read/baseline.stdout.bin').read_bytes()
+    raw=capture[163:163+4096]
+    require(hashlib.sha256(raw).hexdigest()==json.loads(record.read_bytes())['block_sha256'] and
+            raw[1128:1144]==(old.RO/'uuid').read_bytes(),'retained superblock or UUID')
+    low,high=(struct.unpack_from('<I',raw,1024+off)[0] for off in (8,0x154))
+    print('Reserved blocks (retained ext4)',low+(high<<32),'running reserve',MODEL.reserve_blocks)
 
 
 def main():
@@ -142,8 +156,10 @@ def main():
         require(path in (phone.HERE/'inside.sh').read_text(),'guest negative coverage')
     require(sha(OUT/'modules/pci.ko')!=sha(OUT/'modules/board.ko'),'adapter roles')
     nft=route.rules((old.ROOT/'server5.l1').read_text()).decode()
-    for part in ('ct status dnat','oifname "s7net"','masquerade','dport 2222 dnat','policy drop'):
+    for part in ('ct status dnat','oifname "s7net"','masquerade','dport 2222 dnat','policy drop','ct count over 64',
+                 'meter ssh_clients { ip saddr','udp dport 53','tcp dport 53'):
         require(part in nft,'filter missing '+part)
+    reservation()
     controls()
     print('Closed station and S3 replay, gate and kernel bindings PASS')
 

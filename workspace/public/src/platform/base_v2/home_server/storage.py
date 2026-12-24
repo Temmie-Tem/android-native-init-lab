@@ -6,19 +6,24 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"diskroot"))
 import pair_build
 import slot_build
-from profiles import MODEL, STAYS
+from profiles import MODEL, STAYS, lease_policy
 from s1 import BOARD, only, sha, require
 
 HERE = Path(__file__).resolve().parent
 
 
 def specialize(out, profile, vm):
+    import gate
     spec = STAYS[profile]
+    (out/'term.inc').write_text(gate.lease_header()+
+        f'#define S7_SCOPE_HASH "{lease_policy()["scope"]}"\n#define S7_DRAIN_MS {MODEL.lease_drain_ms}ULL\n')
+    shutil.copyfile(HERE/'lease.inc',out/'lease.inc')
     worker = out/'worker.inc'
     c = slot_build.specialize(out, profile, worker.read_text(), vm, working=spec)
-    for name in ('working.inc','replay.inc','rescue.inc','layout.h'):
+    for name in ('working.inc','replay.inc','rescue.inc','layout.h','harden.inc'):
         shutil.copyfile(HERE/name, out/name)
-    c = f'''#define S7_CUT {int(spec.job==7)}
+    c = f'''#include "term.inc"
+#define S7_CUT {int(spec.job==7)}
 #define S7_MAP_BASE {MODEL.map_base}
 #define RESERVE_BLOCKS {MODEL.reserve_blocks}
 #define RESERVE_FLUSHES {MODEL.reserve_flushes}
@@ -42,6 +47,7 @@ def specialize(out, profile, vm):
     path.write_text('#include "replay.inc"\n'+t)
     path = out/'operate.inc'
     t = only(path.read_text(), '#include "service.inc"', '#include "working.inc"\n#include "runtime.inc"')
+    t=only(t,'#include "working.inc"','#include "lease.inc"\n#include "working.inc"')
     # No noload mount of a journal requiring replay. Opening the window
     # still needs the original identity, GPT, live permit and drained LU.
     t = only(t,'else if (pass!=3 && space_for_job(root)) rc=EIO;', '')
@@ -54,6 +60,10 @@ def specialize(out, profile, vm):
         if ((rc=run_pass(1))) return rc;
         if (!l2_clean(part_fd,&plan,1)) return fault(50,EUCLEAN);
     }
+#ifdef PAIR_VM
+    if ((rc=vm_permit())) return rc;
+#endif
+    if ((rc=s7_wait_term())) return rc;
     if (!l2_identity(whole_fd,part_fd,&plan)) return fault(69,ESTALE);
     _Alignas(FS1_BLOCK) uint8_t first[FS1_BLOCK];
     if (pread(part_fd,first,sizeof first,0)!=sizeof first ||
@@ -149,8 +159,7 @@ def key_runtime(out):
     keys=keys.replace('server6.keys','server7.keys').replace('S6KEYS01','S7KEYS01')
     keys=only(keys,'#define S6_RAM "/debian/slot/"','#define S6_RAM "/debian/slot/view/"')
     keys=only(keys,'#define S6_CTL S6_RAM "enroll"','#define S6_CTL "/debian/slot/enroll"')
-    # StrictModes checks the path as seen from the guest user namespace.
-    keys=only(keys,' && !fchmod(fd,0644);',f' && !fchown(fd,{MODEL.map_base},{MODEL.map_base}) && !fchmod(fd,0644);')
+    keys=only(keys,'const char *tmp=S6_RAM ".new";','const char *tmp="/debian/slot/.new";')
     keys=only(keys,'    slot_status("disk ready");','')
     keys=keys.replace('seed_map','s7_binding')
     keys=only(keys,'    int fd=slot_file(dir,"server7.keys.new",','    char tmp[40];\n    if(s7_random(tmp))return EIO;\n    int fd=slot_file(dir,tmp,')
