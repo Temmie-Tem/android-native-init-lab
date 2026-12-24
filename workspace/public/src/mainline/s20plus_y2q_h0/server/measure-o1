@@ -1,0 +1,8 @@
+#!/bin/bash
+# PC client only, after human dark confirmation and admission. Keep s20 watch running.
+set -eu
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here"
+exec python3 -B meter-client.py y2q "$here/connect.sh" --seconds 900 --memlat 7 \
+    --binary "$here/sample" --record "$here/idle-$(date +%Y%m%d-%H%M%S)"

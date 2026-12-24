@@ -25,19 +25,22 @@ def run(*args, **opts):
     sp.run(args, check=True, **opts)
 
 
-def kernel(mode):
+def kernel(mode, *, flags=(), pins=config):
     obj = out/('obj-'+mode)
     obj.mkdir()
     conf = obj/'.config'
     shutil.copyfile(here/'y2q.fragment',conf)
     if mode == 'model':
-        flags = [part for name in vm_options.split() for part in ('-e',name)]
+        flags = [part for name in vm_options.split() for part in ('-e',name)] + list(flags)
+    if flags:
         run(src/'scripts/config','--file',conf,*flags)
     with (out/(mode+'.log')).open('wb') as log:
         for target in ('olddefconfig','Image'):
             run('make','-s','-j6','-C',src,'O='+str(obj),'ARCH=arm64',
                 'CROSS_COMPILE=aarch64-linux-gnu-',target,stdout=log,stderr=sp.STDOUT)
-            assert ram.sha(conf) == config[mode]
+            actual = ram.sha(conf)
+            if actual != pins[mode]:
+                raise ValueError(f'check={mode}_config_sha256 value={actual} limit={pins[mode]}')
     run('file',obj/'arch/arm64/boot/Image',obj/'init/base.o')
     return obj
 
