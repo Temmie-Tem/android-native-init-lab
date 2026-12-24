@@ -64,10 +64,19 @@ def serve():
         else:
             keys.remove(public)
         data=parse(b''.join(keys),verify=False)
-        tmp=STORE.with_suffix('.next')
-        tmp.write_bytes(data)
-        tmp.chmod(0o644)
-        tmp.replace(STORE)
+        if STORE==Path('/slot/operators'):
+            # Only RAM systemd can reach this socket. The storage owner
+            # acknowledges after a durable update and authenticated readback.
+            with socket.socket(socket.AF_UNIX,socket.SOCK_SEQPACKET) as owner:
+                owner.settimeout(8)
+                owner.connect('/slot/enroll')
+                if owner.send(b'K'+data)!=1+len(data) or owner.recv(2)!=b'K':
+                    raise ValueError('check=key_commit value=uncertain limit=ack')
+        else:
+            tmp=STORE.with_suffix('.next')
+            tmp.write_bytes(data)
+            tmp.chmod(0o644)
+            tmp.replace(STORE)
     print('updated',flush=True)
 
 

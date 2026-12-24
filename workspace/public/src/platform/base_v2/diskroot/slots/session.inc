@@ -159,6 +159,8 @@ static int request(int listener,int login,pid_t *shell,int *reply)
             if (p>0) { *shell=p; *reply=fd; fd=-1; }
         } else if(login && op=='Y' && !recovered_trial) {
             if(isatty(io[1]))dprintf(io[1],"check=previous_pending value=0 expected=1. Use a normal login.\n");
+        } else if(login && op=='T' && isatty(io[1])) {
+            status=run_pkg("status",io[1]);
         } else if(login && strchr("LlWwOP",op) && isatty(io[1])) {
             status=publication(op,io[1]);
         } else if (!login && strchr("UIRGXDCN",op) && isatty(io[1])) {
@@ -227,6 +229,7 @@ static int session(int slot)
         if(child_detail->check[0])return 65;
         policy_id=0;
     }
+    child_detail->ready=1;
     pid_t shell=0;
     int reply=-1;
     while (!life->slot_stop && now_ms()+300000<proof.epoch+SLOT_SECONDS*1000ULL && active()) {

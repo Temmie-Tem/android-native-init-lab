@@ -92,6 +92,7 @@ def trial(profile,mode,donor=None):
         if mode in ('tamper','tamper-http'): require(result['check']=='closed_match','wrong refusal')
         require(result['errno'] and events==(0,0,0),'expected refusal')
     print('PASS')
+    return out
 
 
 if __name__=='__main__':

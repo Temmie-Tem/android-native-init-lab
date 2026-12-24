@@ -3,7 +3,11 @@ from s1 import WORK, L2, HERE, only, pair, require, shutil, hashlib
 
 
 def apply(out):
-    require(out in (WORK/'pci-s2',WORK/'pci-faults',WORK/'s2-objects',
+    from server_profiles import SERVERS
+    six=out.parent.parent
+    require((out.resolve()==out and six.parent==WORK.parent/'server6' and
+             six.name.startswith('kmod-') and out in {six/p.slot/'driver' for p in SERVERS.values()}) or
+            out in (WORK/'pci-s2',WORK/'pci-faults',WORK/'s2-objects',
                     WORK.parent/'diskroot3/write/driver',WORK.parent/'diskroot3/pci-write') or
             ((out.parent.parent,out.parent.name) in ((WORK.parent/'diskroot4','s3'),
                 (WORK.parent/'diskroot5','s4-short'),(WORK.parent/'diskroot5','s4-long'))

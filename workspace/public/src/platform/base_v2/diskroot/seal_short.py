@@ -163,6 +163,15 @@ def vm_lock():
             'check=vm_lock value=absent_or_mismatch limit=vm7.lock')
 
 
+def inputs():
+    for path,digest in [(ROOT/'post.json','67688ecfa64495e36a37a1e2eff50bd299205796ea61984f7d87e4f34c06563f'),
+                        (SERVICE/'modules.json','cf131d7047af1c96da6fecca4e788d0cca8c27f32e511c447be55e6d9c8f9936'),
+                        (WORK/'transport','c2cec71131523612834329f9a14878245c1803c3bd7a5ba3294405667d199a92'),
+                        (SD/'sd_mod.ko','0b1b1d7015f82bdffb67df7bfb88346756df70af816d13cc8559a87122d9289a'),
+                        (BOARD/'init.cpio.gz',pair_build.S1_GZ)]:
+        require(sha(path)==digest,f'check={path.name} value=mismatch limit=pinned')
+
+
 def main():
     os.umask(0o077)
     if os.nice(0)<18:os.nice(18-os.nice(0))
@@ -174,12 +183,7 @@ def main():
     run=args.s3_run.resolve(strict=True) if args.s3_run else None
     require(not os.path.lexists(OUTPUT),'check=destination value=present limit=absent')
     vm_lock()
-    for path,digest in [(ROOT/'post.json','67688ecfa64495e36a37a1e2eff50bd299205796ea61984f7d87e4f34c06563f'),
-                        (SERVICE/'modules.json','cf131d7047af1c96da6fecca4e788d0cca8c27f32e511c447be55e6d9c8f9936'),
-                        (WORK/'transport','c2cec71131523612834329f9a14878245c1803c3bd7a5ba3294405667d199a92'),
-                        (SD/'sd_mod.ko','0b1b1d7015f82bdffb67df7bfb88346756df70af816d13cc8559a87122d9289a'),
-                        (BOARD/'init.cpio.gz',pair_build.S1_GZ)]:
-        require(sha(path)==digest,f'check={path.name} value=mismatch limit=pinned')
+    inputs()
     fixture=None if run else rehearsal()
     post=closure(run) if run else fixture[0]['map_sha256']
     elapsed('closed S3 verified' if run else 'synthetic S3 and four refusals')

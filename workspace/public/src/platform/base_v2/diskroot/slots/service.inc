@@ -5,7 +5,7 @@ static int slot_listener;
 #endif
 #include "digest.inc"
 struct child_note {
-    _Atomic int fetch,want,actual,pending,saved,web_error;
+    _Atomic int ready,fetch,want,actual,pending,saved,web_error;
     char check[32];
     int64_t got,limit;
 };
@@ -22,6 +22,9 @@ static int child_error(const char *check,int got,int wanted,int status)
 static char current_slot='A', trial_slot='B';
 static int fresh_pair,recovered_trial;
 #include "session.inc"
+#ifdef SERVER6
+#include "operators.inc"
+#endif
 #define ACTIVE_NAME "session.pending"
 #define CLOSED_NAME "session.closed"
 
@@ -120,7 +123,7 @@ static int record_slot(int p,int slot,char role)
     return rc;
 }
 
-static int live_session(int a)
+static int live_session(int a,int parent_dir)
 {
     child_detail=mmap(NULL,sizeof *child_detail,PROT_READ|PROT_WRITE,
                       MAP_ANONYMOUS|MAP_SHARED,-1,0);
@@ -185,6 +188,12 @@ static int live_session(int a)
                 life->slot_stop=1;
             }
         }
+#ifdef SERVER6
+        if(!life->slot_stop && child_detail->ready && active()){
+            int e=key_socket<0?operator_start():operator_poll(parent_dir);
+            if(e){rc=e;life->slot_stop=1;}
+        }
+#endif
         if (life->slot_stop && !requested) requested=now_ms();
         if ((requested && now_ms()-requested>=1500) || !active() || age>=(SLOT_SECONDS-240)*1000ULL) {
             kill(child,SIGKILL);
@@ -211,6 +220,10 @@ static int live_session(int a)
     if(!rc)policy_id=child_detail->saved;
     if (unlink(CONTROL)) rc=problem("unlink_socket",errno,0);
 #endif
+#ifdef SERVER6
+    operator_close();
+    slot_status("disk closing");
+#endif
     munmap(child_detail,sizeof *child_detail);
     return rc;
 }
@@ -223,6 +236,10 @@ static int service_write(int p)
     int source=open_role(p,current_slot);
     if(source<0)return problem("source_open",errno,0);
     int rc=archive_old(p,"session.new",0);
+#ifdef SERVER6
+    if(!rc)rc=archive_old(p,"server6.keys.new",0);
+    if(!rc && fresh_pair)rc=save_operators(p);
+#endif
     if(!rc && fresh_pair)rc=record_slot(p,source,current_slot);
     if(!rc && !fresh_pair)rc=archive_old(p,ACTIVE_NAME,0);
     if(!rc){
@@ -245,7 +262,7 @@ static int service_write(int p)
     if(close(source))rc=problem("source_close",errno,0);
     if(!rc && fsync(p))rc=problem("trial_sync",errno,0);
     if(!rc && (life->slot_stop || !active()))rc=problem("trial_live",0,1);
-    if(!rc)rc=live_session(trial);
+    if(!rc)rc=live_session(trial,p);
     if(!rc && syncfs(trial))rc=problem("root_sync",errno,0);
     if(!rc && (life->slot_stop || !active()))rc=problem("publish_live",0,1);
     if(!rc)rc=record_slot(p,trial,trial_slot);
@@ -269,6 +286,9 @@ static int service_pass(int root,int pass)
         if(vacant(p,ACTIVE_NAME) || check_marker(p,0))rc=EIO;
         else proof.completed|=4;
     }
+#ifdef SERVER6
+    if(!rc && pass!=2)rc=read_operators(p,pass==3);
+#endif
     if(close(p))rc=problem("close_slots",errno,0);
     return rc;
 }
