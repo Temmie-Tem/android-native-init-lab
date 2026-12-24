@@ -1,0 +1,16 @@
+name: Lean host tests
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Exercise both lean runners and server fixtures offline
+        run: /usr/bin/python3 -B tests/lean_host.py
