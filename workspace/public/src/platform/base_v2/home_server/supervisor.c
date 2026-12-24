@@ -1,16 +1,18 @@
-/* VM fixture only. No USB, phone return or real watchdog calls. */
+/* Shared container launcher. Only the VM fixture can be PID 1. */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <linux/watchdog.h>
 #include <linux/rtnetlink.h>
 #include <linux/veth.h>
 #include <linux/capability.h>
 #include <net/if.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -33,13 +35,13 @@
 #include <unistd.h>
 #include "model.h"
 
-#define WINDOW "/sys/module/g0q_ml030/parameters/window"
+
 #define CG "/sys/fs/cgroup"
 /* A fresh subtree per manager. Never put processes back into a killed
  * hierarchy. Keep both outside the RAM guardian's subtree. */
 static unsigned generation;
 #define JOB(file) (generation?CG "/second" file:CG "/first" file)
-#define ROOT "/disk/.diskroot/A"
+#define ROOT "/run/l2/.diskroot/C"
 #define PART "/dev/sda41"
 static uint64_t ms(void){
     struct timespec t;clock_gettime(CLOCK_BOOTTIME,&t);
@@ -47,7 +49,9 @@ static uint64_t ms(void){
 }
 static _Noreturn void fail(const char *name,long long value,long long want,int line){
     dprintf(2,"REFUSE %s line=%d measured=%lld limit=%lld errno=%d\n",name,line,value,want,errno);
+#ifndef S7_MANAGER
     if(getpid()==1)reboot(RB_POWER_OFF);
+#endif
     _exit(91);
 }
 #define OK(x) do{if(!(x))fail(#x,0,1,__LINE__);}while(0)
@@ -95,49 +99,11 @@ static void shell(const char *command){
     successful(pid);
 }
 
-static int whole,part;
-static int storage(void){
-    module("/sd");module("/ufs");
-    for(int i=0;i<1000 && access(PART,F_OK);i++)usleep(10000);
-    whole=handle("/dev/sda",O_RDONLY);
-    put(WINDOW,"fixture %d 0",whole);
-    part=handle(PART,O_RDONLY);
-    int ro;
-    EQ(ioctl(part,BLKROGET,&ro),0);EQ(ro,1);
-    uint8_t sb[1024];
-    EQ(pread(part,sb,sizeof sb,1024),sizeof sb);
-    EQ(sb[56]|sb[57]<<8,0xef53);
-    int replay=(sb[96]&4)!=0;
-    dprintf(2,"EXT4 journal_recovery_needed=%d\n",replay);
-    put(WINDOW,"begin %d %d",whole,part);
-    EQ(fsync(whole),0);put(WINDOW,"drained");
-    ro=0;EQ(ioctl(whole,BLKROSET,&ro),0);put(WINDOW,"reserve");
-    mountfs(PART,"/disk","ext4",MS_NODEV|MS_NOSUID|MS_NOEXEC|MS_NOATIME,
-        "data=ordered,barrier=1,nodiscard,noinit_itable,errors=remount-ro");
-    struct statvfs f;
-    EQ(statvfs("/disk",&f),0);EQ(f.f_flag&ST_RDONLY,0);
-    if(replay)shell("dmesg | grep 'EXT4-fs.*recovery complete' || echo JOURNAL_LOG_UNAVAILABLE");
-    dprintf(2,"GATED_MOUNT rw replay=%d\n",replay);
-    return replay;
-}
-static void release_disk(void){
-    int fd=handle("/disk",O_DIRECTORY|O_RDONLY);
-    EQ(syncfs(fd),0);close(fd);EQ(umount("/disk"),0);
-    fd=handle(PART,O_RDONLY|O_EXCL);EQ(fsync(fd),0);close(fd);
-    put(WINDOW,"end");
-    int ro=1;EQ(ioctl(whole,BLKROSET,&ro),0);EQ(ioctl(part,BLKROGET,&ro),0);EQ(ro,1);
-    char buf[256];get(WINDOW,buf,sizeof buf);
-    unsigned cmds,b,f,d,p,e,r,reason;
-    EQ(sscanf(buf,"%u %u %u %u %u %u %u %u",&cmds,&b,&f,&d,&p,&e,&r,&reason),8);
-    EQ(d,0);EQ(p,0);EQ(e,0);EQ(r,0);EQ(reason,0);
-    if(!b || b>BLOCKS)fail("blocks",b,BLOCKS,__LINE__);
-    dprintf(2,"GATE_CLOSED commands=%u blocks=%u flushes=%u pending=%u denied=%u\n",cmds,b,f,p,d);
-    close(part);close(whole);
-}
-
+static int network,userns;
+#ifndef S7_MANAGER
 static void dns(void){
     int s=socket(AF_INET,SOCK_DGRAM,0);
-    struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(53),.sin_addr.s_addr=htonl(RAM_IP)};
+    struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(53),.sin_addr.s_addr=htonl(MIRROR_IP)};
     EQ(bind(s,(void*)&a,sizeof a),0);
     for(;;){
         unsigned char msg[512]={0};
@@ -151,32 +117,80 @@ static void dns(void){
             msg[7]=1;
             unsigned char rr[]={192,12,0,1,0,1,0,0,0,60,0,4};
             memcpy(msg+size,rr,sizeof rr);size+=sizeof rr;
-            uint32_t ip=htonl(RAM_IP);memcpy(msg+size,&ip,4);size+=4;
+            uint32_t ip=htonl(MIRROR_IP);memcpy(msg+size,&ip,4);size+=4;
             dprintf(2,"VM_DNS A reply\n");
         }
         sendto(s,msg,size,0,(void*)&a,len);
     }
 }
-static int network,userns;
+static int home_ns;
+static char mode[32];
+/* Only the emulated PCI watchdog is opened. The phone manager does
+ * not even compile this path. Freeze the modelled transaction during
+ * expiry so an unusually fast unpack cannot hide an interruption. */
+static _Noreturn void model_cut(void)
+{
+    put(JOB("/cgroup.freeze"),"1");
+    module("/test-watchdog");
+    int watchdog=handle("/dev/watchdog0",O_WRONLY);
+    struct watchdog_info info;
+    EQ(ioctl(watchdog,WDIOC_GETSUPPORT,&info),0);
+    int seconds=2;
+    EQ(ioctl(watchdog,WDIOC_SETTIMEOUT,&seconds),0);
+    EQ(ioctl(watchdog,WDIOC_KEEPALIVE,0),0);
+    dprintf(2,"VM_EXPIRY armed_s=%d\n",seconds);
+    for(;;)pause();
+}
 static void link_setup(void){
     module("/llc");module("/stp");module("/bridge");module("/veth");
+    module("/nft_limit.ko");module("/nf_nat.ko");module("/nft_chain_nat.ko");
+    module("/nft_nat.ko");module("/nft_masq.ko");
+    shell("/l1-filter");
     network=handle("/proc/self/ns/net",O_RDONLY);
+    if(strcmp(mode,"station")){
+        EQ(unshare(CLONE_NEWNET),0);
+        peer_ns=handle("/proc/self/ns/net",O_RDONLY);
+        EQ(setns(network,CLONE_NEWNET),0);
+        veth_pair();
+        shell("ip link set wlan0 name s7net");
+        configure("s7net",RAM_IP);
+        EQ(setns(peer_ns,CLONE_NEWNET),0);
+        configure("peer0",DISK_IP);
+        shell("ip link set lo up; ip route add default via " DISK_ROUTER " dev peer0");
+        EQ(setns(network,CLONE_NEWNET),0);
+    }
     EQ(unshare(CLONE_NEWNET),0);
-    peer_ns=handle("/proc/self/ns/net",O_RDONLY);
+    home_ns=handle("/proc/self/ns/net",O_RDONLY);
     EQ(setns(network,CLONE_NEWNET),0);
+    int saved=peer_ns;
+    peer_ns=home_ns;
     veth_pair();
-    shell("brctl addbr br0; brctl addif br0 wlan0; ip link set wlan0 up");
-    configure("br0",RAM_IP);
-    EQ(setns(peer_ns,CLONE_NEWNET),0);
-    configure("peer0",DISK_IP);
-    shell("ip link set lo up");
-    EQ(setns(network,CLONE_NEWNET),0);
+    peer_ns=saved;
+    configure("wlan0",HOME_IP);
+    put("/proc/sys/net/ipv4/ip_forward","1");
+    EQ(setns(home_ns,CLONE_NEWNET),0);
+    shell("brctl addbr br0; brctl addif br0 peer0; ip link set peer0 up; ip link set lo up");
+    configure("br0",MIRROR_IP);
     pid_t p=fork();OK(p>=0);
     if(!p)dns();
     p=fork();OK(p>=0);
+    if(!p && !strcmp(mode,"station")){
+        EQ(chdir("/mirror"),0);
+        execl("/openssl","openssl","s_server","-quiet","-accept","443","-cert","/tls-cert",
+              "-key","/tls-key","-HTTP","-http_server_binmode",NULL);
+        _exit(126);
+    }
     if(!p){execl("/bin/busybox","busybox","httpd","-f","-h","/mirror",NULL);_exit(126);}
+    EQ(setns(network,CLONE_NEWNET),0);
+    /* A real listening RAM endpoint so a connect refusal proves filtering. */
+    int rescue=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
+    struct sockaddr_in listener={.sin_family=AF_INET,.sin_port=htons(2223)};
+    EQ(bind(rescue,(void*)&listener,sizeof listener),0);
+    EQ(listen(rescue,2),0);
+    dprintf(2,"RESCUE_LISTENING\n");
     dprintf(2,"BRIDGE_READY\n");
 }
+#endif
 static void namespaces(void){
     int ready[2];EQ(pipe(ready),0);
     pid_t p=fork();OK(p>=0);
@@ -192,17 +206,24 @@ static void namespaces(void){
     userns=handle(path,O_RDONLY);
     kill(p,SIGKILL);waitpid(p,NULL,0);
     mountfs("cgroup2",CG,"cgroup2",MS_NODEV|MS_NOEXEC|MS_NOSUID,NULL);
+#ifdef S7_MANAGER
+    /* RAM systemd already runs. Do not change its cgroup membership. */
+    put(CG "/cgroup.subtree_control","+memory +pids +cpuset");
+#else
     dir(CG "/ram");
     put(CG "/ram/cgroup.procs","0");
     put(CG "/cgroup.subtree_control","+memory +pids +cpuset");
     put(CG "/ram/cpuset.cpus","0");
+#endif
 }
 static void delegate(void){
-    dir(JOB(""));
+    EQ(mkdir(JOB(""),0755),0);
     put(JOB("/memory.max"),"%u",DISK_MIB*1024*1024);
     put(JOB("/memory.oom.group"),"1");
     if(!access(JOB("/memory.swap.max"),F_OK))put(JOB("/memory.swap.max"),"0");
     put(JOB("/pids.max"),"%d",TASKS);
+    /* Keep CPU 0 available for the RAM supervisor in the two-CPU
+     * model and use the same permitted little CPU on the g0q. */
     put(JOB("/cpuset.cpus"),"1");
     EQ(chown(JOB(""),MAP_BASE,MAP_BASE),0);
     EQ(chown(JOB("/cgroup.procs"),MAP_BASE,MAP_BASE),0);
@@ -231,9 +252,25 @@ static void child_init(int slave,const char *phase){
     mountfs("cgroup2","sys/fs/cgroup","cgroup2",MS_NODEV|MS_NOSUID|MS_NOEXEC,NULL);
     EQ(setsid(),1);
     for(int i=0;i<3;i++)EQ(dup2(slave,i),i);
+#ifdef S7_MANAGER
+    dir("run/server7");
+    mountfs("/debian/slot/view","run/server7",NULL,MS_BIND,NULL);
+    mountfs(NULL,"run/server7",NULL,MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NODEV|MS_NOEXEC|MS_NOSUID,NULL);
+    char key[8192];
+    int in=handle("/s7/host",O_RDONLY);
+    ssize_t n=read(in,key,sizeof key);
+    OK(n>0 && n<sizeof key);
+    close(in);
+    int out=handle("run/s7-host",O_WRONLY|O_CREAT|O_EXCL);
+    EQ(write(out,key,n),n);
+    EQ(fchown(out,MAP_BASE,MAP_BASE),0);
+    EQ(close(out),0);
+    explicit_bzero(key,sizeof key);
+#else
     close(handle("run/scenario",O_WRONLY|O_CREAT));
     put("run/scenario","%s\n",phase);
     EQ(chmod("run/scenario",0444),0);
+#endif
     dprintf(2,"PTY_WORKS\n");
     EQ(chroot("."),0);EQ(chdir("/"),0);
     EQ(setgroups(0,NULL),0);
@@ -251,14 +288,22 @@ static void child_init(int slave,const char *phase){
     clearenv();setenv("container","lab",1);setenv("PATH","/usr/sbin:/usr/bin:/sbin:/bin",1);
     setenv("LANG","C",1);setenv("SYSTEMD_LOG_TARGET","console",1);setenv("SYSTEMD_COLORS","0",1);
     dprintf(2,"SYSTEMD_EXEC uid=%d gid=%d executable=%d\n",getuid(),getgid(),access("/usr/lib/systemd/systemd",X_OK));
+#ifdef S7_MANAGER
+    execl("/usr/lib/systemd/systemd","/sbin/init","--system","--unit=server7.target","--show-status=no",NULL);
+#else
     execl("/usr/lib/systemd/systemd","/sbin/init","--system","--unit=lab.target","--show-status=no",NULL);
+#endif
     fail("systemd",errno,0,__LINE__);
 }
 static void launch(int report,int slave,const char *tty,const char *phase){
     put(JOB("/cgroup.procs"),"0");
     EQ(unshare(CLONE_NEWNS|CLONE_NEWCGROUP|CLONE_NEWPID|CLONE_NEWIPC|CLONE_NEWUTS),0);
     EQ(setns(peer_ns,CLONE_NEWNET),0);
+    #ifdef S7_MANAGER
+    EQ(sethostname("server7",7),0);
+#else
     EQ(sethostname("debian",6),0);
+#endif
     mountfs(NULL,"/",NULL,MS_PRIVATE|MS_REC,NULL);
     int mountfd=syscall(SYS_open_tree,AT_FDCWD,ROOT,OPEN_TREE_CLONE|OPEN_TREE_CLOEXEC);
     OK(mountfd>=0);
@@ -303,6 +348,9 @@ static void launch(int report,int slave,const char *tty,const char *phase){
     _exit(0);
 }
 
+#ifdef S7_MANAGER
+#include "manager.inc"
+#else
 struct pulses { _Atomic unsigned count,worst; _Atomic int done; };
 static struct pulses *pulse;
 static uint64_t return_deadline;
@@ -328,6 +376,7 @@ static void feed(void){
 static void ssh_test(int stress){
     pid_t p=fork();
     if(!p){
+        EQ(setns(home_ns,CLONE_NEWNET),0);
         alarm(30);
         execl("/ssh","ssh","-p","2222","-F","/dev/null","-oHostKeyAlias=lab","-oStrictHostKeyChecking=yes",
               "-oUserKnownHostsFile=/known","-oBatchMode=yes","-oConnectTimeout=10","-i","/client",
@@ -337,6 +386,14 @@ static void ssh_test(int stress){
         fail("ssh_exec",errno,0,__LINE__);
     }
     successful(p);
+}
+
+static unsigned gate_flushes(void){
+    char line[256];
+    get("/sys/module/g0q_ml030/parameters/window",line,sizeof line);
+    unsigned n;
+    EQ(sscanf(line,"%*u %*u %u",&n),1);
+    return n;
 }
 
 static int cycle(const char *phase,int stress){
@@ -353,6 +410,8 @@ static int cycle(const char *phase,int stress){
     char buf[4096]={0};
     size_t used=0;
     int ready=0;
+    unsigned baseline=0;
+    int updated=0;
     while(ms()<until){
         struct pollfd fd={master,POLLIN,0};
         if(poll(&fd,1,500)<=0){int status;pid_t dead=waitpid(-1,&status,WNOHANG);if(dead>0){dprintf(2,"DAEMON_EXIT pid=%d status=%d\n",dead,status);break;}continue;}
@@ -360,9 +419,23 @@ static int cycle(const char *phase,int stress){
         if(n<=0){dprintf(2,"PTY_END n=%ld errno=%d\n",(long)n,errno);break;}
         OK(write(2,buf+used,n)==n);
         used+=n;buf[used]=0;
+        if(!strcmp(phase,"cut") && strstr(buf,"Unpacking tree"))model_cut();
+        if(!baseline && strstr(buf,"DNS_OK"))baseline=gate_flushes();
+        if(!updated && strstr(buf,"KERNEL_PIN_OK")){
+            unsigned end=gate_flushes();
+            dprintf(2,"UPDATE_FLUSHES %u\n",end-baseline);
+            baseline=end;updated=1;
+        }
         if(strstr(buf,"SERVER_READY ")){ready=1;break;}
         if(strstr(buf,"CHECK command_line=") || strstr(buf,"prove.service: Main process exited"))break;
         if(used>2048){memmove(buf,buf+used-128,128);used=128;}
+    }
+    if(updated && ready)dprintf(2,"INSTALL_FLUSHES %u\n",gate_flushes()-baseline);
+    if(ready && !stress){
+        shell("ip link set wlan0 down");
+        usleep(200000);
+        shell("ip link set wlan0 up");
+        dprintf(2,"REJOIN link=up manager=%d\n",manager);
     }
     if(ready)ssh_test(stress);
     int status;
@@ -422,6 +495,73 @@ static int cycle(const char *phase,int stress){
     dprintf(2,"CYCLE phase=%s ready=%d feeds=%u\n",phase,ready,pulse->count);
     return ready;
 }
+/* Model the validated RAM-side sender of a public key list. Exercise
+ * real sshd decisions before removal, after removal and after addition. */
+static int fixture_keys(int install)
+{
+    char frame[512]="K";
+    if(install)get("/operator.seed",frame+1,sizeof frame-1);
+    struct sockaddr_un a={.sun_family=AF_UNIX,.sun_path="/debian/slot/enroll"};
+    int s=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0);
+    if(s<0 || connect(s,(void*)&a,sizeof a))return 0;
+    struct pollfd p={s,POLLIN,0};
+    char ack[2]={0};
+    int ok=send(s,frame,strlen(frame),MSG_NOSIGNAL)==(ssize_t)strlen(frame) &&
+           poll(&p,1,5000)==1 && recv(s,ack,2,0)==1 && ack[0]=='K';
+    close(s);
+    return ok;
+}
+static int station_ssh(int revoked)
+{
+    int pipes[2];
+    EQ(pipe2(pipes,O_CLOEXEC),0);
+    pid_t child=fork();
+    if(!child){
+        alarm(10);
+        EQ(dup2(pipes[1],2),2);
+        execl("/ssh","ssh","-p","2222","-F","/dev/null","-oHostKeyAlias=lab",
+              "-oStrictHostKeyChecking=yes","-oUserKnownHostsFile=/known","-oBatchMode=yes",
+              "-oConnectTimeout=2","-i","/client","lab@" DISK_NAME,
+              "test $(id -u) = 1000 && test -s /run/verified-install && tree --version >/dev/null && touch ~/checked",NULL);
+        _exit(127);
+    }
+    close(pipes[1]);
+    int st;
+    EQ(waitpid(child,&st,0),child);
+    char line[2048]={0};
+    ssize_t n=read(pipes[0],line,sizeof line-1);
+    close(pipes[0]);
+    if(revoked)return WIFEXITED(st) && WEXITSTATUS(st)==255 && n>0 &&
+                      strstr(line,"Permission denied (publickey")!=NULL;
+    return st==0 && n>0 && strstr(line,"server7 remaining_s=")!=NULL;
+}
+static void station_login(void)
+{
+    EQ(setns(home_ns,CLONE_NEWNET),0);
+    for(int i=0;i<36;i++){
+        sleep(4);
+        if(station_ssh(0)){
+            dprintf(2,"STATION_HTTPS_SSH_OK\n");
+            /* The home chain admits 12 new connections per minute. Give
+             * each fresh login a full interval, including after rejection. */
+            if(fixture_keys(0)){
+                sleep(7);
+                if(station_ssh(1)){
+                    dprintf(2,"REVOKED_LOGIN_DENIED\n");
+                    if(fixture_keys(1)){
+                        dprintf(2,"KEY_READBACK_OK\n");
+                        sleep(7);
+                        if(station_ssh(0))dprintf(2,"RESTORED_LOGIN_OK\n");
+                    }
+                }
+            }
+            break;
+        }
+    }
+    close(handle("/debian/slot/stop",O_WRONLY|O_CREAT));
+    _exit(0);
+}
+#include "storage.inc"
 int main(void){
     if(getpid()!=1)return 2;
     umask(022);setenv("PATH","/bin",1);
@@ -431,23 +571,29 @@ int main(void){
     EQ(dup2(fd,1),1);EQ(dup2(fd,2),2);
     dir("/dev/pts");mountfs("devpts","/dev/pts","devpts",0,"ptmxmode=0666,mode=0620");
     EQ(chmod("/dev/ptmx",0666),0);
-    char mode[32];get("/mode",mode,sizeof mode);
+    get("/mode",mode,sizeof mode);
     dprintf(2,"SUPERVISOR phase=%s\n",mode);
     shell("/bin/busybox --install -s /bin");
-    namespaces();feed();link_setup();
-    int replay=storage();
-    if(strcmp(mode,"recover")){
-        EQ(replay,0);
-        shell("/bin/sh /prepare");
-    }else EQ(replay,1);
-    delegate();
-    int good=cycle(mode,0);
-    if(good && (!strcmp(mode,"recover") || !strcmp(mode,"test"))){
-        dprintf(2,"RAM_RESTARTING_DISK supervisor_pid=%d feeds=%u\n",getpid(),pulse->count);
-        generation++;delegate();
-        good=cycle("restart",1);
+    if(strcmp(mode,"station"))namespaces();
+    feed();link_setup();
+    if(!strcmp(mode,"station")){
+        state.slot_utc=1;
+        pid_t tester=fork();
+        OK(tester>=0);
+        if(!tester)station_login();
     }
-    release_disk();
+    if(!strcmp(mode,"offline"))shell("ip link set wlan0 down");
+    state.epoch=proof.epoch=now_ms();
+    state.armed=state.permitted=1;
+    state.battery=state.peak=30000;
+    memcpy(proof.seed,seed_map,32);
+    proof.rc=do_once();
+    proof.rc=s2_snapshot();
+    int good=!proof.rc && proof.release && proof.verified;
+    if(!good)dprintf(2,"RAM_FALLBACK check=%s measured=%lld limit=%lld stage=%u errno=%u blocks=%u\n",
+        proof.check,(long long)proof.observed,(long long)proof.wanted,proof.pass,proof.rc,proof.blocks);
+    else dprintf(2,"GATE_CLOSED commands=%u blocks=%u flushes=%u pending=%u denied=%u\n",
+        proof.sent,proof.blocks,proof.flushes,proof.pending,proof.denied);
     pulse->done=1;successful(feeder);
     if(return_deadline){
         long long margin=(long long)return_deadline-(long long)ms();
@@ -459,3 +605,4 @@ int main(void){
     reboot(RB_POWER_OFF);
     return 1;
 }
+#endif

@@ -72,6 +72,7 @@ static int s7_absent(int p)
 static int s7_preflight(int p)
 {
     struct stat st;
+    if (S7_CUT && vacant(p,"server7.cut-spent")) return EEXIST;
     if (!fstatat(p,S7_SELECT,&st,AT_SYMLINK_NOFOLLOW)) return s7_selected(p);
     if (errno!=ENOENT) return problem("selector_stat",errno,0);
     if (S7_CUT) return problem("cut_needs_C",0,1);

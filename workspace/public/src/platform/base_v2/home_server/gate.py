@@ -8,7 +8,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent/'diskroot'))
 import slot_driver
 import pci
-from s1 import L2, PRIVATE, RO, SOURCE, kbuild, only, require, sha
+from s1 import L2, PRIVATE, SOURCE, kbuild, only, require, sha
 from profiles import MODEL
 
 ROOT = PRIVATE/'server7-image'
@@ -17,7 +17,7 @@ ROOT = PRIVATE/'server7-image'
 def special(out, vm):
     # Use the existing generator without adding a new server6 sealable role.
     name = MODEL.loader
-    assert name not in slot_driver.PROFILES
+    require(name not in slot_driver.PROFILES, "unexpected standing profile")
     slot_driver.PROFILES[name] = MODEL.seconds, MODEL.blocks, MODEL.seconds
     try:
         slot_driver.specialize(out, name, vm)
@@ -93,5 +93,21 @@ def build(target):
         sp.run(['file',*target.glob('*.ko')],check=True)
 
 
+def watchdog():
+    # VM-only PCI adapter. Never add this to the handover image.
+    src=SOURCE/'drivers/watchdog/i6300esb.c'
+    require(sha(src)=='ce08519e7df3003a0e1baa79eb21fe9f2e50312d05487cb0b400745820453107','watchdog fixture source')
+    with tempfile.TemporaryDirectory(dir=ROOT/'tmp') as tmp:
+        work=Path(tmp)
+        shutil.copyfile(src,work/src.name)
+        (work/'Kbuild').write_text('obj-m := i6300esb.o\n')
+        kbuild(work)
+        sp.run(['file',work/'i6300esb.ko'],check=True)
+        shutil.copyfile(work/'i6300esb.ko',ROOT/'watchdog.ko')
+
+
 if __name__=='__main__':
-    build(ROOT/'modules')
+    if sys.argv[1:]==['watchdog']:
+        watchdog()
+    else:
+        build(ROOT/'modules')
