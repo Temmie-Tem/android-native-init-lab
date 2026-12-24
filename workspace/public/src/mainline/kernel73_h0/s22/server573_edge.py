@@ -12,9 +12,9 @@ from server573 import FINAL,HERE,SIX,W,check,s
 EDGE=W/'edge'
 
 
-def build():
+def build(*,source=None,program=None):
     EDGE.mkdir()
-    for f in (W/'vm-short').iterdir():
+    for f in (source or W/'vm-short').iterdir():
         if f.suffix in ('.c','.inc','.h'):
             shutil.copyfile(f,EDGE/f.name)
     for name in ('watchdog.inc','board_live.inc','radio_wire.inc','ram_guard.h','guardian_prefix.inc'):
@@ -44,7 +44,9 @@ static ssize_t uart(int fd,const unsigned char *packet,size_t len,int flags) {
 '''+wire+'\n#undef send\n')
     path=EDGE/'init.c'
     data=path.read_text()
-    path.write_text(data[:data.index('static int observe(void)')]+(HERE/'server573_edge.c').read_text())
+    if program is None:
+        program=(HERE/'server573_edge.c').read_text()
+    path.write_text(data[:data.index('static int observe(void)')]+program)
     s.base.compile_init(EDGE,SIX,['-DSTATION_VM','-DBACKUP_VM','-DCANARY_H0_VM'])
     print(sp.check_output(['file',EDGE/'init'],text=True).strip())
     for name in ('key','challenge'):
@@ -57,7 +59,8 @@ static ssize_t uart(int fd,const unsigned char *packet,size_t len,int flags) {
     (EDGE/'init.cpio.gz').write_bytes(s.sk.archive(ram))
 
 
-def run(out):
+def run(out,seconds=SIX):
+    check('edge_duration',seconds in (1800,SIX))
     log=out/'console.log'
     cmd=[W/'qemu/bin/qemu-system-aarch64','-machine','virt,gic-version=3,virtualization=on',
          '-cpu','cortex-a76','-smp','8','-m','512','-accel','tcg,thread=multi',
@@ -72,14 +75,16 @@ def run(out):
     packet=bytes.fromhex(frames[0].decode())
     check('header',packet[:64]==b'BV2ARMED'+(EDGE/'challenge').read_bytes()[8:])
     check('auth',hmac.compare_digest(packet[84:],hmac.digest((EDGE/'key').read_bytes(),packet[:84],'sha256')))
-    for a,b,label,target in ((64,72,'uptime_ms',21672500),(72,76,'kicks',4322),(76,84,'feed_ms',21669000)):
+    rows,kicks=seconds//30+1,seconds//5+2
+    duration=seconds*1000
+    for a,b,label,target in ((64,72,'uptime_ms',duration+72500),(72,76,'kicks',kicks),(76,84,'feed_ms',duration+69000)):
         check(label,int.from_bytes(packet[a:b],'big'),target)
-    for token in (b'SOAK long ', b'S4_END name=complete_ms value=21608500 limit=21600000',
-                  b'VM finish ms=21672500 fds=1', b'SOAK return active=1 armed=1 rows=721',
+    for token in (b'SOAK long ', f'S4_END name=complete_ms value={duration+8500} limit={duration}'.encode(),
+                  f'VM finish ms={duration+72500} fds=1'.encode(), f'SOAK return active=1 armed=1 rows={rows} '.encode(),
                   b'VM intercepted RESTART2 download'):
         check('terminal_'+token.decode().split()[0],token in lines)
     check('zero_stops',bool(re.search(rb'^VM end .* starts=1 pings=\d+ stops=0$',lines,re.M)))
-    print('PASS 721 acquisitions, 4322 feeds, signed finish at service +21608500 ms, armed Download')
+    print(f'PASS {rows} acquisitions, {kicks} feeds, signed finish at service +{duration+8500} ms, armed Download')
 
 
 if __name__=='__main__':
