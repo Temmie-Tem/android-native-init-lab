@@ -364,7 +364,7 @@ class S20PlusAutonomousResearchH0Test(unittest.TestCase):
             ROOT
             / "docs/operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md"
         ).read_text(encoding="utf-8")
-        goal = (ROOT / "GOAL_S20PLUS.md").read_text(encoding="utf-8")
+        goal = (ROOT / "docs/archive/goals/GOAL_S20PLUS_2026-12-24.md").read_text(encoding="utf-8")
         report = REPORT.read_text(encoding="utf-8")
         self.assertIn("S20+ Bounded Autonomous Research Delegation", common)
         self.assertIn("H0 POLICY PASS_GO - NOT ACTIVE", target)

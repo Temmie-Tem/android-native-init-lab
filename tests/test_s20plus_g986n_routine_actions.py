@@ -779,7 +779,7 @@ class S20PlusG986NRoutineActionsTests(unittest.TestCase):
             ROOT
             / "docs/reports/S20PLUS_G986N_PATCHED_AP_RETRIEVAL_H0_2026-08-13.md"
         ).read_text(encoding="utf-8")
-        goal = (ROOT / "GOAL_S20PLUS.md").read_text(encoding="utf-8")
+        goal = (ROOT / "docs/archive/goals/GOAL_S20PLUS_2026-12-24.md").read_text(encoding="utf-8")
         s22_contract = (
             ROOT / "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md"
         ).read_text(encoding="utf-8")

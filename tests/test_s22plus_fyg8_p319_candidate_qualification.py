@@ -22,6 +22,12 @@ except ModuleNotFoundError:
     )
 
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
+
 ROOT = Path(__file__).resolve().parents[1]
 QUALIFICATION = ROOT / "workspace/public/src/scripts/revalidation/s22plus_fyg8_p319_candidate_qualification.py"
 ADAPTER = ROOT / "workspace/public/src/scripts/revalidation/s22plus_fyg8_p319_stock_process_v2_adapter.py"
@@ -30,7 +36,6 @@ PHASE2 = ROOT / "workspace/private/outputs/s22plus_fyg8_p319/stock-witness-runti
 RUN = ROOT / "workspace/private/outputs/s22plus_fyg8_p319/candidate-qualification-v1-20260821-08"
 REPORT = ROOT / "docs/reports/S22PLUS_FYG8_P319_STOCK_CANDIDATE_QUALIFICATION_H0_2026-08-21.md"
 LEDGER = ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md"
-GOAL = ROOT / "GOAL.md"
 sys.path.insert(0, str(ADAPTER.parent))
 
 
@@ -213,7 +218,7 @@ class P319CandidateQualificationTest(unittest.TestCase):
     def test_final_bookkeeping_keeps_reviewed_h0_boundary(self):
         report = REPORT.read_text()
         ledger = LEDGER.read_text()
-        goal = GOAL.read_text()
+        goal = historical_goal(TOPIC34)
         self.assertIn("PASS_GO_P319_STOCK_CANDIDATE_QUALIFICATION_PLAN_BINDING_H0_CAPABILITY_V1", report)
         self.assertIn("No ready/run manifest", report)
         self.assertIn("h0-stock-candidate-qualification-plan-binding-review-26", ledger)

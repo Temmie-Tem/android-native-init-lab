@@ -43,7 +43,7 @@ PREF1_LIVE_REPORT = ROOT / (
 )
 TARGET = ROOT / "docs/operations/targets/S22PLUS_FYG8_TARGET_CONTRACT.md"
 LEDGER = ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md"
-GOAL = ROOT / "GOAL.md"
+GOAL = ROOT / "docs/archive/roadmaps/GOAL_THROUGH_P345_H0_REPAIR_2026-09-06.md"
 RECEIPT = ROOT / (
     "workspace/private/outputs/s22plus_fyg8_p319/"
     "raw-first-observer-audit-20260821-05-population-parse-diagnostic.json"
@@ -718,7 +718,7 @@ class P319RawFirstObserverDocsTest(unittest.TestCase):
             self.assertIn(token, self.target)
 
     def test_goal_records_stage_b_proved_and_the_frontier_moved(self):
-        self.assertLessEqual(len(self.goal.splitlines()), 900)
+        self.assertLessEqual(len((ROOT / "GOAL.md").read_text().splitlines()), 900)
         goal = historical_goal(P319)
         self.assertIn("permanent D0/F1 raw-first handle boundary", goal)
         self.assertIn("independent H0 PASS_GO", goal)

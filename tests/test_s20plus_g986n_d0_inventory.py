@@ -225,7 +225,7 @@ class S20PlusG986ND0InventoryTests(unittest.TestCase):
         contract = (
             ROOT / "docs/operations/targets/S20PLUS_G986N_TARGET_CONTRACT.md"
         ).read_text(encoding="utf-8")
-        goal = (ROOT / "GOAL_S20PLUS.md").read_text(encoding="utf-8")
+        goal = (ROOT / "docs/archive/goals/GOAL_S20PLUS_2026-12-24.md").read_text(encoding="utf-8")
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn(
             "Status: **BINDING - ROUTINE D0/D1, ROOT-HEALTH AND TWRP BOOT-IDENTITY D0, P0 ABORT, ATTENDED F1/F2, AND ATTENDED R1 ACTIVE; FASTBOOT CENSUS ORDINALS CONSUMED; FASTBOOT-BOOT SUPPORT F1 CONSUMED WITH NO_PROOF HEALTHY RETURN**",

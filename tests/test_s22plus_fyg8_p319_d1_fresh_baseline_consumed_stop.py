@@ -9,6 +9,12 @@ import sys
 import unittest
 
 
+try:
+    from tests._historical_goals import D1_STOP, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import D1_STOP, historical_goal
+
+
 ROOT = Path(__file__).resolve().parents[1]
 D1_SOURCE = ROOT / (
     "workspace/public/src/scripts/revalidation/"
@@ -43,7 +49,6 @@ REPORT = ROOT / (
     "S22PLUS_FYG8_P319_D1_FRESH_BASELINE_CONSUMED_STOP_2026-08-24.md"
 )
 LEDGER = ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md"
-GOAL = ROOT / "GOAL.md"
 
 
 def load_module(name: str, path: Path):
@@ -75,7 +80,7 @@ class P319D1FreshBaselineConsumedStopTest(unittest.TestCase):
         cls.stop = json.loads(STOP.read_bytes())
         cls.report = REPORT.read_text(encoding="utf-8")
         cls.ledger = LEDGER.read_text(encoding="utf-8")
-        cls.goal = GOAL.read_text(encoding="utf-8")
+        cls.goal = historical_goal(D1_STOP)
 
     def test_exact_arm_snapshot_stop_and_reviewed_validator(self):
         self.assertEqual(

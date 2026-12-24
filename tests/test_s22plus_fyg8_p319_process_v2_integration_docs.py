@@ -7,6 +7,12 @@ import stat
 import unittest
 
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / (
     "docs/reports/"
@@ -29,7 +35,6 @@ FRESH_BASELINE_V2_REPORT = ROOT / (
     "S22PLUS_FYG8_P319_D0_FRESH_BASELINE_V2_REPIN_H0_2026-08-24.md"
 )
 LEDGER = ROOT / "docs/operations/CAMPAIGN_LEDGER_S22PLUS.md"
-GOAL = ROOT / "GOAL.md"
 PREREQUISITE = ROOT / (
     "workspace/private/outputs/s22plus_fyg8_p319/"
     "process-v2-prerequisite-audit-20260821-02.json"
@@ -119,7 +124,7 @@ class P319ProcessV2IntegrationDocsTest(unittest.TestCase):
             encoding="utf-8"
         )
         cls.ledger = LEDGER.read_text(encoding="utf-8")
-        cls.goal = GOAL.read_text(encoding="utf-8")
+        cls.goal = historical_goal(TOPIC34)
         cls.prerequisite_bytes = PREREQUISITE.read_bytes()
         cls.integration_bytes = INTEGRATION.read_bytes()
         cls.prerequisite = json.loads(cls.prerequisite_bytes)

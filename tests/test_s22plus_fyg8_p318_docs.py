@@ -8,6 +8,12 @@ import unittest
 from pathlib import Path
 
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
+
 ROOT = Path(__file__).resolve().parents[1]
 REVALIDATION = ROOT / "workspace/public/src/scripts/revalidation"
 if str(REVALIDATION) not in sys.path:
@@ -70,7 +76,7 @@ PREPARED = ROOT / (
 class P318DocumentationTest(unittest.TestCase):
     def test_postlive_eud_index_recovery_is_exact_and_noncausal(self):
         report = POSTLIVE_EUD_REPORT.read_text(encoding="utf-8")
-        goal = GOAL.read_text(encoding="utf-8")
+        goal = historical_goal(TOPIC34)
         incident = POSTROLLBACK.read_text(encoding="utf-8")
         ledger = LEDGER.read_text(encoding="utf-8")
         normalized = " ".join(report.split())
@@ -169,7 +175,7 @@ class P318DocumentationTest(unittest.TestCase):
         self.assertIn("received an independent safety review", normalized)
         self.assertIn("qualifies only this H0 capability", normalized)
         self.assertIn("journal advanced from 15 records", normalized)
-        self.assertIn("exact transfers remain 1/1", GOAL.read_text(encoding="utf-8"))
+        self.assertIn("exact transfers remain 1/1", historical_goal(TOPIC34))
         self.assertIn("It has no ADB command, USB, Odin, subprocess", normalized)
         self.assertEqual(
             authority["binding"]["constraints"],
@@ -299,7 +305,7 @@ class P318DocumentationTest(unittest.TestCase):
         combined = " ".join(
             (
                 REPORT.read_text(encoding="utf-8")
-                + GOAL.read_text(encoding="utf-8")
+                + historical_goal(TOPIC34)
             ).split()
         )
         required = (

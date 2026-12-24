@@ -11,10 +11,8 @@
 boot chain과 kernel 위에 custom static `/init`(PID 1)와 최소 Linux-style
 runtime을 구성·검증하는 다기기 로컬 연구/문서화 작업 공간입니다.
 
-현재 활성 대상은 Samsung Galaxy A90 5G, Galaxy S22+, Galaxy S20+ 5G이며, 공통 연구 축은
-특정 모델이 아니라 **Android vendor kernel 기반의 custom native PID 1**입니다.
-프로젝트는 해당 진입점을 안정화하고 반복 운용 가능한 임베디드 콘솔과
-서버형 userspace로 확장합니다.
+[현재 실험 안내](docs/operations/CURRENT.md)에서 S22+와 S20+의 메인라인 Linux,
+Debian, 저장장치 실험 결과와 다음 과제를 확인하세요. A90은 별도 계약을 따릅니다.
 
 <p align="center">
   <img src="docs/images/a90/01-debian-pid1-appliance.jpg" width="36%" alt="A90에서 PID 1으로 동작하는 Debian 12.14">
@@ -62,10 +60,6 @@ userspace**. 벤더 드라이버는 계속 동작하고, Android 프레임워크
 - 재현 가능한 candidate identity, 증거 원장, 그리고 기기에 손대기 전에 반드시
   통과해야 하는 host 측 검증
 
-[`docs/operations/DEVICE_ACTION_RISK_TIERS.md`](docs/operations/DEVICE_ACTION_RISK_TIERS.md)와
-[`docs/operations/DEVICE_ACTION_PROCESS_V2.md`](docs/operations/DEVICE_ACTION_PROCESS_V2.md)를
-참고하십시오.
-
 ## 현재 범위
 
 [기기별 진행 상황](docs/devices/README.ko.md)에서 세 기기의 성과, 현재
@@ -77,33 +71,10 @@ userspace**. 벤더 드라이버는 계속 동작하고, Android 프레임워크
   이 기기 SM8150의 메모리 경계 연구는 별도 파생 프로젝트
   [soc-memory-boundary-lab](https://github.com/Temmie-Tem/soc-memory-boundary-lab)에서
   진행합니다.
-- **Galaxy S22+ (`SM-S906N`, FYG8)**: [메인라인 서버 연구](GOAL.md#autonomous-frontier)에서
-  [CPU 부하와 LAN을 함께 10분간 측정](docs/reports/S22PLUS_SUSTAIN_2026-12-14.md)했습니다.
-  [12시간 시험](docs/reports/S22PLUS_TWELVE_HOUR_PREP_2026-12-14.md)은 호스트에서 준비한 단계입니다.
-  이전 native-PID1 USB 경로는 P348까지 제한된 읽기 전용 셸 작업을 지원했습니다. 이어진 P353~P361 디스플레이 시리즈는
-  cached 버퍼의 반복 framebuffer 선택에 도달했고, 깨끗한 출력은 운영자가 관측하고
-  사진·클립이 보강했습니다. 인증된 dispatch와 정확한 rollback은 그 시각 관측과
-  분리해 증명됩니다. P363과 P364는 네이티브 Download 제어에 닿기 전에
-  `NO_PROOF_OBSERVER`로 닫혔습니다. P365는 ARM64 준비 경로 결함을 고친 뒤 더 멀리
-  나아가, 인증된 진단이 수락된 Download CONTROL에 도달했고 운영자는 화면이 꺼진 뒤
-  물리 개입 없이 Download 모드에 도달하는 것을 관측했습니다. 다만 그 제어가 해당
-  진입을 유발하거나 완료했다는 bounded machine proof는 여전히 미증명입니다. 이어진
-  작업은 인증된 루트 명령 콘솔과 PID 1이 직접 그리는 네이티브 상태 HUD를 더했고,
-  HUD는 현재 uptime, 콘솔 상태, 메모리, 종합 CPU 사용률, 배터리 용량·충전 상태·온도를
-  싣습니다. 이어서 P384는 설치·인증된 건강·기한 내 정확한 Download·새 커널 부팅
-  신원 위의 same-N 복원·정확한 Android 정리로 이어지는 완전한 입회 네이티브 왕복을
-  닫았고, P385는 복원 가능한 첫 네이티브 기준 이미지를 승인했습니다. 그래도 부팅당
-  8회 인증·900초 한계는 그대로입니다. 운영자는 그 출력을 패널에서 관측했으며 기계적 픽셀 증명은 주장하지
-  않습니다. 상주 설치나 반복 부팅·장시간 운용의 주장도 아닙니다. 정확한 현재 기능
-  버전과 활성 bounded unit은 [`GOAL.md`](GOAL.md)를 정본으로 관리합니다. P349의
-  RAM 작업공간·1시간 witness 단위는 host 검증된 상태로 보류돼 있습니다.
-- **Galaxy S20+ 5G (`SM-G986N`)**: exact onboarding, resident Magisk root,
-  retained T2 TWRP recovery가 확립됐습니다. P0 V3 native-PID1 시도에서는 exact
-  ACM banner를 얻지 못했고 정상 Magisk rollback으로 종료했습니다. Native PID 1은
-  미증명이며 현재는 초기 부팅 관측 경로를 연구합니다.
-
-이 요약의 S22+ 항목은 2026-09-12, 다른 대상은 2026-09-05 확인한 기록 기준입니다. 기기별 페이지에서 인정된 결과의
-근거를 확인하고, 바뀌는 프론티어와 실행 요건은 각 GOAL과 target contract를 따릅니다.
+- **Galaxy S22+ FYG8** · [목표](GOAL.md) · [현행 계약](docs/operations/S22PLUS_LEAN_CONTRACT.md).
+  재부팅 뒤 작은 파일을 다시 읽었습니다. Debian 설치는 별도 승인이 필요합니다.
+- **Galaxy S20+ IYC2** · [목표](GOAL_S20PLUS.md) · [현행 계약](docs/operations/S20PLUS_LEAN_CONTRACT.md).
+  Linux가 UFS 링크를 직접 시작해 기어 3으로 읽었습니다. 지속 부하는 아직 확인하지 않았습니다.
 
 공용 소스는 `workspace/public/src/` 아래에 둡니다. 대상 전용 소스, 헬퍼,
 리포트, rollback identity, 안전 게이트는 명시적으로 분리합니다. 한 대상의
@@ -111,7 +82,7 @@ userspace**. 벤더 드라이버는 계속 동작하고, Android 프레임워크
 
 ### 만들고 있는 것
 
-현재 메인 목표는 `Android vendor kernel 위의 자체 native userspace`를
+A90의 목표는 `Android vendor kernel 위의 자체 native userspace`를
 반복 가능한 방법으로 만드는 것입니다.
 
 구조는 다음과 같습니다.
@@ -158,32 +129,29 @@ vendor bootloader
 기기별 진행 상황의 읽기 쉬운 요약은
 [`docs/devices/README.ko.md`](docs/devices/README.ko.md)에 있습니다. 기기별 다음
 작업은 각각의 rollback identity와 [`AGENTS.md`](AGENTS.md)의 승인 경계를
-독립적으로 만족해야 하며, 공용 F1 구조는 Device Action Process v2입니다.
+독립적으로 만족해야 합니다.
 
 ## 이 프로젝트가 아닌 것
 
 - 일반 Debian/Ubuntu/Red Hat 배포판 포팅 완료 상태가 아님
 - Android framework, 앱, SurfaceFlinger, Zygote를 복구하는 프로젝트가 아님
-- 메인라인 커널 포팅 또는 범용 Android 커스텀 ROM 프로젝트가 아님
+- 범용 Android 커스텀 ROM 프로젝트가 아님
 - 카메라, 모뎀, GPU 가속 등 vendor userspace 의존 기능을 즉시 지원하는 환경이 아님
 - rooting, 우회, exploit 실습 프로젝트가 아님. 여기 있는 어떤 것도 타인의 기기,
   서비스, 계정, 네트워크에 접근하는 방법이 아님
 
 ## 작업 검증 방식
 
-S22+의 새 호스트 실험은 [독립 V2 플랫폼](docs/operations/S22PLUS_PLATFORM_V2.md)에서 시작합니다.
-[V1 기준본](workspace/public/src/legacy/s22plus_v1/README.md)의 원본 105개를 보존했습니다. v173까지 V2 입회 등록 과정에서 바뀐 공용 파일 5개의 원본은 별도 보관합니다.
-
-[사용자와 에이전트의 실험 절차](docs/operations/EXPERIMENT_WORKFLOW.md)는 질문 선택부터
-외부 전송 동의, 기기별 승인, 복귀 확인, 결과 판정과 인계까지 다룹니다.
-이전 작업의 종료 여부와 현재 실행기가 측정할 수 있는 범위를 먼저 확인합니다.
-[절차 점검 결과](docs/reports/EXPERIMENT_PROCESS_AUDIT_2026-12-15.md)에 실제 기록과 적용 사례가 있습니다.
+[실험 절차](docs/operations/EXPERIMENT_WORKFLOW.md)와 대상별 현행 계약을 따릅니다.
+[V1 기준본](workspace/public/src/legacy/s22plus_v1/README.md)과
+[V2 플랫폼](docs/operations/S22PLUS_PLATFORM_V2.md)은 이전 절차를 확인하는 기록입니다.
+진행 중인 복구는 원래 실행기가 맡습니다.
 
 작업은 완료 기준이 명시된 bounded unit 단위로 진행합니다. 확보한 증거와 집중된
 host 검사에서 시작하고, 변경되지 않은 빌드·검증 결과는 재사용합니다. 독립 검토는
 [`AGENTS.md`](AGENTS.md#review-rules)가 지정한 계약·실행·안전
 변경에 적용합니다. 기기 검증은 질문이 그것을 요구할 때, 선택된 대상의 복구·승인
-규칙 아래에서만 사용합니다. 결과와 근거는 `docs/operations/`의 대상별 원장에
+규칙 아래에서만 사용합니다. 실험 결과는 [현재 실험 안내](docs/operations/CURRENT.md)의 기기별 보고서에
 기록합니다.
 
 Codex를 포함한 AI 코딩 에이전트는 같은 경계 안에서 구현과 분석에 사용합니다.
@@ -193,7 +161,7 @@ Codex를 포함한 AI 코딩 에이전트는 같은 경계 안에서 구현과 �
 변경이나 실패가 요구하면 범위를 넓힙니다. 문서만 수정한 경우에는 보통 내용·링크·diff
 검사로 충분합니다.
 
-지속적으로 도는 검사는 하나뿐입니다. **Repository boundary** 배지는 공개 트리가
+CI는 V1 기준본과 격리된 V2 코드도 검사합니다. **Repository boundary** 배지는 공개 트리가
 [`docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md`](docs/operations/PUBLIC_TREE_SANITIZATION_POLICY.md)의
 식별자 경계를 만족한다는 것만 주장합니다. 테스트 스위트 상태가 아닙니다 — 전체
 스위트는 소유자 비공개 픽스처에 의존하며 CI에서 실행되지 않습니다.

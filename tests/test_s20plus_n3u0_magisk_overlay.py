@@ -23,7 +23,7 @@ SOURCE = ROOT / "workspace/public/src/native-init/s20plus_n3u0_acm_witness.c"
 RC = ROOT / "workspace/public/src/android/s20plus_n3u0_acm.rc"
 REPORT = ROOT / "docs/reports/S20PLUS_G986N_N3U0_ACM_HOST_BUILD_H0_2026-08-16.md"
 DESIGN = ROOT / "docs/plans/S20PLUS_G986N_NATIVE_INIT_PHASED_DESIGN_2026-08-15.md"
-GOAL = ROOT / "GOAL_S20PLUS.md"
+GOAL = ROOT / "docs/archive/goals/GOAL_S20PLUS_2026-12-24.md"
 SCRIPT_DIR = SCRIPT.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))

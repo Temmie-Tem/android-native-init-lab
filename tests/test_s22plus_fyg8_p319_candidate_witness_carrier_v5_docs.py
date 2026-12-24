@@ -13,6 +13,12 @@ except ModuleNotFoundError:
     )
 
 
+try:
+    from tests._historical_goals import TOPIC34, historical_goal
+except ModuleNotFoundError:
+    from _historical_goals import TOPIC34, historical_goal
+
+
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / (
     "docs/reports/"
@@ -43,7 +49,7 @@ class P319CandidateWitnessCarrierV5DocsTest(unittest.TestCase):
         self.assertIn("positions 105 and 106", report)
 
     def test_goal_preserves_v5_authority_and_current_qualification_boundary(self):
-        goal = GOAL.read_text(encoding="utf-8")
+        goal = historical_goal(TOPIC34)
         self.assertIn("current authority exclusively `-32`/`-33`", goal)
         self.assertIn(
             "S22PLUS_FYG8_P319_CANDIDATE_WITNESS_CARRIER_V5_H0_2026-08-20.md",
