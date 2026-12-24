@@ -32,6 +32,10 @@ int y2q_owned(struct device *dev, void __iomem *b)
 #endif
         return -EBUSY;
     }
+#ifdef Y9
+    if ((readl(b) & 31) != 31)
+        return y8_fail("nutrs",(readl(b)&31)+1,32,32,-ERANGE);
+#endif
     rc = y7_alloc(dev);
 #ifdef Y8_PROBE
     if (rc) return y8_fail("dma_alloc_map",rc,0,0,rc);
@@ -88,6 +92,9 @@ static int launch(void)
     writel(UIC_CMD_DME_LINK_STARTUP,b+0x90);
     if (readl_poll_timeout(b+0x20,v,v & UIC_COMMAND_COMPL,10,100000) ||
         inject("startup-fail")) return -ENOLINK;
+#ifdef Y9
+    y9_cold_regs();
+#endif
     return y2q_owned(&pdev->dev,b);
 }
 

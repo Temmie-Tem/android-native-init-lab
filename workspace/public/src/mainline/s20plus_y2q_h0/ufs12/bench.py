@@ -19,7 +19,7 @@ dt, cfg = {
         'c63d548c51c8e2b0cbb930a14b5638081ddd035caf332ae06a4bd0fa010ee04c'),
     7: ('49586a661d1f1463f8bd035e7424c89e6a80422ec5fd65d37d65d733298ea750',
         'c63d548c51c8e2b0cbb930a14b5638081ddd035caf332ae06a4bd0fa010ee04c'),
-}[{3:2,5:4,6:4}.get(trial,trial)]
+}[{3:2,5:4,6:4,9:8}.get(trial,trial)]
 
 
 def execute(name, program):
@@ -43,7 +43,7 @@ elif op == 'loaders':
         source = once(source,"(d/'handoff.py').write_text(script)",
                       "script = script.replace('slot in range(64) for i', 'slot in (0,63) for i')\n(d/'handoff.py').write_text(script)")
         source = once(source,'for n in range(64):','for n in (0,63):')
-    # ramfile.inc locks each loader VM, including the GDB memory checks.
+    # ramfile.inc holds vm4.lock through every VM and GDB check.
     execute('loaders.py',source)
 else:
     source = r.read(base/'fixture.py','dfedf2000b2c03e6bf661f63e0917491815ddb00368cbfe3393e6c2e00f938a9').decode()
@@ -85,6 +85,20 @@ else:
         source=source.replace('u5-read',f'u{trial}-read').replace('U5_READ',f'U{trial}_READ').replace('printf arm5',f'printf arm{trial}')
     if trial >= 7 and op not in ("absent","no-acm"):
         source=once(source,"rd = c/'initrd.gz'",f"add('usr/bin/u{trial}-observe',(d/'tmp/u{trial}-test').read_bytes())\nrd = c/'initrd.gz'")
+    if trial==9:
+        # The real SSH case includes a minute of sustained reading.
+        source = once(source,"'4','105',*virt.qemu()", "'4','230',*virt.qemu()")
+        if op in ('absent','no-acm'):
+            source = once(source,'cwd=o,timeout=120','cwd=o,timeout=215')
+            source = once(source,"exec ssh -q -F","exec ssh -o ServerAliveInterval=10 -q -F")
+    cases=sys.argv[5:]
+    if len(cases)>1:
+        # Amortize lock contention on short offline negative cases only.
+        import check9
+        assert trial==9 and len(cases)==len(set(cases))<=4
+        assert set(cases)<=check9.focus()-check9.success-{'no-acm','radio'}
     with lock.open('rb') as fd:
         fcntl.flock(fd,fcntl.LOCK_EX)
-        execute('fixture.py',source)
+        for case in cases:
+            sys.argv[5:]=[case]
+            execute('fixture.py',source)

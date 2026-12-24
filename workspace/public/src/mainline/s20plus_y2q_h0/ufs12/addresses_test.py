@@ -20,7 +20,7 @@ print(len(check(u5/'linux-board', u5/'candidate/board.dtb', quiet=True)), 'U5 li
 # An offset past a DT-owned mapping must fail too.
 if sys.argv[1:]:
     u6 = Path(sys.argv[1]).resolve(strict=True)
-    assert u6.parent == root and u6.name in ('s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw','s20-u8')
+    assert u6.parent == root and u6.name in ('s20-u6','s20-u7c','s20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw','s20-u8','s20-u9')
     assert not check(u6/'linux-board',u6/'candidate/board.dtb',quiet=True)
     print(u6.name,'accepted')
 else:

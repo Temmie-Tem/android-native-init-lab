@@ -1,4 +1,4 @@
-"""Offline y2q U1–U8 overlay on the private Debian1 sources."""
+"""Offline y2q U1–U9 overlay on the private Debian1 sources."""
 from pathlib import Path
 import json
 import os
@@ -13,7 +13,7 @@ sys.path.insert(0, str(base))
 import ramdisk as r
 
 d, c = r.d, r.c
-assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5', 's20-u6', 's20-u7c', 's20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw','s20-u8') and __debug__
+assert d.name in ('s20-u1', 's20-u2', 's20-u3', 's20-u4', 's20-u5', 's20-u6', 's20-u7c', 's20-u7w','s20-u6b','s20-u7bc','s20-u7bw','s20-u6c','s20-u7cc','s20-u7cw','s20-u8','s20-u9') and __debug__
 trial = int(d.name[5])
 os.environ['TMPDIR'] = str(d/'tmp')
 
@@ -70,8 +70,8 @@ def tree():
         'core_clk_unipro','ref_clk','tx_lane0_sync_clk','rx_lane0_sync_clk','rx_lane1_sync_clk')
     put(hold,'interconnect-names','ufs-ddr','cpu-ufs')
     if trial >= 2:
-        put(h,'limit-gear-rate','rate-b' if trial==8 else 'rate-a')
-        if trial==8: put(h,'limit-hs-gear',3)
+        put(h,'limit-gear-rate','rate-b' if trial>=8 else 'rate-a')
+        if trial>=8: put(h,'limit-hs-gear',3)
         for n in (p,h):
             put(n,'status','okay')
     sp.run(['dtc','-q','-I','dtb','-O','dts',dt,'-o',d/'board.dts'], check=True)
@@ -103,7 +103,7 @@ def userspace():
     if trial>=5:
         rows['init'] = ((c/'ramfs/init').read_bytes(), *rows['init'][1:])
         script = (here/'u5-read').read_text()
-        if trial in (6,7,8):
+        if trial in (6,7,8,9):
             script = script.replace('U5',f'U{trial}').replace('u5-',f'u{trial}-').replace('arm5',f'arm{trial}')
             if trial == 6:
                 script = once(script, "        printf 'U6 %s", """        if [ "$stage" = cold-retire ]; then cat y2q_ufs; cat y2q_replies 2>/dev/null || true; fi
@@ -210,7 +210,7 @@ def kernel(mode):
                 u6.apply(src,mode,once,sys.argv[5])
             if trial >= 7:
                 import u7
-                u7.install(src,mode,modify,once,sys.argv[5],trial==8 or d.name.endswith('c'),trial)
+                u7.install(src,mode,modify,once,sys.argv[5],trial>=8 or d.name.endswith('c'),trial)
             if mode=='board':
                 from addresses import check
                 check(src,c/'board.dtb')

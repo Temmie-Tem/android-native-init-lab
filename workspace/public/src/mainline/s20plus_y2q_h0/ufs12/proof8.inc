@@ -37,6 +37,9 @@ static int y8_gpt(bool fast)
         if (rc) return rc;
         sha256(slots[0].data,4096,digest);
         if ((!fast && inject("slow-gpt")) || (fast && inject("hs-gpt"))) digest[0] ^= 1;
+#ifdef Y9
+        if (y9_second && fast && inject("recover-gpt")) digest[0] ^= 1;
+#endif
         if (memcmp(digest,pins[i],32))
             return y8_fail(fast ? "hs_gpt_match" : "slow_gpt_match",0,1,1,-ESTALE);
     }

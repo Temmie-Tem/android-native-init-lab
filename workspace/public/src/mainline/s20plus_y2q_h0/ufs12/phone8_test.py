@@ -1,10 +1,11 @@
 """Offline replay of the recorded y2q measurements. Never print disk contents.
 
 Arguments: private U8 output and the three operator-supplied U6c, U7cc and
-U7cw SSH directories in order. The logs are inputs only. Reconstruct omitted
+U7cw SSH directories in order. For U9 add the U8 SSH directory. The logs are inputs only. Reconstruct omitted
 UPIU fields from protocol constants, never treat them as captured bytes.
 """
 import hashlib
+import json
 from pathlib import Path
 import re
 import statistics
@@ -13,8 +14,9 @@ import sys
 import tempfile
 
 here = Path(__file__).resolve().parent
-d, u6, cold, warm = [Path(p).resolve(strict=True) for p in sys.argv[1:]]
-assert __debug__ and d==here.parents[4]/'private/analysis/s20-u8'
+d, u6, cold, warm, *new = [Path(p).resolve(strict=True) for p in sys.argv[1:]]
+assert __debug__ and d.parent==here.parents[4]/'private/analysis'
+assert (d.name,len(new)) in (('s20-u8',0),('s20-u9',1))
 src=d/'linux-board'
 config=d/'obj-board/.config'
 if not src.exists():
@@ -22,7 +24,7 @@ if not src.exists():
     config=src/'.config'
 scratch=tempfile.TemporaryDirectory(dir=d)
 tmp=Path(scratch.name)
-files=[u6/'u6-read.txt',cold/'u7-read.txt',warm/'u7-read.txt']
+files=[u6/'u6-read.txt',cold/'u7-read.txt',warm/'u7-read.txt']+[p/'u8-read.txt' for p in new]
 logs=[f.read_text() for f in files]
 print('input sha256',*[hashlib.sha256(f.read_bytes()).hexdigest() for f in files])
 sizes=[62458880,2048,2048,15360]
@@ -73,7 +75,7 @@ def replies(s,old=False):
         if not line.startswith('reply='): continue
         v=dict(re.findall(r'(\w+)=(\S+)',line))
         assert seen.setdefault(int(v['reply']),v)==v
-    need('reply_count',len(seen),58 if old else 256)
+    need('reply_count',len(seen),58 if old else 258 if 'U8 uptime=' in s else 256)
     for number,v in seen.items():
         op=int(v['kind'])
         if old:
@@ -96,7 +98,7 @@ def replies(s,old=False):
         if op in (3,4):
             idx=0 if op==3 else 2
             lu=0 if not idx else (number-5)//(4 if 'variant=C' in s else 3)
-            row=re.search(fr'U7 descraw idx={idx} lu={lu} n=(\d+) body=1 ([0-9a-f]+)',s)
+            row=re.search(fr'U[78] descraw idx={idx} lu={lu} n=(\d+) body=1 ([0-9a-f]+)',s)
             need('desc_length',int(row[1]),n)
             r[12:15]=bytes([1,idx,lu])
             r[18:20]=r[10:12]
@@ -121,7 +123,7 @@ for path,s in zip(files,logs):
     irq=(path.parent/'irq.txt').read_text()
     usb=re.search(r'^\s*\d+:\s+((?:\d+\s+)+).*dwc3',irq,re.M)
     need('worker_USB_samples',int(usb[1].split()[cpu]),0)
-for s in logs[:2]:
+for s in logs[:2]+logs[3:]:
     a=registers(s)
     for k in [0x1520,0x1540,0x1561,0x1581]: need(f'lanes_{k:x}',a[k],2)
     need('unipro',a[0x15a9]&15,5)
@@ -138,7 +140,7 @@ for s in logs[1:]:
         disk='sd'+chr(97+lu)
         need('capacity',int(re.search(fr'^disk={disk} lu={lu} ro=1 bytes=(\d+)',s,re.M)[1]),4096*blocks)
         assert re.search(fr'^part={disk}\d+ .* ro=1$',s,re.M)
-    assert s.count('U7 inquiry type=00 flags=00 version=06 len=1f')==4
+    assert len(re.findall(r'U[78] inquiry type=00 flags=00 version=06 len=1f',s))==4
     assert 'geometry=4 identity=ok' in s
 assert 'items_failed=0 first=none rc=0 ua=0 replies=43' in logs[0]
 assert 'sequence=0 issued=58 sha256_match=1' in logs[0]
@@ -153,10 +155,25 @@ for key in ['CONFIG_HZ_PERIODIC=y','CONFIG_HZ=250','# CONFIG_HIGH_RES_TIMERS is 
     assert key in conf
 inputs=[row for i,s in enumerate(logs) for row in replies(s,i==0)]
 body=(src/'init/y2q-read.c').read_text()
-mode=(here/'mode8.inc').read_text()
-assert mode==(src/'init/mode8.inc').read_text()
+headers=src/'init'
+mode=(headers/'mode8.inc').read_text()
+# Replay the actual delivered headers after disk cleanup. The original
+# checks bind those inputs even when the overlay advances to a later trial.
+saved=json.loads((d/'checks.json').read_text())['source'] if not (d/'linux-board').exists() else {}
 for name in ('reply.inc','mode8.inc','gate7.inc','irq8.inc','proof8.inc','uic8.inc'):
-    assert (here/name).read_bytes()==(src/'init'/name).read_bytes()
+    if saved:
+        data=(headers/name).read_bytes()
+        if not new:
+            need(name,hashlib.sha256(data).hexdigest(),saved[name])
+        else:
+            restored=(d/'cleanup.json').read_text()
+            need(name,hashlib.sha256(data).hexdigest(),json.loads(restored)['saved']['source/board/init/'+name])
+        continue
+    data=(here/name).read_bytes()
+    if new:
+        data=data.replace(b'U8 ',b'U9 ')
+        if name=='proof8.inc': data=data[:data.index(b'/* Post-job GETs')]
+    assert data==(src/'init'/name).read_bytes(),name
 # Compile the actual decision functions. Supply no MMIO or device access.
 code=r'''
 #include <stdio.h>
@@ -186,14 +203,78 @@ static struct {struct {u8 list[128];} slot;} x;
 static const u64 blocks[]={62458880,2048,2048,15360};
 #include "reply.inc"
 '''
-gate=(here/'gate7.inc').read_text()
+gate=(headers/'gate7.inc').read_text()
 code+=gate[gate.index('enum y7_op'):gate.index('static bool y7_gate')]
 code+='struct y7_slot {struct y7_io io; u8 data[32]; void *cmd;};\n'
 code+=body[body.index('static int y7_judge('):body.index('static int y7_finish(')]
 code+=mode[mode.index('struct y8_pa'):mode.index('static int y8_pa_read')]
 code+=mode[mode.index('static int y8_tuple'):mode.index('static int y8_transition')]
 code+='int main(void){\n'
-for s in logs[:2]:
+if new:
+    # Replay the entire measured UIC sequence through the U9 transition,
+    # including both timing SETs, with the device's actual GET values.
+    s=logs[3]
+    need('nutrs',(int(re.search(r'^cap=(\w+)',s,re.M)[1],16)&31)+1,32)
+    need('lu0_depth',int(re.search(r'lu0_depth=(\d+)',s)[1]),32)
+    need('pump',re.findall(r'^worker=(-?\d+)',s,re.M),['0'])
+    need('irq_cpu',int(re.search(r'completion=UTRCS irq=\d+ cpu=(\d+)',s)[1]),hardware(s))
+    need('match',len(re.findall(r'^hash=.+ match=1$',s,re.M)),3)
+    need('completions',re.findall(r'^completions=qd\d interrupt=(\d+) fallback=(\d+)',s,re.M),
+         [('8192','0'),('8192','0')])
+    values=[]
+    for row in re.findall(r'U8 cmd=(\w+) mib=(\w+) in=(\w+) out=(\w+) is=(\w+) hcs=(\w+) arg2=(\w+) us=(\d+)',s):
+        op,reg,inp,out,status,hcs,rc=[int(x,16) for x in row[:-1]]
+        pm=reg==0x1571 and op==2
+        need('uic_result',rc,0)
+        need('indication',status & (0x10 if pm else 0x400),0x10 if pm else 0x400)
+        need('unexpected_status',status & ~(0x411 if pm else 0x401),0)
+        if pm: need('upmcrs',(hcs>>8)&7,1)
+        if int(row[-1])>=500000: raise ValueError(f'check=uic_us measured={row[-1]} limit_lt=500000')
+        values.append((op,reg,inp,out))
+    need('pmc_count',sum(op==2 and reg==0x1571 for op,reg,_,_ in values),1)
+    sample=values[2:-4]
+    need('PACP',[v[:2] for v in values[:2]+values[-4:]],[(1,0x15c0),(1,0x15c1)]*3)
+    header=(src/'include/ufs/unipro.h').read_text()
+    defs=dict(re.findall(r'^#define\s+(\w+)\s+(0x[0-9a-fA-F]+|[0-9]+)\b',header,re.M))
+    defs.update(UIC_CMD_DME_GET=1,UIC_CMD_DME_SET=2,UIC_CMD_DME_PEER_GET=3,
+                UIC_CMD_DME_PEER_SET=4,PA_NO_ADAPT=3)
+    plan=','.join('{'+','.join(map(str,v))+'}' for v in sample)
+    include=''.join(f'#define {k} {v}\n' for k,v in defs.items()
+                    if k in mode and k!='PA_HS_MODE_B')
+    before=code[:code.index('struct y8_pa')]
+    simulation=before+include+f'static const u32 plan[][4]={{{plan}}};\n'+r'''
+#define ARRAY_SIZE(a) (sizeof(a)/sizeof((a)[0]))
+#define y8_stage(x) 0
+#define y8_clocks() 0
+#define y8_report_pa(...) ((void)0)
+#define y8_report_time(...) ((void)0)
+static unsigned step;
+static int y8_cmd(unsigned op,unsigned reg,unsigned arg,u32 *out){
+    assert(step<ARRAY_SIZE(plan));
+    const u32 *p=plan[step++];
+    if(op!=p[0] || reg!=p[1] || arg!=p[2]){
+        fprintf(stderr,"check=command step=%u measured=%x/%x/%x limit=%x/%x/%x\n",
+                step,op,reg,arg,p[0],p[1],p[2]);
+        abort();
+    }
+    if(out)*out=p[3];
+    return 0;
+}
+static int clocks(void){
+    u32 core,cycles;
+    y8_cmd(1,0xd002,0,&core);
+    y8_cmd(1,0x9007,0,&cycles);
+    assert(((core>>16)&4095)==300 && !(core&256) && (cycles&127)==12);
+    return 0;
+}
+#undef y8_clocks
+#define y8_clocks clocks
+#include "mode8.inc"
+'''
+    code=simulation+code[code.index('int main(void){'):]
+    code+='assert(!y8_transition() && step==ARRAY_SIZE(plan));\n'
+    print('recorded transition commands',len(sample))
+for s in logs[:2]+logs[3:]:
     code+='{struct y8_pa p={'+tuple_text(registers(s))+',0,0};assert(!y8_tuple(&p,false));}\n'
 code+='struct y8_pa p={'+tuple_text(warm_pa)+',1,1};\n'
 code+=r'''
@@ -231,7 +312,7 @@ code+=r'''
 (tmp/'phone8.c').write_text(code)
 for cc,arch in [('gcc','native'),('aarch64-linux-gnu-gcc','arm64')]:
     out=tmp/('phone8-'+arch)
-    sp.run([cc,'-O2','-Wall','-Werror','-static','-iquote',here,tmp/'phone8.c','-o',out],check=True)
+    sp.run([cc,'-O2','-Wall','-Werror','-static','-iquote',headers,tmp/'phone8.c','-o',out],check=True)
     sp.run(['file',out],check=True)
     cmd=[out]
     if arch=='arm64': cmd=['flock','/tmp/claude-1000/s/771088834033/scratchpad/vm4.lock','qemu-aarch64',out]

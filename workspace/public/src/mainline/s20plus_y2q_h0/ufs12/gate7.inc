@@ -13,7 +13,12 @@ static bool y7_gate(const struct y7_io *io, unsigned int tag, bool started,
     u8 header[32] = {}, request[512] = {}, prd[16] = {};
     u32 bytes = io->bytes, lu = io->lu;
 
-    if (tag >= 4 || lu >= 4 || (!published && tag) ||
+#ifdef Y9
+    const unsigned int tags = 32;
+#else
+    const unsigned int tags = 4;
+#endif
+    if (tag >= tags || lu >= 4 || (!published && tag) ||
         (io->op != Y_READ && io->lba))
         return false;
     request[3] = tag;

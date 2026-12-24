@@ -55,12 +55,19 @@ static int y8_enable(void)
 #if FIXTURE
     struct pci_dev *pdev = to_pci_dev(adapter->dev);
     /* The fixture claims an unbound device outside pci_device_probe(). */
+#ifdef Y9
+    if (y8_irq_owner) goto registered;
+#endif
     pci_assign_irq(pdev);
     rc = pci_alloc_irq_vectors(pdev,1,1,PCI_IRQ_ALL_TYPES);
     if (rc < 0) return y8_fail("vectors",rc,1,1,rc);
     adapter->irq = pci_irq_vector(pdev,0);
     rc = devm_request_irq(adapter->dev,adapter->irq,y8_irq,IRQF_SHARED,"u8-pci",adapter);
     if (rc) return y8_fail("request_irq",rc,0,0,rc);
+#ifdef Y9
+registered:
+    ;
+#endif
 #else
     int cpu = raw_smp_processor_id();
     if (adapter->is_irq_enabled) return y8_fail("uic_irq_live",1,0,0,-EBUSY);

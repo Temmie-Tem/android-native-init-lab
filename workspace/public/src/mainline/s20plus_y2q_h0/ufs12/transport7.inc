@@ -11,7 +11,11 @@
 #include "gate7.inc"
 #include "reply_log.inc"
 
+#ifdef Y9
+#define Y7_DEPTH 32
+#else
 #define Y7_DEPTH 4
+#endif
 #define Y7_CHUNK SZ_128K
 static_assert(PAGE_SIZE == 4096);
 struct y7_slot {
@@ -293,15 +297,14 @@ static int y7_once(enum y7_op op, u32 lu)
 /* One unit attention clears when reported and the command did not run.
  * Reissue the same gated command at most twice (six per link), each time
  * behind a stage receipt. Reads change nothing on the device. */
+static unsigned int ua_total;
 static int y7_retry(enum y7_op op, u32 lu)
 {
-    static unsigned int total;
-
     for (unsigned int n = 0;; n++) {
         int rc = y7_once(op,lu);
         if (rc != -EAGAIN) return rc;
-        if (n == 2 || total == 6) return -EIO;
-        total++;
+        if (n == 2 || ua_total == 6) return -EIO;
+        ua_total++;
         if (y5_stage(op == Y_TUR ? "tur-ua" : "ua")) return -ECANCELED;
     }
 }

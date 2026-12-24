@@ -9,7 +9,8 @@ d = Path(sys.argv[1]).resolve(strict=True)
 assert __debug__ and d in (
     Path(__file__).resolve().parents[5]/'private/analysis/s20-u7c',
     Path(__file__).resolve().parents[5]/'private/analysis/s20-u7cc',
-    Path(__file__).resolve().parents[5]/'private/analysis/s20-u8')
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u8',
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u9')
 src = d/'linux-board'
 
 
@@ -19,7 +20,7 @@ def both(name, start, end=None):
         i = text.index(start)
         return text[i:text.index(end,i) if end else None]
     body = extract(d)
-    if d.name!='s20-u8':
+    if d.name not in ('s20-u8','s20-u9'):
         assert body == extract(d.with_name(d.name[:-1]+'w'))
     return body
 
@@ -69,8 +70,32 @@ for name,value in re.findall(r'^\s*(REG_\w+)\s*=\s*(0x[0-9a-fA-F]+),',h,re.M):
     code+=f'#define {name} {value}\n'
 code+=both('init/nop-list.h','struct y2q_swap {')
 code+='\nstatic struct y2q_swap x;\n'
-code+=both('init/y2q-read.c','static bool y7_live(', '#ifdef Y8_PROBE' if d.name=='s20-u8' else '/* Sole owner')
+code+=both('init/y2q-read.c','static bool y7_live(', '#ifdef Y8_PROBE' if d.name in ('s20-u8','s20-u9') else '/* Sole owner')
 code+=both('drivers/ufs/core/ufshcd.c','static int y2q_retire(', '/* No UTP list')
+if d.name=='s20-u9':
+    # Only the ownership exchange is board-only. The VM handles the
+    # common restart token, real DMA and all post-reset media proofs.
+    code+=r'''
+static bool y3_timeout, y8_irq_owner, irq_on;
+static unsigned y3_try, starts;
+#define smp_load_acquire(p) (*(p))
+#define smp_store_release(p,x) (*(p)=(x))
+static void ufshcd_disable_irq(struct ufs_hba *p) {
+    assert(p==&h && irq_on && y8_irq_owner && !writes);
+    irq_on=false;
+}
+static void ufshcd_enable_irq(struct ufs_hba *p) {
+    assert(p==&h && !irq_on && !y8_irq_owner && writes==3);
+    assert(!regs[0x34/4] && !regs[0x60/4] && !regs[0x80/4]);
+    irq_on=true;
+}
+static int y2q_start(struct ufs_hba *p) {
+    assert(p==&h && irq_on && !y8_irq_owner);
+    starts++;
+    return 0;
+}
+'''
+    code+=both('drivers/ufs/core/ufshcd.c','int y9_restart_hba(', '/**\n * ufshcd_init -')
 code+=r'''
 static void init(bool c) {
     memset(regs,0,sizeof(regs));
@@ -84,6 +109,25 @@ static void init(bool c) {
 }
 #define swap() swap_list(&x,x.original,x.slot.list_dma,false)
 int main(void) {
+#ifdef Y9
+    for (int i=0;i<9;i++) {
+        init(true); regs[0x60/4]=regs[0x80/4]=0;
+        irq_on=true; y8_irq_owner=i!=0; y3_try=i==1 ? 2 : 1;
+        y3_timeout=i==2;
+        if (i==3) streams_ok=false;
+        if (i==4) permit=false;
+        if (i==5) regs[0x58/4]=1U<<31;
+        if (i==6) regs[0x78/4]=1;
+        if (i==7) stuck=3;
+        int rc=y9_restart_hba(&h);
+        if (i<3) assert(rc==-EPERM && irq_on && !writes);
+        else if (i<7) assert(rc==-EBUSY && !irq_on && !writes && y8_irq_owner);
+        else if (i==7) assert(rc==-ETIMEDOUT && !irq_on && writes==3 && y8_irq_owner);
+        else assert(!rc && irq_on && !y8_irq_owner);
+        assert(starts==(i==8));
+    }
+    puts("PASS 9 board IRQ handoff and retirement cases");
+#endif
     init(true); assert(!y2q_retire(&h) && writes==3);
     for(int i=0;i<5;i++) {
         init(true); regs[(int[]){0,8,0x24,0x58,0x78}[i]/4]^=1;
@@ -111,6 +155,18 @@ int main(void) {
             regs[0x58/4]=bits; regs[0x20/4]=1;
             assert(y7_live()==!(bits & ~active));
         }
+#ifdef Y9
+    for (int t=0;t<32;t++) {
+        active=1U<<t;
+        regs[0x58/4]=active;
+        assert(y7_live());
+        regs[0x58/4]|=1U<<((t+1)%32);
+        assert(!y7_live());
+    }
+    active=regs[0x58/4]=~0U;
+    assert(y7_live());
+    puts("PASS 32 single slots, stray bits and full mask");
+#endif
     regs[0x58/4]=active=0;
     fault_rc=true; assert(!y7_live()); fault_rc=false;
     expired=true; assert(!y7_live()); expired=false;
@@ -125,8 +181,9 @@ int main(void) {
     puts("PASS 11 retirement, 4 stalled swap writes, 11 register pairs, 512 tag masks, 3 stop flags");
 }
 '''
+if d.name=='s20-u9': code='#define Y9 1\n'+code
 tmp=d/'tmp'
-(tmp/'reg7.c').write_text(('#define Y8_PROBE 1\n' if d.name=='s20-u8' else '')+code)
+(tmp/'reg7.c').write_text(('#define Y8_PROBE 1\n' if d.name in ('s20-u8','s20-u9') else '')+code)
 for cc,arch in [('gcc','native'),('aarch64-linux-gnu-gcc','arm64')]:
     exe=tmp/('reg7-'+arch)
     sp.run([cc,'-Wall','-Werror','-O2','-o',exe,tmp/'reg7.c'],check=True)

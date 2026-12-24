@@ -2,6 +2,10 @@
 #include <ufs/unipro.h>
 #include <linux/bitfield.h>
 
+#ifdef Y9
+static bool y9_second;
+static u32 uic_errors;
+#endif
 #if FIXTURE
 #include "model8.inc"
 #else
@@ -35,6 +39,11 @@ static void y8_errors(const char *where)
     void __iomem *b = x.base;
     u32 pa = readl(b+0x38), dl = readl(b+0x3c), net = readl(b+0x40);
     u32 tr = readl(b+0x44), dme = readl(b+0x48);
+#ifdef Y9
+    uic_errors += !!(readl(b+0x20) & UIC_ERROR);
+    y2q_ufs_note("uic=%s ue_snapshots=%u pa/dl/n/t/dme=%x/%x/%x/%x/%x\n",
+                 where,uic_errors,pa,dl,net,tr,dme);
+#endif
     pr_info("U8 errors=%s is=%x hcs=%x pa/dl/n/t/dme=%x/%x/%x/%x/%x db=%x/%x\n",
         where,readl(b+0x20),readl(b+0x30),pa,dl,net,tr,dme,readl(b+0x58),readl(b+0x78));
 }

@@ -39,7 +39,9 @@ if trial==6:
 
 
 if trial>=7:
-    if trial==8:
+    if trial==9:
+        import check9 as check7
+    elif trial==8:
         import check8 as check7
     else:
         import check7
