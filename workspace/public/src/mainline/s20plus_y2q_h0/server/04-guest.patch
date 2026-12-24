@@ -1,0 +1,16 @@
+--- a/init/base.c
++++ b/init/base.c
+@@ -126,6 +126,13 @@
+ 		return 0;
+ 	if (i != SENSORS - 1)
+ 		return word;
++	if (sec >= 560 && (fault("lab,panel-cooled") || fault("lab,panel-sustained"))) {
++		if (fault("lab,panel-cooled") && sec >= 600)
++			return word;
++		return BIT(21) | 647;
++	}
++	if (sec >= 560 && fault("lab,panel-minimum"))
++		return BIT(21) | 660;
+ 	if (fault("lab,throttle")) {
+ 		static const u32 tenth[] = { 380, 580, 600, 620, 640, 660, 680, 560, 530 };
+ 
