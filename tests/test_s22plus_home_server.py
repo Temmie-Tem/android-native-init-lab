@@ -19,7 +19,12 @@ class HomeServer(unittest.TestCase):
         for busy, mode in enumerate(('heat-idle', 'heat-apt')):
             before = 'Unpacking tree' if busy else 'STATION_HTTPS_SSH_OK'
             done = 'Setting up tree' if busy else ''
-            trace = f"""{before}
+            trace = f"""CLOCK_NO_QUORUM_REFUSED
+source=ntp peers=5
+CLOCK_INDEPENDENT_OK
+DISK_ROOT parent=nullfs pinned=1
+SYSTEMD_EXEC
+{before}
 HEAT_LATCH start=100 busy={busy} limit=8000
 {done}
 Exiting container.
@@ -28,7 +33,7 @@ GATE_CLOSED commands=3 blocks=524288 flushes=16384 pending=0 denied=0
 RAM_END good=1
 """.encode()
             self.assertEqual(proof.heat(trace, MODEL, mode)['elapsed_ms'], 7999)
-            for old, new in [(b'limit=8000', b'limit=7999'), (b'ro=7', b'ro=6'),
+            for old, new in [(b'limit=8000', b'limit=7999'), (b'parent=nullfs', b'parent=tmpfs'), (b'ro=7', b'ro=6'),
                              (b'pending=0', b'pending=1'), (b'verified=1', b'verified=0'),
                              (b'524288', b'524289'), (b'16384', b'16385')]:
                 with self.subTest(mode=mode, field=old), self.assertRaises(ValueError):
