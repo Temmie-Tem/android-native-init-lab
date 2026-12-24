@@ -50,6 +50,44 @@ def controls():
     print('Control grammar and operator public key PASS')
 
 
+def storage_reader(installed):
+    """Derive fake job-6 envelopes from the authenticated run 29 shape.
+    Never change a saved record. Sign the test variants with a fresh VM key.
+    """
+    import hashlib, hmac, re, struct, uuid
+    from slot_read import record
+    from s22plus_native_records_v3 import verify
+    info=old.read(old.ROOT/'post.json')
+    facts=info['census']
+    nonce=verify(info['nonce']).read_bytes()
+    console,=(installed/'acm').glob('printk-*.log')
+    text=console.read_text(errors='replace')
+    fields=[re.search(r'BV2 L2 slot-'+str(i)+r'=([a-f0-9]{64})',text)[1] for i in range(11)]
+    src=bytearray.fromhex(''.join(fields))
+    require(len(src)==352 and struct.unpack_from('<I',src,344)==(3,),'reference job')
+    boot=str(uuid.uuid4())
+    key=os.urandom(32)
+    def decode(blocks,flushes,duration):
+        buf=bytearray(src)
+        struct.pack_into('<II',buf,344,6,1)
+        struct.pack_into('<3I',buf,16,blocks+flushes,blocks,flushes)
+        start,=struct.unpack_from('<Q',buf,72)
+        struct.pack_into('<Q',buf,80,start+duration)
+        mac=hmac.digest(key,b'SLOTREP4'+boot.encode()+b'\n'+buf,'sha256')
+        fixture=''.join(f'BV2 L2 slot-{i}={buf[i*32:i*32+32].hex()}\n' for i in range(11))
+        return record(fixture+'BV2 L2 slot-mac='+mac.hex(),key,boot,facts,nonce,MODEL.loader)
+    maxes=[MODEL.blocks,MODEL.flushes,1000*MODEL.seconds]
+    require(decode(*maxes)['errno']==0,'inclusive bounds')
+    for i in range(3):
+        bad=maxes.copy()
+        bad[i]+=1
+        try:decode(*bad)
+        except ValueError as e:
+            if str(e)!='limits':raise
+        else:raise ValueError('over-limit signed report accepted')
+    print('Normal receipt bounds and one-past refusals PASS')
+
+
 def main():
     os.umask(0o077)
     parser=argparse.ArgumentParser(description=__doc__)
@@ -58,6 +96,7 @@ def main():
     runs=[p.resolve(strict=True) for p in args.closed]
     require(all(p.parent==seal_short.RUNS for p in runs),'closed runs only')
     before=seal_short.closure(runs[1])
+    storage_reader(runs[1])
     rows=station.replay(*runs)
     require(before==seal_short.closure(runs[1]),'receipt changed')
     require(old.KERNEL==sha(old.WORK/'Image') and sha(old.WORK/'kernel-build/.config')==old.s.CONFIG,

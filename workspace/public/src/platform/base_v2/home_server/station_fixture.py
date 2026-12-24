@@ -29,11 +29,20 @@ def fixture(work, lab, out):
     with tempfile.TemporaryDirectory(dir=work) as temp:
         root=Path(temp)
         sp.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','2',
-                '-subj','/CN=mirror.test','-addext','subjectAltName=DNS:mirror.test',
-                '-out',root/'crt','-keyout',root/'key'],stderr=sp.DEVNULL,check=True)
+                '-subj','/CN=Fixture','-addext','basicConstraints=critical,CA:TRUE',
+                '-out',root/'ca','-keyout',root/'cakey'],stderr=sp.DEVNULL,check=True)
+        sp.run(['openssl','req','-new','-newkey','rsa:2048','-nodes','-subj','/CN=mirror.test',
+                '-out',root/'req','-keyout',root/'key'],stderr=sp.DEVNULL,check=True)
+        (root/'ext').write_text('subjectAltName=DNS:mirror.test\nbasicConstraints=CA:FALSE\n')
+        sp.run(['openssl','x509','-req','-in',root/'req','-CA',root/'ca','-CAkey',root/'cakey',
+                '-extfile',root/'ext','-days','2',
+                '-out',root/'crt'],stderr=sp.DEVNULL,check=True)
         sp.run([sys.executable,'-B',HERE/'phone.py','fixture',root],check=True)
         files={str(f.relative_to(root)):f.read_bytes() for f in (root/'s7').iterdir()}
-        files.update({'tls-cert':(root/'crt').read_bytes(),'tls-key':(root/'key').read_bytes(),
+        files.update({'prove-late':(HERE/'fixture_late.sh').read_bytes(),
+                      'fixture-ca':(root/'ca').read_bytes(),
+                      'debian/slot/view/sudo.deb':(root/'debian/slot/view/sudo.deb').read_bytes(),
+                      'tls-cert':(root/'crt').read_bytes(),'tls-key':(root/'key').read_bytes(),
                       'openssl':exe,'operator.seed':(out/'client.pub').read_bytes(),
                       's7/host':(out/'host').read_bytes(),'network/busybox':(out/'busybox').read_bytes(),
                       'debian/slot/view/status':b'waiting\n'})

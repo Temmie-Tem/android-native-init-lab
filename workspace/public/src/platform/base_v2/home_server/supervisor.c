@@ -511,18 +511,19 @@ static int fixture_keys(int install)
     close(s);
     return ok;
 }
-static int station_ssh(int revoked)
+static int station_ssh(int action)
 {
     int pipes[2];
     EQ(pipe2(pipes,O_CLOEXEC),0);
     pid_t child=fork();
     if(!child){
-        alarm(10);
+        alarm(action==2?60:20);
         EQ(dup2(pipes[1],2),2);
         execl("/ssh","ssh","-p","2222","-F","/dev/null","-oHostKeyAlias=lab",
               "-oStrictHostKeyChecking=yes","-oUserKnownHostsFile=/known","-oBatchMode=yes",
-              "-oConnectTimeout=2","-i","/client","lab@" DISK_NAME,
-              "test $(id -u) = 1000 && test -s /run/verified-install && tree --version >/dev/null && touch ~/checked",NULL);
+              "-oConnectTimeout=2","-i","/client","lab@" DISK_NAME,action==2?
+              "sudo -n /usr/local/sbin/prove-late":
+              "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/verified-install && tree --version >/dev/null && touch ~/checked",NULL);
         _exit(127);
     }
     close(pipes[1]);
@@ -531,7 +532,8 @@ static int station_ssh(int revoked)
     char line[2048]={0};
     ssize_t n=read(pipes[0],line,sizeof line-1);
     close(pipes[0]);
-    if(revoked)return WIFEXITED(st) && WEXITSTATUS(st)==255 && n>0 &&
+    if(st && n>0 && action!=1)dprintf(2,"VM SSH status=%d stderr=%s\n",st,line);
+    if(action==1)return WIFEXITED(st) && WEXITSTATUS(st)==255 && n>0 &&
                       strstr(line,"Permission denied (publickey")!=NULL;
     return st==0 && n>0 && strstr(line,"server7 remaining_s=")!=NULL;
 }
@@ -551,7 +553,13 @@ static void station_login(void)
                     if(fixture_keys(1)){
                         dprintf(2,"KEY_READBACK_OK\n");
                         sleep(7);
-                        if(station_ssh(0))dprintf(2,"RESTORED_LOGIN_OK\n");
+                        if(station_ssh(0)){
+                            dprintf(2,"RESTORED_LOGIN_OK\n");
+                            close(handle("/simulate_late",O_WRONLY|O_CREAT));
+                            sleep(7);
+                            if(access("/debian/slot/view/allow",F_OK) && errno==ENOENT &&
+                               station_ssh(2))dprintf(2,"LATE_APT_REFUSED\n");
+                        }
                     }
                 }
             }

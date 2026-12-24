@@ -133,7 +133,10 @@ def archive(work,mode,seed):
     for name in route.NAT:blobs[name+'.ko']=(modules/(name+'.ko')).read_bytes()
     blobs['config/router']=str(peer).encode()
     media=work/'media'
-    if not (media/'pair').is_file():media=LAB/'diskroot4/media'
+    # The model GPT may repeat, its ext4 UUID does not. Never substitute
+    # files from a different trial if the per-workdir pins are missing.
+    require(all((media/name).is_file() for name in ('pair','uuid')),
+            'check=VM_identity measured=missing limit=matching_seed')
     blobs.update({'g0q_ml030.ko':(modules/'pci.ko').read_bytes(),
                   'inventory':(LAB/'diskroot4/inventory').read_bytes(),
                   'l2.gpt':(media/'pair').read_bytes(),'l2.uuid':(media/'uuid').read_bytes(),
@@ -229,12 +232,16 @@ def audit_recovery(seed, disk):
 
 
 def run(work,mode):
+    resume=mode=='resume'
+    if resume:
+        require((work/'station.json').is_file(),'missing first boot')
+        mode='station'
     negative=mode in refusals.CASES
     require(negative or mode in ('test','smoke','offline','station','init','cut','recover'),'mode')
     disk=work/('negative.raw' if negative else 'ufs.raw')
     seed=seed_disk(work)
     archive(work,mode,seed.parent)
-    if mode not in ('cut','recover'):
+    if not resume and mode not in ('cut','recover'):
         if disk.exists():
             require(disk.is_file() and disk.resolve()==disk and disk.stat().st_nlink==1,'old model')
             disk.unlink()
@@ -253,7 +260,8 @@ def run(work,mode):
           '-append',f'console=ttyAMA0 rdinit=/init panic=1 loglevel=5 lab={mode}',
           '-device','ufs,id=testufs,mcq=off','-drive',f'if=none,id=d0,file={disk},format=raw,cache=writeback',
           '-device','ufs-lu,drive=d0,lun=0']
-    path=work/(mode+'-'+str(time.time_ns())+'.log')
+    result='resume' if resume else mode
+    path=work/(result+'-'+str(time.time_ns())+'.log')
     if mode=='cut':
         args[args.index('-serial')+1]='file:'+path.name
         args+=['-device','i6300esb','-action','watchdog=reset','-qmp','stdio']
@@ -287,8 +295,8 @@ def run(work,mode):
         facts=refusals.verify(mode,text)
         disk.unlink()
     elif mode=='station':
-        counters=proof.station(text,MODEL)
-        facts=dict(mode=mode, manager=True, https=True, ssh=True, sudo="simulation only", **counters)
+        counters=proof.station(text,MODEL,resume=resume)
+        facts=dict(mode=result, manager=True, https=not resume, ssh=True, sudo="lab to UID 0",tls_negative=not resume, **counters)
     else:
         facts=proof.verify(mode,text,MODEL)
     if cut:facts['watchdog']='reset'
@@ -296,21 +304,23 @@ def run(work,mode):
     facts['outside_extent_unchanged']=True
     if mode=='recover':
         facts['audit']=audit_recovery(seed,disk)
-    (work/(mode+'.json')).write_text(json.dumps(facts,sort_keys=True,indent=2)+'\n')
-    print(mode,'PASS',flush=True)
+    facts['kernel_sha256']=sha((BOOT/'Image').read_bytes())
+    facts['console_sha256']=sha(text)
+    (work/(result+'.json')).write_text(json.dumps(facts,sort_keys=True,indent=2)+'\n')
+    print(result,'PASS',flush=True)
 
 
 def main():
     init()
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=[*refusals.CASES,'negative','prepare','init','test','station','offline','cut','recover','smoke','check'])
+    p.add_argument('action',choices=[*refusals.CASES,'negative','prepare','init','test','station','resume','offline','cut','recover','smoke','check'])
     p.add_argument('work',nargs='?',type=Path)
     args=p.parse_args()
     work=args.work or Path(tempfile.mkdtemp(prefix='run-',dir=WORK))
     require(work.parent==WORK and work.resolve()==work and work.name.startswith('run-'),'private run')
     print(work,flush=True)
     if args.action=='check':
-        for phase in ('test','init','cut','recover',*refusals.CASES,'offline','station'):
+        for phase in ('test','init','cut','recover',*refusals.CASES,'offline','station','resume'):
             run(work,phase)
     elif args.action=='negative':
         for phase in refusals.CASES:run(work,phase)

@@ -14,7 +14,7 @@ ROOT=Path(__file__).resolve().parents[5]/'private/diskroot4'
 PLAN='6b956512fdd801c7283312cebfd58b4cd3da34446b98bbdd8dd341d5cc7fef23'
 S3_AP='1a495f59cfcdfb71cef3a4bbfd697b3f34f268925a8d089e411fa86baf9f9950'
 from server_profiles import SERVERS
-LIMITS={'s3':(3,524288,300000)}
+LIMITS={'s3':(3,524288,300000),'server7-30':(6,2097152,1800000)}
 for name,spec in SERVERS.items():
     LIMITS[name]=LIMITS[spec.slot]=(spec.job,spec.blocks,spec.seconds*1000)
 
@@ -79,7 +79,7 @@ def decode(run,profile='s3',installed=None):
     task=read(run/'task.json')
     value=read(verify(task['station']))
     check(profile in LIMITS,'unknown profile')
-    delivery=ROOT.parent/'outputs'/(profile if profile in SERVERS else 'diskroot-'+profile)/'delivery.json'
+    delivery=ROOT.parent/'outputs'/(profile if profile in SERVERS or profile=='server7-30' else 'diskroot-'+profile)/'delivery.json'
     if profile=='s3':
         check(hashlib.sha256(delivery.read_bytes()).hexdigest()==
               '63ac1a5dd09206b8517cac13fd31b7cd9d3a7627d5eef1b4f80dbc3b207dd762','S3 delivery digest')

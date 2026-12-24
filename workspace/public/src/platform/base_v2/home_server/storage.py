@@ -132,4 +132,10 @@ if __name__ == '__main__':
     require(work.parent==home/'home-server' and work.resolve()==work and work.name.startswith('run-') and
             source.parent==home/'diskroot4' and source.name.startswith('s3-vm-'),'private VM paths')
     vm_include(work,source,sys.argv[3])
-    if sys.argv[4]=='station':key_runtime(work)
+    if sys.argv[4]=='station':
+        key_runtime(work)
+        # Only advance the manager clock to the cut-off. All kernel,
+        # guardian and storage timestamps remain the actual monotonic time.
+        runtime=work/'runtime.inc'
+        runtime.write_text(only(runtime.read_text(), 'if (!closed && now+180000',
+            'if (!access("/simulate_late",F_OK)) now=finish-180000;\n        if (!closed && now+180000'))

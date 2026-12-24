@@ -89,11 +89,16 @@ def verify(mode, raw, model):
                 gate="server7-cut" if mode=="cut" else model.loader, receipts=receipts)
 
 
-def station(raw, model):
-    """The TLS fixture substitutes tree for the absent sudo archive."""
-    events = (b'L1 nft rc=0', b'RESCUE_LISTENING', b'VM_DNS A reply',
-              b'https://mirror.test', b'SERVER7_READY', b'STATION_HTTPS_SSH_OK',
-              b'REVOKED_LOGIN_DENIED', b'KEY_READBACK_OK', b'RESTORED_LOGIN_OK',
+def station(raw, model, resume=False):
+    """The fixture checks an untrusted and a trusted chain before login."""
+    if resume:
+        check("resume_sudo_unpacks",raw.count(b'Unpacking sudo'),0)
+        proof=(b'RUNTIME_SUDO_OK', b'RESUMED_WITH_TREE')
+    else:
+        proof=(b'Unpacking sudo',b'RUNTIME_SUDO_OK', b'VM_DNS A reply',
+               b'TLS_UNTRUSTED_REFUSED', b'https://mirror.test', b'TLS_TRUSTED_ACCEPTED')
+    events = (b'L1 nft rc=0', b'RESCUE_LISTENING', *proof, b'SERVER7_READY', b'STATION_HTTPS_SSH_OK',
+              b'REVOKED_LOGIN_DENIED', b'KEY_READBACK_OK', b'RESTORED_LOGIN_OK', b'LATE_APT_REFUSED',
               b's7-warn.service: Deactivated successfully', b'Exiting container.',
               b'GATE_CLOSED', b'pending=0 denied=0', b'RAM_END good=1')
     cursor = 0
