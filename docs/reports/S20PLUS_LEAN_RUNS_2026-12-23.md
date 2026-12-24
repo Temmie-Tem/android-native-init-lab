@@ -723,3 +723,30 @@ AP `87f7756d…`, started 09:06:10 on 12-24, attended.
   31.25 MiB/s. The link itself is probably much faster.
 - U8 will combine the cold start with a change to gear 3 and completion without the
   tick wait.
+
+Run 39 closed `ANDROID_CLOSED_HEALTHY` at 09:17:42, returned by itself.
+
+## Run 40: first boot of Linux 7.3.11 on this phone, matches 7.2.11, cut short by our client
+
+AP `6cc49cc5…`, started 09:21:27 on 12-24, attended. Dark screen confirmed by the operator
+and admitted at 09:25:00.
+
+| | 7.2.11, run 27 | 7.3.11, this run |
+|---|---|---|
+| CPU 7 stream, 64 MiB | 17,515 and 17,611 MiB/s, 187 ns | 17,707 and 17,435 MiB/s, 190 ns |
+| CPU 4 and CPU 0 stream | 16,075 and 4,605 | 16,220 and 4,451 |
+| USB in / out | 39 / 30 to 33 MB/s | 39.5 to 39.8 / 41.0 to 41.8 MB/s |
+| Wi-Fi, both ways | 11.2 to 11.5 MB/s | 11.2 to 11.5 MB/s |
+| Eight-core load, 40 s | steps to 1,171/1,382/1,402 MHz | same steps, peak 59.0 °C |
+
+- No kernel error seen. Idle at 36 to 39 °C, battery 30.5 °C, free memory flat over
+  12 minutes, thermistor 1,712 of 1,712 good.
+- **Two faults in our PC client, none in the phone.** (1) The guest refuses heartbeats
+  while it is cooling, by design. The client gave up after two refusals. A second script
+  resumed 40 s later and the guest accepted. (2) The client removed its network profile at
+  a fixed limit of 1,020 s, at 09:38:35. Heartbeats could not arrive, the last pulse
+  expired after 30 s and the guardian returned the phone at 09:38:57, as designed.
+- Both faults are fixed. So the planned 30 minutes became 15.9. The missing 14 minutes are
+  not evidence against 7.3.11, and not evidence for it either.
+
+Run 40 closed `ANDROID_CLOSED_HEALTHY` at 09:40:06.
