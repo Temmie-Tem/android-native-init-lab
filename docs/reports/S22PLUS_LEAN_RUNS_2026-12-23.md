@@ -480,3 +480,20 @@ one write. `ANDROID_CLOSED_HEALTHY` at 11:17:19, station `HEALTHY_30M`.
 - The same boot reopened the disk read-only and read both trees back. The signed record
   verifies on the PC, `errno=0`, all seven steps complete.
 - Not shown yet: that the trees survive a restart. The next disk start checks that.
+
+## Run 30: first boot of Linux 7.3.11 on this phone, equal to 7.2.11
+
+`a4793151…`, AP `7b93586f…` (compare73-g0q), started 11:17:29 on 12-24, attended.
+`ANDROID_CLOSED_HEALTHY` at 11:50:52, station `HEALTHY_30M`. Same user space as run 22.
+
+| | 7.2.11, run 22 | 7.3.11, this run |
+|---|---|---|
+| CPU 7 read, 64 MiB, automatic votes | 18,048 and 18,731 MiB/s | 18,142 and 18,826 MiB/s |
+| Same, manual medium / maximum | 17,454 / 19,546 MiB/s | 17,103 / 19,299 MiB/s |
+| Latency, automatic / maximum | 294 / 140 ns | 293 to 295 / 138 ns |
+| Wi-Fi, 200 MiB each way, twice | 11.0 MiB/s | 11.0 to 11.1 MiB/s |
+| USB, 200 MiB each way, twice | 34.8 to 37.4 MiB/s | 34.4 to 37.3 MiB/s |
+| Probe time at 9 to 25 minutes | 228 to 248 ms | 193 to 258 ms |
+
+- First 64 MiB Wi-Fi upload 10.8 MiB/s, no stall. Five health checks good.
+- One boot of 30 minutes. No storage, no long stay and no lease renewal on 7.3.11 yet.
