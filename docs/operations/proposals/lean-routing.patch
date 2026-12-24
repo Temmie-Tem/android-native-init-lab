@@ -1,0 +1,32 @@
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -5,2 +5,6 @@
++For a short guide to current S22+ and S20+ work, see
++[CURRENT.md](docs/operations/CURRENT.md). The registry below selects the
++contracts. Keep using the common device procedure for A90.
++
+ For new S22+ FYG8 device work only, the lean contract and runner in the
+ binding registry replace the device, precedence, review and reporting
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -3,2 +3,4 @@
+ [AGENTS.md](AGENTS.md) is the root operating and device-safety contract.
++For new S22+ FYG8 and S20+ IYC2 work, follow its lean selections first.
++[Current experiments](docs/operations/CURRENT.md) summarizes those routes.
+ Its SHA-pinned [device details](docs/operations/DEVICE_ACTION_CONTRACT_DETAILS.md)
+--- a/docs/operations/S20PLUS_LEAN_CONTRACT.md
++++ b/docs/operations/S20PLUS_LEAN_CONTRACT.md
+@@ -3,3 +3,3 @@
+-This draft is inactive. Only the live AGENTS.md registry can select the
+-promoted contract for the operator's Galaxy S20+ 5G SM-G986N / y2q /
++Only the live AGENTS.md registry can select this contract for the
++operator's Galaxy S20+ 5G SM-G986N / y2q /
+ G986NKSS8IYC2. Keep pending owners under their original terms. Never
+--- a/docs/operations/S22PLUS_LEAN_CONTRACT.md
++++ b/docs/operations/S22PLUS_LEAN_CONTRACT.md
+@@ -3,3 +3,3 @@
+-While in drafts this contract is inactive. Apply it only when live AGENTS.md
+-registry selects the promoted lean contract for the operator's Samsung Galaxy
++Apply this contract only when the live AGENTS.md registry selects it
++for the operator's Samsung Galaxy
+ S22+ SM-S906N / g0q / S906NKSS7FYG8. Never transfer authority, artifacts or
