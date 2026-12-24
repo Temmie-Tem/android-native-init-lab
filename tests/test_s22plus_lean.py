@@ -1262,7 +1262,7 @@ class LeanTests(unittest.TestCase):
         udp.sendto.return_value = 32
         self.fake(station.socket, 'socket')
         station.tls_context.return_value = (MagicMock(), None)
-        self.fake(station, 'clock', return_value=lean.clock()+11*lean.NS)
+        self.fake(station, 'clock', side_effect=lambda: lean.clock()+11*lean.NS)
         found = dict(interface='fixture')
         self.fake(m4_collect, 'wait_endpoint', return_value=found)
         self.fake(access, 'configure', return_value=found)
