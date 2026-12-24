@@ -1,0 +1,11 @@
+--- a/lab/watch/g0q_wdt_lifecycle.c
++++ b/lab/watch/g0q_wdt_lifecycle.c
+@@ -125,7 +125,7 @@
+ 
+ 	if (!of_machine_is_compatible("samsung,g0q") ||
+ 	    !of_machine_is_compatible("qcom,sm8450") ||
+-	    strcmp(init_utsname()->release, "7.2.11-g0q-ram-h0"))
++	    strcmp(init_utsname()->release, "7.3.11-g0q-ram-h0"))
+ 		goto done;
+ 	why = "SKIP_PSCI";
+ 	np = of_find_node_by_path("/psci");

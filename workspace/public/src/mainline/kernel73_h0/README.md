@@ -24,3 +24,22 @@ bash "$p/rebuild.sh" warm
 * The S22+ runtime suite is separate from the networkless kernel tests. On a supported normal-priority host use `bash "$p/s22/vm.sh" floor trial-floor-new` and the corresponding short and home cases with distinct trial directories. The original server5 harness still checks priority and CPU affinity. Never treat an unrun or timed-out guest as a pass.
 
 See the [H0 report](../../../../../docs/reports/KERNEL_PORT_7_3_11_H0_2026-12-24.md) for exact coverage and the remaining qualification work.
+
+## Attended 30-minute comparisons
+
+Run from the repository root, one command at a time, with the inputs above. Use the fixed vm3 slot and the harness's normal priority. The server4 and server5 harnesses select opposite SMT siblings on the same six physical cores. The outer taskset also bounds the loader, S20+ guest and PC helpers. Use a fresh private area, the shared space monitor and the 18 GiB stop. Never reuse old station files to reconstruct a new delivery.
+
+```bash
+set -e
+p=workspace/public/src/mainline/kernel73_h0
+# First build s22 using the normal rebuild above, then exercise server5.
+for mode in floor short home long; do
+    bash "$p/s22/vm.sh" "$mode" "trial-73-$mode"
+done
+taskset -c 0,1,3,6,8,10 bash "$p/s22/compare30.sh"
+KERNEL73_COMPARE30=1 taskset -c 2,4,5,7,9,11 bash "$p/rebuild.sh" s20
+```
+
+* The S22+ comparison reuses the 7.3.11 kernel and run 22's exact 1,800 s init and Debian archive. The two new WREG2 patches update independent board and VM release literals. The host check guards against a module that passes vermagic but refuses registration. Revisit on each release and retire it when both implementations derive the comparison from the kernel build. The separate server5 hour VM uses simulated telemetry. The board meter is sized for 30 minutes only.
+* S20+ comparison mode adds patch 52 after the private peer definitions on both builds. It caps the existing extension, retains the physical dark-panel confirmation and arms no new fallback. The audit expects the same 1,800 s deadline. The sealer compares the audited AP, decoded BOOT, embedded board kernel and steady guest deadline to prevent assigning the short return window to an hour build. Revisit when the loader records the duration itself or the comparison is retired.
+* Deliveries go under `workspace/private/outputs/compare73-{g0q,y2q}`. Use the normal BV21 importer for g0q, which creates its own task in the receiving checkout. Preserve the y2q pair's directory relative to the checkout, and the matching client under `workspace/private/analysis/compare73-y2q`. The normal recovery proof and original BOOT remain in the receiving checkout. No test chooses a device, starts a session or authorizes a boot.

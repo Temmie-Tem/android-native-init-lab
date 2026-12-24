@@ -1,4 +1,4 @@
-"""Re-render H0 RAM only. Model credentials are disposable. Never import a delivery."""
+"""Re-render server5 or run 22 RAM offline. Model credentials are disposable."""
 import gzip
 import hashlib
 import os
@@ -17,6 +17,7 @@ from server5_keys import parse
 
 w = D/'s22'
 case = sys.argv[1]
+compare = os.environ.get('KERNEL73_COMPARE30')=='1'
 board = case == 'board'
 os.environ['TMPDIR'] = str(w)
 
@@ -30,9 +31,12 @@ def pin(data, want):
 if case == 'prepare':
     import ram_build
     ram_build.LAB = H.parents[1]
-    server5_tools.extract(w/'tools')
-    s.hostkey(w/'model/host')
-    s.hostkey(w/'model/operator')
+    if compare:
+        shutil.copyfile(s.ARM/'board-client.pub',w/'board-client.pub')
+    else:
+        server5_tools.extract(w/'tools')
+        s.hostkey(w/'model/host')
+        s.hostkey(w/'model/operator')
     shutil.copyfile(s.ARM/'vm-client', w/'vm-client')
     shutil.copytree(H/'scratch/server5/lean', w/'lean')
     boot = (H/'outputs/server4/boot.img').read_bytes()
@@ -43,7 +47,7 @@ if case == 'prepare':
     sys.exit()
 
 out = w/'capped'/('board-final' if board else 'vm-'+case)
-s.server4_thermal.compile_case('board-final' if board else 'vm-long', target=out)
+s.server4_thermal.compile_case(out.name if compare or board else 'vm-long', target=out)
 donor = s.sk.unpack((w/'donor.gz').read_bytes())
 if board:
     ram = donor
@@ -51,11 +55,21 @@ if board:
     s.three.credentials(w/'station')
     for k in s.three.REPLACED:
         ram[k] = ((w/'station'/Path(k).name).read_bytes(), *ram[k][1:])
-    secret = H/'keys-server/s22'
-    operators = parse(s.OPERATORS.read_bytes() if s.OPERATORS.exists() else b'')
+    if compare:
+        template = H/'outputs/server4/delivery.json'
+        pin(template.read_bytes(),'28e4873964230ce98229c5fface8490e1d239df8d011e7e669c6adec9b0910e8')
+        old = s.prev.read(template)
+        keys = w/'station'
+        old.update(credentials={k:s.three.pin(keys/k) for k in old['credentials']},
+                   wifi_key=s.three.pin(keys/'wifi.key'),binding=s.three.pin(keys/'binding'))
+        s.prev.publish(w/'delivery.json',old)
+    else:
+        secret = H/'keys-server/s22'
+        operators = parse(s.OPERATORS.read_bytes() if s.OPERATORS.exists() else b'')
 else:
-    src = s.ARM/'vm-final'
-    pin((src/s.INITRD).read_bytes(), s.first.INPUT['vm'])
+    blocked = compare and case=='short'
+    src = s.ARM/('vm-blocked' if blocked else 'vm-final')
+    pin((src/s.INITRD).read_bytes(), s.prev.SHORT if blocked else s.first.INPUT['vm'])
     raw = (src/'init.cpio.gz').read_bytes()
     s.require(s.base.unpack_initrd(src/s.INITRD)==gzip.decompress(raw),'model input')
     ram = s.sk.unpack(raw)
@@ -75,12 +89,14 @@ else:
     rules = s.first.only(honey_ram.firewall(rules.decode(),out), "udp sport { 48479, 123 }", "udp sport 48479")
     ntp, = [line for line in rules.splitlines(True) if 'udp dport 123 ' in line]
     ram['l1.nft'] = (s.first.only(rules,ntp,'').encode(),*meta)
-    secret = w/'model/host'
-    operators = b'' if case=='short' else parse((w/'model/operator.pub').read_bytes())
+    if not compare:
+        secret = w/'model/host'
+        operators = b'' if case=='short' else parse((w/'model/operator.pub').read_bytes())
 
-seconds = 1800 if board else (3600 if case=='long' else 300)
-server5_init.render(out,seconds,case)
-server5_root.overlay(ram,out,w,secret,operators,case)
+seconds = s.server4_thermal.CASES[out.name][1] if compare or board else (3600 if case=='long' else 300)
+if not compare:
+    server5_init.render(out,seconds,case)
+    server5_root.overlay(ram,out,w,secret,operators,case)
 for k in list(ram):
     if k.endswith('.ko'):
         folder = 'vm-modules' if not board and k in ('driver.ko','reg.ko') else 'kbuild'

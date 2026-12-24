@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess as sp
 import zlib
+from watch import check
 
 w = Path(os.environ['D'])/'s22'
 obj = w/'obj'
@@ -48,6 +49,7 @@ for g in ('power','panel','wlan'):
     common.extend((lab/g).glob('*.ko'))
 for g, folder in [('watch','kbuild'),('model','vm-modules')]:
     group = list((lab/g).glob('*.ko'))
+    check(lab/g/"g0q_wdt_lifecycle.ko", release)
     audit(common+group)
     (w/folder).mkdir(exist_ok=True)
     for module in group+(common if g=='watch' else []):

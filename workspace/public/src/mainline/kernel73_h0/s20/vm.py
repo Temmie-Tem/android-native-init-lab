@@ -16,6 +16,8 @@ source = source.replace('os.O_CREAT | os.O_RDWR','os.O_RDONLY')
 exec(compile(source,str(tests/'slot.py'),'exec'),slot.__dict__)
 sys.modules['slot'] = slot
 text = script.read_text()
+if os.environ.get('KERNEL73_COMPARE30')=='1' and kind in ('guest','audit'):
+    text = text.replace('3552','1800')
 if kind=='audit':
     text = text.replace("assert (d/'obj-board/.config').read_bytes() == (inputs/'reference.config').read_bytes()",
                         "assert r.sha(d/'obj-board/.config') == '99b2daef3094728124d2b01e0edc3c15b0884f0de5e6d2a3278ab40ec5e55d65'")

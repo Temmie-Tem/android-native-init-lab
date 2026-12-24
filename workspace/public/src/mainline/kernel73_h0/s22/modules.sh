@@ -12,6 +12,7 @@ lab=$D/s22/src/lab
 v=$M-earlywdt/workspace/private/outputs/s22plus-armed-finish-h0-20261223/vm2
 mkdir -p "$lab/model"
 cp "$v"/{g0q_wdt_lifecycle.c,model_smc.h,Makefile} "$lab/model/"
+patch -d "$lab/model" --forward --batch --fuzz=0 -p1 < "$C/s22/model-version.patch"
 for g in watch model; do cp s22/src/drivers/watchdog/gunyah_wdt.c "$lab/$g/"; done
 for g in watch model panel wlan power; do kmake M="$lab/$g" modules; done
 for g in driver pci sd; do kmake M="$D/s22/$g" modules; done

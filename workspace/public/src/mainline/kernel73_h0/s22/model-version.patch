@@ -1,0 +1,9 @@
+--- a/g0q_wdt_lifecycle.c
++++ b/g0q_wdt_lifecycle.c
+@@ -197,5 +197,5 @@
+ 	const char *why = "SKIP_IMAGE";
+ 	if (!of_machine_is_compatible("linux,dummy-virt") ||
+-        strcmp(init_utsname()->release, "7.2.11-g0q-ram-h0")) goto done;
++        strcmp(init_utsname()->release, "7.3.11-g0q-ram-h0")) goto done;
+     hrtimer_setup(&model_bite, model_fire, CLOCK_BOOTTIME, HRTIMER_MODE_REL_PINNED);
+     model_last=ktime_get_boottime();

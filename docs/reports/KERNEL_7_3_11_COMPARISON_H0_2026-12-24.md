@@ -1,0 +1,64 @@
+# Linux 7.3.11 comparison deliveries · 2026-12-24 · host only
+
+**Both deliveries passed host qualification for an attended comparison. Keep 7.2.11 selected.** No phone or live owner accessed, no main import, grant, contract edit or push. Both first boots require attendance and separate matching authority after the current run closes healthy. Both comparisons run from RAM. Storage trials below were on disposable QEMU files only.
+
+## What changed and how to reproduce it
+
+Use the [rebuild instructions](../../workspace/public/src/mainline/kernel73_h0/README.md) with the [verified release and config comparison](KERNEL_PORT_7_3_11_H0_2026-12-24.md). I reused the exact g0q Image, DTB, expanded config and exports. The first normal-priority floor test exposed a real blocker. At 1,298 ms WREG2 reported SKIP_IMAGE. Zero watchdog starts. Both lifecycle modules had 7.3.11 vermagic but still required 7.2.11 in a separate comparison. Rebuilt the two modules against the retained exports, keeping machine, CPU, ABI and lifecycle checks. The host check accepts run 22's recorded release against its archived module, rejects both stale modules against 7.3.11 and accepts both replacements. The earlier unsealed g0q candidate is ineligible.
+
+All runs shared vm3.lock. Each harness ran QEMU and peers on six cores. Server4 and server5 used opposite siblings of the same six physical cores. Normal priority for the unchanged server suites, low priority for builds. No deadline relaxation. Board and model use different registration code. Both sets of module symbols resolved. Every other RAM module matched the first port.
+
+| Check | 7.2.11 evidence | 7.3.11 observed here |
+|---|---|---|
+| arm64 Image bytes, g0q / y2q | 44,308,992 / 8,499,208 | 45,251,072 / 9,308,168. Both grew. Same board DTBs. |
+| [Server5](S22PLUS_SERVER5_IMAGE_H0_2026-12-24.md) floor | 36% continued, 35% returned at uptime 93.998 s | Same decision at 93.586 s, armed, zero stops |
+| Server5 short and home | Short passed after busy-host failures | Both passed. USB and WLAN HTTP and pinned SSH, operator enrollment, revocation, refusal and re-add. USB export through WLAN loss at +120 s, renewed WLAN, traffic and login at +240 s. |
+| Server5 hour | Prior attempt ended after 489 s, age 5,023 ms vs 5,000 | 12/12 dual-link slots, two operator sessions plus reserved PC, 60 one-minute records, 24 export records, 722 service feeds, 1,751 probes. Max age before renewal 3,413 ms. Armed restart at uptime 3,672.893 s, zero stops. |
+| [S4 storage](S22PLUS_DISKROOT_S3_S4_H0_2026-12-24.md) | S3 113,240 blocks, PTY 1,293 blocks / 48 flushes | S3 113,116 blocks, PTY 1,344 / 53. Both restored read-only protection. |
+| [Signed apt](S22PLUS_DISKROOT_S4_APT_H0_2026-12-24.md) | Batch 66,539 blocks / 1,724 flushes | Batch 66,519 / 1,723. 20 names, 37 archives, 5 additional dependency simulations only. |
+| [Server4 armed VM](S22PLUS_SERVER4_IMAGE_H0_2026-12-23.md), 300 s | Quiet median/p95 probe work 566/820 ms, peak renewal age 3,309 ms | 535/735 ms, age 3,376 ms. 62 feeds, signed blocked-restart case passed. |
+| Server4 armed VM, 1,800 s | 6 slots, 27 events, 61 samples, 362 feeds. Work 540/607 ms, age 3,522 ms, finish 1,808,745 ms | One run. Same counts, 12 cumulative UTC records. 885 probes, 538/559 ms, age 3,281 ms. Finish 1,808,797 ms. One start, 378 pings, zero stops, armed restart requested. |
+| [y2q v1.2](S20PLUS_BASE_V1_H0_2026-12-23.md) | 31 guests, 417 loader cases, 394 unflattens. Extended return 3,552.048 s | 31/31, 417/417, 394 unflattens, 23 expected refusals. Deliberate 1,800 s cap, return at 1,800.067 s. Without confirmed darkness, return at 552.067 s. |
+| [S22+ phone run 22](S22PLUS_LEAN_RUNS_2026-12-23.md#run-22-server4-automatic-memory-speed-and-the-wi-fi-fix-together) | CPU 7 automatic 18,048/18,731 MiB/s, 294 ns. Medium/max 17,454/19,546, max 140 ns. First 64 MiB Wi-Fi upload 10.7 MiB/s, repeat 11.0. USB 34.8–37.4 MiB/s. Peak 42 °C, probes 228–248 ms. Healthy return. | Unmeasured. Both server4 fixtures verified upload, all 60 rows and simulated aggregates. |
+| [S20+ phone run 27](S20PLUS_LEAN_RUNS_2026-12-23.md#run-27-the-unified-base-on-linux-7211-works-on-its-first-run) | CPU 7 17,515/17,611 MiB/s, 187 ns. CPU 4/0 16,075/4,605. Wi-Fi 11.2–11.5 MB/s, 306,004 RX packets. USB 39 in, 30–33 out MB/s. Healthy short return. | Unmeasured. Run 27 used v1 with panel lit. v1.2 adds thermistor and extension conditions. |
+
+**What got worse.** Both kernels grew and the first registration failed. Short peak age rose 67 ms. Long completion took 52 ms more. The PTY install used 51 more 4 KiB blocks and five more flushes. Reopening the signed batch took 57 vs 56 flushes. These are individual observations. Host load, filesystem layout and slot software differ. They establish neither a phone slowdown nor a kernel speedup. Guest timing cannot measure real DMA or DRAM.
+
+## Delivery and scope
+
+Paths relative to `workspace/private`. AP SHA-256 values identify candidates only.
+
+* `outputs/compare73-g0q` — `7b93586f47d20bbddc139ffcdc7836b6afc4265549a092e7f6db9ba7b1249859`. BOOT v4, BV2-ARMED-FINISH-30M. 20 placements, 1,051 copies, EL1/EL2 entry, EL3 refusal, identical dual packs, lean reader and isolated normal importer. Compared all 696 run 22 archive entries. Only 13 modules and the five station credentials/binding files changed. Same init, Debian, PC login key and DTB. Return allowance 3,400 s, minimum 40%.
+* `outputs/compare73-y2q` — `6cc49cc551f0f7debbdf15fa9d55a1d32fbe22371f134981495b18ea788ffcfb`. One boot.img.lz4 decoding to 64 MiB, fresh nonce, USB link and SSH identities. Lean task verified against original recovery receipts and BOOT. Return allowance 1,908 s, minimum 30%. Matching client in `analysis/compare73-y2q`. Gauge loss and an expired heartbeat caused return near 575 s. The hot ADC triggered the battery stop. The lost reset case called for physical recovery.
+
+The normal g0q importer creates the local task. Preserve the checkout-relative pair location on y2q. Match the AP and fresh client by digest at handoff. No new recovery authority. A separate review confirmed the watchdog and guardian changes. It caught an earlier sealer that would label a 3,552 s build as 30 minutes. The corrected path checks the comparison root, audited payload digests, embedded kernel and exact duration, and the model receipt. The packager rejected a stale board patch when the pulse diagnostic changed. The board was rebuilt against the same patch as the model.
+
+## Coverage and limits
+
+[Server5](S22PLUS_SERVER5_IMAGE_H0_2026-12-24.md) clock predicates passed accelerated six-hour edges with the retained six-hour source. 41 host tests passed. The hour model uses simulated telemetry. The delivered g0q meter is for 30 minutes only. S4 used the same 7.3.11 Image, rebuilt SD, PCI UFS, virtio and veth modules, a seed restored from the signed backup and the retained package pool. Both profiles reopened. CONNECT reached the modeled peer and TLS correctly failed. Upgrade, reject/resume, [lighttpd publish/restore/disable and nginx](S22PLUS_DISKROOT_S4_LAN_H0_2026-12-24.md) passed. An unpack interruption left both markers, preen returned 0, forced check and resume passed. This exercised one cut in the current installer. The historical randomized campaigns were outside the positive suite. No storage or long-soak delivery.
+
+**Real inputs.** Device thresholds below are existing lab policy. Name, actual and limit are recorded for the changed release and deadline checks. Legacy diagnostics such as SKIP_IMAGE alone still need the accompanying host record to show the mismatch. No new wire-value limits. Kernel release equality is a local build constraint. Pulse validity is local uptime below 1,800 s. Neither comes from a hardware standard.
+
+* [RepSOC](S20PLUS_BASE_V1_H0_2026-12-23.md) is an unsigned 16-bit vendor word in 1/256%. Samsung truncates to tenths. Our accepted raw band is 1–25,625 with 3.10 ≤ V < 4.35 and valid charger state. Replayed all words, 96 recorded status samples across runs 23/27/29/31 and one dropped pulse. 25,603 passed. All 38 run 27 samples still lacked dark confirmation. A late pulse reports `check=pulse_second value=1800 limit=<1800`.
+* [SCSI GOOD](S20PLUS_G986N_UFS_U6B_H0_2026-12-24.md) can accompany a data segment. UPIU data segment and sense lengths are unsigned 16-bit fields. Our envelope allows 0 or 2–20 bytes with exact nested lengths. [HPB a9c9a6f7](https://git.zx2c4.com/linux-dev/diff/drivers/scsi/ufs/ufshpb.h?id=a9c9a6f741cdaa2fa9ba24a790db8d07295761e3) matches our 20/18 shape and counts 0–2 each, locally requiring a nonempty update. Both recorded six-byte prefixes passed with both opaque fills. Run 35 recorded length alone.
+* [S2](S22PLUS_DISKROOT_S2B_H0_2026-12-24.md) has no standards-defined clock window. Replayed phase 4 vs 7, errno 117, 1 ms. BLKROSET on part0 cannot clear the disk-wide flag. No precise first failed syscall known. Disk and part0 RO bits are independent. S2b recorded 15 writes, 22 blocks, 10 flushes at +45 s over 17 ms. Verified cold reopen and 122 signed rows. The S3/S4 guards require 45 s remaining and cap the window at 300/1,800/21,600 s by profile.
+
+## Attended comparisons
+
+* **g0q** — follow run 22. At start verify panel off, charger, both links, UTC and health. First bulk transfer is 64 MiB up over Wi-Fi. Sweep CPU 7 auto/medium/max/auto. Repeat 200 MiB each way twice per link. Sample at 9/13/17/21/25 minutes for votes, IRQs, cooling, probe age and idle withdrawal. Require the signed finish, armed Download observation, original restore and final Android health.
+* **y2q** — repeat run 27's CPU and 40 s eight-core load, two 100 MiB pairs on USB and three on Wi-Fi, labeling any extra 64 MiB upload separately. Allow cooling. Inspect panel, switch off once and visually confirm darkness before admission under 540 s. Pulse every 10 s and keep age below 30 s. Keep the normal 552 s fallback and earlier fault exits. Run 27 stepped down to 1,171/1,382/1,402 MHz. Recheck the 10–40 °C battery band and CPU admission below 58 °C without cooling. Monitor all 14 sensors, thermistor, charger-off and radio counters through 1,800 s. Observe Download and verify restored health. No uncertain repeat.
+
+Only hardware can confirm loader/cache placement, reserved memory, clock handoff, actual bandwidth, cooling, thermistor freshness, panel darkness, radio and DMA continuity, cable/carrier, physical watchdog and reset. Stop on lost safety evidence. The storage handoff remains a separate experiment. On both phones record the first fault, raw value and threshold before interpretation.
+
+## Evidence and cleanup
+
+Private `scratch/qualify73` contains runtime, replay, loader, import, resource and storage logs. `scratch/server473/s22` holds comparison counters and entry receipts. `analysis/compare73-y2q` holds the audit, guest logs, slot results and client. Updated source and report only in Git. Peak monitored allocation 6.59 GB including the earlier port, sampled free space above 59 GB. No new object tree or guest disk remains. About 490 MiB added, including both deliveries, VM logs and captures. Excludes the pre-existing source and port. I retained the packet captures as VM logs.
+
+## Useful later
+
+* [Tab S7+ gauge proposal, Dec 21, 2026](https://lkml.iu.edu/2612.2/12552.html), tested by the submitter on linux-next. Plausible external-temperature lead. Compared against y2q ADC5 and Samsung conversion records. PM8150L naming alone cannot overrule the observed PM8150C identity.
+* [S20 FE/common, Sep 5, 2025](https://lists.openwall.net/linux-kernel/2025/09/05/1791) also discusses Note20 and Tab S7. Checked the local shared tree and [reserved pins, Oct 16, 2025](https://lists.openwall.net/linux-kernel/2025/10/16/1517). [S22](https://github.com/cammo1997/SM-S901E-Linux-Part-Working), [Tab S8+ postmarketOS](https://github.com/aaronsb/sm-x800-linux) and [LineageOS S20 FE](https://github.com/LineageOS/lineage_wiki/blob/main/_data/devices/r8q_variant1.yml) checked Dec 24, 2026 as peer leads only. No phone equivalence inferred.
+
+## Traps seen elsewhere
+
+[DMA direction, Oct 19, 2026](https://lists.openwall.net/linux-kernel/2026/10/19/1799) is already in local msgbuf. [TX exhaustion, Jul 31, 2026](https://lists.openwall.net/linux-kernel/2026/07/31/1790) describes a different path. [Runs 19–20](S22PLUS_SERVER4_IMAGE_H0_2026-12-23.md) contradict barriers alone curing RX. Preserve ID-zero exclusion and both barriers. [Asahi, Jan 2024](https://asahilinux.org/2024/01/fedora-asahi-new/) is a firmware comparison lead only. [Samsung UFS quirks, Mar 25, 2025](https://lists.openwall.net/linux-kernel/2025/03/25/345) touch local Qualcomm timing code. No matching device erratum established. [Run 26](S22PLUS_NCM_CARRIER_H0_2026-12-24.md) shows why a carrier symptom also needs the preceding route and permit timeline.

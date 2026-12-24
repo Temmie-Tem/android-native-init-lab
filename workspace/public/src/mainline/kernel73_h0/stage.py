@@ -102,6 +102,8 @@ def stage(phone, out, model=False):
         if model:
             groups['90-fixture'] = (B/'base_v1/patches/05-fixture.patch').read_bytes()
     plan = (C/phone/'series').read_text().splitlines()
+    if phone=='s20' and os.environ.get('KERNEL73_COMPARE30')=='1':
+        plan.append('52-compare30.patch')
     for name in plan:
         if (C/phone/name).is_file():
             groups[name.removesuffix('.patch')] = (C/phone/name).read_bytes()

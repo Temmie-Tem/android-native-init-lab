@@ -24,3 +24,6 @@ inc=$deps/s22plus-mainline-canary-h0-20261027-1/build-deps/root/usr/include
 export HOSTCFLAGS="-O2 -I$inc -I$inc/x86_64-linux-gnu" HOSTLDFLAGS="-L$deps/s22plus-wdt-h0-20261208/system-libs"
 job() { python3 "$C/job.py" "$@"; }
 export A=$R/workspace/private/analysis/move73-y2q
+if [[ ${KERNEL73_COMPARE30:-0} == 1 ]]; then
+    export A=$R/workspace/private/analysis/compare73-y2q
+fi

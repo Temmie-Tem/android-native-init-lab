@@ -9,6 +9,7 @@ tools=$root/../android-native-init-lab-honey/workspace/private/scratch/ram30
 g=$tools/support/gdb-deps/root/usr/bin/gdb-multiarch
 q=$tools/qemu
 out=$private/scratch/move73/s22/carrier
+if [[ ${KERNEL73_COMPARE30:-0} == 1 ]]; then out=$private/scratch/server473/s22/carrier; fi
 echo "450401555504d3cd80e67a1a4b993e7e5b830f5d7a129153a29b01459b102039  $g" | sha256sum -c -
 echo "15d18809121fe6237c9170a5d820cc44196942d1df2df0dad0c5d8cd6154b35e  $q/bin/qemu-system-aarch64" | sha256sum -c -
 git diff --exit-code HEAD -- "$src/mainline/s22plus_canary_h0/loader_entry_vm.py"

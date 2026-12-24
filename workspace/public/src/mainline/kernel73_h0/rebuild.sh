@@ -2,6 +2,10 @@
 # Host rebuild only. Run once per target in a fresh private output area.
 source "$(dirname "$0")/env.sh"
 target=${1:-}
+if [[ ${KERNEL73_COMPARE30:-0} == 1 && $target != s20 ]]; then
+    echo "check=compare_target value=$target limit=s20 (use s22/compare30.sh for g0q)" >&2
+    exit 2
+fi
 exec 8>"$D/compile.lock"
 flock -n 8
 job python3 "$C/verify.py"
@@ -21,7 +25,7 @@ s22)
     file s22/obj/arch/arm64/boot/Image
     bash "$C/s22/modules.sh"
     job python3 "$C/s22/collect.py"
-    for case in prepare floor short home board; do job python3 "$C/s22/root.py" "$case"; done
+    for case in prepare floor short home long board; do job python3 "$C/s22/root.py" "$case"; done
     job python3 "$C/s22/preroute.py"
     job python3 "$C/s22/loader.py" build
     bash "$C/s22/ncm.sh"
@@ -43,8 +47,13 @@ s20)
         bash "$C/s20/clean.sh" "$mode"
     done
     job python3 "$C/s20/package.py"
-    job python3 "$B/base_v1/tests/replay.py" "$M/workspace/private/raw-logs" /tmp/claude-1000/s/771088834033/scratchpad/runs
+    if [[ ${KERNEL73_COMPARE30:-0} == 1 ]]; then
+        bash "$C/s20/replay.sh"
+    else
+        job python3 "$B/base_v1/tests/replay.py" "$M/workspace/private/raw-logs" /tmp/claude-1000/s/771088834033/scratchpad/runs
+    fi
     bash "$C/s20/vm.sh"
+    if [[ ${KERNEL73_COMPARE30:-0} == 1 ]]; then job python3 "$C/s20/seal.py"; fi
     ;;
 warm)
     job python3 "$C/s20/warm.py" scan
