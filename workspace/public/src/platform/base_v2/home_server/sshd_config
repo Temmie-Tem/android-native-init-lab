@@ -1,0 +1,10 @@
+Port 2222
+HostKey /etc/ssh/lab_host
+AuthorizedKeysFile /etc/ssh/lab.pub
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM yes
+AllowUsers lab
+DisableForwarding yes
+UseDNS no
