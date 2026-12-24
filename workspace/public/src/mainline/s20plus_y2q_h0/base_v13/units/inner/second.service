@@ -1,0 +1,11 @@
+[Unit]
+DefaultDependencies=no
+After=ct-ssh.service
+[Service]
+CapabilityBoundingSet=~CAP_SYS_CHROOT
+Type=simple
+TasksMax=infinity
+OOMPolicy=continue
+ExecStart=/bin/sh /inside second
+StandardOutput=null
+StandardError=null

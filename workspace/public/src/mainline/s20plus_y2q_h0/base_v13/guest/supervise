@@ -1,0 +1,239 @@
+#!/bin/sh
+# Outer, immutable RAM tree. Never joins a child namespace.
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+result=/run/ct1.result
+: >"$result"
+exec >>/run/ct1.log 2>&1
+log() {
+    echo "$*" >>"$result"
+}
+finish() {
+    trap - EXIT
+    log "RESULT CT1 $1 stage=$stage"
+    log "END CT1"
+    /keeper acm || :
+    if [ "$stage" = serving ] && [ @CAP@ -gt @SHORT@ ]; then /usr/bin/periodic & fi
+    # Even a diagnostic failure cannot implicitly tear down the guest.
+    if test -n "${keeper-}"; then wait "$keeper" || :; fi
+}
+stage=prepare
+trap 'log "check=$stage value=$? limit=0"; finish FAIL' EXIT
+log "CT1 start image=v13"
+log "guard=outer deadline_s=@SHORT@ cap_s=@CAP@"
+/usr/bin/harden
+base=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+cd "$base"
+mkdir host box second third
+echo $$ >host/cgroup.procs
+echo '+memory +cpu +pids' >cgroup.subtree_control
+for group in box second third; do
+    echo 536870912 >"$group"/memory.max
+    echo 96 >"$group"/pids.max
+    echo '75000 100000' >"$group"/cpu.max
+    chown 200000:200000 "$group" "$group"/cgroup.procs "$group"/cgroup.threads "$group"/cgroup.subtree_control
+done
+stage=root
+mount -t tmpfs -o nodev,size=320m,mode=755 tmpfs /ct
+cp -a /seed/. /ct/
+cp -a /usr/lib/aarch64-linux-gnu /usr/lib/systemd /usr/lib/openssh /ct/usr/lib/
+cp /usr/bin/busybox /usr/bin/systemctl /ct/usr/bin/
+mkdir -p /ct/usr/sbin
+cp /usr/sbin/sshd /ct/usr/sbin/
+chmod 1777 /ct/tmp
+chown -Rh 200000:200000 /ct
+chown 201000:201000 /ct/home/lab
+chmod 700 /ct/home/lab
+# Same bounded log volume as the RAM deployment, across both app boots.
+mount -t tmpfs -o nodev,nosuid,noexec,nosymfollow,size=8m,nr_inodes=256,mode=0755,uid=200000,gid=200000 tmpfs /ct/var/lib/hdlogs
+mount -t tmpfs -o nosuid,noexec,mode=755,size=1m tmpfs /ct/dev
+mkdir /ct/dev/shm /ct/dev/pts
+for f in null zero random urandom full tty; do
+    touch "/ct/dev/$f"
+    mount -o bind "/dev/$f" "/ct/dev/$f"
+done
+ln -s pts/ptmx /ct/dev/ptmx
+ln -s /proc/self/fd /ct/dev/fd
+ln -s null /ct/dev/console
+
+log "root_ready kib=$(du -sk /ct | cut -f1)"
+mkdir /run/board /ct/board
+mount -o bind /run/board /ct/board
+mount -o remount,bind,ro,nosuid,nodev,noexec /ct/board
+mount -o bind /etc/inner-sshd.conf /ct/etc/ssh/sshd_config
+mount -o remount,bind,ro,nosuid,nodev,noexec /ct/etc/ssh/sshd_config
+stage=network
+i=0
+while ! test -s /run/lease.active || test -e /run/lease.stop; do
+    i=$((i+1))
+    if [ "$i" -gt 115 ]; then log "check=lease value=absent limit_s=115"; exit 1; fi
+    sleep 1
+done
+net online
+log "nat=ready"
+stage=clock
+# No privileged control from a logged-in user. Fail closed before starting
+# either Debian services or the TLS and package transactions.
+testpeer prepare
+ready=0
+for attempt in 1 2; do
+    if timeout -k 2 12 testpeer run clock >/run/time-check 2>&1; then
+        tail -1 /run/time-check >/run/time-ok
+        if grep -q '^source=ntp ' /run/time-ok; then ready=1; break; fi
+    fi
+    tail -15 /run/time-check >>/run/ct2.errors
+    if [ "$attempt" = 1 ]; then sleep 20; fi
+done
+if [ "$ready" != 1 ]; then
+    log 'FAIL clock value=no_quorum limit=3_distinct_within_2000ms'
+    log 'SKIP services_tls_apt reason=untrusted_time'
+    exit 1
+fi
+log "PASS clock $(cat /run/time-ok)"
+echo none >/run/last-inner-stop
+/usr/bin/telemetry &
+check() {
+    operation=$1
+    bound=$2
+    if timeout -k 3 "$bound" testpeer run "$operation" >/run/self.out 2>&1; then
+        read -r when rest </proc/uptime
+        log "PASS local_$operation at=$when"
+        if [ "$operation" = latency ]; then
+            grep -E '^commands=200 p50_us=[0-9]+ p95_us=[0-9]+ p99_us=[0-9]+$' /run/self.out >>"$result" || :
+        fi
+    else
+        code=$?
+        log "FAIL local_$operation value=$code limit=0 timeout_s=$bound"
+        { echo "check=$operation value=$code limit=0"
+          tail -15 /run/self.out | cut -c1-240 | tr -cd '\012\040-\176' |
+            sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/[peer]/g; s/([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}/[link]/g; s/^/  /'
+        } >>/run/ct2.errors
+    fi
+}
+measure() {
+    # Aggregate of the whole delegated inner group including its descendants.
+    label=$1
+    window=$2
+    read -r start rest </proc/uptime
+    from=$(awk '$1=="usage_usec"{print $2}' third/cpu.stat)
+    read -r initial <third/memory.current
+    peak=$initial
+    tick=0
+    while [ "$tick" -lt "$window" ]; do
+        if [ "$label" = load ] && test -f /run/load-ended; then break; fi
+        sleep 1
+        tick=$((tick+1))
+        read -r sample <third/memory.current
+        if [ "$sample" -gt "$peak" ]; then peak=$sample; fi
+        read -r end rest </proc/uptime
+        if [ "${end%.*}" -ge 477 ]; then break; fi
+    done
+    to=$(awk '$1=="usage_usec"{print $2}' third/cpu.stat)
+    read -r final <third/memory.current
+    read -r end rest </proc/uptime
+    awk -v mode="$label" -v a="$start" -v b="$end" -v u="$((to-from))" \
+        -v m="$initial" -v n="$final" -v peak="$peak" 'BEGIN{
+        if(b<=a || u<0){print "FAIL stats value=no_interval limit=positive";exit}
+        printf "%s ms=%.0f cpu_us=%d one_core_pct=%.2f mem_B=%d end_B=%d sampled_max_B=%d\n",mode,(b-a)*1000,u,u/10000/(b-a),m,n,peak
+    }' >>"$result"
+}
+fault=0
+measured=0
+first_web=0
+second_web=0
+rejoined=0
+timed=0
+filled=0
+for stage in first second third; do
+    : >/run/ct1.metrics
+    /keeper "$stage" &
+    keeper=$!
+    log "boot=$stage"
+    while :; do
+        read -r t rest </proc/uptime
+        if [ "${t%.*}" -ge 500 ]; then log "check=deadline value=${t%.*} limit=500"; exit 1; fi
+        if ! kill -0 "$keeper" 2>/dev/null; then log "check=init value=exited limit=alive"; exit 1; fi
+        if /keeper errors >/run/error.next; then mv /run/error.next /run/inner.errors; fi
+        if /keeper read >/run/ct1.new && grep -q "^boot=$stage outer_" /run/ct1.new; then
+            mv /run/ct1.new /run/ct1.metrics
+            # The report can only trigger these fixed, once-per-phase probes.
+            if [ "$stage" = second ]; then
+                if [ "$first_web" = 0 ] && grep -qx start=before /run/ct1.metrics; then
+                    first_web=1
+                    check before 10
+                    check login 12
+                fi
+            fi
+            if [ "$stage" = third ]; then
+                if [ "$second_web" = 0 ] && grep -qx start=after /run/ct1.metrics; then
+                    second_web=1
+                    check after 10
+                fi
+                if [ "$fault" = 0 ] && grep -qx 'start=wait_wifi' /run/ct1.metrics; then
+                    fault=1
+                    timeout -k 2 86 /usr/bin/outage || log "FAIL outage value=$? limit=0"
+                    mkdir /ct/wifi-ready || log "FAIL wifi_marker value=$? limit=0"
+                fi
+                if [ "$rejoined" = 0 ] && grep -qx start=rejoin /run/ct1.metrics; then
+                    rejoined=1
+                    check rejoin 10
+                    check wifi_ssh 12
+                fi
+                if [ "$timed" = 0 ] && grep -qx start=throughput /run/ct1.metrics; then
+                    timed=1
+                    check latency 40
+                fi
+                if [ "$measured" = 0 ] && grep -qx 'start=wait_load' /run/ct1.metrics; then
+                    measured=1
+                    measure idle 8
+                    log "start=load"
+                    (check load 200; touch /run/load-ended) &
+                    load_pid=$!
+                    measure load 206
+                    wait "$load_pid" || log "FAIL load_process value=$? limit=0"
+                    mkdir /ct/load-ended || log "FAIL load_marker value=$? limit=0"
+                fi
+                if [ "$filled" = 0 ] && grep -qx pressure=full /run/ct1.metrics; then
+                    filled=1
+                    check fill 10
+                    check login 12
+                    mkdir /ct/pressure-checked || log "FAIL pressure_marker value=$? limit=0"
+                fi
+            fi
+            if grep -qx "done=$stage" /run/ct1.metrics; then
+                if /keeper errors >/run/error.next; then mv /run/error.next /run/inner.errors; fi
+                cat /run/ct1.metrics >>"$result"
+                : >/run/ct1.metrics
+                break
+            fi
+        fi
+        sleep 1
+    done
+    case "$stage" in
+        first) group=box; flag=/run/ct1.stop ;;
+        second)
+            group=second; flag=/run/ct2.stop
+            # The PTY and apt share a CPU ceiling. Start after independent
+            # package checks have finished, including when a package failed.
+            check banner 16
+            if grep -q '^SKIP sudo fixture' "$result"; then
+                log 'SKIP sudo_login fixture'
+            else
+                check sudo_login 12
+            fi ;;
+    esac
+    if [ "$stage" != third ]; then
+        log "init_kill=supervisor"
+        touch "$flag"
+        wait "$keeper"
+        keeper=''
+        grep -qx 'populated 0' "$group/cgroup.events"
+        log "init_reaped=1"
+        echo supervisor-test >/run/last-inner-stop
+    fi
+done
+stage=serving
+for item in before login banner after wifi_ssh rejoin latency load; do
+    grep -q "^PASS local_$item " "$result" || log "FAIL probe_$item value=incomplete limit=pass"
+done
+if grep -q '^FAIL ' "$result"; then finish FAIL; else finish PASS; fi

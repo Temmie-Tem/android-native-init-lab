@@ -1,0 +1,16 @@
+#!/bin/sh
+# Never packaged. Virtual UID 1000 only, with the dummy display fixture.
+set -eu
+export PATH=/usr/bin:/bin
+panel read >/dev/null
+panel off >/dev/null
+panel confirm-dark >/dev/null
+sleep 2
+panel admit >/dev/null
+echo VIRTUAL_DARK_ADMITTED
+while :; do
+    read -r sec rest </proc/uptime
+    [ "${sec%.*}" -lt 1800 ] || break
+    heartbeat
+    sleep 10
+done

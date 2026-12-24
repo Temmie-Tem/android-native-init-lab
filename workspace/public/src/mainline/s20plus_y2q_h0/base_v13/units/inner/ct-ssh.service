@@ -1,0 +1,8 @@
+[Unit]
+DefaultDependencies=no
+[Service]
+ExecStart=/usr/sbin/sshd -D -e -f /etc/ssh/sshd_config
+Restart=on-failure
+RestartSec=2
+StandardOutput=null
+StandardError=null

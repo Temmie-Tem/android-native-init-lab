@@ -1,0 +1,12 @@
+[Unit]
+DefaultDependencies=no
+After=resident-ssh.service resident-http.service
+[Service]
+Type=simple
+Delegate=cpu memory pids
+MemoryMax=768M
+TasksMax=144
+OOMPolicy=continue
+ExecStart=/usr/bin/supervise
+StandardError=journal
+UMask=0022

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Restricted to an outer RAM snapshot. Never grant syslog capabilities to lab.
+set -eu
+n=${1:-400}
+case "$n" in ''|*[!0-9]*|?????*) exit 2 ;; esac
+[ "$n" -ge 1 ] && [ "$n" -le 2000 ] || exit 2
+tail -n "$n" /run/kernel.tail | tail -c 131072
