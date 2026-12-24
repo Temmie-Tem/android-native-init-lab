@@ -39,7 +39,7 @@ def source(run):
     return info['census']|dict(map_sha256=row['post']),verify(info['nonce']).read_bytes(),key.read_bytes()
 
 
-def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
+def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False,working=None):
     out=folder/profile
     out.mkdir()
     for f in (source_dir or BASE).iterdir():
@@ -48,7 +48,11 @@ def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
     pair_build.reader(out)
     pair_build.bindings(out,facts,nonce)
     p=out/'worker.inc'
-    p.write_text(slot_build.specialize(out,profile,p.read_text(),False))
+    if working is None:
+        p.write_text(slot_build.specialize(out,profile,p.read_text(),False))
+    else:
+        require(rehearsal and source_dir is not None,'server7 rehearsal only')
+        working.specialize(out,profile,False)
     if rehearsal:
         require(source_dir is not None,'server6 only')
         p.write_text(only(p.read_text(),'    proof.rc=do_once();',
@@ -79,7 +83,11 @@ def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
                 c=c.replace(a,b)
             require(c!=p.read_text(),f)
             p.write_text(c)
-    base.compile_init(out,PROFILES[profile][2],['-DNONCE_WRITER']+(['-DSERVER6'] if source_dir else []))
+    if working is not None:
+        working.board_runtime(out)
+        base.compile_init(out,working.STAYS[profile].seconds,['-DNONCE_WRITER','-DSERVER7'])
+    else:
+        base.compile_init(out,PROFILES[profile][2],['-DNONCE_WRITER']+(['-DSERVER6'] if source_dir else []))
     sp.run(['file',out/'init'],check=True)
 
 
