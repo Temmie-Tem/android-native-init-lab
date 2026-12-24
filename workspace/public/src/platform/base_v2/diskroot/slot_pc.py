@@ -13,8 +13,9 @@ from slots.mirror import relay,web_site,SITE
 HERE=Path(__file__).resolve().parent
 WORK=HERE.parents[4]/'private'
 HOST=WORK.parents[1].parent/'android-native-init-lab-honey/workspace/private/keys-server/s22.pub'
-HELP="""s22 [--profile server6-short|server6|server5|server5-73|server5-73m] [wifi|usb] [command]
-  server5, server5-73 and server5-73m use the RAM client (shell, show, watch, export, add/remove)
+RAM_PROFILES=('server5','server5-73','server5-73m','server5-73k-30','server5-73k')
+HELP="""s22 [--profile server6-short|server6|server5|server5-73|server5-73m|server5-73k-30|server5-73k] [wifi|usb] [command]
+  server5 profiles use the RAM client (shell, show, watch, export, add/remove)
   no command       interactive disk shell, RAM rescue on failure
   show | slots | apt status | watch | export | ram | resume
   publish lighttpd|nginx 80|81 | ports | unpublish
@@ -122,7 +123,7 @@ def main(argv):
     if args[:1]==['--profile'] and len(args)>1:
         profile=args[1]
         del args[:2]
-    if profile in ('server5','server5-73','server5-73m'):
+    if profile in RAM_PROFILES:
         # Keep RAM sessions out of the slot protocol, proxy and disk commands.
         sys.path.insert(0,str(HERE.parent/'resident_ram'))
         import server5_pc

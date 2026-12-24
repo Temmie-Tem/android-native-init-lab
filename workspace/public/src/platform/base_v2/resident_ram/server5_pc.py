@@ -21,7 +21,8 @@ MAIN=first.MAIN/'workspace/private'
 HONEY=first.MAIN.with_name('android-native-init-lab-honey')/'workspace/private'
 IMAGES=MAIN/'outputs/s22plus-lean-images'
 RUNS=MAIN/'runs/s22plus-lean'
-KERNEL73=('server5-73','server5-73m')
+INTACT={'server5-73k-30':(1800,'BV2-ARMED-FINISH-30M'), 'server5-73k':(21600,'BV2-SERVER5-6H')}
+KERNEL73=('server5-73','server5-73m',*INTACT)
 HONEY_PROFILES=('server5',*KERNEL73)
 
 
@@ -55,8 +56,13 @@ def connect(name,link):
     from exercise import station, host_key
     value=read(IMAGES/name/'delivery.json')
     seconds=value['duration']
-    pc.check(value['ap']['sha256']==read(private/'outputs'/name/'delivery.json')['ap']['sha256']
-             and seconds in range(3600,43201,3600) and value['study']==f'BV2-SERVER5-{seconds//3600}H')
+    pc.check(value['ap']['sha256']==read(private/'outputs'/name/'delivery.json')['ap']['sha256'])
+    if name in INTACT:
+        actual=(seconds,value['study'])
+        if actual!=INTACT[name]:
+            raise ValueError(f"check=client_study value={actual} limit={INTACT[name]}")
+    else:
+        pc.check(seconds in range(3600,43201,3600) and value['study']==f'BV2-SERVER5-{seconds//3600}H')
     trace=pc.current(RUNS,verify(value['binding']).read_bytes(),duration=seconds)/'station'
     report=station.decode(trace,value,read(trace/'consumed.json')['owner'])
     pc.check(report['send_accepted'] and len(report['events'])==27 and not (trace/'shutdown.json').exists())
@@ -163,7 +169,7 @@ def main(argv=None,profile=None):
         if name in KERNEL73 or args[1] in KERNEL73:
             raise ValueError('check=repack_kernel value=7.3.11 limit=7.2.11 (use server573.py)')
         name=args[1]
-    if not re.fullmatch(r'server5(?:-[a-z0-9]+)?',name):
+    if name not in INTACT and not re.fullmatch(r'server5(?:-[a-z0-9]+)?',name):
         raise SystemExit('invalid image name')
     if args==['fingerprint']:
         return fingerprint(host)
@@ -182,7 +188,7 @@ def main(argv=None,profile=None):
             pc.check(len(args)==2)
             update(ssh,secret,args[0],parse(Path(args[1]).read_bytes()))
             print('RAM operator key list updated')
-        elif args==['watch'] and name=='server5-73m':
+        elif args==['watch'] and name in ('server5-73m',*INTACT):
             watch(ssh,work,seconds,False,proof,memory=True)
         elif args in (['watch'],['export']):
             watch(ssh,work,seconds,args==['export'],proof)

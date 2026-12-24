@@ -1,0 +1,12 @@
+--- a/workspace/private/tools/lean/away_task.py
++++ b/workspace/private/tools/lean/away_task.py
+@@ -7,4 +7,8 @@
+ from s22plus_native_records_v3 import publish, read
+ d = ROOT/'workspace/private/outputs/s22plus-lean-images'/sys.argv[1]
+ assert sys.argv[2].strip()
+-publish(d/'task-away.json', dict(read(d/'task.json'), unattended=sys.argv[2])); print(d/'task-away.json')
++sys.path.insert(0,str(ROOT/'workspace/public/src/platform/base_v2/dtmem'))
++from away_reservations import check_away_reservations
++task = read(d/'task.json')
++print('full reservations, DTB SHA-256', check_away_reservations(task))
++publish(d/'task-away.json', dict(task, unattended=sys.argv[2])); print(d/'task-away.json')
