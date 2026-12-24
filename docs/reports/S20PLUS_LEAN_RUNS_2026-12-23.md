@@ -750,3 +750,20 @@ and admitted at 09:25:00.
   not evidence against 7.3.11, and not evidence for it either.
 
 Run 40 closed `ANDROID_CLOSED_HEALTHY` at 09:40:06.
+
+## Run 41: U8, cold start plus high speed, 708 MiB/s read
+
+AP `b8ffb30b…`, started 09:40:15 on 12-24, attended. All 47 stages, `worker=0`.
+
+- Linux started the link itself, proved identity, GPT and one 1 MiB hash in the slow gear,
+  then made **one power mode change to gear 3, rate B, two lanes each way**. Read back:
+  `gear=3/3 lanes=2/2 series=2 mode=11 term=1/1`. No PACP error.
+- The same 1 MiB was read once slow (1.685 s) and twice fast (0.033 s each). All three
+  hashes match, and the GPT matches in both gears.
+- Two active transmit lanes work. The firmware's own warm link had only one active.
+- 1 GiB at depth 1 in 3.70 s, **276.5 MiB/s**. At depth 4 in 1.45 s, **707.6 MiB/s**, CPU
+  10.6 and 15.2 %, peak 42.6 °C.
+- 16,384 benchmark completions came by interrupt, none by the fallback. This confirms that
+  the U7 figures measured the 4 ms polling.
+- Not shown: sustained load, error recovery, idle power states, writes.
+
