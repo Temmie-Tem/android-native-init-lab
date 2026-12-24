@@ -6,21 +6,19 @@ This file grants no device authority.
 
 ## Evidence through 24 December 2026
 
-The [lean log](docs/reports/S20PLUS_LEAN_RUNS_2026-12-23.md) records
-Debian with systemd and Wi-Fi (16), an hour with the panel off on base
-v1.2 (33), a cold UFS start (37) and four read-only disks (38).
-Run 40 booted Linux 7.3.11 and closed healthy. Host heartbeat and
-network lifetime faults cut the planned half hour to 15.9 minutes.
-
-Run 41 started cold, checked the GPT and data hash, then reached gear 3.
-A 1 GiB read measured 276.5 MiB/s at depth one and 707.6 MiB/s at four.
-The log ends before final health.
+The logs of [runs 1 to 44](docs/reports/S20PLUS_LEAN_RUNS_2026-12-23.md) and
+[from 45 on](docs/reports/S20PLUS_LEAN_RUNS_2026-12-24.md) record an hour with
+the panel off (33), 804 MiB/s of storage reads for a minute with recovery
+after a forced stop (43), a census of the data area (44) and a 30-minute
+Debian server with an operator login (45). High-resolution timers (47) and
+idle ticks (48) removed the 4 ms delays and 89 % of the timer wake-ups. The
+idle input stayed near 240 mA.
 
 ## Next
 
-Reconcile run 41 with its owner first. The next useful comparison is a
-full half hour on 7.3.11 with the corrected client. Sustained UFS reads,
-error recovery and idle power remain open. No storage write is planned.
+Three open points stand before a server that runs alone: proof of a dark
+panel without a person, a watchdog that covers a hang, and a place for Linux
+storage. No storage write is planned without its own approval.
 
 ## Historical markers
 
