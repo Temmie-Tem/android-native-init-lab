@@ -1,0 +1,10 @@
+[Unit]
+DefaultDependencies=no
+Requires=systemd-journald.service
+After=systemd-journald.service
+[Service]
+StandardOutput=null
+StandardError=journal
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -e /keys.sh

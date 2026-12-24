@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fixed write only. A disabled extension returns failure.
+printf 'beat\n' > /sys/kernel/y2q_pulse

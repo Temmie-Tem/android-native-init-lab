@@ -1,0 +1,17 @@
+#!/bin/sh
+# Outer systemd starts this before the first inner clone.
+set -eu
+set_if_present() {
+    file=/proc/sys/kernel/$1
+    if ! test -e "$file"; then echo "$1=absent"; return; fi
+    if ! printf '%s\n' "$2" >"$file" || [ "$(cat "$file")" != "$2" ]; then
+        echo "check=$1 value=$(cat "$file") limit=$2"
+        exit 1
+    fi
+    echo "$1=$2"
+}
+set_if_present kptr_restrict 2
+set_if_present dmesg_restrict 1
+set_if_present io_uring_disabled 2
+set_if_present perf_event_paranoid 3
+set_if_present modprobe ''

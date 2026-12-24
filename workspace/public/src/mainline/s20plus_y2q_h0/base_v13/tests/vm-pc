@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+until test -f /run/proceed; do sleep 1; done
+ct-ip link set lo up
+ct-ip addr add PC/24 dev peer0
+ct-ip link set peer0 up
+ct-ip addr add WEB/32 dev lo
+(cd /archive && OPENSSL_CONF=/dev/null /tls-server s_server -quiet -HTTP -accept WEB:443 -cert /mirror.pem -key /mirror.key) &
+cat >/run/dhcpcfg <<CONFIG
+interface peer0
+start PHONE
+end PHONE
+max_leases 1
+option subnet NETMASK
+option router PC
+option dns PC
+option lease 3600
+lease_file /run/virtual.leases
+pidfile /run/virtual.pid
+CONFIG
+touch /run/virtual.leases
+busybox udhcpd -f /run/dhcpcfg &
+server=$!
+echo "$server" >/run/dhcp.ready
+# Local mirror and independent simulated NTP sources only. No client, no SSH.
+for a in TIMESERVERS; do ct-ip addr add "$a/32" dev lo; done
+PYTHONHOME=/seed/usr LD_LIBRARY_PATH=/seed/usr/lib/aarch64-linux-gnu /seed/usr/bin/python3 -B /ntp-stub PC WEB TIMESERVERS &
+wait

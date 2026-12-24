@@ -1,0 +1,10 @@
+[Unit]
+DefaultDependencies=no
+After=resident-ssh.service resident-http.service
+[Service]
+Type=simple
+UMask=0077
+ExecStart=/bin/station
+TimeoutStartSec=155
+StandardOutput=null
+StandardError=null

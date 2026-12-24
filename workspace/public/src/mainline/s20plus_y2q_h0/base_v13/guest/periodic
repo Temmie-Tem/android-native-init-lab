@@ -1,0 +1,33 @@
+#!/bin/sh
+# Third cgroup stays under the ct1.service delegation. No heartbeat authority.
+set -u
+table=/run/light
+echo 'uptime_s peak_mC input_uA memory_B wifi_drops offset_ms ssh http' >"$table"
+step=@INTERVAL@
+limit=@CAP@
+read -r up rest </proc/uptime
+due=$(( (${up%.*}/step+1)*step ))
+while [ "$due" -lt "$limit" ]; do
+    read -r up rest </proc/uptime
+    left=$((due-${up%.*}))
+    if [ "$left" -gt 0 ]; then sleep "$left"; fi
+    read -r up rest </proc/uptime
+    peak=$(awk -F= '$1=="peak_mc" {print $2}' /run/board/status)
+    input=$(awk '{for(i=1;i<=NF;i++) if ($i ~ /^input_uA=/) {split($i,a,"="); print a[2]}}' /sys/kernel/y2q_status)
+    mem=$(cat third/memory.current)
+    drops=$(cat /run/reconnects 2>/dev/null || echo 0)
+    offset=unknown
+    if timeout -k 1 9 testpeer run offset >/run/sample.offset; then
+        offset=$(tail -1 /run/sample.offset)
+    else
+        tail -15 /run/sample.offset >>/run/ct2.errors
+    fi
+    ssh=0; http=0
+    timeout -k 1 12 testpeer run login || ssh=$?
+    timeout -k 1 8 testpeer run light || http=$?
+    echo "${up%.*} ${peak:-unknown} ${input:-unknown} ${mem:-unknown} $drops $offset $ssh $http" >>"$table"
+    if [ "$ssh,$http" != "0,0" ]; then
+        echo "check=light_ssh_http value=$ssh,$http limit=0,0" >>/run/ct2.errors
+    fi
+    due=$((due+step))
+done

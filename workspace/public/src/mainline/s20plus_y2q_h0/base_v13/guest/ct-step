@@ -1,0 +1,87 @@
+#!/bin/sh
+# Only fixed operations. Run as CT root, with the same limits as the shell.
+set -eu
+listener() {
+    # systemd Type=simple can be active before the server binds.
+    i=0
+    while [ "$i" -lt 6 ]; do
+        if awk -v port="$1" '$4=="0A" && $2 ~ (":" port "$") {ok=1} END {exit !ok}' /proc/net/tcp; then return 0; fi
+        i=$((i+1))
+        sleep 1
+    done
+    echo "check=listen port_hex=$1 value=absent limit=LISTEN timeout_s=6"
+    return 1
+}
+case "$1" in
+ssh) systemctl is-active ct-ssh.service; listener 08AF ;;
+dns) getent ahostsv4 deb.debian.org >/dev/null ;;
+update) apt-get update ;;
+tree)
+    apt-get -y --no-install-recommends install tree
+    tree --version
+    ;;
+sudo)
+    mkdir -p /var/cache/ct-fetch
+    chown 42:65534 /var/cache/ct-fetch
+    chmod 700 /var/cache/ct-fetch
+    cd /var/cache/ct-fetch
+    apt-get download sudo
+    set -- sudo_*_arm64.deb
+    test "$#" = 1
+    dpkg-deb -x "$1" /root/payload
+    cp -a /root/payload/usr/bin/sudo /usr/bin/
+    cp -a /root/payload/usr/libexec/sudo /usr/libexec/
+    chmod 4755 /usr/bin/sudo
+    sudo -V >/dev/null
+    ;;
+honey)
+    for unit in honey-app honey-proxy; do
+        i=0
+        while [ "$i" -lt 50 ]; do
+            i=$((i+1))
+            systemctl is-active "$unit.service" && break
+            sleep 1
+        done
+        if ! systemctl is-active "$unit.service"; then
+            systemctl show "$unit.service" -p Result -p SubState -p ExecMainStatus -p ExecMainCode
+            journalctl --no-pager -u "$unit.service" -n 10 -o cat
+            exit 1
+        fi
+    done
+    listener 46A0
+    ;;
+journal)
+    systemctl is-active systemd-journald.service
+    journalctl --no-pager -u honey-app.service -o cat -n 12 | grep '^recorded '
+    ;;
+before|retained|after|rejoin|load) exec python3 -IB /observe.py "$1" ;;
+wait_wifi) until test -d /wifi-ready; do sleep 1; done ;;
+wait_load) until test -d /load-ended; do sleep 1; done ;;
+refresh)
+    # Empty lists force a new signed download after the interruption.
+    mkdir -p /var/lib/apt/recheck/partial
+    apt-get -o Dir::State::lists=/var/lib/apt/recheck update
+    ;;
+throughput)
+    # trixie main ARM64 Packages, checked against the retained signed index.
+    path=pool/main/i/installation-guide/installation-guide-arm64_20250803+deb13u1_all.deb
+    hash=10623e3b9814fe02c7e200a708edbdb275b814b3aac7441effef4d11445d2d73
+    bytes=20120232
+    mkdir -p /var/cache/ct-fetch
+    chown 42:65534 /var/cache/ct-fetch
+    chmod 700 /var/cache/ct-fetch
+    dest=/var/cache/ct-fetch/sample.deb
+    trap 'rm -f "$dest"' EXIT
+    read -r start rest </proc/uptime
+    /usr/lib/apt/apt-helper download-file "https://deb.debian.org/debian/$path" "$dest" "SHA256:$hash"
+    read -r end rest </proc/uptime
+    actual=$(wc -c <"$dest")
+    echo "check=file_size value=$actual limit=$bytes"
+    test "$actual" -eq "$bytes"
+    awk -v a="$start" -v b="$end" -v n="$bytes" 'BEGIN {
+        if(b<=a) {print "clock window too short";exit 1}
+        printf "download bytes=%d ms=%.0f KiB_s=%.1f\n",n,(b-a)*1000,n/1024/(b-a)
+    }' >>/report
+    ;;
+*) exit 2 ;;
+esac
