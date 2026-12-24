@@ -94,7 +94,7 @@ def inputs(work):
     return output
 
 
-def archive(work,mode,seed,heat=None,publication=None):
+def archive(work,mode,seed,heat=None,publication=None,*,continuation=False):
     out=inputs(work)
     # All endpoints are in this VM. No host interface or outside resolver.
     original=(LAB/'diskroot4/server5.l1').read_text()
@@ -111,6 +111,10 @@ def archive(work,mode,seed,heat=None,publication=None):
     wire=(DISK/'slots/lan_vm.inc').read_text()
     (work/'links.inc').write_text('static int peer_ns;\n'+wire[wire.index('static struct rtattr'):wire.index('static void vm_lan')])
     sp.run([sys.executable,"-B",HERE/"storage.py",work,seed,'server7-cut' if mode in ('cut','spent') else 'server7-30',mode],check=True)
+    if continuation:
+        require(mode=='cut' and not publication and not heat,'isolated VM recovery only')
+        import continuation as experiment
+        experiment.inject(work)
     if publication:
         from publication import instrument
         instrument(work,publication=='old')
@@ -169,6 +173,10 @@ def archive(work,mode,seed,heat=None,publication=None):
     if mode=='cut':
         sp.run([sys.executable,'-B',HERE/'gate.py','watchdog'],check=True)
         blobs['test-watchdog']=(modules.parent/'watchdog.ko').read_bytes()
+    if continuation:
+        blobs['lab-secret']=os.urandom(32)
+        blobs['lab-binding']=hashlib.sha256(os.urandom(32)+b''.join(
+            hashlib.sha256(blobs[k]).digest() for k in sorted(blobs))).digest()
     archive_modes={}
     if mode=='station':
         import station_fixture
@@ -230,6 +238,7 @@ def archive(work,mode,seed,heat=None,publication=None):
     from unittest.mock import patch
     with patch.object(model.vm.gzip,'compress',lambda data,mtime:data):
         (work/'boot.cpio').write_bytes(model.vm.archive(files))
+    if continuation:return blobs['lab-secret'],blobs['lab-binding']
 
 
 def seed_disk(work):
