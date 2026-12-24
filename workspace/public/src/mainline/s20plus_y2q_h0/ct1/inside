@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+: >/report
+exec >>/inside.log 2>&1
+step=init
+trap 'echo "check=$step value=$? limit=0" >>/report; echo inside=failed >>/report' EXIT
+read -r up rest </proc/uptime
+echo "boot=$1 outer_uptime_s=${up%.*} pid1=$(cat /proc/1/comm)" >>/report
+test "$(cat /proc/1/comm)" = systemd
+if [ "$1" = first ]; then
+    step=probe
+    /probe >>/report
+    echo done=first >>/report
+else
+    step=ssh
+    echo "$up" >/started
+    /usr/sbin/sshd -f /etc/ssh/sshd_config
+    echo ssh=ready >>/report
+    step=dns
+    getent ahostsv4 deb.debian.org >/dev/null
+    echo dns=ok >>/report
+    step=update
+    apt-get update
+    echo update=ok >>/report
+    step=install
+    apt-get -y --no-install-recommends install tree
+    tree --version
+    echo tree=ok >>/report
+    if ! test -f /fixture; then
+        # No ARM64 sudo was available offline. Use only the package selected
+        # by the authenticated trixie index. Keep configuration local to CT1.
+        step=sudo
+        cd /root
+        apt-get download sudo
+        set -- sudo_*_arm64.deb
+        test "$#" = 1
+        dpkg-deb -x "$1" /root/payload
+        cp -a /root/payload/usr/bin/sudo /usr/bin/
+        cp -a /root/payload/usr/libexec/sudo /usr/libexec/
+        chmod 4755 /usr/bin/sudo
+        echo sudo=installed >>/report
+    fi
+    step=pc_login
+    i=0
+    until test -f /home/lab/login; do
+        i=$((i+1))
+        if [ "$i" -gt 160 ]; then echo "check=PC_login value=absent limit_s=160" >>/report; exit 1; fi
+        sleep 1
+    done
+    read -r end rest </proc/uptime
+    echo "pc_login=ok container_uptime_s=$((${end%.*}-${up%.*}))" >>/report
+    echo done=second >>/report
+fi
+trap - EXIT
+exec sleep 535
