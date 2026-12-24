@@ -14,6 +14,7 @@ D=SLOTS.parent
 BASE=Path((ROOT/'s3-final.log').read_text().splitlines()[0])
 LAB=ROOT/'media'
 SERVER6=None
+LINKS=('refuse-links','after-refuse','stuck-seed','stuck-boot','stuck-fixed')
 REFUSAL={'missing':'slots_parent','dirty':'gate_9','mismatch':'first_S3_map','bad-keys':'operator_auth'}
 PACKAGES='nano tree curl bash-completion htop strace cpio iw iputils-ping dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common libffi8 libatomic1 libjansson4 libexpat1 libbrotli1 libqrtr1 libqrtr-dev'
 
@@ -32,7 +33,11 @@ def build(out,profile,kind):
     if SERVER6:(out/'server6').touch()
     if lan:(out/'lan').touch()
     if kind=='nginx':(out/'web').touch()
-    if kind=='resume':(out/'resume').touch()
+    if kind in ('resume','after-refuse'):(out/'resume').touch()
+    if kind in LINKS:(out/'banner').touch()
+    if kind in ('refuse-links','stuck-seed','stuck-boot','after-refuse'):(out/'tiny').touch()
+    if kind=='stuck-seed':(out/'legacy').touch()
+    if kind=='stuck-boot':(out/'rescue').touch()
     sp.run([sys.executable,'-B',D/'pair_fixture.py',out,profile,'suite'],check=True)
     sp.run(['aarch64-linux-gnu-gcc','-Os','-Wall','-Werror','-static','-s',SLOTS/'client.c','-o',out/'client'],check=True)
     sp.run(['file',out/'client'],check=True)
@@ -95,8 +100,33 @@ def build(out,profile,kind):
     (out/'job.gz').write_bytes(model.vm.archive(entries))
 
 
+def link_checks(kind,text,r):
+    """Banner, selector and rescue expectations of the clone-limit cases."""
+    live=re.findall(r'VM LIVE (.*)',text)
+    final=re.findall(r'VM FINAL (.*)',text)
+    require(live and final,'banner lines')
+    if kind=='refuse-links':
+        # Preflight in the live session, then the checkpoint refuses at close.
+        require('LIVE_CHECK_REFUSED' in text and re.search(r'check=clone_links measured=(6[5-9]|[7-9]\d) limit=64',text) and
+                'file=home/lab/links/' in text,'live preflight')
+        require('checkpoint refused' in live[-1] and 'check=clone_links' in live[-1] and
+                'file=home/lab/links/' in live[-1] and 'limit=64' in live[-1],'live banner '+live[-1])
+        require('VM shell PASS' in text,'live session must go on')
+        require('RAM fallback' in final[-1] and 'check=clone_links' in final[-1] and
+                re.search(r'measured=(6[5-9]|[7-9]\d) limit=64',final[-1]) and 'file=home/lab/links/' in final[-1],'final banner '+final[-1])
+        require(r['check']=='clone_links','refusal check')
+    elif kind in ('after-refuse','stuck-seed','stuck-fixed'):
+        require('VM shell PASS' in text and not r['errno'],'session')
+        require({'after-refuse':'CLEAN_AFTER_REFUSAL','stuck-seed':'LINKS_SEALED','stuck-fixed':'FIXED_CLONE_OK'}[kind] in text,'marker')
+    else:
+        require('RESCUE_READONLY_OK' in text and 'VM shell PASS' in text,'rescue session')
+        require(r['check']=='clone_links' and r['errno'],'recorded refusal')
+        require('read-only rescue' in live[-1] and 'check=clone_links' in live[-1],'rescue banner '+live[-1])
+        require('file=home/lab/links/' in final[-1] and 'limit=64' in final[-1],'final banner '+final[-1])
+
+
 def run(kind,profile,donor):
-    require(profile in ('s4-short','s4-long') and (SERVER6 and (kind in REFUSAL or kind=='cut-remove') or kind in ('home-test','remove-test','verify-test','one','idle','nginx','lan','restore','disabled','stop','batch','again','failure','cut','rollback','upgrade','firmware','resume','reject')),'role')
+    require(profile in ('s4-short','s4-long') and (SERVER6 and (kind in REFUSAL or kind=='cut-remove') or kind in ('home-test','remove-test','verify-test','one','idle','nginx','lan','restore','disabled','stop','batch','again','failure','cut','rollback','upgrade','firmware','resume','reject')+LINKS),'role')
     require(donor==BASE or (donor.parent==STORE and donor.name.startswith('vm-')),'VM seed')
     out=Path(tempfile.mkdtemp(dir=STORE,prefix='vm-'+kind+'-'))
     print(out,flush=True)
@@ -150,6 +180,8 @@ def run(kind,profile,donor):
         require(r['check']==REFUSAL[kind] and r['errno'] and r['phase']<4 and
                 r['blocks']==r['sent']==r['flushes']==0 and 'VM BANNER server6 RAM fallback' in text and
                 ('check='+r['check']+' measured=') in text,'unchanged refusal')
+    elif kind in LINKS:
+        link_checks(kind,text,r)
     elif kind=='stop':
         require('VM STOP CLOSED' in text and 'VM HTTP port=80 peer=home ready=0' in text and
                 r['check']=='publish_live' and r['pending']==r['denied']==0,'early stop cleanup')

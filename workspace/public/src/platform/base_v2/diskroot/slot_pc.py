@@ -117,7 +117,8 @@ def main(argv):
             server.update(ssh,secret,args[0],public)
             print('Operator list committed. Applies to new logins.')
             return 0
-        if args==['slots']:return sp.call(ssh+['cat /slot/status'])
+        if args==['slots']:
+            return tty('if test -S /slot/control; then /usr/bin/slot-enter check; fi; cat /slot/status')
         if args==['apt','status']:return tty('cat /slot/status && exec /usr/bin/slot-enter apt-status')
         if args==['ram']:return tty('cat /slot/status && exec bash --noprofile --norc -i')
         if args and args[0] in ('publish','ports','unpublish'):

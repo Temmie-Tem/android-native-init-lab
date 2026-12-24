@@ -109,7 +109,18 @@ if slot_job:
     reboot(RB_POWER_OFF);''')
             shutil.copyfile(SLOTS/'keys_vm.inc',out/'keys_vm.inc')
             code=only(code,'int main(void){','#include "keys_vm.inc"\nint main(void){')
-            terminal=only(terminal,'            step++;','            vm_keys();\n            step++;')
+            if not (out/'rescue').exists():
+                # A read-only rescue never restores supplemental operators.
+                terminal=only(terminal,'            step++;','            vm_keys();\n            step++;')
+        if (out/'banner').exists():
+            code=only(code,'    dprintf(1,"VM end','''    {static char line[70000];FILE *b=fopen(S6_RAM "status","r");
+     if(b && fgets(line,sizeof line,b))dprintf(1,"VM FINAL %s",line);
+     if(b)fclose(b);}
+    dprintf(1,"VM end''')
+            terminal=only(terminal,'    life->slot_utc=2; /* The fixture\'s scheduled end. */','''    {static char line[70000];FILE *b=fopen("/slot/status","r");
+     if(b && fgets(line,sizeof line,b))dprintf(1,"VM LIVE %s",line);
+     if(b)fclose(b);}
+    life->slot_utc=2; /* The fixture\'s scheduled end. */''')
         if (out/'web').exists():
             terminal=only(terminal,'execl("/slot-enter","slot-enter",NULL);',
                           'execl("/slot-enter","slot-enter","web",NULL);')

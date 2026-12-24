@@ -38,6 +38,7 @@ int main(int argc,char **argv)
     const char *base=strrchr(argv[0],'/');
     if(!strcmp(base?base+1:argv[0],"slot-enter") && argc==1)op='S';
     if(!strcmp(base?base+1:argv[0],"slot-enter") && argc==2 && !strcmp(argv[1],"resume"))op='Y';
+    if(argc==2 && !strcmp(argv[1],"check"))op='V';
     if(argc==2 && !strcmp(argv[1],"update"))op='U';
     if(argc==2 && !strcmp(argv[1],"upgrade"))op='G';
     if(argc>2 && !strcmp(argv[1],"install"))op='I';
@@ -74,7 +75,8 @@ int main(int argc,char **argv)
     int login=op=='S'||op=='Y'||op=='H';
     int s=socket(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0);
     struct sockaddr_un a={.sun_family=AF_UNIX};
-    strcpy(a.sun_path,(login || strchr("TLlWwOP",op))?"/slot/control":"/run/packages");
+    int inspect=op=='V' && !strcmp(base?base+1:argv[0],"slot-enter");
+    strcpy(a.sun_path,(inspect || login || strchr("TLlWwOP",op))?"/slot/control":"/run/packages");
     if(s<0)return 125;
     if(op=='Y'){
         for(int n=0;access(a.sun_path,F_OK) && n<300;n++)sleep(1);

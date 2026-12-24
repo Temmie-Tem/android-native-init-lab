@@ -31,13 +31,13 @@ static int mount_view(int dir)
 {
     char path[96];
     struct stat held,current;
-    snprintf(path,sizeof path,"%s/" PUBLISHED "/%c",L2_ROOT,trial_slot);
+    snprintf(path,sizeof path,"%s/" PUBLISHED "/%c",L2_ROOT,read_only_session?current_slot:trial_slot);
     /* An fd opened by the parent still points into its mount namespace.
      * Resolve the target again inside this namespace and compare inodes. */
     if (mount(NULL,"/",NULL,MS_REC|MS_PRIVATE,NULL) || fstat(dir,&held) || chdir(path) ||
         stat(".",&current) || held.st_dev!=current.st_dev || held.st_ino!=current.st_ino ||
         close(dir) || mount(".",".",NULL,MS_BIND,NULL)) return 1;
-    if (chdir(path) || mount(NULL,".",NULL,MS_REMOUNT|MS_BIND|MS_NOSUID|MS_NODEV|MS_NOATIME,NULL)) return 2;
+    if (chdir(path) || mount(NULL,".",NULL,MS_REMOUNT|MS_BIND|MS_NOSUID|MS_NODEV|MS_NOATIME|(read_only_session?MS_RDONLY:0),NULL)) return 2;
     const char *folders[]={"run","tmp","dev","sys","proc"};
     for (int i=0;i<5;i++) {
         int fd=slot_file(AT_FDCWD,folders[i],O_DIRECTORY|O_RDONLY);
@@ -64,11 +64,12 @@ static int mount_view(int dir)
      * only its empty mount point. Never execute an on-disk replacement. */
     const char *helper="usr/sbin/policy-rc.d";
     int fd=slot_file(AT_FDCWD,helper,O_RDONLY);
-    if (fd<0 && errno==ENOENT) fd=slot_file(AT_FDCWD,helper,O_CREAT|O_EXCL|O_WRONLY);
+    if (!read_only_session && fd<0 && errno==ENOENT) fd=slot_file(AT_FDCWD,helper,O_CREAT|O_EXCL|O_WRONLY);
     struct stat st;
-    if (fd<0 || fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_size || st.st_nlink!=1 ||
+    if (!(read_only_session && fd<0 && errno==ENOENT) &&
+        (fd<0 || fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_size || st.st_nlink!=1 ||
         st.st_uid || close(fd) || mount("/s4/policy-rc.d",helper,NULL,MS_BIND,NULL) ||
-        mount(NULL,helper,NULL,MS_REMOUNT|MS_BIND|MS_RDONLY|safe,NULL)) return 8;
+        mount(NULL,helper,NULL,MS_REMOUNT|MS_BIND|MS_RDONLY|safe,NULL))) return 8;
     if (chroot(".") || chdir("/") || clearenv() || restrict_slot()) return 9;
     return 0;
 }
@@ -117,14 +118,15 @@ static pid_t lab_shell(int terminal,int web)
         setgroups(0,NULL) || setgid(1000) || setuid(1000) || chdir("/home/lab")) _exit(125);
     umask(022);
     char prompt[]="PS1=lab@s22-A:\\w\\$ ";
-    prompt[12]=trial_slot;
+    prompt[12]=read_only_session?current_slot:trial_slot;
     char *const env[]={"HOME=/home/lab","USER=lab","LOGNAME=lab","SHELL=/bin/bash",
        "LANG=C.UTF-8","TERM=xterm-256color","TZ=Asia/Seoul","PATH=/run/s4:/usr/bin:/bin:/usr/sbin:/sbin",
        prompt,web?"https_proxy=http://" SLOT_STATION ":3143":NULL,NULL};
     char *const argv[]={"bash","--noprofile","--norc","-i",NULL};
     if(recovered_trial)
         dprintf(1,"Previous session incomplete. Working from verified %c. Uncommitted trial retained separately.\n",current_slot);
-    dprintf(1,"Debian %c on native_data. lab login. apt update, install, remove or upgrade. apt service nginx|cron|stop. apt rollback discards this trial.\n",trial_slot);
+    if(read_only_session)dprintf(1,"Debian %c read-only rescue. Copy out files. No changes or publication.\n",current_slot);
+    else dprintf(1,"Debian %c on native_data. lab login. apt update, install, remove or upgrade. apt service nginx|cron|stop. apt rollback discards this trial.\n",trial_slot);
     execve("/bin/bash",argv,env);
     _exit(127);
 }
@@ -153,12 +155,26 @@ static int request(int listener,int login,pid_t *shell,int *reply)
         h->cmsg_level==SOL_SOCKET && h->cmsg_type==SCM_RIGHTS &&
         h->cmsg_len==CMSG_LEN(sizeof io) && !CMSG_NXTHDR(&m,h)) {
         memcpy(io,CMSG_DATA(h),sizeof io);
-        if (login && (op=='S' || op=='H' || (op=='Y' && recovered_trial)) && !*shell && isatty(io[0])) {
+        if(read_only_session && !(login && (op=='S'||op=='Y'||op=='T'))){
+            if(isatty(io[1]))dprintf(io[1],"check=read_only value=1 limit=0\n");
+        } else if (login && (op=='S' || op=='H' || (op=='Y' && (recovered_trial||read_only_session))) && !*shell && isatty(io[0])) {
             pid_t p=lab_shell(io[0],op=='H');
             if(p>0 && op=='H')child_detail->fetch=2;
             if (p>0) { *shell=p; *reply=fd; fd=-1; }
         } else if(login && op=='Y' && !recovered_trial) {
             if(isatty(io[1]))dprintf(io[1],"check=previous_pending value=0 expected=1. Use a normal login.\n");
+#ifdef SERVER6
+        } else if(op=='V' && isatty(io[1])){
+            child_detail->inspect=1;
+            uint64_t until=now_ms()+SLOT_SCAN_MS+2000;
+            while(child_detail->inspect && !life->slot_stop && now_ms()<until)usleep(50000);
+            if(!child_detail->inspect){
+                status=notice->check[0]?1:0;
+                if(!login)dprintf(io[1],"checkpoint %s file=%s check=%s measured=%lld limit=%lld skipped_sockets=%u\n",
+                    status?"refused":"preflight OK",status?notice->path:".",status?notice->check:"none",
+                    notice->measured,notice->limit,notice->sockets);
+            }else dprintf(io[1],"check=scan_pending value=1 limit=0\n");
+#endif
         } else if(login && op=='T' && isatty(io[1])) {
             status=run_pkg("status",io[1]);
         } else if(login && strchr("LlWwOP",op) && isatty(io[1])) {
@@ -199,7 +215,7 @@ static int session(int slot)
        dup2(devnull,2)<0 ||
 #endif
        (devnull>2 && close(devnull)))return child_error("stdio",errno,0,31);
-    if(private_network())return child_error("private_network",errno,0,32);
+    if(read_only_session?unshare(CLONE_NEWNET):private_network())return child_error("private_network",errno,0,32);
     int rc=mount_view(slot);
     if (rc) {
         dprintf(2,"S4 mount_view step=%d errno=%d expected=0\n",rc,errno);

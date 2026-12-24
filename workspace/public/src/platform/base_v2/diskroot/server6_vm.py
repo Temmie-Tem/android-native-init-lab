@@ -89,6 +89,17 @@ def main():
         done(test('stop',live))
         done(live)
         done(test('nginx'))
+        # Clone limits. A checkpoint that the next clone could not copy is
+        # refused at close; an already stuck selector still opens read-only.
+        refused=test('refuse-links')
+        done(test('after-refuse',refused))
+        done(refused)
+        seed=test('stuck-seed')
+        first=test('stuck-boot',seed)
+        done(test('stuck-boot',first))
+        done(first)
+        done(test('stuck-fixed',seed))
+        done(seed)
         discard(suite.BASE,'job.gz','job.raw','job.other','write')
         print('server6 storage suite PASS',flush=True)
     finally:
