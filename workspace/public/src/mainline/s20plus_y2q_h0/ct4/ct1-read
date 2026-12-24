@@ -1,0 +1,12 @@
+#!/bin/sh
+# Passive observer. There is no command, acknowledgement or clock channel.
+set -eu
+test "$#" = 0 || exit 2
+cat /run/ct1.result
+if ! grep -q '^END CT1' /run/ct1.result && test -f /run/ct1.metrics; then cat /run/ct1.metrics; fi
+if test -s /run/ct2.errors || test -s /run/inner.errors; then
+    echo Diagnostics
+    for file in /run/ct2.errors /run/inner.errors; do
+        if test -s "$file"; then cat "$file"; fi
+    done
+fi

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Only whitelisted sensor fields cross the read-only mount into the container.
+set -eu
+while :; do
+    read -r now rest </proc/uptime
+    {
+        echo "sample_s=${now%.*} deadline_s=552 storage=RAM"
+        echo "last_stop=$(cat /run/last-inner-stop)"
+        if test -s /run/time-ok; then cat /run/time-ok; fi
+        if test -f /run/repairing; then echo wifi=repairing
+        elif test "$(cat /sys/class/net/wlan0/carrier 2>/dev/null || :)" = 1 && test ! -f /run/lease.stop; then
+            echo wifi=up
+        else echo wifi=down; fi
+        /usr/bin/status | awk '
+          /^y2q-tsens/ {split($2,t,"="); if (t[2]~/^-?[0-9]+$/ && (!seen || (t[2]+0)>peak)){peak=t[2]+0;seen=1}}
+          /^gauge_read=1 / {for(i=1;i<=NF;i++)if($i~/^(soc256|uv)=[0-9]+$/)print $i}
+          /^off_attempt=/ {for(i=1;i<=NF;i++){if($i=="charging_enabled=0")print "charging=off";if($i=="charging_enabled=1")print "charging=on"}}
+          END {if(seen)print "peak_mc="peak}'
+    } >/run/board/tmp
+    mv /run/board/tmp /run/board/status
+    sleep 5
+done

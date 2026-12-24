@@ -1,0 +1,40 @@
+#!/bin/sh
+# This independent namespace has no radio or USB interface, control or keys
+# from the operator. NTP and the guest checks use the same routed test link.
+set -eu
+. /etc/ct-net
+case "$1" in
+enter)
+    echo $$ >/run/check-net.pid
+    until test -e /run/check-link; do sleep 1; done
+    ct-ip link set lo up
+    ct-ip addr add "$testip/30" dev testp
+    ct-ip link set testp up
+    ct-ip route add default via "$testgw" dev testp
+    touch /run/check-ready
+    exec sleep 560 ;;
+prepare)
+    busybox unshare -n /usr/bin/testpeer enter &
+    i=0
+    until test -s /run/check-net.pid; do i=$((i+1)); test "$i" -lt 6; sleep 1; done
+    ct-ip link add testh type veth peer name testp netns "$(cat /run/check-net.pid)"
+    ct-ip addr add "$testgw/30" dev testh
+    ct-ip link set testh up
+    touch /run/check-link
+    until test -f /run/check-ready; do i=$((i+1)); test "$i" -lt 9; sleep 1; done
+    ssh-keygen -q -t ed25519 -N '' -C '' -f /run/testclient
+    printf '\nrestrict,pty,from="%s" ' "$testip" >>/ct/etc/ssh/lab.pub
+    cat /run/testclient.pub >>/ct/etc/ssh/lab.pub
+    ;;
+run)
+    shift
+    exec busybox nsenter -t "$(cat /run/check-net.pid)" -n -- /usr/bin/testpeer local "$@" ;;
+local)
+    shift
+    export PYTHONHOME=/seed/usr LD_LIBRARY_PATH=/seed/usr/lib/aarch64-linux-gnu
+    if test "$1" = clock; then
+        exec /seed/usr/bin/python3 -B /nettime.py "$(cat /etc/build-epoch)"
+    fi
+    exec /seed/usr/bin/python3 -B /selftest.py "$inside" "$testip" "$1" ;;
+*) exit 2 ;;
+esac
