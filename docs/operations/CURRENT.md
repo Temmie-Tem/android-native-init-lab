@@ -5,8 +5,8 @@ summarizes the two lean logs. It cannot show live ownership or grant access.
 
 | Handset and process | Last evidence | Next question |
 | --- | --- | --- |
-| S22+ SM-S906N / g0q / S906NKSS7FYG8 · [contract](S22PLUS_LEAN_CONTRACT.md) · [runner](../../workspace/public/src/scripts/revalidation/s22plus_lean.py) | [Runs 22–30](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md) showed a six-hour RAM Debian server without a Wi-Fi drop, two Debian copies installed and verified on `native_data` (run 29), and Linux 7.3.11 equal to 7.2.11 for 30 minutes (run 30). | server6, Debian started from the disk copies. It needs a review pass, sealing against run 29 and its own storage approval. Then a longer 7.3.11 stay. |
-| S20+ SM-G986N / y2q / G986NKSS8IYC2 · [contract](S20PLUS_LEAN_CONTRACT.md) · [runner](../../workspace/public/src/scripts/revalidation/s20plus_lean.py) | [Runs 33–44](../reports/S20PLUS_LEAN_RUNS_2026-12-23.md) reached cold gear 3 UFS reads at 804 MiB/s for a minute, recovery after a forced stop and a read-only census of the data area. [Run 45](../reports/S20PLUS_LEAN_RUNS_2026-12-24.md) served Debian for 30 minutes with an operator login. | Idle power trials A and B against the run 45 reference. Then six hours, 7.3.11 for longer, and a decision on where Linux storage goes. Storage writes need their own approval. |
+| S22+ SM-S906N / g0q / S906NKSS7FYG8 · [contract](S22PLUS_LEAN_CONTRACT.md) · [runner](../../workspace/public/src/scripts/revalidation/s22plus_lean.py) | [Runs 28–31](../reports/S22PLUS_LEAN_RUNS_2026-12-23.md) showed a six-hour RAM Debian server without a Wi-Fi drop, two Debian copies verified on `native_data`, Linux 7.3.11 equal to 7.2.11, and the first Debian start from those copies, ended by our own 65 °C limit. | A six-hour stay on 7.3.11 (started 16:43 on 12-24). Then server7, a separate Debian with its own disk session, once its repairs pass review and the operator consents to its writes. [Restart and watchdog trials](../reports/S22PLUS_RESTART_TRIALS_H0_2026-12-24.md) are built and wait for an attended slot. |
+| S20+ SM-G986N / y2q / G986NKSS8IYC2 · [contract](S20PLUS_LEAN_CONTRACT.md) · [runner](../../workspace/public/src/scripts/revalidation/s20plus_lean.py) | [Runs 45–52](../reports/S20PLUS_LEAN_RUNS_2026-12-24.md) served Debian for 30 minutes, showed that timers do not cause the 1.2 W idle power, and ran an independent Debian with `sudo`, `apt` and HoneyDispatch without help from the PC. Earlier runs reached cold UFS reads at 804 MiB/s. | Base version 1.3, which joins the passed parts, first short and then for 30 minutes. Then the idle power cause, six hours, and where Linux storage goes. |
 
 ## Decisions
 
@@ -14,7 +14,8 @@ The agent chooses the comparison, host tests, fixes and in-scope images.
 Leave new storage writes, partition changes, purchases, pushes, public
 exposure and contract changes to the operator. Only the operator grants,
 renews or changes a session and confirms presence. Ask before new risk.
-Neither runner authorizes writes beyond the agreed BOOT transfer and restore.
+S20+ has no guest writes. On S22+ revision 176 allows writes to `native_data` only
+with an explicit `storage` consent in the operator's grant.
 
 ## From question to close
 
