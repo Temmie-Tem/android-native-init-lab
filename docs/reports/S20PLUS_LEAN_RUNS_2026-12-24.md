@@ -103,3 +103,20 @@ paths repaired, the rest of the design as in run 49.
 This is the arrangement planned for server7 on the S22+ disk.
 
 Run 50 closed `ANDROID_CLOSED_HEALTHY` at 14:27:04.
+
+## Run 51: CT3, HoneyDispatch through a kill and a Wi-Fi loss, every step passed
+
+AP `b802663e…`, started 15:09:40 on 12-24, attended, normal 552 s deadline.
+
+- HoneyDispatch ran as an ordinary systemd service in the inner Debian. All 200 requests
+  from the PC were recorded with the right address, 161 of them answered by its own rate
+  limit as in the VM.
+- After the inner Debian was killed, the service came back and the earlier records were
+  still there.
+- `wlan0` was down for 20 s. After link-up the lease was renewed in 6.0 s, the web service
+  answered in 9.2 s and `apt` worked in 12.3 s. No help from the PC.
+- At rest 0.14 % of one core and 94 MB. Under the requests 3.3 %.
+- The phone clock was 1.7 to 1.8 s behind the PC. The time still comes from the PC once.
+- Not shown: loss of the access point itself, hours of service, storage.
+
+Run 51 closed `ANDROID_CLOSED_HEALTHY` at 15:21:18.
