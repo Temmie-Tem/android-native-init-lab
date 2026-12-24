@@ -147,12 +147,19 @@ elif case!='radio':
 def exercise(guest):
     until = time.monotonic()+48
     while time.monotonic()<until and guest.poll() is None:
-        if b'H0_CHANNEL 4' in log.read_bytes() and b'resident-ssh.service' in log.read_bytes():
+        observed = log.read_bytes()
+        if (b'H0_CHANNEL 4' in observed and b'resident-ssh.service' in observed
+                and (case!='lan' or b'VM_LAN_READY' in observed)):
             break
         time.sleep(.2)
-    time.sleep(6)
     if case=='lan':
-        assert b'VM_LAN_READY' in log.read_bytes()
+        # The lease exercise completes after sshd starts. Use the existing
+        # guest readiness budget for both events, including on busy hosts.
+        for marker in (b'H0_CHANNEL 4',b'resident-ssh.service',b'VM_LAN_READY'):
+            if marker not in log.read_bytes():
+                raise AssertionError(f'check={marker.decode()} value=absent limit=present-within-48s')
+    else:
+        time.sleep(6)
     script='id -u; cat /proc/1/comm; test ! -r /etc/station.conf && test ! -r /etc/ssh/host && test ! -w /sys/kernel/y2q_power && echo protected; status'
     with (o/'ssh.out').open('wb') as out,(o/'ssh.err').open('wb') as err:
         sp.run(['ssh','-F','/dev/null','-T','-o','ProxyCommand=nc -U ch1','-o','HostKeyAlias=y2q-ram',

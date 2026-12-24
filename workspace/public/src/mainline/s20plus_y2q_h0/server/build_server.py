@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sys
+from o1_config import options
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent/'base_v1'))
@@ -16,7 +17,10 @@ import build as b
 import ramdisk as r
 
 p, c, inputs = r.d, r.c, r.station
+flags, pins = options(p.name, b.config)
 mode = sys.argv[2]
+if flags and (mode == 'share' or (mode == 'root' and sys.argv[4:] != ['1800'])):
+    raise ValueError(f'check=o1_variant value={sys.argv[2:3]+sys.argv[4:]} limit=own-kernel,1800')
 assert __debug__ and not (p/'packaged').exists()
 (p/'tmp').mkdir(exist_ok=True)
 os.environ.update(TMPDIR=str(p/'tmp'), KBUILD_BUILD_USER='lab',
@@ -60,10 +64,10 @@ if mode in ('kernel', 'share'):
         shutil.copyfile(c/'peers.h',src/'init/peers.h')
         for name in ('01-guardian','02-home-ssh','03-panel-shadow'):
             b.apply(here/(name+'.patch'))
-        b.kernel('board')
+        b.kernel('board', flags=flags, pins=pins)
         b.apply(series[-1])
         b.apply(here/'04-guest.patch')
-        b.kernel('model')
+        b.kernel('model', flags=flags, pins=pins)
     (c/'kernel-build').symlink_to('../obj-board')
 elif mode == 'root':
     from overlay import overlay
@@ -82,7 +86,9 @@ elif mode == 'root':
     b.run('bash','-n',link)
 elif mode == 'package':
     for target in ('board','model'):
-        assert r.sha(p/('obj-'+target)/'.config') == b.config[target]
+        actual = r.sha(p/('obj-'+target)/'.config')
+        if actual != pins[target]:
+            raise ValueError(f'check={target}_config_sha256 value={actual} limit={pins[target]}')
     b.package(p)
 else:
     raise ValueError(mode)
