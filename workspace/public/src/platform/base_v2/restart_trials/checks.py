@@ -92,9 +92,10 @@ def importer(name):
         print(name,'isolated import PASS')
 
 
-def vetoes():
+def vetoes(name="restart1"):
     """Compile just the rendered restart predicate, without reboot or I/O."""
-    board=PRIVATE/'scratch/restart1/capped/board-final'
+    check("trial",name in ("restart1","restart2"))
+    board=PRIVATE/'scratch'/name/'capped/board-final'
     g=(board/'board_guard.inc').read_text()
     helpers=(board/'server4_diag.inc').read_text()
     guard=g[g.index('if (!s4_expect(recovery_platform_ready(),"neutral_platform")'):
@@ -114,11 +115,17 @@ static void s4_end(const char *name,int64_t value,int64_t limit,uint64_t t)
     helpers[helpers.index('#define S4_TEST'):helpers.index('static int s4_reason')]) + r"""
 int main(void)
 {
-    struct {int failed,stopped,armed,slot60;uint64_t neutral,health;} l={0,0,1,1,139990,139000},*life=&l;
+    struct {int failed,stopped,armed,slot60;uint64_t neutral,health,epoch;} l={0,0,1,1,139990,139000,58001},*life=&l;
     struct {uint64_t ping_ms,cpu_ms,battery_ms;int peak_mc,battery_mc;} w={139990,139900,130000,44800,33500};
     uint64_t limit=260000;
-    for(int i=0;i<=13;i++) {
+    for(int i=FIRST;i<=LAST;i++) {
         switch(i) {
+        /* Recorded effect ages and last ring temperatures. Other ages synthetic. */
+        case -2: l.epoch=140000-79951; l.neutral=w.ping_ms=140000-211;
+                 w.peak_mc=34200; w.battery_mc=26000; break;
+        case -1: l.epoch=140000-79756; l.neutral=w.ping_ms=140000;
+                 w.peak_mc=37900; w.battery_mc=28300; break;
+        case 0: l.epoch=58001; l.neutral=w.ping_ms=139990; break;
         case 1: ready=0; break;
         case 2: ready=1; l.failed=1; break;
         case 3: l.failed=0; l.stopped=1; break;
@@ -132,6 +139,7 @@ int main(void)
         case 11: l.health++; w.peak_mc=65000; break;
         case 12: w.peak_mc--; w.battery_mc=45000; break;
         case 13: w.battery_mc--; limit=140000; break;
+        case 14: limit=260000; l.epoch=58000; break;
         }
         do {
 """ + guard + """
@@ -141,6 +149,8 @@ int main(void)
     }
 }
 """
+    first,last=(-2,14) if name=='restart2' else (0,13)
+    c=f'#define FIRST {first}\n#define LAST {last}\n'+c
     with TemporaryDirectory(dir=HOME) as td:
         binary=Path(td)/'diagnostics'
         for compiler in ('aarch64-linux-gnu-gcc','cc'):
@@ -150,17 +160,49 @@ int main(void)
     expected=['platform 0 1','helper 1 0','stopped 1 0','armed 0 1','slot60 0 1',
               'ping 139989 139990','feed_ms 1000 1000','cpu_ms 750 750','gauge_ms 35000 35000',
               'health_ms 5000 5000','cpu_mc 65000 65000','bat_mc 45000 45000','uptime_ms 140000 140000']
-    check('vetoes',lines,['allowed']+['neutral_'+r+' 140000' for r in expected])
+    if name=='restart2':
+        expected.append('effect_ms 82000 82000')
+    check('vetoes',lines,['allowed']*(1-first)+['neutral_'+r+' 140000' for r in expected])
     print('PASS neutral positive and',len(expected),'refusals with measured values and limits')
+
+
+def replay(*folders):
+    """Validate the historical challenges offline, without running the owner."""
+    import s22plus_early_station_v1 as station
+    for folder in map(Path,folders):
+        check('closed',read(folder/'result.json')['status'],'ANDROID_CLOSED_HEALTHY')
+        value=read(verify(read(folder/'task.json')['station']))
+        r=read(folder/'station/route-consumed.json')
+        raw=bytes.fromhex(r['raw'])
+        check('signed_primary',station.route_request(raw,value)==r['boot'])
+        sent=int.from_bytes(raw[56:64],'big')
+        text=''.join(f.read_text(errors='replace') for f in sorted((folder/'acm').glob('printk-*.log')))
+        boots=text.split('TRIAL check=boot_tag ')[1:]
+        check('boots',len(boots),2)
+        def field(key,which='value'):
+            return int(re.search(r'check='+key+r' [^\n]*?'+which+r'=(\d+)',boots[0])[1])
+        start=field('primary')
+        last=field('verified_feed')
+        at=field('neutral_restart','ms') if 'check=neutral_restart ' in boots[0] else field('withhold','ms')
+        if not 75000<=at-start<82000:
+            raise ValueError(f'check=effect_ms value={at-start} limit=75000..81999')
+        check('pending','status=-1' in boots[1])
+        end=int(re.search(r'S4_END name=end_request value=1 limit=0 uptime_ms=(\d+)',boots[1])[1])
+        cpu,battery=(int(re.findall(r'check='+key+r' value=(\d+)',boots[0])[-1])
+                     for key in ('cpu_mc','battery_mc'))
+        expected={'BV2-RESTART1':(79951,211,34200,26000),'BV2-STALL1':(79756,0,37900,28300)}
+        check('historical_guard_inputs',(at-start,at-last,cpu,battery),expected[value['study']])
+        print(value['study'],'sent',sent,'silent end if repeated',sent+8000,'actual stop',end,
+              'effect',at-start,'feed age',at-last)
 
 
 def trace(name,tag):
     """Recheck a completed VM console alongside the one-shot decision."""
-    check('fixture',name in REVIEW and bool(re.fullmatch(r'[a-z0-9-]+',tag)))
+    check('fixture',(name in REVIEW or name=='restart2') and bool(re.fullmatch(r'[a-z0-9-]+',tag)))
     folder=PRIVATE/'scratch'/name/('trial-'+tag)
     text=(folder/'console.log').read_text(errors='replace')
     mode=re.search(r'VM guardian ready ms=\d+ mode=([a-z]+)',text)[1]
-    full=mode not in ('silent','invalid')
+    full=mode not in ('silent','invalid','repro')
     rows=text.split('VM guardian ready ')[1:]
     check('starts',len(rows),2 if full else 1)
     check('consumed',(folder/'route-consumed.json').is_file(),full)
@@ -171,6 +213,14 @@ def trace(name,tag):
         check('admission',row.count('check=primary '),int(primary))
         check('action',row.count('check=verified_feed '),int(primary))
         check('terminal',row.count('VM intercepted RESTART2 download'),int(not primary))
+        if name=='restart2' and mode!='offline':
+            steps=re.findall(r'check=station_step value=(\d+)',row)
+            check('ordered_station',steps,['16','18','22','24'])
+            check('one_request',row.count('check=route_sent value=1 '),1)
+            if mode=='normal' and not primary and tag=='lag':
+                ms=int(re.search(r'check=route_reply_bytes value=-1 limit=32 ms=(\d+)',row)[1])
+                if not 47000<ms<90000:
+                    raise ValueError(f'check=delayed_poll_ms value={ms} limit=47001..89999')
         if primary:
             start=int(re.search(r'check=primary value=(\d+)',row)[1])
             end=int(re.search(r'check=verified_feed .*ms=(\d+)',row)[1])
@@ -188,9 +238,11 @@ if __name__=='__main__':
     if sys.argv[1]=='previous':
         previous()
     elif sys.argv[1]=='vetoes':
-        vetoes()
+        vetoes(*sys.argv[2:])
+    elif sys.argv[1]=='replay':
+        replay(*sys.argv[2:])
     elif sys.argv[1]=='trace':
         trace(*sys.argv[2:])
     else:
-        check('trial',sys.argv[1] in REVIEW)
+        check('trial',sys.argv[1] in REVIEW or sys.argv[1]=='restart2')
         importer(sys.argv[1])

@@ -1,13 +1,16 @@
 """Recompose only a RAM init and fresh identity. H0, no runner calls.
 
-From the honey worktree root, with TMPDIR in private scratch, on a fresh
-workspace with retained donors: model.sh once, then for each trial use
+From this worktree root, with TMPDIR in private scratch, on a fresh
+workspace with retained donors run model.sh once, then for each trial use
 build.py NAME board, vm and loader (one command per stage). Serialize loader
 tests too. Run vm.sh NAME loader and then build.py NAME pack (includes audit).
 Run checks.py previous for the pair and checks.py NAME for isolated import.
 Use vm.sh NAME MODE trial-TAG for each unique virtual run, then checks.py
 trace NAME TAG. Both use normal. Also test restart1 silent/stuck and stall1
-invalid/offline/late. All QEMU invocations go through vm.sh under flock.
+invalid/offline/late. For the timing control, build.py restart1 repro instead
+of vm, then vm.sh restart1 repro trial-control. Use restart2 normal trial-lag
+and offline trial-unreachable. Before cleanup run tests/s22plus_restart2_wifi.py
+with a new private scratch subdirectory. It shares vm.sh's VM lock.
 """
 from compression import zstd
 import gzip
@@ -19,6 +22,7 @@ import subprocess as sp
 import sys
 
 from render import HERE,render
+from wifi import station
 sys.path.insert(0,str(HERE.parents[2]/'mainline/kernel73_h0/s22'))
 import server573 as base
 from server573 import s,check,read,publish,pin,REF,PRIVATE,FINAL,OPS,ENROLL
@@ -31,7 +35,7 @@ SHORT='419ff055852f56b3dee528086d2cecc564e7c4f84953cbdf56849e62c2e31434'
 DURATION=300
 
 
-def prepare(name,vm,only_compile=False):
+def prepare(name,vm,only_compile=False,repro=False):
     check('config',s.sha(REF/'kernel-build/.config'),base.CONFIG)
     check('Image',s.sha(REF/'Image'),base.IMAGE)
     check('DTB',s.sha(REF/'dtb'),base.DT)
@@ -50,13 +54,17 @@ def prepare(name,vm,only_compile=False):
     if not vm:
         s.base.compile_init(out,21600,[])
         check('parent_init',s.sha(out/'init'),base.S5_INIT)
-    render(out,vm,name=='stall1')
+    render(out,vm,name=='stall1',name=='restart2')
     s.base.compile_init(out,DURATION,flags)
     info=sp.check_output(['file',out/'init'],text=True)
     check('static_aarch64','ARM aarch64' in info and 'statically linked' in info)
     print(info.strip())
     if only_compile:
         return
+    def wifi(ram):
+        if name=='restart2' or (vm and repro):
+            data,*meta=ram['network/station']
+            ram['network/station']=(station(data.decode(),vm).encode(),*meta)
     if vm:
         check('fixture',s.sha(src/s.INITRD),SHORT)
         data=zstd.decompress((src/s.INITRD).read_bytes())
@@ -66,6 +74,7 @@ def prepare(name,vm,only_compile=False):
         base.watch.check(reg,'7.3.11-g0q-ram-h0')
         check('model_old',ram['reg.ko'][0]==(REF/'vm-modules'/reg.name).read_bytes())
         ram['reg.ko']=(reg.read_bytes(),*ram['reg.ko'][1:])
+        wifi(ram)
         ram.pop('fault.sh',None)
         ram[OPS]=((REF/'model/operator.pub').read_bytes(),*ram[OPS][1:])
         ram['init']=((out/'init').read_bytes(),*ram['init'][1:])
@@ -78,6 +87,7 @@ def prepare(name,vm,only_compile=False):
     ram,_=base.extract(DONOR)
     check('parent',base.index(ram)==read(FINAL.parents[1]/'planned.json'))
     check('operator_key',bool(ram[OPS][0]))
+    wifi(ram)
     keys=w/'station'
     s.three.credentials(keys)
     for k in s.three.REPLACED:
@@ -105,7 +115,12 @@ def audit():
     ram,meta=base.extract(s.DEST)
     check('AP_index',base.index(ram)==read(s.WORK/'planned.json'))
     changes=base.delta(read(FINAL.parents[1]/'planned.json'),base.index(ram))
-    check('changed',changes,dict(added=[],removed=[],changed=sorted({'init',ENROLL}|s.three.REPLACED)))
+    expected={'init',ENROLL}|s.three.REPLACED
+    if s.DEST.name=='restart2':
+        expected.add('network/station')
+        original,_=base.extract(DONOR)
+        check('station_script',ram['network/station'][0]==station(original['network/station'][0].decode(),False).encode())
+    check('changed',changes,dict(added=[],removed=[],changed=sorted(expected)))
     print('archive PASS',meta['members'],meta['loader_bytes'],changes['changed'])
     value=read(s.DEST/'delivery.json')
     check('duration',value['duration'],DURATION)
@@ -115,11 +130,14 @@ def audit():
 
 def main(name,action):
     os.umask(0o077)
-    check('trial',name in ('restart1','stall1'))
+    check('trial',name in ('restart1','stall1','restart2'))
     s.paths(name)
     s.four.CONFIG=base.CONFIG
     if action in ('board','vm','compile','compile-vm'):
         prepare(name,action.endswith('vm'),action.startswith('compile'))
+    elif action=='repro':
+        check('control',name,'restart1')
+        prepare(name,True,repro=True)
     elif action=='loader':
         s.loader()
     elif action=='pack':

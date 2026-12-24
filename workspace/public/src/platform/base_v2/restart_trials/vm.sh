@@ -5,7 +5,7 @@ umask 077
 src=$PWD/workspace/public/src
 p=$PWD/workspace/private
 ref=$(realpath "$PWD/../android-native-init-lab-superspeed/workspace/private/scratch/move73/s22")
-case "$1" in restart1|stall1) ;; *) exit 2;; esac
+case "$1" in restart1|stall1|restart2) ;; *) exit 2;; esac
 name=$1
 w=$p/scratch/$name
 old=$p/scratch/ram30
@@ -20,8 +20,13 @@ if [[ $2 == loader ]]; then
     g=$old/support/gdb-deps
     echo "450401555504d3cd80e67a1a4b993e7e5b830f5d7a129153a29b01459b102039  $g/root/usr/bin/gdb-multiarch" | sha256sum -c -
     tools=$src/mainline/s22plus_canary_h0
-    sed "s/'-m','3G'/'-m','1792M'/" "$tools/loader_entry_vm.py" > "$c/entry.py"
-    grep -q "'-m','1792M'" "$c/entry.py"
+    # Give the linked destination and source real RAM without allocating
+    # the hole below them. Blank pflash enables the virt DIMM controller.
+    # The original loader sets the CPU entry point, never the flash.
+    truncate -s 4096 "$c/blank"
+    sed "s@'-m','3G'@'-m','384M,slots=1,maxmem=1280M','-bios',str(loader.parent/'blank'),'-object','memory-backend-ram,id=dst,size=896M','-device',f'pc-dimm,memdev=dst,addr={source}'@" \
+        "$tools/loader_entry_vm.py" > "$c/entry.py"
+    grep -q "maxmem=1280M" "$c/entry.py"
     box+=(--ro-bind "$old/qemu" "$p/tools/qemu-arm64-10.2.1/root/usr"
           --ro-bind "$g" "$g" --bind "$c" "$c" --setenv DEBUGINFOD_URLS ""
           --setenv PYTHONPATH "$tools" --setenv TMPDIR "$c" --

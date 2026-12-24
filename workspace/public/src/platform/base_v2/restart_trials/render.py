@@ -7,7 +7,7 @@ import shutil
 HERE=Path(__file__).resolve().parent
 
 
-def render(path,vm,stall):
+def render(path,vm,stall,restart2=False):
     before={p.name:p.read_text() for p in path.iterdir() if p.suffix in ('.h','.inc','.c') and p.name not in ('trial.inc','action.inc','inhibit.inc')}
 
     def edit(name,a,b,n=1):
@@ -51,6 +51,26 @@ def render(path,vm,stall):
         return 1; /* ordered bootstrap succeeded, local rescue only */
     }
 ''')
+    if restart2:
+        # The private echo peer validates the exact ordered transcript.
+        # Publish each completed milestone once, never a poll or an attempt.
+        edit('route.inc','static int pre_route(void)','static void progressed(void);\nstatic int pre_route(void)')
+        edit('route.inc','!=2)_exit(82);',"""!=2)_exit(82);
+            if (strchr("rpih",*p)) {
+                progressed();
+                trial_log("station_step",p-completed+1,sizeof completed-1);
+            }""")
+        edit('route.inc','    int n=sent ?', '    trial_log("route_sent",sent,1);\n    int n=sent ?')
+        shutil.copyfile(HERE/'leave.inc',path/'leave.inc')
+        edit('action.inc','static void trial_after_feed','#include "leave.inc"\nstatic void trial_after_feed')
+        edit('action.inc','    life->neutral=last;', '''    int rc=wifi_leave();
+    trial_log("disconnect_rc",rc,0);
+#ifdef STATION_VM
+    /* Virtio fixture has no supplicant. Real socket covered in hwsim. */
+    if (rc==-ENOENT) rc=0;
+#endif
+    if (s4_error(rc,"disconnect_rc")) stop_armed(92);
+    life->neutral=last;''')
     guard='board_guard.inc'
     live='board_live.inc'
     edit(guard,'    _Atomic int observing;', '''    _Atomic int observing, slot60;
@@ -145,6 +165,8 @@ def render(path,vm,stall):
                 }
                 break;
             }''')
+    if restart2:
+        edit(guard,'                    s4_fresh("neutral_feed_ms"', '                    s4_fresh("neutral_effect_ms",life->epoch,at,82000) &&\n                    s4_fresh("neutral_feed_ms"')
     # Short absolute safety timers independent of the observer and link.
     horizon=1800 if vm else 21600
     edit('guardian_prefix.inc','SOAK_EARLY_MS 820000ULL','SOAK_EARLY_MS 165000ULL')
