@@ -504,7 +504,7 @@ one write. `ANDROID_CLOSED_HEALTHY` at 11:17:19, station `HEALTHY_30M`.
 write session. `ANDROID_CLOSED_HEALTHY` at 12:20:53, station `BOTH_LOST`.
 
 - Both Debian copies from run 29 were still there and matched after the restart. Disk ready
-  61 s after the service start, copy A as source and B as the trial.
+  about 105 s after boot, copy A as source and B as the trial.
 - The operator logged in from the daily phone through the PC, ran `apt update` (10.2 MB in
   3 s) and started `apt install tree`.
 - At uptime 519.98 s the station stopped: `cpu_mc value=65700 limit=65000`. The limit is
