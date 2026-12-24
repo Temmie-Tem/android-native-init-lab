@@ -1,0 +1,61 @@
+#!/bin/sh
+# Do not let a probe exit own the lifetime of sshd or the container.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+: >/report
+exec >>/inside.log 2>&1
+read -r up rest </proc/uptime
+echo "boot=$1 outer_uptime_s=${up%.*} pid1=$(cat /proc/1/comm)" >>/report
+
+run() {
+    name=$1
+    seconds=$2
+    shift 2
+    echo "start=$name" >>/report
+    timeout -k 3 "$seconds" "$@" >/run/command.log 2>&1
+    rc=$?
+    if test "$rc" = 0; then
+        echo "PASS $name" >>/report
+    else
+        echo "FAIL $name value=$rc limit=0 timeout_s=$seconds" >>/report
+        # Keep bounded diagnostics separate from the machine-readable block.
+        { echo "check=$name value=$rc limit=0"
+          tail -n 15 /run/command.log | cut -c1-280 |
+            tr -cd '\012\040-\176' |
+            sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/[redacted]/g; s/([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}/[redacted]/g; s/^/  /'
+        } >>/failures
+    fi
+    tail -c 8192 /run/command.log >>/inside.log
+    return 0
+}
+case "$1" in
+first)
+    : >/failures
+    /probe >>/report
+    rc=$?
+    if test "$rc" = 0; then echo "PASS containment"; else echo "FAIL containment value=$rc limit=0"; fi >>/report
+    ;;
+second)
+    run ssh 12 /ct-step ssh
+    run dns 12 /ct-step dns
+    run update 85 /ct-step update
+    run tree 65 /ct-step tree
+    if test -f /fixture; then
+        echo "SKIP sudo fixture" >>/report
+    else
+        run sudo 55 /ct-step sudo
+    fi
+    run service_install 18 /ct-step service_install
+    run service_enable 12 /ct-step service_enable
+    run service_start 15 /ct-step service_start
+    ;;
+third)
+    run ssh_return 12 /ct-step ssh
+    run service_return 12 /ct-step service_return
+    run throughput 65 /ct-step throughput
+    ;;
+*) exit 2 ;;
+esac
+read -r end rest </proc/uptime
+echo "elapsed_$1=$((${end%.*}-${up%.*}))" >>/report
+echo "done=$1" >>/report
+exec sleep 555

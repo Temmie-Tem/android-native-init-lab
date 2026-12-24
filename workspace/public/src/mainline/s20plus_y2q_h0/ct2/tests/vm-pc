@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+until test -f /run/proceed; do sleep 1; done
+ct-ip link set lo up
+ct-ip addr add PC/24 dev peer0
+ct-ip link set peer0 up
+ct-ip addr add WEB/32 dev lo
+/dns PC WEB &
+(cd /archive && OPENSSL_CONF=/dev/null /tls-server s_server -quiet -HTTP -accept WEB:443 -cert /mirror.pem -key /mirror.key) &
+if test -f /legacy; then wait; exit; fi
+read_status() {
+    ct1-read | grep -E "$1" >/dev/null
+}
+ack() {
+    ct1-read ack "$@" >/dev/null
+}
+webcheck() {
+    out=$(busybox wget -T 5 -qO- http://PHONE:8080/) || return 1
+    test "$out" = 'CT2 READY'
+}
+wifi() {
+    ssh -F /dev/null -oStrictHostKeyChecking=yes -oHostKeyAlias=ct1 -oUserKnownHostsFile=/known -oIdentitiesOnly=yes -oBatchMode=yes -oConnectTimeout=10 -p 2223 -i /operator "$@"
+}
+until read_status '^(PASS|FAIL) ssh( |$)'; do sleep 1; done
+if wifi -tt lab@PHONE 'test -t 0 && test "$(id -u)" = 1000 && echo LOGIN_OK'; then
+    ack login 0
+else
+    ack login 1
+fi
+# Offline archive lacks sudo. Do not attest to guest sudo here.
+ack sudo_login 77
+until read_status '^(PASS|FAIL) service_start'; do sleep 1; done
+if webcheck; then ack web_before 0; else ack web_before 1; fi
+until read_status '^(PASS|FAIL) service_return'; do sleep 1; done
+if webcheck; then ack web_after 0; else ack web_after 1; fi
+if /timing ssh -F /dev/null -oStrictHostKeyChecking=yes -oHostKeyAlias=ct1 -oUserKnownHostsFile=/known -oIdentitiesOnly=yes -oBatchMode=yes -oConnectTimeout=10 -p 2223 -i /operator -T lab@PHONE '/bin/sh -s' >/run/times; then
+    echo SHELL_200_OK
+    read -r rc n lo med hi top </run/times
+    ack latency "$rc" "$n" "$lo" "$med" "$hi" "$top"
+else
+    ack latency 1
+fi
+wait
