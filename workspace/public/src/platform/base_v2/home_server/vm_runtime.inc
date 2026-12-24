@@ -8,6 +8,7 @@ static int s7_prepare(int c)
     EQ(close(prev),0);
     return 0;
 }
+static const char *last_stop="virtual";
 static void s7_finish(void) {}
 static int s7_run(int parent,int first,int replay)
 {

@@ -5,6 +5,8 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <linux/openat2.h>
+#include <sys/resource.h>
 #include <linux/watchdog.h>
 #include <linux/rtnetlink.h>
 #include <linux/veth.h>
@@ -119,7 +121,7 @@ static void dns(void){
             msg[7]=1;
             unsigned char rr[]={192,12,0,1,0,1,0,0,0,60,0,4};
             memcpy(msg+size,rr,sizeof rr);size+=sizeof rr;
-            uint32_t ip=htonl(MIRROR_IP);memcpy(msg+size,&ip,4);size+=4;
+            uint32_t ip=htonl(PUBLIC_IP);memcpy(msg+size,&ip,4);size+=4;
             dprintf(2,"VM_DNS A reply\n");
         }
         sendto(s,msg,size,0,(void*)&a,len);
@@ -173,6 +175,7 @@ static void link_setup(void){
     EQ(setns(home_ns,CLONE_NEWNET),0);
     shell("brctl addbr br0; brctl addif br0 peer0; ip link set peer0 up; ip link set lo up");
     configure("br0",MIRROR_IP);
+    shell("ip addr add " PUBLIC_NAME "/32 dev lo");
     pid_t p=fork();OK(p>=0);
     if(!p)dns();
     if (!access("/peer-setup",F_OK)) {
@@ -189,6 +192,7 @@ static void link_setup(void){
     }
     if(!p){execl("/bin/busybox","busybox","httpd","-f","-h","/mirror",NULL);_exit(126);}
     EQ(setns(network,CLONE_NEWNET),0);
+    shell("ip route replace default via " PEER_NAME " dev wlan0");
     /* A real listening RAM endpoint so a connect refusal proves filtering. */
     int rescue=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);
     struct sockaddr_in listener={.sin_family=AF_INET,.sin_port=htons(2223)};
@@ -215,11 +219,11 @@ static void namespaces(void){
     mountfs("cgroup2",CG,"cgroup2",MS_NODEV|MS_NOEXEC|MS_NOSUID,NULL);
 #ifdef S7_MANAGER
     /* RAM systemd already runs. Do not change its cgroup membership. */
-    put(CG "/cgroup.subtree_control","+memory +pids +cpuset");
+    put(CG "/cgroup.subtree_control","+memory +pids +cpuset +cpu");
 #else
     dir(CG "/ram");
     put(CG "/ram/cgroup.procs","0");
-    put(CG "/cgroup.subtree_control","+memory +pids +cpuset");
+    put(CG "/cgroup.subtree_control","+memory +pids +cpuset +cpu");
     put(CG "/ram/cpuset.cpus","0");
 #endif
 }
@@ -228,6 +232,7 @@ static void delegate(void){
     put(JOB("/memory.max"),"%u",DISK_MIB*1024*1024);
     put(JOB("/memory.oom.group"),"1");
     if(!access(JOB("/memory.swap.max"),F_OK))put(JOB("/memory.swap.max"),"0");
+    put(JOB("/cpu.max"),"85000 100000");
     put(JOB("/pids.max"),"%d",TASKS);
     /* Keep CPU 0 available for the RAM supervisor in the two-CPU
      * model and use the same permitted little CPU on the g0q. */
@@ -256,6 +261,14 @@ static void child_init(int slave,const char *phase){
         mountfs(mask[i],mask[i],NULL,MS_BIND,NULL);
         mountfs(NULL,mask[i],NULL,MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NOEXEC|MS_NOSUID|MS_NODEV,NULL);
     }
+    const char *sensitive[]={"proc/kcore","proc/kallsyms","proc/kmsg","proc/keys",
+                             "proc/sched_debug","proc/timer_list"};
+    for(unsigned i=0;i<sizeof sensitive/sizeof *sensitive;i++){
+        struct stat st;
+        if(lstat(sensitive[i],&st) && errno==ENOENT)continue;
+        mountfs("/dev/null",sensitive[i],NULL,MS_BIND,NULL);
+        mountfs(NULL,sensitive[i],NULL,MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NOEXEC|MS_NOSUID,NULL);
+    }
     mountfs("cgroup2","sys/fs/cgroup","cgroup2",MS_NODEV|MS_NOSUID|MS_NOEXEC,NULL);
     EQ(setsid(),1);
     for(int i=0;i<3;i++)EQ(dup2(slave,i),i);
@@ -271,6 +284,19 @@ static void child_init(int slave,const char *phase){
         mountfs(from[i],to[i],NULL,MS_BIND,NULL);
         mountfs(NULL,to[i],NULL,MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NODEV|MS_NOSUID,NULL);
     }
+    /* Resolve the mountpoint under the inactive root without following
+     * any directory or leaf link from a previous session. */
+    struct open_how how={.flags=O_PATH|O_CLOEXEC,.resolve=RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_XDEV};
+    int target=syscall(SYS_openat2,AT_FDCWD,"etc/ssh/sshd_config",&how,sizeof how);
+    struct stat config;
+    OK(target>=0 && !fstat(target,&config) && S_ISREG(config.st_mode));
+    char path[64];
+    snprintf(path,sizeof path,"/proc/self/fd/%d",target);
+    mountfs("/s7/config",path,NULL,MS_BIND,NULL);
+    /* The original fd points underneath the bind. Use the checked,
+     * quiescent path for the read-only remount. */
+    mountfs(NULL,"etc/ssh/sshd_config",NULL,MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NODEV|MS_NOSUID|MS_NOEXEC,NULL);
+    EQ(close(target),0);
     dir("run/server7");
     mountfs("/debian/slot/view","run/server7",NULL,MS_BIND,NULL);
     mountfs(NULL,"run/server7",NULL,MS_BIND|MS_REMOUNT|MS_RDONLY|MS_NODEV|MS_NOEXEC|MS_NOSUID,NULL);
@@ -290,15 +316,22 @@ static void child_init(int slave,const char *phase){
     EQ(chmod("run/scenario",0444),0);
 #endif
     dprintf(2,"PTY_WORKS\n");
-    EQ(chroot("."),0);EQ(chdir("/"),0);
+    /* Rootfs itself has no parent. launch() supplies a temporary
+     * private bind root so the entire old mount hierarchy can go. */
+    EQ(syscall(SYS_pivot_root,".","."),0);
+    EQ(umount2(".",MNT_DETACH),0);
+    EQ(chdir("/"),0);
+    struct rlimit files={1024,4096};
+    EQ(setrlimit(RLIMIT_NOFILE,&files),0);
     EQ(setgroups(0,NULL),0);
     EQ(setns(userns,CLONE_NEWUSER),0);
     EQ(setresgid(0,0,0),0);EQ(setresuid(0,0,0),0);
     EQ(unshare(CLONE_NEWNS),0);
     for(int i=0;i<=CAP_LAST_CAP;i++){
         if(i==CAP_CHOWN || i==CAP_DAC_OVERRIDE || i==CAP_FOWNER || i==CAP_FSETID ||
-           i==CAP_SYS_CHROOT || i==CAP_SETGID || i==CAP_SETUID || i==CAP_SETPCAP ||
-           i==CAP_KILL || i==CAP_NET_BIND_SERVICE || i==CAP_SYS_ADMIN ||
+           i==CAP_SETGID || i==CAP_SETUID || i==CAP_SETPCAP ||
+           /* OpenSSH privilege separation enters its empty chroot before auth. */
+           i==CAP_SYS_CHROOT || i==CAP_KILL || i==CAP_NET_BIND_SERVICE || i==CAP_SYS_ADMIN ||
            i==CAP_SYS_BOOT || i==CAP_SETFCAP || i==CAP_AUDIT_WRITE || i==CAP_SYS_RESOURCE)continue;
         EQ(prctl(PR_CAPBSET_DROP,i,0,0,0),0);
     }
@@ -324,6 +357,9 @@ static void launch(int report,int slave,const char *tty,const char *phase){
     EQ(sethostname("debian",6),0);
 #endif
     mountfs(NULL,"/",NULL,MS_PRIVATE|MS_REC,NULL);
+    mountfs("/","/realm",NULL,MS_BIND|MS_REC,NULL);
+    EQ(chroot("/realm"),0);
+    EQ(chdir("/"),0);
     int mountfd=syscall(SYS_open_tree,AT_FDCWD,ROOT,OPEN_TREE_CLONE|OPEN_TREE_CLOEXEC);
     OK(mountfd>=0);
     struct mount_attr attr={.attr_set=MOUNT_ATTR_IDMAP|MOUNT_ATTR_NODEV,
@@ -352,7 +388,7 @@ static void launch(int report,int slave,const char *tty,const char *phase){
     EQ(chown(tty,MAP_BASE,MAP_BASE),0);
     device(tty,"dev/console");
     char opts[96];
-    snprintf(opts,sizeof opts,"newinstance,ptmxmode=0666,mode=0620,gid=%u",MAP_BASE+5);
+    snprintf(opts,sizeof opts,"newinstance,max=64,ptmxmode=0666,mode=0620,gid=%u",MAP_BASE+5);
     mountfs("devpts","dev/pts","devpts",MS_NOSUID|MS_NOEXEC,opts);
     EQ(symlink("pts/ptmx","dev/ptmx"),0);
     EQ(symlink("/proc/self/fd","dev/fd"),0);
@@ -544,7 +580,7 @@ static int station_ssh(int action)
               "-oStrictHostKeyChecking=yes","-oUserKnownHostsFile=/known","-oBatchMode=yes",
               "-oConnectTimeout=2","-i","/client","lab@" DISK_NAME,action==2?
               "sudo -n /usr/local/sbin/prove-late":action==3?
-              "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/repair-failed && sudo -n systemctl is-active ssh":
+              "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/repair-needed && grep -q 'sudo dpkg --configure -a' /run/repair-needed && dpkg-query -s tree | grep -q 'ok unpacked' && sudo -n systemctl is-active ssh":
               "test $(id -u) = 1000 && test $(sudo -n id -u) = 0 && test -s /run/verified-install && tree --version >/dev/null && touch ~/checked && LD_LIBRARY_PATH=/run/py/lib /run/py/bin/python3 -IB /usr/local/lib/banner.py | grep -q 'UTC ntp'",NULL);
         _exit(127);
     }
@@ -554,24 +590,25 @@ static int station_ssh(int action)
     char line[2048]={0};
     ssize_t n=read(pipes[0],line,sizeof line-1);
     close(pipes[0]);
+    OK(n>=0);
     if(st && n>0 && action!=1)dprintf(2,"VM SSH status=%d stderr=%s\n",st,line);
     if(action==1)return WIFEXITED(st) && WEXITSTATUS(st)==255 && n>0 &&
-                      strstr(line,"Permission denied (publickey")!=NULL;
-    return st==0 && n>0 && strstr(line,"server7 remaining_s=")!=NULL;
+                      strstr(line,"Permission denied (publickey")!=NULL && !strstr(line,"remaining_s=");
+    return st==0 && !strstr(line,"server7 remaining_s=");
 }
 static void station_login(void)
 {
     EQ(setns(home_ns,CLONE_NEWNET),0);
     for(int i=0;i<36;i++){
         sleep(4);
-        int bad=!access("/repair-error",F_OK);
+        int bad=!access("/repair-error",F_OK) || !access("/repair",F_OK);
         if(station_ssh(bad?3:0)){
             if (bad || !access("/repair",F_OK)){
                 dprintf(2,"REPAIR_LOGIN_OK\n");
                 break;
             }
             dprintf(2,"STATION_HTTPS_SSH_OK\n");
-            if(!access("/heat-idle",F_OK)){
+            if(!access("/heat-idle",F_OK) || !access("/withdraw-idle",F_OK) || !access("/silent",F_OK)){
                 close(handle("/heat-rest",O_WRONLY|O_CREAT));
                 _exit(0);
             }
@@ -584,7 +621,7 @@ static void station_login(void)
                     if(fixture_keys(1)){
                         dprintf(2,"KEY_READBACK_OK\n");
                         sleep(7);
-                        int bad=!access("/repair-error",F_OK);
+                        int bad=!access("/repair-error",F_OK) || !access("/repair",F_OK);
         if(station_ssh(bad?3:0)){
             if (bad || !access("/repair",F_OK)){
                 dprintf(2,"REPAIR_LOGIN_OK\n");
@@ -639,7 +676,7 @@ int main(void){
         pid_t tester=fork();
         OK(tester>=0);
         if(!tester){
-            if(!access("/heat-apt",F_OK) || !access("/publication",F_OK))_exit(0);
+            if(!access("/heat-apt",F_OK) || !access("/withdraw-apt",F_OK) || !access("/withdraw-before",F_OK) || !access("/publication",F_OK))_exit(0);
             station_login();
         }
     }
@@ -665,6 +702,16 @@ int main(void){
         proof.check,(long long)proof.observed,(long long)proof.wanted,proof.pass,proof.rc,proof.blocks);
     else dprintf(2,"GATE_CLOSED commands=%u blocks=%u flushes=%u pending=%u denied=%u\n",
         proof.sent,proof.blocks,proof.flushes,proof.pending,proof.denied);
+    if (!access("/withdraw-before",F_OK) || !access("/withdraw-idle",F_OK) || !access("/withdraw-apt",F_OK)) {
+        dprintf(2,"WITHDRAW_END sent=%u ro=%u verified=%u refused=%u\n",
+                proof.sent,proof.end_ro,proof.verified,proof.denied);
+    }
+    if (!access("/silent",F_OK)) {
+        OK(lease_ended && !life->slot_stop && !life->stopped && !life->returning);
+        OK(!strcmp(last_stop,"lease") && now_ms()<s7_lease.until);
+        OK(s7_term_read(1)<0);
+        dprintf(2,"LEASE_CLOSED_RAM_ALIVE gap=%llu\n",s7_lease.until-now_ms());
+    }
     if (!strcmp(mode,"rescue")) {
         pid_t p=fork();
         OK(p>=0);

@@ -26,7 +26,7 @@ def verify(mode, raw, model):
     else:
         events.extend([f"USERSPACE {mode} pid1=systemd", "ISOLATION_OK"])
     if mode in ("test", "cut"):
-        events.extend(["VM_DNS A reply", "DNS_OK", "SIGNED_INDEX_OK", "SUDO_PLAN_ONLY",
+        events.extend(["VM_DNS A reply", "DNS_OK", "PRIVATE_HTTP_BLOCKED", "SIGNED_INDEX_OK", "SUDO_PLAN_ONLY",
                        "KERNEL_PIN_OK", "Unpacking tree"])
     if mode == "cut":events.append("VM_EXPIRY armed_s=")
     if mode == "recover":
@@ -109,7 +109,7 @@ def station(raw, model, resume=False):
     else:
         proof=(b'Unpacking sudo',b'RUNTIME_SUDO_OK', b'VM_DNS A reply',
                b'TLS_UNTRUSTED_REFUSED', b'https://mirror.test', b'TLS_TRUSTED_ACCEPTED')
-    events = (b'L1 nft rc=0', b'RESCUE_LISTENING', *proof, b'SERVER7_READY', b'STATION_HTTPS_SSH_OK',
+    events = (b'L1 nft rc=0', b'RESCUE_LISTENING', b'INNER_MOUNTS_OK', b'INNER_ROOT_FILTER_OK', *proof, b'SERVER7_READY', b'STATION_HTTPS_SSH_OK',
               b'REVOKED_LOGIN_DENIED', b'KEY_READBACK_OK', b'RESTORED_LOGIN_OK', b'LATE_APT_REFUSED',
               b's7-warn.service: Deactivated successfully', b'Exiting container.',
               b'GATE_CLOSED', b'pending=0 denied=0', b'RAM_END good=1')
@@ -164,7 +164,35 @@ def heat(raw, model, mode):
 
 def repair(text,repair):
     network_time(text)
-    expected=b'SERVER7_REPAIR_OK' if repair=='repair' else b'check=replay_dpkg measured=1 limit=0'
-    for marker in (expected,b'REPAIR_LOGIN_OK',b'OPERATOR_ARMED state=2',b'RAM_END good=1'):
+    expected=b'SERVER7_DPKG_PENDING'
+    check("automatic_configuration",b'Setting up tree' in text,False)
+    for marker in (expected,b'RAM_DPKG_PENDING',b'REPAIR_LOGIN_OK',b'OPERATOR_ARMED state=2',b'RAM_END good=1'):
         check(marker.decode(),text.count(marker),1)
     check('closed',b'pending=0 denied=0' in text,True)
+
+
+def revocation(text,mode):
+    if mode=='withdraw-before':
+        check('admission_wait',b'CLOCK_INDEPENDENT_OK' in text and b'RAM_FALLBACK check=permit ' in text,True)
+    else:network_time(text)
+    if mode=='silent':
+        for mark in (b'STATION_HTTPS_SSH_OK',b'GATE_CLOSED',b'pending=0 denied=0',b'RAM_END good=1'):
+            check(mark.decode(),text.count(mark),1)
+        check('permits',text.count(b'NOTE lease-ms='),1)
+        check('armed',text.count(b'OPERATOR_ARMED'),0)
+        gap,=re.findall(rb'LEASE_CLOSED_RAM_ALIVE gap=(\d+)',text)
+        check('drain_before_end',0<int(gap)<35000,True)
+    else:
+        sent,ro,verified,denied=map(int,re.findall(
+            rb'WITHDRAW_END sent=(\d+) ro=(\d+) verified=(\d+) refused=(\d+)',text)[0])
+        check('verified',verified,0)
+        check('uncertain',b'RAM_END good=0' in text,True)
+        if mode=='withdraw-before':
+            check('no permit',b'NOTE lease-ms=' in text,False)
+            check('sent',sent,0)
+            check('admitted',b'SYSTEMD_EXEC' in text,False)
+        else:
+            busy,before=map(int,re.findall(rb'WITHDRAW_NOW busy=(\d) sent=(\d+)',text)[0])
+            check('active',busy,int(mode=='withdraw-apt'))
+            check('sealed',sent==before and before>0 and ro==7,True)
+            check('service',b'Unpacking tree' in text if busy else b'STATION_HTTPS_SSH_OK' in text,True)

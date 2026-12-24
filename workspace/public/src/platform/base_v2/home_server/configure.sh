@@ -48,7 +48,7 @@ APT::Update::Pre-Invoke { "/usr/local/sbin/s7-apt-open"; };
 DPkg::Pre-Install-Pkgs { "/usr/local/sbin/s7-policy"; };
 DPkg::Tools::Options::/usr/local/sbin/s7-policy::Version "1";
 EOF
-echo 'if test -t 0 && test -t 1; then LD_LIBRARY_PATH=/run/py/lib /run/py/bin/python3 -IB /usr/local/lib/banner.py; fi' >>etc/profile
+echo 'if test -t 0 && test -t 1; then test ! -s /run/repair-needed || cat /run/repair-needed; LD_LIBRARY_PATH=/run/py/lib /run/py/bin/python3 -IB /usr/local/lib/banner.py; fi' >>etc/profile
 cd etc/systemd/system
 printf '[Service]\nOOMScoreAdjust=0\n' >systemd-journald.service.d/container.conf
 "$b" cat >server7.target <<'EOF'
