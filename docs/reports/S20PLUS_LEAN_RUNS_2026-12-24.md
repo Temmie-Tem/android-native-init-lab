@@ -27,3 +27,20 @@ check was not answered in time, so the guest was never admitted and returned at 
 deadline. No idle figures. The same image runs again.
 
 Run 46 closed `ANDROID_CLOSED_HEALTHY` at 11:49:57.
+
+## Run 47: O1A, high-resolution timers, faster waits and the same power
+
+AP `7904a042…`, started 11:57:16 on 12-24, attended. Dark screen confirmed by the operator,
+admitted at 12:02:19. 900 s at rest.
+
+| | Run 45 reference | High-resolution timers |
+|---|---|---|
+| A 20 ms sleep, lateness p50 / p99 | 4,000 / 4,039 µs | **57 / 63 µs** |
+| SSH echo p50 / p99 | 3,996 / 4,126 µs | **1,906 / 2,169 µs** |
+| Timer interrupts | 2,000 per second | 2,059 per second |
+| Input current mean | 238.1 mA | 240.9 mA |
+| CPU 7 stream, 64 MiB | 17,636 MiB/s (run 42) | 17,565 MiB/s |
+
+- As predicted, the periodic tick stays, so the power does not change. The spread between
+  five-minute windows is up to 7 mA in these runs.
+- No heartbeat refusal and no cooling step.

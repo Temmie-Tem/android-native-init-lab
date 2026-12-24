@@ -497,3 +497,20 @@ one write. `ANDROID_CLOSED_HEALTHY` at 11:17:19, station `HEALTHY_30M`.
 
 - First 64 MiB Wi-Fi upload 10.8 MiB/s, no stall. Five health checks good.
 - One boot of 30 minutes. No storage, no long stay and no lease renewal on 7.3.11 yet.
+
+## Run 31: server6-short, first Debian from the phone's own disk, ended by our heat limit
+
+`6536424f…`, AP `2e65ed97…`, started 12:09:34 on 12-24, attended, fresh approval for this one
+write session. `ANDROID_CLOSED_HEALTHY` at 12:20:53, station `BOTH_LOST`.
+
+- Both Debian copies from run 29 were still there and matched after the restart. Disk ready
+  61 s after the service start, copy A as source and B as the trial.
+- The operator logged in from the daily phone through the PC, ran `apt update` (10.2 MB in
+  3 s) and started `apt install tree`.
+- At uptime 519.98 s the station stopped: `cpu_mc value=65700 limit=65000`. The limit is
+  ours. One short burst on a fast core reached it. Idle was 38 to 43 °C.
+- Storage closed in order: 264 commands, 38,603 blocks, 24 flushes, nothing failed or
+  pending. The trial was dropped, the installed package with it. Copy A stays the last
+  closed one.
+- The write approval is spent. The next run needs a heat policy that holds such bursts by
+  frequency steps, an independent review of it and a new approval.
