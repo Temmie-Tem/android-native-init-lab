@@ -39,7 +39,7 @@ def source(run):
     return info['census']|dict(map_sha256=row['post']),verify(info['nonce']).read_bytes(),key.read_bytes()
 
 
-def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
+def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False,working=None):
     out=folder/profile
     out.mkdir()
     for f in (source_dir or BASE).iterdir():
@@ -48,7 +48,16 @@ def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
     pair_build.reader(out)
     pair_build.bindings(out,facts,nonce)
     p=out/'worker.inc'
-    p.write_text(slot_build.specialize(out,profile,p.read_text(),False))
+    if working is None:
+        p.write_text(slot_build.specialize(out,profile,p.read_text(),False))
+    else:
+        require(source_dir is not None and profile==working.MODEL.loader and
+                working.STAYS[profile].job==6 and (source_dir/'server_heat.inc').is_file(),
+                'normal server7 requires shared cooling')
+        if not rehearsal:
+            require(any(nonce) and len(nonce)==64 and any(bytes.fromhex(facts['map_sha256'])),
+                    'unbound server7')
+        working.specialize(out,profile,False)
     if rehearsal:
         require(source_dir is not None,'server6 only')
         p.write_text(only(p.read_text(),'    proof.rc=do_once();',
@@ -62,7 +71,7 @@ def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
     fix('board_guard.inc','struct life {','struct life {\n    _Atomic int '+fields+';')
     if source_dir:
         fix('board_guard.inc','    _Atomic int slot_stop,','    _Atomic uint64_t heat_at;\n    _Atomic int slot_stop,')
-    if source_dir and profile=='s4-short':
+    if source_dir and (profile=='s4-short' or working is not None):
         shutil.copyfile(SLOTS/'thermal.inc',out/'thermal.inc')
         fix('board_live.inc','#include "server_heat.inc"','#include "server_heat.inc"\n#include "thermal.inc"')
         fix('board_live.inc','if (!within_limits(&m,NULL)) break;',
@@ -87,7 +96,11 @@ def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
                 c=c.replace(a,b)
             require(c!=p.read_text(),f)
             p.write_text(c)
-    base.compile_init(out,PROFILES[profile][2],['-DNONCE_WRITER']+(['-DSERVER6'] if source_dir else []))
+    if working is not None:
+        working.board_runtime(out)
+        base.compile_init(out,working.STAYS[profile].seconds,['-DNONCE_WRITER','-DSERVER7'])
+    else:
+        base.compile_init(out,PROFILES[profile][2],['-DNONCE_WRITER']+(['-DSERVER6'] if source_dir else []))
     sp.run(['file',out/'init'],check=True)
 
 

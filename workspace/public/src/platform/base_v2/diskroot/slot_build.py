@@ -38,12 +38,16 @@ def bind(run):
     print('S2b task, closed result, authenticated handover, post-map, nonce and inventory verified')
 
 
-def specialize(out,profile,c,vm):
-    duration,cap,soak=PROFILES[profile]
-    job=3 if profile=='s3' else next(p.job for p in SERVERS.values() if p.slot==profile)
+def specialize(out,profile,c,vm,*,working=None):
+    if working is None:
+        duration,cap,soak=PROFILES[profile]
+        job=3 if profile=='s3' else next(p.job for p in SERVERS.values() if p.slot==profile)
+    else:
+        require(profile==working.slot and working.job in (6,7),'working slot profile')
+        duration,cap,soak,job=working.seconds,working.blocks,working.seconds,working.job
     for name in ('plant.inc','operate.inc','verify.inc'):
         shutil.copyfile(SLOTS/name,out/name)
-    if job!=3:
+    if job!=3 and working is None:
         for name in ('service.inc','session.inc','digest.inc','request.h','egress.inc','lan.inc','lan.h','forward.inc','isolate.inc','daemon.inc','copy.inc','operators.inc','clone_limits.h','inspect.inc'):
             shutil.copyfile(SLOTS/name,out/name)
         # Test-only markers written by the VM suite. 'tiny' lowers the one
@@ -70,7 +74,7 @@ def specialize(out,profile,c,vm):
         cpart=cpart[:a]+cpart[b:]
         p.write_text(only(cpart,'pass!=3 && space_for_job(root)','pass==2 && slot_floor(root)'))
     pre=('#define SLOT_SERVICE 1\n' if job!=3 else '')+f'#define SLOT_SECONDS {soak}\n'
-    if job!=3:
+    if job!=3 and working is None:
         from service_vm import home
         addr,router,_=home((ROOT/'server5.l1').read_text())
         pre+=f'#define SLOT_PEER {int(addr)}U\n#define SLOT_ROUTER {int(router)}U\n'

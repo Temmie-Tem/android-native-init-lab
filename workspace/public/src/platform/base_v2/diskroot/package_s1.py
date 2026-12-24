@@ -20,7 +20,8 @@ def loader():
     kernel=WORK/'kernel-build'
     tree,image=WORK/'dtb',WORK/'Image'
     expected=KERNEL
-    if WORK.is_relative_to(base.LAB/'workspace/private/server6'):
+    if any(WORK.is_relative_to(base.LAB/'workspace/private'/name)
+           for name in ('server6','server7-image')):
         from server4_thermal import HEAT_KERNEL
         if s.prev.read(WORK/'delivery.json')['duration']==1800:expected=HEAT_KERNEL
     require(sha(kernel/'.config')==s.CONFIG and sha(tree)==TREE and sha(image)==expected,'server4 inputs')
@@ -49,7 +50,7 @@ def entry():
     lock=base.Path(os.environ['VM7_LOCK'])
     require(lock.is_absolute() and lock.name=='vm7.lock' and lock.is_file(),'vm7 lock required')
     source=only(original.read_text(),str(lock.with_name('vm2.lock')),str(lock))
-    if WORK.is_relative_to(base.LAB/'workspace/private/server6'):
+    if any(WORK.is_relative_to(base.LAB/'workspace/private'/name) for name in ('server6','server7-image')):
         # virt RAM starts at 1 GiB. The linked destination is 1712 MiB
         # into RAM. Keep both source and complete relocation below 2 GB.
         source=only(source,"'-m','3G'","'-m','1856M'")

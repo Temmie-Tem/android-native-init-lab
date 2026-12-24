@@ -13,7 +13,7 @@ static int service_live(void)
     SLOT_TEST(life->armed,"armed",0,1);
     SLOT_TEST(life->permitted,"permit",0,1);
     SLOT_TEST(!life->done,"done",1,0);
-#ifdef SERVER6
+#if defined(SERVER6) || defined(SERVER7)
     int heat=life->slot_heat;
     SLOT_TEST(heat<S4_CPU_STOP_MC,"cpu_max_mc",heat,S4_CPU_STOP_MC);
     if (heat) {

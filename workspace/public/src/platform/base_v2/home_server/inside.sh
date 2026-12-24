@@ -12,7 +12,7 @@ for unit in systemd-journald ssh cron systemd-user-sessions; do
         exit 1
     fi
 done
-for path in /dev/sda /dev/sda41 /dev/watchdog /sys/class/power_supply /sys/fs/cgroup/ram /sys/module /disk; do
+for path in /dev/watchdog0 /dev/sda1 /dev/sdb /sys/kernel /wifi.key /slot.key /etc/ssh/enroll /operator.seed /debian /dev/sda /dev/sda41 /dev/watchdog /sys/class/power_supply /sys/fs/cgroup/ram /sys/module /disk; do
     if [[ -e $path ]]; then
         echo "CHECK command_line=$LINENO path=$path value=visible limit=absent"
         exit 1
@@ -21,6 +21,13 @@ done
 test "$(awk 'NR==1{print $2}' /proc/1/uid_map)" -gt 0
 if (echo max >/sys/fs/cgroup/memory.max) 2>/dev/null; then
     echo "CHECK command_line=$LINENO memory.max value=writable limit=denied"
+    exit 9
+fi
+test "$(id -u)" = 0
+test ! -w /proc/sys/kernel/sysrq
+test ! -w /proc/sysrq-trigger
+if timeout 2 bash -c 'exec 3<>/dev/tcp/$1/2223' _ "$(cat /etc/ram-gateway)" 2>/dev/null; then
+    echo "CHECK command_line=$LINENO rescue value=reachable limit=blocked"
     exit 9
 fi
 echo "ISOLATION_OK"
@@ -45,7 +52,7 @@ case "$phase" in
     apt-get -y --no-install-recommends -o Dpkg::Use-Pty=false --fix-broken install tree dbus-daemon
     ;;
 esac
-if [[ $phase != smoke ]]; then
+if [[ $phase != smoke && $phase != offline ]]; then
     audit=$(dpkg --audit 2>&1)
     test -z "$audit"
     for pkg in tree dbus-daemon; do
