@@ -16,7 +16,7 @@ from unittest.mock import patch
 import server5
 
 name,mode,trial=sys.argv[1:]
-assert name in ('restart1','stall1') and mode in ('normal','silent','invalid','stuck','offline','late')
+assert name in ('restart1','stall1','restart2') and mode in ('normal','silent','invalid','stuck','offline','late','repro')
 assert os.readlink('/proc/self/ns/net')!=os.environ['OUTER_NET']
 assert [n for i,n in socket.if_nameindex()]==['lo']
 server5.paths(name)
@@ -213,11 +213,18 @@ with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp,console.open('xb',bu
                     raise
                 else:
                     raise ValueError('second grant')
+        elif mode=='repro':
+            require(name=='restart1','control fixture')
+            raw,_=udp.recvfrom(97)
+            station.route_request(raw,value)
+            sent=int.from_bytes(raw[56:64],'big')
+            require(sent+8000>47000,f'check=control_poll_end value={sent+8000} limit=>47000')
+            print('authenticated request at',sent,'ms, deliberately silent')
         elif mode=='invalid':
             raw,peer=udp.recvfrom(97)
             station.route_request(raw,value)
             udp.sendto(bytes(32),peer)
-        if mode!='offline': rescue()
+        if mode not in ('offline','repro'): rescue()
         require(guest.wait(timeout=160)==0,'QEMU exit')
     finally:
         if guest.poll() is None:
@@ -228,7 +235,7 @@ n=2 if first else 1
 tags=re.findall(r'TRIAL check=boot_tag value=(\d+)',text)
 require(len(tags)==len(set(tags))==n and text.count('VM guardian ready')==n,'boot count')
 require(text.count('check=verified_feed ')==int(bool(first)),'action count')
-require(text.count('check=neutral_restart ')==int(first is not None and name=='restart1'),'neutral count')
+require(text.count('check=neutral_restart ')==int(first is not None and name!='stall1'),'neutral count')
 require(text.count('check=withhold ')==int(first is not None and name=='stall1'),'stall count')
 require('VM intercepted RESTART2 download' in text and 'stops=0' in text,'terminal')
 if first:
@@ -241,7 +248,11 @@ if mode=='late':
     for word in ('check=download_inhibited_ms','check=freeze_system value=1','check=freeze_honey value=1'):
         require(word in text,'no late inhibition '+word)
     require(text.count('VM intercepted RESTART2 download')==1,'late Download')
-if mode=='stuck':
+if mode=='repro':
+    t=int(re.search(r'VM intercepted RESTART2 download ms=(\d+)',text)[1])
+    require(47000<=t<sent+8000,f'check=control_exit value={t} limit=47000..{sent+7999}')
+    require('check=route_reply_bytes' not in text and 'check=rescue ' not in text,'unexpected rescue')
+elif mode=='stuck':
     require('name=guard_cpu_ms' in text,'stuck guard')
 elif mode=='offline':
     require('check=local_ssh ' not in text,'radio unexpectedly available')
