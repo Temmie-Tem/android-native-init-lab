@@ -1,0 +1,211 @@
+#!/bin/sh
+# Outer, immutable RAM tree. Never joins a child namespace.
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+result=/run/ct1.result
+: >"$result"
+exec >>/run/ct1.log 2>&1
+log() {
+    echo "$*" >>"$result"
+}
+finish() {
+    trap - EXIT
+    log "RESULT CT1 $1 stage=$stage"
+    log "END CT1"
+    /keeper acm || :
+    # Even a diagnostic failure cannot implicitly tear down the guest.
+    if test -n "${keeper-}"; then wait "$keeper" || :; fi
+}
+stage=prepare
+trap 'log "check=$stage value=$? limit=0"; finish FAIL' EXIT
+log "CT1 start image=ct3"
+for item in login sudo_login web_before web_after latency usb wifi_ssh wifi_web load; do
+    touch "/run/ct2-$item"
+    chown 1000:1000 "/run/ct2-$item"
+    chmod 600 "/run/ct2-$item"
+done
+log "guard=outer deadline_s=552"
+touch /run/ct1.clock
+chown 1000:1000 /run/ct1.clock
+chmod 600 /run/ct1.clock
+base=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+cd "$base"
+mkdir host box second third
+echo $$ >host/cgroup.procs
+echo '+memory +cpu +pids' >cgroup.subtree_control
+for group in box second third; do
+    echo 536870912 >"$group"/memory.max
+    echo 96 >"$group"/pids.max
+    echo '75000 100000' >"$group"/cpu.max
+    chown 200000:200000 "$group" "$group"/cgroup.procs "$group"/cgroup.threads "$group"/cgroup.subtree_control
+done
+stage=root
+mount -t tmpfs -o nodev,size=320m,mode=755 tmpfs /ct
+cp -a /seed/. /ct/
+cp -a /usr/lib/aarch64-linux-gnu /usr/lib/systemd /usr/lib/openssh /ct/usr/lib/
+cp /usr/bin/busybox /usr/bin/systemctl /ct/usr/bin/
+mkdir -p /ct/usr/sbin
+cp /usr/sbin/sshd /ct/usr/sbin/
+chmod 1777 /ct/tmp
+chown -Rh 200000:200000 /ct
+chown 201000:201000 /ct/home/lab
+chmod 700 /ct/home/lab
+# Same bounded log volume as the RAM deployment, across both app boots.
+mount -t tmpfs -o nodev,nosuid,noexec,nosymfollow,size=8m,nr_inodes=256,mode=0755,uid=200000,gid=200000 tmpfs /ct/var/lib/hdlogs
+mount -t tmpfs -o nosuid,noexec,mode=755,size=1m tmpfs /ct/dev
+mkdir /ct/dev/shm /ct/dev/pts
+for f in null zero random urandom full tty; do
+    touch "/ct/dev/$f"
+    mount -o bind "/dev/$f" "/ct/dev/$f"
+done
+ln -s pts/ptmx /ct/dev/ptmx
+ln -s /proc/self/fd /ct/dev/fd
+ln -s null /ct/dev/console
+
+log "root_ready kib=$(du -sk /ct | cut -f1)"
+stage=network
+i=0
+while ! test -s /run/lease.active || test -e /run/lease.stop; do
+    i=$((i+1))
+    if [ "$i" -gt 115 ]; then log "check=lease value=absent limit_s=115"; exit 1; fi
+    sleep 1
+done
+net online
+log "nat=ready"
+stage=clock
+i=0
+while ! test -s /run/ct1.clock; do
+    i=$((i+1))
+    if [ "$i" -gt 95 ]; then log "FAIL UTC value=missing limit_s=95"; break; fi
+    sleep 1
+done
+utc=$(head -c 12 /run/ct1.clock)
+case "$utc" in *[!0-9]*|'') utc=0 ;; esac
+if [ "$utc" -lt 1798070400 ] || [ "$utc" -gt 1830211200 ]; then
+    log "FAIL UTC value=$utc limit=1798070400..1830211200"
+elif date -u -s "@$utc" >/dev/null; then
+    log "clock=ready"
+else
+    log "FAIL clock value=$? limit=0"
+fi
+feedback() {
+    # These are operator-client observations, never instructions to root.
+    name=$1
+    rc=''
+    read -r rc n lo med hi top extra <"/run/ct2-$name" || :
+    if [ "$rc" != 0 ]; then
+        case "$rc" in ''|*[!0-9]*|???????????*) rc=missing ;; esac
+        log "FAIL $name value=$rc limit=0"
+    elif [ "$name" = latency ]; then
+        case "$n $lo $med $hi $top" in *[!0-9\ ]*) log 'FAIL latency value=invalid limit=200'; return ;; esac
+        if [ "$n" = 200 ] && [ -n "$top" ]; then
+            log "PASS latency commands=200 min_us=$lo p50_us=$med p95_us=$hi p99_us=$top"
+        else
+            log "FAIL latency value=$n limit=200"
+        fi
+    else
+        case "$name" in
+            wifi_ssh|wifi_web|web_after|web_before)
+                case "$n" in
+                    ''|*[!0-9.]*|????????????*) log "FAIL $name value=invalid_time limit=uptime" ;;
+                    *) log "PASS $name at=$n" ;;
+                esac ;;
+            *) log "PASS $name" ;;
+        esac
+    fi
+}
+
+measure() {
+    # Aggregate of the whole delegated inner group including its descendants.
+    label=$1
+    window=$2
+    read -r start rest </proc/uptime
+    from=$(awk '$1=="usage_usec"{print $2}' third/cpu.stat)
+    read -r initial <third/memory.current
+    peak=$initial
+    tick=0
+    while [ "$tick" -lt "$window" ]; do
+        if [ "$label" = load ] && test -s /run/ct2-load; then break; fi
+        sleep 1
+        tick=$((tick+1))
+        read -r sample <third/memory.current
+        if [ "$sample" -gt "$peak" ]; then peak=$sample; fi
+        read -r end rest </proc/uptime
+        if [ "${end%.*}" -ge 477 ]; then break; fi
+    done
+    to=$(awk '$1=="usage_usec"{print $2}' third/cpu.stat)
+    read -r final <third/memory.current
+    read -r end rest </proc/uptime
+    awk -v mode="$label" -v a="$start" -v b="$end" -v u="$((to-from))" \
+        -v m="$initial" -v n="$final" -v peak="$peak" 'BEGIN{
+        if(b<=a || u<0){print "FAIL stats value=no_interval limit=positive";exit}
+        printf "%s ms=%.0f cpu_us=%d one_core_pct=%.2f mem_B=%d end_B=%d sampled_max_B=%d\n",mode,(b-a)*1000,u,u/10000/(b-a),m,n,peak
+    }' >>"$result"
+}
+fault=0
+measured=0
+for stage in first second third; do
+    : >/run/ct1.metrics
+    /keeper "$stage" &
+    keeper=$!
+    log "boot=$stage"
+    while :; do
+        read -r t rest </proc/uptime
+        if [ "${t%.*}" -ge 500 ]; then log "check=deadline value=${t%.*} limit=500"; exit 1; fi
+        if ! kill -0 "$keeper" 2>/dev/null; then log "check=init value=exited limit=alive"; exit 1; fi
+        if /keeper errors >/run/error.next; then mv /run/error.next /run/ct2.errors; fi
+        if /keeper read >/run/ct1.new && grep -q "^boot=$stage outer_" /run/ct1.new; then
+            mv /run/ct1.new /run/ct1.metrics
+            if [ "$stage" = third ]; then
+                if [ "$fault" = 0 ] && grep -qx 'start=wait_wifi' /run/ct1.metrics; then
+                    fault=1
+                    timeout -k 2 86 /usr/bin/outage || log "FAIL outage value=$? limit=0"
+                    mkdir /ct/wifi-ready || log "FAIL wifi_marker value=$? limit=0"
+                fi
+                if [ "$measured" = 0 ] && grep -qx 'start=wait_load' /run/ct1.metrics; then
+                    measured=1
+                    # Keep other PC probes out of the CPU windows.
+                    i=0
+                    while ! test -s /run/ct2-latency && [ "$i" -lt 12 ]; do i=$((i+1)); sleep 1; done
+                    measure idle 8
+                    log "start=load"
+                    measure load 206
+                    mkdir /ct/load-ended || log "FAIL load_marker value=$? limit=0"
+                fi
+            fi
+            if grep -qx "done=$stage" /run/ct1.metrics; then
+                if /keeper errors >/run/error.next; then mv /run/error.next /run/ct2.errors; fi
+                cat /run/ct1.metrics >>"$result"
+                : >/run/ct1.metrics
+                break
+            fi
+        fi
+        sleep 1
+    done
+    case "$stage" in
+        first) group=box; flag=/run/ct1.stop; tasks='' ;;
+        second) group=second; flag=/run/ct2.stop; tasks='login sudo_login web_before' ;;
+        third) tasks='web_after latency wifi_ssh wifi_web load' ;;
+    esac
+    until_s=$((${t%.*}+45))
+    if [ "$stage" = third ]; then until_s=505; fi
+    while :; do
+        missing=0
+        for name in $tasks; do test -s "/run/ct2-$name" || missing=1; done
+        [ "$missing" = 1 ] || break
+        read -r t rest </proc/uptime
+        if [ "${t%.*}" -ge "$until_s" ] || [ "${t%.*}" -ge 505 ]; then break; fi
+        sleep 1
+    done
+    for name in $tasks; do feedback "$name"; done
+    if [ "$stage" != third ]; then
+        log "init_kill=supervisor"
+        touch "$flag"
+        wait "$keeper"
+        keeper=''
+        grep -qx 'populated 0' "$group/cgroup.events"
+        log "init_reaped=1"
+    fi
+done
+stage=serving
+if grep -q '^FAIL ' "$result"; then finish FAIL; else finish PASS; fi

@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+if test "${1-}" = ack; then
+    case "${2-}" in login|sudo_login|web_before|web_after|latency|usb|wifi_ssh|wifi_web|load) ;; *) exit 2 ;; esac
+    name=$2
+    shift 2
+    for i do
+        case "$i" in ''|*[!0-9]*|???????????*) exit 2 ;; esac
+    done
+    test "$#" -eq 1 || { test "$name" = latency && test "$#" -eq 6; } || exit 2
+    test ! -s "/run/ct2-$name" || exit 0
+    case "$name" in
+        wifi_ssh|wifi_web|web_before|web_after)
+            read -r stamp rest </proc/uptime
+            set -- "$1" "$stamp" ;;
+    esac
+    echo "$*" >"/run/ct2-$name"
+    exit
+fi
+if test "$#" = 1; then
+    case "$1" in ''|*[!0-9]*) exit 2 ;; esac
+    if test -f /run/ct1.clock && test ! -s /run/ct1.clock; then printf '%s\n' "$1" >/run/ct1.clock; fi
+fi
+cat /run/ct1.result
+if ! grep -q '^END CT1' /run/ct1.result && test -f /run/ct1.metrics; then cat /run/ct1.metrics; fi
+if test -s /run/ct2.errors; then echo 'Diagnostics'; cat /run/ct2.errors; fi
+exit 0
