@@ -28,6 +28,10 @@ These headings preserve old references and parser inputs. See the
 [previous goal](docs/archive/goals/GOAL_S20PLUS_2026-12-24.md) for the
 original context. Resolve its paths from the repository root.
 
+The [N3-U0 host build](docs/reports/S20PLUS_G986N_N3U0_ACM_HOST_BUILD_H0_2026-08-16.md)
+used the ACM `port_num`. At that point the status was `REVIEW_PENDING`
+with no connected observer. This preserves the historical build reference.
+
 ## Current P0 PID1 Odin F1 state
 
 Status: `P0_PID1_ODIN_F1_REVIEW_PENDING_NOT_ACTIVE`

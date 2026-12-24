@@ -8,9 +8,9 @@ import unittest
 
 
 try:
-    from tests._historical_goals import TOPIC34, historical_goal
+    from tests._historical_goals import P319, historical_goal
 except ModuleNotFoundError:
-    from _historical_goals import TOPIC34, historical_goal
+    from _historical_goals import P319, historical_goal
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,7 +124,7 @@ class P319ProcessV2IntegrationDocsTest(unittest.TestCase):
             encoding="utf-8"
         )
         cls.ledger = LEDGER.read_text(encoding="utf-8")
-        cls.goal = historical_goal(TOPIC34)
+        cls.goal = historical_goal(P319)
         cls.prerequisite_bytes = PREREQUISITE.read_bytes()
         cls.integration_bytes = INTEGRATION.read_bytes()
         cls.prerequisite = json.loads(cls.prerequisite_bytes)

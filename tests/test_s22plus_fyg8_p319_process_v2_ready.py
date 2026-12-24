@@ -13,9 +13,9 @@ import unittest
 
 
 try:
-    from tests._historical_goals import TOPIC34, historical_goal
+    from tests._historical_goals import P319, historical_goal
 except ModuleNotFoundError:
-    from _historical_goals import TOPIC34, historical_goal
+    from _historical_goals import P319, historical_goal
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -318,7 +318,7 @@ class P319ProcessV2ReadyTest(unittest.TestCase):
 
     def test_report_goal_and_ledger_keep_ready_non_authoritative(self):
         report = REPORT.read_text(encoding="utf-8")
-        goal = historical_goal(TOPIC34)
+        goal = historical_goal(P319)
         ledger = LEDGER.read_text(encoding="utf-8")
         for token in (
             "15,075 bytes / `54db40b2fc63f98b",
