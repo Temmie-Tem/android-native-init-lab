@@ -8,7 +8,8 @@ import sys
 d = Path(sys.argv[1]).resolve(strict=True)
 assert __debug__ and d in (
     Path(__file__).resolve().parents[5]/'private/analysis/s20-u7c',
-    Path(__file__).resolve().parents[5]/'private/analysis/s20-u7cc')
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u7cc',
+    Path(__file__).resolve().parents[5]/'private/analysis/s20-u8')
 src = d/'linux-board'
 
 
@@ -18,7 +19,8 @@ def both(name, start, end=None):
         i = text.index(start)
         return text[i:text.index(end,i) if end else None]
     body = extract(d)
-    assert body == extract(d.with_name(d.name[:-1]+'w'))
+    if d.name!='s20-u8':
+        assert body == extract(d.with_name(d.name[:-1]+'w'))
     return body
 
 
@@ -67,7 +69,7 @@ for name,value in re.findall(r'^\s*(REG_\w+)\s*=\s*(0x[0-9a-fA-F]+),',h,re.M):
     code+=f'#define {name} {value}\n'
 code+=both('init/nop-list.h','struct y2q_swap {')
 code+='\nstatic struct y2q_swap x;\n'
-code+=both('init/y2q-read.c','static bool y7_live(', '/* Sole owner')
+code+=both('init/y2q-read.c','static bool y7_live(', '#ifdef Y8_PROBE' if d.name=='s20-u8' else '/* Sole owner')
 code+=both('drivers/ufs/core/ufshcd.c','static int y2q_retire(', '/* No UTP list')
 code+=r'''
 static void init(bool c) {
@@ -113,11 +115,18 @@ int main(void) {
     fault_rc=true; assert(!y7_live()); fault_rc=false;
     expired=true; assert(!y7_live()); expired=false;
     permit=false; assert(!y7_live() && writes==4);
+#ifdef Y8_PROBE
+    init(false); assert(swap()); x.ie=1;
+    assert(!y7_live()); regs[0x24/4]=1; assert(y7_live());
+    regs[0x24/4]=3; assert(!y7_live());
+    regs[0x24/4]=1; regs[0x20/4]=4; assert(!y7_live());
+    puts("PASS interrupt mask and UE controls");
+#endif
     puts("PASS 11 retirement, 4 stalled swap writes, 11 register pairs, 512 tag masks, 3 stop flags");
 }
 '''
 tmp=d/'tmp'
-(tmp/'reg7.c').write_text(code)
+(tmp/'reg7.c').write_text(('#define Y8_PROBE 1\n' if d.name=='s20-u8' else '')+code)
 for cc,arch in [('gcc','native'),('aarch64-linux-gnu-gcc','arm64')]:
     exe=tmp/('reg7-'+arch)
     sp.run([cc,'-Wall','-Werror','-O2','-o',exe,tmp/'reg7.c'],check=True)
