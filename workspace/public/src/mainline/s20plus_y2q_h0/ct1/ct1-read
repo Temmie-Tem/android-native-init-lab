@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if [ "$#" = 1 ]; then
+    case "$1" in ''|*[!0-9]*) exit 2 ;; esac
+    if [ -f /run/ct1.clock ] && [ ! -s /run/ct1.clock ]; then printf '%s\n' "$1" >/run/ct1.clock; fi
+fi
+cat /run/ct1.result
+if ! grep -q '^END CT1' /run/ct1.result && test -f /run/ct1.metrics; then cat /run/ct1.metrics; fi
+exit 0

@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+until test -f /run/proceed; do sleep 1; done
+ct-ip link set lo up
+ct-ip addr add PC/24 dev peer0
+ct-ip link set peer0 up
+ct-ip addr add WEB/32 dev lo
+/dns PC WEB &
+busybox httpd -f -p WEB:80 -h /archive &
+until grep -q '^tree=ok' /run/ct1.metrics 2>/dev/null; do sleep 1; done
+echo LOGIN_ATTEMPT
+ssh -F /dev/null -tt -oStrictHostKeyChecking=yes -oHostKeyAlias=ct1 -oUserKnownHostsFile=/known -oIdentitiesOnly=yes -oBatchMode=yes -oConnectTimeout=10 -p 2223 -i /operator lab@PHONE 'test -t 0 && test "$(id -u)" = 1000 && touch /home/lab/login && echo LOGIN_OK'
+wait
