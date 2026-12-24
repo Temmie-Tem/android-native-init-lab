@@ -17,10 +17,19 @@
 #include <unistd.h>
 
 #define CHUNK (128U * 1024)
+#ifdef U8
+#define CHUNKS 8192
+#else
 #define CHUNKS 1024
+#endif
 static FILE *out;
 static int disk;
-static unsigned char buffers[4][CHUNK] __attribute__((aligned(4096)));
+#ifdef U9
+#define READERS 32
+#else
+#define READERS 4
+#endif
+static unsigned char buffers[READERS][CHUNK] __attribute__((aligned(4096)));
 static atomic_uint next, completed;
 static atomic_int failed;
 static atomic_ulong last_read;
@@ -32,10 +41,22 @@ static int ro(const char *name, uint64_t *bytes)
     struct stat st;
     snprintf(path,sizeof(path),"/dev/%s",name);
     int fd = open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_DIRECT);
-    if (fd < 0) return -1;
+    if (fd < 0) {
+#ifdef U8
+        fprintf(out,"refuse=open measured=%d limit=0\n",errno);
+#endif
+        return -1;
+    }
+#ifdef U8
+    *bytes = 0;
+#endif
     if (fstat(fd,&st) || !S_ISBLK(st.st_mode) || ioctl(fd,BLKROGET,&flag) ||
         flag != 1 || ioctl(fd,BLKSSZGET,&size) || size != 4096 ||
         ioctl(fd,BLKGETSIZE64,bytes) || *bytes < 4096 || *bytes % 4096) {
+#ifdef U8
+        fprintf(out,"refuse=block measured=ro%d/size%d/bytes%lu limit=ro1/size4096/aligned_4096_minimum4096\n",
+                flag,size,*bytes);
+#endif
         close(fd);
         return -1;
     }
@@ -76,7 +97,13 @@ static int inventory(int probe)
                 continue;
             }
             int fd = ro(name,&bytes);
-            if (fd < 0 || (!part && bytes/4096 != sizes[i])) return 3;
+            if (fd < 0) return 3;
+            if (!part && bytes/4096 != sizes[i]) {
+#ifdef U8
+                fprintf(out,"refuse=blocks measured=%lu limit=%lu\n",bytes/4096,sizes[i]);
+#endif
+                return 3;
+            }
             if (!part) {
                 snprintf(path,sizeof(path),"/sys/class/block/%s/device",name);
                 char *real = realpath(path,NULL);
@@ -143,6 +170,11 @@ static int sample(struct counters *v, int *peak)
     return found == 14 ? 0 : -1;
 }
 
+#ifdef U9
+#include "bench9.inc"
+#elif defined(U8)
+#include "bench8.inc"
+#else
 static void *reader(void *arg)
 {
     while (!atomic_load(&failed)) {
@@ -190,6 +222,8 @@ static int benchmark(unsigned depth)
     return 0;
 }
 
+#endif
+
 #ifdef U7_VM
 /* Built only into the QEMU overlay. No write test exists in the AP. */
 static int denials(void)
@@ -214,17 +248,38 @@ static int denials(void)
 int main(int argc, char **argv)
 {
     if (argc!=2 || geteuid()!=0) return 1;
-    alarm(90);
+
+#ifdef U9
+    int job = index9(argv[1]);
+#else
     int job = !strcmp(argv[1],"partitions") ? 0 : !strcmp(argv[1],"identify") ? 1 :
               !strcmp(argv[1],"qd1") ? 2 : !strcmp(argv[1],"qd4") ? 3 : -1;
+#endif
     if (job<0) return 1;
     char path[64];
+#ifdef U8
+    if (job < 2) alarm(90);
+#ifdef U9
+    snprintf(path,sizeof(path),"/run/u9-%s",argv[1]);
+#else
+    snprintf(path,sizeof(path),"/run/u8-%s",argv[1]);
+#endif
+#else
+    alarm(90);
     snprintf(path,sizeof(path),"/run/u7-%s",argv[1]);
+#endif
     int fd = open(path,O_CREAT|O_EXCL|O_WRONLY|O_NOFOLLOW,0600);
     if (fd < 0 || !(out = fdopen(fd,"w"))) return 1;
+#ifdef U9
+    int rc = job < 2 ? inventory(job) : bench9(job);
+#else
     int rc = job < 2 ? inventory(job) : benchmark(job==2 ? 1 : 4);
+#endif
 #ifdef U7_VM
     if (!job && !rc) rc = denials();
+#endif
+#ifdef U8
+    if (rc) fprintf(out,"refuse=%s measured=%d limit=0 errno=%d\n",argv[1],rc,errno);
 #endif
     fprintf(out,"result=%s rc=%d\n",argv[1],rc);
     if (fflush(out) || fchmod(fd,0444) || fclose(out)) return 1;

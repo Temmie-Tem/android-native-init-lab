@@ -13,7 +13,12 @@ static bool y7_gate(const struct y7_io *io, unsigned int tag, bool started,
     u8 header[32] = {}, request[512] = {}, prd[16] = {};
     u32 bytes = io->bytes, lu = io->lu;
 
-    if (tag >= 4 || lu >= 4 || (!published && tag) ||
+#ifdef Y9
+    const unsigned int tags = 32;
+#else
+    const unsigned int tags = 4;
+#endif
+    if (tag >= tags || lu >= 4 || (!published && tag) ||
         (io->op != Y_READ && io->lba))
         return false;
     request[3] = tag;
@@ -61,7 +66,15 @@ static bool y7_gate(const struct y7_io *io, unsigned int tag, bool started,
         } else {
             if (!bytes || bytes > 131072 || (bytes & 4095) ||
                 (u64)io->lba + (bytes >> 12) > blocks[lu] ||
+#ifdef Y8_PROBE
+                /* Before sd, only the four primary GPT blocks and eight
+                 * aligned 128 KiB chunks of the fixed comparison range. */
+                (!published && (lu || !((bytes == 4096 && io->lba < 4) ||
+                    (bytes == 131072 && io->lba >= 64 && io->lba < 320 &&
+                     !(io->lba & 31))))))
+#else
                 (!published && (lu || io->lba != 1 || bytes != 4096)))
+#endif
                 return false;
             request[16] = 0x28;
             put_unaligned_be32(io->lba, request+18);
@@ -76,6 +89,9 @@ static bool y7_gate(const struct y7_io *io, unsigned int tag, bool started,
         return false;
     }
     header[3] = bytes ? 0x14 : 0x10;
+#ifdef Y8_PROBE
+    if (published) header[3] |= 1;
+#endif
     header[8] = 15;
     put_unaligned_le64(command,header+16);
     header[24] = header[26] = 128;

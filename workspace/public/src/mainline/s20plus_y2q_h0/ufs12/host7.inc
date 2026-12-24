@@ -34,6 +34,13 @@ static enum scsi_qc_status y7_queue(struct Scsi_Host *host, struct scsi_cmnd *cm
 {
     unsigned long flags;
     spin_lock_irqsave(&queue_lock,flags);
+#ifdef Y9
+    if (paused) {
+        spin_unlock_irqrestore(&queue_lock,flags);
+        y7_complete(cmd,true);
+        return 0;
+    }
+#endif
     if (fault_rc || atomic_read(&expired) || cmd->device->lun >= 4 ||
         cmd->device->channel || cmd->device->id ||
         (cmd->sc_data_direction != DMA_FROM_DEVICE && cmd->sc_data_direction != DMA_NONE)) {
@@ -135,6 +142,10 @@ static void y7_offline(int rc)
             mutex_unlock(&sdev->state_mutex);
         }
     }
+#ifdef Y9
+    offline_count = offline;
+    y2q_ufs_note("offline_lus=%d\n",offline);
+#endif
     pr_info("U7 offline_lus=%d\n",offline);
     /* No HCE clear, CLR, retries or freeing coherent pages on fault. */
     pr_info("U7 offline=%d submitted=%u active=%x\n",rc,submitted,active);
@@ -151,6 +162,9 @@ static int y7_pump(void *unused)
         if (!y7_live()) {
             rc = atomic_read(&expired) ? -ETIMEDOUT : !y2q_permit() ? -ETIME : -ENOLINK;
             if (rc == -ETIME && !active && swap_ready(&x,x.slot.list_dma,1,true)) {
+#ifdef Y8_PROBE
+                y8_mask();
+#endif
                 writel(0,x.base+REG_UTP_TRANSFER_REQ_LIST_RUN_STOP);
                 pr_info("U7 idle_stop=%d\n",swap_ready(&x,x.slot.list_dma,0,true));
             }
@@ -176,10 +190,24 @@ static int y7_pump(void *unused)
             }
 #endif
         }
+#ifdef Y8_PROBE
+        bool timed = false;
+        if (active) {
+            timed = !wait_event_timeout(queued,READ_ONCE(y8_ready) || atomic_read(&expired) ||
+                    (READ_ONCE(waiting) && active != GENMASK(Y7_DEPTH-1,0)),1);
+            if (READ_ONCE(waiting) && active != GENMASK(Y7_DEPTH-1,0) && !READ_ONCE(y8_ready))
+                continue;
+        }
+#endif
         for (unsigned int t = 0; t < Y7_DEPTH; t++) {
             struct y7_slot *s = slots+t;
             struct scsi_cmnd *cmd = s->cmd;
             if (!cmd) continue;
+#ifdef Y8_PROBE
+            /* Only a real timeout can reap an unnotified completion. */
+            if (!timed && !(READ_ONCE(y8_ready) & BIT(t)) &&
+                ktime_before(ktime_get(),s->deadline)) continue;
+#endif
             rc = y7_finish(t);
             if (rc == -EINPROGRESS) continue;
             if (rc) goto failed;
@@ -189,10 +217,18 @@ static int y7_pump(void *unused)
         if (!active)
             wait_event_timeout(queued,READ_ONCE(waiting) || atomic_read(&expired),
                                msecs_to_jiffies(100));
+#ifndef Y8_PROBE
         else
             usleep_range(20,40);
+#endif
     }
 failed:
+#ifdef Y8_PROBE
+    if (rc != -ETIME)
+        y8_fail("pump",rc,0,0,rc);
+    y8_mask();
+    y8_errors("offline");
+#endif
     y7_offline(rc);
     return 0;
 }
@@ -218,6 +254,14 @@ static int y7_publish(void)
     thread = kthread_create(y7_pump,NULL,"y2q-ufs-ro");
     if (IS_ERR(thread)) return PTR_ERR(thread);
     kthread_bind(thread,raw_smp_processor_id());
+#ifdef Y8_PROBE
+    rc = y8_enable();
+    if (rc) {
+        y8_mask();
+        kthread_stop(thread);
+        return rc;
+    }
+#endif
     published = true;
     wake_up_process(thread);
     for (int lu = 0; lu < 4; lu++) {

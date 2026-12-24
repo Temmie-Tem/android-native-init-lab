@@ -1,0 +1,25 @@
+--- a/init/guardian.h
++++ b/init/guardian.h
+@@ -23,8 +23,8 @@
+ 	return current == READ_ONCE(owner);
+ }
+ 
+-/* No external TCP to the RAM services except from the expected interface,
+- * directly bound PC source and local address. No IPv6 in either build. */
++/* Only home SSH gains the bound home prefix. Its socket must be
++ * listening on the WLAN address. The other listeners stay PC-only. */
+ static unsigned int ingress(void *p, struct sk_buff *skb, const struct nf_hook_state *s)
+ {
+ 	const struct iphdr *ip = ip_hdr(skb);
+@@ -49,7 +49,10 @@
+ 		return NF_DROP;
+ 	if (usb && ip->saddr == htonl(USB_PC) && ip->daddr == htonl(USB_SELF))
+ 		return NF_ACCEPT;
+-	if (wlan && ip->saddr == htonl(WIFI_PC) &&
++	if (wlan && (ip->saddr == htonl(WIFI_PC) ||
++		     (v[1] == htons(2222) &&
++		      !((ntohl(ip->saddr) ^ WIFI_PC) & 0xffffff00U) &&
++		      !((ntohl(ip->daddr) ^ WIFI_PC) & 0xffffff00U))) &&
+ 	    __in_dev_get_rcu(s->in) &&
+ 	    inet_confirm_addr(s->net, __in_dev_get_rcu(s->in), 0, ip->daddr, RT_SCOPE_HOST) == ip->daddr)
+ 		return NF_ACCEPT;

@@ -1,0 +1,10 @@
+[Unit]
+DefaultDependencies=no
+Description=Remain in the supervised SSH RAM system
+Conflicts=honey-app.service honey-proxy.service
+After=honey-app.service honey-proxy.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -ec 'echo "check=app_starts value=2 limit=2 rescue=ssh" >/run/air-rescue'
+RemainAfterExit=yes

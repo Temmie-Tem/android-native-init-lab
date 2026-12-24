@@ -1,0 +1,18 @@
+#!/usr/bin/python3 -IB
+"""RAM-only export. No privileged broker or caller-supplied archive paths."""
+from io import BytesIO
+from pathlib import Path
+import sys
+import tarfile
+
+if sys.argv[1:]==['status']:
+    print(Path('/server5-health').read_bytes().splitlines()[-1].decode().strip())
+elif sys.argv[1:]==['export']:
+    data=Path('/server5-health').read_bytes()
+    assert data and len(data)%448==0 and len(data)<=361*448
+    with tarfile.open(mode='w|',fileobj=sys.stdout.buffer) as out:
+        entry=tarfile.TarInfo('server5-health')
+        entry.size=len(data)
+        out.addfile(entry,BytesIO(data))
+else:
+    sys.exit('labctl status | export')

@@ -97,6 +97,19 @@ if slot_job:
             fixture=out/'daemon.inc'
             fixture.write_text(fixture.read_text().replace('"/usr/sbin/nginx"','"/run/s4/retained-nginx"'))
             code='#define SLOT_SUITE 1\n'+code
+        if (out/'server6').exists():
+            code='#define SERVER6 1\n'+code
+            if (out/'refusal').exists():
+                terminal=only(terminal,'    mkdir("/dev/pts",0755);','    return;')
+                code=only(code,'    reboot(RB_POWER_OFF);',r'''    char line[300];
+    FILE *banner=fopen(S6_RAM "status","r");
+    assert(banner && fgets(line,sizeof line,banner) && !fclose(banner));
+    assert(access(S6_RAM "operators",F_OK)<0 && access(CONTROL,F_OK)<0);
+    dprintf(1,"VM BANNER %s",line);
+    reboot(RB_POWER_OFF);''')
+            shutil.copyfile(SLOTS/'keys_vm.inc',out/'keys_vm.inc')
+            code=only(code,'int main(void){','#include "keys_vm.inc"\nint main(void){')
+            terminal=only(terminal,'            step++;','            vm_keys();\n            step++;')
         if (out/'web').exists():
             terminal=only(terminal,'execl("/slot-enter","slot-enter",NULL);',
                           'execl("/slot-enter","slot-enter","web",NULL);')

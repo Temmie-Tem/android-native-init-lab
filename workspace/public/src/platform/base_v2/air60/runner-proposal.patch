@@ -1,0 +1,40 @@
+--- a/workspace/public/src/scripts/revalidation/s22plus_lean_station.py
++++ b/workspace/public/src/scripts/revalidation/s22plus_lean_station.py
+@@ -96,3 +96,37 @@
+                 and verify(note['shutdown']) == self.folder/'station/shutdown.json',
+                 'missing or late direct Download return')
+         return dict(note, download_ns=observed, restore_intent=intent)
++
++
++def air60_trace(manifest, result, transfer, restore, captured, ssh, clock_id):
++    """Proposed post-closure reader. Never an alternative Station or health authority.
++
++    The caller must verify first use, common owner, clock continuity and receipt
++    pins. Transfer and restore are the existing immutable intent records. The
++    separate same-boot receiver timestamps each packet before authentication.
++    Its SSH receipt follows a pinned lab login which read the guest boot ID.
++    """
++    from workspace.public.src.platform.base_v2.air60.witness import Witness, check
++    profile=manifest['study']=='AIR60-H0' and manifest['duration']==3600
++    check(profile,'air60_profile',int(profile),1)
++    closed=(result['status']=='ANDROID_CLOSED_HEALTHY' and result['candidate']=='TRANSFERRED'
++            and result['attendance']=='attended' and result['ap_sha256']==manifest['ap']['sha256'])
++    check(closed,'attended_same_ap_closure',int(closed),1)
++    same=transfer['topology']==restore['topology'] and ssh['host_boot']==clock_id
++    check(same,'same_lane_and_clock',int(same),1)
++    key=verify(manifest['key']).read_bytes()
++    reader=Witness(key)
++    start=last=transfer['boottime_ns']
++    first=None
++    for at,src,data in captured:
++        if not reader.receive(data):
++            continue
++        if first is None:
++            first=at
++        check(at>last,'host_sample_ns_gt',at,last)
++        check(src==ssh['source'],'same_lan_peer',0,1)
++        last=at
++    login=first is not None and first<ssh['at']<last and ssh['uid']==1000
++    check(login,'lab_login_during_service',int(login),1)
++    return reader.evidence(transfer_ns=start,first_ns=first,finish_ns=last,
++                           download_ns=restore['boottime_ns'],ssh_boot=ssh['guest_boot'])

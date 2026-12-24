@@ -13,6 +13,8 @@ from slot_packages import STORE,mirror
 D=SLOTS.parent
 BASE=Path((ROOT/'s3-final.log').read_text().splitlines()[0])
 LAB=ROOT/'media'
+SERVER6=None
+REFUSAL={'missing':'slots_parent','dirty':'gate_9','mismatch':'first_S3_map','bad-keys':'operator_auth'}
 PACKAGES='nano tree curl bash-completion htop strace cpio iw iputils-ping dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common libffi8 libatomic1 libjansson4 libexpat1 libbrotli1 libqrtr1 libqrtr-dev'
 
 
@@ -20,10 +22,14 @@ def build(out,profile,kind):
     seed=json.loads((ROOT/'post.json').read_text())['census']
     facts=seed|json.loads((LAB/'model.json').read_text())
     facts['map_sha256']=(BASE/'map').read_text()
+    if kind in REFUSAL:
+        (out/'refusal').touch()
+        if kind=='mismatch':facts['map_sha256']='00'*32
     (out/'fixture.json').write_text(json.dumps(facts))
     nonce=(LAB/'nonce').read_bytes()
     (out/'nonce').write_bytes(nonce)
     lan=kind in ('nginx','lan','restore','disabled','stop')
+    if SERVER6:(out/'server6').touch()
     if lan:(out/'lan').touch()
     if kind=='nginx':(out/'web').touch()
     if kind=='resume':(out/'resume').touch()
@@ -32,7 +38,7 @@ def build(out,profile,kind):
     sp.run(['file',out/'client'],check=True)
     _,files=policy((ROOT/'server5.l1').read_text())
     files['debian.sources']=b'Types: deb\nURIs: file:/run/s4/mirror\nSuites: trixie\nComponents: main\nArchitectures: arm64\nSigned-By: /run/s4/archive.gpg\n'
-    if kind in ('batch','cut','firmware','again','upgrade','reject'):
+    if kind in ('one','batch','cut','firmware','again','upgrade','reject'):
         files.update(mirror())
     if kind in ('upgrade','reject'):
         # Exercise a real version transition without reaching beyond the cached pool.
@@ -73,6 +79,9 @@ def build(out,profile,kind):
            'g0q_ml030.ko':(STORE/profile/'pci/g0q_ml030.ko').read_bytes(),
            'l2.gpt':(LAB/'pair').read_bytes(),'l2.uuid':(LAB/'uuid').read_bytes(),'nonce':nonce,
            'slot.key':bytes(32),'slot-enter':files['apt']}
+    if SERVER6:
+        blobs.update({'operator.seed':b'', 'test.pub':(SERVER6/'test.pub').read_bytes(),kind:b''})
+        if kind=='cut-remove':blobs['remove-test']=b''
     if lan:
         from slot_lan import network
         blobs.update(network(out))
@@ -87,17 +96,45 @@ def build(out,profile,kind):
 
 
 def run(kind,profile,donor):
-    require(profile in ('s4-short','s4-long') and kind in ('nginx','lan','restore','disabled','stop','batch','again','failure','cut','rollback','upgrade','firmware','resume','reject'),'role')
+    require(profile in ('s4-short','s4-long') and (SERVER6 and (kind in REFUSAL or kind=='cut-remove') or kind in ('home-test','remove-test','verify-test','one','idle','nginx','lan','restore','disabled','stop','batch','again','failure','cut','rollback','upgrade','firmware','resume','reject')),'role')
     require(donor==BASE or (donor.parent==STORE and donor.name.startswith('vm-')),'VM seed')
     out=Path(tempfile.mkdtemp(dir=STORE,prefix='vm-'+kind+'-'))
     print(out,flush=True)
     build(out,profile,kind)
     disk=out/'scratch.raw'
     src=donor/('job.raw' if donor==BASE else 'scratch.raw')
+    if kind=='missing':src=LAB/'clean.raw'
+    if kind=='dirty':
+        ref=out/'dirty.raw'
+        model.clone(src,ref)
+        with ref.open('r+b') as f:
+            off=model.FIRST+1120
+            b=os.pread(f.fileno(),1,off)[0]
+            require(not b&4 and os.pwrite(f.fileno(),bytes([b|4]),off)==1,'set needs_recovery')
+        src=ref
+    if kind=='bad-keys':
+        ref=out/'bad-keys.raw'
+        model.clone(src,ref)
+        fs=out/'keys.ext4'
+        with fs.open('xb') as f:f.truncate(model.END-model.FIRST)
+        model.extent_copy(src,fs,model.FIRST,model.END,0)
+        block=int(sp.check_output(['debugfs','-R','blocks /.diskroot/server6.keys',fs],
+                                  stderr=sp.DEVNULL).split()[0])
+        fs.unlink()
+        with ref.open('r+b') as f:
+            off=model.FIRST+block*4096
+            require(os.pread(f.fileno(),8,off)==b'S6KEYS01','operator record')
+            require(os.pwrite(f.fileno(),b'!',off+64)==1,'test changed authenticated bytes')
+        src=ref
     model.clone(src,disk)
-    text=launch(out/'job.gz',disk,out/'job.log','Unpacking nano' if kind=='cut' else None)
-    model.compare(src,disk,False)
-    if kind=='cut':return
+    target={'cut':'Unpacking nano','cut-remove':'VM OPERATOR restored-remove PASS'}.get(kind)
+    text=launch(out/'job.gz',disk,out/'job.log',target)
+    model.compare(src,disk,kind in REFUSAL)
+    if kind in ('dirty','bad-keys'):src.unlink()
+    if target:return out
+    if SERVER6 and kind in ('home-test','remove-test','verify-test','resume'):
+        expect={'home-test':'add','remove-test':'restored-remove','verify-test':'empty','resume':'empty'}[kind]
+        require('VM OPERATOR '+expect+' PASS' in text,'operator persistence')
     if kind in ('nginx','lan','restore','disabled'):
         if kind=='nginx':
             require('VM NGINX PASS' in text and 'check=web_login value=1' in text and
@@ -109,7 +146,11 @@ def run(kind,profile,donor):
     r=record(text,bytes(32),re.search('VM id=(.*)',text)[1].strip(),json.loads((out/'fixture.json').read_text()),
              (out/'nonce').read_bytes(),profile,vm=True)
     print({k:v for k,v in r.items() if k!='post'})
-    if kind=='stop':
+    if kind in REFUSAL:
+        require(r['check']==REFUSAL[kind] and r['errno'] and r['phase']<4 and
+                r['blocks']==r['sent']==r['flushes']==0 and 'VM BANNER server6 RAM fallback' in text and
+                ('check='+r['check']+' measured=') in text,'unchanged refusal')
+    elif kind=='stop':
         require('VM STOP CLOSED' in text and 'VM HTTP port=80 peer=home ready=0' in text and
                 r['check']=='publish_live' and r['pending']==r['denied']==0,'early stop cleanup')
     elif kind in ('failure','firmware','rollback','reject'):
@@ -118,7 +159,8 @@ def run(kind,profile,donor):
                 and r['pending']==r['denied']==0 and r['ro']==[7,4,7],'expected negative')
     else:
         require('VM shell PASS' in text and not r['errno'],'failed session')
-    print('PASS')
+    print('PASS',flush=True)
+    return out
 
 
 if __name__=='__main__':

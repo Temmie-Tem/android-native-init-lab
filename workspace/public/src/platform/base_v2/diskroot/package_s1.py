@@ -44,7 +44,12 @@ def entry():
     harness=WORK/'entry.py'
     lock=base.Path(os.environ['VM7_LOCK'])
     require(lock.is_absolute() and lock.name=='vm7.lock' and lock.is_file(),'vm7 lock required')
-    harness.write_text(only(original.read_text(),str(lock.with_name('vm2.lock')),str(lock)))
+    source=only(original.read_text(),str(lock.with_name('vm2.lock')),str(lock))
+    if WORK.is_relative_to(base.LAB/'workspace/private/server6'):
+        # virt RAM starts at 1 GiB. The linked destination is 1712 MiB
+        # into RAM. Keep both source and complete relocation below 2 GB.
+        source=only(source,"'-m','3G'","'-m','1856M'")
+    harness.write_text(source)
     gdb=WORK/'support/gdb-deps/root/usr/bin/gdb-multiarch'
     require(sha(gdb)=='450401555504d3cd80e67a1a4b993e7e5b830f5d7a129153a29b01459b102039','GDB')
     sp.run([sys.executable,'-B',harness,'--loader',dest/'loader','--gdb',gdb,'--output',dest/'entry-tests'],

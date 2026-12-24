@@ -44,6 +44,12 @@ guard)
         case "$section" in kernel|*/kernel|firmware|bootloader) fail forbidden_section "$section" main 24 ;; esac
     done
     exit 0 ;;
+status)
+    audit
+    printf 'dpkg audit clean. Installed packages: '
+    grep -c '^Status: install ok installed$' /var/lib/dpkg/status
+    df -h /
+    exit 0 ;;
 probe)
     for file in /var/lib/dpkg/status /usr/bin/sqv /etc/ssl/certs/ca-certificates.crt /run/s4/archive.gpg; do
         [[ -s $file ]] || fail "required_${file##*/}" 0 1

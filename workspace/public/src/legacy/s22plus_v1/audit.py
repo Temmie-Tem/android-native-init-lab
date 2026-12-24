@@ -19,7 +19,7 @@ def differences(root, files):
 def inventory(record, shared):
     files = record["files"]
     if (record["schema"] != "s22plus-legacy-baseline-1" or len(files) != 105
-            or len(shared) != 8 or not shared.keys() <= files.keys()
+            or len(shared) != 9 or not shared.keys() <= files.keys()
             or len({Path(name).name for name in shared}) != len(shared)):
         raise ValueError("invalid V1 baseline or shared file list")
     # Never substitute a successor digest for the original digest.
@@ -32,7 +32,7 @@ def inventory(record, shared):
 
 def main():
     record = json.loads((HERE / "baseline.json").read_text())
-    shared = json.loads((HERE / "shared-v189.json").read_text())
+    shared = json.loads((HERE / "shared-v200.json").read_text())
     originals = inventory(record, shared)
     changed = list(differences(ROOT, originals))
     current = list(differences(ROOT, shared))

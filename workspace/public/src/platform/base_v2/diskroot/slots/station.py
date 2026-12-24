@@ -6,8 +6,7 @@ import tempfile
 from shutil import which
 
 HERE=Path(__file__).resolve().parent
-MAIN=HERE.parents[6].parent/'android-native-init-lab'
-PATCH=MAIN/'workspace/public/src/platform/base_v2/perf/ncm-preroute.patch'
+PATCH=HERE.parents[1]/'perf/ncm-preroute.patch'
 
 
 def diagnostics(board):

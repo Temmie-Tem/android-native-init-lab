@@ -17,9 +17,11 @@ dt, cfg = {
         '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
     4: ('49586a661d1f1463f8bd035e7424c89e6a80422ec5fd65d37d65d733298ea750',
         '8047f385e15daa6eb8c31992a1a799800af83f80f9a82881809568b8ffea1c3d'),
+    8: ('c1b5e0de5446dbf1d10ee76b8fb7cc2df577d075950a6a45d6a319c60525c564',
+        'c63d548c51c8e2b0cbb930a14b5638081ddd035caf332ae06a4bd0fa010ee04c'),
     7: ('49586a661d1f1463f8bd035e7424c89e6a80422ec5fd65d37d65d733298ea750',
         'c63d548c51c8e2b0cbb930a14b5638081ddd035caf332ae06a4bd0fa010ee04c'),
-}[{3:2,5:4,6:4}.get(trial,trial)]
+}[{3:2,5:4,6:4,9:8}.get(trial,trial)]
 
 
 def execute(name, program):
@@ -43,14 +45,14 @@ elif op == 'loaders':
         source = once(source,"(d/'handoff.py').write_text(script)",
                       "script = script.replace('slot in range(64) for i', 'slot in (0,63) for i')\n(d/'handoff.py').write_text(script)")
         source = once(source,'for n in range(64):','for n in (0,63):')
-    # ramfile.inc locks each loader VM, including the GDB memory checks.
+    # ramfile.inc holds vm4.lock through every VM and GDB check.
     execute('loaders.py',source)
 else:
     source = r.read(base/'fixture.py','dfedf2000b2c03e6bf661f63e0917491815ddb00368cbfe3393e6c2e00f938a9').decode()
     if trial >= 5:
         source = once(source, "login = case in ('lan','absent','unit','wifi-fail')", "login = case in ('lan','absent','unit','wifi-fail','no-acm')"+(" or case in "+repr(sorted(C1_LOGIN)) if d.name=='s20-c1' else ''))
     if trial >= 2:
-        source = once(source, 'with endpoint(),', (Path(__file__).parent/(f'pci{trial}.inc' if trial>=6 else 'pci.inc')).read_text()+'\nwith endpoint(),')
+        source = once(source, 'with endpoint(),', (Path(__file__).parent/(f'pci{min(7,trial)}.inc' if trial>=6 else 'pci.inc')).read_text()+'\nwith endpoint(),')
         if op=='absent' and trial<5:
             token = 'read'
             command = (f"status; printf {token} > /sys/kernel/y2q_read_once || exit 1; "
@@ -85,8 +87,22 @@ else:
         source=source.replace('u5-read',f'u{trial}-read').replace('U5_READ',f'U{trial}_READ').replace('printf arm5',f'printf arm{trial}')
         if d.name == 's20-c1':
             source=source.replace('u7-read','c1-read').replace('U7_READ','C1_READ')
-    if trial == 7 and d.name != 's20-c1' and op not in ("absent","no-acm"):
-        source=once(source,"rd = c/'initrd.gz'","add('usr/bin/u7-observe',(d/'tmp/u7-test').read_bytes())\nrd = c/'initrd.gz'")
+    if trial >= 7 and d.name != 's20-c1' and op not in ("absent","no-acm"):
+        source=once(source,"rd = c/'initrd.gz'",f"add('usr/bin/u{trial}-observe',(d/'tmp/u{trial}-test').read_bytes())\nrd = c/'initrd.gz'")
+    if trial==9:
+        # The real SSH case includes a minute of sustained reading.
+        source = once(source,"'4','105',*virt.qemu()", "'4','230',*virt.qemu()")
+        if op in ('absent','no-acm'):
+            source = once(source,'cwd=o,timeout=120','cwd=o,timeout=215')
+            source = once(source,"exec ssh -q -F","exec ssh -o ServerAliveInterval=10 -q -F")
+    cases=sys.argv[5:]
+    if len(cases)>1:
+        # Amortize lock contention on short offline negative cases only.
+        import check9
+        assert trial==9 and len(cases)==len(set(cases))<=4
+        assert set(cases)<=check9.focus()-check9.success-{'no-acm','radio'}
     with lock.open('rb') as fd:
         fcntl.flock(fd,fcntl.LOCK_EX)
-        execute('fixture.py',source)
+        for case in cases:
+            sys.argv[5:]=[case]
+            execute('fixture.py',source)

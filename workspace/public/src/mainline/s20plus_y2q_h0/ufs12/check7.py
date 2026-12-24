@@ -111,26 +111,7 @@ def trace(d, sha, case, console):
         elif r==0x54: assert not run and not v
         elif r==0x90: assert enabled and not run and v==0x16
         elif r==0x58: assert enabled and run and len(addresses)==2 and v in (1,2,4,8)
-    actual,tags = [],[]
-    for line in re.findall(r'^ufs_exec_.*',log,re.M):
-        if line=='ufs_exec_nop_cmd UTRLDBR slot 0':
-            actual.append(('nop',0))
-            tags.append(1)
-        elif m:=re.fullmatch(r'ufs_exec_query_cmd slot 0, opcode 0x([156])',line):
-            actual.append(('q',int(m[1])))
-            tags.append(1)
-        else:
-            m = re.fullmatch(r'ufs_exec_scsi_cmd slot ([0-3]), lun 0x([0-3]), opcode 0x(0|12|9e|28)',line)
-            assert m,case
-            actual.append((int(m[2]),int(m[3],16)))
-            tags.append(1<<int(m[1]))
-    assert Counter(tags)==Counter(bells)
-    media = [(dev,int(pos),int(n)) for dev,pos,n in re.findall(
-        r'blk_co_preadv blk (\S+) .*?offset (\d+) bytes (\d+)',log)]
-    assert len(media)==log.count('blk_co_preadv')
-    assert len(set(x[0] for x in media[:4]))==4
-    assert [x[1:] for x in media[:4]]==[(0,512)]*4
-    assert len(media)-4==actual.count((0,40))+sum(actual.count((lu,40)) for lu in range(1,4))
+    actual,tags,media = decode(log,bells,case)
     plan = command_list(case)
     worker = re.findall(rb'Y2Q_UFS U7 worker=(-?\d+)',console)
     count = len(plan) if case in success else 68 if case in faults else 26 if case in damaged else early.get(case,len(actual))
@@ -178,3 +159,27 @@ def trace(d, sha, case, console):
         check_ssh(o,cold,case)
     return dict(trace_sha256=sha(o/'qemu.log'),issued=count,read10=len(media)-4,
                 backend_writes=0,worker=int(worker[0]) if worker else None)
+
+
+def decode(log,bells,case):
+    actual,tags = [],[]
+    for line in re.findall(r'^ufs_exec_.*',log,re.M):
+        if line=='ufs_exec_nop_cmd UTRLDBR slot 0':
+            actual.append(('nop',0))
+            tags.append(1)
+        elif m:=re.fullmatch(r'ufs_exec_query_cmd slot 0, opcode 0x([156])',line):
+            actual.append(('q',int(m[1])))
+            tags.append(1)
+        else:
+            m = re.fullmatch(r'ufs_exec_scsi_cmd slot ([0-3]), lun 0x([0-3]), opcode 0x(0|12|9e|28)',line)
+            assert m,case
+            actual.append((int(m[2]),int(m[3],16)))
+            tags.append(1<<int(m[1]))
+    assert Counter(tags)==Counter(bells)
+    media = [(dev,int(pos),int(n)) for dev,pos,n in re.findall(
+        r'blk_co_preadv blk (\S+) .*?offset (\d+) bytes (\d+)',log)]
+    assert len(media)==log.count('blk_co_preadv')
+    assert len(set(x[0] for x in media[:4]))==4
+    assert [x[1:] for x in media[:4]]==[(0,512)]*4
+    assert len(media)-4==actual.count((0,40))+sum(actual.count((lu,40)) for lu in range(1,4))
+    return actual,tags,media

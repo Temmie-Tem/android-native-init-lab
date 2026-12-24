@@ -1,4 +1,4 @@
-"""Independent byte images for the single U7 submission gate, all four tags."""
+"""Independent byte images for the single U7 submission gate, all supported tags."""
 import fcntl
 from pathlib import Path
 import subprocess as sp
@@ -9,11 +9,13 @@ c = Path(sys.argv[1]).resolve(strict=True)
 assert __debug__ and c in (
     here.parents[4]/'private/analysis/s20-u7c',
     here.parents[4]/'private/analysis/s20-u7cc',
+    here.parents[4]/'private/analysis/s20-u8',
+    here.parents[4]/'private/analysis/s20-u9',
     here.parents[4]/'private/analysis/s20-c1')
 # C1 is one warm tree: it is its own warm and cold peer.
 w = c if c.name == 's20-c1' else c.with_name(c.name[:-1]+'w')
 gate = (here/'gate7.inc').read_bytes()
-for d in (c,w):
+for d in ((c,) if c.name in ('s20-u8','s20-u9') else (c,w)):
     for mode in ('board','model'):
         src = d/('linux-'+mode)
         assert (src/'init/gate7.inc').read_bytes()==gate
@@ -68,6 +70,9 @@ static void check(enum y7_op op, u32 t, u32 lu, u32 lba, u32 n, bool live, bool 
         u[1026]=36; u[1027]=1;
         for(int i=0;i<4;i++) {u[15-i]=n>>(8*i);u[1036+i]=(n-1)>>(8*i);}
     }
+#ifdef Y8_PROBE
+    if (live) d[3]|=1;
+#endif
     assert(passes()==valid);
     if (!valid) return;
     accepted++;
@@ -102,16 +107,35 @@ int main(void)
         check(Y_INQ,0,i,0,36,1,0); check(Y_CAP,0,i,0,32,1,0);
         check(Y_TUR,0,i,0,0,1,0);
     }
-    check(Y_READ,4,0,1,4096,1,0); check(Y_READ,0,0,0,135168,1,0);
+#ifdef Y9
+    for (int i=4;i<32;i++) check(Y_READ,i,0,1,4096,1,1);
+    for (int i=32;i<256;i++) check(Y_READ,i,0,1,4096,1,0);
+#else
+    check(Y_READ,4,0,1,4096,1,0);
+#endif
+    check(Y_READ,0,0,0,135168,1,0);
     check(Y_READ,0,0,0,42,1,0); check(Y_READ,0,0,0,0,1,0);
-    check(Y_READ,0,0,0,4096,0,0); check(Y_SET,0,0,0,0,1,0);
+#ifdef Y8_PROBE
+    for (int i=0;i<4;i++) if(i!=1) check(Y_READ,0,0,i,4096,0,1);
+    for (int i=64;i<320;i+=32) check(Y_READ,0,0,i,131072,0,1);
+    for (int i=0;i<352;i++){
+        if(i>3) check(Y_READ,0,0,i,4096,0,0);
+        if(i<64 || i>=320 || i%32) check(Y_READ,0,0,i,131072,0,0);
+        check(Y_READ,0,0,i,8192,0,0);
+    }
+    check(Y_READ,0,1,0,4096,0,0); check(Y_READ,1,0,0,4096,0,0);
+#else
+    check(Y_READ,0,0,0,4096,0,0);
+#endif
+    check(Y_SET,0,0,0,0,1,0);
     check(Y_UNIT,0,0,0,0,1,0); check(Y_INQ,0,0,0,36,0,0);
     check(Y_CAP,0,0,0,36,1,0); check(Y_NOP,0,0,0,0,1,0);
     printf("PASS %lu valid images, %lu byte mutations refused, bounds and LU denials\n",accepted,mutants);
 }
 '''
+if c.name=='s20-u9': text='#define Y9 1\n'+text
 tmp = c/'tmp'
-(tmp/'wire7.c').write_text(text)
+(tmp/'wire7.c').write_text(('#define Y8_PROBE 1\n' if c.name in ('s20-u8','s20-u9') else '')+text)
 for cc,arch in [('gcc','native'),('aarch64-linux-gnu-gcc','arm64')]:
     exe=tmp/('wire7-'+arch)
     sp.run([cc,'-Wall','-Werror','-O2','-iquote',here,tmp/'wire7.c','-o',exe],check=True)

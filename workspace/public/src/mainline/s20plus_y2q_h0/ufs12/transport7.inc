@@ -11,7 +11,11 @@
 #include "gate7.inc"
 #include "reply_log.inc"
 
+#ifdef Y9
+#define Y7_DEPTH 32
+#else
 #define Y7_DEPTH 4
+#endif
 #define Y7_CHUNK SZ_128K
 static_assert(PAGE_SIZE == 4096);
 struct y7_slot {
@@ -70,6 +74,10 @@ static bool y7_live(void)
            !(readl(x.base+REG_UTP_TRANSFER_REQ_DOOR_BELL) & ~active);
 }
 
+#ifdef Y8_PROBE
+#include "irq8.inc"
+#endif
+
 /* Sole owner before registration, then one pinned data-plane thread.
  * Neither hardware nor firmware ever gets a pointer to an sd request page. */
 static int y7_ring(unsigned int t, struct y7_io io, const u8 *cdb, u8 len)
@@ -78,12 +86,18 @@ static int y7_ring(unsigned int t, struct y7_io io, const u8 *cdb, u8 len)
     u8 *d = x.slot.list + t*32, *u = s->ucd;
     void __iomem *b = x.base;
 
+#ifdef Y8_PROBE
+    unsigned long flags;
+#endif
     if (active & BIT(t) || !y7_live() || len > 16 || io.bytes > Y7_CHUNK)
         return -EIO;
     memset(d,0,32);
     memset(u,0,PAGE_SIZE);
     memset(u+512,0xff,512);
     d[3] = UTP_CMD_TYPE_UFS_STORAGE << 4;
+#ifdef Y8_PROBE
+    if (published) d[3] |= 1; /* UTRD.I, bypass aggregation */
+#endif
     d[8] = OCS_INVALID_COMMAND_STATUS;
     put_unaligned_le64(s->ucdbus,d+16);
     put_unaligned_le16(512/4,d+24);
@@ -141,14 +155,25 @@ static int y7_ring(unsigned int t, struct y7_io io, const u8 *cdb, u8 len)
     s->io = io;
     s->start = ktime_get();
     s->deadline = ktime_add_ms(s->start,io.op == Y_NOP ? 250 : 1000);
-    if (!y7_live() || !y7_gate(&io,t,started,published,d,u,s->ucdbus,s->databus))
+    if (!y7_live() || !y7_gate(&io,t,started,published,d,u,s->ucdbus,s->databus)) {
+#ifdef Y8_PROBE
+        pr_info("U8 refuse check=wire measured=0 limit=1 op=%u tag=%u lu=%u type=%x opcode=%x direction=%x bytes=%u\n",
+            io.op,t,io.lu,u[0],u[0]==0x16 ? u[12] : u[16],d[3],io.bytes);
+#endif
         return -EPERM;
+    }
     if (io.op == Y_SET) started = true;
     submitted++;
+#ifdef Y8_PROBE
+    spin_lock_irqsave(&y8_irq_lock,flags);
+#endif
     active |= BIT(t);
     WRITE_ONCE(peak,max(READ_ONCE(peak),hweight32(active)));
     dma_wmb();
     writel(BIT(t),b+REG_UTP_TRANSFER_REQ_DOOR_BELL);
+#ifdef Y8_PROBE
+    spin_unlock_irqrestore(&y8_irq_lock,flags);
+#endif
 #if FIXTURE
     model_delay(u);
 #endif
@@ -232,11 +257,21 @@ static int y7_finish(unsigned int t)
     int rc;
 
     if (!y7_live()) return -ENOLINK;
-    if (ktime_compare(ktime_get(),s->deadline) >= 0) return -ETIMEDOUT;
+    if (ktime_compare(ktime_get(),s->deadline) >= 0) {
+#ifdef Y8_PROBE
+        pr_info("U8 refuse check=transfer_us measured=%lld limit_lt=%lld slot=%u\n",
+                ktime_us_delta(ktime_get(),s->start),ktime_us_delta(s->deadline,s->start),t);
+#endif
+        return -ETIMEDOUT;
+    }
     if (readl(x.base+REG_UTP_TRANSFER_REQ_DOOR_BELL) & BIT(t)) return -EINPROGRESS;
     dma_rmb();
     if (!y7_live()) return -ENOLINK;
+#ifdef Y8_PROBE
+    y8_reap(t);
+#else
     active &= ~BIT(t);
+#endif
 #if FIXTURE
     if (!x.slot.list[32*t+8]) model_reply(r,s->ucd,s->io.bytes,s->data);
 #endif
@@ -262,15 +297,14 @@ static int y7_once(enum y7_op op, u32 lu)
 /* One unit attention clears when reported and the command did not run.
  * Reissue the same gated command at most twice (six per link), each time
  * behind a stage receipt. Reads change nothing on the device. */
+static unsigned int ua_total;
 static int y7_retry(enum y7_op op, u32 lu)
 {
-    static unsigned int total;
-
     for (unsigned int n = 0;; n++) {
         int rc = y7_once(op,lu);
         if (rc != -EAGAIN) return rc;
-        if (n == 2 || total == 6) return -EIO;
-        total++;
+        if (n == 2 || ua_total == 6) return -EIO;
+        ua_total++;
         if (y5_stage(op == Y_TUR ? "tur-ua" : "ua")) return -ECANCELED;
     }
 }

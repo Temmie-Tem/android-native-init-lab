@@ -39,16 +39,21 @@ def source(run):
     return info['census']|dict(map_sha256=row['post']),verify(info['nonce']).read_bytes(),key.read_bytes()
 
 
-def compile_board(profile,folder,facts,nonce):
+def compile_board(profile,folder,facts,nonce,*,source_dir=None,rehearsal=False):
     out=folder/profile
     out.mkdir()
-    for f in BASE.iterdir():
+    for f in (source_dir or BASE).iterdir():
         if f.suffix in ('.h','.inc','.c'): shutil.copyfile(f,out/f.name)
     diagnostics(out)
     pair_build.reader(out)
     pair_build.bindings(out,facts,nonce)
     p=out/'worker.inc'
     p.write_text(slot_build.specialize(out,profile,p.read_text(),False))
+    if rehearsal:
+        require(source_dir is not None,'server6 only')
+        p.write_text(only(p.read_text(),'    proof.rc=do_once();',
+                         '    volatile int rehearsal=1;\n'
+                         '    proof.rc=rehearsal?problem("rehearsal_only",1,0):do_once();'))
     shutil.copyfile(SLOTS/'return.inc',out/'return.inc')
     def fix(name,a,b):
         p=out/name
@@ -65,7 +70,7 @@ def compile_board(profile,folder,facts,nonce):
     pid_t battery=fork();''')
     fix('handoff.inc','        life->health=start;','''        life->health=start;
         if (!access("/run/server1.utc",F_OK)) life->slot_utc=1;''')
-    if profile=='s4-short':
+    if not source_dir and profile=='s4-short':
         for f in ('init.c','watchdog.inc','guardian_prefix.inc','ram_guard.h','board_live.inc','radio_wire.inc'):
             p=out/f
             c=p.read_text()
@@ -74,7 +79,7 @@ def compile_board(profile,folder,facts,nonce):
                 c=c.replace(a,b)
             require(c!=p.read_text(),f)
             p.write_text(c)
-    base.compile_init(out,PROFILES[profile][2],['-DNONCE_WRITER'])
+    base.compile_init(out,PROFILES[profile][2],['-DNONCE_WRITER']+(['-DSERVER6'] if source_dir else []))
     sp.run(['file',out/'init'],check=True)
 
 

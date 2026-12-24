@@ -10,7 +10,7 @@ from ram_build import MAIN, require, sha
 ROOT=MAIN/'workspace/private/outputs/s22plus-debian-bootstrap-h0-20260921-1/rootfs-d'
 
 
-def extract(out):
+def extract(out, *, repo=None):
     out.mkdir()
     lists=ROOT/'apt-lists'
     release,=lists.glob('*_trixie_InRelease')
@@ -47,14 +47,14 @@ def extract(out):
     bundle=out/'etc/ssl/certs/ca-certificates.crt'
     bundle.parent.mkdir(parents=True)
     bundle.write_bytes(b''.join(certs))
-    additions(out)
+    additions(out,repo)
 
 
-def additions(out):
+def additions(out,repo=None):
     """Recheck the retained trixie index. Install ELF payloads only, no package scripts."""
     import lzma
     from ram_build import LAB
-    repo=LAB/'workspace/private/debs-20261224'
+    repo=repo or LAB/'workspace/private/debs-20261224'
     signed=sp.check_output(['gpgv','--keyring','/usr/share/keyrings/debian-archive-keyring.gpg',
                             '--output','-',repo/'InRelease'],stderr=sp.DEVNULL)
     idx=repo/'Packages.xz'

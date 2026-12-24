@@ -30,7 +30,7 @@ def inputs(src, capture):
             assert not raw
 
 
-def install(src, mode, modify, once, capture, cold):
+def install(src, mode, modify, once, capture, cold, trial=7):
     inputs(src,Path(capture))
     for name in ('reply.inc','reply_log.inc','reply_model.inc'):
         (src/'init'/name).write_bytes((here/name).read_bytes())
@@ -170,15 +170,24 @@ static const struct attribute_group scsi_shost_attr_group = {
     modify(src,'drivers/scsi/scsi_sysfs.c',sysfs)
     modify(src,'block/blk-core.c',block)
     modify(src,'block/ioctl.c',ioctl)
+    if trial>=8:
+        import u8
+        u8.install(src,mode,once)
+        if trial==9:
+            import u9
+            u9.install(src,mode,once)
 
 
-def user(d, script, rows, once):
+def user(d, script, rows, once, trial=7):
+    prefix = f"u{trial}"
     for name,flags in [('u7-observe',[]),('u7-test',['-DU7_VM'])]:
-        target = d/'tmp'/name
+        if trial==9: flags += ['-DU9']
+        target = d/'tmp'/name.replace('u7',prefix)
+        if trial>=8: flags += ['-DU8']
         sp.run(['aarch64-linux-gnu-gcc','-Wall','-Wextra','-Werror','-static','-s','-Os','-pthread',
                 *flags,here/'observe7.c','-o',target],check=True)
         sp.run(['file',target],check=True)
-    rows['usr/bin/u7-observe'] = ((d/'tmp/u7-observe').read_bytes(),0o100700,0,0,0)
+    rows[f'usr/bin/{prefix}-observe'] = ((d/f'tmp/{prefix}-observe').read_bytes(),0o100700,0,0,0)
     script = once(script,'            cat y2q_ufs\n            exit 0','''            cat y2q_ufs
             cat y2q_replies 2>/dev/null || true
             for job in partitions identify qd1 qd4; do
@@ -190,5 +199,12 @@ def user(d, script, rows, once):
     client = client[:client.index('summary =')] + """summary = ('variant=', 'launch=', 'geometry=', 'job=', 'offline=', 'worker=',
            'unconfirmed=', 'lu=', 'a=', 'bench=', 'result=', 'disk=', 'probe=')
 """ + client[client.index('\n\ndef waiting'):]
-    (d/'u7-client.py').write_text(client)
+    if trial>=8:
+        script = script.replace('/run/u7-', '/run/u8-')
+        client = client.replace('U7','U8').replace('u7-','u8-')
+        client = client.replace("'variant=',", "'completion=', 'completions=', 'refuse=', 'pm=', 'pm_sent=', 'pa=', 'timing ', 'pacp=', 'hash=', 'gpt=', 'variant=',")
+    if trial==9:
+        import u9
+        script,client=u9.user(script,client,once)
+    (d/f'{prefix}-client.py').write_text(client)
     return script

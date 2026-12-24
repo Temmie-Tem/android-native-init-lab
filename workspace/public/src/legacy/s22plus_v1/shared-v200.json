@@ -1,0 +1,11 @@
+{
+  "workspace/public/src/device-action/bindings/s22plus_approved_terminal_persistent_current.json": "8dbad537115fa96395c4b8159cecdac9ae58c8b8d0276af734ec04c1b659d60d",
+  "workspace/public/src/device-action/bindings/s22plus_mainline_autonomous_session_v1_review.json": "e5012453f9a95c37a6ac9794635dc34378e7d93f098c1a8dcca6ce2d7ac86e83",
+  "workspace/public/src/mainline/s22plus_root_handoff_h0/m4_collect.py": "6d86af5d553a6d3910916ea541954edfe116182ef39a190cfe8abf06ba2583d2",
+  "workspace/public/src/mainline/s22plus_wdt_h0/watchdog_owner.py": "04c0e04a85801670ac8d1134859a1577d1ebadaed760ddd3f74f6e3ef78bf88e",
+  "workspace/public/src/scripts/host_tools/s22plus_approved_terminal_tasks_v1.py": "449eddf65fb9c38bd6134cc0f216587d1df9cd4ab7800e41764c33f65372061b",
+  "workspace/public/src/scripts/revalidation/s22plus_autonomous_cycle_v1.py": "2ae5a8b0286e1c41f5553560d6ffa3503bf5d90a2c2c10a57a6547435b53ea33",
+  "workspace/public/src/scripts/revalidation/s22plus_mainline_m4_v1.py": "c0491ca67bba5b31b63092c8a22d92a163f2cbba9f82953dcc3cbd958163544c",
+  "workspace/public/src/scripts/revalidation/s22plus_mainline_task_v1.py": "dcacb9f99d3eb948a4466b53a473cbd6533e981b13fa1ff4caffd3caa29f9f6a",
+  "workspace/public/src/scripts/revalidation/s22plus_native_adapter_v3.py": "d0e4cddb3309760bbd8342d4c7b551e710424f350c203de3b13e48b824c77c03"
+}
