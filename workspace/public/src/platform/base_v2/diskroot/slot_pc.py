@@ -32,14 +32,24 @@ def verified_host(body,boot,secret,public):
 
 
 @contextlib.contextmanager
-def session(profile,link):
+def session(profile,link,*,home_server=False):
     sys.path.insert(0,str(HERE.parent/'resident_ram'))
     import server5_pc as server
     import s22plus_early_station_v1 as station
     from s22plus_native_records_v3 import read,verify
     from slot_read import portable
     pc=server.pc
-    spec=SERVERS[profile]
+    host_key=HOST
+    port=2222
+    if home_server:
+        from profiles import STAYS
+        from route import RESCUE
+        check(link=='wifi','station_transport')
+        spec=STAYS[profile]
+        host_key=WORK/'server7-image/host-rescue.pub'
+        port=RESCUE
+    else:
+        spec=SERVERS[profile]
     value=read(server.IMAGES/profile/'delivery.json')
     sealed=read(WORK/'outputs'/profile/'delivery.json')
     check(portable(value)==portable(sealed),'delivery')
@@ -66,8 +76,8 @@ def session(profile,link):
         return not (trace/'shutdown.json').exists() and not (run/'result.json').exists()
     def proof():
         check(live() and pc.current(server.RUNS,binding,duration=spec.seconds)==run,'live_owner')
-        return verified_host(pc.get(host,8081,'/host',src),report['boot'],secret,HOST.read_bytes())
-    work=WORK/'server6'/profile
+        return verified_host(pc.get(host,8081,'/host',src),report['boot'],secret,host_key.read_bytes())
+    work=WORK/('server7-image' if home_server else 'server6')/profile
     work.mkdir(parents=True,exist_ok=True,mode=0o700)
     with tempfile.TemporaryDirectory(dir=work) as folder:
         known=Path(folder)/'known_hosts'
@@ -75,7 +85,7 @@ def session(profile,link):
         ssh=['ssh','-F','/dev/null','-oBatchMode=yes','-oIdentitiesOnly=yes','-oIdentityAgent=none',
              '-oHostKeyAlias=ram','-oStrictHostKeyChecking=yes','-oConnectTimeout=6',
              '-oServerAliveInterval=15','-oServerAliveCountMax=2',f'-oUserKnownHostsFile={known}',
-             '-i',str(server.IMAGES/'debian/lab-client'),'-b',src,'-p','2222','lab@'+host]
+             '-i',str(server.IMAGES/'debian/lab-client'),'-b',src,'-p',str(port),'lab@'+host]
         yield server,ssh,work,spec.seconds,proof,lan.ip,peer,live,secret
 
 

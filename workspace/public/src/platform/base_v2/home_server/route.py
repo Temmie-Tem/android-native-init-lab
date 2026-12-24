@@ -1,0 +1,44 @@
+"""Render the same RAM nft rules for the synthetic LAN and the sealed binding."""
+from ipaddress import IPv4Network
+from service_vm import home, require
+
+DISK_IF = 's7net'
+NAT = ('nf_nat', 'nft_chain_nat', 'nft_nat', 'nft_masq')
+RESCUE = 2223
+SSH = 2222
+
+
+def addresses(original):
+    station, gateway, lan = home(original)
+    # A routed, point-to-point segment. Never bridge the actual STA.
+    net = IPv4Network((int(lan.network_address) ^ 256, 24))
+    require(net.is_private and not net.overlaps(lan), 'private routed subnet')
+    return station, gateway, lan, net[1], net[2]
+
+
+def rules(original):
+    station, gateway, lan, _, guest = addresses(original)
+    fw = []
+    for line in original.splitlines():
+        if 'wlan0' in line and '2222' in line:
+            if '18080' not in line:
+                continue
+            line = line.replace('2222, ', f'{RESCUE}, ')
+        fw.append(line)
+    text = '\n'.join(fw)+'\n'
+    require('wlan0" ip saddr '+str(station)+' tcp dport { 2223,' in text,'station-only rescue')
+    hook = '        type filter hook forward priority filter; policy drop;'
+    require(text.count(hook)==1,'forward chain')
+    return text.replace(hook,hook+f'''
+        iifname "{DISK_IF}" ip saddr != {guest} counter drop
+        iifname "{DISK_IF}" oifname "wlan0" ip saddr {guest} ct state {{ new, established, related }} counter accept
+        iifname "wlan0" oifname "{DISK_IF}" ip daddr {guest} ct state {{ established, related }} counter accept
+        iifname "wlan0" oifname "{DISK_IF}" ip saddr {lan} ip saddr != {gateway} ip daddr {guest} ct status dnat tcp dport {SSH} ct state new limit rate 12/minute burst 4 packets counter accept
+    }}
+    chain disk_in {{
+        type nat hook prerouting priority dstnat; policy accept;
+        iifname "wlan0" ip saddr {lan} ip saddr != {gateway} ip daddr {lan} tcp dport {SSH} dnat ip to {guest}
+    }}
+    chain disk_out {{
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname "wlan0" ip saddr {guest} masquerade''').encode()
