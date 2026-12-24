@@ -58,6 +58,8 @@ def main():
     run=args.installed.resolve(strict=True)
     dest=old.OUTPUTS/NAME
     require(not os.path.lexists(dest),'check=destination measured=exists limit=absent')
+    from scripts.lab.build_inputs import prepare
+    prepare('server7-30')
     post=seal_short.closure(run)
     require(hasattr(old.server4_thermal,'HEAT_KERNEL'),
             'check=shared_heat measured=absent limit=integrated')

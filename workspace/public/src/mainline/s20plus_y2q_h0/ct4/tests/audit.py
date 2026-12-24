@@ -11,7 +11,9 @@ def edit(a,b):
     audit=audit.replace(a,b)
 
 edit("code=(ct1/'tests/audit.py').read_text()", """code=(ct1/'tests/audit.py').read_text().replace("(src/'inside')", "(src.parent/'ct3/inside')")""")
-edit('y2q-ct2-20261224','y2q-ct3-20261224')
+sys.path.insert(0,str(Path(__file__).resolve().parents[4]))
+from scripts.lab.build_inputs import resolve
+edit("old=d.parent/'s20plus-y2q-ct2-20261224'", "old=resolve('s20-ct3')")
 edit('ct2.zst','ct3.zst')
 edit("assert rows['seed/ct-step'][0]==(src/'ct-step').read_bytes()",
      "assert rows['seed/ct-step']==prev['seed/ct-step']")

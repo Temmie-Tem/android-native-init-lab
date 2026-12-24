@@ -18,15 +18,13 @@ import server5_clock
 import watch
 from s22plus_autonomous_inspect_v1 import unpack_boot
 from s22plus_native_records_v3 import read, pin, verify, publish
+from scripts.lab.build_inputs import local_receipt, resolve
 
 SIX=21600
 NAME='server5-73'
 PRIVATE=s.PRIVATE
 MAIN=s.first.MAIN/'workspace/private'
-SUPER=s.first.MAIN.with_name('android-native-init-lab-superspeed')/'workspace/private'
-REF=SUPER/'scratch/move73/s22'
-S5=PRIVATE/'outputs/server5'
-V73=SUPER/'outputs/compare73-g0q'
+
 W=PRIVATE/'scratch'/NAME
 FINAL=W/'capped/board-final'
 DT='5212c760db37f843365c8ba432421ed49d0a5a60432520e40ee09c0ee6db6ecb'
@@ -73,7 +71,16 @@ def closed(folder,expected,seconds):
     raise ValueError('check=closed_result value=0 limit=1')
 
 
-def extract(folder):
+def __getattr__(name):
+    # The restart builder imports REF. Reader-only imports need no private inputs.
+    if name == 'REF':
+        return resolve('s22-73')
+    raise AttributeError(name)
+
+
+def extract(folder, reference=None, *, previous=False):
+    if reference is None:
+        reference = resolve('s22-73')
     obj=unpack_boot((folder/'AP.tar.md5').read_bytes())
     check('outer_boot',obj['image_sha256'],s.sha(folder/'boot.img'))
     blob=obj['kernel']
@@ -81,10 +88,10 @@ def extract(folder):
     stream=zstd.ZstdDecompressor()
     raw=stream.decompress(blob[i:])
     check('cpio_frame',stream.eof)
-    if folder!=S5:
+    if not previous:
         for name in ('Image','dtb'):
-            check('embedded_'+name,blob.count((REF/name).read_bytes()),1)
-    check('embedded_dtb',blob.count((REF/'dtb').read_bytes()),1)
+            check('embedded_'+name,blob.count((reference/name).read_bytes()),1)
+    check('embedded_dtb',blob.count((reference/'dtb').read_bytes()),1)
     # Delegate the full newc metadata round trip, including order, to the donor reader.
     ram=s.sk.unpack(gzip.compress(raw,mtime=0))
     return ram,dict(ramdisk=digest(obj['ramdisk']),signature=obj['signature_sha256'],
@@ -102,6 +109,10 @@ def delta(left,right):
 
 
 def board():
+    REF=resolve('s22-73')
+    PREVIOUS=resolve('s22-server5')
+    S5=PREVIOUS/'outputs/server5'
+    V73=resolve('s22-73-ap')
     r28=closed(S5,OLD_AP,SIX)
     r30=closed(V73,NEW_AP,1800)
     check('handset',r28['target']==r30['target'])
@@ -113,8 +124,8 @@ def board():
     check('no_ufs',b'# CONFIG_SCSI_UFSHCD is not set' in cfg)
     image=(REF/'Image').read_bytes()
     check('ikconfig',zlib.decompress(image[image.index(b'IKCFG_ST')+8:],31)==cfg)
-    old,meta=extract(S5)
-    current,meta73=extract(V73)
+    old,meta=extract(S5, REF, previous=True)
+    current,meta73=extract(V73, REF)
     check('init28',digest(old['init'][0]),S5_INIT)
     check('donor_outer',all(meta[k]==meta73[k] for k in ('ramdisk','signature','cmdline')))
     check('donor_layout',not current.keys()-old.keys())
@@ -179,11 +190,12 @@ def board():
     (W/'board-client.pub').write_bytes(public)
     old_delivery=read(S5/'delivery.json')
     check('server5_duration',old_delivery['duration'],SIX)
+    old_delivery['lan_identity']=local_receipt(old_delivery['lan_identity'],S5/'lan_identity')
     old_delivery.update(credentials={k:pin(keys/k) for k in old_delivery['credentials']},
                         wifi_key=pin(keys/'wifi.key'),binding=pin(keys/'binding'))
     publish(W/'delivery.json',old_delivery)
     FINAL.mkdir(parents=True)
-    for p in (PRIVATE/'scratch/server5/capped/board-final').iterdir():
+    for p in (PREVIOUS/'scratch/server5/capped/board-final').iterdir():
         if p.suffix in ('.inc','.c','.h'):
             shutil.copyfile(p,FINAL/p.name)
     shutil.copyfile(W/'prep/src/net/netfilter/nft_limit.c',W/'kbuild/nft_limit.c')
@@ -202,7 +214,7 @@ def board():
 
 
 def audit():
-    ram,meta=extract(s.DEST)
+    ram,meta=extract(s.DEST, resolve('s22-73'))
     planned=read(W/'planned.json')
     check('exact_archive',index(ram)==planned)
     for k,item in read(W/'outer.json').items():

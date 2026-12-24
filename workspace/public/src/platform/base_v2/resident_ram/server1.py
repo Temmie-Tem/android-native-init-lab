@@ -14,8 +14,8 @@ from ram_build import LAB, HERE, RAM, MAIN, INITRD, only, sk, sha, require
 from root import LIB, needed
 
 WORK = base.WORK = RAM.with_name('server1')
-ARM = LAB.parent/'android-native-init-lab-resident/workspace/private/scratch/ram30-armed'
-TREE = LAB.parent/'android-native-init-lab-dtmem/workspace/private/outputs/rdx-pair/B/delivery/dtb'
+ARM = LAB/'workspace/private/build-inputs/armed'
+TREE = ARM/'rdx.dtb'
 DEST = LAB/'workspace/private/outputs/server1'
 U = 'etc/systemd/system/'
 INPUT = {'vm':'a509e25b2bf2c4b2d8deef26eb49bf8a9307413d8a688ecbf7532e85effa7075',
@@ -37,14 +37,8 @@ def prepare():
             shutil.copyfile(ARM/name,WORK/name)
         require(sha(WORK/name)==sha(ARM/name),'lab key mismatch')
     delivery.prepare_reader()
-    dest = WORK/'extra'
-    if not dest.exists():
-        dest.mkdir()
-        files = ['usr/bin/'+x for x in ('journalctl','ss','top','ip','ps')]
-        files += ['usr/share/terminfo/'+x for x in ('x/xterm','x/xterm-256color','l/linux','v/vt100')]
-        with (dest/'extract.log').open('xb') as log:
-            sp.run(['debugfs','-f','-', LAB/'workspace/private/hdvm/base.ext4'], cwd=dest, check=True,
-                   input=''.join(f'dump /{f} {Path(f).name}\n' for f in files).encode(),stdout=log,stderr=log)
+    from scripts.lab.build_inputs import materialize, resolve
+    materialize(resolve('s22-extra'), WORK/'extra')
 
 
 def overlay(ram, src):

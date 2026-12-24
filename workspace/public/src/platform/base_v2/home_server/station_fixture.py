@@ -19,7 +19,7 @@ def fixture(work, lab, out):
         raise ValueError("inventory drift")
     digest, = [row[7] for row in struct.iter_unpack('<Q6I32s112s112s',inventory)
                if row[8].split(b'\0')[0]==b'usr/bin/openssl']
-    archive=lab.parents[1].parent/'android-native-init-lab-l2store/workspace/private/l2export'
+    archive=lab/'build-inputs/l2/l2export'
     source, = [f for f in archive.glob('backup-*/files.tar') if f.is_file() and
               hashlib.sha256(f.read_bytes()).hexdigest()=='a933edffcc9bef8c5a7b3f5660170474af60988fd93123db610330be5738375c']
     with tarfile.open(source) as tar:

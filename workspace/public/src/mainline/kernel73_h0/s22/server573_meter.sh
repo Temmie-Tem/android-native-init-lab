@@ -4,21 +4,24 @@ set -euo pipefail
 umask 077
 c=$(cd "$(dirname "$0")/.." && pwd)
 root=$(git rev-parse --show-toplevel)
-m=$root/../android-native-init-lab
-retained=$m-superspeed/workspace/private/scratch
-base=$retained/move73/s22
+inputs=$root/workspace/public/src/scripts/lab/build_inputs.py
+python3 -B "$inputs" prepare server5-73
+base=$(python3 -B "$inputs" resolve s22-73)
+source=$(python3 -B "$inputs" resolve s22-73-source)
 w=$root/workspace/private/scratch/server5-73
-old=$root/workspace/private/scratch/server5/kbuild
+old=$(python3 -B "$inputs" resolve s22-server5)/scratch/server5/kbuild
 export TMPDIR=$w TMP=$w TEMP=$w PYTHONDONTWRITEBYTECODE=1
-export C=$c K=$retained/kernel-move L=$retained/kernel-move/src/linux-7.3.11 B=unused
+export C=$c K=$source L=$w/upstream/linux-7.3.11 B=unused
 export KBUILD_BUILD_USER=lab KBUILD_BUILD_HOST=h0 KBUILD_BUILD_VERSION=1 SOURCE_DATE_EPOCH=0
 export KBUILD_BUILD_TIMESTAMP="1970-01-01 00:00:00 +0000" LC_ALL=C
-deps=$m/workspace/private/outputs
-inc=$deps/s22plus-mainline-canary-h0-20261027-1/build-deps/root/usr/include
+deps=$(python3 -B "$inputs" resolve s22-headers)
+inc=$deps/include
 export HOSTCFLAGS="-O2 -I$inc -I$inc/x86_64-linux-gnu-"
-export HOSTLDFLAGS="-L$deps/s22plus-wdt-h0-20261208/system-libs"
+export HOSTLDFLAGS="-L$deps/lib"
 mkdir -p "$w"
 cd "$w"
+mkdir upstream
+tar -xf "$source/linux-7.3.11.tar.xz" -C upstream
 mkdir prep
 python3 "$c/stage.py" s22 prep
 cd prep
@@ -51,7 +54,7 @@ sha256sum "$w/kbuild/pc_service_power.ko"
 
 # Only for dummy-virt. The original staged fixture had 7.3 vermagic and a
 # stale 7.2 release literal, whereas the corrected model was cleaned up.
-v=$m-earlywdt/workspace/private/outputs/s22plus-armed-finish-h0-20261223/vm2
+v=$(python3 -B "$inputs" resolve s22-watch)
 model=$PWD/src/lab/model
 mkdir "$model"
 cp "$v"/{Makefile,g0q_wdt_lifecycle.c,model_smc.h} "$model/"

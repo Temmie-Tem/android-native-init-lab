@@ -16,8 +16,8 @@ WORK = three.WORK = prev.WORK = first.WORK = base.WORK = RAM.with_name('server4'
 DEST = first.DEST = SOURCE.with_name('server4')
 KERNEL = WORK/'kernel-build'
 CONFIG = 'f1395e2f520cbfaad1600e096e3c56fb5cada36bb8d74e354cafebde4f6868c8'
-LIVE = first.MAIN/'workspace/private/outputs/s22plus-abl-dt-d0-20261027-1/live.fdt'
-PERF = first.MAIN/'workspace/public/src/platform/base_v2/perf'
+LIVE = first.LAB/'workspace/private/build-inputs/dt/live.fdt'
+PERF = HERE.parent/'perf'
 
 
 def donor():

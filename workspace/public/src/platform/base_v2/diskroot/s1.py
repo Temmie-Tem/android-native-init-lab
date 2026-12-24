@@ -21,13 +21,13 @@ from build_ro import MOD, WORK as RO, only, kbuild
 LAB = base.LAB
 PRIVATE = LAB/'workspace/private'
 MEDIA = PRIVATE/"l2"
-HONEY = LAB.parent/'android-native-init-lab-honey/workspace/private'
-STORE = LAB.parent/'android-native-init-lab-l2store/workspace/private'
+HONEY = PRIVATE
+STORE = PRIVATE/'build-inputs/l2'
 WORK = base.WORK = PRIVATE/'diskroot'
 BOARD = WORK/'board-final'
 DEST = PRIVATE/'outputs/diskroot-s1'
 DONOR = HONEY/'outputs/server4'
-SOURCE=LAB.parent/'android-native-init-lab-acm/workspace/private/outputs/acm/src'
+SOURCE=PRIVATE/'build-inputs/net'
 SD=WORK/'sd'
 
 def sd_module():

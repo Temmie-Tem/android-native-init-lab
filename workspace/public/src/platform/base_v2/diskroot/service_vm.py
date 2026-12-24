@@ -10,7 +10,7 @@ HERE=Path(__file__).resolve().parent
 SLOTS=HERE/'slots'
 PRIVATE=HERE.parents[4]/'private'
 ROOT=PRIVATE/'diskroot4'
-HONEY=PRIVATE.parents[1].parent/'android-native-init-lab-honey/workspace/private'
+HONEY=PRIVATE
 MAIN=PRIVATE.parents[1].parent/'android-native-init-lab/workspace/private'
 DEB=MAIN/'outputs/s22plus-resident-m4-apt-h0-20261204/ram/fixture/tree.deb'
 

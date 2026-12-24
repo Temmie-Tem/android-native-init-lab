@@ -117,8 +117,8 @@ def overlay(ram, src, package):
             put('usr/lib/'+str(file.relative_to(py)), file.read_bytes(), 0o100755)
         for name in needed(file):
             if 'debian/'+LIB+'/'+name not in ram:
-                lib = (DONOR/'trixie/libs/aarch64-linux-gnu'/name).resolve(strict=True)
-                require(lib.is_relative_to(DONOR/'trixie/libs'), 'foreign library')
+                lib = (WORK/'trixie/libs/aarch64-linux-gnu'/name).resolve(strict=True)
+                require(lib.is_relative_to(WORK/'trixie/libs'), 'foreign library')
                 put(LIB+'/'+name, lib.read_bytes(), 0o100755)
 
     put('var/tmp', mode=0o41777)

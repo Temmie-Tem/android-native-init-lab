@@ -9,17 +9,19 @@ import tarfile
 import tempfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'diskroot'))
-from slot_packages import MAIN, index, require, sha
+sys.path.insert(0,str(Path(__file__).resolve().parents[3]))
+from scripts.lab.build_inputs import resolve
+from slot_packages import index, require, sha
 
-SOURCE = MAIN/'inputs/debian-trixie-arm64-20261224'
 VERSION = '1.9.16p2-3+deb13u5'
 
 
 def verified():
     # Cross-check against the previous independent pin and detached local keyring.
-    release = SOURCE/'InRelease'
-    packages = SOURCE/'Packages.xz'
-    for f in SOURCE.iterdir():
+    source = resolve('s22-trixie')
+    release = source/'InRelease'
+    packages = source/'Packages.xz'
+    for f in source.iterdir():
         require(f.is_file() and f.resolve()==f and
                 (f in (release, packages) or f.suffix=='.deb'), 'unexpected package input')
     require(sha(release.read_bytes())=='bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870',
@@ -29,7 +31,7 @@ def verified():
     data=packages.read_bytes()
     require(data==index() and re.search(r'^ +'+sha(data)+r' +'+str(len(data))+r' main/binary-arm64/Packages.xz$',
             release.read_text(), re.M), 'check=index measured=unexpected limit=signed_arm64')
-    cache={p.name:p for p in SOURCE.glob('*.deb')}
+    cache={p.name:p for p in source.glob('*.deb')}
     checked={}
     for stanza in lzma.decompress(data).split(b'\n\n'):
         m=re.search(rb'^Filename: (.+)$',stanza,re.M)

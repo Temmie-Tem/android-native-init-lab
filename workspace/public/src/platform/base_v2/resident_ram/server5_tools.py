@@ -5,14 +5,14 @@ import re
 import subprocess as sp
 import tarfile
 
-from ram_build import MAIN, require, sha
-
-ROOT=MAIN/'workspace/private/outputs/s22plus-debian-bootstrap-h0-20260921-1/rootfs-d'
+from ram_build import require, sha
+from scripts.lab.build_inputs import resolve
 
 
 def extract(out, *, repo=None):
     out.mkdir()
-    lists=ROOT/'apt-lists'
+    root=resolve('s22-host')
+    lists=root/'apt-lists'
     release,=lists.glob('*_trixie_InRelease')
     packages,=lists.glob('*_trixie_main_binary-arm64_Packages')
     sp.run(['gpgv','--keyring','/usr/share/keyrings/debian-archive-keyring.gpg',release],
@@ -26,7 +26,7 @@ def extract(out, *, repo=None):
         name=entry.split(b'\n',1)[0].decode().removeprefix('Package: ')
         if name not in wanted:
             continue
-        deb,=(ROOT/'debs').glob(name+'_*.deb')
+        deb,=(root/'debs').glob(name+'_*.deb')
         require(b'\nSHA256: '+sha(deb).encode()+b'\n' in entry+b'\n','unsigned tool')
         with sp.Popen(['dpkg-deb','--fsys-tarfile',deb],stdout=sp.PIPE) as proc:
             with tarfile.open(fileobj=proc.stdout,mode='r|') as tar:

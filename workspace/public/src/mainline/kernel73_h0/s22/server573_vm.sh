@@ -6,7 +6,7 @@ src=$PWD/workspace/public/src
 p=$PWD/workspace/private
 old=$p/scratch/ram30
 w=$p/scratch/server5-73
-ref=$(realpath "$PWD/../android-native-init-lab-superspeed/workspace/private/scratch/move73/s22")
+ref=$(python3 -B "$src/scripts/lab/build_inputs.py" resolve s22-73)
 harness=$src/platform/base_v2/resident_ram
 cpus=2,4,5,7,9,11
 if [[ $1 == long && ${2:-} == trial-hour-cores ]]; then

@@ -12,7 +12,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT/'workspace/public/src/scripts/revalidation'
-with patch.object(sys, 'path', [str(SCRIPTS), str(ROOT/'tests'), *sys.path]):
+HOST_PATHS = [str(SCRIPTS), str(ROOT/'tests'), str(ROOT/'workspace/public/src')]
+with patch.object(sys, 'path', [*HOST_PATHS, *sys.path]):
     from build_s22plus_direct_p3_boot import lz4_frame_store
     from test_s22plus_boot_verify import ap_with_members
     import s22plus_lean as lean
@@ -43,6 +44,8 @@ class LeanTests(unittest.TestCase):
         return self.enterContext(patch.object(module, name, *args, **kwargs))
 
     def setUp(self):
+        # Station fixtures also import helpers during the test, after module discovery.
+        self.fake(sys, 'path', [*HOST_PATHS, *sys.path])
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT/'workspace/private/scratch')))
         private = self.root/'workspace/private'
         private.mkdir(parents=True)

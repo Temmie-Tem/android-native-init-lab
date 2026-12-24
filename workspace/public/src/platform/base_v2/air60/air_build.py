@@ -33,8 +33,7 @@ def meter():
     ]:
         text=only(text,old,new)
     src.write_text(text)
-    sp.run(['make','-s','-C',server5_modules.ACM/'kernel','M='+str(out),'ARCH=arm64',
-            'CROSS_COMPILE=aarch64-linux-gnu-','-j4','modules'],check=True)
+    server5_modules.build_modules(out)
     ko=out/'pc_service_power.ko'
     undefined=sp.check_output(['aarch64-linux-gnu-nm','-u',ko])
     require(b'smbus_read_byte' in undefined and b'smbus_write' not in undefined

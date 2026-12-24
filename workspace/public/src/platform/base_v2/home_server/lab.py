@@ -23,7 +23,7 @@ HERE=Path(__file__).resolve().parent
 LAB=HERE.parents[4]/'private'
 WORK=LAB/'home-server'
 DISK=HERE.parent/'diskroot'
-sys.path.insert(0,str(DISK))
+sys.path[:0]=[str(DISK),str(HERE.parents[2])]
 from virtual import model, require, WORK as BOOT
 from slot_packages import index,sha,STORE,POOL
 from profiles import MODEL
@@ -39,6 +39,8 @@ def init():
     (LAB/'server7-image/tmp').mkdir(parents=True,exist_ok=True)
     for key in ('TMPDIR','TMP','TEMP'):os.environ[key]=str(WORK/'tmp')
     tempfile.tempdir=str(WORK/'tmp')
+    from scripts.lab.build_inputs import prepare
+    prepare('server7-30')
     vm_lock()
     require(WORK.resolve()==WORK and MODEL.ram_mib<=2048,f'check=vm_memory measured={MODEL.ram_mib} limit=2048')
 
@@ -56,7 +58,8 @@ def inputs(work):
         if fields.get(b'Package',b'').decode() in db:
             catalog[fields[b'Package'].decode()]=(fields[b'Filename'].decode(),fields[b'SHA256'].decode())
     def deb(name):
-        dest,src,digest=db[name]
+        dest,_,digest=db[name]
+        src=LAB/'build-inputs/l2/packages'/(name+'.deb')
         blob=Path(src).read_bytes()
         require(catalog[name]==(dest,digest) and sha(blob)==digest and dest.startswith('pool/main/') and '..' not in dest,'archive '+name)
         return Path(src)
