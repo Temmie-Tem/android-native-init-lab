@@ -61,7 +61,7 @@ def main(writer,cold):
     checks=g.parent/'diskroot5/checks'
     checks.mkdir(exist_ok=True)
     out=Path(tempfile.mkdtemp(dir=checks))
-    for profile,flags in [('s3',[]),('s4',['-DSLOT_SERVICE'])]:
+    for profile,flags in [('s3',[]),('s4',['-DSLOT_SERVICE']),('server6',['-DSLOT_SERVICE','-DSERVER6'])]:
         for compiler in ['cc','aarch64-linux-gnu-gcc']:
             exe=out/(profile+'-'+compiler)
             sp.run([compiler,'-Wall','-Werror','-Wno-unused-function','-O2','-I',board,

@@ -1,4 +1,4 @@
-"""Finalize both VM fixtures and BOOT with the same RX fix and 65 C trip."""
+"""Reproduce the archived server4 donor before applying the current policy."""
 import hashlib
 import os
 from pathlib import Path
@@ -8,7 +8,37 @@ import sys
 from server4 import ARM, WORK, base, prev, require, sha, sk
 from server4_diag import instrument
 
+HEADER = Path(__file__).with_name('server_heat.h')
+HEAT_KERNEL = 'c422d7803d9cc35f94a8f998758a183890f3dff135846b6a28104bc741de1499'
+
+def constant(key):
+    return int(HEADER.read_text().split('#define '+key+' ')[1].splitlines()[0].rstrip('U'))
+
+
+def threshold(current):
+    key = 'S4_CPU_STOP_MC' if current else 'S4_LEGACY_MC'
+    return constant(key)
+
+
+STOP = threshold(True)
+PRIME = constant('S4_PRIME_KHZ')
 CAP = WORK/'capped'
+
+
+def upgrade(dest):
+    # Do this after the historical digest checks, before the final compile.
+    p = dest/'meter.h'
+    p.write_text(base.only(p.read_text(),'S4_ACTIVE_STOP S4_LEGACY_MC','S4_ACTIVE_STOP S4_CPU_STOP_MC'))
+    p = dest/'board_live.inc'
+    src = base.only(p.read_text(),'static int thermal(', 'static int s4_scan(')
+    src = base.only(src,'static int lease_info(', '#include "server_heat.inc"\nstatic int lease_info(')
+    p.write_text(base.only(src,'peak<70000,"backstop_mc",peak,70000',
+                               'peak<S4_CPU_STOP_MC,"backstop_mc",peak,S4_CPU_STOP_MC'))
+    p = dest/'ram_guard.h'
+    p.write_text(base.only(p.read_text(),'w->peak_mc < 70000','w->peak_mc < S4_CPU_STOP_MC'))
+    shutil.copyfile(HEADER.with_suffix('.inc'),dest/'server_heat.inc')
+
+
 CASES = {
     'vm-long': ('vm-final',1800,'0c1ba314ee009534a88f216d62ccf86a3246ea3f260fb2b479d2d06fef8be70e'),
     'board-final': ('board-final',1800,'3c32746add4e48f83737a5efd2c36beff118ff5d13c997894a26c9e14ca881d7'),
@@ -16,7 +46,7 @@ CASES = {
 }
 
 
-def compile_case(name, *, target=None):
+def compile_case(name, *, target=None, current=False):
     source, seconds, digest = CASES[name]
     src = ARM/source
     dest = target or CAP/name
@@ -28,12 +58,15 @@ def compile_case(name, *, target=None):
     flags.append(f"-fmacro-prefix-map={dest}={src}")
     base.compile_init(dest,seconds,flags)
     require((target is not None or sha(WORK/name/'init')==digest) and sha(src/'init')==sha(dest/'init')==digest,'donor init mismatch')
+    shutil.copyfile(HEADER,dest/HEADER.name)
+    with (dest/'meter.h').open('a') as f:
+        f.write('\n#include "server_heat.h"\n#define S4_ACTIVE_STOP S4_LEGACY_MC\n')
     for member, original, count in [('meter.c','s->cpu_mc >= 70000',2),
                                      ('board_live.inc','zones[j]>=70000',1)]:
         p = dest/member
         data = p.read_text()
         require(data.count(original)==count,'unexpected CPU check')
-        p.write_text(data.replace(original,original.replace('70000','65000')))
+        p.write_text(data.replace(original,original.replace('70000','S4_ACTIVE_STOP')))
     base.compile_init(dest,seconds,flags)
     require(sha(dest/'init')=={
         'vm-long': '71af24368adc2fb8997c33a947c3189d30fb6816ac3dbd53bd2a442736fa9d73',
@@ -41,6 +74,7 @@ def compile_case(name, *, target=None):
         'board-final': '60c7d99927d59e7fe0750220a7cdcdca7d8d6a6c4081b1dc0155e6271e243955',
     }[name], 'pre-diagnostic server4 init changed')
     instrument(dest)
+    if current: upgrade(dest)
     base.compile_init(dest,seconds,flags)
     print(name,sha(dest/'init'),flush=True)
 
@@ -71,6 +105,6 @@ if __name__=='__main__':
     os.umask(0o077)
     os.environ['TMPDIR']=str(WORK)
     for name in CASES:
-        compile_case(name)
+        compile_case(name,current=True)
     for name in CASES:
         emit(name)

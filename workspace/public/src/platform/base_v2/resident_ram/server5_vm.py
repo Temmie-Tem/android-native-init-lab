@@ -11,7 +11,8 @@ import time
 from pathlib import Path
 
 import server5
-from server5 import require
+from server4_thermal import threshold, HEAT_KERNEL
+from server5 import require,sha
 from server5_history import rows, hourly
 server5.paths('server5')
 WORK=server5.WORK
@@ -34,11 +35,12 @@ def slot(observer,due):
 
 def repaired(ring,http,ssh,usb,wlan,due,duration,*,usb_lost=False,server5=False):
     records=ring.rows
+    stop=threshold(sha(WORK/'Image')==HEAT_KERNEL)
     require(not server5 and due==duration==300 and http and ssh and usb and not wlan and not usb_lost
             and not ring.reset and len(records)==11 and records[-1]['elapsed']>=300000
             and records[0]['link'] and records[-1]['link'] and any(not r['link'] for r in records)
             and records[-1]['renew']>0 and all(not r['stop'] and r['kick_ok'] and r['soc']>35
-                and 0<=r['battery']<45000 and r['cpu']<65000 for r in records),'missing repair evidence')
+                and 0<=r['battery']<45000 and r['cpu']<stop for r in records),'missing repair evidence')
     return 'H0_LINK_REPAIRED',[]
 
 

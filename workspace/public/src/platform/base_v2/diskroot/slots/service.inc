@@ -125,6 +125,10 @@ static int record_slot(int p,int slot,char role)
     int rc=0;
     if(write(fd,&mark,sizeof mark)!=sizeof mark || fsync(fd))rc=problem("seal_sync",errno,0);
     if(close(fd))rc=problem("seal_close",errno,0);
+#ifdef SERVER6
+    /* Hashing and fsync can span the entire thermal reserve. */
+    if(!rc && (life->slot_stop || !active()))rc=problem("seal_live",0,1);
+#endif
     if(!rc && (renameat(p,"session.new",p,CLOSED_NAME) || fsync(p) || syncfs(p)))
         rc=problem("seal_publish",errno,0);
     return rc;
@@ -145,7 +149,7 @@ static int live_session(int a,int parent_dir)
     if (child_detail==MAP_FAILED) return problem("child_note",errno,0);
 #ifdef SERVER6
     pid_t inspector=0;
-    int warned=0;
+    int warned=0, notified=0;
     notice=mmap(NULL,sizeof *notice,PROT_READ|PROT_WRITE,MAP_ANONYMOUS|MAP_SHARED,-1,0);
     if(notice==MAP_FAILED)return problem("notice_alloc",errno,0);
 #endif
@@ -210,7 +214,11 @@ static int live_session(int a,int parent_dir)
             }
         }
 #ifdef SERVER6
-        if(!read_only_session && !life->slot_stop && child_detail->ready && active()){
+        if(life->slot_heat && !notified){
+            slot_status("thermal drain, finishing current job");
+            notified=1;
+        }
+        if(!life->slot_heat && !read_only_session && !life->slot_stop && child_detail->ready && active()){
             if(!warned && age>=(SLOT_SECONDS-540)*1000ULL){
                 warned=1;
                 child_detail->inspect=1;
@@ -228,7 +236,11 @@ static int live_session(int a,int parent_dir)
             break;
         }
 #ifndef PAIR_VM
-        if(!life->slot_stop)serve_gate(ch[0]);
+        if(!life->slot_stop
+#ifdef SERVER6
+           && !life->slot_heat
+#endif
+          )serve_gate(ch[0]);
         else {
             int e=close_gate();
             if(e)rc=problem("gate_emergency",e,0);
@@ -308,6 +320,9 @@ static int service_write(int p)
     if(close(source))rc=problem("source_close",errno,0);
     if(!rc && fsync(p))rc=problem("trial_sync",errno,0);
     if(!rc && (life->slot_stop || !active()))rc=problem("trial_live",0,1);
+#ifdef SERVER6
+    if(!rc && life->slot_heat)rc=problem("cpu_drain_mc",life->slot_heat,S4_CPU_DRAIN_MC);
+#endif
     if(!rc)rc=live_session(trial,p);
     if(!rc && syncfs(trial))rc=problem("root_sync",errno,0);
     if(!rc && (life->slot_stop || !active()))rc=problem("publish_live",0,1);

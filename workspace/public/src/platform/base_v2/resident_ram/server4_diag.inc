@@ -109,7 +109,7 @@ static int s4_reason(const struct sample *s)
 {
     if (s->reason==HOT) {
         if (s->battery_mc>=45000) s4_end("battery_mc",s->battery_mc,45000,now_ms());
-        else s4_end("cpu_mc",s->cpu_mc,65000,now_ms());
+        else s4_end("cpu_mc",s->cpu_mc,S4_ACTIVE_STOP,now_ms());
     } else if (s->reason) {
         const char *name=s->reason==LEASE ? "lease" : s->reason==KEEPALIVE ? "keepalive" :
                          s->reason==SENSOR ? "sensor" : s->reason==LOST_LINK ? "link" : "meter";

@@ -104,12 +104,25 @@ int main(int argc,char **argv)
         close(slave);
         struct termios raw=saved;
         cfmakeraw(&raw);
+        int notified=0;
         if(atexit(restore_tty) || tcsetattr(0,TCSANOW,&raw))return 125;
         signal(SIGWINCH,resized);
         struct pollfd p[]={{0,POLLIN,0},{master,POLLIN,0},{s,POLLIN,0}};
         for(;;){
             if(resize){resize=0;if(!ioctl(0,TIOCGWINSZ,&size))ioctl(master,TIOCSWINSZ,&size);}
             if(poll(p,3,1000)<0){if(errno==EINTR)continue;break;}
+            if(!notified){
+                FILE *f=fopen("/slot/status","r");
+                char line[256];
+                if(f){
+                    while(fgets(line,sizeof line,f))if(!strncmp(line,"Thermal shutdown ",17)){
+                        dprintf(2,"\r\n%s\r",line);
+                        notified=1;
+                        break;
+                    }
+                    fclose(f);
+                }
+            }
             if(p[1].revents&POLLIN){if(copy_bytes(master,1))break;continue;}
             if(p[2].revents || p[1].revents)break;
             if(p[0].revents && copy_bytes(0,master))return 125;

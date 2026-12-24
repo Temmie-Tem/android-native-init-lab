@@ -115,7 +115,6 @@ static int s4_attach(unsigned int i)
 {
 	static const unsigned int first[] = { 0, 4, 7 };
 	static const unsigned int mask[] = { 15, 112, 128 };
-	static const unsigned int pct[] = { 100, 70, 45, 20, 0 };
 	struct s4_cap *q = &s4_caps[i];
 	struct cpufreq_frequency_table *f;
 	struct cpufreq_policy *p;
@@ -126,6 +125,7 @@ static int s4_attach(unsigned int i)
 		return 0;
 	if (s3_virtual) {
 		freq_constraints_init(&s4_fake[i]);
+		q->row[0] = i == 2 ? S4_PRIME_KHZ : 0;
 		for (n = 1; n <= 4; ++n)
 			q->row[n] = (5 - n) * 300000;
 		return freq_qos_add_request(&s4_fake[i], &q->request,
@@ -144,8 +144,8 @@ static int s4_attach(unsigned int i)
 	}
 	if (min_khz >= max_khz)
 		goto put;
-	for (n = 1; n <= 4; n++) {
-		unsigned int ceiling = min_khz + (max_khz - min_khz) * pct[n] / 100;
+	for (n = i == 2 ? 0 : 1; n <= 4; n++) {
+		unsigned int ceiling = s4_ceiling(min_khz, max_khz, n, i == 2);
 
 		q->row[n] = min_khz;
 		cpufreq_for_each_valid_entry(f, p->freq_table)
@@ -164,14 +164,9 @@ static void s4_heat(int peak, bool complete)
 	unsigned int old = READ_ONCE(s4_level), level = old, i;
 	unsigned int bad = 0;
 
-	if (!complete || peak >= 63500)
-		level = 4;
-	else if (peak >= 58000)
-		level = max(old, 1U + (peak - 58000) / 2000);
-	else if (peak < 54000 && old && time_after_eq(jiffies, s4_last + 2 * HZ))
-		level--;
+	level = s4_target(old, peak, complete, time_after_eq(jiffies, s4_last + 2 * HZ));
 	WRITE_ONCE(s4_peak, complete ? peak : -1);
-	if (level != old || peak >= 54000 || !complete)
+	if (level != old || peak >= S4_RELEASE_MC || !complete)
 		s4_last = jiffies;
 	for (i = 0; i < ARRAY_SIZE(s4_caps); i++) {
 		struct s4_cap *q = s4_caps + i;
@@ -212,7 +207,7 @@ static void s4_cool(struct work_struct *work)
 		peak = max(peak, t);
 	}
 	s4_heat(peak, i == ARRAY_SIZE(s4_zones));
-	schedule_delayed_work(&s4_thermal_work, msecs_to_jiffies(250));
+	schedule_delayed_work(&s4_thermal_work, msecs_to_jiffies(S4_POLL_MS));
 }
 
 static ssize_t status_show(struct device *dev, struct device_attribute *attr, char *buf)
@@ -280,20 +275,20 @@ static int __init s4_model(void)
 	    b->reqs[1].node->peak_bw != 2086000)
 		return -EINVAL;
 	for (i = 1; i <= 4; ++i) {
-		s4_heat(i == 4 ? 63500 : 56000 + i*2000, true);
+		s4_heat(S4_FIRST_MC + (i-1)*S4_STEP_MC, true);
 		if (s4_level != i || s4_errors ||
 		    freq_qos_read_value(&s4_fake[2], FREQ_QOS_MAX) != (5-i)*300000)
 			return -EINVAL;
 	}
-	s4_heat(53000, true);
+	s4_heat(S4_RELEASE_MC-1, true);
 	if (s4_level != 4)
 		return -EINVAL;
 	for (i = 0; i < 4; ++i) {
 		s4_last = jiffies - 3*HZ;
-		s4_heat(53000, true);
+		s4_heat(S4_RELEASE_MC-1, true);
 	}
 	if (s4_level || s4_errors || freq_qos_read_value(&s4_fake[2], FREQ_QOS_MAX)
-	    != FREQ_QOS_MAX_DEFAULT_VALUE)
+	    != S4_PRIME_KHZ)
 		return -EINVAL;
 	for (i = 0; i < 4; ++i)
 		s4_sample(i);
