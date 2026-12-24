@@ -21,6 +21,8 @@ MAIN=first.MAIN/'workspace/private'
 HONEY=first.MAIN.with_name('android-native-init-lab-honey')/'workspace/private'
 IMAGES=MAIN/'outputs/s22plus-lean-images'
 RUNS=MAIN/'runs/s22plus-lean'
+KERNEL73=('server5-73','server5-73m')
+HONEY_PROFILES=('server5',*KERNEL73)
 
 
 def update(ssh,secret,op,public):
@@ -47,7 +49,7 @@ def fingerprint(host=HOST):
 
 @contextmanager
 def connect(name,link):
-    private=HONEY if name in ('server5','server5-73') else PRIVATE
+    private=HONEY if name in HONEY_PROFILES else PRIVATE
     work=private/'scratch'/name
     first.base.WORK=work
     from exercise import station, host_key
@@ -89,7 +91,7 @@ def schedule(seconds,elapsed):
     return [s-60 for s in range(1800,seconds+1,1800) if s-60>elapsed]
 
 
-def watch(ssh,work,seconds,once,proof,*,observer=False):
+def watch(ssh,work,seconds,once,proof,*,observer=False,memory=False):
     def remote(cmd,timeout=35):
         return sp.check_output(ssh+[cmd],stdin=sp.DEVNULL,timeout=timeout)
     if not once and not observer and remote('if test -s /run/server1.utc; then echo ready; fi')!=b'ready\n':
@@ -112,10 +114,24 @@ def watch(ssh,work,seconds,once,proof,*,observer=False):
     pc.check(0<=elapsed<seconds)
     print('UTC ready, exporting every half hour',flush=True)
     export()
-    for due in schedule(seconds,elapsed):
+    exports=schedule(seconds,elapsed)
+    pulls=set()
+    if memory:
+        pulls.update(range((int(elapsed)//300+1)*300,seconds,300))
+        pulls.add(elapsed)
+        log=work/f'memory-{time.time_ns()}.txt'
+    for due in sorted(set(exports)|pulls):
         time.sleep(max(0,start+due-elapsed-time.monotonic()))
         proof()
-        export()
+        if due in exports:
+            export()
+        if due in pulls:
+            try:
+                sample=remote('s22-health memory',12)
+                with log.open('ab') as out:
+                    out.write(sample)
+            except (OSError,sp.SubprocessError):
+                print('Memory snapshot unavailable at',int(due),flush=True)
 
 
 def repack(name):
@@ -140,11 +156,11 @@ def main(argv=None,profile=None):
     name=profile or os.environ.get('SERVER5_NAME','server5')
     if args in (['-h'],['--help']):
         print('s22 [usb|wifi] [command ...] | show | fingerprint | watch | export | add/remove public-file'
-              + ('' if name=='server5-73' else ' | repack server5-suffix'))
+              + ('' if name in KERNEL73 else ' | repack server5-suffix'))
         return
-    host=HONEY/'keys-server/s22' if name in ('server5','server5-73') else HOST
+    host=HONEY/'keys-server/s22' if name in HONEY_PROFILES else HOST
     if len(args)==2 and args[0]=='repack':
-        if 'server5-73' in (name,args[1]):
+        if name in KERNEL73 or args[1] in KERNEL73:
             raise ValueError('check=repack_kernel value=7.3.11 limit=7.2.11 (use server573.py)')
         name=args[1]
     if not re.fullmatch(r'server5(?:-[a-z0-9]+)?',name):
@@ -166,6 +182,8 @@ def main(argv=None,profile=None):
             pc.check(len(args)==2)
             update(ssh,secret,args[0],parse(Path(args[1]).read_bytes()))
             print('RAM operator key list updated')
+        elif args==['watch'] and name=='server5-73m':
+            watch(ssh,work,seconds,False,proof,memory=True)
         elif args in (['watch'],['export']):
             watch(ssh,work,seconds,args==['export'],proof)
         else:
