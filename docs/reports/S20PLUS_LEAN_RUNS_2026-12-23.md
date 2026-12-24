@@ -675,3 +675,51 @@ AP `dcc05854…`, started 03:16:04 on 12-24, attended.
   Leading reading: a unit with HPB reports 2. The descriptor has 45 bytes.
 - The cold startup was again not reached. U6c follows with descriptive values only
   logged, not refused.
+
+Run 36 closed `ANDROID_CLOSED_HEALTHY` at 03:27:36, returned by itself.
+
+## Run 37: U6c, first cold storage start-up on this phone
+
+AP `8c26b913…`, started 08:42:45 on 12-24, attended. The S22+ server run was live on
+the other port.
+
+- Warm part complete for the first time: 43 commands, `items_failed=0`, both partition
+  tables match the pinned hashes, all four units answered. LU0 reports `enable=2`, as
+  expected for an HPB unit. LU1 to LU3 report 1.
+- **Cold start-up works.** After a clean stop the host controller was reset through the
+  BCR, the device through RST_n, the PHY was powered and calibrated, and the link came up
+  on the first attempt in 12.15 ms (`link_rc=0`, `hcs=f`). Total start-up 840 ms, of which
+  548 ms passed between reset release and the link command.
+- The device then answered as freshly reset: one Unit Attention 06/29/00, then ready.
+  Capacity read twice and equal (62,458,880 blocks), primary GPT matches the pinned hash.
+- 58 commands in total, `read_rc=0`, `stopped=1`, `worker=0`. No writes are in the
+  opcode allowlist.
+- Not shown: high-speed gear, ordinary disk driver, sustained load. U7c is next.
+
+Run 37 closed `ANDROID_CLOSED_HEALTHY` at 08:54:17, returned by itself.
+
+## Run 38: U7c cold, Linux's own disk driver attaches all four units
+
+AP `a8689006…`, started 08:54:26 on 12-24, attended.
+
+- Direct cold probe without a warm phase: link in 12.13 ms, start-up 828 ms, geometry
+  and identity good. `sda` to `sdd` attached read-only with every partition listed.
+  Jobs `partitions` and `identify` returned 0.
+- **Job `qd1` ended with rc 14, our own 90 s alarm in `observe7.c`.** The link stays in
+  its start-up gear (gear 1, power mode 0x55) and delivered about 0.6 MB/s, measured from
+  two `diskstats` samples, so 128 MiB could not finish. No transport or link error. The
+  worker then took the disks offline as designed. `qd4` did not run.
+
+Run 38 closed `ANDROID_CLOSED_HEALTHY` at 09:06:01, returned by itself.
+
+## Run 39: U7w warm, all disk jobs pass on the firmware's fast link
+
+AP `87f7756d…`, started 09:06:10 on 12-24, attended.
+
+- Inherited link (PA gear 3 both ways, power mode 0x11). All 25 stages, `worker=0`.
+- 128 MiB at depth 1 in 4.093 s, 31.27 MiB/s. At depth 4 in 1.026 s, 124.80 MiB/s.
+- Reading, not yet proved in the source: these figures measure our completion polling.
+  Every reply takes 3.93 to 3.95 ms, one 250 Hz tick, and 128 KiB per 4 ms is
+  31.25 MiB/s. The link itself is probably much faster.
+- U8 will combine the cold start with a change to gear 3 and completion without the
+  tick wait.
