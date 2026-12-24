@@ -170,16 +170,20 @@ static const struct attribute_group scsi_shost_attr_group = {
     modify(src,'drivers/scsi/scsi_sysfs.c',sysfs)
     modify(src,'block/blk-core.c',block)
     modify(src,'block/ioctl.c',ioctl)
-    if trial==8:
+    if trial>=8:
         import u8
         u8.install(src,mode,once)
+        if trial==9:
+            import u9
+            u9.install(src,mode,once)
 
 
 def user(d, script, rows, once, trial=7):
     prefix = f"u{trial}"
     for name,flags in [('u7-observe',[]),('u7-test',['-DU7_VM'])]:
+        if trial==9: flags += ['-DU9']
         target = d/'tmp'/name.replace('u7',prefix)
-        if trial==8: flags += ['-DU8']
+        if trial>=8: flags += ['-DU8']
         sp.run(['aarch64-linux-gnu-gcc','-Wall','-Wextra','-Werror','-static','-s','-Os','-pthread',
                 *flags,here/'observe7.c','-o',target],check=True)
         sp.run(['file',target],check=True)
@@ -195,9 +199,12 @@ def user(d, script, rows, once, trial=7):
     client = client[:client.index('summary =')] + """summary = ('variant=', 'launch=', 'geometry=', 'job=', 'offline=', 'worker=',
            'unconfirmed=', 'lu=', 'a=', 'bench=', 'result=', 'disk=', 'probe=')
 """ + client[client.index('\n\ndef waiting'):]
-    if trial==8:
+    if trial>=8:
         script = script.replace('/run/u7-', '/run/u8-')
         client = client.replace('U7','U8').replace('u7-','u8-')
         client = client.replace("'variant=',", "'completion=', 'completions=', 'refuse=', 'pm=', 'pm_sent=', 'pa=', 'timing ', 'pacp=', 'hash=', 'gpt=', 'variant=',")
+    if trial==9:
+        import u9
+        script,client=u9.user(script,client,once)
     (d/f'{prefix}-client.py').write_text(client)
     return script

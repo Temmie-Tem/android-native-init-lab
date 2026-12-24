@@ -34,6 +34,13 @@ static enum scsi_qc_status y7_queue(struct Scsi_Host *host, struct scsi_cmnd *cm
 {
     unsigned long flags;
     spin_lock_irqsave(&queue_lock,flags);
+#ifdef Y9
+    if (paused) {
+        spin_unlock_irqrestore(&queue_lock,flags);
+        y7_complete(cmd,true);
+        return 0;
+    }
+#endif
     if (fault_rc || atomic_read(&expired) || cmd->device->lun >= 4 ||
         cmd->device->channel || cmd->device->id ||
         (cmd->sc_data_direction != DMA_FROM_DEVICE && cmd->sc_data_direction != DMA_NONE)) {
@@ -135,6 +142,10 @@ static void y7_offline(int rc)
             mutex_unlock(&sdev->state_mutex);
         }
     }
+#ifdef Y9
+    offline_count = offline;
+    y2q_ufs_note("offline_lus=%d\n",offline);
+#endif
     pr_info("U7 offline_lus=%d\n",offline);
     /* No HCE clear, CLR, retries or freeing coherent pages on fault. */
     pr_info("U7 offline=%d submitted=%u active=%x\n",rc,submitted,active);
@@ -183,8 +194,8 @@ static int y7_pump(void *unused)
         bool timed = false;
         if (active) {
             timed = !wait_event_timeout(queued,READ_ONCE(y8_ready) || atomic_read(&expired) ||
-                    (READ_ONCE(waiting) && active != 15),1);
-            if (READ_ONCE(waiting) && active != 15 && !READ_ONCE(y8_ready))
+                    (READ_ONCE(waiting) && active != GENMASK(Y7_DEPTH-1,0)),1);
+            if (READ_ONCE(waiting) && active != GENMASK(Y7_DEPTH-1,0) && !READ_ONCE(y8_ready))
                 continue;
         }
 #endif

@@ -1,4 +1,4 @@
-"""Independent byte images for the single U7 submission gate, all four tags."""
+"""Independent byte images for the single U7 submission gate, all supported tags."""
 import fcntl
 from pathlib import Path
 import subprocess as sp
@@ -9,10 +9,11 @@ c = Path(sys.argv[1]).resolve(strict=True)
 assert __debug__ and c in (
     here.parents[4]/'private/analysis/s20-u7c',
     here.parents[4]/'private/analysis/s20-u7cc',
-    here.parents[4]/'private/analysis/s20-u8')
+    here.parents[4]/'private/analysis/s20-u8',
+    here.parents[4]/'private/analysis/s20-u9')
 w = c.with_name(c.name[:-1]+'w')
 gate = (here/'gate7.inc').read_bytes()
-for d in ((c,) if c.name=='s20-u8' else (c,w)):
+for d in ((c,) if c.name in ('s20-u8','s20-u9') else (c,w)):
     for mode in ('board','model'):
         src = d/('linux-'+mode)
         assert (src/'init/gate7.inc').read_bytes()==gate
@@ -104,7 +105,13 @@ int main(void)
         check(Y_INQ,0,i,0,36,1,0); check(Y_CAP,0,i,0,32,1,0);
         check(Y_TUR,0,i,0,0,1,0);
     }
-    check(Y_READ,4,0,1,4096,1,0); check(Y_READ,0,0,0,135168,1,0);
+#ifdef Y9
+    for (int i=4;i<32;i++) check(Y_READ,i,0,1,4096,1,1);
+    for (int i=32;i<256;i++) check(Y_READ,i,0,1,4096,1,0);
+#else
+    check(Y_READ,4,0,1,4096,1,0);
+#endif
+    check(Y_READ,0,0,0,135168,1,0);
     check(Y_READ,0,0,0,42,1,0); check(Y_READ,0,0,0,0,1,0);
 #ifdef Y8_PROBE
     for (int i=0;i<4;i++) if(i!=1) check(Y_READ,0,0,i,4096,0,1);
@@ -124,8 +131,9 @@ int main(void)
     printf("PASS %lu valid images, %lu byte mutations refused, bounds and LU denials\n",accepted,mutants);
 }
 '''
+if c.name=='s20-u9': text='#define Y9 1\n'+text
 tmp = c/'tmp'
-(tmp/'wire7.c').write_text(('#define Y8_PROBE 1\n' if c.name=='s20-u8' else '')+text)
+(tmp/'wire7.c').write_text(('#define Y8_PROBE 1\n' if c.name in ('s20-u8','s20-u9') else '')+text)
 for cc,arch in [('gcc','native'),('aarch64-linux-gnu-gcc','arm64')]:
     exe=tmp/('wire7-'+arch)
     sp.run([cc,'-Wall','-Werror','-O2','-iquote',here,tmp/'wire7.c','-o',exe],check=True)

@@ -10,3 +10,12 @@ script = script.replace(" 'mem=lambda a,n: bytes(gdb.selected_inferior().read_me
 script = script.replace('stdin=master,stdout=master', 'pass_fds=(fd.fileno(),),stdin=master,stdout=master')
 script = script.replace('os.close(slave)', 'os.close(slave);ramfile.unlink(missing_ok=True);fd.close()')
 assert all(x in script for x in ('os.pread','memory-backend=ram','fd.close()', 'fcntl.flock','pass_fds'))
+if d.name == 's20-u9':
+    # The five loader shards each run nine short-lived CPUs in series.
+    # Retain the lock between these cases. The VM inherits a duplicate.
+    claim = 'fd=open("/tmp/claude-1000/s/771088834033/scratchpad/vm4.lock","rb")'
+    assert script.count(claim)==1
+    script=script.replace(claim,'fd=os.fdopen(os.dup(shard.fileno()),"rb")')
+    script=script.replace('rows=[]\nfor label,','import fcntl\n'+claim.replace('fd=','shard=')+
+                          '\nfcntl.flock(shard, fcntl.LOCK_EX)\nrows=[]\nfor label,')
+    assert 'fcntl.flock(shard, fcntl.LOCK_EX)' in script
