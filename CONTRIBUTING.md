@@ -77,10 +77,14 @@ is available when that scope is warranted:
 python3 -m unittest discover -s tests -p "test_*.py"
 ```
 
-Before opening a pull request, confirm the repository boundary check is clean:
+Before pushing, run all public CI checks against the exact local commit.
+The command defaults to HEAD. Pass a revision or use `--staged` before a
+commit. It creates a temporary checkout under private scratch, checks the
+boundary and its tests, verifies the frozen V1 files and runs both V2 suites
+in isolation. It never pushes. The existing hook alone covers less.
 
 ```bash
-python3 workspace/public/src/scripts/security/repository_boundary_check.py
+python3 workspace/public/src/scripts/security/pre_push.py
 ```
 
 Some tests depend on private fixtures or a cross-toolchain that are not part of
