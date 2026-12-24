@@ -9,7 +9,7 @@ diff --git a/AGENTS.md b/AGENTS.md
  
  This file contains the repository-wide invariants and the binding target registry.
  Select exactly one target contract before target-specific work. Read its applicable rules and all
-@@ -42,16 +42,17 @@
+@@ -42,16 +42,18 @@
  - The runner transfers only a single-member BOOT AP. Its grant covers no payload or raw write to
    recovery, vendor_boot, DTBO, vbmeta, vbmeta_system, BL, CP, CSC, super, userdata, persist, EFS,
    sec_efs, RPMB, keymaster, modem, bootloader or any other partition.
@@ -20,8 +20,9 @@ diff --git a/AGENTS.md b/AGENTS.md
 -  operation, time and write limits. File approval alone covers no direct block writes, repairs, cleanup or retries.
 -  Restoring BOOT does not undo filesystem writes.
 +- Only on S22+ FYG8 may the operator add `storage` to a session grant for guest writes to
-+  regular files through ext4 on verified LU0 entry 41 `native_data`. Apply the S22+ contract's
-+  reviewed block gate, limits and proof requirements for attended and away use. No other guest writes.
++  regular files through ext4 on verified LU0 entry 41 `native_data`. The kernel may replay
++  its internal journal at writable mount under the S22+ contract's reviewed gate, ceilings
++  and proof requirements for attended and away use. No other guest writes.
 +- On S20+ IYC2 any other partition or UFS write still needs separate explicit operator approval
 +  outside the runner. All guest writes remain attended only, within the approved operation,
 +  time and write limits. Neither phone's file consent permits direct block writes, repairs, cleanup
@@ -37,7 +38,7 @@ diff --git a/AGENTS.md b/AGENTS.md
 diff --git a/docs/operations/S22PLUS_LEAN_CONTRACT.md b/docs/operations/S22PLUS_LEAN_CONTRACT.md
 --- a/docs/operations/S22PLUS_LEAN_CONTRACT.md
 +++ b/docs/operations/S22PLUS_LEAN_CONTRACT.md
-@@ -7,46 +7,55 @@
+@@ -7,46 +7,58 @@
  
  ## Session
  
@@ -112,21 +113,24 @@ diff --git a/docs/operations/S22PLUS_LEAN_CONTRACT.md b/docs/operations/S22PLUS_
 +  Require exact file/operation `scope`, integer `end_unix` no later than session expiry,
 +  positive integer per-run `blocks` (4 KiB) and `flushes`, and boolean `away` (false for attended
 +  only, true also permits away). Stop writing on expiry, withdrawal or loss of required attendance.
-+  The caller verifies task `storage` declares that `scope` and the sealed image's actual
-+  `blocks` and `flushes` ceilings within consent. On the phone enforce both from mount through close, counting rewrites,
-+  plus time and heat limits even after host loss. If enforcement is uncertain, stay in RAM.
-+- Before allowing away writes the caller must verify independent storage `PASS_GO` and match
-+  named SHA-256s for kernel/ext4, UFS driver, gate, writer and close code across review, image
-+  and at least one attended `hands_off` run with clean storage close and self-return.
-+  Require an attended test on this phone with the same code recovering without PC help to RAM
-+  after power loss or a watchdog reset during writes. Verify the last closed copy survived.
-+  Keep a verified previous closed copy untouched throughout every away trial.
-+- Clean close requires sync, unmount, flush, closed gate, no failed or pending I/O and
-+  verified read-only readback. Dirty or refused media must never block original BOOT return.
-+  Fall back to RAM on the next guest start. No journal replay or automatic repair while away.
-+  Before away writes the caller checks prior storage results. Any uncertain write or flush or
-+  missing close proof blocks away writes until operator inspection and clearance in `checked_runs`.
-+  Healthy Android cannot clear it. Never repeat an uncertain operation.
++  The caller verifies task `storage` matches the scope and actual sealed image caps within consent.
++  Enforce caps (including rewrites), time and heat on-device from mount to close even offline. If unsure, use RAM.
++- Before away writes the caller checks prior storage results and independent storage `PASS_GO`.
++  Match named SHA-256s for kernel/ext4, UFS driver, gate, writer and close code across review,
++  image and an attended `hands_off` run with clean storage close and self-return.
++  Require attended recovery with that code on this phone without PC help after power loss or a watchdog reset mid-write.
++  Write directly to the persistent working copy. Keep both verified closed copies untouched.
++- An ordinary writable start may replay the internal ext4 journal only through the kernel's
++  own mount inside the reviewed gate and its ceilings. Away replay requires the same code to
++  have replayed it and started a working disk system at least once in that attended phone test.
++  Recorded filesystem errors, failed replay or a refused writable mount mean RAM. Never block BOOT return.
++  While away, never run fsck, repair, reformat, clear error flags or attempt any other fix.
++- Clean close requires sync, unmount, flush, closed gate, no failed or pending I/O and verified
++  read-only readback. Uncertain writes or flushes and missing close proof stop away writes until
++  operator inspection and clearance in `checked_runs`. Healthy Android cannot clear the stop.
++  For missing close proof alone, allow that mount only for the same guest this boot or at its next
++  authorized start. The caller must verify clean replay and a writable mount before restarting its disk
++  system. If unable to verify, keep the stop and use RAM. Never retry uncertain I/O or override a session stop.
  - Preserve the bootloader, Download entry, hardware protections and physical
    recovery route. Never program fuses or make irreversible hardware changes.
  - Keep candidate clocks, voltage rails and panel brightness within stock limits. Turn the panel off for runs over 10 minutes.

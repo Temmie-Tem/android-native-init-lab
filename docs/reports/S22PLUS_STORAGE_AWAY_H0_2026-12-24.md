@@ -2,7 +2,7 @@
 
 **Host proposal only. Away writes remain blocked.** [Revision 176](../operations/proposals/STORAGE_AWAY/apply.patch)
 would make bounded file writes eligible for operator consent. The [runner change](../../workspace/public/src/scripts/revalidation/s22plus_lean.py)
-in `a66744f0af` checks the new fields. Neither supplies a reviewed delivery, consent,
+in `0c126aed08` (rebased from `a66744f0af`) checks the new fields. Neither supplies a reviewed delivery, consent,
 a storage recovery result or a new way to restore BOOT. No AP or phone run is included.
 See the [operator summary](../operations/proposals/STORAGE_AWAY/SUMMARY.md) and
 [reasons](../operations/proposals/STORAGE_AWAY/REASONS.md).
@@ -83,17 +83,45 @@ The caller must establish the named code match, eligible hands-off close, untouc
 independent storage review and mid-write recovery on this handset. Neither the host parser
 nor the generic away history scan validates those facts or detects storage uncertainty inside
 a healthy Android result. Check storage evidence independently, including after an attended failure.
-Treat missing proof as a stop until operator clearance. A shared label or a nonblank mixed-mode
+The narrow restart exception below applies only to missing storage close proof. A shared label or a nonblank mixed-mode
 return explanation cannot fill that gap. On-device expiry, withdrawal handling and RAM fallback
 must be demonstrated against the selected image. This branch supplies no guest changes.
+
+## Interrupted writes and the persistent working copy
+
+[Server7](S22PLUS_SERVER7_DESIGN_H0_2026-12-24.md) writes directly to C. A and B stay untouched.
+Its [VM supervisor](../../workspace/public/src/platform/base_v2/home_server/supervisor.c)
+opens the gate before the writable mount. [VM checks](../../workspace/public/src/platform/base_v2/home_server/proof.py)
+look for a pending journal, completed replay and a writable mount before the service checks.
+Two VM cuts also used [package repair](../../workspace/public/src/platform/base_v2/home_server/inside.sh).
+That repair and the offline fsck do not qualify as kernel replay. The prototype used A.
+It did not prove recovery on C with both prior copies preserved. The board's
+[`l2_clean`](../../workspace/public/src/platform/base_v2/l2/mount.inc) still expects a clean journal.
+No new phone check, status parser or recovery action is implemented here.
+
+| Evidence at an otherwise authorized start | Proposed outcome |
+| --- | --- |
+| Pending internal journal alone | Count kernel mount replay against the same write and flush ceilings. Away use needs the identical code to have replayed successfully and run the disk system in an attended interruption on this phone. |
+| Missing storage close alone | Only the same guest may attempt that mount in this boot or at its next authorized start. The caller must verify clean replay and a writable mount before restarting disk services. Without verification, keep the stop and use RAM. |
+| Recorded filesystem errors, failed replay or kernel refusal | RAM. No fsck, flag clearing, formatting, automatic repair or other fix while away. Preserve the original BOOT return. |
+| Uncertain individual write or flush, missing Android closure or other session stop | No exception. A mount result cannot clear a stop or justify a retry. Operator inspection and the existing clearance rules still apply. |
+
+**Replayed recorded values.** [Upstream ext4 superblock flags](https://docs.kernel.org/filesystems/ext4/super.html)
+(accessed 2026-12-24) put the error bit at `0x0002` in `s_state` and recovery needed at
+`0x4` in `s_feature_incompat`. Each bit may be clear or set. I compared the public
+before/after tuples in [P439](S22PLUS_JOURNAL_RECOVERY_P439_RUN_2026-10-20.md),
+[P443](S22PLUS_JOURNAL_RECOVERY_P443_RUN_2026-10-20.md), [P450](S22PLUS_JOURNAL_RECOVERY_P450_RUN_2026-10-21.md)
+and [P454](S22PLUS_JOURNAL_RECOVERY_P454_RUN_2026-10-23.md). All four kept state 1 and orphan
+head 0 while RECOVER went from 1 to 0. None used the proposed mount path. An observation
+of either value cannot prove a working system. No new numeric threshold follows.
 
 ## Validation and scope
 
 - Python compile passed. With `PYTHONPATH=tests:workspace/public/src:workspace/public/src/scripts/revalidation`,
   the S22+ suite passed 90 tests and the S20+ suite 103. The frozen legacy audit reported
   105 files, nine archived and no differences. Both actual selectors accepted the projected documents.
-- `git apply --index --check` passed. A disposable index based on local main `98b95dbe52aa` reproduced both
-  proposed texts. Reversal recovered the original tree ID. S22+ went from 83 to 92 lines.
+- `git apply --index --check` passed. A disposable index based on local main `400b5ad7670e` reproduced both
+  proposed texts. Reversal recovered the original tree ID. S22+ went from 83 to 95 lines.
   Its hardware protection and entire run procedure are byte-identical. S20+, A90, the
   old owners and the details remain unchanged. No live contract applied.
 - This is an operator proposal, without independent adoption review. Before any adoption
@@ -152,6 +180,15 @@ cold at depth four. Run 43 recovered a read test. None tests an FYG8 write inter
   RAM rescue design. No equivalent independent early boot fallback is proved on FYG8.
 
 ## Traps seen elsewhere
+
+- [linux-next 6ccf996a0dec](https://kernel.googlesource.com/pub/scm/linux/kernel/git/next/linux-next/%2B/6ccf996a0dec1852dab94ad865f27b4904750e12/fs/ext4/super.c)
+  and [Android MSM 6a232e65d8d8](https://android.googlesource.com/kernel/msm.git/%2B/6a232e65d8d8355b4e94732c3d49a94d303621cd/fs/ext4/super.c)
+  handle prior journal errors during mount. Check for recorded errors before allowing the
+  mount. A successful return alone cannot show the original error state. Compared with the
+  local VM supervisor and board checks, without matching either external kernel to FYG8.
+- A [2026-08-12 ext4 patch discussion](https://lkml.iu.edu/2608.1/07067.html) reports fast
+  commit replay failing on a read-only mount. The proposed allowance covers writable
+  startup only. Compared with our read-only `noload` path. No such phone failure is established.
 
 - [postmarketOS initramfs discussion, 2024-06-18](https://gitlab.com/postmarketOS/pmaports/-/merge_requests/5238)
   considers running fsck before a writable root. Compared with our worker. Automatic repair
