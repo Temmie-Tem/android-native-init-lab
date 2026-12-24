@@ -44,3 +44,28 @@ admitted at 12:02:19. 900 s at rest.
 - As predicted, the periodic tick stays, so the power does not change. The spread between
   five-minute windows is up to 7 mA in these runs.
 - No heartbeat refusal and no cooling step.
+
+Run 47 closed `ANDROID_CLOSED_HEALTHY` at 12:19:53.
+
+## Run 48: O1B, 89 % fewer timer wake-ups and still the same power
+
+AP `821fd700…`, started 12:20:01 on 12-24, attended. Dark screen confirmed by the operator,
+admitted at 12:25:00. 900 s at rest. Adds NO_HZ_IDLE to O1A.
+
+| | O1A, run 47 | O1B |
+|---|---|---|
+| Timer interrupts | 2,059 per second | **224 per second** |
+| IRQ work interrupts | 197 per second | 63 per second |
+| Context switches | 695 per second | 420 per second |
+| Input current mean, three windows | 240.4, 242.5, 239.4 mA | 238.5, 251.7, 240.9 mA |
+| A 20 ms sleep, lateness p50 | 57 µs | 60 µs |
+| SSH echo p50 / p99 | 1,906 / 2,169 µs | 2,212 / 2,886 µs |
+| CPU 7 stream, 64 MiB | 17,565 MiB/s | 17,417 MiB/s |
+
+- **The timer wake-ups are not what costs the 1.2 W.** The rest draws the same with a ninth
+  of them. What remains is not measured: memory and fabric votes, clocks kept on, CPUs that
+  only reach WFI, and Wi-Fi.
+- Keep the O1B configuration for the next base. It costs nothing measurable at rest and
+  removes the 4 ms steps.
+
+Run 48 closed `ANDROID_CLOSED_HEALTHY` at 12:42:38.
