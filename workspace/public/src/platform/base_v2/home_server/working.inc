@@ -94,6 +94,12 @@ static int s7_preflight(int parent)
         int p=s7_open_live(parent);
         if (p<0) return EIO;
         int rc=s7_selected(p);
+#if defined(PAIR_VM) && S7_CUT
+        /* The cut marker lives inside the selected generation. Refuse a
+         * repeated model cut on the RO pass, before opening the lease.
+         * O_EXCL at creation remains the final check. */
+        if (!rc) rc=vacant(p,"server7.cut-spent");
+#endif
         if (close(p)) return problem("live_close",errno,0);
         return rc;
     }
