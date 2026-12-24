@@ -1,0 +1,11 @@
+--- a/init/probe.h
++++ b/init/probe.h
+@@ -149,6 +149,8 @@
+ 	last_phase = phase; /* one attempt, including on a partial failure */
+ 	pr_info("Y2QP phase=%u start sec=%u\n", phase, sec);
+ #if MODEL
++	if (phase == 4 && fault("lab,power-bcm"))
++		atomic_inc(&y2q_bcm_errors);
+ 	if (phase == 3 && fault("lab,power-hang"))
+ 		schedule_timeout_uninterruptible(MAX_SCHEDULE_TIMEOUT);
+ #endif

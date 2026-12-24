@@ -1,0 +1,10 @@
+[Unit]
+Description=Y2Q admitted idle measurements
+DefaultDependencies=no
+After=resident-ssh.service
+[Service]
+ExecStart=/usr/bin/v13p
+UMask=0022
+StandardOutput=null
+StandardError=journal
+Restart=no
