@@ -789,3 +789,41 @@ AP `a467acce…`, started 10:14:37 on 12-24, attended. Dark screen confirmed by 
   of the 1.2 W it causes is not known. Three images test it one change at a time.
 
 Run 42 closed `ANDROID_CLOSED_HEALTHY` at 10:41:53.
+
+## Run 43: U9, recovery after a forced stop, and 804 MiB/s for a minute
+
+AP `af26c6f2…`, started 10:42:02 on 12-24, attended. All 86 stages, `worker=0`.
+
+| Read test | Result |
+|---|---|
+| Sequential, 128 KiB, depth 1 / 8 / 32 | 270.9 / 802.1 / 802.8 MiB/s |
+| Random, 4 KiB, depth 1 / 8 / 32 | 4,758 / 20,716 / 21,217 IOPS |
+| Sequential, depth 8, 60 s, 47 GiB | **803.6 MiB/s**, CPU 19.9 %, peak 47.3 °C |
+
+- **Recovery.** We stopped the controller on purpose. Linux reset it, brought the link up
+  again, changed to gear 3 again and registered the disk again. One recovery, one attempt.
+  The 1 MiB identity hash matched in both gears afterwards. The 256 MiB hash job ran before
+  and after without a read error.
+- 385,730 completions in the long read came by interrupt, none by the fallback.
+- Not shown: recovery from a fault the hardware produces by itself, idle power states,
+  writes.
+
+Run 43 closed `ANDROID_CLOSED_HEALTHY` at 10:53:41.
+
+## Run 44: C1, read-only census of the Android data area
+
+AP `21a944f7…`, started 10:53:51 on 12-24, attended. 24 stages, `worker=0`, 2,121 metadata
+reads, no write path in the image.
+
+- F2FS 1.14 in the old layout, 2 MiB segments, one segment per section. The metadata is
+  readable without a key. File contents were not read.
+- 226.8 GiB in total, 8.9 GiB in use (3.9 %). Both checkpoint packs are valid and agree on
+  the free space, and the free count matches the segment table.
+- Largest unbroken free areas: **88.9, 53.3 and 19.7 GiB**. A 12 GiB image file fits in one
+  piece in each of them.
+- The newest checkpoint is not marked as a clean unmount. Mainline must not mount this
+  filesystem read-write while that is so.
+- The two superblock copies differ in some bytes, while their geometry is equal. Not
+  explained yet.
+
+Run 44 closed `ANDROID_CLOSED_HEALTHY` at 11:05:37.

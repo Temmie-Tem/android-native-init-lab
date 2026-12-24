@@ -466,3 +466,17 @@ once in 24 registrations.
   running server.
 - The server runs from RAM, so everything on it was gone at the end. That is what the
   disk root is for.
+
+## Run 29: diskroot S3, Debian installed twice on the phone's own disk
+
+`e4db0503…`, AP `1a495f59…`, started 10:43:50 on 12-24, attended, fresh approval for this
+one write. `ANDROID_CLOSED_HEALTHY` at 11:17:19, station `HEALTHY_30M`.
+
+- Two copies of the Debian tree, A and B, were written into new directories of the
+  existing `native_data` ext4 and published. No partition change and no format. The older
+  Debian from the Samsung-kernel experiments is kept as source and rescue copy.
+- 691 writes, 113,424 blocks (443 MiB) and 18 flushes in 2.34 s. The limits were 524,288
+  blocks and 300 s.
+- The same boot reopened the disk read-only and read both trees back. The signed record
+  verifies on the PC, `errno=0`, all seven steps complete.
+- Not shown yet: that the trees survive a restart. The next disk start checks that.
