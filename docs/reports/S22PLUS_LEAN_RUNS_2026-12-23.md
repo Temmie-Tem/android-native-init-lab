@@ -514,3 +514,16 @@ write session. `ANDROID_CLOSED_HEALTHY` at 12:20:53, station `BOTH_LOST`.
   closed one.
 - The write approval is spent. The next run needs a heat policy that holds such bursts by
   frequency steps, an independent review of it and a new approval.
+
+## Run 32: six hours on Linux 7.3.11 with nobody at home
+
+AP `67ae065c…` (server5-73), started 16:43:12 on 12-24, unattended. The operator had left for
+work. `ANDROID_CLOSED_HEALTHY` at 22:46:37, station `HEALTHY_6H`, returned by itself.
+
+- 72 health samples, five minutes apart: Wi-Fi drops 0, reconnects 0, five DHCP renewals.
+- Hottest CPU sensor 36.2 to 44.1 °C, battery 26.5 to 31.6 °C at 99 %, charging held.
+- Probe time 231 to 292 ms without a trend.
+- Available memory fell by 56 MiB in six hours, kernel slab grew by 7 MiB. Run 28 on
+  7.2.11 had no Wi-Fi drop either.
+- RAM server only. No disk writes. The panel was not confirmed dark for this run.
+- Revision 176 was adopted 18 s after the start. The run kept its original grant.
