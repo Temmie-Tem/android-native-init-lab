@@ -8,3 +8,9 @@ UsePAM yes
 AllowUsers lab
 DisableForwarding yes
 UseDNS no
+AuthenticationMethods publickey
+PubkeyAuthentication yes
+MaxAuthTries 3
+LoginGraceTime 20
+MaxStartups 4:50:10
+PrintMotd no

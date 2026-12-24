@@ -6,20 +6,26 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"diskroot"))
 import pair_build
 import slot_build
-from profiles import MODEL, STAYS
+from profiles import MODEL, STAYS, lease_policy
 from s1 import BOARD, only, sha, require
 
 HERE = Path(__file__).resolve().parent
 
 
 def specialize(out, profile, vm):
+    import gate
     spec = STAYS[profile]
+    (out/'term.inc').write_text(gate.lease_header()+
+        f'#define S7_SCOPE_HASH "{lease_policy()["scope"]}"\n#define S7_DRAIN_MS {MODEL.lease_drain_ms}ULL\n')
+    shutil.copyfile(HERE/'lease.inc',out/'lease.inc')
     worker = out/'worker.inc'
     c = slot_build.specialize(out, profile, worker.read_text(), vm, working=spec)
-    for name in ('working.inc','replay.inc'):
+    for name in ('working.inc','replay.inc','rescue.inc','layout.h','harden.inc','budget.inc'):
         shutil.copyfile(HERE/name, out/name)
-    c = f'''#define S7_CUT {int(spec.job==7)}
+    c = f'''#include "term.inc"
+#define S7_CUT {int(spec.job==7)}
 #define S7_MAP_BASE {MODEL.map_base}
+#define S7_CLOSE_BLOCKS {MODEL.close_blocks}
 #define RESERVE_BLOCKS {MODEL.reserve_blocks}
 #define RESERVE_FLUSHES {MODEL.reserve_flushes}
 #define SLOT_BLOCK_LIMIT {spec.blocks}
@@ -42,6 +48,7 @@ def specialize(out, profile, vm):
     path.write_text('#include "replay.inc"\n'+t)
     path = out/'operate.inc'
     t = only(path.read_text(), '#include "service.inc"', '#include "working.inc"\n#include "runtime.inc"')
+    t=only(t,'#include "working.inc"','#include "lease.inc"\n#include "working.inc"')
     # No noload mount of a journal requiring replay. Opening the window
     # still needs the original identity, GPT, live permit and drained LU.
     t = only(t,'else if (pass!=3 && space_for_job(root)) rc=EIO;', '')
@@ -54,6 +61,10 @@ def specialize(out, profile, vm):
         if ((rc=run_pass(1))) return rc;
         if (!l2_clean(part_fd,&plan,1)) return fault(50,EUCLEAN);
     }
+#ifdef PAIR_VM
+    if ((rc=vm_permit())) return rc;
+#endif
+    if ((rc=s7_wait_term())) return rc;
     if (!l2_identity(whole_fd,part_fd,&plan)) return fault(69,ESTALE);
     _Alignas(FS1_BLOCK) uint8_t first[FS1_BLOCK];
     if (pread(part_fd,first,sizeof first,0)!=sizeof first ||
@@ -93,10 +104,11 @@ static int fresh(uint64_t old,uint64_t now,uint64_t limit){
     return old && now>=old && now-old<limit;
 }
 static uint64_t now_ms(void){
-    state.health=state.last_cpu=state.last_ping=state.gauge_end=state.lan=state.usb=ms();
-    return state.health;
+    life->health=life->last_cpu=life->last_ping=life->gauge_end=life->lan=life->usb=ms();
+    return life->health;
 }
 '''
+    code += (HERE/'operator.inc').read_text()
     code += phase[phase.index('static void apt_sha'):phase.index('static int apt_call_observed')]
     code += init[init.index('static int fixed_bytes'):init.index('static int address_matches')]
     (out/'storage.inc').write_text(code+'\n#include "worker.inc"\n')
@@ -109,12 +121,36 @@ def board_runtime(out):
     modules=''.join(f'    if (load_once("/{mod}.ko")) return 22;\n' for mod in (*route.NAT,'veth'))
     path.write_text(only(path.read_text(),marker,modules+marker))
     key_runtime(out)
+    coordinator(out)
     require('heat_close(m.current.cpu_mc)' in (out/'board_live.inc').read_text() and
             'S4_ACTIVE_STOP S4_CPU_STOP_MC' in (out/'meter.h').read_text(),
             'thermal stop not bound')
 
 
+def coordinator(out):
+    shutil.copyfile(HERE/'operator.inc',out/'operator.inc')
+    handoff=out/'handoff.inc'
+    handoff.write_text(only(handoff.read_text(),'    pid_t monitor=fork();',"""    if (mount("tmpfs","/run","tmpfs",MS_NODEV|MS_NOSUID,"mode=0755") ||
+        mkdir("/run/log",0755) || mount("tmpfs","/run/log","tmpfs",MS_NODEV|MS_NOSUID,
+        "mode=0755,size=8m")) resident_stop("volatile-log");
+    pid_t monitor=fork();"""))
+    guard=out/'board_guard.inc'
+    t=only(guard.read_text(),'#include "return.inc"','#include "return.inc"\n#include "operator.inc"')
+    t=only(t,'if (life->stopped || s4_due("guard_ms"','if ((active && s7_operator_due(t)) || life->stopped || s4_due("guard_ms"')
+    guard.write_text(t)
+    live=out/'board_live.inc'
+    live.write_text(only(live.read_text(),'#include "server_heat.inc"',"""#include "server_heat.inc"
+static int s7_sensors(uint32_t *mc,int *skin)
+{
+    if (thermal(mc,skin)) return 1;
+    life->failed=1;
+    return 0;
+}""").replace('thermal(zones,&skin)','s7_sensors(zones,&skin)'))
+    require('s7_sensors(zones,&skin)' in live.read_text(),'missing sensor wrapper')
+
+
 def key_runtime(out):
+    shutil.copyfile(HERE/'enroll.inc',out/'enroll.inc')
     src=slot_build.SLOTS
     session=(src/'session.inc').read_text()
     keys=(src/'operators.inc').read_text()
@@ -124,9 +160,11 @@ def key_runtime(out):
     keys=keys.replace('server6.keys','server7.keys').replace('S6KEYS01','S7KEYS01')
     keys=only(keys,'#define S6_RAM "/debian/slot/"','#define S6_RAM "/debian/slot/view/"')
     keys=only(keys,'#define S6_CTL S6_RAM "enroll"','#define S6_CTL "/debian/slot/enroll"')
-    # StrictModes checks the path as seen from the guest user namespace.
-    keys=only(keys,' && !fchmod(fd,0644);',f' && !fchown(fd,{MODEL.map_base},{MODEL.map_base}) && !fchmod(fd,0644);')
+    keys=only(keys,'const char *tmp=S6_RAM ".new";','const char *tmp="/debian/slot/.new";')
     keys=only(keys,'    slot_status("disk ready");','')
+    keys=keys.replace('seed_map','s7_binding')
+    keys=only(keys,'    int fd=slot_file(dir,"server7.keys.new",','    char tmp[40];\n    if(s7_random(tmp))return EIO;\n    int fd=slot_file(dir,tmp,')
+    keys=only(keys,'renameat(dir,"server7.keys.new",dir,S6_KEYS)','renameat(dir,tmp,dir,S6_KEYS)')
     broker=session[session.index('static int broker_socket'):session.index('static int mount_view')]
     broker=only(broker,'chmod(name,0666)','chmod(name,0600)')
     (out/'keys.inc').write_text('static int fresh_pair;\n'+broker+keys)
@@ -139,12 +177,21 @@ if __name__ == '__main__':
     require(work.parent==home/'home-server' and work.resolve()==work and work.name.startswith('run-') and
             source.parent==home/'diskroot4' and source.name.startswith('s3-vm-'),'private VM paths')
     vm_include(work,source,sys.argv[3])
-    if sys.argv[4]=='station':
-        key_runtime(work)
+    key_runtime(work)
+    if sys.argv[4]!='station':
+        shutil.copyfile(HERE/'vm_runtime.inc',work/'runtime.inc')
+    else:
         shutil.copyfile(HERE/'thermal_vm.inc',work/'thermal_vm.inc')
         shutil.copyfile(slot_build.SLOTS/'thermal.inc',work/'thermal.inc')
-        # Only advance the manager clock to the cut-off. All kernel,
-        # guardian and storage timestamps remain the actual monotonic time.
+        # Exercise both soft cutoffs with the real apt CLI. Only alter
+        # the manager decision. Gate counters, timers and proofs stay real.
         runtime=work/'runtime.inc'
-        runtime.write_text(only(runtime.read_text(), 'if (!closed && now+180000',
-            'if (!access("/simulate_late",F_OK)) now=finish-180000;\n        if (!closed && now+180000'))
+        mark='if (!closed && (now+180000'
+        runtime.write_text(only(runtime.read_text(), mark, r'''if (!closed && !access("/simulate_late",F_OK)) {
+            if (first) now=finish-180000;
+            else {
+                limit=s7_limit(SLOT_BLOCK_LIMIT-2*S7_CLOSE_BLOCKS,s7_flushes);
+                dprintf(2,"BUDGET_APT limit=%d\n",limit);
+            }
+        }
+        '''+mark))

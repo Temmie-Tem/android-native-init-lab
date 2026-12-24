@@ -16,8 +16,8 @@ from server6 import (require, read, sha, pin, publish, sk, base, WORK, HONEY, RO
                      ROOT, server5, server5_root, server5_init, server5_modules,
                      server5_tools, server4_thermal, slot_board, seal_short, prev,
                      only, add, replace, SLOTS)
-import gate, storage, route, archives
-from profiles import MODEL, STAYS
+import gate, storage, route, archives, shared
+from profiles import MODEL, STAYS, STORAGE, lease_policy
 
 OUT=gate.ROOT
 RESCUE=OUT/'host-rescue'
@@ -47,9 +47,12 @@ def configuration(ram,folder,original,gateway):
     add(ram,'s7/manager',manager(folder,original),0o100500)
     for name in ('configure','start','warn','apt-open'):
         add(ram,'s7/'+name,(HERE/(name+'.sh')).read_bytes())
+    for name,src in [('banner.py','banner.py'),('journal','journald.conf')]:
+        add(ram,'s7/'+name,(shared.SHARED/src).read_bytes(),0o100444)
     add(ram,'s7/resolv',f'nameserver {gateway}\n'.encode())
-    conf=(HERE/'sshd_config').read_text().replace('/etc/ssh/lab_host','/run/s7-host').replace('/etc/ssh/lab.pub','/run/server7/operators')
-    add(ram,'s7/config',(conf+'\nPrintMotd no\nBanner /run/server7/status\n').encode())
+    conf=(HERE/'sshd_config').read_text().replace('/etc/ssh/lab_host','/run/s7-host').replace(
+        'AuthorizedKeysFile /etc/ssh/lab.pub','AuthorizedKeysFile none\nAuthorizedKeysCommand /usr/bin/cat /run/server7/operators\nAuthorizedKeysCommandUser lab')
+    add(ram,'s7/config',conf.encode(),0o100444)
     pins=(HERE/'prepare.sh').read_text().split("<<'PIN'\n")[1].split('\nPIN')[0]+'\n'
     add(ram,'s7/pins',pins.encode())
     guard=(SLOTS/'inside.sh').read_text()
@@ -75,6 +78,7 @@ def overlay(ram,folder,nonce,key,ops):
     for mod in route.NAT:
         add(ram,mod+'.ko',(modules/(mod+'.ko')).read_bytes())
     configuration(ram,folder,original,gateway)
+    shared.service(ram,add,replace,only,gateway)
     add(ram,'s7/host',old.HOST.read_bytes())
     replace(ram,'l1.nft',route.rules(original))
     replace(ram,'network/station',slot_board.association(ram['network/station'][0]))
@@ -90,6 +94,24 @@ def overlay(ram,folder,nonce,key,ops):
     conf=only(ram[k][0].decode(),'AuthorizedKeysFile /etc/ssh/operators','AuthorizedKeysFile none')
     conf=only(conf,'/etc/ssh/lab.pub /etc/ssh/operators','/etc/ssh/lab.pub')
     replace(ram,k,conf.encode())
+    for path in ('debian/etc/ssh/home.conf','debian/etc/ssh/sshd_config'):
+        cfg=only(ram[path][0].decode(),'LoginGraceTime 12','LoginGraceTime 20')
+        cfg=only(cfg,'MaxStartups 6','MaxStartups 4:50:10')
+        if path.endswith('sshd_config'):
+            from ipaddress import IPv4Address
+            local=IPv4Address((127<<24)+1)
+            require(f'ListenAddress {local}\n' in cfg,'loopback SSH listener')
+            cfg=only(cfg,'/etc/ssh/lab.pub /run/self.pub','/etc/ssh/lab.pub')
+            # Only the RAM-local readiness check, never a rescue login.
+            cfg+=f'''Match User lab Address {local} LocalAddress {local} LocalPort 2222
+    AuthorizedKeysFile /run/self.pub
+    ForceCommand id -u
+    PermitTTY no
+    DisableForwarding yes
+'''
+        require('AuthenticationMethods publickey' in cfg and 'MaxAuthTries 3' in cfg and
+                'Banner ' not in cfg,'RAM SSH policy')
+        replace(ram,path,cfg.encode())
     add(ram,'debian/slot/view/status',b'server7 disk=waiting last_stop=unknown\n',0o100644)
     k='debian/etc/profile'
     replace(ram,k,ram[k][0]+b'\ncat /slot/view/status\n')
@@ -103,6 +125,13 @@ def overlay(ram,folder,nonce,key,ops):
         print("updated",flush=True)
         return
     if (op not in''')
+    script=only(script,'    nonce=os.urandom(32)','    nonce=challenge()')
+    script=only(script,'    if op == b"stop"', """    if op in (b"permit",b"withdraw"):
+        receive(op,public,line,nonce,secret,enroll,POLICY)
+        print("updated",flush=True)
+        return
+    if op == b"stop" """.rstrip())
+    script=(HERE/'permit.py').read_text()+'\nPOLICY='+repr(lease_policy())+'\n'+script
     compile(script,k,'exec')
     replace(ram,k,script.encode())
 
@@ -113,6 +142,7 @@ def build_ram(root,profile,donor,run=None):
     rendered=root/'resident'
     server4_thermal.compile_case('board-final',target=rendered)
     require((rendered/'init').read_bytes()==donor['init'][0],'server4 source drift')
+    import kernel_pin
     from timing import heat_image
     kernel=heat_image()
     server5_init.render(rendered,profile.seconds,'board')
@@ -147,6 +177,9 @@ def build_ram(root,profile,donor,run=None):
     ops=old.parse(server5.OPERATORS.read_bytes())
     require(ops and (WORK/'board-client.pub').read_bytes().split()[1] not in ops,'operator key')
     overlay(ram,root,nonce,key,ops)
+    import audit, control_test
+    audit.image(ram)
+    control_test.check(ram)
     require(b'heat-unpack' not in ram['s7/manager'][0] and
             b'station_ssh' not in ram['s7/manager'][0] and
             b'fixture' not in ram['s7/configure'][0],'manager diagnostics present')
@@ -168,11 +201,12 @@ def build_ram(root,profile,donor,run=None):
     packed=board/'init.cpio.zst'
     require(packed.stat().st_size<=24031232,f'check=size value={packed.stat().st_size} limit=24031232')
     shutil.copyfile(kernel,root/'Image')
-    require(sha(root/'Image')==server4_thermal.HEAT_KERNEL,'heat image readback')
+    require(sha(root/'Image')==kernel_pin.IMAGE,'heat image readback')
     for name in ('dtb','board-client.pub','transport'):shutil.copyfile(WORK/name,root/name)
     shutil.copytree(WORK/'kernel-build',root/'kernel-build')
+    shutil.copyfile(kernel.parent/'.config',root/'kernel-build/.config')
     ref=read(old.OUTPUTS/'diskroot-s3/delivery.json')
-    ref.update(duration=profile.seconds,study=profile.study,
+    ref.update(duration=profile.seconds,study=profile.study,storage=STORAGE,
                credentials={k:pin(keys/k) for k in ref['credentials']},wifi_key=pin(keys/'wifi.key'),
                binding=pin(keys/'binding'))
     publish(root/'delivery.json',ref)

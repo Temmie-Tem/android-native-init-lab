@@ -13,8 +13,8 @@ from read_pair import REASON
 ROOT=Path(__file__).resolve().parents[5]/'private/diskroot4'
 PLAN='6b956512fdd801c7283312cebfd58b4cd3da34446b98bbdd8dd341d5cc7fef23'
 S3_AP='1a495f59cfcdfb71cef3a4bbfd697b3f34f268925a8d089e411fa86baf9f9950'
-from server_profiles import SERVERS
-LIMITS={'s3':(3,524288,300000),'server7-30':(6,2097152,1800000)}
+from server_profiles import SERVERS, SERVER7_BLOCKS
+LIMITS={'s3':(3,524288,300000),'server7-30':(6,SERVER7_BLOCKS,1800000)}
 for name,spec in SERVERS.items():
     LIMITS[name]=LIMITS[spec.slot]=(spec.job,spec.blocks,spec.seconds*1000)
 
